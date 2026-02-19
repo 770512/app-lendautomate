@@ -249,3 +249,100 @@ export const refreshTokens = mysqlTable("refresh_tokens", {
 ]);
 
 export type RefreshToken = typeof refreshTokens.$inferSelect;
+
+// ─────────────────────────────────────────────
+// LEADS (CRM)
+// ─────────────────────────────────────────────
+export const leads = mysqlTable("leads", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  assignedTo: int("assignedTo").references(() => users.id), // Loan Officer
+
+  // Borrower Info
+  firstName: varchar("firstName", { length: 100 }).notNull(),
+  lastName: varchar("lastName", { length: 100 }).notNull(),
+  email: varchar("email", { length: 320 }),
+  phone: varchar("phone", { length: 30 }),
+  companyName: varchar("companyName", { length: 200 }),
+
+  // Loan Request
+  loanPurpose: varchar("loanPurpose", { length: 100 }), // purchase, refinance, cash-out, construction, etc.
+  productType: mysqlEnum("productType", ["bridge", "construction", "rehab", "commercial"]),
+  requestedAmount: decimal("requestedAmount", { precision: 15, scale: 2 }),
+  propertyAddress: text("propertyAddress"),
+  propertyType: varchar("propertyType", { length: 100 }), // SFR, Multi-Family, Commercial, Land, etc.
+  propertyValue: decimal("propertyValue", { precision: 15, scale: 2 }),
+  ltv: decimal("ltv", { precision: 5, scale: 2 }), // computed or entered
+  creditScore: int("creditScore"),
+
+  // Lead Metadata
+  source: mysqlEnum("source", ["website", "referral", "broker", "direct", "social", "email_campaign", "phone", "other"]).default("website").notNull(),
+  referredBy: varchar("referredBy", { length: 200 }),
+  status: mysqlEnum("status", ["new", "contacted", "qualified", "proposal_sent", "negotiating", "converted", "lost", "duplicate"]).default("new").notNull(),
+  priority: mysqlEnum("priority", ["low", "medium", "high", "urgent"]).default("medium").notNull(),
+  tags: json("tags").$type<string[]>(),
+
+  // Additional
+  notes: text("notes"), // quick intake notes
+  lostReason: varchar("lostReason", { length: 255 }),
+  convertedDealId: int("convertedDealId"), // populated when converted to deal
+
+  // Timestamps
+  lastContactedAt: timestamp("lastContactedAt"),
+  followUpAt: timestamp("followUpAt"),
+  convertedAt: timestamp("convertedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_leads_tenantId").on(t.tenantId),
+  index("idx_leads_assignedTo").on(t.assignedTo),
+  index("idx_leads_status").on(t.status),
+  index("idx_leads_createdAt").on(t.createdAt),
+]);
+
+export type Lead = typeof leads.$inferSelect;
+export type InsertLead = typeof leads.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LEAD ACTIVITIES (timeline)
+// ─────────────────────────────────────────────
+export const leadActivities = mysqlTable("lead_activities", {
+  id: int("id").autoincrement().primaryKey(),
+  leadId: int("leadId").notNull().references(() => leads.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  userEmail: varchar("userEmail", { length: 320 }),
+  userName: varchar("userName", { length: 200 }),
+  activityType: mysqlEnum("activityType", ["status_change", "note_added", "call", "email_sent", "email_received", "meeting", "assigned", "converted", "document_uploaded", "system"]).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  metadata: json("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_lead_activities_leadId").on(t.leadId),
+  index("idx_lead_activities_tenantId").on(t.tenantId),
+]);
+
+export type LeadActivity = typeof leadActivities.$inferSelect;
+export type InsertLeadActivity = typeof leadActivities.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LEAD NOTES
+// ─────────────────────────────────────────────
+export const leadNotes = mysqlTable("lead_notes", {
+  id: int("id").autoincrement().primaryKey(),
+  leadId: int("leadId").notNull().references(() => leads.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  userEmail: varchar("userEmail", { length: 320 }),
+  userName: varchar("userName", { length: 200 }),
+  content: text("content").notNull(),
+  isPinned: boolean("isPinned").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_lead_notes_leadId").on(t.leadId),
+]);
+
+export type LeadNote = typeof leadNotes.$inferSelect;
+export type InsertLeadNote = typeof leadNotes.$inferInsert;

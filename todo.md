@@ -76,3 +76,41 @@
 - [ ] Payment processing
 - [ ] Automation engine
 - [ ] Reporting & analytics
+
+## Phase 2 - CRM & Lead Management
+
+### Database Schema
+- [x] Create leads table (id, tenant_id, assigned_to, borrower info, loan request, source, status, priority, tags)
+- [x] Create lead_activities table (id, lead_id, user_id, type, description, metadata, created_at)
+- [x] Create lead_notes table (id, lead_id, user_id, content, is_pinned, created_at)
+- [x] Add lead_count to tenants stats view
+
+### Backend - Lead Procedures
+- [x] leads.create — intake form submission
+- [x] leads.list — paginated, filterable, sortable list
+- [x] leads.get — single lead with activities and notes
+- [x] leads.update — edit lead details
+- [x] leads.updateStatus — status transition with validation
+- [x] leads.assign — assign to loan officer
+- [x] leads.addNote — add note to lead
+- [x] leads.updateNote — edit note
+- [x] leads.deleteNote — delete note
+- [x] leads.addActivity — log activity (call, email, meeting)
+- [x] leads.convertToDeal — convert qualified lead to deal
+- [ ] leads.delete — soft delete lead (Phase 3)
+
+### Frontend - Lead Pages
+- [x] Lead intake form page (4-step wizard with LTV preview)
+- [x] Lead list page with Kanban pipeline view and table view
+- [x] Lead detail page with activity timeline and notes
+- [x] Lead assignment (via assign procedure)
+- [x] Lead status transition UI (dropdown + Convert to Deal button)
+- [x] Convert to deal (one-click from detail page)
+- [x] Add navigation entry in sidebar
+
+### Testing
+- [x] leads.create tests (5 cases)
+- [x] leads.list tests (filtering, pagination, tenant isolation)
+- [x] leads.updateStatus tests (valid/invalid transitions)
+- [x] leads.addNote tests
+- [x] leads.convertToDeal tests (3 cases)

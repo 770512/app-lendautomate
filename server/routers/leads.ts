@@ -1,0 +1,424 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { protectedProcedure, router } from "../_core/trpc";
+import { createAuditLog } from "../db";
+import {
+  addLeadActivity,
+  addLeadNote,
+  countLeadsByStatus,
+  createLead,
+  deleteLeadNote,
+  getLeadById,
+  isValidStatusTransition,
+  listLeadActivities,
+  listLeadNotes,
+  listLeads,
+  updateLead,
+  updateLeadNote,
+} from "../leads.db";
+
+// ─────────────────────────────────────────────
+// SHARED SCHEMAS
+// ─────────────────────────────────────────────
+
+const leadStatusEnum = z.enum(["new", "contacted", "qualified", "proposal_sent", "negotiating", "converted", "lost", "duplicate"]);
+const leadPriorityEnum = z.enum(["low", "medium", "high", "urgent"]);
+const leadSourceEnum = z.enum(["website", "referral", "broker", "direct", "social", "email_campaign", "phone", "other"]);
+const productTypeEnum = z.enum(["bridge", "construction", "rehab", "commercial"]);
+
+const createLeadSchema = z.object({
+  firstName: z.string().min(1, "First name is required").max(100),
+  lastName: z.string().min(1, "Last name is required").max(100),
+  email: z.string().email("Invalid email").optional().or(z.literal("")),
+  phone: z.string().max(30).optional(),
+  companyName: z.string().max(200).optional(),
+  loanPurpose: z.string().max(100).optional(),
+  productType: productTypeEnum.optional(),
+  requestedAmount: z.number().positive().optional(),
+  propertyAddress: z.string().optional(),
+  propertyType: z.string().max(100).optional(),
+  propertyValue: z.number().positive().optional(),
+  creditScore: z.number().int().min(300).max(850).optional(),
+  source: leadSourceEnum.default("website"),
+  referredBy: z.string().max(200).optional(),
+  priority: leadPriorityEnum.default("medium"),
+  tags: z.array(z.string()).optional(),
+  notes: z.string().optional(),
+  followUpAt: z.string().datetime().optional(), // ISO string
+  assignedTo: z.number().int().positive().optional(),
+});
+
+const updateLeadSchema = createLeadSchema.partial();
+
+// ─────────────────────────────────────────────
+// LEADS ROUTER
+// ─────────────────────────────────────────────
+
+export const leadsRouter = router({
+  // Create a new lead
+  create: protectedProcedure
+    .input(createLeadSchema)
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const leadId = await createLead({
+        tenantId: ctx.user.tenantId,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email || null,
+        phone: input.phone || null,
+        companyName: input.companyName || null,
+        loanPurpose: input.loanPurpose || null,
+        productType: input.productType || null,
+        requestedAmount: input.requestedAmount?.toString() || null,
+        propertyAddress: input.propertyAddress || null,
+        propertyType: input.propertyType || null,
+        propertyValue: input.propertyValue?.toString() || null,
+        creditScore: input.creditScore || null,
+        source: input.source,
+        referredBy: input.referredBy || null,
+        priority: input.priority,
+        tags: input.tags || null,
+        notes: input.notes || null,
+        followUpAt: input.followUpAt ? new Date(input.followUpAt) : null,
+        assignedTo: input.assignedTo || null,
+        status: "new",
+      });
+
+      // Log the creation activity
+      await addLeadActivity({
+        leadId,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: "system",
+        title: "Lead created",
+        description: `Lead created by ${ctx.user.name || ctx.user.email}`,
+        metadata: { source: input.source },
+      });
+
+      // Audit log
+      await createAuditLog({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        entityType: "lead",
+        entityId: String(leadId),
+        action: "created",
+        after: { firstName: input.firstName, lastName: input.lastName, status: "new" },
+        ipAddress: ctx.req.headers["x-forwarded-for"] as string || ctx.req.socket?.remoteAddress,
+      });
+
+      return { success: true, leadId };
+    }),
+
+  // List leads with filters
+  list: protectedProcedure
+    .input(z.object({
+      status: leadStatusEnum.optional(),
+      assignedTo: z.number().int().optional(),
+      productType: productTypeEnum.optional(),
+      priority: leadPriorityEnum.optional(),
+      source: leadSourceEnum.optional(),
+      search: z.string().max(100).optional(),
+      page: z.number().int().min(1).default(1),
+      limit: z.number().int().min(1).max(100).default(20),
+      sortBy: z.enum(["createdAt", "name", "amount", "priority"]).default("createdAt"),
+      sortDir: z.enum(["asc", "desc"]).default("desc"),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      return listLeads(ctx.user.tenantId, input);
+    }),
+
+  // Get a single lead with full details
+  get: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const lead = await getLeadById(input.id, ctx.user.tenantId);
+      if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      const [activities, notes] = await Promise.all([
+        listLeadActivities(input.id, ctx.user.tenantId),
+        listLeadNotes(input.id, ctx.user.tenantId),
+      ]);
+
+      return { ...lead, activities, notes };
+    }),
+
+  // Update lead details
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      data: updateLeadSchema,
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      await updateLead(input.id, ctx.user.tenantId, {
+        ...input.data,
+        requestedAmount: input.data.requestedAmount?.toString(),
+        propertyValue: input.data.propertyValue?.toString(),
+        followUpAt: input.data.followUpAt ? new Date(input.data.followUpAt) : undefined,
+      } as any);
+
+      await addLeadActivity({
+        leadId: input.id,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: "system",
+        title: "Lead updated",
+        description: `Lead details updated by ${ctx.user.name || ctx.user.email}`,
+      });
+
+      await createAuditLog({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        entityType: "lead",
+        entityId: String(input.id),
+        action: "updated",
+        before: existing.lead as any,
+        after: input.data as any,
+      });
+
+      return { success: true };
+    }),
+
+  // Update lead status with transition validation
+  updateStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      status: leadStatusEnum,
+      lostReason: z.string().max(255).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      const currentStatus = existing.lead.status;
+      if (!isValidStatusTransition(currentStatus, input.status)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot transition from "${currentStatus}" to "${input.status}"`,
+        });
+      }
+
+      await updateLead(input.id, ctx.user.tenantId, {
+        status: input.status,
+        lostReason: input.lostReason || null,
+        lastContactedAt: ["contacted", "qualified", "proposal_sent", "negotiating"].includes(input.status)
+          ? new Date()
+          : undefined,
+      } as any);
+
+      await addLeadActivity({
+        leadId: input.id,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: "status_change",
+        title: `Status changed to ${input.status.replace(/_/g, " ")}`,
+        description: input.lostReason ? `Reason: ${input.lostReason}` : undefined,
+        metadata: { from: currentStatus, to: input.status },
+      });
+
+      return { success: true };
+    }),
+
+  // Assign lead to a user
+  assign: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      assignedTo: z.number().int().positive().nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      await updateLead(input.id, ctx.user.tenantId, { assignedTo: input.assignedTo } as any);
+
+      await addLeadActivity({
+        leadId: input.id,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: "assigned",
+        title: input.assignedTo ? "Lead assigned" : "Lead unassigned",
+        metadata: { assignedTo: input.assignedTo },
+      });
+
+      return { success: true };
+    }),
+
+  // Log an activity (call, email, meeting)
+  logActivity: protectedProcedure
+    .input(z.object({
+      leadId: z.number().int().positive(),
+      activityType: z.enum(["call", "email_sent", "email_received", "meeting"]),
+      title: z.string().min(1).max(255),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getLeadById(input.leadId, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      const activityId = await addLeadActivity({
+        leadId: input.leadId,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: input.activityType,
+        title: input.title,
+        description: input.description || null,
+      });
+
+      // Update lastContactedAt
+      await updateLead(input.leadId, ctx.user.tenantId, { lastContactedAt: new Date() } as any);
+
+      return { success: true, activityId };
+    }),
+
+  // Add a note to a lead
+  addNote: protectedProcedure
+    .input(z.object({
+      leadId: z.number().int().positive(),
+      content: z.string().min(1, "Note content is required"),
+      isPinned: z.boolean().default(false),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getLeadById(input.leadId, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      const noteId = await addLeadNote({
+        leadId: input.leadId,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        content: input.content,
+        isPinned: input.isPinned,
+      });
+
+      await addLeadActivity({
+        leadId: input.leadId,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: "note_added",
+        title: "Note added",
+        description: input.content.substring(0, 100),
+      });
+
+      return { success: true, noteId };
+    }),
+
+  // Update a note
+  updateNote: protectedProcedure
+    .input(z.object({
+      noteId: z.number().int().positive(),
+      leadId: z.number().int().positive(),
+      content: z.string().min(1).optional(),
+      isPinned: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      await updateLeadNote(input.noteId, input.leadId, ctx.user.tenantId, {
+        content: input.content,
+        isPinned: input.isPinned,
+      });
+      return { success: true };
+    }),
+
+  // Delete a note
+  deleteNote: protectedProcedure
+    .input(z.object({
+      noteId: z.number().int().positive(),
+      leadId: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      await deleteLeadNote(input.noteId, input.leadId, ctx.user.tenantId);
+      return { success: true };
+    }),
+
+  // Get pipeline summary (counts by status)
+  pipeline: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const counts = await countLeadsByStatus(ctx.user.tenantId);
+      return counts.map(r => ({ status: r.status, count: Number(r.count) }));
+    }),
+
+  // Convert lead to deal (marks as converted, returns deal stub)
+  convertToDeal: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+
+      if (existing.lead.status === "converted") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Lead is already converted" });
+      }
+
+      if (!isValidStatusTransition(existing.lead.status, "converted")) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Lead must be in "negotiating" status to convert. Current status: ${existing.lead.status}`,
+        });
+      }
+
+      await updateLead(input.id, ctx.user.tenantId, {
+        status: "converted",
+        convertedAt: new Date(),
+      } as any);
+
+      await addLeadActivity({
+        leadId: input.id,
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        userName: ctx.user.name || undefined,
+        activityType: "converted",
+        title: "Lead converted to deal",
+        description: `Converted by ${ctx.user.name || ctx.user.email}`,
+      });
+
+      await createAuditLog({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        entityType: "lead",
+        entityId: String(input.id),
+        action: "converted",
+        before: { status: existing.lead.status },
+        after: { status: "converted" },
+      });
+
+      return { success: true, message: "Lead converted. Deal creation coming in Phase 3." };
+    }),
+});

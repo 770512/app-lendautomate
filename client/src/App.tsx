@@ -13,6 +13,9 @@ import Users from "./pages/Users";
 import Roles from "./pages/Roles";
 import TenantConfig from "./pages/TenantConfig";
 import AuditLog from "./pages/AuditLog";
+import Leads from "./pages/Leads";
+import LeadIntake from "./pages/LeadIntake";
+import LeadDetail from "./pages/LeadDetail";
 import { useEffect } from "react";
 
 const PUBLIC_ROUTES = ["/login", "/register"];
@@ -46,6 +49,9 @@ function Router() {
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} />} />
       <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
+      <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} />} />
+      <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} />} />
+      <Route path="/leads" component={() => <ProtectedRoute component={Leads} />} />
       <Route path="/" component={() => { const [, nav] = useLocation(); useEffect(() => nav("/login"), []); return null; }} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

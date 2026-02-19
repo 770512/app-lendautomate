@@ -15,6 +15,13 @@
       "when": 1771519255709,
       "tag": "0001_cheerful_vector",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1771521423181,
+      "tag": "0002_lazy_karen_page",
+      "breakpoints": true
     }
   ]
 }

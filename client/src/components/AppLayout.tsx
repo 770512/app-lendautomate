@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   LayoutDashboard, Users, Shield, Building2, Activity,
-  LogOut, ChevronRight, Menu, X, Settings
+  LogOut, ChevronRight, Menu, X, Settings, UserPlus
 } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -15,6 +15,7 @@ import { toast } from "sonner";
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Leads", href: "/leads", icon: UserPlus },
   { label: "Users", href: "/users", icon: Users },
   { label: "Roles & Permissions", href: "/roles", icon: Shield },
   { label: "Tenant Config", href: "/tenants", icon: Building2 },

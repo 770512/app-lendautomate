@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
+import { leadsRouter } from "./routers/leads";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -672,6 +673,7 @@ export const appRouter = router({
   feeConfig: feeConfigRouter,
   audit: auditRouter,
   setup: setupRouter,
+  leads: leadsRouter,
 });
 
 export type AppRouter = typeof appRouter;
