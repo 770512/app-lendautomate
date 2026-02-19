@@ -346,3 +346,227 @@ export const leadNotes = mysqlTable("lead_notes", {
 
 export type LeadNote = typeof leadNotes.$inferSelect;
 export type InsertLeadNote = typeof leadNotes.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DEALS (Loan Origination)
+// ─────────────────────────────────────────────
+export const deals = mysqlTable("deals", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  leadId: int("leadId").references(() => leads.id),
+
+  // Loan Identification
+  loanNumber: varchar("loanNumber", { length: 50 }).notNull(),
+
+  // Borrower Info (copied/updated from lead)
+  borrowerFirstName: varchar("borrowerFirstName", { length: 100 }).notNull(),
+  borrowerLastName: varchar("borrowerLastName", { length: 100 }).notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }),
+  borrowerPhone: varchar("borrowerPhone", { length: 30 }),
+  borrowerCompany: varchar("borrowerCompany", { length: 200 }),
+  coBorrowerName: varchar("coBorrowerName", { length: 200 }),
+
+  // Property Info
+  propertyAddress: text("propertyAddress"),
+  propertyCity: varchar("propertyCity", { length: 100 }),
+  propertyState: varchar("propertyState", { length: 50 }),
+  propertyZip: varchar("propertyZip", { length: 20 }),
+  propertyType: varchar("propertyType", { length: 100 }),
+  propertyValue: decimal("propertyValue", { precision: 15, scale: 2 }),
+
+  // Loan Terms
+  productType: mysqlEnum("productType", ["bridge", "construction", "rehab", "commercial"]).notNull(),
+  loanPurpose: varchar("loanPurpose", { length: 100 }),
+  loanAmount: decimal("loanAmount", { precision: 15, scale: 2 }).notNull(),
+  interestRate: decimal("interestRate", { precision: 6, scale: 4 }),
+  termMonths: int("termMonths"),
+  amortizationMonths: int("amortizationMonths"),
+  ltv: decimal("ltv", { precision: 5, scale: 2 }),
+  arv: decimal("arv", { precision: 15, scale: 2 }), // After Repair Value
+  arvLtv: decimal("arvLtv", { precision: 5, scale: 2 }),
+  originationFee: decimal("originationFee", { precision: 10, scale: 2 }),
+  originationFeePercent: decimal("originationFeePercent", { precision: 5, scale: 3 }),
+  processingFee: decimal("processingFee", { precision: 10, scale: 2 }),
+  otherFees: json("otherFees").$type<Array<{ name: string; amount: number; isPercent: boolean }>>(),
+  paymentType: mysqlEnum("paymentType", ["interest_only", "amortizing", "balloon"]).default("interest_only"),
+  prepaymentPenalty: boolean("prepaymentPenalty").default(false),
+  prepaymentMonths: int("prepaymentMonths"),
+  jurisdiction: varchar("jurisdiction", { length: 10 }),
+  currency: mysqlEnum("currency", ["USD", "CAD"]).default("USD"),
+
+  // Construction-specific
+  constructionBudget: decimal("constructionBudget", { precision: 15, scale: 2 }),
+  numberOfDraws: int("numberOfDraws"),
+  rehabBudget: decimal("rehabBudget", { precision: 15, scale: 2 }),
+
+  // Pipeline Stage & Status
+  stage: mysqlEnum("stage", [
+    "application",
+    "processing",
+    "underwriting",
+    "approved",
+    "conditional_approval",
+    "clear_to_close",
+    "closing",
+    "funded",
+    "withdrawn",
+    "declined"
+  ]).default("application").notNull(),
+
+  // Assignment
+  assignedLO: int("assignedLO").references(() => users.id),   // Loan Officer
+  assignedUW: int("assignedUW").references(() => users.id),   // Underwriter
+  assignedCL: int("assignedCL").references(() => users.id),   // Closer
+
+  // Dates
+  applicationDate: timestamp("applicationDate").defaultNow(),
+  targetCloseDate: timestamp("targetCloseDate"),
+  approvalDate: timestamp("approvalDate"),
+  fundedDate: timestamp("fundedDate"),
+  withdrawnDate: timestamp("withdrawnDate"),
+
+  // Underwriting
+  creditScore: int("creditScore"),
+  dscr: decimal("dscr", { precision: 5, scale: 2 }),
+  uwNotes: text("uwNotes"),
+  declineReason: text("declineReason"),
+
+  // Compliance
+  compliancePack: varchar("compliancePack", { length: 50 }),
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_deals_tenantId").on(t.tenantId),
+  index("idx_deals_leadId").on(t.leadId),
+  index("idx_deals_stage").on(t.stage),
+  index("idx_deals_assignedLO").on(t.assignedLO),
+  index("idx_deals_assignedUW").on(t.assignedUW),
+  index("idx_deals_loanNumber").on(t.loanNumber),
+]);
+
+export type Deal = typeof deals.$inferSelect;
+export type InsertDeal = typeof deals.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DEAL CONDITIONS (PTD / PTC)
+// ─────────────────────────────────────────────
+export const dealConditions = mysqlTable("deal_conditions", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  conditionType: mysqlEnum("conditionType", ["ptd", "ptc", "ptp"]).default("ptd").notNull(), // prior to docs, prior to close, prior to purchase
+  category: varchar("category", { length: 100 }), // credit, income, property, title, insurance, legal, etc.
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  status: mysqlEnum("status", ["outstanding", "received", "waived", "satisfied"]).default("outstanding").notNull(),
+  priority: mysqlEnum("priority", ["low", "medium", "high"]).default("medium"),
+  dueDate: timestamp("dueDate"),
+  assignedTo: int("assignedTo").references(() => users.id),
+  satisfiedAt: timestamp("satisfiedAt"),
+  satisfiedBy: int("satisfiedBy").references(() => users.id),
+  waivedAt: timestamp("waivedAt"),
+  waivedBy: int("waivedBy").references(() => users.id),
+  waivedReason: text("waivedReason"),
+  notes: text("notes"),
+
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_deal_conditions_dealId").on(t.dealId),
+  index("idx_deal_conditions_status").on(t.status),
+]);
+
+export type DealCondition = typeof dealConditions.$inferSelect;
+export type InsertDealCondition = typeof dealConditions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DEAL DOCUMENTS
+// ─────────────────────────────────────────────
+export const dealDocuments = mysqlTable("deal_documents", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  name: varchar("name", { length: 255 }).notNull(),
+  documentType: varchar("documentType", { length: 100 }).notNull(), // appraisal, title_report, insurance, tax_return, bank_statement, etc.
+  category: varchar("category", { length: 100 }), // borrower, property, legal, financial, compliance
+  status: mysqlEnum("status", ["required", "pending", "received", "approved", "rejected", "waived"]).default("required").notNull(),
+  isRequired: boolean("isRequired").default(true).notNull(),
+
+  // File info (stored in S3)
+  fileUrl: text("fileUrl"),
+  fileKey: varchar("fileKey", { length: 500 }),
+  fileName: varchar("fileName", { length: 255 }),
+  fileSize: int("fileSize"),
+  mimeType: varchar("mimeType", { length: 100 }),
+
+  uploadedBy: int("uploadedBy").references(() => users.id),
+  uploadedAt: timestamp("uploadedAt"),
+  reviewedBy: int("reviewedBy").references(() => users.id),
+  reviewedAt: timestamp("reviewedAt"),
+  rejectionReason: text("rejectionReason"),
+  expiresAt: timestamp("expiresAt"),
+  notes: text("notes"),
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_deal_documents_dealId").on(t.dealId),
+  index("idx_deal_documents_status").on(t.status),
+]);
+
+export type DealDocument = typeof dealDocuments.$inferSelect;
+export type InsertDealDocument = typeof dealDocuments.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DEAL TIMELINE (activity log)
+// ─────────────────────────────────────────────
+export const dealTimeline = mysqlTable("deal_timeline", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  userEmail: varchar("userEmail", { length: 320 }),
+  userName: varchar("userName", { length: 200 }),
+
+  eventType: mysqlEnum("eventType", [
+    "stage_change", "condition_added", "condition_satisfied", "condition_waived",
+    "document_uploaded", "document_approved", "document_rejected",
+    "note_added", "assigned", "call", "email_sent", "email_received",
+    "meeting", "approval", "decline", "funded", "system"
+  ]).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  metadata: json("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_deal_timeline_dealId").on(t.dealId),
+  index("idx_deal_timeline_createdAt").on(t.createdAt),
+]);
+
+export type DealTimeline = typeof dealTimeline.$inferSelect;
+export type InsertDealTimeline = typeof dealTimeline.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DEAL NOTES
+// ─────────────────────────────────────────────
+export const dealNotes = mysqlTable("deal_notes", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  userEmail: varchar("userEmail", { length: 320 }),
+  userName: varchar("userName", { length: 200 }),
+  content: text("content").notNull(),
+  isPinned: boolean("isPinned").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_deal_notes_dealId").on(t.dealId),
+]);
+
+export type DealNote = typeof dealNotes.$inferSelect;
+export type InsertDealNote = typeof dealNotes.$inferInsert;

@@ -1,0 +1,664 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { protectedProcedure, router } from "../_core/trpc";
+import { createAuditLog } from "../db";
+import {
+  createDeal, listDeals, getDealById, updateDeal, countDealsByStage,
+  isValidStageTransition, getAllowedNextStages, generateLoanNumber,
+  addDealCondition, listDealConditions, getDealConditionById, updateDealCondition, deleteDealCondition,
+  addDealDocument, listDealDocuments, getDealDocumentById, updateDealDocument,
+  addDealTimeline, listDealTimeline,
+  addDealNote, listDealNotes, updateDealNote, deleteDealNote,
+  getDefaultDocumentChecklist, getDefaultConditions,
+} from "../deals.db";
+
+// ─── Input Schemas ────────────────────────────────────────────────────────────
+
+const createDealSchema = z.object({
+  leadId: z.number().int().positive().optional(),
+  borrowerFirstName: z.string().min(1, "First name is required"),
+  borrowerLastName: z.string().min(1, "Last name is required"),
+  borrowerEmail: z.string().email().optional().or(z.literal("")),
+  borrowerPhone: z.string().optional(),
+  borrowerCompany: z.string().optional(),
+  coBorrowerName: z.string().optional(),
+  propertyAddress: z.string().optional(),
+  propertyCity: z.string().optional(),
+  propertyState: z.string().optional(),
+  propertyZip: z.string().optional(),
+  propertyType: z.string().optional(),
+  propertyValue: z.string().optional(),
+  productType: z.enum(["bridge", "construction", "rehab", "commercial"]),
+  loanPurpose: z.string().optional(),
+  loanAmount: z.string().min(1, "Loan amount is required"),
+  interestRate: z.string().optional(),
+  termMonths: z.number().int().positive().optional(),
+  amortizationMonths: z.number().int().positive().optional(),
+  ltv: z.string().optional(),
+  arv: z.string().optional(),
+  arvLtv: z.string().optional(),
+  originationFee: z.string().optional(),
+  originationFeePercent: z.string().optional(),
+  processingFee: z.string().optional(),
+  paymentType: z.enum(["interest_only", "amortizing", "balloon"]).optional(),
+  prepaymentPenalty: z.boolean().optional(),
+  prepaymentMonths: z.number().int().optional(),
+  jurisdiction: z.string().optional(),
+  currency: z.enum(["USD", "CAD"]).optional(),
+  constructionBudget: z.string().optional(),
+  numberOfDraws: z.number().int().optional(),
+  rehabBudget: z.string().optional(),
+  creditScore: z.number().int().min(300).max(850).optional(),
+  targetCloseDate: z.string().optional(),
+  seedDefaults: z.boolean().optional().default(true), // auto-seed conditions and documents
+});
+
+const updateDealSchema = z.object({
+  id: z.number().int().positive(),
+  data: createDealSchema.partial().omit({ leadId: true, seedDefaults: true }),
+});
+
+const conditionSchema = z.object({
+  dealId: z.number().int().positive(),
+  conditionType: z.enum(["ptd", "ptc", "ptp"]).default("ptd"),
+  category: z.string().optional(),
+  title: z.string().min(1, "Title is required"),
+  description: z.string().optional(),
+  priority: z.enum(["low", "medium", "high"]).optional(),
+  dueDate: z.string().optional(),
+  assignedTo: z.number().int().positive().optional(),
+  notes: z.string().optional(),
+});
+
+const documentSchema = z.object({
+  dealId: z.number().int().positive(),
+  name: z.string().min(1, "Document name is required"),
+  documentType: z.string().min(1, "Document type is required"),
+  category: z.string().optional(),
+  isRequired: z.boolean().optional().default(true),
+  notes: z.string().optional(),
+  expiresAt: z.string().optional(),
+});
+
+// ─── Router ───────────────────────────────────────────────────────────────────
+
+export const dealsRouter = router({
+
+  // ── Create Deal ─────────────────────────────────────────────────────────────
+  create: protectedProcedure
+    .input(createDealSchema)
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const loanNumber = generateLoanNumber(tenantId);
+
+      const dealId = await createDeal({
+        tenantId,
+        leadId: input.leadId ?? null,
+        loanNumber,
+        borrowerFirstName: input.borrowerFirstName,
+        borrowerLastName: input.borrowerLastName,
+        borrowerEmail: input.borrowerEmail || null,
+        borrowerPhone: input.borrowerPhone ?? null,
+        borrowerCompany: input.borrowerCompany ?? null,
+        coBorrowerName: input.coBorrowerName ?? null,
+        propertyAddress: input.propertyAddress ?? null,
+        propertyCity: input.propertyCity ?? null,
+        propertyState: input.propertyState ?? null,
+        propertyZip: input.propertyZip ?? null,
+        propertyType: input.propertyType ?? null,
+        propertyValue: input.propertyValue ?? null,
+        productType: input.productType,
+        loanPurpose: input.loanPurpose ?? null,
+        loanAmount: input.loanAmount,
+        interestRate: input.interestRate ?? null,
+        termMonths: input.termMonths ?? null,
+        amortizationMonths: input.amortizationMonths ?? null,
+        ltv: input.ltv ?? null,
+        arv: input.arv ?? null,
+        arvLtv: input.arvLtv ?? null,
+        originationFee: input.originationFee ?? null,
+        originationFeePercent: input.originationFeePercent ?? null,
+        processingFee: input.processingFee ?? null,
+        paymentType: input.paymentType ?? "interest_only",
+        prepaymentPenalty: input.prepaymentPenalty ?? false,
+        prepaymentMonths: input.prepaymentMonths ?? null,
+        jurisdiction: input.jurisdiction ?? null,
+        currency: input.currency ?? "USD",
+        constructionBudget: input.constructionBudget ?? null,
+        numberOfDraws: input.numberOfDraws ?? null,
+        rehabBudget: input.rehabBudget ?? null,
+        creditScore: input.creditScore ?? null,
+        assignedLO: (ctx.user as any).id,
+        targetCloseDate: input.targetCloseDate ? new Date(input.targetCloseDate) : null,
+        stage: "application",
+      });
+
+      // Seed default document checklist
+      if (input.seedDefaults !== false) {
+        const defaultDocs = getDefaultDocumentChecklist(input.productType);
+        await Promise.all(defaultDocs.map(doc =>
+          addDealDocument({ dealId, tenantId, ...doc })
+        ));
+
+        // Seed default conditions
+        const defaultConditions = getDefaultConditions(input.productType);
+        await Promise.all(defaultConditions.map(cond =>
+          addDealCondition({
+            dealId,
+            tenantId,
+            ...cond,
+            createdBy: (ctx.user as any).id,
+          })
+        ));
+      }
+
+      // Log timeline event
+      await addDealTimeline({
+        dealId,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "stage_change",
+        title: "Deal Created",
+        description: `Loan ${loanNumber} created in Application stage`,
+        metadata: { loanNumber, productType: input.productType, loanAmount: input.loanAmount },
+      });
+
+      await createAuditLog({
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        entityType: "deal",
+        entityId: String(dealId),
+        action: "created",
+        after: { loanNumber, productType: input.productType, loanAmount: input.loanAmount },
+        ipAddress: (ctx.req as any)?.socket?.remoteAddress ?? null,
+      });
+
+      return { success: true, dealId, loanNumber };
+    }),
+
+  // ── List Deals ──────────────────────────────────────────────────────────────
+  list: protectedProcedure
+    .input(z.object({
+      page: z.number().int().positive().default(1),
+      limit: z.number().int().positive().max(100).default(20),
+      stage: z.string().optional(),
+      productType: z.string().optional(),
+      assignedLO: z.number().int().positive().optional(),
+      assignedUW: z.number().int().positive().optional(),
+      search: z.string().optional(),
+      sortBy: z.enum(["createdAt", "loanAmount", "loanNumber", "stage"]).default("createdAt"),
+      sortDir: z.enum(["asc", "desc"]).default("desc"),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      return listDeals(tenantId, input);
+    }),
+
+  // ── Get Single Deal ─────────────────────────────────────────────────────────
+  get: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const result = await getDealById(input.id, tenantId);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const [conditions, documents, timeline, notes] = await Promise.all([
+        listDealConditions(input.id, tenantId),
+        listDealDocuments(input.id, tenantId),
+        listDealTimeline(input.id, tenantId),
+        listDealNotes(input.id, tenantId),
+      ]);
+
+      return { ...result, conditions, documents, timeline, notes };
+    }),
+
+  // ── Update Deal ─────────────────────────────────────────────────────────────
+  update: protectedProcedure
+    .input(updateDealSchema)
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const existing = await getDealById(input.id, tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      await updateDeal(input.id, tenantId, input.data as any);
+
+      await addDealTimeline({
+        dealId: input.id,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "system",
+        title: "Deal Updated",
+        description: `Loan details updated by ${ctx.user?.name ?? ctx.user?.email}`,
+      });
+
+      await createAuditLog({
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        entityType: "deal",
+        entityId: String(input.id),
+        action: "updated",
+        before: existing.deal as any,
+        after: input.data as any,
+        ipAddress: (ctx.req as any)?.socket?.remoteAddress ?? null,
+      });
+
+      return { success: true };
+    }),
+
+  // ── Update Stage ────────────────────────────────────────────────────────────
+  updateStage: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      stage: z.enum(["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing", "funded", "withdrawn", "declined"]),
+      reason: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const result = await getDealById(input.id, tenantId);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const { deal } = result;
+
+      if (!isValidStageTransition(deal.stage, input.stage)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot transition from "${deal.stage}" to "${input.stage}". Allowed: ${getAllowedNextStages(deal.stage).join(", ")}`,
+        });
+      }
+
+      const updateData: Record<string, unknown> = { stage: input.stage };
+
+      // Set date stamps based on stage
+      if (input.stage === "approved" || input.stage === "conditional_approval") {
+        updateData.approvalDate = new Date();
+      } else if (input.stage === "funded") {
+        updateData.fundedDate = new Date();
+      } else if (input.stage === "withdrawn") {
+        updateData.withdrawnDate = new Date();
+      } else if (input.stage === "declined" && input.reason) {
+        updateData.declineReason = input.reason;
+      }
+
+      await updateDeal(input.id, tenantId, updateData as any);
+
+      await addDealTimeline({
+        dealId: input.id,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "stage_change",
+        title: `Stage Changed: ${deal.stage} → ${input.stage}`,
+        description: input.reason ?? `Deal moved to ${input.stage} by ${ctx.user?.name ?? ctx.user?.email}`,
+        metadata: { fromStage: deal.stage, toStage: input.stage },
+      });
+
+      return { success: true };
+    }),
+
+  // ── Assign LO / UW / CL ─────────────────────────────────────────────────────
+  assign: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      assignedLO: z.number().int().positive().nullable().optional(),
+      assignedUW: z.number().int().positive().nullable().optional(),
+      assignedCL: z.number().int().positive().nullable().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const result = await getDealById(input.id, tenantId);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const updateData: Record<string, unknown> = {};
+      if (input.assignedLO !== undefined) updateData.assignedLO = input.assignedLO;
+      if (input.assignedUW !== undefined) updateData.assignedUW = input.assignedUW;
+      if (input.assignedCL !== undefined) updateData.assignedCL = input.assignedCL;
+
+      await updateDeal(input.id, tenantId, updateData as any);
+
+      await addDealTimeline({
+        dealId: input.id,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "assigned",
+        title: "Deal Assignment Updated",
+        description: `Assignment updated by ${ctx.user?.name ?? ctx.user?.email}`,
+        metadata: updateData,
+      });
+
+      return { success: true };
+    }),
+
+  // ── Pipeline Summary ────────────────────────────────────────────────────────
+  pipeline: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const counts = await countDealsByStage(tenantId);
+      return counts.map(r => ({ stage: r.stage, count: Number(r.count) }));
+    }),
+
+  // ── Allowed Stage Transitions ───────────────────────────────────────────────
+  allowedStages: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const result = await getDealById(input.id, tenantId);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      return getAllowedNextStages(result.deal.stage);
+    }),
+
+  // ── Conditions ──────────────────────────────────────────────────────────────
+  addCondition: protectedProcedure
+    .input(conditionSchema)
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const deal = await getDealById(input.dealId, tenantId);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const conditionId = await addDealCondition({
+        ...input,
+        tenantId,
+        dueDate: input.dueDate ? new Date(input.dueDate) : null,
+        createdBy: (ctx.user as any).id,
+      });
+
+      await addDealTimeline({
+        dealId: input.dealId,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "condition_added",
+        title: `Condition Added: ${input.title}`,
+        description: `${input.conditionType.toUpperCase()} condition added`,
+        metadata: { conditionId, conditionType: input.conditionType },
+      });
+
+      return { success: true, conditionId };
+    }),
+
+  updateCondition: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      dealId: z.number().int().positive(),
+      status: z.enum(["outstanding", "received", "waived", "satisfied"]).optional(),
+      title: z.string().optional(),
+      description: z.string().optional(),
+      priority: z.enum(["low", "medium", "high"]).optional(),
+      dueDate: z.string().nullable().optional(),
+      assignedTo: z.number().int().positive().nullable().optional(),
+      notes: z.string().optional(),
+      waivedReason: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const condition = await getDealConditionById(input.id, tenantId);
+      if (!condition) throw new TRPCError({ code: "NOT_FOUND", message: "Condition not found" });
+
+      const updateData: Record<string, unknown> = {};
+      if (input.title !== undefined) updateData.title = input.title;
+      if (input.description !== undefined) updateData.description = input.description;
+      if (input.priority !== undefined) updateData.priority = input.priority;
+      if (input.dueDate !== undefined) updateData.dueDate = input.dueDate ? new Date(input.dueDate) : null;
+      if (input.assignedTo !== undefined) updateData.assignedTo = input.assignedTo;
+      if (input.notes !== undefined) updateData.notes = input.notes;
+
+      if (input.status && input.status !== condition.status) {
+        updateData.status = input.status;
+        if (input.status === "satisfied") {
+          updateData.satisfiedAt = new Date();
+          updateData.satisfiedBy = (ctx.user as any).id;
+        } else if (input.status === "waived") {
+          updateData.waivedAt = new Date();
+          updateData.waivedBy = (ctx.user as any).id;
+          updateData.waivedReason = input.waivedReason ?? null;
+        }
+
+        const eventType = input.status === "satisfied" ? "condition_satisfied"
+          : input.status === "waived" ? "condition_waived"
+          : "system";
+
+        await addDealTimeline({
+          dealId: input.dealId,
+          tenantId,
+          userId: (ctx.user as any).id,
+          userEmail: ctx.user?.email ?? null,
+          userName: ctx.user?.name ?? null,
+          eventType: eventType as any,
+          title: `Condition ${input.status}: ${condition.title}`,
+          description: input.waivedReason ?? `Condition marked as ${input.status}`,
+        });
+      }
+
+      await updateDealCondition(input.id, tenantId, updateData as any);
+      return { success: true };
+    }),
+
+  deleteCondition: protectedProcedure
+    .input(z.object({ id: z.number().int().positive(), dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const condition = await getDealConditionById(input.id, tenantId);
+      if (!condition) throw new TRPCError({ code: "NOT_FOUND", message: "Condition not found" });
+
+      await deleteDealCondition(input.id, tenantId);
+      return { success: true };
+    }),
+
+  // ── Documents ───────────────────────────────────────────────────────────────
+  addDocument: protectedProcedure
+    .input(documentSchema)
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const deal = await getDealById(input.dealId, tenantId);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const docId = await addDealDocument({
+        ...input,
+        tenantId,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+      });
+
+      await addDealTimeline({
+        dealId: input.dealId,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "document_uploaded",
+        title: `Document Added: ${input.name}`,
+        description: `Document checklist item added`,
+        metadata: { docId, documentType: input.documentType },
+      });
+
+      return { success: true, docId };
+    }),
+
+  updateDocument: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      dealId: z.number().int().positive(),
+      status: z.enum(["required", "pending", "received", "approved", "rejected", "waived"]).optional(),
+      fileUrl: z.string().url().optional(),
+      fileKey: z.string().optional(),
+      fileName: z.string().optional(),
+      fileSize: z.number().int().optional(),
+      mimeType: z.string().optional(),
+      notes: z.string().optional(),
+      rejectionReason: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const doc = await getDealDocumentById(input.id, tenantId);
+      if (!doc) throw new TRPCError({ code: "NOT_FOUND", message: "Document not found" });
+
+      const updateData: Record<string, unknown> = {};
+      if (input.notes !== undefined) updateData.notes = input.notes;
+      if (input.fileUrl !== undefined) {
+        updateData.fileUrl = input.fileUrl;
+        updateData.fileKey = input.fileKey ?? null;
+        updateData.fileName = input.fileName ?? null;
+        updateData.fileSize = input.fileSize ?? null;
+        updateData.mimeType = input.mimeType ?? null;
+        updateData.uploadedBy = (ctx.user as any).id;
+        updateData.uploadedAt = new Date();
+        if (!input.status) updateData.status = "received";
+      }
+
+      if (input.status && input.status !== doc.status) {
+        updateData.status = input.status;
+        if (input.status === "approved" || input.status === "rejected") {
+          updateData.reviewedBy = (ctx.user as any).id;
+          updateData.reviewedAt = new Date();
+          if (input.status === "rejected") updateData.rejectionReason = input.rejectionReason ?? null;
+        }
+
+        const eventType = input.status === "approved" ? "document_approved"
+          : input.status === "rejected" ? "document_rejected"
+          : "document_uploaded";
+
+        await addDealTimeline({
+          dealId: input.dealId,
+          tenantId,
+          userId: (ctx.user as any).id,
+          userEmail: ctx.user?.email ?? null,
+          userName: ctx.user?.name ?? null,
+          eventType: eventType as any,
+          title: `Document ${input.status}: ${doc.name}`,
+          description: input.rejectionReason ?? `Document marked as ${input.status}`,
+        });
+      }
+
+      await updateDealDocument(input.id, tenantId, updateData as any);
+      return { success: true };
+    }),
+
+  // ── Notes ───────────────────────────────────────────────────────────────────
+  addNote: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      content: z.string().min(1, "Note content cannot be empty"),
+      isPinned: z.boolean().default(false),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const deal = await getDealById(input.dealId, tenantId);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const noteId = await addDealNote({
+        dealId: input.dealId,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        content: input.content,
+        isPinned: input.isPinned,
+      });
+
+      await addDealTimeline({
+        dealId: input.dealId,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: "note_added",
+        title: "Note Added",
+        description: input.content.slice(0, 100),
+      });
+
+      return { success: true, noteId };
+    }),
+
+  updateNote: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      dealId: z.number().int().positive(),
+      content: z.string().min(1).optional(),
+      isPinned: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      await updateDealNote(input.id, tenantId, {
+        content: input.content,
+        isPinned: input.isPinned,
+      });
+      return { success: true };
+    }),
+
+  deleteNote: protectedProcedure
+    .input(z.object({ id: z.number().int().positive(), dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      await deleteDealNote(input.id, tenantId);
+      return { success: true };
+    }),
+
+  // ── Log Activity ─────────────────────────────────────────────────────────────
+  logActivity: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      eventType: z.enum(["call", "email_sent", "email_received", "meeting", "system"]),
+      title: z.string().min(1),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+
+      const deal = await getDealById(input.dealId, tenantId);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      const timelineId = await addDealTimeline({
+        dealId: input.dealId,
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        userName: ctx.user?.name ?? null,
+        eventType: input.eventType,
+        title: input.title,
+        description: input.description ?? null,
+      });
+
+      return { success: true, timelineId };
+    }),
+});

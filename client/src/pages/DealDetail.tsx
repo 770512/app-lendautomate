@@ -1,0 +1,619 @@
+import { useState } from "react";
+import { useLocation, useParams } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
+import {
+  ArrowLeft, Building2, User, DollarSign, FileText, CheckSquare,
+  Clock, MessageSquare, Loader2, Plus, Check,
+  AlertCircle, Edit2, Save
+} from "lucide-react";
+
+const STAGE_TRANSITIONS: Record<string, string[]> = {
+  application:          ["processing", "withdrawn", "declined"],
+  processing:           ["underwriting", "withdrawn", "declined"],
+  underwriting:         ["approved", "conditional_approval", "declined"],
+  approved:             ["clear_to_close", "withdrawn"],
+  conditional_approval: ["clear_to_close", "approved", "declined"],
+  clear_to_close:       ["closing", "withdrawn"],
+  closing:              ["funded", "withdrawn"],
+  funded:               [],
+  withdrawn:            [],
+  declined:             [],
+};
+
+const STAGE_LABELS: Record<string, string> = {
+  application: "Application", processing: "Processing", underwriting: "Underwriting",
+  approved: "Approved", conditional_approval: "Conditional Approval",
+  clear_to_close: "Clear to Close", closing: "Closing",
+  funded: "Funded", withdrawn: "Withdrawn", declined: "Declined",
+};
+
+const STAGE_COLORS: Record<string, string> = {
+  application: "bg-slate-100 text-slate-700",
+  processing: "bg-blue-100 text-blue-700",
+  underwriting: "bg-purple-100 text-purple-700",
+  approved: "bg-green-100 text-green-700",
+  conditional_approval: "bg-yellow-100 text-yellow-700",
+  clear_to_close: "bg-teal-100 text-teal-700",
+  closing: "bg-orange-100 text-orange-700",
+  funded: "bg-emerald-100 text-emerald-700",
+  withdrawn: "bg-gray-100 text-gray-500",
+  declined: "bg-red-100 text-red-600",
+};
+
+const CONDITION_STATUS_COLORS: Record<string, string> = {
+  outstanding: "text-yellow-600 bg-yellow-50",
+  received:    "text-blue-600 bg-blue-50",
+  waived:      "text-gray-500 bg-gray-50",
+  satisfied:   "text-green-600 bg-green-50",
+};
+
+const DOC_STATUS_COLORS: Record<string, string> = {
+  pending:   "text-yellow-600 bg-yellow-50",
+  received:  "text-blue-600 bg-blue-50",
+  reviewed:  "text-purple-600 bg-purple-50",
+  approved:  "text-green-600 bg-green-50",
+  rejected:  "text-red-600 bg-red-50",
+  waived:    "text-gray-500 bg-gray-50",
+};
+
+export default function DealDetail() {
+  const { id } = useParams<{ id: string }>();
+  const dealId = parseInt(id!, 10);
+  const [, navigate] = useLocation();
+  const [noteContent, setNoteContent] = useState("");
+  const [newCondition, setNewCondition] = useState({ title: "", description: "", conditionType: "ptd" as "ptd" | "ptc" | "ptp" });
+  const [newDoc, setNewDoc] = useState({ name: "", documentType: "borrower_document" });
+  const [showAddCondition, setShowAddCondition] = useState(false);
+  const [showAddDoc, setShowAddDoc] = useState(false);
+  const [editingTerms, setEditingTerms] = useState(false);
+  const [termsEdit, setTermsEdit] = useState<Record<string, string>>({});
+
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.deals.get.useQuery({ id: dealId });
+
+  const updateStage = trpc.deals.updateStage.useMutation({
+    onSuccess: () => { toast.success("Stage updated"); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateCondition = trpc.deals.updateCondition.useMutation({
+    onSuccess: () => utils.deals.get.invalidate({ id: dealId }),
+    onError: (e) => toast.error(e.message),
+  });
+
+  const addCondition = trpc.deals.addCondition.useMutation({
+    onSuccess: () => {
+      toast.success("Condition added");
+      setShowAddCondition(false);
+      setNewCondition({ title: "", description: "", conditionType: "ptd" });
+      utils.deals.get.invalidate({ id: dealId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateDocument = trpc.deals.updateDocument.useMutation({
+    onSuccess: () => utils.deals.get.invalidate({ id: dealId }),
+    onError: (e) => toast.error(e.message),
+  });
+
+  const addDocument = trpc.deals.addDocument.useMutation({
+    onSuccess: () => {
+      toast.success("Document added");
+      setShowAddDoc(false);
+      setNewDoc({ name: "", documentType: "borrower_document" });
+      utils.deals.get.invalidate({ id: dealId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const addNote = trpc.deals.addNote.useMutation({
+    onSuccess: () => { toast.success("Note added"); setNoteContent(""); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateTerms = trpc.deals.update.useMutation({
+    onSuccess: () => { toast.success("Terms updated"); setEditingTerms(false); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (isLoading) return (
+    <div className="flex items-center justify-center h-64">
+      <Loader2 className="w-8 h-8 animate-spin text-primary" />
+    </div>
+  );
+
+  if (!data) return (
+    <div className="p-6 text-center">
+      <AlertCircle className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
+      <p className="font-medium">Deal not found</p>
+      <Button variant="outline" className="mt-4" onClick={() => navigate("/deals")}>Back to Pipeline</Button>
+    </div>
+  );
+
+  const { deal, conditions, documents, timeline, notes } = data;
+  const transitions = STAGE_TRANSITIONS[deal.stage] ?? [];
+  const conditionsCleared = conditions.filter(c => c.status === "satisfied" || c.status === "waived").length;
+  const docsApproved = documents.filter(d => d.status === "approved" || d.status === "waived").length;
+
+  const startEditTerms = () => {
+    setTermsEdit({
+      loanAmount: String(deal.loanAmount ?? ""),
+      interestRate: String(deal.interestRate ?? ""),
+      termMonths: String(deal.termMonths ?? ""),
+      originationFeePercent: String(deal.originationFeePercent ?? ""),
+    });
+    setEditingTerms(true);
+  };
+
+  return (
+    <div className="p-6 max-w-full">
+      {/* Header */}
+      <div className="flex items-center gap-4 mb-6">
+        <Button variant="ghost" size="sm" onClick={() => navigate("/deals")}>
+          <ArrowLeft className="w-4 h-4 mr-1" /> Pipeline
+        </Button>
+        <Separator orientation="vertical" className="h-6" />
+        <div className="flex-1">
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-xl font-bold text-foreground">
+              {deal.borrowerFirstName} {deal.borrowerLastName}
+            </h1>
+            <span className="text-sm font-mono text-muted-foreground">{deal.loanNumber}</span>
+            <Badge className={`${STAGE_COLORS[deal.stage]} border-0`}>{STAGE_LABELS[deal.stage]}</Badge>
+            <Badge variant="outline" className="capitalize">{deal.productType}</Badge>
+          </div>
+          {deal.propertyAddress && (
+            <p className="text-sm text-muted-foreground mt-0.5">
+              {deal.propertyAddress}{deal.propertyCity ? `, ${deal.propertyCity}` : ""}{deal.propertyState ? ` ${deal.propertyState}` : ""}
+            </p>
+          )}
+        </div>
+        {/* Stage Transition Buttons */}
+        <div className="flex gap-2 flex-wrap">
+          {transitions.slice(0, 2).map(t => (
+            <Button
+              key={t}
+              size="sm"
+              variant={t === "declined" || t === "withdrawn" ? "outline" : "default"}
+              onClick={() => updateStage.mutate({ id: dealId, stage: t as any })}
+              disabled={updateStage.isPending}
+            >
+              {updateStage.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+              {STAGE_LABELS[t]}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* Top Summary Cards */}
+      <div className="grid grid-cols-4 gap-4 mb-6">
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground font-medium">Loan Amount</p>
+            <p className="text-xl font-bold text-primary">${parseFloat(String(deal.loanAmount ?? 0)).toLocaleString()}</p>
+            <p className="text-xs text-muted-foreground">{deal.currency ?? "USD"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground font-medium">Rate / Term</p>
+            <p className="text-xl font-bold text-foreground">{deal.interestRate ?? "—"}%</p>
+            <p className="text-xs text-muted-foreground">{deal.termMonths ?? "—"} months · {deal.paymentType?.replace("_", " ") ?? "—"}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground font-medium">LTV</p>
+            <p className={`text-xl font-bold ${parseFloat(String(deal.ltv ?? 0)) > 75 ? "text-destructive" : "text-green-600"}`}>
+              {deal.ltv ? `${parseFloat(String(deal.ltv)).toFixed(1)}%` : "—"}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {deal.propertyValue ? `Property: $${parseFloat(String(deal.propertyValue)).toLocaleString()}` : "No property value"}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <p className="text-xs text-muted-foreground font-medium">Conditions / Docs</p>
+            <p className="text-xl font-bold text-foreground">{conditionsCleared}/{conditions.length}</p>
+            <p className="text-xs text-muted-foreground">{docsApproved}/{documents.length} docs approved</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Main Tabs */}
+      <Tabs defaultValue="overview">
+        <TabsList className="mb-4">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="conditions">
+            Conditions
+            {conditions.filter(c => c.status === "outstanding").length > 0 && (
+              <span className="ml-1.5 bg-yellow-500 text-white text-xs rounded-full px-1.5 py-0.5">
+                {conditions.filter(c => c.status === "outstanding").length}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="documents">
+            Documents
+            {documents.filter(d => d.status === "pending").length > 0 && (
+              <span className="ml-1.5 bg-blue-500 text-white text-xs rounded-full px-1.5 py-0.5">
+                {documents.filter(d => d.status === "pending").length}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
+        </TabsList>
+
+        {/* Overview Tab */}
+        <TabsContent value="overview">
+          <div className="grid grid-cols-3 gap-6">
+            {/* Borrower Info */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <User className="w-4 h-4 text-primary" /> Borrower
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div><span className="text-muted-foreground">Name:</span> <span className="font-medium">{deal.borrowerFirstName} {deal.borrowerLastName}</span></div>
+                {deal.borrowerEmail && <div><span className="text-muted-foreground">Email:</span> <span>{deal.borrowerEmail}</span></div>}
+                {deal.borrowerPhone && <div><span className="text-muted-foreground">Phone:</span> <span>{deal.borrowerPhone}</span></div>}
+                {deal.borrowerCompany && <div><span className="text-muted-foreground">Company:</span> <span>{deal.borrowerCompany}</span></div>}
+                {deal.coBorrowerName && <div><span className="text-muted-foreground">Co-Borrower:</span> <span>{deal.coBorrowerName}</span></div>}
+                {deal.creditScore && <div><span className="text-muted-foreground">Credit Score:</span> <span className="font-medium">{deal.creditScore}</span></div>}
+              </CardContent>
+            </Card>
+
+            {/* Property Info */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-primary" /> Property
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {deal.propertyAddress && <div><span className="text-muted-foreground">Address:</span> <span className="font-medium">{deal.propertyAddress}</span></div>}
+                {(deal.propertyCity || deal.propertyState) && (
+                  <div><span className="text-muted-foreground">Location:</span> <span>{deal.propertyCity}{deal.propertyState ? `, ${deal.propertyState}` : ""} {deal.propertyZip}</span></div>
+                )}
+                {deal.propertyType && <div><span className="text-muted-foreground">Type:</span> <span>{deal.propertyType}</span></div>}
+                {deal.propertyValue && <div><span className="text-muted-foreground">Value:</span> <span className="font-medium">${parseFloat(String(deal.propertyValue)).toLocaleString()}</span></div>}
+                {deal.constructionBudget && <div><span className="text-muted-foreground">Construction Budget:</span> <span>${parseFloat(String(deal.constructionBudget)).toLocaleString()}</span></div>}
+                {deal.rehabBudget && <div><span className="text-muted-foreground">Rehab Budget:</span> <span>${parseFloat(String(deal.rehabBudget)).toLocaleString()}</span></div>}
+              </CardContent>
+            </Card>
+
+            {/* Loan Terms */}
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-primary" /> Loan Terms
+                  </CardTitle>
+                  {!editingTerms && (
+                    <Button variant="ghost" size="sm" onClick={startEditTerms}>
+                      <Edit2 className="w-3 h-3" />
+                    </Button>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                {editingTerms ? (
+                  <div className="space-y-2">
+                    <div>
+                      <Label className="text-xs">Loan Amount</Label>
+                      <Input value={termsEdit.loanAmount} onChange={e => setTermsEdit(t => ({...t, loanAmount: e.target.value}))} className="mt-1 h-8 text-sm" />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Interest Rate (%)</Label>
+                      <Input value={termsEdit.interestRate} onChange={e => setTermsEdit(t => ({...t, interestRate: e.target.value}))} className="mt-1 h-8 text-sm" />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Term (months)</Label>
+                      <Input value={termsEdit.termMonths} onChange={e => setTermsEdit(t => ({...t, termMonths: e.target.value}))} className="mt-1 h-8 text-sm" />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Origination Fee (%)</Label>
+                      <Input value={termsEdit.originationFeePercent} onChange={e => setTermsEdit(t => ({...t, originationFeePercent: e.target.value}))} className="mt-1 h-8 text-sm" />
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => updateTerms.mutate({ id: dealId, data: { loanAmount: termsEdit.loanAmount, interestRate: termsEdit.interestRate, termMonths: termsEdit.termMonths ? parseInt(termsEdit.termMonths) : undefined, originationFeePercent: termsEdit.originationFeePercent } })}
+                        disabled={updateTerms.isPending}
+                      >
+                        {updateTerms.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 mr-1" />} Save
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingTerms(false)}>Cancel</Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div><span className="text-muted-foreground">Product:</span> <span className="font-medium capitalize">{deal.productType}</span></div>
+                    <div><span className="text-muted-foreground">Amount:</span> <span className="font-medium text-primary">${parseFloat(String(deal.loanAmount ?? 0)).toLocaleString()}</span></div>
+                    <div><span className="text-muted-foreground">Rate:</span> <span>{deal.interestRate}%</span></div>
+                    <div><span className="text-muted-foreground">Term:</span> <span>{deal.termMonths} months</span></div>
+                    <div><span className="text-muted-foreground">Payment:</span> <span className="capitalize">{deal.paymentType?.replace("_", " ")}</span></div>
+                    {deal.originationFeePercent && <div><span className="text-muted-foreground">Orig. Fee:</span> <span>{deal.originationFeePercent}%</span></div>}
+                    {deal.targetCloseDate && <div><span className="text-muted-foreground">Target Close:</span> <span>{new Date(deal.targetCloseDate).toLocaleDateString()}</span></div>}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Conditions Tab */}
+        <TabsContent value="conditions">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <p className="font-medium">{conditions.length} Conditions</p>
+              <p className="text-sm text-muted-foreground">{conditionsCleared} satisfied or waived</p>
+            </div>
+            <Button size="sm" onClick={() => setShowAddCondition(true)}>
+              <Plus className="w-4 h-4 mr-1" /> Add Condition
+            </Button>
+          </div>
+
+          {showAddCondition && (
+            <Card className="mb-4 border-primary/30">
+              <CardContent className="pt-4 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Condition Title *</Label>
+                    <Input
+                      value={newCondition.title}
+                      onChange={e => setNewCondition(c => ({...c, title: e.target.value}))}
+                      placeholder="e.g. Appraisal Report"
+                      className="mt-1 h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Type</Label>
+                    <Select value={newCondition.conditionType} onValueChange={v => setNewCondition(c => ({...c, conditionType: v as any}))}>
+                      <SelectTrigger className="mt-1 h-8 text-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ptd">Prior to Docs</SelectItem>
+                        <SelectItem value="ptc">Prior to Close</SelectItem>
+                        <SelectItem value="ptp">Prior to Purchase</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs">Description</Label>
+                  <Input
+                    value={newCondition.description}
+                    onChange={e => setNewCondition(c => ({...c, description: e.target.value}))}
+                    placeholder="Additional details..."
+                    className="mt-1 h-8 text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => addCondition.mutate({ dealId, ...newCondition })}
+                    disabled={!newCondition.title || addCondition.isPending}
+                  >
+                    {addCondition.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null} Add
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowAddCondition(false)}>Cancel</Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="space-y-2">
+            {conditions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground border rounded-lg bg-muted/20">
+                <CheckSquare className="w-8 h-8 mx-auto mb-2" />
+                <p className="text-sm">No conditions yet</p>
+              </div>
+            ) : conditions.map(cond => (
+              <div key={cond.id} className="flex items-center justify-between border rounded-lg p-3 bg-card">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => updateCondition.mutate({ id: cond.id, dealId, status: cond.status === "satisfied" ? "outstanding" : "satisfied" })}
+                    className={`w-6 h-6 rounded border-2 flex items-center justify-center transition-colors ${cond.status === "satisfied" ? "bg-green-500 border-green-500 text-white" : "border-muted-foreground/30"}`}
+                  >
+                    {cond.status === "satisfied" && <Check className="w-3 h-3" />}
+                  </button>
+                  <div>
+                    <p className={`text-sm font-medium ${cond.status === "satisfied" || cond.status === "waived" ? "line-through text-muted-foreground" : ""}`}>{cond.title}</p>
+                    {cond.description && <p className="text-xs text-muted-foreground">{cond.description}</p>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-muted-foreground uppercase">{cond.conditionType}</span>
+                  <Select value={cond.status} onValueChange={v => updateCondition.mutate({ id: cond.id, dealId, status: v as any })}>
+                    <SelectTrigger className={`h-7 w-32 text-xs border-0 ${CONDITION_STATUS_COLORS[cond.status] ?? ""}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="outstanding">Outstanding</SelectItem>
+                      <SelectItem value="received">Received</SelectItem>
+                      <SelectItem value="satisfied">Satisfied</SelectItem>
+                      <SelectItem value="waived">Waived</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            ))}
+          </div>
+        </TabsContent>
+
+        {/* Documents Tab */}
+        <TabsContent value="documents">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <p className="font-medium">{documents.length} Documents</p>
+              <p className="text-sm text-muted-foreground">{docsApproved} approved or waived</p>
+            </div>
+            <Button size="sm" onClick={() => setShowAddDoc(true)}>
+              <Plus className="w-4 h-4 mr-1" /> Add Document
+            </Button>
+          </div>
+
+          {showAddDoc && (
+            <Card className="mb-4 border-primary/30">
+              <CardContent className="pt-4 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Document Name *</Label>
+                    <Input
+                      value={newDoc.name}
+                      onChange={e => setNewDoc(d => ({...d, name: e.target.value}))}
+                      placeholder="e.g. Purchase Agreement"
+                      className="mt-1 h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Type</Label>
+                    <Select value={newDoc.documentType} onValueChange={v => setNewDoc(d => ({...d, documentType: v}))}>
+                      <SelectTrigger className="mt-1 h-8 text-sm"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="borrower_document">Borrower Document</SelectItem>
+                        <SelectItem value="property_document">Property Document</SelectItem>
+                        <SelectItem value="title_document">Title Document</SelectItem>
+                        <SelectItem value="insurance_document">Insurance Document</SelectItem>
+                        <SelectItem value="legal_document">Legal Document</SelectItem>
+                        <SelectItem value="financial_document">Financial Document</SelectItem>
+                        <SelectItem value="compliance_document">Compliance Document</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => addDocument.mutate({ dealId, ...newDoc })}
+                    disabled={!newDoc.name || addDocument.isPending}
+                  >
+                    {addDocument.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null} Add
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setShowAddDoc(false)}>Cancel</Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="space-y-2">
+            {documents.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground border rounded-lg bg-muted/20">
+                <FileText className="w-8 h-8 mx-auto mb-2" />
+                <p className="text-sm">No documents yet</p>
+              </div>
+            ) : documents.map(doc => (
+              <div key={doc.id} className="flex items-center justify-between border rounded-lg p-3 bg-card">
+                <div className="flex items-center gap-3">
+                  <FileText className="w-5 h-5 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">{doc.name}</p>
+                    <p className="text-xs text-muted-foreground capitalize">{doc.documentType?.replace(/_/g, " ")}</p>
+                  </div>
+                </div>
+                <Select value={doc.status} onValueChange={v => updateDocument.mutate({ id: doc.id, dealId, status: v as any })}>
+                  <SelectTrigger className={`h-7 w-28 text-xs border-0 ${DOC_STATUS_COLORS[doc.status] ?? ""}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="received">Received</SelectItem>
+                    <SelectItem value="reviewed">Reviewed</SelectItem>
+                    <SelectItem value="approved">Approved</SelectItem>
+                    <SelectItem value="rejected">Rejected</SelectItem>
+                    <SelectItem value="waived">Waived</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ))}
+          </div>
+        </TabsContent>
+
+        {/* Timeline Tab */}
+        <TabsContent value="timeline">
+          <div className="space-y-3">
+            {timeline.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground border rounded-lg bg-muted/20">
+                <Clock className="w-8 h-8 mx-auto mb-2" />
+                <p className="text-sm">No timeline events yet</p>
+              </div>
+            ) : timeline.map((event, idx) => (
+              <div key={event.id} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4 text-primary" />
+                  </div>
+                  {idx < timeline.length - 1 && <div className="w-0.5 flex-1 bg-border mt-1" />}
+                </div>
+                <div className="pb-4 flex-1">
+                  <p className="text-sm font-medium">{event.title}</p>
+                  <p className="text-sm text-muted-foreground">{event.description}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {new Date(event.createdAt).toLocaleString()}
+                    {event.userName && ` · ${event.userName}`}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </TabsContent>
+
+        {/* Notes Tab */}
+        <TabsContent value="notes">
+          <div className="mb-4">
+            <Textarea
+              placeholder="Add a note..."
+              value={noteContent}
+              onChange={e => setNoteContent(e.target.value)}
+              rows={3}
+              className="resize-none"
+            />
+            <Button
+              size="sm"
+              className="mt-2"
+              disabled={!noteContent.trim() || addNote.isPending}
+              onClick={() => addNote.mutate({ dealId, content: noteContent })}
+            >
+              {addNote.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+              Add Note
+            </Button>
+          </div>
+          <div className="space-y-3">
+            {notes.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground border rounded-lg bg-muted/20">
+                <MessageSquare className="w-8 h-8 mx-auto mb-2" />
+                <p className="text-sm">No notes yet</p>
+              </div>
+            ) : notes.map(note => (
+              <Card key={note.id}>
+                <CardContent className="pt-3 pb-3">
+                  <p className="text-sm">{note.content}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {new Date(note.createdAt).toLocaleString()}
+                    {note.userName && ` · ${note.userName}`}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

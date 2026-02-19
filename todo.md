@@ -114,3 +114,47 @@
 - [x] leads.updateStatus tests (valid/invalid transitions)
 - [x] leads.addNote tests
 - [x] leads.convertToDeal tests (3 cases)
+
+## Phase 3 - Deal & Loan Origination Workspace
+
+### Database Schema
+- [x] Create deals table (id, tenant_id, lead_id, loan_number, borrower info, loan terms, status, stage, assigned_lo, assigned_uw)
+- [x] Create deal_conditions table (id, deal_id, type, title, description, status, due_date, assigned_to, satisfied_at)
+- [x] Create deal_documents table (id, deal_id, name, type, status, url, uploaded_by, reviewed_by)
+- [x] Create deal_timeline table (id, deal_id, user_id, event_type, description, metadata, created_at)
+- [x] Create deal_notes table (id, deal_id, user_id, content, is_pinned)
+
+### Backend - Deal Procedures
+- [x] deals.create — create deal from converted lead
+- [x] deals.list — paginated, filterable list with pipeline stages
+- [x] deals.get — full deal workspace data
+- [x] deals.update — update loan terms and borrower info
+- [x] deals.updateStage — stage transition with validation
+- [x] deals.assign — assign LO/UW/CL
+- [x] deals.pipeline — stage count summary
+- [x] deals.addCondition — add PTD/PTC/PTP condition
+- [x] deals.updateCondition — update condition status (satisfied/waived)
+- [x] deals.deleteCondition — remove condition
+- [x] deals.addDocument — attach document record
+- [x] deals.updateDocument — update document status (pending/received/approved/rejected/waived)
+- [x] deals.addNote — add deal note
+- [x] deals.addTimeline — log timeline event (auto-logged on all mutations)
+- [x] deals.generateLoanNumber — auto-generate unique loan number (LN-YEAR-TENANT-RANDOM)
+
+### Frontend - Deal Pages
+- [x] Deals list page with pipeline stage view and table view
+- [x] Deal workspace page (tabbed: Overview, Conditions, Documents, Notes, Timeline)
+- [x] Loan term sheet panel (product type, amount, rate, term, LTV, fees) — inline editable
+- [x] Conditions tracker (PTD/PTC/PTP with status badges, checkbox toggle, and dropdown)
+- [x] Document checklist (status management: pending/received/reviewed/approved/rejected/waived)
+- [x] Deal timeline (chronological activity log with user attribution)
+- [x] Underwriting assignment (via deals.assign procedure)
+- [x] Stage transition controls (header buttons with validation)
+- [x] Add Deals to sidebar navigation
+
+### Testing
+- [x] deals.create tests (5 cases)
+- [x] deals.list tests (filtering, pagination, tenant isolation)
+- [x] deals.updateStage tests (valid/invalid transitions, date stamps)
+- [x] deals.addCondition tests (3 cases)
+- [x] deals.updateDocument tests (approved/rejected/NOT_FOUND) — 34 total deal tests
