@@ -570,3 +570,246 @@ export const dealNotes = mysqlTable("deal_notes", {
 
 export type DealNote = typeof dealNotes.$inferSelect;
 export type InsertDealNote = typeof dealNotes.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LOANS (Active Servicing - created when deal is funded)
+// ─────────────────────────────────────────────
+export const loans = mysqlTable("loans", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id).unique(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  // Loan Identification
+  loanNumber: varchar("loanNumber", { length: 50 }).notNull(),
+
+  // Borrower
+  borrowerFirstName: varchar("borrowerFirstName", { length: 100 }).notNull(),
+  borrowerLastName: varchar("borrowerLastName", { length: 100 }).notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }),
+  borrowerPhone: varchar("borrowerPhone", { length: 30 }),
+
+  // Loan Terms (locked at funding)
+  productType: mysqlEnum("productType", ["bridge", "construction", "rehab", "commercial"]).notNull(),
+  paymentType: mysqlEnum("paymentType", ["interest_only", "amortizing", "balloon"]).default("interest_only").notNull(),
+  originalPrincipal: decimal("originalPrincipal", { precision: 15, scale: 2 }).notNull(),
+  currentPrincipal: decimal("currentPrincipal", { precision: 15, scale: 2 }).notNull(),
+  interestRate: decimal("interestRate", { precision: 6, scale: 4 }).notNull(), // annual rate, e.g. 10.5000
+  termMonths: int("termMonths").notNull(),
+  amortizationMonths: int("amortizationMonths"), // null = IO
+  paymentFrequency: mysqlEnum("paymentFrequency", ["monthly", "quarterly", "semi_annual", "annual"]).default("monthly").notNull(),
+  currency: mysqlEnum("currency", ["USD", "CAD"]).default("USD").notNull(),
+  jurisdiction: varchar("jurisdiction", { length: 10 }),
+
+  // Dates
+  fundedDate: timestamp("fundedDate").notNull(),
+  firstPaymentDate: timestamp("firstPaymentDate").notNull(),
+  maturityDate: timestamp("maturityDate").notNull(),
+  lastPaymentDate: timestamp("lastPaymentDate"),
+  paidOffDate: timestamp("paidOffDate"),
+
+  // Balances (updated on each payment)
+  accruedInterest: decimal("accruedInterest", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  totalInterestPaid: decimal("totalInterestPaid", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  totalPrincipalPaid: decimal("totalPrincipalPaid", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  totalFeesPaid: decimal("totalFeesPaid", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  reserveBalance: decimal("reserveBalance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+
+  // Status
+  status: mysqlEnum("status", ["active", "delinquent", "default", "paid_off", "foreclosure", "charged_off"]).default("active").notNull(),
+  daysDelinquent: int("daysDelinquent").default(0).notNull(),
+  lastPaymentAmount: decimal("lastPaymentAmount", { precision: 15, scale: 2 }),
+  nextPaymentDate: timestamp("nextPaymentDate"),
+  nextPaymentAmount: decimal("nextPaymentAmount", { precision: 15, scale: 2 }),
+
+  // Prepayment
+  prepaymentPenalty: boolean("prepaymentPenalty").default(false).notNull(),
+  prepaymentMonths: int("prepaymentMonths"),
+
+  // Assignment
+  assignedSV: int("assignedSV").references(() => users.id), // Servicing Specialist
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_loans_tenantId").on(t.tenantId),
+  index("idx_loans_dealId").on(t.dealId),
+  index("idx_loans_status").on(t.status),
+  index("idx_loans_loanNumber").on(t.loanNumber),
+  index("idx_loans_nextPaymentDate").on(t.nextPaymentDate),
+]);
+
+export type Loan = typeof loans.$inferSelect;
+export type InsertLoan = typeof loans.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LOAN SCHEDULE (Payment Schedule)
+// ─────────────────────────────────────────────
+export const loanSchedule = mysqlTable("loan_schedule", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  periodNumber: int("periodNumber").notNull(), // 1-based payment number
+  dueDate: timestamp("dueDate").notNull(),
+  openingBalance: decimal("openingBalance", { precision: 15, scale: 2 }).notNull(),
+  principalDue: decimal("principalDue", { precision: 15, scale: 2 }).notNull(),
+  interestDue: decimal("interestDue", { precision: 15, scale: 2 }).notNull(),
+  totalDue: decimal("totalDue", { precision: 15, scale: 2 }).notNull(),
+  closingBalance: decimal("closingBalance", { precision: 15, scale: 2 }).notNull(),
+
+  // Payment tracking
+  status: mysqlEnum("status", ["upcoming", "due", "paid", "partial", "late", "missed"]).default("upcoming").notNull(),
+  paidDate: timestamp("paidDate"),
+  paidAmount: decimal("paidAmount", { precision: 15, scale: 2 }),
+  paidPrincipal: decimal("paidPrincipal", { precision: 15, scale: 2 }),
+  paidInterest: decimal("paidInterest", { precision: 15, scale: 2 }),
+  lateFeeAssessed: decimal("lateFeeAssessed", { precision: 10, scale: 2 }),
+  lateFeeWaived: boolean("lateFeeWaived").default(false),
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_loan_schedule_loanId").on(t.loanId),
+  index("idx_loan_schedule_dueDate").on(t.dueDate),
+  index("idx_loan_schedule_status").on(t.status),
+]);
+
+export type LoanSchedule = typeof loanSchedule.$inferSelect;
+export type InsertLoanSchedule = typeof loanSchedule.$inferInsert;
+
+// ─────────────────────────────────────────────
+// PAYMENT TRANSACTIONS
+// ─────────────────────────────────────────────
+export const paymentTransactions = mysqlTable("payment_transactions", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  transactionType: mysqlEnum("transactionType", [
+    "payment",          // regular payment
+    "extra_principal",  // additional principal payment
+    "fee_payment",      // fee-only payment
+    "nsf_return",       // returned payment
+    "reversal",         // manual reversal
+    "payoff",           // final payoff
+    "advance",          // construction draw
+    "adjustment",       // manual adjustment
+  ]).notNull(),
+
+  paymentMethod: mysqlEnum("paymentMethod", ["ach", "check", "wire", "card", "cash", "internal"]).notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  paymentDate: timestamp("paymentDate").notNull(),
+  effectiveDate: timestamp("effectiveDate").notNull(), // date interest is calculated to
+
+  // Allocation
+  allocatedPrincipal: decimal("allocatedPrincipal", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  allocatedInterest: decimal("allocatedInterest", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  allocatedFees: decimal("allocatedFees", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  allocatedEscrow: decimal("allocatedEscrow", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  unallocated: decimal("unallocated", { precision: 15, scale: 2 }).default("0.00").notNull(),
+
+  // Status
+  status: mysqlEnum("status", ["pending", "posted", "reversed", "returned", "voided"]).default("pending").notNull(),
+  referenceNumber: varchar("referenceNumber", { length: 100 }),
+  checkNumber: varchar("checkNumber", { length: 50 }),
+  bankAccount: varchar("bankAccount", { length: 50 }),
+
+  // Reversal tracking
+  reversedById: int("reversedById"),  // transaction id that reversed this
+  reversalReason: text("reversalReason"),
+  reversedAt: timestamp("reversedAt"),
+
+  // NSF tracking
+  nsfFeeAssessed: decimal("nsfFeeAssessed", { precision: 10, scale: 2 }),
+  nsfReturnDate: timestamp("nsfReturnDate"),
+
+  notes: text("notes"),
+  postedBy: int("postedBy").references(() => users.id),
+  scheduleId: int("scheduleId").references(() => loanSchedule.id), // which period this satisfies
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_payment_tx_loanId").on(t.loanId),
+  index("idx_payment_tx_tenantId").on(t.tenantId),
+  index("idx_payment_tx_paymentDate").on(t.paymentDate),
+  index("idx_payment_tx_status").on(t.status),
+]);
+
+export type PaymentTransaction = typeof paymentTransactions.$inferSelect;
+export type InsertPaymentTransaction = typeof paymentTransactions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// PAYMENT LEDGER (Double-Entry)
+// ─────────────────────────────────────────────
+export const paymentLedger = mysqlTable("payment_ledger", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  transactionId: int("transactionId").references(() => paymentTransactions.id),
+
+  entryType: mysqlEnum("entryType", [
+    "payment_received",
+    "interest_accrual",
+    "principal_reduction",
+    "fee_assessed",
+    "fee_paid",
+    "fee_waived",
+    "nsf_fee",
+    "late_fee",
+    "reversal",
+    "payoff",
+    "advance",
+    "adjustment",
+  ]).notNull(),
+
+  debit: decimal("debit", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  credit: decimal("credit", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  runningBalance: decimal("runningBalance", { precision: 15, scale: 2 }).notNull(), // principal balance after entry
+  description: varchar("description", { length: 500 }).notNull(),
+  entryDate: timestamp("entryDate").notNull(),
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_ledger_loanId").on(t.loanId),
+  index("idx_ledger_transactionId").on(t.transactionId),
+  index("idx_ledger_entryDate").on(t.entryDate),
+]);
+
+export type PaymentLedger = typeof paymentLedger.$inferSelect;
+export type InsertPaymentLedger = typeof paymentLedger.$inferInsert;
+
+// ─────────────────────────────────────────────
+// LOAN FEES (Assessed fees on active loans)
+// ─────────────────────────────────────────────
+export const loanFees = mysqlTable("loan_fees", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  feeType: mysqlEnum("feeType", ["late_fee", "nsf_fee", "modification_fee", "extension_fee", "prepayment_penalty", "other"]).notNull(),
+  description: varchar("description", { length: 255 }).notNull(),
+  amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
+  assessedDate: timestamp("assessedDate").notNull(),
+  dueDate: timestamp("dueDate"),
+
+  status: mysqlEnum("status", ["outstanding", "paid", "waived", "partial"]).default("outstanding").notNull(),
+  paidAmount: decimal("paidAmount", { precision: 10, scale: 2 }).default("0.00"),
+  paidDate: timestamp("paidDate"),
+  waivedAmount: decimal("waivedAmount", { precision: 10, scale: 2 }).default("0.00"),
+  waivedDate: timestamp("waivedDate"),
+  waivedBy: int("waivedBy").references(() => users.id),
+  waivedReason: text("waivedReason"),
+
+  assessedBy: int("assessedBy").references(() => users.id),
+  transactionId: int("transactionId").references(() => paymentTransactions.id),
+
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_loan_fees_loanId").on(t.loanId),
+  index("idx_loan_fees_status").on(t.status),
+]);
+
+export type LoanFee = typeof loanFees.$inferSelect;
+export type InsertLoanFee = typeof loanFees.$inferInsert;

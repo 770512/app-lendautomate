@@ -3,6 +3,7 @@ import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { leadsRouter } from "./routers/leads";
 import { dealsRouter } from "./routers/deals";
+import { servicingRouter } from "./routers/servicing";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -676,6 +677,7 @@ export const appRouter = router({
   setup: setupRouter,
   leads: leadsRouter,
   deals: dealsRouter,
+  servicing: servicingRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -1,0 +1,268 @@
+import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { getDb } from "./db";
+import {
+  InsertLoan,
+  InsertLoanFee,
+  InsertLoanSchedule,
+  InsertPaymentLedger,
+  InsertPaymentTransaction,
+  loanFees,
+  loanSchedule,
+  loans,
+  paymentLedger,
+  paymentTransactions,
+} from "../drizzle/schema";
+
+// ─────────────────────────────────────────────
+// LOANS
+// ─────────────────────────────────────────────
+
+export async function createLoan(data: InsertLoan) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const [result] = await db.insert(loans).values(data);
+  return result.insertId as number;
+}
+
+export async function getLoanById(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db.select().from(loans)
+    .where(and(eq(loans.id, id), eq(loans.tenantId, tenantId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function getLoanByDealId(dealId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db.select().from(loans)
+    .where(and(eq(loans.dealId, dealId), eq(loans.tenantId, tenantId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listLoans(tenantId: number, opts: {
+  status?: string;
+  assignedSV?: number;
+  limit?: number;
+  offset?: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+
+  const conditions = [eq(loans.tenantId, tenantId)];
+  if (opts.status) conditions.push(eq(loans.status, opts.status as typeof loans.status._.data));
+  if (opts.assignedSV) conditions.push(eq(loans.assignedSV, opts.assignedSV));
+
+  const rows = await db.select().from(loans)
+    .where(and(...conditions))
+    .orderBy(desc(loans.createdAt))
+    .limit(opts.limit ?? 50)
+    .offset(opts.offset ?? 0);
+
+  const [countRow] = await db.select({ count: sql<number>`count(*)` }).from(loans)
+    .where(and(...conditions));
+
+  return { loans: rows, total: Number(countRow?.count ?? 0) };
+}
+
+export async function updateLoan(id: number, tenantId: number, data: Partial<InsertLoan>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  await db.update(loans).set(data).where(and(eq(loans.id, id), eq(loans.tenantId, tenantId)));
+}
+
+export async function getLoanStats(tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+
+  const [stats] = await db.select({
+    totalLoans: sql<number>`count(*)`,
+    activeLoans: sql<number>`sum(case when status = 'active' then 1 else 0 end)`,
+    delinquentLoans: sql<number>`sum(case when status = 'delinquent' then 1 else 0 end)`,
+    totalPortfolio: sql<number>`sum(currentPrincipal)`,
+    totalAccruedInterest: sql<number>`sum(accruedInterest)`,
+  }).from(loans).where(eq(loans.tenantId, tenantId));
+
+  return stats;
+}
+
+// ─────────────────────────────────────────────
+// LOAN SCHEDULE
+// ─────────────────────────────────────────────
+
+export async function bulkInsertSchedule(periods: InsertLoanSchedule[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  if (periods.length === 0) return;
+  // Insert in batches of 100
+  for (let i = 0; i < periods.length; i += 100) {
+    await db.insert(loanSchedule).values(periods.slice(i, i + 100));
+  }
+}
+
+export async function getScheduleByLoan(loanId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  return db.select().from(loanSchedule)
+    .where(and(eq(loanSchedule.loanId, loanId), eq(loanSchedule.tenantId, tenantId)))
+    .orderBy(asc(loanSchedule.periodNumber));
+}
+
+export async function getNextDueSchedulePeriod(loanId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db.select().from(loanSchedule)
+    .where(and(
+      eq(loanSchedule.loanId, loanId),
+      sql`${loanSchedule.status} IN ('upcoming', 'due', 'partial', 'late')`
+    ))
+    .orderBy(asc(loanSchedule.periodNumber))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function updateSchedulePeriod(id: number, data: Partial<InsertLoanSchedule>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  await db.update(loanSchedule).set(data).where(eq(loanSchedule.id, id));
+}
+
+// ─────────────────────────────────────────────
+// PAYMENT TRANSACTIONS
+// ─────────────────────────────────────────────
+
+export async function createTransaction(data: InsertPaymentTransaction) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const [result] = await db.insert(paymentTransactions).values(data);
+  return result.insertId as number;
+}
+
+export async function getTransactionById(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db.select().from(paymentTransactions)
+    .where(and(eq(paymentTransactions.id, id), eq(paymentTransactions.tenantId, tenantId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listTransactions(loanId: number, tenantId: number, opts: {
+  limit?: number;
+  offset?: number;
+  fromDate?: Date;
+  toDate?: Date;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+
+  const conditions = [
+    eq(paymentTransactions.loanId, loanId),
+    eq(paymentTransactions.tenantId, tenantId),
+  ];
+  if (opts.fromDate) conditions.push(gte(paymentTransactions.paymentDate, opts.fromDate));
+  if (opts.toDate) conditions.push(lte(paymentTransactions.paymentDate, opts.toDate));
+
+  const rows = await db.select().from(paymentTransactions)
+    .where(and(...conditions))
+    .orderBy(desc(paymentTransactions.paymentDate))
+    .limit(opts.limit ?? 50)
+    .offset(opts.offset ?? 0);
+
+  const [countRow] = await db.select({ count: sql<number>`count(*)` })
+    .from(paymentTransactions).where(and(...conditions));
+
+  return { transactions: rows, total: Number(countRow?.count ?? 0) };
+}
+
+export async function updateTransaction(id: number, tenantId: number, data: Partial<InsertPaymentTransaction>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  await db.update(paymentTransactions).set(data)
+    .where(and(eq(paymentTransactions.id, id), eq(paymentTransactions.tenantId, tenantId)));
+}
+
+// ─────────────────────────────────────────────
+// PAYMENT LEDGER
+// ─────────────────────────────────────────────
+
+export async function createLedgerEntry(data: InsertPaymentLedger) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const [result] = await db.insert(paymentLedger).values(data);
+  return result.insertId as number;
+}
+
+export async function getLedgerByLoan(loanId: number, tenantId: number, opts: {
+  limit?: number;
+  offset?: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+
+  const conditions = [
+    eq(paymentLedger.loanId, loanId),
+    eq(paymentLedger.tenantId, tenantId),
+  ];
+
+  const rows = await db.select().from(paymentLedger)
+    .where(and(...conditions))
+    .orderBy(desc(paymentLedger.entryDate))
+    .limit(opts.limit ?? 100)
+    .offset(opts.offset ?? 0);
+
+  const [countRow] = await db.select({ count: sql<number>`count(*)` })
+    .from(paymentLedger).where(and(...conditions));
+
+  return { entries: rows, total: Number(countRow?.count ?? 0) };
+}
+
+// ─────────────────────────────────────────────
+// LOAN FEES
+// ─────────────────────────────────────────────
+
+export async function createLoanFee(data: InsertLoanFee) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const [result] = await db.insert(loanFees).values(data);
+  return result.insertId as number;
+}
+
+export async function getLoanFeeById(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const rows = await db.select().from(loanFees)
+    .where(and(eq(loanFees.id, id), eq(loanFees.tenantId, tenantId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listLoanFees(loanId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  return db.select().from(loanFees)
+    .where(and(eq(loanFees.loanId, loanId), eq(loanFees.tenantId, tenantId)))
+    .orderBy(desc(loanFees.assessedDate));
+}
+
+export async function getOutstandingFeesTotal(loanId: number): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const [row] = await db.select({
+    total: sql<number>`coalesce(sum(amount - coalesce(paidAmount, 0) - coalesce(waivedAmount, 0)), 0)`
+  }).from(loanFees)
+    .where(and(
+      eq(loanFees.loanId, loanId),
+      sql`${loanFees.status} IN ('outstanding', 'partial')`
+    ));
+  return Number(row?.total ?? 0);
+}
+
+export async function updateLoanFee(id: number, tenantId: number, data: Partial<InsertLoanFee>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  await db.update(loanFees).set(data)
+    .where(and(eq(loanFees.id, id), eq(loanFees.tenantId, tenantId)));
+}

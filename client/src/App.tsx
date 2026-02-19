@@ -16,6 +16,11 @@ import AuditLog from "./pages/AuditLog";
 import Leads from "./pages/Leads";
 import LeadIntake from "./pages/LeadIntake";
 import LeadDetail from "./pages/LeadDetail";
+import Deals from "./pages/Deals";
+import DealCreate from "./pages/DealCreate";
+import DealDetail from "./pages/DealDetail";
+import Loans from "./pages/Loans";
+import LoanDetail from "./pages/LoanDetail";
 import { useEffect } from "react";
 
 const PUBLIC_ROUTES = ["/login", "/register"];
@@ -52,6 +57,11 @@ function Router() {
       <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} />} />
       <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} />} />
       <Route path="/leads" component={() => <ProtectedRoute component={Leads} />} />
+      <Route path="/deals/new" component={() => <ProtectedRoute component={DealCreate} />} />
+      <Route path="/deals/:id" component={() => <ProtectedRoute component={DealDetail} />} />
+      <Route path="/deals" component={() => <ProtectedRoute component={Deals} />} />
+      <Route path="/loans/:id" component={() => <ProtectedRoute component={LoanDetail} />} />
+      <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
       <Route path="/" component={() => { const [, nav] = useLocation(); useEffect(() => nav("/login"), []); return null; }} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

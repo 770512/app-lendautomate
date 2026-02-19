@@ -1,0 +1,735 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod/v4";
+import { protectedProcedure, router } from "../_core/trpc";
+import { getDealById } from "../deals.db";
+import {
+  allocatePayment,
+  calcAccruedInterest,
+  calcPayoffAmount,
+  generateSchedule,
+} from "../loan-schedule.engine";
+import {
+  bulkInsertSchedule,
+  createLedgerEntry,
+  createLoan,
+  createLoanFee,
+  createTransaction,
+  getLedgerByLoan,
+  getLoanById,
+  getLoanByDealId,
+  getLoanFeeById,
+  getLoanStats,
+  getNextDueSchedulePeriod,
+  getOutstandingFeesTotal,
+  getScheduleByLoan,
+  getTransactionById,
+  listLoanFees,
+  listLoans,
+  listTransactions,
+  updateLoan,
+  updateLoanFee,
+  updateSchedulePeriod,
+  updateTransaction,
+} from "../servicing.db";
+
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+
+function ensureTenant(userTenantId: number | null | undefined, resourceTenantId: number) {
+  if (!userTenantId || userTenantId !== resourceTenantId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Access denied" });
+  }
+}
+
+function parseDecimal(val: string | null | undefined): number {
+  return val ? parseFloat(val) : 0;
+}
+
+// ─────────────────────────────────────────────
+// ROUTER
+// ─────────────────────────────────────────────
+
+export const servicingRouter = router({
+
+  // ── Activate Loan from Funded Deal ──────────────────────────────────────
+  activateLoan: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      fundedDate: z.string().datetime(),
+      firstPaymentDate: z.string().datetime(),
+      assignedSV: z.number().int().positive().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+
+      const dealResult = await getDealById(input.dealId, tenantId);
+      if (!dealResult) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+      const deal = dealResult.deal;
+      if (deal.stage !== "funded") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Deal must be in funded stage to activate loan" });
+      }
+
+      // Check if loan already exists
+      const existing = await getLoanByDealId(input.dealId, tenantId);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "Loan already activated for this deal" });
+
+      const fundedDate = new Date(input.fundedDate);
+      const firstPaymentDate = new Date(input.firstPaymentDate);
+      const principal = parseDecimal(deal.loanAmount);
+      const annualRate = parseDecimal(deal.interestRate) / 100;
+      const termMonths = deal.termMonths ?? 12;
+      const paymentType = (deal.paymentType ?? "interest_only") as "interest_only" | "amortizing" | "balloon";
+      const amortMonths = deal.amortizationMonths ?? undefined;
+
+      // Calculate maturity date
+      const maturityDate = new Date(firstPaymentDate);
+      maturityDate.setMonth(maturityDate.getMonth() + termMonths - 1);
+
+      // Generate schedule
+      const schedule = generateSchedule({
+        principal,
+        annualRate,
+        termMonths,
+        amortizationMonths: amortMonths,
+        paymentType,
+        frequency: "monthly",
+        fundedDate,
+        firstPaymentDate,
+      });
+
+      const nextPaymentAmount = schedule.periods[0]?.totalDue ?? 0;
+
+      // Create loan record
+      const loanId = await createLoan({
+        dealId: input.dealId,
+        tenantId,
+        loanNumber: deal.loanNumber ?? `LN-${Date.now()}`,
+        borrowerFirstName: deal.borrowerFirstName,
+        borrowerLastName: deal.borrowerLastName,
+        borrowerEmail: deal.borrowerEmail ?? undefined,
+        borrowerPhone: deal.borrowerPhone ?? undefined,
+        productType: deal.productType,
+        paymentType,
+        originalPrincipal: String(principal),
+        currentPrincipal: String(principal),
+        interestRate: String(annualRate * 100), // store as percentage
+        termMonths,
+        amortizationMonths: amortMonths,
+        paymentFrequency: "monthly",
+        currency: deal.currency ?? "USD",
+        jurisdiction: deal.jurisdiction ?? undefined,
+        fundedDate,
+        firstPaymentDate,
+        maturityDate,
+        nextPaymentDate: firstPaymentDate,
+        nextPaymentAmount: String(nextPaymentAmount),
+        prepaymentPenalty: deal.prepaymentPenalty ?? false,
+        prepaymentMonths: deal.prepaymentMonths ?? undefined,
+        assignedSV: input.assignedSV,
+      });
+
+      // Bulk insert schedule
+      await bulkInsertSchedule(schedule.periods.map((p) => ({
+        loanId,
+        tenantId,
+        periodNumber: p.periodNumber,
+        dueDate: p.dueDate,
+        openingBalance: String(p.openingBalance),
+        principalDue: String(p.principalDue),
+        interestDue: String(p.interestDue),
+        totalDue: String(p.totalDue),
+        closingBalance: String(p.closingBalance),
+        status: "upcoming" as const,
+      })));
+
+      // Opening ledger entry
+      await createLedgerEntry({
+        loanId,
+        tenantId,
+        entryType: "advance",
+        debit: String(principal),
+        credit: "0.00",
+        runningBalance: String(principal),
+        description: `Loan funded — ${deal.loanNumber ?? deal.id}`,
+        entryDate: fundedDate,
+      });
+
+      return { loanId, loanNumber: deal.loanNumber, schedule };
+    }),
+
+  // ── List Loans ───────────────────────────────────────────────────────────
+  list: protectedProcedure
+    .input(z.object({
+      status: z.string().optional(),
+      assignedSV: z.number().int().positive().optional(),
+      limit: z.number().int().min(1).max(100).default(50),
+      offset: z.number().int().min(0).default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      return listLoans(tenantId, input);
+    }),
+
+  // ── Get Loan Detail ──────────────────────────────────────────────────────
+  get: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.id, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+
+      const [schedule, fees] = await Promise.all([
+        getScheduleByLoan(input.id, tenantId),
+        listLoanFees(input.id, tenantId),
+      ]);
+
+      const outstandingFees = await getOutstandingFeesTotal(input.id);
+
+      return { loan, schedule, fees, outstandingFees };
+    }),
+
+  // ── Get Loan Schedule ────────────────────────────────────────────────────
+  getSchedule: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      return getScheduleByLoan(input.loanId, tenantId);
+    }),
+
+  // ── Post Payment ─────────────────────────────────────────────────────────
+  postPayment: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      amount: z.number().positive(),
+      paymentDate: z.string().datetime(),
+      effectiveDate: z.string().datetime(),
+      paymentMethod: z.enum(["ach", "check", "wire", "card", "cash", "internal"]),
+      transactionType: z.enum(["payment", "extra_principal", "fee_payment", "payoff"]).default("payment"),
+      referenceNumber: z.string().max(100).optional(),
+      checkNumber: z.string().max(50).optional(),
+      bankAccount: z.string().max(50).optional(),
+      notes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      ensureTenant(tenantId, loan.tenantId);
+
+      if (loan.status === "paid_off") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Loan is already paid off" });
+      }
+
+      const paymentDate = new Date(input.paymentDate);
+      const effectiveDate = new Date(input.effectiveDate);
+      const currentPrincipal = parseDecimal(loan.currentPrincipal);
+      const annualRate = parseDecimal(loan.interestRate) / 100;
+
+      // Get outstanding fees
+      const outstandingFees = await getOutstandingFeesTotal(input.loanId);
+
+      // Get next due period
+      const nextPeriod = await getNextDueSchedulePeriod(input.loanId);
+      const interestDue = nextPeriod ? parseDecimal(nextPeriod.interestDue) : 0;
+      const principalDue = nextPeriod ? parseDecimal(nextPeriod.principalDue) : 0;
+
+      // Allocate payment
+      const allocation = allocatePayment({
+        paymentAmount: input.amount,
+        outstandingFees,
+        interestDue,
+        principalDue,
+      });
+
+      // Create transaction record
+      const txId = await createTransaction({
+        loanId: input.loanId,
+        tenantId,
+        transactionType: input.transactionType,
+        paymentMethod: input.paymentMethod,
+        amount: String(input.amount),
+        paymentDate,
+        effectiveDate,
+        allocatedPrincipal: String(allocation.allocatedPrincipal),
+        allocatedInterest: String(allocation.allocatedInterest),
+        allocatedFees: String(allocation.allocatedFees),
+        allocatedEscrow: String(allocation.allocatedEscrow),
+        unallocated: String(allocation.unallocated),
+        status: "posted",
+        referenceNumber: input.referenceNumber,
+        checkNumber: input.checkNumber,
+        bankAccount: input.bankAccount,
+        notes: input.notes,
+        postedBy: ctx.user.id,
+        scheduleId: nextPeriod?.id,
+      });
+
+      // Update loan balances
+      const newPrincipal = Math.max(0, currentPrincipal - allocation.allocatedPrincipal);
+      const newTotalInterestPaid = parseDecimal(loan.totalInterestPaid) + allocation.allocatedInterest;
+      const newTotalPrincipalPaid = parseDecimal(loan.totalPrincipalPaid) + allocation.allocatedPrincipal;
+      const newTotalFeesPaid = parseDecimal(loan.totalFeesPaid) + allocation.allocatedFees;
+
+      // Determine next payment date
+      let nextPaymentDate: Date | undefined;
+      let nextPaymentAmount: number | undefined;
+      let newStatus: "active" | "delinquent" | "default" | "foreclosure" | "charged_off" = (loan.status ?? "active") as "active" | "delinquent" | "default" | "foreclosure" | "charged_off";
+      let isPaidOff = false;
+
+      if (input.transactionType === "payoff" || newPrincipal <= 0.01) {
+        isPaidOff = true;
+      } else if (nextPeriod) {
+        // Find next upcoming period
+        const allPeriods = await getScheduleByLoan(input.loanId, tenantId);
+        const nextUpcoming = allPeriods.find(
+          (p) => p.periodNumber > nextPeriod.periodNumber &&
+            ["upcoming", "due"].includes(p.status)
+        );
+        if (nextUpcoming) {
+          nextPaymentDate = nextUpcoming.dueDate;
+          nextPaymentAmount = parseDecimal(nextUpcoming.totalDue);
+        }
+      }
+
+      await updateLoan(input.loanId, tenantId, {
+        currentPrincipal: String(newPrincipal),
+        totalInterestPaid: String(newTotalInterestPaid),
+        totalPrincipalPaid: String(newTotalPrincipalPaid),
+        totalFeesPaid: String(newTotalFeesPaid),
+        lastPaymentAmount: String(input.amount),
+        lastPaymentDate: paymentDate,
+        nextPaymentDate,
+        nextPaymentAmount: nextPaymentAmount ? String(nextPaymentAmount) : undefined,
+        status: newStatus,
+        paidOffDate: isPaidOff ? paymentDate : undefined,
+        daysDelinquent: 0,
+      });
+
+      // Update schedule period
+      if (nextPeriod) {
+        const totalPaid = parseDecimal(nextPeriod.paidAmount ?? "0") + input.amount;
+        const isPaidInFull = totalPaid >= parseDecimal(nextPeriod.totalDue) - 0.01;
+        await updateSchedulePeriod(nextPeriod.id, {
+          status: isPaidInFull ? "paid" : "partial",
+          paidDate: isPaidInFull ? paymentDate : undefined,
+          paidAmount: String(totalPaid),
+          paidPrincipal: String(allocation.allocatedPrincipal),
+          paidInterest: String(allocation.allocatedInterest),
+        });
+      }
+
+      // Write ledger entries
+      if (allocation.allocatedInterest > 0) {
+        await createLedgerEntry({
+          loanId: input.loanId,
+          tenantId,
+          transactionId: txId,
+          entryType: "payment_received",
+          debit: "0.00",
+          credit: String(allocation.allocatedInterest),
+          runningBalance: String(newPrincipal),
+          description: `Interest payment — ${input.paymentMethod.toUpperCase()} ${input.referenceNumber ?? ""}`.trim(),
+          entryDate: effectiveDate,
+        });
+      }
+
+      if (allocation.allocatedPrincipal > 0) {
+        await createLedgerEntry({
+          loanId: input.loanId,
+          tenantId,
+          transactionId: txId,
+          entryType: "principal_reduction",
+          debit: "0.00",
+          credit: String(allocation.allocatedPrincipal),
+          runningBalance: String(newPrincipal),
+          description: `Principal reduction — ${input.paymentMethod.toUpperCase()}`,
+          entryDate: effectiveDate,
+        });
+      }
+
+      return {
+        transactionId: txId,
+        allocation,
+        newPrincipalBalance: newPrincipal,
+        loanStatus: newStatus,
+      };
+    }),
+
+  // ── Reverse Transaction ──────────────────────────────────────────────────
+  reverseTransaction: protectedProcedure
+    .input(z.object({
+      transactionId: z.number().int().positive(),
+      reason: z.string().min(5).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const tx = await getTransactionById(input.transactionId, tenantId);
+      if (!tx) throw new TRPCError({ code: "NOT_FOUND", message: "Transaction not found" });
+      if (tx.status !== "posted") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only posted transactions can be reversed" });
+      }
+
+      const loan = await getLoanById(tx.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const now = new Date();
+      const reversalAmount = parseDecimal(tx.amount);
+      const allocPrincipal = parseDecimal(tx.allocatedPrincipal);
+      const allocInterest = parseDecimal(tx.allocatedInterest);
+
+      // Create reversal transaction
+      const reversalTxId = await createTransaction({
+        loanId: tx.loanId,
+        tenantId,
+        transactionType: "reversal",
+        paymentMethod: tx.paymentMethod,
+        amount: String(-reversalAmount),
+        paymentDate: now,
+        effectiveDate: now,
+        allocatedPrincipal: String(-allocPrincipal),
+        allocatedInterest: String(-allocInterest),
+        allocatedFees: String(-parseDecimal(tx.allocatedFees)),
+        allocatedEscrow: "0.00",
+        unallocated: "0.00",
+        status: "posted",
+        reversedById: tx.id,
+        reversalReason: input.reason,
+        notes: `Reversal of transaction #${tx.id}`,
+        postedBy: ctx.user.id,
+      });
+
+      // Mark original as reversed
+      await updateTransaction(tx.id, tenantId, {
+        status: "reversed",
+        reversedById: reversalTxId,
+        reversalReason: input.reason,
+        reversedAt: now,
+      });
+
+      // Restore loan balances
+      const newPrincipal = parseDecimal(loan.currentPrincipal) + allocPrincipal;
+      await updateLoan(tx.loanId, tenantId, {
+        currentPrincipal: String(newPrincipal),
+        totalInterestPaid: String(Math.max(0, parseDecimal(loan.totalInterestPaid) - allocInterest)),
+        totalPrincipalPaid: String(Math.max(0, parseDecimal(loan.totalPrincipalPaid) - allocPrincipal)),
+        status: "active",
+        paidOffDate: undefined,
+      });
+
+      // Ledger reversal entry
+      await createLedgerEntry({
+        loanId: tx.loanId,
+        tenantId,
+        transactionId: reversalTxId,
+        entryType: "reversal",
+        debit: String(reversalAmount),
+        credit: "0.00",
+        runningBalance: String(newPrincipal),
+        description: `Reversal of transaction #${tx.id} — ${input.reason}`,
+        entryDate: now,
+      });
+
+      return { reversalTransactionId: reversalTxId };
+    }),
+
+  // ── Mark NSF Return ──────────────────────────────────────────────────────
+  markNSF: protectedProcedure
+    .input(z.object({
+      transactionId: z.number().int().positive(),
+      nsfFeeAmount: z.number().positive().default(35),
+      returnDate: z.string().datetime(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const tx = await getTransactionById(input.transactionId, tenantId);
+      if (!tx) throw new TRPCError({ code: "NOT_FOUND" });
+      if (tx.status !== "posted") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only posted transactions can be marked NSF" });
+      }
+
+      const loan = await getLoanById(tx.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const returnDate = new Date(input.returnDate);
+      const reversalAmount = parseDecimal(tx.amount);
+      const allocPrincipal = parseDecimal(tx.allocatedPrincipal);
+      const allocInterest = parseDecimal(tx.allocatedInterest);
+
+      // Mark transaction as returned
+      await updateTransaction(tx.id, tenantId, {
+        status: "returned",
+        nsfFeeAssessed: String(input.nsfFeeAmount),
+        nsfReturnDate: returnDate,
+      });
+
+      // Restore loan balances
+      const newPrincipal = parseDecimal(loan.currentPrincipal) + allocPrincipal;
+      await updateLoan(tx.loanId, tenantId, {
+        currentPrincipal: String(newPrincipal),
+        totalInterestPaid: String(Math.max(0, parseDecimal(loan.totalInterestPaid) - allocInterest)),
+        totalPrincipalPaid: String(Math.max(0, parseDecimal(loan.totalPrincipalPaid) - allocPrincipal)),
+        status: "delinquent",
+        paidOffDate: undefined,
+      });
+
+      // Assess NSF fee
+      const feeId = await createLoanFee({
+        loanId: tx.loanId,
+        tenantId,
+        feeType: "nsf_fee",
+        description: `NSF fee — returned payment #${tx.id}`,
+        amount: String(input.nsfFeeAmount),
+        assessedDate: returnDate,
+        status: "outstanding",
+        assessedBy: ctx.user.id,
+      });
+
+      // Ledger entries
+      await createLedgerEntry({
+        loanId: tx.loanId,
+        tenantId,
+        transactionId: tx.id,
+        entryType: "reversal",
+        debit: String(reversalAmount),
+        credit: "0.00",
+        runningBalance: String(newPrincipal),
+        description: `NSF return — payment #${tx.id} reversed`,
+        entryDate: returnDate,
+      });
+
+      await createLedgerEntry({
+        loanId: tx.loanId,
+        tenantId,
+        entryType: "nsf_fee",
+        debit: String(input.nsfFeeAmount),
+        credit: "0.00",
+        runningBalance: String(newPrincipal),
+        description: `NSF fee assessed — $${input.nsfFeeAmount}`,
+        entryDate: returnDate,
+      });
+
+      return { nsfFeeId: feeId, newPrincipalBalance: newPrincipal };
+    }),
+
+  // ── Assess Late Fee ──────────────────────────────────────────────────────
+  assessLateFee: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      amount: z.number().positive(),
+      description: z.string().max(255).default("Late fee"),
+      dueDate: z.string().datetime().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const now = new Date();
+      const feeId = await createLoanFee({
+        loanId: input.loanId,
+        tenantId,
+        feeType: "late_fee",
+        description: input.description,
+        amount: String(input.amount),
+        assessedDate: now,
+        dueDate: input.dueDate ? new Date(input.dueDate) : undefined,
+        status: "outstanding",
+        assessedBy: ctx.user.id,
+      });
+
+      await createLedgerEntry({
+        loanId: input.loanId,
+        tenantId,
+        entryType: "late_fee",
+        debit: String(input.amount),
+        credit: "0.00",
+        runningBalance: String(parseDecimal(loan.currentPrincipal)),
+        description: input.description,
+        entryDate: now,
+      });
+
+      return { feeId };
+    }),
+
+  // ── Waive Fee ────────────────────────────────────────────────────────────
+  waiveFee: protectedProcedure
+    .input(z.object({
+      feeId: z.number().int().positive(),
+      reason: z.string().min(3).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const fee = await getLoanFeeById(input.feeId, tenantId);
+      if (!fee) throw new TRPCError({ code: "NOT_FOUND", message: "Fee not found" });
+      if (fee.status === "paid") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot waive a paid fee" });
+      }
+
+      const now = new Date();
+      const remainingAmount = parseDecimal(fee.amount) - parseDecimal(fee.paidAmount ?? "0");
+
+      await updateLoanFee(input.feeId, tenantId, {
+        status: "waived",
+        waivedAmount: String(remainingAmount),
+        waivedDate: now,
+        waivedBy: ctx.user.id,
+        waivedReason: input.reason,
+      });
+
+      await createLedgerEntry({
+        loanId: fee.loanId,
+        tenantId,
+        entryType: "fee_waived",
+        debit: "0.00",
+        credit: String(remainingAmount),
+        runningBalance: String(0), // balance unchanged
+        description: `Fee waived — ${fee.description}: ${input.reason}`,
+        entryDate: now,
+      });
+
+      return { success: true };
+    }),
+
+  // ── Get Ledger ───────────────────────────────────────────────────────────
+  getLedger: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      limit: z.number().int().min(1).max(200).default(100),
+      offset: z.number().int().min(0).default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      return getLedgerByLoan(input.loanId, tenantId, { limit: input.limit, offset: input.offset });
+    }),
+
+  // ── Get Transactions ─────────────────────────────────────────────────────
+  getTransactions: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      limit: z.number().int().min(1).max(100).default(50),
+      offset: z.number().int().min(0).default(0),
+      fromDate: z.string().datetime().optional(),
+      toDate: z.string().datetime().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      return listTransactions(input.loanId, tenantId, {
+        limit: input.limit,
+        offset: input.offset,
+        fromDate: input.fromDate ? new Date(input.fromDate) : undefined,
+        toDate: input.toDate ? new Date(input.toDate) : undefined,
+      });
+    }),
+
+  // ── Calculate Payoff ─────────────────────────────────────────────────────
+  calcPayoff: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      asOfDate: z.string().datetime(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const asOfDate = new Date(input.asOfDate);
+      const currentPrincipal = parseDecimal(loan.currentPrincipal);
+      const annualRate = parseDecimal(loan.interestRate) / 100;
+
+      // Accrue interest from last payment date to as-of date
+      const fromDate = loan.lastPaymentDate ?? loan.fundedDate;
+      const accruedInterest = calcAccruedInterest(currentPrincipal, annualRate, fromDate, asOfDate);
+
+      const outstandingFees = await getOutstandingFeesTotal(input.loanId);
+
+      // Prepayment penalty
+      let prepaymentPenalty = 0;
+      if (loan.prepaymentPenalty && loan.prepaymentMonths) {
+        const monthsRemaining = Math.max(0,
+          Math.round((loan.maturityDate.getTime() - asOfDate.getTime()) / (1000 * 60 * 60 * 24 * 30))
+        );
+        if (monthsRemaining > 0) {
+          const monthlyInterest = currentPrincipal * (annualRate / 12);
+          prepaymentPenalty = Math.min(loan.prepaymentMonths, monthsRemaining) * monthlyInterest;
+        }
+      }
+
+      const totalPayoff = calcPayoffAmount(currentPrincipal, accruedInterest, outstandingFees, prepaymentPenalty);
+
+      return {
+        asOfDate,
+        currentPrincipal,
+        accruedInterest: Math.round(accruedInterest * 100) / 100,
+        outstandingFees,
+        prepaymentPenalty: Math.round(prepaymentPenalty * 100) / 100,
+        totalPayoff: Math.round(totalPayoff * 100) / 100,
+      };
+    }),
+
+  // ── Get Portfolio Stats ──────────────────────────────────────────────────
+  getStats: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      return getLoanStats(tenantId);
+    }),
+
+  // ── Preview Schedule (no DB save) ───────────────────────────────────────
+  previewSchedule: protectedProcedure
+    .input(z.object({
+      principal: z.number().positive(),
+      annualRate: z.number().positive().max(100),
+      termMonths: z.number().int().min(1).max(360),
+      amortizationMonths: z.number().int().min(1).max(480).optional(),
+      paymentType: z.enum(["interest_only", "amortizing", "balloon"]),
+      firstPaymentDate: z.string().datetime(),
+    }))
+    .query(async ({ input }) => {
+      const firstPaymentDate = new Date(input.firstPaymentDate);
+      const fundedDate = new Date(firstPaymentDate);
+      fundedDate.setMonth(fundedDate.getMonth() - 1);
+
+      return generateSchedule({
+        principal: input.principal,
+        annualRate: input.annualRate / 100,
+        termMonths: input.termMonths,
+        amortizationMonths: input.amortizationMonths,
+        paymentType: input.paymentType,
+        frequency: "monthly",
+        fundedDate,
+        firstPaymentDate,
+      });
+    }),
+});

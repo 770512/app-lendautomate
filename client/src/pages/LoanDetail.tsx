@@ -1,0 +1,721 @@
+import { useState } from "react";
+import { useParams, useLocation } from "wouter";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { trpc } from "@/lib/trpc";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import { toast } from "sonner";
+import {
+  ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
+  Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2,
+} from "lucide-react";
+
+// ─── Helpers ───────────────────────────────────────────────────────────────────
+
+const STATUS_COLORS: Record<string, string> = {
+  active: "bg-emerald-100 text-emerald-800",
+  delinquent: "bg-amber-100 text-amber-800",
+  default: "bg-red-100 text-red-800",
+  paid_off: "bg-slate-100 text-slate-600",
+  foreclosure: "bg-red-200 text-red-900",
+  charged_off: "bg-gray-100 text-gray-600",
+};
+
+const TX_STATUS_COLORS: Record<string, string> = {
+  posted: "bg-emerald-100 text-emerald-800",
+  pending: "bg-amber-100 text-amber-800",
+  reversed: "bg-red-100 text-red-800",
+  returned: "bg-red-200 text-red-900",
+  failed: "bg-gray-100 text-gray-600",
+};
+
+function fmtCurrency(val: string | number | null | undefined) {
+  const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+function fmtPct(val: string | number | null | undefined) {
+  const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
+  return `${n.toFixed(3)}%`;
+}
+
+function fmtDate(d: Date | string | null | undefined) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+// ─── Payment Form Schema ───────────────────────────────────────────────────────
+
+const paymentSchema = z.object({
+  amount: z.coerce.number().positive("Amount must be positive"),
+  paymentDate: z.string().min(1, "Required"),
+  effectiveDate: z.string().min(1, "Required"),
+  paymentMethod: z.enum(["ach", "check", "wire", "card", "cash", "internal"]),
+  transactionType: z.enum(["payment", "extra_principal", "fee_payment", "payoff"]),
+  referenceNumber: z.string().optional(),
+  checkNumber: z.string().optional(),
+  notes: z.string().optional(),
+});
+type PaymentForm = z.infer<typeof paymentSchema>;
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export default function LoanDetail() {
+  const { id } = useParams<{ id: string }>();
+  const [, navigate] = useLocation();
+  const loanId = parseInt(id ?? "0");
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [reverseOpen, setReverseOpen] = useState<number | null>(null);
+  const [nsfOpen, setNsfOpen] = useState<number | null>(null);
+  const [reverseReason, setReverseReason] = useState("");
+  const [nsfReturnDate, setNsfReturnDate] = useState(new Date().toISOString().slice(0, 16));
+  const [lateFeeOpen, setLateFeeOpen] = useState(false);
+  const [lateFeeAmount, setLateFeeAmount] = useState("35");
+  const [payoffDate, setPayoffDate] = useState(new Date().toISOString().slice(0, 16));
+  const [payoffOpen, setPayoffOpen] = useState(false);
+
+  const utils = trpc.useUtils();
+
+  const { data, isLoading } = trpc.servicing.get.useQuery({ id: loanId }, { enabled: loanId > 0 });
+  const { data: txData } = trpc.servicing.getTransactions.useQuery({ loanId }, { enabled: loanId > 0 });
+  const { data: ledgerData } = trpc.servicing.getLedger.useQuery({ loanId }, { enabled: loanId > 0 });
+  const { data: payoffData } = trpc.servicing.calcPayoff.useQuery(
+    { loanId, asOfDate: new Date(payoffDate).toISOString() },
+    { enabled: loanId > 0 && payoffOpen }
+  );
+
+  const postPayment = trpc.servicing.postPayment.useMutation({
+    onSuccess: () => {
+      toast.success("Payment posted successfully");
+      setPaymentOpen(false);
+      utils.servicing.get.invalidate({ id: loanId });
+      utils.servicing.getTransactions.invalidate({ loanId });
+      utils.servicing.getLedger.invalidate({ loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const reverseTransaction = trpc.servicing.reverseTransaction.useMutation({
+    onSuccess: () => {
+      toast.success("Transaction reversed");
+      setReverseOpen(null);
+      utils.servicing.get.invalidate({ id: loanId });
+      utils.servicing.getTransactions.invalidate({ loanId });
+      utils.servicing.getLedger.invalidate({ loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const markNSF = trpc.servicing.markNSF.useMutation({
+    onSuccess: () => {
+      toast.success("Transaction marked as NSF return");
+      setNsfOpen(null);
+      utils.servicing.get.invalidate({ id: loanId });
+      utils.servicing.getTransactions.invalidate({ loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const assessLateFee = trpc.servicing.assessLateFee.useMutation({
+    onSuccess: () => {
+      toast.success("Late fee assessed");
+      setLateFeeOpen(false);
+      utils.servicing.get.invalidate({ id: loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+    reset,
+    setValue,
+    watch,
+  } = useForm<PaymentForm>({
+    resolver: zodResolver(paymentSchema) as any,
+    defaultValues: {
+      paymentDate: new Date().toISOString().slice(0, 16),
+      effectiveDate: new Date().toISOString().slice(0, 16),
+      paymentMethod: "ach",
+      transactionType: "payment",
+    },
+  });
+
+  const onSubmitPayment = (values: PaymentForm) => {
+    postPayment.mutate({
+      loanId,
+      amount: values.amount,
+      paymentDate: new Date(values.paymentDate).toISOString(),
+      effectiveDate: new Date(values.effectiveDate).toISOString(),
+      paymentMethod: values.paymentMethod,
+      transactionType: values.transactionType,
+      referenceNumber: values.referenceNumber || undefined,
+      checkNumber: values.checkNumber || undefined,
+      notes: values.notes || undefined,
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="p-6 space-y-4">
+        <Skeleton className="h-8 w-64" />
+        <Skeleton className="h-48 w-full" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  if (!data?.loan) {
+    return (
+      <div className="p-6 text-center">
+        <p className="text-muted-foreground">Loan not found.</p>
+        <Button variant="link" onClick={() => navigate("/loans")}>← Back to Loans</Button>
+      </div>
+    );
+  }
+
+  const { loan, schedule, fees, outstandingFees } = data;
+  const transactions = txData?.transactions ?? [];
+  const ledgerEntries = ledgerData?.entries ?? [];
+
+  const paidPeriods = schedule.filter((p) => p.status === "paid").length;
+  const progressPct = schedule.length > 0 ? Math.round((paidPeriods / schedule.length) * 100) : 0;
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => navigate("/loans")}>
+            <ArrowLeft className="h-4 w-4 mr-1" /> Loans
+          </Button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold font-mono">{loan.loanNumber}</h1>
+              <Badge className={STATUS_COLORS[loan.status ?? "active"]}>
+                {(loan.status ?? "active").replace("_", " ")}
+              </Badge>
+            </div>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              {loan.borrowerFirstName} {loan.borrowerLastName} · {loan.productType?.replace("_", " ")}
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          {/* Payoff Calculator */}
+          <Dialog open={payoffOpen} onOpenChange={setPayoffOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm">
+                <BarChart2 className="h-4 w-4 mr-1" /> Payoff Quote
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Payoff Quote</DialogTitle></DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <Label>As of Date</Label>
+                  <Input
+                    type="datetime-local"
+                    value={payoffDate}
+                    onChange={(e) => setPayoffDate(e.target.value)}
+                  />
+                </div>
+                {payoffData && (
+                  <div className="bg-muted rounded-lg p-4 space-y-2 text-sm">
+                    <div className="flex justify-between"><span>Principal Balance</span><span className="font-medium">{fmtCurrency(payoffData.currentPrincipal)}</span></div>
+                    <div className="flex justify-between"><span>Accrued Interest</span><span className="font-medium">{fmtCurrency(payoffData.accruedInterest)}</span></div>
+                    <div className="flex justify-between"><span>Outstanding Fees</span><span className="font-medium">{fmtCurrency(payoffData.outstandingFees)}</span></div>
+                    {payoffData.prepaymentPenalty > 0 && (
+                      <div className="flex justify-between text-amber-700"><span>Prepayment Penalty</span><span className="font-medium">{fmtCurrency(payoffData.prepaymentPenalty)}</span></div>
+                    )}
+                    <div className="flex justify-between border-t pt-2 font-bold text-base">
+                      <span>Total Payoff</span><span>{fmtCurrency(payoffData.totalPayoff)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Late Fee */}
+          <Dialog open={lateFeeOpen} onOpenChange={setLateFeeOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm">
+                <AlertTriangle className="h-4 w-4 mr-1" /> Assess Late Fee
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader><DialogTitle>Assess Late Fee</DialogTitle></DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <Label>Fee Amount ($)</Label>
+                  <Input type="number" value={lateFeeAmount} onChange={(e) => setLateFeeAmount(e.target.value)} />
+                </div>
+                <Button
+                  className="w-full"
+                  onClick={() => assessLateFee.mutate({ loanId, amount: parseFloat(lateFeeAmount) })}
+                  disabled={assessLateFee.isPending}
+                >
+                  Assess Fee
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+
+          {/* Post Payment */}
+          <Dialog open={paymentOpen} onOpenChange={(o) => { setPaymentOpen(o); if (!o) reset(); }}>
+            <DialogTrigger asChild>
+              <Button size="sm">
+                <Plus className="h-4 w-4 mr-1" /> Post Payment
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg">
+              <DialogHeader><DialogTitle>Post Payment</DialogTitle></DialogHeader>
+              <form onSubmit={handleSubmit(onSubmitPayment)} className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Amount ($) *</Label>
+                    <Input type="number" step="0.01" {...register("amount")} />
+                    {errors.amount && <p className="text-xs text-destructive mt-1">{errors.amount.message}</p>}
+                  </div>
+                  <div>
+                    <Label>Transaction Type *</Label>
+                    <Select defaultValue="payment" onValueChange={(v) => setValue("transactionType", v as any)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="payment">Regular Payment</SelectItem>
+                        <SelectItem value="extra_principal">Extra Principal</SelectItem>
+                        <SelectItem value="fee_payment">Fee Payment</SelectItem>
+                        <SelectItem value="payoff">Payoff</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Payment Date *</Label>
+                    <Input type="datetime-local" {...register("paymentDate")} />
+                  </div>
+                  <div>
+                    <Label>Effective Date *</Label>
+                    <Input type="datetime-local" {...register("effectiveDate")} />
+                  </div>
+                  <div>
+                    <Label>Payment Method *</Label>
+                    <Select defaultValue="ach" onValueChange={(v) => setValue("paymentMethod", v as any)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ach">ACH</SelectItem>
+                        <SelectItem value="check">Check</SelectItem>
+                        <SelectItem value="wire">Wire</SelectItem>
+                        <SelectItem value="card">Card</SelectItem>
+                        <SelectItem value="cash">Cash</SelectItem>
+                        <SelectItem value="internal">Internal</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Reference / Confirmation #</Label>
+                    <Input {...register("referenceNumber")} placeholder="Optional" />
+                  </div>
+                  {watch("paymentMethod") === "check" && (
+                    <div className="col-span-2">
+                      <Label>Check Number</Label>
+                      <Input {...register("checkNumber")} />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <Label>Notes</Label>
+                  <Textarea {...register("notes")} rows={2} placeholder="Optional" />
+                </div>
+
+                {/* Allocation Preview */}
+                {loan.nextPaymentAmount && (
+                  <div className="bg-muted rounded-lg p-3 text-xs space-y-1">
+                    <p className="font-medium text-sm">Next scheduled payment: {fmtCurrency(loan.nextPaymentAmount)}</p>
+                    <p className="text-muted-foreground">Payment will be allocated: fees first, then interest, then principal.</p>
+                  </div>
+                )}
+
+                <div className="flex gap-2 justify-end">
+                  <Button type="button" variant="outline" onClick={() => setPaymentOpen(false)}>Cancel</Button>
+                  <Button type="submit" disabled={postPayment.isPending}>
+                    {postPayment.isPending ? "Posting..." : "Post Payment"}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground uppercase tracking-wide">Current Balance</p>
+            <p className="text-2xl font-bold mt-1">{fmtCurrency(loan.currentPrincipal)}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">of {fmtCurrency(loan.originalPrincipal)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground uppercase tracking-wide">Interest Rate</p>
+            <p className="text-2xl font-bold mt-1">{fmtPct(loan.interestRate)}</p>
+            <p className="text-xs text-muted-foreground mt-0.5 capitalize">{loan.paymentType?.replace("_", " ")}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground uppercase tracking-wide">Next Payment</p>
+            <p className="text-xl font-bold mt-1">{fmtCurrency(loan.nextPaymentAmount)}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">{fmtDate(loan.nextPaymentDate)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <p className="text-xs text-muted-foreground uppercase tracking-wide">Outstanding Fees</p>
+            <p className={`text-2xl font-bold mt-1 ${outstandingFees > 0 ? "text-amber-600" : ""}`}>
+              {fmtCurrency(outstandingFees)}
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">{fees.filter(f => f.status === "outstanding").length} fee(s)</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Progress Bar */}
+      <Card>
+        <CardContent className="pt-4 pb-4">
+          <div className="flex justify-between text-sm mb-2">
+            <span className="font-medium">Loan Progress</span>
+            <span className="text-muted-foreground">{paidPeriods} of {schedule.length} payments made ({progressPct}%)</span>
+          </div>
+          <div className="w-full bg-muted rounded-full h-2">
+            <div className="bg-primary h-2 rounded-full transition-all" style={{ width: `${progressPct}%` }} />
+          </div>
+          <div className="flex justify-between text-xs text-muted-foreground mt-2">
+            <span>Funded: {fmtDate(loan.fundedDate)}</span>
+            <span>Maturity: {fmtDate(loan.maturityDate)}</span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Tabs */}
+      <Tabs defaultValue="schedule">
+        <TabsList>
+          <TabsTrigger value="schedule">Schedule ({schedule.length})</TabsTrigger>
+          <TabsTrigger value="transactions">Transactions ({transactions.length})</TabsTrigger>
+          <TabsTrigger value="ledger">Ledger ({ledgerEntries.length})</TabsTrigger>
+          <TabsTrigger value="fees">Fees ({fees.length})</TabsTrigger>
+          <TabsTrigger value="details">Loan Details</TabsTrigger>
+        </TabsList>
+
+        {/* Amortization Schedule */}
+        <TabsContent value="schedule">
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>#</TableHead>
+                    <TableHead>Due Date</TableHead>
+                    <TableHead className="text-right">Opening Balance</TableHead>
+                    <TableHead className="text-right">Principal</TableHead>
+                    <TableHead className="text-right">Interest</TableHead>
+                    <TableHead className="text-right">Total Due</TableHead>
+                    <TableHead className="text-right">Paid</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {schedule.map((p) => (
+                    <TableRow key={p.id} className={p.status === "paid" ? "opacity-60" : ""}>
+                      <TableCell className="font-mono text-sm">{p.periodNumber}</TableCell>
+                      <TableCell>{fmtDate(p.dueDate)}</TableCell>
+                      <TableCell className="text-right">{fmtCurrency(p.openingBalance)}</TableCell>
+                      <TableCell className="text-right">{fmtCurrency(p.principalDue)}</TableCell>
+                      <TableCell className="text-right">{fmtCurrency(p.interestDue)}</TableCell>
+                      <TableCell className="text-right font-medium">{fmtCurrency(p.totalDue)}</TableCell>
+                      <TableCell className="text-right">{p.paidAmount ? fmtCurrency(p.paidAmount) : "—"}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={
+                          p.status === "paid" ? "border-emerald-300 text-emerald-700" :
+                          p.status === "late" ? "border-red-300 text-red-700" :
+                          p.status === "partial" ? "border-amber-300 text-amber-700" :
+                          "border-slate-200 text-slate-600"
+                        }>
+                          {p.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Transactions */}
+        <TabsContent value="transactions">
+          <Card>
+            <CardContent className="p-0">
+              {transactions.length === 0 ? (
+                <div className="py-16 text-center text-muted-foreground">No transactions yet.</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Method</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">Principal</TableHead>
+                      <TableHead className="text-right">Interest</TableHead>
+                      <TableHead className="text-right">Fees</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {transactions.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell>{fmtDate(tx.paymentDate)}</TableCell>
+                        <TableCell className="capitalize">{tx.transactionType?.replace("_", " ")}</TableCell>
+                        <TableCell className="uppercase">{tx.paymentMethod}</TableCell>
+                        <TableCell className={`text-right font-medium ${parseFloat(tx.amount) < 0 ? "text-red-600" : ""}`}>
+                          {fmtCurrency(tx.amount)}
+                        </TableCell>
+                        <TableCell className="text-right">{fmtCurrency(tx.allocatedPrincipal)}</TableCell>
+                        <TableCell className="text-right">{fmtCurrency(tx.allocatedInterest)}</TableCell>
+                        <TableCell className="text-right">{fmtCurrency(tx.allocatedFees)}</TableCell>
+                        <TableCell>
+                          <Badge className={TX_STATUS_COLORS[tx.status ?? "posted"] ?? ""}>
+                            {tx.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {tx.status === "posted" && (
+                            <div className="flex gap-1 justify-end">
+                              {/* Reverse */}
+                              <Dialog open={reverseOpen === tx.id} onOpenChange={(o) => { setReverseOpen(o ? tx.id : null); setReverseReason(""); }}>
+                                <DialogTrigger asChild>
+                                  <Button variant="ghost" size="sm" title="Reverse">
+                                    <RotateCcw className="h-3.5 w-3.5" />
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent>
+                                  <DialogHeader><DialogTitle>Reverse Transaction #{tx.id}</DialogTitle></DialogHeader>
+                                  <div className="space-y-4">
+                                    <p className="text-sm text-muted-foreground">
+                                      This will reverse the {fmtCurrency(tx.amount)} payment and restore the loan balance.
+                                    </p>
+                                    <div>
+                                      <Label>Reason *</Label>
+                                      <Textarea value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} rows={3} />
+                                    </div>
+                                    <Button
+                                      className="w-full"
+                                      variant="destructive"
+                                      disabled={reverseReason.length < 5 || reverseTransaction.isPending}
+                                      onClick={() => reverseTransaction.mutate({ transactionId: tx.id, reason: reverseReason })}
+                                    >
+                                      Confirm Reversal
+                                    </Button>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
+
+                              {/* NSF */}
+                              <Dialog open={nsfOpen === tx.id} onOpenChange={(o) => setNsfOpen(o ? tx.id : null)}>
+                                <DialogTrigger asChild>
+                                  <Button variant="ghost" size="sm" title="Mark NSF">
+                                    <Ban className="h-3.5 w-3.5" />
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent>
+                                  <DialogHeader><DialogTitle>Mark NSF Return</DialogTitle></DialogHeader>
+                                  <div className="space-y-4">
+                                    <p className="text-sm text-muted-foreground">
+                                      This will mark the payment as returned (NSF), reverse the balance, and assess a $35 NSF fee.
+                                    </p>
+                                    <div>
+                                      <Label>Return Date</Label>
+                                      <Input type="datetime-local" value={nsfReturnDate} onChange={(e) => setNsfReturnDate(e.target.value)} />
+                                    </div>
+                                    <Button
+                                      className="w-full"
+                                      variant="destructive"
+                                      disabled={markNSF.isPending}
+                                      onClick={() => markNSF.mutate({
+                                        transactionId: tx.id,
+                                        nsfFeeAmount: 35,
+                                        returnDate: new Date(nsfReturnDate).toISOString(),
+                                      })}
+                                    >
+                                      Confirm NSF Return
+                                    </Button>
+                                  </div>
+                                </DialogContent>
+                              </Dialog>
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Ledger */}
+        <TabsContent value="ledger">
+          <Card>
+            <CardContent className="p-0">
+              {ledgerEntries.length === 0 ? (
+                <div className="py-16 text-center text-muted-foreground">No ledger entries yet.</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Entry Type</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="text-right">Debit</TableHead>
+                      <TableHead className="text-right">Credit</TableHead>
+                      <TableHead className="text-right">Balance</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {ledgerEntries.map((entry) => (
+                      <TableRow key={entry.id}>
+                        <TableCell>{fmtDate(entry.entryDate)}</TableCell>
+                        <TableCell className="capitalize">{entry.entryType?.replace("_", " ")}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{entry.description}</TableCell>
+                        <TableCell className="text-right text-red-600">
+                          {parseFloat(entry.debit ?? "0") > 0 ? fmtCurrency(entry.debit) : "—"}
+                        </TableCell>
+                        <TableCell className="text-right text-emerald-600">
+                          {parseFloat(entry.credit ?? "0") > 0 ? fmtCurrency(entry.credit) : "—"}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">{fmtCurrency(entry.runningBalance)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Fees */}
+        <TabsContent value="fees">
+          <Card>
+            <CardContent className="p-0">
+              {fees.length === 0 ? (
+                <div className="py-16 text-center text-muted-foreground">No fees assessed.</div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead className="text-right">Paid</TableHead>
+                      <TableHead className="text-right">Waived</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {fees.map((fee) => (
+                      <TableRow key={fee.id}>
+                        <TableCell>{fmtDate(fee.assessedDate)}</TableCell>
+                        <TableCell className="capitalize">{fee.feeType?.replace("_", " ")}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">{fee.description}</TableCell>
+                        <TableCell className="text-right font-medium">{fmtCurrency(fee.amount)}</TableCell>
+                        <TableCell className="text-right">{fee.paidAmount ? fmtCurrency(fee.paidAmount) : "—"}</TableCell>
+                        <TableCell className="text-right">{fee.waivedAmount ? fmtCurrency(fee.waivedAmount) : "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={
+                            fee.status === "paid" ? "border-emerald-300 text-emerald-700" :
+                            fee.status === "waived" ? "border-slate-300 text-slate-600" :
+                            fee.status === "outstanding" ? "border-amber-300 text-amber-700" :
+                            ""
+                          }>
+                            {fee.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Loan Details */}
+        <TabsContent value="details">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader><CardTitle className="text-base">Borrower Information</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Name</span><span className="font-medium">{loan.borrowerFirstName} {loan.borrowerLastName}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Email</span><span>{loan.borrowerEmail ?? "—"}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Phone</span><span>{loan.borrowerPhone ?? "—"}</span></div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-base">Loan Terms</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Product Type</span><span className="font-medium capitalize">{loan.productType?.replace("_", " ")}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Payment Type</span><span className="capitalize">{loan.paymentType?.replace("_", " ")}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Term</span><span>{loan.termMonths} months</span></div>
+                {loan.amortizationMonths && <div className="flex justify-between"><span className="text-muted-foreground">Amortization</span><span>{loan.amortizationMonths} months</span></div>}
+                <div className="flex justify-between"><span className="text-muted-foreground">Frequency</span><span className="capitalize">{loan.paymentFrequency}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Currency</span><span>{loan.currency}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Jurisdiction</span><span>{loan.jurisdiction ?? "—"}</span></div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-base">Payment Summary</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Total Interest Paid</span><span className="font-medium">{fmtCurrency(loan.totalInterestPaid)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Total Principal Paid</span><span className="font-medium">{fmtCurrency(loan.totalPrincipalPaid)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Total Fees Paid</span><span className="font-medium">{fmtCurrency(loan.totalFeesPaid)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Last Payment</span><span>{fmtCurrency(loan.lastPaymentAmount)} on {fmtDate(loan.lastPaymentDate)}</span></div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-base">Key Dates</CardTitle></CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Funded Date</span><span>{fmtDate(loan.fundedDate)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">First Payment</span><span>{fmtDate(loan.firstPaymentDate)}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Maturity Date</span><span>{fmtDate(loan.maturityDate)}</span></div>
+                {loan.paidOffDate && <div className="flex justify-between text-emerald-700"><span>Paid Off Date</span><span>{fmtDate(loan.paidOffDate)}</span></div>}
+                <div className="flex justify-between"><span className="text-muted-foreground">Days Delinquent</span><span className={loan.daysDelinquent && loan.daysDelinquent > 0 ? "text-red-600 font-medium" : ""}>{loan.daysDelinquent ?? 0}</span></div>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

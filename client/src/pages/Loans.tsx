@@ -1,0 +1,229 @@
+import { useState } from "react";
+import { Link } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  DollarSign, TrendingUp, AlertTriangle, CheckCircle,
+  Search, Eye, FileText,
+} from "lucide-react";
+
+const STATUS_COLORS: Record<string, string> = {
+  active: "bg-emerald-100 text-emerald-800",
+  delinquent: "bg-amber-100 text-amber-800",
+  default: "bg-red-100 text-red-800",
+  foreclosure: "bg-red-200 text-red-900",
+  paid_off: "bg-slate-100 text-slate-600",
+  charged_off: "bg-gray-100 text-gray-600",
+};
+
+function fmt(val: string | number | null | undefined, decimals = 2) {
+  const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(n);
+}
+
+function fmtCurrency(val: string | number | null | undefined) {
+  const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+export default function Loans() {
+  const [status, setStatus] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [offset, setOffset] = useState(0);
+  const limit = 20;
+
+  const { data: stats } = trpc.servicing.getStats.useQuery();
+  const { data, isLoading } = trpc.servicing.list.useQuery({
+    status: status === "all" ? undefined : status,
+    limit,
+    offset,
+  });
+
+  const loans = data?.loans ?? [];
+  const total = data?.total ?? 0;
+
+  const filtered = search
+    ? loans.filter(
+        (l) =>
+          l.loanNumber?.toLowerCase().includes(search.toLowerCase()) ||
+          `${l.borrowerFirstName} ${l.borrowerLastName}`.toLowerCase().includes(search.toLowerCase())
+      )
+    : loans;
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Loan Servicing</h1>
+          <p className="text-sm text-muted-foreground mt-1">Manage active loans, payments, and portfolio</p>
+        </div>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-blue-100 rounded-lg"><FileText className="h-5 w-5 text-blue-600" /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Total Loans</p>
+                <p className="text-2xl font-bold">{Number(stats?.totalLoans ?? 0)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-emerald-100 rounded-lg"><CheckCircle className="h-5 w-5 text-emerald-600" /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Active Loans</p>
+                <p className="text-2xl font-bold">{Number(stats?.activeLoans ?? 0)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-amber-100 rounded-lg"><AlertTriangle className="h-5 w-5 text-amber-600" /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Delinquent</p>
+                <p className="text-2xl font-bold">{Number(stats?.delinquentLoans ?? 0)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 bg-purple-100 rounded-lg"><DollarSign className="h-5 w-5 text-purple-600" /></div>
+              <div>
+                <p className="text-sm text-muted-foreground">Portfolio Balance</p>
+                <p className="text-xl font-bold">{fmtCurrency(stats?.totalPortfolio)}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filters */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by loan number or borrower..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+            <Select value={status} onValueChange={(v) => { setStatus(v); setOffset(0); }}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filter by status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="delinquent">Delinquent</SelectItem>
+                <SelectItem value="default">Default</SelectItem>
+                <SelectItem value="foreclosure">Foreclosure</SelectItem>
+                <SelectItem value="paid_off">Paid Off</SelectItem>
+                <SelectItem value="charged_off">Charged Off</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-6 space-y-3">
+              {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <TrendingUp className="h-12 w-12 text-muted-foreground/30 mb-3" />
+              <p className="text-muted-foreground font-medium">No loans found</p>
+              <p className="text-sm text-muted-foreground mt-1">
+                Activate a loan from a funded deal to get started.
+              </p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Loan #</TableHead>
+                  <TableHead>Borrower</TableHead>
+                  <TableHead>Product</TableHead>
+                  <TableHead className="text-right">Principal</TableHead>
+                  <TableHead className="text-right">Rate</TableHead>
+                  <TableHead>Next Payment</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((loan) => (
+                  <TableRow key={loan.id}>
+                    <TableCell className="font-mono text-sm font-medium">{loan.loanNumber}</TableCell>
+                    <TableCell>{loan.borrowerFirstName} {loan.borrowerLastName}</TableCell>
+                    <TableCell className="capitalize">{loan.productType?.replace("_", " ")}</TableCell>
+                    <TableCell className="text-right font-medium">{fmtCurrency(loan.currentPrincipal)}</TableCell>
+                    <TableCell className="text-right">{fmt(loan.interestRate)}%</TableCell>
+                    <TableCell>
+                      {loan.nextPaymentDate
+                        ? new Date(loan.nextPaymentDate).toLocaleDateString()
+                        : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge className={STATUS_COLORS[loan.status ?? "active"] ?? ""}>
+                        {(loan.status ?? "active").replace("_", " ")}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Link href={`/loans/${loan.id}`}>
+                        <Button variant="ghost" size="sm">
+                          <Eye className="h-4 w-4 mr-1" /> View
+                        </Button>
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Pagination */}
+      {total > limit && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-muted-foreground">
+            Showing {offset + 1}–{Math.min(offset + limit, total)} of {total} loans
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - limit))}>
+              Previous
+            </Button>
+            <Button variant="outline" size="sm" disabled={offset + limit >= total} onClick={() => setOffset(offset + limit)}>
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
