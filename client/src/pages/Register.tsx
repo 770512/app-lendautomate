@@ -25,7 +25,13 @@ export default function Register() {
   const [success, setSuccess] = useState(false);
 
   const registerMutation = trpc.auth.register.useMutation({
-    onSuccess: () => setSuccess(true),
+    onSuccess: (data) => {
+      setSuccess(true);
+      // Store isAdmin flag to show contextual message
+      if (data.isAdmin) {
+        sessionStorage.setItem("firstAdminRegistered", "true");
+      }
+    },
   });
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
@@ -65,7 +71,14 @@ export default function Register() {
                 </div>
                 <div>
                   <p className="font-semibold text-foreground">Account created successfully!</p>
-                  <p className="text-sm text-muted-foreground mt-1">You can now sign in to your account.</p>
+                  {registerMutation.data?.isAdmin ? (
+                    <div className="mt-2 p-3 bg-blue-50 rounded-lg text-left">
+                      <p className="text-sm font-medium text-blue-800">You are the first user — Admin access granted</p>
+                      <p className="text-xs text-blue-600 mt-1">A default tenant and loan products have been set up for you. Sign in to access the full admin dashboard.</p>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground mt-1">You can now sign in to your account.</p>
+                  )}
                 </div>
                 <Button className="w-full" onClick={() => navigate("/login")}>Sign in now</Button>
               </div>

@@ -57,6 +57,18 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     updateSet[field] = normalized;
   }
 
+  // Persist passwordHash (critical for email/password auth)
+  if (user.passwordHash !== undefined) {
+    values.passwordHash = user.passwordHash ?? null;
+    updateSet.passwordHash = user.passwordHash ?? null;
+  }
+
+  // Persist status
+  if (user.status !== undefined) {
+    values.status = user.status;
+    updateSet.status = user.status;
+  }
+
   if (user.lastSignedIn !== undefined) { values.lastSignedIn = user.lastSignedIn; updateSet.lastSignedIn = user.lastSignedIn; }
   if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; }
   else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
@@ -86,6 +98,13 @@ export async function getUserByEmail(email: string) {
   if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
   return result[0];
+}
+
+export async function countAllUsers(): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(users);
+  return Number(count);
 }
 
 export async function listUsers(tenantId: number, opts?: { search?: string; status?: string; page?: number; limit?: number }) {

@@ -1,0 +1,30 @@
+{
+  "query": "SELECT id, openId, email, name, role, status, passwordHash, tenantId FROM users;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, openId, email, name, role, status, passwordHash, tenantId FROM users;",
+  "rows": [
+    {
+      "id": "1",
+      "openId": "local:vivghai@gmail.com",
+      "email": "vivghai@gmail.com",
+      "name": "Vivek Ghai",
+      "role": "user",
+      "status": "active",
+      "passwordHash": "NULL",
+      "tenantId": "1"
+    },
+    {
+      "id": "2",
+      "openId": "local:vghai@katalysttech.com",
+      "email": "vghai@katalysttech.com",
+      "name": "Vivek Ghai",
+      "role": "user",
+      "status": "active",
+      "passwordHash": "NULL",
+      "tenantId": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\topenId\temail\tname\trole\tstatus\tpasswordHash\ttenantId\n1\tlocal:vivghai@gmail.com\tvivghai@gmail.com\tVivek Ghai\tuser\tactive\tNULL\t1\n2\tlocal:vghai@katalysttech.com\tvghai@katalysttech.com\tVivek Ghai\tuser\tactive\tNULL\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1596
+}

@@ -17,6 +17,7 @@ import {
 import {
   assignPermissionsToRole,
   assignRoleToUser,
+  countAllUsers,
   createAuditLog,
   createFeeConfig,
   createRole,
@@ -180,6 +181,34 @@ const authRouter = router({
       const existing = await getUserByEmail(input.email);
       if (existing) throw new TRPCError({ code: "CONFLICT", message: "Email already registered" });
 
+      // Seed system roles/permissions first
+      await seedSystemRolesAndPermissions();
+
+      // Check if this is the very first user — auto-promote to admin
+      const totalUsers = await countAllUsers();
+      const isFirstUser = totalUsers === 0;
+
+      // Auto-create a default tenant for the first user if no tenantId provided
+      let tenantId = input.tenantId ?? null;
+      if (isFirstUser && !tenantId) {
+        tenantId = await createTenant({
+          name: `${input.name}'s Organization`,
+          subdomain: input.email.split("@")[0]?.toLowerCase().replace(/[^a-z0-9]/g, "-") ?? "default",
+          country: "US",
+          currency: "USD",
+          status: "active",
+        });
+        // Seed default product configs for new tenant
+        for (const productType of ["bridge", "construction", "rehab", "commercial"] as const) {
+          await upsertProductConfig(tenantId, productType, {
+            isEnabled: true,
+            defaultRate: productType === "bridge" ? "9.000" : productType === "construction" ? "10.000" : productType === "rehab" ? "9.500" : "8.500",
+            defaultTermMonths: productType === "bridge" ? 12 : productType === "construction" ? 18 : productType === "rehab" ? 12 : 60,
+            maxLtv: productType === "bridge" ? "75.00" : productType === "construction" ? "70.00" : productType === "rehab" ? "70.00" : "65.00",
+          });
+        }
+      }
+
       const passwordHash = hashPassword(input.password);
       await upsertUser({
         openId: `local:${input.email}`,
@@ -187,7 +216,8 @@ const authRouter = router({
         email: input.email,
         passwordHash,
         loginMethod: "email",
-        tenantId: input.tenantId ?? null,
+        role: isFirstUser ? "admin" : "user",
+        tenantId,
         status: "active",
         lastSignedIn: new Date(),
       });
@@ -195,10 +225,9 @@ const authRouter = router({
       const user = await getUserByEmail(input.email);
       if (!user) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to create user" });
 
-      await logAudit({ tenantId: input.tenantId, userId: user.id, userEmail: user.email, entityType: "user", entityId: String(user.id), action: "registered", ipAddress: getIp(ctx.req) });
-      await seedSystemRolesAndPermissions();
+      await logAudit({ tenantId, userId: user.id, userEmail: user.email, entityType: "user", entityId: String(user.id), action: isFirstUser ? "registered_as_admin" : "registered", ipAddress: getIp(ctx.req) });
 
-      return { success: true, userId: user.id };
+      return { success: true, userId: user.id, isAdmin: isFirstUser, tenantId };
     }),
 
   revokeAllSessions: protectedProcedure.mutation(async ({ ctx }) => {

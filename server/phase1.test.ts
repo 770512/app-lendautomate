@@ -87,6 +87,7 @@ vi.mock("./db", () => ({
   revokeRefreshToken: vi.fn(),
   revokeAllUserRefreshTokens: vi.fn(),
   seedSystemRolesAndPermissions: vi.fn(),
+  countAllUsers: vi.fn().mockResolvedValue(0),
 }));
 
 // Mock auth utils
@@ -200,6 +201,9 @@ describe("auth.register", () => {
 
   it("creates a new user successfully", async () => {
     vi.mocked(db.getUserByEmail).mockResolvedValueOnce(undefined as any);
+    vi.mocked(db.countAllUsers).mockResolvedValueOnce(0); // first user → isAdmin
+    vi.mocked(db.createTenant).mockResolvedValueOnce(1 as any); // auto-create tenant
+    vi.mocked(db.upsertProductConfig).mockResolvedValue(undefined as any);
     vi.mocked(db.upsertUser).mockResolvedValue(undefined as any);
     vi.mocked(db.getUserByEmail).mockResolvedValueOnce(makeMockUser({ id: 42 }));
     vi.mocked(db.createAuditLog).mockResolvedValue(undefined as any);
@@ -211,6 +215,7 @@ describe("auth.register", () => {
 
     expect(result.success).toBe(true);
     expect(result.userId).toBe(42);
+    expect(result.isAdmin).toBe(true); // first user is auto-admin
   });
 
   it("throws CONFLICT for duplicate email", async () => {
