@@ -1,11 +1,29 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import {
+  InsertUser,
+  auditLog,
+  feeConfig,
+  permissions,
+  productConfig,
+  refreshTokens,
+  rolePermissions,
+  roles,
+  tenantSettings,
+  tenants,
+  userRoles,
+  users,
+  type InsertAuditLog,
+  type InsertFeeConfig,
+  type InsertProductConfig,
+  type InsertRole,
+  type InsertTenant,
+  type InsertTenantSettings,
+} from "../drizzle/schema";
+import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -18,75 +36,440 @@ export async function getDb() {
   return _db;
 }
 
+// ─────────────────────────────────────────────
+// USER HELPERS
+// ─────────────────────────────────────────────
+
 export async function upsertUser(user: InsertUser): Promise<void> {
-  if (!user.openId) {
-    throw new Error("User openId is required for upsert");
-  }
-
+  if (!user.openId) throw new Error("User openId is required for upsert");
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot upsert user: database not available");
-    return;
+  if (!db) { console.warn("[Database] Cannot upsert user: database not available"); return; }
+
+  const values: InsertUser = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  const textFields = ["name", "email", "loginMethod", "phone", "avatarUrl"] as const;
+
+  for (const field of textFields) {
+    const value = user[field];
+    if (value === undefined) continue;
+    const normalized = value ?? null;
+    values[field] = normalized;
+    updateSet[field] = normalized;
   }
 
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
+  if (user.lastSignedIn !== undefined) { values.lastSignedIn = user.lastSignedIn; updateSet.lastSignedIn = user.lastSignedIn; }
+  if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; }
+  else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
+  if (user.tenantId !== undefined) { values.tenantId = user.tenantId; updateSet.tenantId = user.tenantId; }
+  if (!values.lastSignedIn) values.lastSignedIn = new Date();
+  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
 
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
-
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
-  }
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
+  if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-  return result.length > 0 ? result[0] : undefined;
+  return result[0];
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function getUserById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return result[0];
+}
+
+export async function listUsers(tenantId: number, opts?: { search?: string; status?: string; page?: number; limit?: number }) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1;
+  const limit = opts?.limit ?? 20;
+  const offset = (page - 1) * limit;
+
+  const conditions = [eq(users.tenantId, tenantId)];
+  if (opts?.status) conditions.push(eq(users.status, opts.status as "active" | "inactive" | "pending"));
+  if (opts?.search) conditions.push(or(like(users.name, `%${opts.search}%`), like(users.email, `%${opts.search}%`))!);
+
+  const data = await db.select({
+    id: users.id, openId: users.openId, name: users.name, email: users.email,
+    phone: users.phone, avatarUrl: users.avatarUrl, role: users.role,
+    status: users.status, mfaEnabled: users.mfaEnabled, tenantId: users.tenantId,
+    lastSignedIn: users.lastSignedIn, createdAt: users.createdAt, updatedAt: users.updatedAt,
+  }).from(users).where(and(...conditions)).limit(limit).offset(offset).orderBy(desc(users.createdAt));
+
+  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(users).where(and(...conditions));
+  return { data, total: Number(count) };
+}
+
+export async function updateUser(id: number, data: Partial<InsertUser>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, id));
+}
+
+// ─────────────────────────────────────────────
+// TENANT HELPERS
+// ─────────────────────────────────────────────
+
+export async function createTenant(data: InsertTenant) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [result] = await db.insert(tenants).values(data);
+  return result.insertId as number;
+}
+
+export async function getTenantById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(tenants).where(eq(tenants.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getTenantBySubdomain(subdomain: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(tenants).where(eq(tenants.subdomain, subdomain)).limit(1);
+  return result[0];
+}
+
+export async function listTenants(opts?: { page?: number; limit?: number; search?: string }) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1;
+  const limit = opts?.limit ?? 20;
+  const offset = (page - 1) * limit;
+  const conditions = opts?.search ? [like(tenants.name, `%${opts.search}%`)] : [];
+  const data = await db.select().from(tenants).where(conditions.length ? and(...conditions) : undefined).limit(limit).offset(offset).orderBy(desc(tenants.createdAt));
+  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(tenants).where(conditions.length ? and(...conditions) : undefined);
+  return { data, total: Number(count) };
+}
+
+export async function updateTenant(id: number, data: Partial<InsertTenant>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(tenants).set({ ...data, updatedAt: new Date() }).where(eq(tenants.id, id));
+}
+
+export async function getTenantSettings(tenantId: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+  return result[0];
+}
+
+export async function upsertTenantSettings(tenantId: number, data: Partial<InsertTenantSettings>) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await getTenantSettings(tenantId);
+  if (existing) {
+    await db.update(tenantSettings).set({ ...data, updatedAt: new Date() }).where(eq(tenantSettings.tenantId, tenantId));
+  } else {
+    await db.insert(tenantSettings).values({ tenantId, ...data });
+  }
+}
+
+// ─────────────────────────────────────────────
+// ROLE HELPERS
+// ─────────────────────────────────────────────
+
+export async function createRole(data: InsertRole) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [result] = await db.insert(roles).values(data);
+  return result.insertId as number;
+}
+
+export async function getRoleById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
+  return result[0];
+}
+
+export async function listRoles(tenantId?: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const condition = tenantId
+    ? or(eq(roles.tenantId, tenantId), eq(roles.isSystem, true))
+    : eq(roles.isSystem, true);
+  return db.select().from(roles).where(condition).orderBy(roles.name);
+}
+
+export async function updateRole(id: number, data: Partial<InsertRole>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(roles).set({ ...data, updatedAt: new Date() }).where(eq(roles.id, id));
+}
+
+export async function deleteRole(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(roles).where(and(eq(roles.id, id), eq(roles.isSystem, false)));
+}
+
+// ─────────────────────────────────────────────
+// PERMISSION HELPERS
+// ─────────────────────────────────────────────
+
+export async function listPermissions(module?: string) {
+  const db = await getDb();
+  if (!db) return [];
+  const condition = module ? eq(permissions.module, module) : undefined;
+  return db.select().from(permissions).where(condition).orderBy(permissions.module, permissions.action);
+}
+
+export async function getRolePermissions(roleId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({ permission: permissions }).from(rolePermissions)
+    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+    .where(eq(rolePermissions.roleId, roleId));
+}
+
+export async function assignPermissionsToRole(roleId: number, permissionIds: number[]) {
+  const db = await getDb();
+  if (!db) return;
+  if (permissionIds.length === 0) return;
+  const values = permissionIds.map((permissionId) => ({ roleId, permissionId }));
+  await db.insert(rolePermissions).values(values).onDuplicateKeyUpdate({ set: { roleId } });
+}
+
+export async function removePermissionsFromRole(roleId: number, permissionIds: number[]) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(rolePermissions).where(and(eq(rolePermissions.roleId, roleId), inArray(rolePermissions.permissionId, permissionIds)));
+}
+
+// ─────────────────────────────────────────────
+// USER ROLE HELPERS
+// ─────────────────────────────────────────────
+
+export async function getUserRoles(userId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({ userRole: userRoles, role: roles }).from(userRoles)
+    .innerJoin(roles, eq(userRoles.roleId, roles.id))
+    .where(and(eq(userRoles.userId, userId), eq(userRoles.tenantId, tenantId)));
+}
+
+export async function assignRoleToUser(userId: number, roleId: number, tenantId: number, scopeType?: string, scopeId?: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(userRoles).values({
+    userId, roleId, tenantId,
+    scopeType: (scopeType as "global" | "team" | "branch" | "fund") ?? "global",
+    scopeId: scopeId ?? null,
+  });
+}
+
+export async function removeRoleFromUser(userId: number, roleId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(userRoles).where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, roleId), eq(userRoles.tenantId, tenantId)));
+}
+
+export async function getUserPermissions(userId: number, tenantId: number): Promise<string[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const userRoleList = await getUserRoles(userId, tenantId);
+  if (userRoleList.length === 0) return [];
+  const roleIds = userRoleList.map((ur) => ur.userRole.roleId);
+  const perms = await db.select({ code: permissions.code }).from(rolePermissions)
+    .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+    .where(inArray(rolePermissions.roleId, roleIds));
+  const unique = new Set(perms.map((p) => p.code));
+  return Array.from(unique);
+}
+
+// ─────────────────────────────────────────────
+// PRODUCT CONFIG HELPERS
+// ─────────────────────────────────────────────
+
+export async function listProductConfigs(tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(productConfig).where(eq(productConfig.tenantId, tenantId)).orderBy(productConfig.productType);
+}
+
+export async function upsertProductConfig(tenantId: number, productType: string, data: Partial<InsertProductConfig>) {
+  const db = await getDb();
+  if (!db) return;
+  const existing = await db.select().from(productConfig).where(and(eq(productConfig.tenantId, tenantId), eq(productConfig.productType, productType as "bridge" | "construction" | "rehab" | "commercial"))).limit(1);
+  if (existing[0]) {
+    await db.update(productConfig).set({ ...data, updatedAt: new Date() }).where(eq(productConfig.id, existing[0].id));
+  } else {
+    await db.insert(productConfig).values({ tenantId, productType: productType as "bridge" | "construction" | "rehab" | "commercial", ...data });
+  }
+}
+
+// ─────────────────────────────────────────────
+// FEE CONFIG HELPERS
+// ─────────────────────────────────────────────
+
+export async function listFeeConfigs(tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(feeConfig).where(eq(feeConfig.tenantId, tenantId)).orderBy(feeConfig.feeType);
+}
+
+export async function createFeeConfig(data: InsertFeeConfig) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const [result] = await db.insert(feeConfig).values(data);
+  return result.insertId as number;
+}
+
+export async function updateFeeConfig(id: number, tenantId: number, data: Partial<InsertFeeConfig>) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(feeConfig).set({ ...data, updatedAt: new Date() }).where(and(eq(feeConfig.id, id), eq(feeConfig.tenantId, tenantId)));
+}
+
+export async function deleteFeeConfig(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(feeConfig).where(and(eq(feeConfig.id, id), eq(feeConfig.tenantId, tenantId)));
+}
+
+// ─────────────────────────────────────────────
+// REFRESH TOKEN HELPERS
+// ─────────────────────────────────────────────
+
+export async function createRefreshToken(userId: number, tokenHash: string, expiresAt: Date, ipAddress?: string, userAgent?: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(refreshTokens).values({ userId, tokenHash, expiresAt, ipAddress: ipAddress ?? null, userAgent: userAgent ?? null });
+}
+
+export async function getRefreshToken(tokenHash: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+  const result = await db.select().from(refreshTokens).where(and(eq(refreshTokens.tokenHash, tokenHash), eq(refreshTokens.isRevoked, false))).limit(1);
+  return result[0];
+}
+
+export async function revokeRefreshToken(tokenHash: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(refreshTokens).set({ isRevoked: true }).where(eq(refreshTokens.tokenHash, tokenHash));
+}
+
+export async function revokeAllUserRefreshTokens(userId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(refreshTokens).set({ isRevoked: true }).where(eq(refreshTokens.userId, userId));
+}
+
+// ─────────────────────────────────────────────
+// AUDIT LOG HELPERS
+// ─────────────────────────────────────────────
+
+export async function createAuditLog(data: InsertAuditLog) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    await db.insert(auditLog).values(data);
+  } catch (e) {
+    console.error("[AuditLog] Failed to write audit log:", e);
+  }
+}
+
+export async function listAuditLogs(tenantId: number, opts?: {
+  entityType?: string; entityId?: string; userId?: number;
+  page?: number; limit?: number;
+}) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1;
+  const limit = opts?.limit ?? 50;
+  const offset = (page - 1) * limit;
+
+  const conditions = [eq(auditLog.tenantId, tenantId)];
+  if (opts?.entityType) conditions.push(eq(auditLog.entityType, opts.entityType));
+  if (opts?.entityId) conditions.push(eq(auditLog.entityId, opts.entityId));
+  if (opts?.userId) conditions.push(eq(auditLog.userId, opts.userId));
+
+  const data = await db.select().from(auditLog).where(and(...conditions)).limit(limit).offset(offset).orderBy(desc(auditLog.createdAt));
+  const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(auditLog).where(and(...conditions));
+  return { data, total: Number(count) };
+}
+
+// ─────────────────────────────────────────────
+// SEED HELPERS
+// ─────────────────────────────────────────────
+
+export async function seedSystemRolesAndPermissions() {
+  const db = await getDb();
+  if (!db) return;
+
+  // Check if already seeded
+  const existing = await db.select().from(roles).where(eq(roles.isSystem, true)).limit(1);
+  if (existing.length > 0) return;
+
+  // Seed system roles
+  const systemRoles = [
+    { name: "System Admin", code: "SA", description: "Full system access across all tenants", isSystem: true },
+    { name: "Tenant Admin", code: "TA", description: "Full access within a tenant", isSystem: true },
+    { name: "Loan Officer", code: "LO", description: "Create and manage loan applications", isSystem: true },
+    { name: "Underwriter", code: "UW", description: "Review and underwrite loan applications", isSystem: true },
+    { name: "Closer/Funder", code: "CL", description: "Close and fund approved loans", isSystem: true },
+    { name: "Servicing Specialist", code: "SV", description: "Manage active loans and payments", isSystem: true },
+    { name: "Fund Manager", code: "FM", description: "Manage funds and investor allocations", isSystem: true },
+    { name: "Compliance/Auditor", code: "CO", description: "Read-only access for compliance and auditing", isSystem: true },
+    { name: "Borrower", code: "BO", description: "Borrower portal access", isSystem: true },
+    { name: "Investor", code: "IN", description: "Investor portal access", isSystem: true },
+  ];
+
+  for (const role of systemRoles) {
+    await db.insert(roles).values(role).onDuplicateKeyUpdate({ set: { name: role.name } });
+  }
+
+  // Seed permissions
+  const permissionList = [
+    // Admin module
+    { name: "View Users", code: "admin:users:read", module: "admin", action: "read" as const, description: "View user list and profiles" },
+    { name: "Create Users", code: "admin:users:create", module: "admin", action: "create" as const, description: "Create new users" },
+    { name: "Update Users", code: "admin:users:update", module: "admin", action: "update" as const, description: "Update user details" },
+    { name: "Delete Users", code: "admin:users:delete", module: "admin", action: "delete" as const, description: "Disable or delete users" },
+    { name: "Manage Roles", code: "admin:roles:execute", module: "admin", action: "execute" as const, description: "Create, update, delete roles" },
+    { name: "Assign Permissions", code: "admin:permissions:execute", module: "admin", action: "execute" as const, description: "Assign permissions to roles" },
+    { name: "View Audit Log", code: "admin:audit:read", module: "admin", action: "read" as const, description: "View system audit log" },
+    { name: "Manage Tenant Config", code: "admin:tenant:execute", module: "admin", action: "execute" as const, description: "Configure tenant settings" },
+    // Config module
+    { name: "View Products", code: "config:products:read", module: "config", action: "read" as const, description: "View product configurations" },
+    { name: "Manage Products", code: "config:products:execute", module: "config", action: "execute" as const, description: "Create and update product configurations" },
+    { name: "View Fees", code: "config:fees:read", module: "config", action: "read" as const, description: "View fee configurations" },
+    { name: "Manage Fees", code: "config:fees:execute", module: "config", action: "execute" as const, description: "Create and update fee configurations" },
+    // Origination module
+    { name: "View Leads", code: "origination:leads:read", module: "origination", action: "read" as const },
+    { name: "Create Leads", code: "origination:leads:create", module: "origination", action: "create" as const },
+    { name: "Update Leads", code: "origination:leads:update", module: "origination", action: "update" as const },
+    { name: "View Deals", code: "origination:deals:read", module: "origination", action: "read" as const },
+    { name: "Create Deals", code: "origination:deals:create", module: "origination", action: "create" as const },
+    { name: "Update Deals", code: "origination:deals:update", module: "origination", action: "update" as const },
+    { name: "Approve Deals", code: "origination:deals:approve", module: "origination", action: "approve" as const },
+    // Servicing module
+    { name: "View Loans", code: "servicing:loans:read", module: "servicing", action: "read" as const },
+    { name: "Post Payments", code: "servicing:payments:create", module: "servicing", action: "create" as const },
+    { name: "Reverse Payments", code: "servicing:payments:execute", module: "servicing", action: "execute" as const },
+    { name: "Manage Collections", code: "servicing:collections:execute", module: "servicing", action: "execute" as const },
+    // Fund module
+    { name: "View Funds", code: "fund:funds:read", module: "fund", action: "read" as const },
+    { name: "Manage Funds", code: "fund:funds:execute", module: "fund", action: "execute" as const },
+    { name: "View Investors", code: "fund:investors:read", module: "fund", action: "read" as const },
+    { name: "Manage Investors", code: "fund:investors:execute", module: "fund", action: "execute" as const },
+  ];
+
+  for (const perm of permissionList) {
+    await db.insert(permissions).values(perm).onDuplicateKeyUpdate({ set: { name: perm.name } });
+  }
+}

@@ -1,28 +1,648 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, router } from "./_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  generateJti,
+  hashPassword,
+  hashRefreshToken,
+  signAccessToken,
+  signRefreshToken,
+  verifyPassword,
+  verifyRefreshToken,
+  getRefreshTokenExpiry,
+} from "./auth.utils";
+import {
+  assignPermissionsToRole,
+  assignRoleToUser,
+  createAuditLog,
+  createFeeConfig,
+  createRole,
+  createTenant,
+  deleteFeeConfig,
+  deleteRole,
+  getRefreshToken,
+  createRefreshToken,
+  getRoleById,
+  getRolePermissions,
+  getTenantById,
+  getTenantSettings,
+  getUserByEmail,
+  getUserById,
+  getUserPermissions,
+  getUserRoles,
+  listAuditLogs,
+  listFeeConfigs,
+  listPermissions,
+  listProductConfigs,
+  listRoles,
+  listTenants,
+  listUsers,
+  removePermissionsFromRole,
+  removeRoleFromUser,
+  revokeAllUserRefreshTokens,
+  revokeRefreshToken,
+  seedSystemRolesAndPermissions,
+  updateFeeConfig,
+  updateRole,
+  updateTenant,
+  updateUser,
+  upsertProductConfig,
+  upsertTenantSettings,
+  upsertUser,
+} from "./db";
 
-export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
-  system: systemRouter,
-  auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
-    logout: publicProcedure.mutation(({ ctx }) => {
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
-      return {
-        success: true,
-      } as const;
-    }),
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+
+async function logAudit(opts: {
+  tenantId?: number | null;
+  userId?: number | null;
+  userEmail?: string | null;
+  entityType: string;
+  entityId?: string;
+  action: string;
+  before?: Record<string, unknown>;
+  after?: Record<string, unknown>;
+  ipAddress?: string;
+  metadata?: Record<string, unknown>;
+}) {
+  await createAuditLog({
+    tenantId: opts.tenantId ?? null,
+    userId: opts.userId ?? null,
+    userEmail: opts.userEmail ?? null,
+    entityType: opts.entityType,
+    entityId: opts.entityId ?? null,
+    action: opts.action,
+    before: opts.before ?? null,
+    after: opts.after ?? null,
+    ipAddress: opts.ipAddress ?? null,
+    metadata: opts.metadata ?? null,
+  });
+}
+
+function getIp(req: { headers: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } }): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  if (forwarded) return (Array.isArray(forwarded) ? forwarded[0] : forwarded.split(",")[0]) ?? "";
+  return "";
+}
+
+// ─────────────────────────────────────────────
+// AUTH ROUTER
+// ─────────────────────────────────────────────
+
+const authRouter = router({
+  me: publicProcedure.query((opts) => opts.ctx.user),
+
+  logout: publicProcedure.mutation(({ ctx }) => {
+    const cookieOptions = getSessionCookieOptions(ctx.req);
+    ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+    return { success: true } as const;
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  // Email/password login — returns access + refresh tokens
+  login: publicProcedure
+    .input(z.object({ email: z.string().email(), password: z.string().min(1) }))
+    .mutation(async ({ input, ctx }) => {
+      const user = await getUserByEmail(input.email);
+      if (!user || !user.passwordHash) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid email or password" });
+      }
+      if (!verifyPassword(input.password, user.passwordHash)) {
+        await logAudit({ userId: user.id, userEmail: user.email, entityType: "user", entityId: String(user.id), action: "login_failed", ipAddress: getIp(ctx.req) });
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid email or password" });
+      }
+      if (user.status !== "active") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Account is not active" });
+      }
+
+      const accessToken = await signAccessToken({
+        sub: String(user.id),
+        email: user.email ?? "",
+        tenantId: user.tenantId ?? null,
+        role: user.role,
+      });
+
+      const jti = generateJti();
+      const refreshToken = await signRefreshToken(String(user.id), jti);
+      const tokenHash = hashRefreshToken(refreshToken);
+      await createRefreshToken(user.id, tokenHash, getRefreshTokenExpiry(), getIp(ctx.req), ctx.req.headers["user-agent"] as string);
+      await updateUser(user.id, { lastSignedIn: new Date() });
+      await logAudit({ tenantId: user.tenantId, userId: user.id, userEmail: user.email, entityType: "user", entityId: String(user.id), action: "login", ipAddress: getIp(ctx.req) });
+
+      return { accessToken, refreshToken, user: { id: user.id, name: user.name, email: user.email, role: user.role, tenantId: user.tenantId } };
+    }),
+
+  // Refresh access token using refresh token
+  refreshToken: publicProcedure
+    .input(z.object({ refreshToken: z.string() }))
+    .mutation(async ({ input }) => {
+      const payload = await verifyRefreshToken(input.refreshToken);
+      if (!payload) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid refresh token" });
+
+      const tokenHash = hashRefreshToken(input.refreshToken);
+      const stored = await getRefreshToken(tokenHash);
+      if (!stored || stored.isRevoked || new Date() > stored.expiresAt) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Refresh token expired or revoked" });
+      }
+
+      // Rotate: revoke old, issue new
+      await revokeRefreshToken(tokenHash);
+      const user = await getUserById(Number(payload.sub));
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
+
+      const accessToken = await signAccessToken({
+        sub: String(user.id),
+        email: user.email ?? "",
+        tenantId: user.tenantId ?? null,
+        role: user.role,
+      });
+      const newJti = generateJti();
+      const newRefreshToken = await signRefreshToken(String(user.id), newJti);
+      const newHash = hashRefreshToken(newRefreshToken);
+      await createRefreshToken(user.id, newHash, getRefreshTokenExpiry());
+
+      return { accessToken, refreshToken: newRefreshToken };
+    }),
+
+  // Register a new user (admin only in production, public for initial setup)
+  register: publicProcedure
+    .input(z.object({
+      name: z.string().min(1),
+      email: z.string().email(),
+      password: z.string().min(8),
+      tenantId: z.number().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const existing = await getUserByEmail(input.email);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "Email already registered" });
+
+      const passwordHash = hashPassword(input.password);
+      await upsertUser({
+        openId: `local:${input.email}`,
+        name: input.name,
+        email: input.email,
+        passwordHash,
+        loginMethod: "email",
+        tenantId: input.tenantId ?? null,
+        status: "active",
+        lastSignedIn: new Date(),
+      });
+
+      const user = await getUserByEmail(input.email);
+      if (!user) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to create user" });
+
+      await logAudit({ tenantId: input.tenantId, userId: user.id, userEmail: user.email, entityType: "user", entityId: String(user.id), action: "registered", ipAddress: getIp(ctx.req) });
+      await seedSystemRolesAndPermissions();
+
+      return { success: true, userId: user.id };
+    }),
+
+  revokeAllSessions: protectedProcedure.mutation(async ({ ctx }) => {
+    await revokeAllUserRefreshTokens(ctx.user.id);
+    await logAudit({ userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(ctx.user.id), action: "sessions_revoked" });
+    return { success: true };
+  }),
+});
+
+// ─────────────────────────────────────────────
+// USERS ROUTER
+// ─────────────────────────────────────────────
+
+const usersRouter = router({
+  list: protectedProcedure
+    .input(z.object({ page: z.number().default(1), limit: z.number().default(20), search: z.string().optional(), status: z.string().optional() }))
+    .query(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant context" });
+      return listUsers(ctx.user.tenantId, input);
+    }),
+
+  get: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const user = await getUserById(input.id);
+      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
+      }
+      return user;
+    }),
+
+  create: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1),
+      email: z.string().email(),
+      password: z.string().min(8),
+      phone: z.string().optional(),
+      roleId: z.number().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant context" });
+      const existing = await getUserByEmail(input.email);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "Email already registered" });
+
+      const passwordHash = hashPassword(input.password);
+      await upsertUser({
+        openId: `local:${input.email}`,
+        name: input.name,
+        email: input.email,
+        phone: input.phone ?? null,
+        passwordHash,
+        loginMethod: "email",
+        tenantId: ctx.user.tenantId,
+        status: "active",
+        lastSignedIn: new Date(),
+      });
+
+      const newUser = await getUserByEmail(input.email);
+      if (!newUser) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      if (input.roleId) {
+        await assignRoleToUser(newUser.id, input.roleId, ctx.user.tenantId);
+      }
+
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(newUser.id), action: "created", after: { name: input.name, email: input.email } });
+      return { success: true, userId: newUser.id };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().optional(),
+      phone: z.string().optional(),
+      status: z.enum(["active", "inactive", "pending"]).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { id, ...data } = input;
+      const user = await getUserById(id);
+      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      await updateUser(id, data);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(id), action: "updated", before: { name: user.name, status: user.status }, after: data });
+      return { success: true };
+    }),
+
+  disable: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const user = await getUserById(input.id);
+      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      if (input.id === ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot disable yourself" });
+      await updateUser(input.id, { status: "inactive" });
+      await revokeAllUserRefreshTokens(input.id);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "disabled" });
+      return { success: true };
+    }),
+
+  getRoles: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      return getUserRoles(input.userId, ctx.user.tenantId);
+    }),
+
+  assignRole: protectedProcedure
+    .input(z.object({ userId: z.number(), roleId: z.number(), scopeType: z.enum(["global", "team", "branch", "fund"]).default("global"), scopeId: z.string().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      await assignRoleToUser(input.userId, input.roleId, ctx.user.tenantId, input.scopeType, input.scopeId);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user_role", entityId: String(input.userId), action: "role_assigned", after: { roleId: input.roleId, scopeType: input.scopeType } });
+      return { success: true };
+    }),
+
+  removeRole: protectedProcedure
+    .input(z.object({ userId: z.number(), roleId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      await removeRoleFromUser(input.userId, input.roleId, ctx.user.tenantId);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user_role", entityId: String(input.userId), action: "role_removed", after: { roleId: input.roleId } });
+      return { success: true };
+    }),
+
+  getPermissions: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      return getUserPermissions(input.userId, ctx.user.tenantId);
+    }),
+});
+
+// ─────────────────────────────────────────────
+// ROLES ROUTER
+// ─────────────────────────────────────────────
+
+const rolesRouter = router({
+  list: protectedProcedure
+    .input(z.object({ tenantId: z.number().optional() }).optional())
+    .query(async ({ input, ctx }) => {
+      return listRoles(input?.tenantId ?? ctx.user.tenantId ?? undefined);
+    }),
+
+  get: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const role = await getRoleById(input.id);
+      if (!role) throw new TRPCError({ code: "NOT_FOUND" });
+      return role;
+    }),
+
+  create: protectedProcedure
+    .input(z.object({ name: z.string().min(1), code: z.string().min(1), description: z.string().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const id = await createRole({ ...input, tenantId: ctx.user.tenantId, isSystem: false });
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(id), action: "created", after: input });
+      return { success: true, id };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({ id: z.number(), name: z.string().optional(), description: z.string().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const { id, ...data } = input;
+      const role = await getRoleById(id);
+      if (!role) throw new TRPCError({ code: "NOT_FOUND" });
+      if (role.isSystem) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot modify system roles" });
+      await updateRole(id, data);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(id), action: "updated", after: data });
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const role = await getRoleById(input.id);
+      if (!role) throw new TRPCError({ code: "NOT_FOUND" });
+      if (role.isSystem) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot delete system roles" });
+      await deleteRole(input.id);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role", entityId: String(input.id), action: "deleted" });
+      return { success: true };
+    }),
+
+  getPermissions: protectedProcedure
+    .input(z.object({ roleId: z.number() }))
+    .query(async ({ input }) => {
+      return getRolePermissions(input.roleId);
+    }),
+
+  assignPermissions: protectedProcedure
+    .input(z.object({ roleId: z.number(), permissionIds: z.array(z.number()) }))
+    .mutation(async ({ input, ctx }) => {
+      await assignPermissionsToRole(input.roleId, input.permissionIds);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role_permissions", entityId: String(input.roleId), action: "permissions_assigned", after: { permissionIds: input.permissionIds } });
+      return { success: true };
+    }),
+
+  removePermissions: protectedProcedure
+    .input(z.object({ roleId: z.number(), permissionIds: z.array(z.number()) }))
+    .mutation(async ({ input, ctx }) => {
+      await removePermissionsFromRole(input.roleId, input.permissionIds);
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "role_permissions", entityId: String(input.roleId), action: "permissions_removed", after: { permissionIds: input.permissionIds } });
+      return { success: true };
+    }),
+});
+
+// ─────────────────────────────────────────────
+// PERMISSIONS ROUTER
+// ─────────────────────────────────────────────
+
+const permissionsRouter = router({
+  list: protectedProcedure
+    .input(z.object({ module: z.string().optional() }).optional())
+    .query(async ({ input }) => {
+      return listPermissions(input?.module);
+    }),
+});
+
+// ─────────────────────────────────────────────
+// TENANTS ROUTER
+// ─────────────────────────────────────────────
+
+const tenantsRouter = router({
+  list: protectedProcedure
+    .input(z.object({ page: z.number().default(1), limit: z.number().default(20), search: z.string().optional() }).optional())
+    .query(async ({ input }) => {
+      return listTenants(input);
+    }),
+
+  get: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const tenant = await getTenantById(input.id);
+      if (!tenant) throw new TRPCError({ code: "NOT_FOUND" });
+      return tenant;
+    }),
+
+  create: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1),
+      subdomain: z.string().min(1).regex(/^[a-z0-9-]+$/),
+      country: z.enum(["US", "CA"]).default("US"),
+      currency: z.enum(["USD", "CAD"]).default("USD"),
+      primaryColor: z.string().optional(),
+      secondaryColor: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const id = await createTenant(input);
+      // Seed default product configs
+      for (const productType of ["bridge", "construction", "rehab", "commercial"] as const) {
+        await upsertProductConfig(id, productType, {
+          isEnabled: true,
+          defaultRate: productType === "bridge" ? "9.000" : productType === "construction" ? "10.000" : productType === "rehab" ? "9.500" : "8.500",
+          defaultTermMonths: productType === "bridge" ? 12 : productType === "construction" ? 18 : productType === "rehab" ? 12 : 60,
+          maxLtv: productType === "bridge" ? "75.00" : productType === "construction" ? "70.00" : productType === "rehab" ? "70.00" : "65.00",
+        });
+      }
+      await seedSystemRolesAndPermissions();
+      await logAudit({ tenantId: id, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant", entityId: String(id), action: "created", after: input });
+      return { success: true, id };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().optional(),
+      status: z.enum(["active", "suspended", "trial"]).optional(),
+      primaryColor: z.string().optional(),
+      secondaryColor: z.string().optional(),
+      logoUrl: z.string().optional(),
+      portalSubdomain: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { id, ...data } = input;
+      const before = await getTenantById(id);
+      if (!before) throw new TRPCError({ code: "NOT_FOUND" });
+      await updateTenant(id, data);
+      await logAudit({ tenantId: id, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant", entityId: String(id), action: "updated", before: before as Record<string, unknown>, after: data });
+      return { success: true };
+    }),
+
+  getSettings: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      return getTenantSettings(input.tenantId);
+    }),
+
+  updateSettings: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      jurisdictions: z.array(z.string()).optional(),
+      defaultJurisdiction: z.string().optional(),
+      compliancePack: z.string().optional(),
+      emailFromName: z.string().optional(),
+      emailFromAddress: z.string().email().optional(),
+      borrowerPortalEnabled: z.boolean().optional(),
+      investorPortalEnabled: z.boolean().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { tenantId, ...data } = input;
+      await upsertTenantSettings(tenantId, data);
+      await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
+      return { success: true };
+    }),
+});
+
+// ─────────────────────────────────────────────
+// PRODUCT CONFIG ROUTER
+// ─────────────────────────────────────────────
+
+const productConfigRouter = router({
+  list: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      return listProductConfigs(input.tenantId);
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      productType: z.enum(["bridge", "construction", "rehab", "commercial"]),
+      isEnabled: z.boolean().optional(),
+      defaultRate: z.string().optional(),
+      minRate: z.string().optional(),
+      maxRate: z.string().optional(),
+      defaultTermMonths: z.number().optional(),
+      minTermMonths: z.number().optional(),
+      maxTermMonths: z.number().optional(),
+      defaultAmortizationMonths: z.number().optional(),
+      maxLtv: z.string().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { tenantId, productType, ...data } = input;
+      await upsertProductConfig(tenantId, productType, data);
+      await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "product_config", entityId: productType, action: "updated", after: data });
+      return { success: true };
+    }),
+});
+
+// ─────────────────────────────────────────────
+// FEE CONFIG ROUTER
+// ─────────────────────────────────────────────
+
+const feeConfigRouter = router({
+  list: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      return listFeeConfigs(input.tenantId);
+    }),
+
+  create: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      feeType: z.string().min(1),
+      name: z.string().min(1),
+      amount: z.string(),
+      isPercentage: z.boolean().default(false),
+      isEnabled: z.boolean().default(true),
+      appliesTo: z.array(z.string()).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const id = await createFeeConfig(input);
+      await logAudit({ tenantId: input.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "fee_config", entityId: String(id), action: "created", after: input });
+      return { success: true, id };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      tenantId: z.number(),
+      name: z.string().optional(),
+      amount: z.string().optional(),
+      isPercentage: z.boolean().optional(),
+      isEnabled: z.boolean().optional(),
+      appliesTo: z.array(z.string()).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { id, tenantId, ...data } = input;
+      await updateFeeConfig(id, tenantId, data);
+      await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "fee_config", entityId: String(id), action: "updated", after: data });
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number(), tenantId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      await deleteFeeConfig(input.id, input.tenantId);
+      await logAudit({ tenantId: input.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "fee_config", entityId: String(input.id), action: "deleted" });
+      return { success: true };
+    }),
+});
+
+// ─────────────────────────────────────────────
+// AUDIT LOG ROUTER
+// ─────────────────────────────────────────────
+
+const auditRouter = router({
+  list: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      entityType: z.string().optional(),
+      entityId: z.string().optional(),
+      userId: z.number().optional(),
+      page: z.number().default(1),
+      limit: z.number().default(50),
+    }))
+    .query(async ({ input }) => {
+      const { tenantId, ...opts } = input;
+      return listAuditLogs(tenantId, opts);
+    }),
+});
+
+// ─────────────────────────────────────────────
+// SETUP ROUTER (initial seeding)
+// ─────────────────────────────────────────────
+
+const setupRouter = router({
+  seed: publicProcedure.mutation(async () => {
+    await seedSystemRolesAndPermissions();
+    return { success: true };
+  }),
+
+  listAllPermissions: publicProcedure.query(async () => {
+    return listPermissions();
+  }),
+});
+
+// ─────────────────────────────────────────────
+// APP ROUTER
+// ─────────────────────────────────────────────
+
+export const appRouter = router({
+  system: systemRouter,
+  auth: authRouter,
+  users: usersRouter,
+  roles: rolesRouter,
+  permissions: permissionsRouter,
+  tenants: tenantsRouter,
+  productConfig: productConfigRouter,
+  feeConfig: feeConfigRouter,
+  audit: auditRouter,
+  setup: setupRouter,
 });
 
 export type AppRouter = typeof appRouter;

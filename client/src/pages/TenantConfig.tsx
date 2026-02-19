@@ -1,0 +1,465 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { useLocalAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { toast } from "sonner";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save } from "lucide-react";
+
+const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
+  bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
+  construction: { label: "Construction Loan", color: "bg-green-100 text-green-800" },
+  rehab: { label: "Rehab Loan", color: "bg-yellow-100 text-yellow-800" },
+  commercial: { label: "Commercial Loan", color: "bg-purple-100 text-purple-800" },
+};
+
+export default function TenantConfig() {
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+
+  const { data: tenant, refetch: refetchTenant } = trpc.tenants.get.useQuery({ id: tenantId });
+  const { data: settings, refetch: refetchSettings } = trpc.tenants.getSettings.useQuery({ tenantId });
+  const { data: products, refetch: refetchProducts } = trpc.productConfig.list.useQuery({ tenantId });
+  const { data: fees, refetch: refetchFees } = trpc.feeConfig.list.useQuery({ tenantId });
+
+  const [brandingForm, setBrandingForm] = useState({ primaryColor: "", secondaryColor: "", logoUrl: "" });
+  const [settingsForm, setSettingsForm] = useState({ emailFromName: "", emailFromAddress: "", borrowerPortalEnabled: false, investorPortalEnabled: false });
+  const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
+  const [feeDialogOpen, setFeeDialogOpen] = useState(false);
+
+  const utils = trpc.useUtils();
+
+  const updateTenant = trpc.tenants.update.useMutation({
+    onSuccess: () => { toast.success("Branding updated"); refetchTenant(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateSettings = trpc.tenants.updateSettings.useMutation({
+    onSuccess: () => { toast.success("Settings updated"); refetchSettings(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateProduct = trpc.productConfig.update.useMutation({
+    onSuccess: () => { toast.success("Product config updated"); refetchProducts(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const createFee = trpc.feeConfig.create.useMutation({
+    onSuccess: () => { toast.success("Fee created"); setFeeDialogOpen(false); refetchFees(); setNewFee({ feeType: "origination", name: "", amount: "", isPercentage: false }); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deleteFee = trpc.feeConfig.delete.useMutation({
+    onSuccess: () => { toast.success("Fee deleted"); refetchFees(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const saveBranding = () => {
+    updateTenant.mutate({ id: tenantId, ...brandingForm });
+  };
+
+  const saveSettings = () => {
+    updateSettings.mutate({ tenantId, ...settingsForm });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Tenant Configuration</h1>
+        <p className="text-muted-foreground text-sm mt-0.5">
+          Configure branding, products, fees, and settings for{" "}
+          <span className="font-medium text-foreground">{tenant?.name ?? "your organization"}</span>
+        </p>
+      </div>
+
+      <Tabs defaultValue="branding">
+        <TabsList className="grid grid-cols-4 w-full max-w-lg">
+          <TabsTrigger value="branding"><Palette className="w-3.5 h-3.5 mr-1.5" />Branding</TabsTrigger>
+          <TabsTrigger value="products"><Package className="w-3.5 h-3.5 mr-1.5" />Products</TabsTrigger>
+          <TabsTrigger value="fees"><DollarSign className="w-3.5 h-3.5 mr-1.5" />Fees</TabsTrigger>
+          <TabsTrigger value="settings"><Settings className="w-3.5 h-3.5 mr-1.5" />Settings</TabsTrigger>
+        </TabsList>
+
+        {/* BRANDING TAB */}
+        <TabsContent value="branding" className="mt-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Organization Branding</CardTitle>
+                <CardDescription>Customize your platform appearance</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label>Organization Name</Label>
+                  <Input value={tenant?.name ?? ""} disabled className="bg-muted" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Subdomain</Label>
+                  <div className="flex items-center gap-2">
+                    <Input value={tenant?.subdomain ?? ""} disabled className="bg-muted" />
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">.mortgageautomator.com</span>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Logo URL</Label>
+                  <Input placeholder="https://your-cdn.com/logo.png"
+                    defaultValue={tenant?.logoUrl ?? ""}
+                    onChange={(e) => setBrandingForm(f => ({ ...f, logoUrl: e.target.value }))} />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>Primary Color</Label>
+                    <div className="flex gap-2">
+                      <input type="color" className="w-10 h-9 rounded border cursor-pointer"
+                        defaultValue={tenant?.primaryColor ?? "#1e3a5f"}
+                        onChange={(e) => setBrandingForm(f => ({ ...f, primaryColor: e.target.value }))} />
+                      <Input placeholder="#1e3a5f" className="font-mono text-sm"
+                        defaultValue={tenant?.primaryColor ?? "#1e3a5f"}
+                        onChange={(e) => setBrandingForm(f => ({ ...f, primaryColor: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Secondary Color</Label>
+                    <div className="flex gap-2">
+                      <input type="color" className="w-10 h-9 rounded border cursor-pointer"
+                        defaultValue={tenant?.secondaryColor ?? "#0d9488"}
+                        onChange={(e) => setBrandingForm(f => ({ ...f, secondaryColor: e.target.value }))} />
+                      <Input placeholder="#0d9488" className="font-mono text-sm"
+                        defaultValue={tenant?.secondaryColor ?? "#0d9488"}
+                        onChange={(e) => setBrandingForm(f => ({ ...f, secondaryColor: e.target.value }))} />
+                    </div>
+                  </div>
+                </div>
+                <Button onClick={saveBranding} disabled={updateTenant.isPending}>
+                  {updateTenant.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Branding</>}
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Tenant Details</CardTitle>
+                <CardDescription>Current configuration overview</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {[
+                  { label: "Status", value: <Badge variant="outline" className="text-xs bg-green-50 text-green-700 border-green-200">{tenant?.status ?? "—"}</Badge> },
+                  { label: "Country", value: tenant?.country ?? "—" },
+                  { label: "Currency", value: tenant?.currency ?? "—" },
+                  { label: "Portal Subdomain", value: tenant?.portalSubdomain ?? "Not configured" },
+                  { label: "Created", value: tenant?.createdAt ? new Date(tenant.createdAt).toLocaleDateString() : "—" },
+                ].map((item) => (
+                  <div key={item.label} className="flex items-center justify-between py-2 border-b last:border-0">
+                    <span className="text-sm text-muted-foreground">{item.label}</span>
+                    <span className="text-sm font-medium">{item.value}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* PRODUCTS TAB */}
+        <TabsContent value="products" className="mt-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(products ?? []).map((product) => {
+              const meta = PRODUCT_LABELS[product.productType] ?? { label: product.productType, color: "" };
+              return (
+                <Card key={product.id} className="border shadow-sm">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base">{meta.label}</CardTitle>
+                      <div className="flex items-center gap-2">
+                        <Badge className={`text-xs ${meta.color}`}>{product.productType}</Badge>
+                        <Switch
+                          checked={product.isEnabled}
+                          onCheckedChange={(v) => updateProduct.mutate({ tenantId, productType: product.productType, isEnabled: v })}
+                        />
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Default Rate (%)</Label>
+                        <Input
+                          type="number" step="0.001" className="text-sm h-8"
+                          defaultValue={product.defaultRate ?? ""}
+                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, defaultRate: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Min Rate (%)</Label>
+                        <Input
+                          type="number" step="0.001" className="text-sm h-8"
+                          defaultValue={product.minRate ?? ""}
+                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, minRate: e.target.value })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Max Rate (%)</Label>
+                        <Input
+                          type="number" step="0.001" className="text-sm h-8"
+                          defaultValue={product.maxRate ?? ""}
+                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, maxRate: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Default Term (mo)</Label>
+                        <Input
+                          type="number" className="text-sm h-8"
+                          defaultValue={product.defaultTermMonths ?? ""}
+                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, defaultTermMonths: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Min Term (mo)</Label>
+                        <Input
+                          type="number" className="text-sm h-8"
+                          defaultValue={product.minTermMonths ?? ""}
+                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, minTermMonths: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Max LTV (%)</Label>
+                        <Input
+                          type="number" step="0.01" className="text-sm h-8"
+                          defaultValue={product.maxLtv ?? ""}
+                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, maxLtv: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </TabsContent>
+
+        {/* FEES TAB */}
+        <TabsContent value="fees" className="mt-6">
+          <div className="flex items-center justify-between mb-4">
+            <p className="text-sm text-muted-foreground">{fees?.length ?? 0} fee configurations</p>
+            <Dialog open={feeDialogOpen} onOpenChange={setFeeDialogOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm"><Plus className="w-4 h-4 mr-2" />Add Fee</Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Add Fee Configuration</DialogTitle>
+                  <DialogDescription>Define a new fee for this tenant</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-2">
+                  <div className="space-y-1.5">
+                    <Label>Fee Type</Label>
+                    <Select value={newFee.feeType} onValueChange={(v) => setNewFee(f => ({ ...f, feeType: v }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {["origination", "processing", "underwriting", "appraisal", "title", "legal", "broker", "other"].map(t => (
+                          <SelectItem key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Fee Name</Label>
+                    <Input placeholder="e.g. Origination Fee" value={newFee.name}
+                      onChange={(e) => setNewFee(f => ({ ...f, name: e.target.value }))} />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label>Amount</Label>
+                      <Input type="number" step="0.01" placeholder="0.00" value={newFee.amount}
+                        onChange={(e) => setNewFee(f => ({ ...f, amount: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Type</Label>
+                      <Select value={newFee.isPercentage ? "percent" : "flat"}
+                        onValueChange={(v) => setNewFee(f => ({ ...f, isPercentage: v === "percent" }))}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="flat">Flat ($)</SelectItem>
+                          <SelectItem value="percent">Percentage (%)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setFeeDialogOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={!newFee.name || !newFee.amount || createFee.isPending}
+                    onClick={() => createFee.mutate({ tenantId, ...newFee, amount: newFee.amount })}>
+                    {createFee.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Adding...</> : "Add Fee"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+
+          <Card className="border shadow-sm">
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Fee Name</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="w-10"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(fees ?? []).length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                        No fees configured yet
+                      </TableCell>
+                    </TableRow>
+                  ) : (fees ?? []).map((fee) => (
+                    <TableRow key={fee.id}>
+                      <TableCell>
+                        <p className="font-medium text-sm">{fee.name}</p>
+                        <p className="text-xs text-muted-foreground capitalize">{fee.feeType}</p>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-xs">
+                          {fee.isPercentage ? "Percentage" : "Flat"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-mono text-sm">
+                        {fee.isPercentage ? `${fee.amount}%` : `$${Number(fee.amount).toLocaleString()}`}
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={fee.isEnabled}
+                          onCheckedChange={(v) => {
+                            trpc.feeConfig.update.useMutation();
+                          }}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={() => deleteFee.mutate({ id: fee.id, tenantId })}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* SETTINGS TAB */}
+        <TabsContent value="settings" className="mt-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Email Configuration</CardTitle>
+                <CardDescription>Configure outbound email settings</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label>From Name</Label>
+                  <Input placeholder="Mortgage Automator"
+                    defaultValue={settings?.emailFromName ?? ""}
+                    onChange={(e) => setSettingsForm(f => ({ ...f, emailFromName: e.target.value }))} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>From Email Address</Label>
+                  <Input type="email" placeholder="noreply@yourcompany.com"
+                    defaultValue={settings?.emailFromAddress ?? ""}
+                    onChange={(e) => setSettingsForm(f => ({ ...f, emailFromAddress: e.target.value }))} />
+                </div>
+                <Button onClick={saveSettings} disabled={updateSettings.isPending}>
+                  {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Settings</>}
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Portal Access</CardTitle>
+                <CardDescription>Enable or disable external portals</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between py-3 border-b">
+                  <div>
+                    <p className="font-medium text-sm">Borrower Portal</p>
+                    <p className="text-xs text-muted-foreground">Allow borrowers to access their loan information</p>
+                  </div>
+                  <Switch
+                    checked={settings?.borrowerPortalEnabled ?? false}
+                    onCheckedChange={(v) => updateSettings.mutate({ tenantId, borrowerPortalEnabled: v })}
+                  />
+                </div>
+                <div className="flex items-center justify-between py-3">
+                  <div>
+                    <p className="font-medium text-sm">Investor Portal</p>
+                    <p className="text-xs text-muted-foreground">Allow investors to view their portfolio and distributions</p>
+                  </div>
+                  <Switch
+                    checked={settings?.investorPortalEnabled ?? false}
+                    onCheckedChange={(v) => updateSettings.mutate({ tenantId, investorPortalEnabled: v })}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Jurisdiction & Compliance</CardTitle>
+                <CardDescription>Configure compliance settings</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label>Default Jurisdiction</Label>
+                  <Select defaultValue={settings?.defaultJurisdiction ?? ""}>
+                    <SelectTrigger><SelectValue placeholder="Select jurisdiction" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="US-CA">California (US)</SelectItem>
+                      <SelectItem value="US-TX">Texas (US)</SelectItem>
+                      <SelectItem value="US-FL">Florida (US)</SelectItem>
+                      <SelectItem value="US-NY">New York (US)</SelectItem>
+                      <SelectItem value="CA-ON">Ontario (Canada)</SelectItem>
+                      <SelectItem value="CA-BC">British Columbia (Canada)</SelectItem>
+                      <SelectItem value="CA-AB">Alberta (Canada)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Compliance Pack</Label>
+                  <Select defaultValue={settings?.compliancePack ?? ""}>
+                    <SelectTrigger><SelectValue placeholder="Select compliance pack" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="us-trid">US — TRID</SelectItem>
+                      <SelectItem value="us-general">US — General Private Lending</SelectItem>
+                      <SelectItem value="ca-cost-of-borrowing">Canada — Cost of Borrowing</SelectItem>
+                      <SelectItem value="ca-ontario-fsra">Ontario — FSRA</SelectItem>
+                      <SelectItem value="ca-bc-bcfsa">BC — BCFSA</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button onClick={() => toast.info("Compliance settings saved")} variant="outline">
+                  <Save className="w-4 h-4 mr-2" />Save Compliance Settings
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

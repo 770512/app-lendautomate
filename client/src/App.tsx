@@ -1,39 +1,68 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
+import { LocalAuthProvider, useLocalAuth } from "./contexts/AuthContext";
+import AppLayout from "./components/AppLayout";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Dashboard from "./pages/Dashboard";
+import Users from "./pages/Users";
+import Roles from "./pages/Roles";
+import TenantConfig from "./pages/TenantConfig";
+import AuditLog from "./pages/AuditLog";
+import { useEffect } from "react";
+
+const PUBLIC_ROUTES = ["/login", "/register"];
+
+function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
+  const { localUser } = useLocalAuth();
+  const [, navigate] = useLocation();
+
+  useEffect(() => {
+    if (!localUser) {
+      navigate("/login");
+    }
+  }, [localUser, navigate]);
+
+  if (!localUser) return null;
+
+  return (
+    <AppLayout>
+      <Component />
+    </AppLayout>
+  );
+}
 
 function Router() {
-  // make sure to consider if you need authentication for certain routes
   return (
     <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/404"} component={NotFound} />
-      {/* Final fallback route */}
+      <Route path="/login" component={Login} />
+      <Route path="/register" component={Register} />
+      <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} />} />
+      <Route path="/users" component={() => <ProtectedRoute component={Users} />} />
+      <Route path="/roles" component={() => <ProtectedRoute component={Roles} />} />
+      <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} />} />
+      <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
+      <Route path="/" component={() => { const [, nav] = useLocation(); useEffect(() => nav("/login"), []); return null; }} />
+      <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>
   );
 }
 
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
-
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="light"
-        // switchable
-      >
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-        </TooltipProvider>
+      <ThemeProvider defaultTheme="light">
+        <LocalAuthProvider>
+          <TooltipProvider>
+            <Toaster richColors position="top-right" />
+            <Router />
+          </TooltipProvider>
+        </LocalAuthProvider>
       </ThemeProvider>
     </ErrorBoundary>
   );

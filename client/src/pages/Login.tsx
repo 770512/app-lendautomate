@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { trpc } from "@/lib/trpc";
+import { useLocalAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Building2, Lock, Mail, AlertCircle, Loader2 } from "lucide-react";
+
+const loginSchema = z.object({
+  email: z.string().email("Enter a valid email address"),
+  password: z.string().min(1, "Password is required"),
+});
+
+type LoginForm = z.infer<typeof loginSchema>;
+
+export default function Login() {
+  const [, navigate] = useLocation();
+  const { setLocalAuth } = useLocalAuth();
+  const [error, setError] = useState<string | null>(null);
+
+  const loginMutation = trpc.auth.login.useMutation({
+    onSuccess: (data) => {
+      setLocalAuth(data.user as { id: number; name: string | null; email: string | null; role: string; tenantId: number | null }, data.accessToken, data.refreshToken);
+      navigate("/dashboard");
+    },
+    onError: (err) => {
+      setError(err.message);
+    },
+  });
+
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginForm>({
+    resolver: zodResolver(loginSchema),
+  });
+
+  const onSubmit = (data: LoginForm) => {
+    setError(null);
+    loginMutation.mutate(data);
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">
+      {/* Background pattern */}
+      <div className="absolute inset-0 opacity-5 pointer-events-none"
+        style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "40px 40px" }} />
+
+      <div className="w-full max-w-md relative z-10">
+        {/* Logo */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[oklch(0.55_0.15_185)] shadow-lg mb-4">
+            <Building2 className="w-8 h-8 text-white" />
+          </div>
+          <h1 className="text-2xl font-bold text-white" style={{ fontFamily: "var(--font-heading)" }}>
+            Mortgage Automator
+          </h1>
+          <p className="text-white/60 text-sm mt-1">Private Lending Platform</p>
+        </div>
+
+        <Card className="border-0 shadow-2xl">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-xl">Sign in to your account</CardTitle>
+            <CardDescription>Enter your credentials to access the platform</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email address</Label>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="you@company.com"
+                    className="pl-9"
+                    autoComplete="email"
+                    {...register("email")}
+                  />
+                </div>
+                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <a href="/forgot-password" className="text-xs text-primary hover:underline">Forgot password?</a>
+                </div>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="••••••••"
+                    className="pl-9"
+                    autoComplete="current-password"
+                    {...register("password")}
+                  />
+                </div>
+                {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={isSubmitting || loginMutation.isPending}
+              >
+                {(isSubmitting || loginMutation.isPending) ? (
+                  <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Signing in...</>
+                ) : "Sign in"}
+              </Button>
+            </form>
+
+            <div className="mt-6 pt-6 border-t text-center">
+              <p className="text-xs text-muted-foreground">
+                Don't have an account?{" "}
+                <a href="/register" className="text-primary hover:underline font-medium">Create account</a>
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <p className="text-center text-white/40 text-xs mt-6">
+          © {new Date().getFullYear()} Mortgage Automator. All rights reserved.
+        </p>
+      </div>
+    </div>
+  );
+}
