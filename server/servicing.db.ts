@@ -116,6 +116,18 @@ export async function getDelinquentScheduleItems(tenantId: number) {
   }));
 }
 
+export async function getLoanStatusBreakdown(tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  return db.select({
+    status: loans.status,
+    count: sql<number>`count(*)`,
+    totalPrincipal: sql<number>`sum(currentPrincipal)`,
+  }).from(loans)
+    .where(eq(loans.tenantId, tenantId))
+    .groupBy(loans.status);
+}
+
 export async function getLoanStats(tenantId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");

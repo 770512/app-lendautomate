@@ -77,7 +77,7 @@ export async function listLeads(
   const limit = Math.min(opts?.limit ?? 20, 100);
   const offset = (page - 1) * limit;
 
-  const conditions = [eq(leads.tenantId, tenantId)];
+  const conditions = [eq(leads.tenantId, tenantId), sql`${leads.deletedAt} IS NULL`];
 
   if (opts?.status) conditions.push(eq(leads.status, opts.status as any));
   if (opts?.assignedTo) conditions.push(eq(leads.assignedTo, opts.assignedTo));
@@ -166,10 +166,19 @@ export async function updateLead(id: number, tenantId: number, data: Partial<Ins
 export async function deleteLead(id: number, tenantId: number) {
   const db = await getDb();
   if (!db) return;
-  // Soft delete by setting status to 'duplicate' and clearing sensitive data
+  // Soft delete — sets deletedAt timestamp; excluded from all list queries
   await db
     .update(leads)
-    .set({ status: "duplicate", updatedAt: new Date() })
+    .set({ deletedAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(leads.id, id), eq(leads.tenantId, tenantId)));
+}
+
+export async function restoreLead(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(leads)
+    .set({ deletedAt: null, updatedAt: new Date() })
     .where(and(eq(leads.id, id), eq(leads.tenantId, tenantId)));
 }
 

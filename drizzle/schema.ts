@@ -293,6 +293,7 @@ export const leads = mysqlTable("leads", {
   convertedAt: timestamp("convertedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  deletedAt: timestamp("deletedAt"),
 }, (t) => [
   index("idx_leads_tenantId").on(t.tenantId),
   index("idx_leads_assignedTo").on(t.assignedTo),
@@ -1074,3 +1075,55 @@ export const borrowerSessions = mysqlTable("borrower_sessions", {
 ]);
 export type BorrowerSession = typeof borrowerSessions.$inferSelect;
 export type InsertBorrowerSession = typeof borrowerSessions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// AUTOMATION RULES
+// ─────────────────────────────────────────────
+export const automationRules = mysqlTable("automation_rules", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  trigger: mysqlEnum("trigger", [
+    "loan_overdue",          // schedule item becomes overdue
+    "loan_maturity_alert",   // loan matures within N days
+    "deal_stage_change",     // deal moves to a new stage
+    "capital_call_due",      // capital call due within N days
+  ]).notNull(),
+  triggerConfig: json("triggerConfig"), // e.g. { daysBeforeMaturity: 30 } or { stage: "funded" }
+  action: mysqlEnum("action", [
+    "notify_owner",          // push notification to platform owner
+    "assess_late_fee",       // add a late fee to the loan
+    "send_borrower_alert",   // log a reminder (borrower portal)
+  ]).notNull(),
+  actionConfig: json("actionConfig"), // e.g. { feeAmount: 50, feeType: "late_fee" }
+  isActive: boolean("isActive").default(true).notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_automation_rules_tenantId").on(t.tenantId),
+  index("idx_automation_rules_trigger").on(t.trigger),
+]);
+export type AutomationRule = typeof automationRules.$inferSelect;
+export type InsertAutomationRule = typeof automationRules.$inferInsert;
+
+// ─────────────────────────────────────────────
+// AUTOMATION LOGS
+// ─────────────────────────────────────────────
+export const automationLogs = mysqlTable("automation_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  ruleId: int("ruleId").notNull().references(() => automationRules.id),
+  entityType: mysqlEnum("entityType", ["loan", "deal", "capital_call"]).notNull(),
+  entityId: int("entityId").notNull(),
+  status: mysqlEnum("status", ["success", "failed", "skipped"]).default("success").notNull(),
+  message: text("message"),
+  executedAt: timestamp("executedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_automation_logs_tenantId").on(t.tenantId),
+  index("idx_automation_logs_ruleId").on(t.ruleId),
+  index("idx_automation_logs_executedAt").on(t.executedAt),
+]);
+export type AutomationLog = typeof automationLogs.$inferSelect;
+export type InsertAutomationLog = typeof automationLogs.$inferInsert;

@@ -22,6 +22,7 @@ import {
   getLoanByDealId,
   getLoanFeeById,
   getLoanStats,
+  getLoanStatusBreakdown,
   getMaturityAlerts,
   getNextDueSchedulePeriod,
   getOutstandingFeesTotal,
@@ -863,4 +864,16 @@ export const servicingRouter = router({
 
       return { success: true, newMaturityDate, newTermMonths, periodsAdded: newPeriods.length };
     }),
+
+  // Portfolio status breakdown for the dashboard chart
+  portfolioBreakdown: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+    const rows = await getLoanStatusBreakdown(tenantId);
+    return rows.map((r) => ({
+      status: r.status,
+      count: Number(r.count),
+      totalPrincipal: parseFloat(String(r.totalPrincipal ?? '0')),
+    }));
+  }),
 });

@@ -57,6 +57,20 @@
       "when": 1771568889445,
       "tag": "0007_lumpy_garia",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1771572522294,
+      "tag": "0008_charming_chronomancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1771574551439,
+      "tag": "0009_fuzzy_nightcrawler",
+      "breakpoints": true
     }
   ]
 }

@@ -281,7 +281,7 @@
 - [x] Add system.getDashboardStats procedure — total AUM, active loans, pipeline value, delinquency count, fund NAV, recent activity
 - [x] Wire Dashboard home page stat cards to live data
 - [x] Add recent activity feed (latest payments, new deals, capital calls)
-- [ ] Add portfolio breakdown chart (loan status distribution)
+- [x] Add portfolio breakdown chart (loan status distribution)
 
 ## Recent Activity Feed
 - [x] Add getRecentActivity DB helper — union of last 15 events from payment_transactions, deal_timeline, capital_calls
@@ -339,3 +339,34 @@
 ## Copy Portal Link (Loan Detail)
 - [x] Add "Copy Portal Link" button to LoanDetail.tsx header action buttons
 - [x] Update BorrowerLogin.tsx to read ?loan= query param and pre-fill the loan number field
+
+## Remaining Deferred Items Build-Out
+
+### Quick Wins
+- [x] Add robots.txt (no-index during development)
+- [x] Add portfolio breakdown chart (loan status distribution) to Dashboard
+- [x] Add leads.delete (soft delete) procedure and UI
+
+### Document S3 Upload
+- [x] Add S3 upload endpoint for deal documents (multipart form → storagePut)
+- [x] Add deals.uploadDocument tRPC mutation (returns S3 url + key)
+- [x] Update DealDetail Documents tab with file picker and upload progress
+- [x] Store S3 url + key in deal_documents table
+
+### Reporting & Analytics
+- [x] Add reporting router with: loanPortfolioReport, pipelineFunnelReport, fundPerformanceReport, delinquencyReport
+- [x] Create Reports.tsx page with tabbed charts (recharts/Chart.js)
+- [x] Loan portfolio tab: AUM by status, average rate, average LTV, maturity distribution
+- [x] Pipeline funnel tab: deal count and value by stage
+- [x] Fund performance tab: NAV over time, capital call collection rate, distribution yield
+- [x] Delinquency tab: DPD tier breakdown over time
+- [x] Register /reports route in App.tsx and sidebar
+
+### Automation Engine
+- [x] Create automation_rules table (id, tenant_id, trigger_type, conditions JSON, action_type, action_config JSON, is_active)
+- [x] Create automation_runs table (id, rule_id, entity_type, entity_id, status, result, ran_at)
+- [x] Run migration SQL for automation tables
+- [x] Add automation router: createRule, listRules, toggleRule, deleteRule, runNow
+- [x] Implement built-in trigger evaluators: overdue_payment → assess_late_fee, loan_maturing → notify_owner, deal_stage_change → notify_owner
+- [x] Create AutomationEngine.tsx page with rule list, create rule dialog, run history
+- [x] Register /automation route in App.tsx and sidebar

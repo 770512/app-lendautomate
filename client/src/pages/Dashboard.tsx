@@ -10,6 +10,7 @@ import {
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
 } from "lucide-react";
 import { useLocation } from "wouter";
+import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
 function formatCurrency(value: number) {
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
@@ -96,6 +97,7 @@ export default function Dashboard() {
   const { data: activity, isLoading: activityLoading } = trpc.dashboard.getRecentActivity.useQuery({ limit: 12 });
   const { data: upcomingCalls, isLoading: callsLoading } = trpc.funds.getUpcomingCapitalCalls.useQuery({ daysAhead: 14 });
   const { data: maturityAlerts, isLoading: maturityLoading } = trpc.servicing.getMaturityAlerts.useQuery({ daysAhead: 30 });
+  const { data: portfolioBreakdown, isLoading: breakdownLoading } = trpc.servicing.portfolioBreakdown.useQuery();
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -339,6 +341,60 @@ export default function Dashboard() {
 
         {/* Right 1/3 */}
         <div className="space-y-4">
+          {/* Portfolio Breakdown Chart */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Portfolio Breakdown</CardTitle>
+              <CardDescription className="text-xs">Loan count by status</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {breakdownLoading ? (
+                <div className="flex items-center justify-center h-40">
+                  <Skeleton className="w-32 h-32 rounded-full" />
+                </div>
+              ) : !portfolioBreakdown || portfolioBreakdown.length === 0 ? (
+                <div className="flex items-center justify-center h-40 text-sm text-muted-foreground">No loan data yet</div>
+              ) : (
+                <ResponsiveContainer width="100%" height={180}>
+                  <RechartsPie>
+                    <Pie
+                      data={portfolioBreakdown.map((r) => ({
+                        name: r.status.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase()),
+                        value: r.count,
+                        principal: r.totalPrincipal,
+                      }))}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={72}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {portfolioBreakdown.map((r, i) => {
+                        const COLORS: Record<string, string> = {
+                          active: "#10b981",
+                          delinquent: "#f59e0b",
+                          default: "#ef4444",
+                          foreclosure: "#dc2626",
+                          paid_off: "#6366f1",
+                          charged_off: "#6b7280",
+                        };
+                        return <Cell key={i} fill={COLORS[r.status] ?? "#94a3b8"} />;
+                      })}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value: number, name: string, props: any) => [
+                        `${value} loan${value !== 1 ? "s" : ""} \u00b7 $${(props.payload.principal / 1_000_000).toFixed(1)}M`,
+                        name,
+                      ]}
+                    />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: "11px" }} />
+                  </RechartsPie>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Portfolio Summary */}
           <Card className="border shadow-sm">
             <CardHeader className="pb-2">

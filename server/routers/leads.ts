@@ -7,12 +7,14 @@ import {
   addLeadNote,
   countLeadsByStatus,
   createLead,
+  deleteLead,
   deleteLeadNote,
   getLeadById,
   isValidStatusTransition,
   listLeadActivities,
   listLeadNotes,
   listLeads,
+  restoreLead,
   updateLead,
   updateLeadNote,
 } from "../leads.db";
@@ -420,5 +422,45 @@ export const leadsRouter = router({
       });
 
       return { success: true, message: "Lead converted. Deal creation coming in Phase 3." };
+    }),
+
+  // Soft-delete a lead
+  delete: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const existing = await getLeadById(input.id, ctx.user.tenantId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Lead not found" });
+      if (existing.lead.deletedAt) throw new TRPCError({ code: "BAD_REQUEST", message: "Lead is already deleted" });
+      await deleteLead(input.id, ctx.user.tenantId);
+      await createAuditLog({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        entityType: "lead",
+        entityId: String(input.id),
+        action: "deleted",
+        before: { status: existing.lead.status },
+        after: { deletedAt: new Date().toISOString() },
+      });
+      return { success: true };
+    }),
+
+  // Restore a soft-deleted lead
+  restore: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      await restoreLead(input.id, ctx.user.tenantId);
+      await createAuditLog({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email || undefined,
+        entityType: "lead",
+        entityId: String(input.id),
+        action: "restored",
+        after: { deletedAt: null },
+      });
+      return { success: true };
     }),
 });

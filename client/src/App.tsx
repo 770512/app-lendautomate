@@ -28,6 +28,8 @@ import Investors from "./pages/Investors";
 import InvestorPortal from "./pages/InvestorPortal";
 import BorrowerLogin from "./pages/BorrowerLogin";
 import BorrowerPortal from "./pages/BorrowerPortal";
+import Reports from "@/pages/Reports";
+import Automation from "@/pages/Automation";
 import { useEffect } from "react";
 
 const PUBLIC_ROUTES = ["/login", "/register"];
@@ -77,6 +79,8 @@ function Router() {
       <Route path="/funds" component={() => <ProtectedRoute component={Funds} />} />
       <Route path="/investors" component={() => <ProtectedRoute component={Investors} />} />
       <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} />} />
+      <Route path="/reports" component={() => <ProtectedRoute component={Reports} />} />
+      <Route path="/automation" component={() => <ProtectedRoute component={Automation} />} />
       <Route path="/" component={() => { const [, nav] = useLocation(); useEffect(() => nav("/login"), []); return null; }} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

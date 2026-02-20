@@ -11,7 +11,7 @@ import {
   ArrowLeft, Phone, Mail, Building2, DollarSign, MapPin,
   TrendingUp, Clock, User, MessageSquare, PhoneCall, Send,
   Calendar, CheckCircle2, XCircle, AlertCircle, Pin,
-  Loader2, ChevronDown, Edit2
+  Loader2, ChevronDown, Edit2, Trash2
 } from "lucide-react";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
@@ -78,6 +78,7 @@ export default function LeadDetail() {
   const [showStatusMenu, setShowStatusMenu] = useState(false);
   const [showLogActivity, setShowLogActivity] = useState(false);
   const [showAddNote, setShowAddNote] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -112,6 +113,14 @@ export default function LeadDetail() {
       setActivityTitle("");
       setShowLogActivity(false);
       utils.leads.get.invalidate({ id: parseInt(id!) });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deleteLead = trpc.leads.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Lead deleted");
+      navigate("/leads");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -213,6 +222,16 @@ export default function LeadDetail() {
               >
                 {convertToDeal.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
                 Convert to Deal
+              </Button>
+            )}
+            {lead.status !== "converted" && !lead.deletedAt && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-600 border-red-200 hover:bg-red-50 bg-transparent"
+                onClick={() => setShowDeleteConfirm(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-1" /> Delete
               </Button>
             )}
           </div>
@@ -503,6 +522,39 @@ export default function LeadDetail() {
           </div>
         </div>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-card rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                <Trash2 className="w-5 h-5 text-red-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-foreground">Delete Lead</h3>
+                <p className="text-sm text-muted-foreground">This will soft-delete the lead. It will no longer appear in the pipeline.</p>
+              </div>
+            </div>
+            <p className="text-sm text-foreground">
+              Are you sure you want to delete <strong>{lead.firstName} {lead.lastName}</strong>?
+            </p>
+            <div className="flex gap-3 justify-end">
+              <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} disabled={deleteLead.isPending}>
+                Cancel
+              </Button>
+              <Button
+                className="bg-red-600 hover:bg-red-700 text-white"
+                onClick={() => deleteLead.mutate({ id: lead.id })}
+                disabled={deleteLead.isPending}
+              >
+                {deleteLead.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Delete Lead
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

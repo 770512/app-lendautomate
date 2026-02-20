@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog } from "../db";
+import { storagePut } from "../storage";
 import {
   createDeal, listDeals, getDealById, updateDeal, countDealsByStage,
   isValidStageTransition, getAllowedNextStages, generateLoanNumber,
@@ -660,5 +661,37 @@ export const dealsRouter = router({
       });
 
       return { success: true, timelineId };
+    }),
+
+  uploadDocument: protectedProcedure
+    .input(z.object({
+      docId: z.number().int().positive(),
+      dealId: z.number().int().positive(),
+      fileName: z.string().min(1),
+      mimeType: z.string().min(1),
+      fileBase64: z.string().min(1),
+      fileSize: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const doc = await getDealDocumentById(input.docId, tenantId);
+      if (!doc) throw new TRPCError({ code: "NOT_FOUND", message: "Document not found" });
+      if (input.fileSize > 16 * 1024 * 1024) throw new TRPCError({ code: "BAD_REQUEST", message: "File exceeds 16 MB" });
+      const suffix = Math.random().toString(36).slice(2, 8);
+      const ext = input.fileName.split(".").pop() ?? "bin";
+      const fileKey = `deal-docs/${tenantId}/${input.dealId}/${input.docId}-${suffix}.${ext}`;
+      const { url: fileUrl } = await storagePut(fileKey, Buffer.from(input.fileBase64, "base64"), input.mimeType);
+      await updateDealDocument(input.docId, tenantId, {
+        fileUrl, fileKey, fileName: input.fileName, fileSize: input.fileSize,
+        mimeType: input.mimeType, uploadedBy: (ctx.user as any).id, uploadedAt: new Date(), status: "received",
+      });
+      await addDealTimeline({
+        dealId: input.dealId, tenantId, userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null, userName: ctx.user?.name ?? null,
+        eventType: "document_uploaded", title: `File Uploaded: ${input.fileName}`,
+        description: `File attached to document checklist item`, metadata: { docId: input.docId },
+      });
+      return { success: true, fileUrl, fileKey };
     }),
 });

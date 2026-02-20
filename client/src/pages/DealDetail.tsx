@@ -17,7 +17,7 @@ import {
 import {
   ArrowLeft, Building2, User, DollarSign, FileText, CheckSquare,
   Clock, MessageSquare, Loader2, Plus, Check,
-  AlertCircle, Edit2, Save, Zap, ExternalLink
+  AlertCircle, Edit2, Save, Zap, ExternalLink, Upload, Link2
 } from "lucide-react";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
@@ -114,6 +114,19 @@ export default function DealDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  const uploadDocument = trpc.deals.uploadDocument.useMutation({
+    onSuccess: () => { utils.deals.get.invalidate({ id: dealId }); toast.success("File uploaded"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const handleFileUpload = (docId: number, file: File) => {
+    if (file.size > 16 * 1024 * 1024) { toast.error("File must be under 16 MB"); return; }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = (ev.target?.result as string).split(",")[1];
+      uploadDocument.mutate({ docId, dealId, fileName: file.name, mimeType: file.type || "application/octet-stream", fileBase64: base64, fileSize: file.size });
+    };
+    reader.readAsDataURL(file);
+  };
   const updateDocument = trpc.deals.updateDocument.useMutation({
     onSuccess: () => utils.deals.get.invalidate({ id: dealId }),
     onError: (e) => toast.error(e.message),
@@ -623,27 +636,53 @@ export default function DealDetail() {
                 <p className="text-sm">No documents yet</p>
               </div>
             ) : documents.map(doc => (
-              <div key={doc.id} className="flex items-center justify-between border rounded-lg p-3 bg-card">
-                <div className="flex items-center gap-3">
-                  <FileText className="w-5 h-5 text-muted-foreground" />
-                  <div>
-                    <p className="text-sm font-medium">{doc.name}</p>
-                    <p className="text-xs text-muted-foreground capitalize">{doc.documentType?.replace(/_/g, " ")}</p>
+              <div key={doc.id} className="flex items-center justify-between border rounded-lg p-3 bg-card gap-2">
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <FileText className="w-5 h-5 text-muted-foreground flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{doc.name}</p>
+                    <p className="text-xs text-muted-foreground capitalize">
+                      {doc.documentType?.replace(/_/g, " ")}
+                      {doc.fileName && <span className="ml-1 text-emerald-600">· {doc.fileName}</span>}
+                    </p>
                   </div>
                 </div>
-                <Select value={doc.status} onValueChange={v => updateDocument.mutate({ id: doc.id, dealId, status: v as any })}>
-                  <SelectTrigger className={`h-7 w-28 text-xs border-0 ${DOC_STATUS_COLORS[doc.status] ?? ""}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="pending">Pending</SelectItem>
-                    <SelectItem value="received">Received</SelectItem>
-                    <SelectItem value="reviewed">Reviewed</SelectItem>
-                    <SelectItem value="approved">Approved</SelectItem>
-                    <SelectItem value="rejected">Rejected</SelectItem>
-                    <SelectItem value="waived">Waived</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {doc.fileUrl ? (
+                    <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-blue-600">
+                        <Link2 className="w-3 h-3 mr-1" /> View
+                      </Button>
+                    </a>
+                  ) : null}
+                  <label className="cursor-pointer">
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.zip"
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileUpload(doc.id, f); e.target.value = ""; }}
+                    />
+                    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" asChild>
+                      <span>
+                        {uploadDocument.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3 mr-1" />}
+                        {doc.fileUrl ? "Replace" : "Upload"}
+                      </span>
+                    </Button>
+                  </label>
+                  <Select value={doc.status} onValueChange={v => updateDocument.mutate({ id: doc.id, dealId, status: v as any })}>
+                    <SelectTrigger className={`h-7 w-28 text-xs border-0 ${DOC_STATUS_COLORS[doc.status] ?? ""}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="received">Received</SelectItem>
+                      <SelectItem value="reviewed">Reviewed</SelectItem>
+                      <SelectItem value="approved">Approved</SelectItem>
+                      <SelectItem value="rejected">Rejected</SelectItem>
+                      <SelectItem value="waived">Waived</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
             ))}
           </div>
