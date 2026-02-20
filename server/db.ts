@@ -534,28 +534,44 @@ export async function reorderProductCondTemplates(tenantId: number, orderedIds: 
       .where(and(eq(productConditionTemplates.id, id), eq(productConditionTemplates.tenantId, tenantId)))
   ));
 }
-export async function bulkImportDocTemplates(tenantId: number, productCode: string, rows: Array<{ name: string; documentType: string; isRequired: boolean; notes?: string }>) {
+export async function bulkImportDocTemplates(tenantId: number, productCode: string, rows: Array<{ name: string; documentType: string; isRequired: boolean; notes?: string; sortOrder?: number }>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  // Get current max sortOrder for this product
-  const existing = await db.select({ sortOrder: productDocumentTemplates.sortOrder })
-    .from(productDocumentTemplates)
-    .where(and(eq(productDocumentTemplates.tenantId, tenantId), eq(productDocumentTemplates.productCode, productCode)))
-    .orderBy(productDocumentTemplates.sortOrder);
-  const maxOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) : -1;
-  const values = rows.map((r, i) => ({ tenantId, productCode, name: r.name, documentType: r.documentType, isRequired: r.isRequired, notes: r.notes ?? null, sortOrder: maxOrder + 1 + i }));
+  // If any row provides an explicit sortOrder, use those values directly (after normalising to 0-based).
+  // Otherwise fall back to appending after the current max.
+  const hasExplicitOrder = rows.some(r => r.sortOrder !== undefined && r.sortOrder !== null);
+  let baseOrder = 0;
+  if (!hasExplicitOrder) {
+    const existing = await db.select({ sortOrder: productDocumentTemplates.sortOrder })
+      .from(productDocumentTemplates)
+      .where(and(eq(productDocumentTemplates.tenantId, tenantId), eq(productDocumentTemplates.productCode, productCode)))
+      .orderBy(productDocumentTemplates.sortOrder);
+    baseOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) + 1 : 0;
+  }
+  const values = rows.map((r, i) => ({
+    tenantId, productCode, name: r.name, documentType: r.documentType, isRequired: r.isRequired, notes: r.notes ?? null,
+    sortOrder: hasExplicitOrder ? (r.sortOrder ?? i) : baseOrder + i,
+  }));
   if (values.length > 0) await db.insert(productDocumentTemplates).values(values);
   return values.length;
 }
-export async function bulkImportCondTemplates(tenantId: number, productCode: string, rows: Array<{ title: string; conditionType: string; priority: string; description?: string }>) {
+export async function bulkImportCondTemplates(tenantId: number, productCode: string, rows: Array<{ title: string; conditionType: string; priority: string; description?: string; sortOrder?: number }>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
-  const existing = await db.select({ sortOrder: productConditionTemplates.sortOrder })
-    .from(productConditionTemplates)
-    .where(and(eq(productConditionTemplates.tenantId, tenantId), eq(productConditionTemplates.productCode, productCode)))
-    .orderBy(productConditionTemplates.sortOrder);
-  const maxOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) : -1;
-  const values = rows.map((r, i) => ({ tenantId, productCode, title: r.title, conditionType: r.conditionType as "ptd"|"ptc"|"ptp", priority: r.priority as "low"|"medium"|"high", description: r.description ?? null, sortOrder: maxOrder + 1 + i }));
+  const hasExplicitOrder = rows.some(r => r.sortOrder !== undefined && r.sortOrder !== null);
+  let baseOrder = 0;
+  if (!hasExplicitOrder) {
+    const existing = await db.select({ sortOrder: productConditionTemplates.sortOrder })
+      .from(productConditionTemplates)
+      .where(and(eq(productConditionTemplates.tenantId, tenantId), eq(productConditionTemplates.productCode, productCode)))
+      .orderBy(productConditionTemplates.sortOrder);
+    baseOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) + 1 : 0;
+  }
+  const values = rows.map((r, i) => ({
+    tenantId, productCode, title: r.title, conditionType: r.conditionType as "ptd"|"ptc"|"ptp",
+    priority: r.priority as "low"|"medium"|"high", description: r.description ?? null,
+    sortOrder: hasExplicitOrder ? (r.sortOrder ?? i) : baseOrder + i,
+  }));
   if (values.length > 0) await db.insert(productConditionTemplates).values(values);
   return values.length;
 }
@@ -639,6 +655,56 @@ export async function getProductUsageStats(tenantId: number) {
     .where(eq(deals.tenantId, tenantId))
     .groupBy(deals.productType);
   return rows;
+}
+// ─────────────────────────────────────────────
+// PRODUCT FEE DEFAULTS
+// ─────────────────────────────────────────────
+export async function listProductFeeDefaults(tenantId: number, productCode: string) {
+  const db = await getDb();
+  if (!db) return [];
+  const { productFeeDefaults } = await import("../drizzle/schema");
+  return db.select().from(productFeeDefaults)
+    .where(and(eq(productFeeDefaults.tenantId, tenantId), eq(productFeeDefaults.productCode, productCode)))
+    .orderBy(productFeeDefaults.sortOrder);
+}
+export async function createProductFeeDefault(data: { tenantId: number; productCode: string; feeName: string; feeType: "percent" | "flat"; feeValue: string; feeCategory: "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other"; isRequired?: boolean; sortOrder?: number; notes?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const { productFeeDefaults } = await import("../drizzle/schema");
+  const [result] = await db.insert(productFeeDefaults).values(data);
+  return result;
+}
+export async function updateProductFeeDefault(id: number, tenantId: number, data: Partial<{ feeName: string; feeType: "percent" | "flat"; feeValue: string; feeCategory: "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other"; isRequired: boolean; sortOrder: number; notes: string }>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const { productFeeDefaults } = await import("../drizzle/schema");
+  await db.update(productFeeDefaults).set(data).where(and(eq(productFeeDefaults.id, id), eq(productFeeDefaults.tenantId, tenantId)));
+}
+export async function deleteProductFeeDefault(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const { productFeeDefaults } = await import("../drizzle/schema");
+  await db.delete(productFeeDefaults).where(and(eq(productFeeDefaults.id, id), eq(productFeeDefaults.tenantId, tenantId)));
+}
+export async function seedProductFeeDefaultsIntoDeal(dealId: number, tenantId: number, productCode: string, loanAmount: number) {
+  const db = await getDb();
+  if (!db) return;
+  const feeDefaults = await listProductFeeDefaults(tenantId, productCode);
+  if (feeDefaults.length === 0) return;
+  // Map fee defaults into the otherFees JSON array on the deals table
+  const { deals } = await import("../drizzle/schema");
+  // Fetch existing otherFees first to merge
+  const existing = await db.select({ otherFees: deals.otherFees }).from(deals)
+    .where(and(eq(deals.id, dealId), eq(deals.tenantId, tenantId))).limit(1);
+  const existingFees: Array<{ name: string; amount: number; isPercent: boolean }> = existing[0]?.otherFees ?? [];
+  const newFees = feeDefaults.map(fd => ({
+    name: fd.feeName,
+    amount: fd.feeType === "percent" ? Number(fd.feeValue) : Number(fd.feeValue),
+    isPercent: fd.feeType === "percent",
+  }));
+  await db.update(deals)
+    .set({ otherFees: [...existingFees, ...newFees] })
+    .where(and(eq(deals.id, dealId), eq(deals.tenantId, tenantId)));
 }
 // ─────────────────────────────────────────────
 // SEED HELPERS

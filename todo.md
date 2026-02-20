@@ -463,3 +463,19 @@
 - [x] UI: Copy Templates from product dropdown in Templates dialog
 - [x] UI: Eligibility violation warning banner on deal detail page
 - [x] UI: Auto-generated eligibility condition on deal when violations found
+
+## Round 4 Features
+- [ ] CSV import: parse optional Sort Order column and apply it to sortOrder field
+- [ ] Backend: product_fee_defaults table (origination, processing, doc prep, etc.)
+- [ ] Backend: upsert/get/delete product fee defaults procedures
+- [ ] Backend: seed fee defaults into deal fees on deal creation
+- [ ] UI: product fee defaults editor in TenantConfig product card (new Fee Defaults button)
+- [ ] UI: Mark Resolved quick-action button on amber violation banner in DealDetail
+
+## Round 4 Features
+- [ ] CSV import: parse optional Sort Order column and apply it to sortOrder field
+- [ ] Backend: product_fee_defaults table (origination, processing, doc prep, etc.)
+- [ ] Backend: upsert/get/delete product fee defaults procedures
+- [ ] Backend: seed fee defaults into deal fees on deal creation
+- [ ] UI: product fee defaults editor in TenantConfig product card (new Fee Defaults button)
+- [ ] UI: Mark Resolved quick-action button on amber violation banner in DealDetail

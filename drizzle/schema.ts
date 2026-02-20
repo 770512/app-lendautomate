@@ -1312,3 +1312,26 @@ export const productEligibilityRules = mysqlTable("product_eligibility_rules", {
 ]);
 export type ProductEligibilityRule = typeof productEligibilityRules.$inferSelect;
 export type InsertProductEligibilityRule = typeof productEligibilityRules.$inferInsert;
+
+// ─── Product Fee Defaults ─────────────────────────────────────────────────────
+// Per-product default fee schedule — auto-seeded into deal fees on creation
+export const productFeeDefaults = mysqlTable("product_fee_defaults", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  productCode: varchar("productCode", { length: 100 }).notNull(),
+  feeName: varchar("feeName", { length: 200 }).notNull(),
+  feeType: mysqlEnum("feeType", ["percent", "flat"]).default("percent").notNull(),
+  // For percent fees: value is the percentage (e.g. 1.5 = 1.5%)
+  // For flat fees: value is the dollar amount
+  feeValue: decimal("feeValue", { precision: 10, scale: 4 }).notNull(),
+  feeCategory: mysqlEnum("feeCategory", ["origination", "processing", "doc_prep", "underwriting", "appraisal", "title", "other"]).default("other").notNull(),
+  isRequired: boolean("isRequired").default(true).notNull(),
+  sortOrder: int("sortOrder").default(0).notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_product_fee_defaults_tenant_code").on(t.tenantId, t.productCode),
+]);
+export type ProductFeeDefault = typeof productFeeDefaults.$inferSelect;
+export type InsertProductFeeDefault = typeof productFeeDefaults.$inferInsert;

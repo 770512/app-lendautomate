@@ -374,11 +374,20 @@ export default function DealDetail() {
               <div className="flex-1">
                 <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Product Eligibility Violations Detected</p>
                 <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5 mb-2">The following per-product rule violations were found when this deal entered Underwriting. Each has been created as a PTD condition that must be resolved before proceeding.</p>
-                <ul className="space-y-1">
+                <ul className="space-y-1.5">
                   {productViolationConditions.map(c => (
-                    <li key={c.id} className="text-xs text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                      {c.title.replace("[Product Rule] ", "")}
+                    <li key={c.id} className="text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                        {c.title.replace("[Product Rule] ", "")}
+                      </span>
+                      <button
+                        className="shrink-0 text-xs font-medium text-amber-700 dark:text-amber-400 border border-amber-400 rounded px-2 py-0.5 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors disabled:opacity-50"
+                        disabled={updateCondition.isPending}
+                        onClick={() => updateCondition.mutate({ id: c.id, dealId, status: "satisfied" })}
+                      >
+                        Mark Resolved
+                      </button>
                     </li>
                   ))}
                 </ul>

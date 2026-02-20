@@ -14,7 +14,7 @@ import {
   addDealNote, listDealNotes, updateDealNote, deleteDealNote,
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
-import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations } from "../db";
+import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal } from "../db";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -169,8 +169,11 @@ export const dealsRouter = router({
             })
           ));
         }
+        // 3. Seed product fee defaults
+        if (input.productType && input.loanAmount) {
+          await seedProductFeeDefaultsIntoDeal(dealId, tenantId, input.productType, Number(input.loanAmount));
+        }
       }
-
       // Log timeline event
       await addDealTimeline({
         dealId,

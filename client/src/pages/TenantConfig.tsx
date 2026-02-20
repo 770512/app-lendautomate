@@ -237,6 +237,24 @@ export default function TenantConfig() {
     onSuccess: () => { toast.success("Eligibility rules saved"); setEligRuleDialogOpen(false); eligRuleInitialised.current = ""; refetchEligRule(); },
     onError: (e) => toast.error(e.message),
   });
+  // Fee defaults dialog state
+  const [feeDefaultsDialogOpen, setFeeDefaultsDialogOpen] = useState(false);
+  const [feeDefaultsProductCode, setFeeDefaultsProductCode] = useState("");
+  const [feeDefaultsProductName, setFeeDefaultsProductName] = useState("");
+  const { data: productFeeDefaultsList, refetch: refetchProductFeeDefaults } = trpc.productFeeDefaults.list.useQuery(
+    { productCode: feeDefaultsProductCode },
+    { enabled: !!feeDefaultsProductCode }
+  );
+  const blankFeeDefault = { feeName: "", feeType: "percent" as "percent" | "flat", feeValue: "", feeCategory: "other" as "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other", isRequired: true, notes: "" };
+  const [newFeeDefault, setNewFeeDefault] = useState(blankFeeDefault);
+  const createFeeDefault = trpc.productFeeDefaults.create.useMutation({
+    onSuccess: () => { toast.success("Fee default added"); setNewFeeDefault(blankFeeDefault); refetchProductFeeDefaults(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteFeeDefault = trpc.productFeeDefaults.delete.useMutation({
+    onSuccess: () => refetchProductFeeDefaults(),
+    onError: (e) => toast.error(e.message),
+  });
   const blankProduct = { name: "", code: "", category: "other", description: "", isEnabled: true, defaultRate: "", minRate: "", maxRate: "", defaultTermMonths: "", minTermMonths: "", maxTermMonths: "", maxLtv: "", minLoanAmount: "", maxLoanAmount: "", paymentType: "interest_only", originationFeeDefault: "", notes: "", sortOrder: 0 };
   const [productDialogOpen, setProductDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<null | { id: number; name: string; code: string; category: string; description: string; isEnabled: boolean; defaultRate: string; minRate: string; maxRate: string; defaultTermMonths: string; minTermMonths: string; maxTermMonths: string; maxLtv: string; minLoanAmount: string; maxLoanAmount: string; paymentType: string; originationFeeDefault: string; notes: string; sortOrder: number; }>(null);
@@ -564,6 +582,9 @@ export default function TenantConfig() {
                           <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => { setEligRuleProductCode(lp.code); setEligRuleProductName(lp.name); eligRuleInitialised.current = ""; setEligRuleDialogOpen(true); }}>
                             <ShieldCheck className="w-3 h-3" />Eligibility
                           </Button>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => { setFeeDefaultsProductCode(lp.code); setFeeDefaultsProductName(lp.name); setFeeDefaultsDialogOpen(true); }}>
+                            <DollarSign className="w-3 h-3" />Fee Defaults
+                          </Button>
                         </div>
                       </div>
                     </CardContent>
@@ -736,17 +757,18 @@ export default function TenantConfig() {
                   </div>
                   {showDocImport && (
                     <div className="mb-3 p-3 rounded-lg border bg-muted/20 space-y-2">
-                      <p className="text-xs text-muted-foreground">Paste CSV rows: <code className="bg-muted px-1 rounded">Document Name, Type, Required</code><br/>Type options: appraisal, title_report, insurance, income_verification, bank_statement, tax_return, entity_docs, purchase_contract, other<br/>Required: true/false (default: true)</p>
+                      <p className="text-xs text-muted-foreground">Paste CSV rows: <code className="bg-muted px-1 rounded">Document Name, Type, Required, Sort Order</code><br/>Type options: appraisal, title_report, insurance, income_verification, bank_statement, tax_return, entity_docs, purchase_contract, other<br/>Required: true/false (default: true) &nbsp; Sort Order: optional integer (e.g. 1, 2, 3)</p>
                       <textarea
                         className="w-full h-28 text-xs font-mono border rounded p-2 bg-background resize-none"
-                        placeholder={"Appraisal Report, appraisal, true\nTitle Report, title_report, true\nProof of Insurance, insurance, false"}
+                        placeholder={"Appraisal Report, appraisal, true, 1\nTitle Report, title_report, true, 2\nProof of Insurance, insurance, false, 3"}
                         value={csvDocText}
                         onChange={e => setCsvDocText(e.target.value)}
                       />
                       <Button size="sm" disabled={!csvDocText.trim() || bulkImportDocs.isPending} onClick={() => {
                         const rows = csvDocText.trim().split("\n").map(line => {
-                          const [name, documentType, req] = line.split(",").map(s => s.trim());
-                          return { name: name ?? "", documentType: documentType || "other", isRequired: req?.toLowerCase() !== "false" };
+                          const [name, documentType, req, sortOrderStr] = line.split(",").map(s => s.trim());
+                          const sortOrder = sortOrderStr !== undefined && sortOrderStr !== "" ? parseInt(sortOrderStr, 10) : undefined;
+                          return { name: name ?? "", documentType: documentType || "other", isRequired: req?.toLowerCase() !== "false", ...(sortOrder !== undefined && !isNaN(sortOrder) ? { sortOrder } : {}) };
                         }).filter(r => r.name);
                         if (rows.length === 0) { toast.error("No valid rows found"); return; }
                         bulkImportDocs.mutate({ tenantId, productCode: templateProductCode, rows });
@@ -800,17 +822,18 @@ export default function TenantConfig() {
                   </div>
                   {showCondImport && (
                     <div className="mb-3 p-3 rounded-lg border bg-muted/20 space-y-2">
-                      <p className="text-xs text-muted-foreground">Paste CSV rows: <code className="bg-muted px-1 rounded">Title, Type, Priority</code><br/>Type: ptd/ptc/ptp (default: ptd) &nbsp; Priority: low/medium/high (default: medium)</p>
+                      <p className="text-xs text-muted-foreground">Paste CSV rows: <code className="bg-muted px-1 rounded">Title, Type, Priority, Sort Order</code><br/>Type: ptd/ptc/ptp (default: ptd) &nbsp; Priority: low/medium/high (default: medium) &nbsp; Sort Order: optional integer</p>
                       <textarea
                         className="w-full h-28 text-xs font-mono border rounded p-2 bg-background resize-none"
-                        placeholder={"Verify Borrower Income, ptd, high\nConfirm Title Clear, ptc, medium\nFinal Walkthrough, ptp, low"}
+                        placeholder={"Verify Borrower Income, ptd, high, 1\nConfirm Title Clear, ptc, medium, 2\nFinal Walkthrough, ptp, low, 3"}
                         value={csvCondText}
                         onChange={e => setCsvCondText(e.target.value)}
                       />
                       <Button size="sm" disabled={!csvCondText.trim() || bulkImportConditions.isPending} onClick={() => {
                         const rows = csvCondText.trim().split("\n").map(line => {
-                          const [title, conditionType, priority] = line.split(",").map(s => s.trim());
-                          return { title: title ?? "", conditionType: (["ptd","ptc","ptp"].includes(conditionType) ? conditionType : "ptd") as "ptd"|"ptc"|"ptp", priority: (["low","medium","high"].includes(priority) ? priority : "medium") as "low"|"medium"|"high" };
+                          const [title, conditionType, priority, sortOrderStr] = line.split(",").map(s => s.trim());
+                          const sortOrder = sortOrderStr !== undefined && sortOrderStr !== "" ? parseInt(sortOrderStr, 10) : undefined;
+                          return { title: title ?? "", conditionType: (["ptd","ptc","ptp"].includes(conditionType) ? conditionType : "ptd") as "ptd"|"ptc"|"ptp", priority: (["low","medium","high"].includes(priority) ? priority : "medium") as "low"|"medium"|"high", ...(sortOrder !== undefined && !isNaN(sortOrder) ? { sortOrder } : {}) };
                         }).filter(r => r.title);
                         if (rows.length === 0) { toast.error("No valid rows found"); return; }
                         bulkImportConditions.mutate({ tenantId, productCode: templateProductCode, rows });
@@ -901,6 +924,78 @@ export default function TenantConfig() {
                 <Button disabled={upsertEligRule.isPending} onClick={() => upsertEligRule.mutate({ tenantId, productCode: eligRuleProductCode, maxLtv: eligRuleForm.maxLtv || undefined, minCreditScore: eligRuleForm.minCreditScore ? Number(eligRuleForm.minCreditScore) : undefined, minLoanAmount: eligRuleForm.minLoanAmount || undefined, maxLoanAmount: eligRuleForm.maxLoanAmount || undefined, minDscr: eligRuleForm.minDscr || undefined, minTermMonths: eligRuleForm.minTermMonths ? Number(eligRuleForm.minTermMonths) : undefined, maxTermMonths: eligRuleForm.maxTermMonths ? Number(eligRuleForm.maxTermMonths) : undefined, requireAppraisal: eligRuleForm.requireAppraisal, requireTitleInsurance: eligRuleForm.requireTitleInsurance, requireHazardInsurance: eligRuleForm.requireHazardInsurance })}>
                   {upsertEligRule.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Rules</>}
                 </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          {/* Product Fee Defaults Dialog */}
+          <Dialog open={feeDefaultsDialogOpen} onOpenChange={(open) => { setFeeDefaultsDialogOpen(open); if (!open) { setFeeDefaultsProductCode(""); setFeeDefaultsProductName(""); setNewFeeDefault(blankFeeDefault); } }}>
+            <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2"><DollarSign className="w-4 h-4" />Fee Defaults — {feeDefaultsProductName}</DialogTitle>
+                <DialogDescription>Define default fees that are automatically seeded into new deals created with this product. Percent fees are calculated from the loan amount.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                {/* Existing fee defaults */}
+                <div className="space-y-2">
+                  {(productFeeDefaultsList ?? []).length === 0 ? (
+                    <p className="text-xs text-muted-foreground italic">No fee defaults yet. Add one below.</p>
+                  ) : (
+                    (productFeeDefaultsList ?? []).map(fd => (
+                      <div key={fd.id} className="flex items-center justify-between p-2 rounded-md border bg-muted/30">
+                        <div>
+                          <p className="text-sm font-medium">{fd.feeName}</p>
+                          <p className="text-xs text-muted-foreground capitalize">
+                            {fd.feeCategory.replace(/_/g, " ")} · {fd.feeType === "percent" ? `${fd.feeValue}%` : `$${Number(fd.feeValue).toLocaleString()}`} · {fd.isRequired ? "Required" : "Optional"}
+                          </p>
+                        </div>
+                        <button className="h-7 w-7 flex items-center justify-center rounded text-destructive hover:bg-destructive/10" onClick={() => deleteFeeDefault.mutate({ id: fd.id })}>
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+                {/* Add new fee default */}
+                <div className="border-t pt-4 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Add Fee Default</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="col-span-2"><Label className="text-xs">Fee Name</Label><Input placeholder="e.g. Origination Fee" className="mt-1 h-8 text-sm" value={newFeeDefault.feeName} onChange={e => setNewFeeDefault(f => ({ ...f, feeName: e.target.value }))} /></div>
+                    <div>
+                      <Label className="text-xs">Type</Label>
+                      <Select value={newFeeDefault.feeType} onValueChange={v => setNewFeeDefault(f => ({ ...f, feeType: v as "percent" | "flat" }))}>
+                        <SelectTrigger className="mt-1 h-8 text-sm"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="percent">Percent (%)</SelectItem>
+                          <SelectItem value="flat">Flat ($)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div><Label className="text-xs">Value {newFeeDefault.feeType === "percent" ? "(%)" : "($)"}</Label><Input type="number" step="0.01" placeholder="e.g. 1.5" className="mt-1 h-8 text-sm" value={newFeeDefault.feeValue} onChange={e => setNewFeeDefault(f => ({ ...f, feeValue: e.target.value }))} /></div>
+                    <div className="col-span-2">
+                      <Label className="text-xs">Category</Label>
+                      <Select value={newFeeDefault.feeCategory} onValueChange={v => setNewFeeDefault(f => ({ ...f, feeCategory: v as typeof newFeeDefault.feeCategory }))}>
+                        <SelectTrigger className="mt-1 h-8 text-sm"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {["origination","processing","doc_prep","underwriting","appraisal","title","other"].map(c => (
+                            <SelectItem key={c} value={c}>{c.replace(/_/g, " ").replace(/\w/g, x => x.toUpperCase())}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="col-span-2 flex items-center gap-2">
+                      <Switch checked={newFeeDefault.isRequired} onCheckedChange={v => setNewFeeDefault(f => ({ ...f, isRequired: v }))} />
+                      <Label className="text-xs">Required fee</Label>
+                    </div>
+                    <div className="col-span-2"><Label className="text-xs">Notes (optional)</Label><Input placeholder="Internal notes" className="mt-1 h-8 text-sm" value={newFeeDefault.notes} onChange={e => setNewFeeDefault(f => ({ ...f, notes: e.target.value }))} /></div>
+                  </div>
+                  <Button size="sm" disabled={!newFeeDefault.feeName.trim() || !newFeeDefault.feeValue || createFeeDefault.isPending} onClick={() => createFeeDefault.mutate({ productCode: feeDefaultsProductCode, ...newFeeDefault })}>
+                    {createFeeDefault.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Plus className="w-3.5 h-3.5 mr-1" />}
+                    Add Fee Default
+                  </Button>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setFeeDefaultsDialogOpen(false)}>Close</Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>

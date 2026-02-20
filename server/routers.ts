@@ -72,6 +72,10 @@ import {
   upsertProductEligibilityRule,
   deleteProductEligibilityRule,
   getProductUsageStats,
+  listProductFeeDefaults,
+  createProductFeeDefault,
+  updateProductFeeDefault,
+  deleteProductFeeDefault,
   listProductConfigs,
   listRoles,
   listTenants,
@@ -1128,6 +1132,58 @@ const dashboardRouter = router({
   }),
 });
 // ─────────────────────────────────────────────
+// PRODUCT FEE DEFAULTS ROUTER
+// ─────────────────────────────────────────────
+const productFeeDefaultsRouter = router({
+  list: protectedProcedure
+    .input(z.object({ productCode: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      return listProductFeeDefaults(tenantId, input.productCode);
+    }),
+  create: protectedProcedure
+    .input(z.object({
+      productCode: z.string(),
+      feeName: z.string().min(1),
+      feeType: z.enum(["percent", "flat"]),
+      feeValue: z.string(),
+      feeCategory: z.enum(["origination", "processing", "doc_prep", "underwriting", "appraisal", "title", "other"]).default("other"),
+      isRequired: z.boolean().optional().default(true),
+      sortOrder: z.number().int().optional().default(0),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      return createProductFeeDefault({ tenantId, ...input });
+    }),
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      feeName: z.string().min(1).optional(),
+      feeType: z.enum(["percent", "flat"]).optional(),
+      feeValue: z.string().optional(),
+      feeCategory: z.enum(["origination", "processing", "doc_prep", "underwriting", "appraisal", "title", "other"]).optional(),
+      isRequired: z.boolean().optional(),
+      sortOrder: z.number().int().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const { id, ...data } = input;
+      await updateProductFeeDefault(id, tenantId, data as any);
+    }),
+  delete: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      await deleteProductFeeDefault(input.id, tenantId);
+    }),
+});
+// ─────────────────────────────────────────────
 // APP ROUTER
 // ─────────────────────────────────────────────
 export const appRouter = router({
@@ -1141,6 +1197,7 @@ export const appRouter = router({
   loanProducts: loanProductsRouter,
   productTemplates: productTemplatesRouter,
   productEligibility: productEligibilityRouter,
+  productFeeDefaults: productFeeDefaultsRouter,
   feeConfig: feeConfigRouter,
   audit: auditRouter,
   setup: setupRouter,
