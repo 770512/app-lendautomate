@@ -158,6 +158,25 @@ export default function TenantConfig() {
   const reorderConditions = trpc.productTemplates.reorderConditions.useMutation({
     onError: (e) => toast.error(e.message),
   });
+  // CSV import state
+  const [showDocImport, setShowDocImport] = useState(false);
+  const [showCondImport, setShowCondImport] = useState(false);
+  const [csvDocText, setCsvDocText] = useState("");
+  const [csvCondText, setCsvCondText] = useState("");
+  const bulkImportDocs = trpc.productTemplates.bulkImportDocs.useMutation({
+    onSuccess: (r) => { toast.success(`Imported ${r.count} document template${r.count !== 1 ? "s" : ""}`); setCsvDocText(""); setShowDocImport(false); refetchTemplateDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const bulkImportConditions = trpc.productTemplates.bulkImportConditions.useMutation({
+    onSuccess: (r) => { toast.success(`Imported ${r.count} condition template${r.count !== 1 ? "s" : ""}`); setCsvCondText(""); setShowCondImport(false); refetchTemplateConds(); },
+    onError: (e) => toast.error(e.message),
+  });
+  // Copy-from state
+  const [copyFromCode, setCopyFromCode] = useState("");
+  const copyFrom = trpc.productTemplates.copyFrom.useMutation({
+    onSuccess: (r) => { toast.success(`Copied ${r.docsCopied} docs and ${r.condsCopied} conditions`); setCopyFromCode(""); refetchTemplateDocs(); refetchTemplateConds(); },
+    onError: (e) => toast.error(e.message),
+  });
   // Local optimistic order state for drag-and-drop
   const [localDocOrder, setLocalDocOrder] = useState<number[]>([]);
   const [localCondOrder, setLocalCondOrder] = useState<number[]>([]);
@@ -689,9 +708,54 @@ export default function TenantConfig() {
                 <DialogDescription>Define default documents and conditions that are auto-seeded when a deal is created with <strong>{templateProductName}</strong>.</DialogDescription>
               </DialogHeader>
               <div className="space-y-6 py-2">
+                {/* Copy from another product */}
+                {(customProducts ?? []).filter(p => p.code !== templateProductCode).length > 0 && (
+                  <div className="flex items-center gap-2 p-3 rounded-lg border border-dashed bg-muted/20">
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">Copy templates from:</span>
+                    <Select value={copyFromCode} onValueChange={setCopyFromCode}>
+                      <SelectTrigger className="flex-1 h-8 text-xs"><SelectValue placeholder="Select a product…" /></SelectTrigger>
+                      <SelectContent>
+                        {(customProducts ?? []).filter(p => p.code !== templateProductCode).map(p => (
+                          <SelectItem key={p.code} value={p.code}>{p.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" variant="outline" className="h-8 text-xs" disabled={!copyFromCode || copyFrom.isPending}
+                      onClick={() => copyFrom.mutate({ tenantId, sourceCode: copyFromCode, targetCode: templateProductCode })}>
+                      {copyFrom.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Copy"}
+                    </Button>
+                  </div>
+                )}
                 {/* Document Templates */}
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3 flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" />Document Templates</p>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" />Document Templates</p>
+                    <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => setShowDocImport(v => !v)}>
+                      <Plus className="w-3 h-3" />{showDocImport ? "Cancel Import" : "Import CSV"}
+                    </Button>
+                  </div>
+                  {showDocImport && (
+                    <div className="mb-3 p-3 rounded-lg border bg-muted/20 space-y-2">
+                      <p className="text-xs text-muted-foreground">Paste CSV rows: <code className="bg-muted px-1 rounded">Document Name, Type, Required</code><br/>Type options: appraisal, title_report, insurance, income_verification, bank_statement, tax_return, entity_docs, purchase_contract, other<br/>Required: true/false (default: true)</p>
+                      <textarea
+                        className="w-full h-28 text-xs font-mono border rounded p-2 bg-background resize-none"
+                        placeholder={"Appraisal Report, appraisal, true\nTitle Report, title_report, true\nProof of Insurance, insurance, false"}
+                        value={csvDocText}
+                        onChange={e => setCsvDocText(e.target.value)}
+                      />
+                      <Button size="sm" disabled={!csvDocText.trim() || bulkImportDocs.isPending} onClick={() => {
+                        const rows = csvDocText.trim().split("\n").map(line => {
+                          const [name, documentType, req] = line.split(",").map(s => s.trim());
+                          return { name: name ?? "", documentType: documentType || "other", isRequired: req?.toLowerCase() !== "false" };
+                        }).filter(r => r.name);
+                        if (rows.length === 0) { toast.error("No valid rows found"); return; }
+                        bulkImportDocs.mutate({ tenantId, productCode: templateProductCode, rows });
+                      }}>
+                        {bulkImportDocs.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+                        Import {csvDocText.trim() ? csvDocText.trim().split("\n").filter(l => l.trim()).length : 0} rows
+                      </Button>
+                    </div>
+                  )}
                   <div className="space-y-2 mb-3">
                     {(templateDocs ?? []).length === 0 ? (
                       <p className="text-xs text-muted-foreground italic">No document templates yet.</p>
@@ -728,7 +792,34 @@ export default function TenantConfig() {
                 </div>
                 {/* Condition Templates */}
                 <div className="border-t pt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3 flex items-center gap-1.5"><ListChecks className="w-3.5 h-3.5" />Condition Templates</p>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5"><ListChecks className="w-3.5 h-3.5" />Condition Templates</p>
+                    <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => setShowCondImport(v => !v)}>
+                      <Plus className="w-3 h-3" />{showCondImport ? "Cancel Import" : "Import CSV"}
+                    </Button>
+                  </div>
+                  {showCondImport && (
+                    <div className="mb-3 p-3 rounded-lg border bg-muted/20 space-y-2">
+                      <p className="text-xs text-muted-foreground">Paste CSV rows: <code className="bg-muted px-1 rounded">Title, Type, Priority</code><br/>Type: ptd/ptc/ptp (default: ptd) &nbsp; Priority: low/medium/high (default: medium)</p>
+                      <textarea
+                        className="w-full h-28 text-xs font-mono border rounded p-2 bg-background resize-none"
+                        placeholder={"Verify Borrower Income, ptd, high\nConfirm Title Clear, ptc, medium\nFinal Walkthrough, ptp, low"}
+                        value={csvCondText}
+                        onChange={e => setCsvCondText(e.target.value)}
+                      />
+                      <Button size="sm" disabled={!csvCondText.trim() || bulkImportConditions.isPending} onClick={() => {
+                        const rows = csvCondText.trim().split("\n").map(line => {
+                          const [title, conditionType, priority] = line.split(",").map(s => s.trim());
+                          return { title: title ?? "", conditionType: (["ptd","ptc","ptp"].includes(conditionType) ? conditionType : "ptd") as "ptd"|"ptc"|"ptp", priority: (["low","medium","high"].includes(priority) ? priority : "medium") as "low"|"medium"|"high" };
+                        }).filter(r => r.title);
+                        if (rows.length === 0) { toast.error("No valid rows found"); return; }
+                        bulkImportConditions.mutate({ tenantId, productCode: templateProductCode, rows });
+                      }}>
+                        {bulkImportConditions.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : null}
+                        Import {csvCondText.trim() ? csvCondText.trim().split("\n").filter(l => l.trim()).length : 0} rows
+                      </Button>
+                    </div>
+                  )}
                   <div className="space-y-2 mb-3">
                     {(templateConds ?? []).length === 0 ? (
                       <p className="text-xs text-muted-foreground italic">No condition templates yet.</p>

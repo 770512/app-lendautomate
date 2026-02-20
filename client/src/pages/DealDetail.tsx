@@ -17,7 +17,7 @@ import {
 import {
   ArrowLeft, Building2, User, DollarSign, FileText, CheckSquare,
   Clock, MessageSquare, Loader2, Plus, Check,
-  AlertCircle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
+  AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -363,6 +363,30 @@ export default function DealDetail() {
         </Card>
       </div>
 
+      {/* Product Eligibility Violation Banner */}
+      {(() => {
+        const productViolationConditions = conditions.filter(c => c.title?.startsWith("[Product Rule]") && c.status === "outstanding");
+        if (productViolationConditions.length === 0) return null;
+        return (
+          <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700 p-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Product Eligibility Violations Detected</p>
+                <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5 mb-2">The following per-product rule violations were found when this deal entered Underwriting. Each has been created as a PTD condition that must be resolved before proceeding.</p>
+                <ul className="space-y-1">
+                  {productViolationConditions.map(c => (
+                    <li key={c.id} className="text-xs text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                      {c.title.replace("[Product Rule] ", "")}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {/* Main Tabs */}
       <Tabs defaultValue="overview">
         <TabsList className="mb-4">

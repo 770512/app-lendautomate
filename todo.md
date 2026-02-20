@@ -454,3 +454,12 @@
 - [x] UI: Per-product Eligibility Overrides summary table in Settings tab
 - [x] UI: Usage analytics badge (active deal count) on each product card
 - [x] Wire deal creation to use product-specific templates (fallback to built-in defaults)
+
+## Product Template & Eligibility Enhancements (Phase 3)
+- [x] Backend: bulk-import templates (docs + conditions) from CSV rows
+- [x] Backend: copy templates from another product (clone all docs + conditions)
+- [x] Backend: eligibility check on deal stage transition to underwriting
+- [x] UI: CSV import panel (paste or file upload) in Templates dialog
+- [x] UI: Copy Templates from product dropdown in Templates dialog
+- [x] UI: Eligibility violation warning banner on deal detail page
+- [x] UI: Auto-generated eligibility condition on deal when violations found

@@ -63,6 +63,10 @@ import {
   createProductCondTemplate,
   deleteProductCondTemplate,
   reorderProductCondTemplates,
+  bulkImportDocTemplates,
+  bulkImportCondTemplates,
+  copyTemplatesFromProduct,
+  checkProductEligibilityViolations,
   getProductEligibilityRule,
   listProductEligibilityRules,
   upsertProductEligibilityRule,
@@ -910,6 +914,42 @@ const productTemplatesRouter = router({
     .mutation(async ({ input }) => {
       await reorderProductCondTemplates(input.tenantId, input.orderedIds);
       return { success: true };
+    }),
+  bulkImportDocs: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      productCode: z.string(),
+      rows: z.array(z.object({
+        name: z.string().min(1),
+        documentType: z.string().default("other"),
+        isRequired: z.boolean().default(true),
+        notes: z.string().optional(),
+      })),
+    }))
+    .mutation(async ({ input }) => {
+      const count = await bulkImportDocTemplates(input.tenantId, input.productCode, input.rows);
+      return { success: true, count };
+    }),
+  bulkImportConditions: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      productCode: z.string(),
+      rows: z.array(z.object({
+        title: z.string().min(1),
+        conditionType: z.enum(["ptd", "ptc", "ptp"]).default("ptd"),
+        priority: z.enum(["low", "medium", "high"]).default("medium"),
+        description: z.string().optional(),
+      })),
+    }))
+    .mutation(async ({ input }) => {
+      const count = await bulkImportCondTemplates(input.tenantId, input.productCode, input.rows);
+      return { success: true, count };
+    }),
+  copyFrom: protectedProcedure
+    .input(z.object({ tenantId: z.number(), sourceCode: z.string(), targetCode: z.string() }))
+    .mutation(async ({ input }) => {
+      const result = await copyTemplatesFromProduct(input.tenantId, input.sourceCode, input.targetCode);
+      return { success: true, ...result };
     }),
 });
 // ─────────────────────────────────────────────

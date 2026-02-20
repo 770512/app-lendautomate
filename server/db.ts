@@ -534,6 +534,62 @@ export async function reorderProductCondTemplates(tenantId: number, orderedIds: 
       .where(and(eq(productConditionTemplates.id, id), eq(productConditionTemplates.tenantId, tenantId)))
   ));
 }
+export async function bulkImportDocTemplates(tenantId: number, productCode: string, rows: Array<{ name: string; documentType: string; isRequired: boolean; notes?: string }>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  // Get current max sortOrder for this product
+  const existing = await db.select({ sortOrder: productDocumentTemplates.sortOrder })
+    .from(productDocumentTemplates)
+    .where(and(eq(productDocumentTemplates.tenantId, tenantId), eq(productDocumentTemplates.productCode, productCode)))
+    .orderBy(productDocumentTemplates.sortOrder);
+  const maxOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) : -1;
+  const values = rows.map((r, i) => ({ tenantId, productCode, name: r.name, documentType: r.documentType, isRequired: r.isRequired, notes: r.notes ?? null, sortOrder: maxOrder + 1 + i }));
+  if (values.length > 0) await db.insert(productDocumentTemplates).values(values);
+  return values.length;
+}
+export async function bulkImportCondTemplates(tenantId: number, productCode: string, rows: Array<{ title: string; conditionType: string; priority: string; description?: string }>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const existing = await db.select({ sortOrder: productConditionTemplates.sortOrder })
+    .from(productConditionTemplates)
+    .where(and(eq(productConditionTemplates.tenantId, tenantId), eq(productConditionTemplates.productCode, productCode)))
+    .orderBy(productConditionTemplates.sortOrder);
+  const maxOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) : -1;
+  const values = rows.map((r, i) => ({ tenantId, productCode, title: r.title, conditionType: r.conditionType as "ptd"|"ptc"|"ptp", priority: r.priority as "low"|"medium"|"high", description: r.description ?? null, sortOrder: maxOrder + 1 + i }));
+  if (values.length > 0) await db.insert(productConditionTemplates).values(values);
+  return values.length;
+}
+export async function copyTemplatesFromProduct(tenantId: number, sourceCode: string, targetCode: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const sourceDocs = await listProductDocTemplates(tenantId, sourceCode);
+  const sourceConds = await listProductCondTemplates(tenantId, sourceCode);
+  if (sourceDocs.length > 0) {
+    await db.insert(productDocumentTemplates).values(
+      sourceDocs.map((d, i) => ({ tenantId, productCode: targetCode, name: d.name, documentType: d.documentType, category: d.category, isRequired: d.isRequired, notes: d.notes, sortOrder: i }))
+    );
+  }
+  if (sourceConds.length > 0) {
+    await db.insert(productConditionTemplates).values(
+      sourceConds.map((c, i) => ({ tenantId, productCode: targetCode, title: c.title, conditionType: c.conditionType, category: c.category, priority: c.priority, description: c.description, sortOrder: i }))
+    );
+  }
+  return { docsCopied: sourceDocs.length, condsCopied: sourceConds.length };
+}
+export async function checkProductEligibilityViolations(deal: { productType: string; loanAmount: string; ltv: string | null; creditScore: number | null; termMonths: number | null }, tenantId: number): Promise<string[]> {
+  const rule = await getProductEligibilityRule(tenantId, deal.productType);
+  if (!rule) return [];
+  const violations: string[] = [];
+  const loanAmt = Number(deal.loanAmount);
+  const ltv = deal.ltv != null ? Number(deal.ltv) : null;
+  if (rule.maxLtv != null && ltv != null && ltv > Number(rule.maxLtv)) violations.push(`LTV ${ltv}% exceeds product max of ${rule.maxLtv}%`);
+  if (rule.minCreditScore != null && deal.creditScore != null && deal.creditScore < rule.minCreditScore) violations.push(`Credit score ${deal.creditScore} is below product minimum of ${rule.minCreditScore}`);
+  if (rule.minLoanAmount != null && loanAmt < Number(rule.minLoanAmount)) violations.push(`Loan amount $${loanAmt.toLocaleString()} is below product minimum of $${Number(rule.minLoanAmount).toLocaleString()}`);
+  if (rule.maxLoanAmount != null && loanAmt > Number(rule.maxLoanAmount)) violations.push(`Loan amount $${loanAmt.toLocaleString()} exceeds product maximum of $${Number(rule.maxLoanAmount).toLocaleString()}`);
+  if (rule.minTermMonths != null && deal.termMonths != null && deal.termMonths < rule.minTermMonths) violations.push(`Term ${deal.termMonths} months is below product minimum of ${rule.minTermMonths} months`);
+  if (rule.maxTermMonths != null && deal.termMonths != null && deal.termMonths > rule.maxTermMonths) violations.push(`Term ${deal.termMonths} months exceeds product maximum of ${rule.maxTermMonths} months`);
+  return violations;
+}
 // ─────────────────────────────────────────────
 // PRODUCT ELIGIBILITY RULES
 // ─────────────────────────────────────────────

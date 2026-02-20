@@ -14,7 +14,7 @@ import {
   addDealNote, listDealNotes, updateDealNote, deleteDealNote,
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
-import { listProductDocTemplates, listProductCondTemplates } from "../db";
+import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations } from "../db";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -361,6 +361,37 @@ export const dealsRouter = router({
             description: failures.length === 0 ? "Deal passed all eligibility rules." : failures.map(f => `${f.field}: ${f.rule}`).join("; "),
             metadata: { failures },
           });
+        }
+        // ── Per-product eligibility check ──────────────────────────────────
+        if (deal.productType) {
+          const productViolations = await checkProductEligibilityViolations({
+            productType: deal.productType,
+            loanAmount: deal.loanAmount ?? "0",
+            ltv: deal.ltv ?? null,
+            creditScore: deal.creditScore ?? null,
+            termMonths: deal.termMonths ?? null,
+          }, tenantId);
+          if (productViolations.length > 0) {
+            // Auto-create a PTD condition for each product-level violation
+            await Promise.all(productViolations.map(v =>
+              addDealCondition({
+                dealId: input.id, tenantId,
+                title: `[Product Rule] ${v}`,
+                conditionType: "ptd",
+                priority: "high",
+                description: `Auto-generated: product eligibility rule violation detected on transition to Underwriting.`,
+                createdBy: (ctx.user as any).id,
+              })
+            ));
+            await addDealTimeline({
+              dealId: input.id, tenantId,
+              userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null, userName: ctx.user?.name ?? null,
+              eventType: "system",
+              title: `Product Eligibility: ${productViolations.length} violation${productViolations.length > 1 ? "s" : ""} found`,
+              description: productViolations.join("; "),
+              metadata: { productType: deal.productType, violations: productViolations },
+            });
+          }
         }
       }
 
