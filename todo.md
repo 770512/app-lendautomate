@@ -212,3 +212,57 @@
 - [ ] servicing.reversePayment tests
 - [ ] servicing.assessLateFee tests
 - [ ] servicing.getPayoffQuote tests
+
+## Phase 5 - Fund & Investor Management
+
+### Database Schema
+- [x] funds table (id, tenant_id, name, type, status, target_size, committed_capital, nav, currency, jurisdiction, inception_date)
+- [x] fund_loans table (id, fund_id, loan_id, allocation_pct, allocated_amount, status)
+- [x] investors table (id, tenant_id, fund_id, user_id, name, email, type, accredited, kyc_status, tax_id)
+- [x] investor_subscriptions table (id, investor_id, fund_id, committed_amount, funded_amount, status, subscription_date)
+- [x] capital_calls table (id, fund_id, call_number, amount, due_date, status, notes)
+- [x] capital_call_responses table (id, capital_call_id, investor_id, amount_due, amount_paid, paid_date, status)
+- [x] distributions table (id, fund_id, distribution_type, period_start, period_end, total_amount, status, declared_date, payment_date)
+- [x] distribution_allocations table (id, distribution_id, investor_id, gross_amount, tax_withheld, net_amount, drip_units, payment_method, status)
+- [x] fund_nav_history table (id, fund_id, nav_per_unit, total_nav, total_units, calculated_at, notes)
+
+### Backend Procedures
+- [x] funds.create — create new fund with configuration
+- [x] funds.list — list funds with stats
+- [x] funds.get — full fund detail with loans, investors, NAV history
+- [x] funds.update — update fund settings
+- [x] funds.addLoan — allocate a funded loan to a fund
+- [x] funds.removeLoan — remove loan allocation
+- [x] funds.calcNAV — calculate current NAV (principal + accrued interest - fees)
+- [x] funds.recordNAV — snapshot NAV to history
+- [x] investors.create — add investor to fund
+- [x] investors.list — list investors with subscription totals
+- [x] investors.get — investor detail with subscription and distribution history
+- [x] investors.update — update investor KYC/accreditation status
+- [x] capitalCalls.create — issue a capital call to all fund investors
+- [x] capitalCalls.list — list capital calls for a fund
+- [x] capitalCalls.recordPayment — record investor payment against capital call
+- [x] distributions.declare — declare a distribution for a period
+- [x] distributions.calculate — calculate per-investor allocations (pro-rata by ownership %)
+- [x] distributions.process — mark distribution as paid / apply DRIP
+- [x] distributions.list — list distributions for a fund
+- [x] portal.getMyInvestments — investor portal: get own subscriptions and fund summary
+- [x] portal.getMyDistributions — investor portal: get own distribution history
+- [x] portal.getMyCapitalCalls — investor portal: get own capital call obligations
+
+### Frontend Pages
+- [x] Funds list page with portfolio summary stats
+- [x] Fund detail page (tabbed: Overview, Loans, Investors, Capital Calls, Distributions, NAV History)
+- [x] Investor list page with KYC status and subscription totals
+- [x] Investor detail page with subscription and distribution history
+- [x] Capital call management screen with response tracking
+- [x] Distribution declaration and processing screen
+- [x] Investor portal (/portal route — separate authenticated view for investors)
+- [x] Add Fund Management to sidebar navigation
+
+### Tests
+- [x] funds.create / funds.calcNAV tests
+- [x] investors.create / investors.list tests
+- [x] capitalCalls.create / capitalCalls.recordPayment tests
+- [x] distributions.declare / distributions.calculate / distributions.process tests
+- [x] portal procedures tests (tenant isolation)

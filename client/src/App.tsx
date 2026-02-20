@@ -21,6 +21,10 @@ import DealCreate from "./pages/DealCreate";
 import DealDetail from "./pages/DealDetail";
 import Loans from "./pages/Loans";
 import LoanDetail from "./pages/LoanDetail";
+import Funds from "./pages/Funds";
+import FundDetail from "./pages/FundDetail";
+import Investors from "./pages/Investors";
+import InvestorPortal from "./pages/InvestorPortal";
 import { useEffect } from "react";
 
 const PUBLIC_ROUTES = ["/login", "/register"];
@@ -62,6 +66,10 @@ function Router() {
       <Route path="/deals" component={() => <ProtectedRoute component={Deals} />} />
       <Route path="/loans/:id" component={() => <ProtectedRoute component={LoanDetail} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
+      <Route path="/funds/:id" component={() => <ProtectedRoute component={FundDetail} />} />
+      <Route path="/funds" component={() => <ProtectedRoute component={Funds} />} />
+      <Route path="/investors" component={() => <ProtectedRoute component={Investors} />} />
+      <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} />} />
       <Route path="/" component={() => { const [, nav] = useLocation(); useEffect(() => nav("/login"), []); return null; }} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />

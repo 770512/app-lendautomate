@@ -813,3 +813,247 @@ export const loanFees = mysqlTable("loan_fees", {
 
 export type LoanFee = typeof loanFees.$inferSelect;
 export type InsertLoanFee = typeof loanFees.$inferInsert;
+
+// ─────────────────────────────────────────────
+// FUNDS
+// ─────────────────────────────────────────────
+export const funds = mysqlTable("funds", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  fundType: mysqlEnum("fundType", ["mortgage_fund", "syndication", "reit", "private_credit", "mortgage_investment_corporation"]).default("mortgage_fund").notNull(),
+  status: mysqlEnum("status", ["active", "closed", "winding_down", "pending"]).default("pending").notNull(),
+  currency: mysqlEnum("currency", ["USD", "CAD"]).default("USD").notNull(),
+  jurisdiction: mysqlEnum("jurisdiction", ["US", "CA"]).default("US").notNull(),
+  targetSize: decimal("targetSize", { precision: 15, scale: 2 }).notNull(),
+  committedCapital: decimal("committedCapital", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  calledCapital: decimal("calledCapital", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  navPerUnit: decimal("navPerUnit", { precision: 15, scale: 6 }).default("1.000000").notNull(),
+  totalUnits: decimal("totalUnits", { precision: 15, scale: 6 }).default("0.000000").notNull(),
+  totalNav: decimal("totalNav", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  managementFeeRate: decimal("managementFeeRate", { precision: 5, scale: 4 }).default("0.0200"),
+  performanceFeeRate: decimal("performanceFeeRate", { precision: 5, scale: 4 }).default("0.2000"),
+  hurdleRate: decimal("hurdleRate", { precision: 5, scale: 4 }).default("0.0800"),
+  inceptionDate: timestamp("inceptionDate").notNull(),
+  closingDate: timestamp("closingDate"),
+  managedBy: int("managedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_funds_tenantId").on(t.tenantId),
+  index("idx_funds_status").on(t.status),
+]);
+export type Fund = typeof funds.$inferSelect;
+export type InsertFund = typeof funds.$inferInsert;
+
+// ─────────────────────────────────────────────
+// FUND LOANS (Loan allocations to funds)
+// ─────────────────────────────────────────────
+export const fundLoans = mysqlTable("fund_loans", {
+  id: int("id").autoincrement().primaryKey(),
+  fundId: int("fundId").notNull().references(() => funds.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  allocationPct: decimal("allocationPct", { precision: 5, scale: 4 }).notNull(),
+  allocatedAmount: decimal("allocatedAmount", { precision: 15, scale: 2 }).notNull(),
+  status: mysqlEnum("status", ["active", "paid_off", "removed"]).default("active").notNull(),
+  addedAt: timestamp("addedAt").defaultNow().notNull(),
+  removedAt: timestamp("removedAt"),
+  addedBy: int("addedBy").references(() => users.id),
+}, (t) => [
+  index("idx_fund_loans_fundId").on(t.fundId),
+  index("idx_fund_loans_loanId").on(t.loanId),
+  uniqueIndex("idx_fund_loans_unique").on(t.fundId, t.loanId),
+]);
+export type FundLoan = typeof fundLoans.$inferSelect;
+export type InsertFundLoan = typeof fundLoans.$inferInsert;
+
+// ─────────────────────────────────────────────
+// INVESTORS
+// ─────────────────────────────────────────────
+export const investors = mysqlTable("investors", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  phone: varchar("phone", { length: 30 }),
+  investorType: mysqlEnum("investorType", ["individual", "joint", "corporate", "trust", "ira", "pension"]).default("individual").notNull(),
+  accreditedStatus: mysqlEnum("accreditedStatus", ["accredited", "non_accredited", "pending_review", "expired"]).default("pending_review").notNull(),
+  kycStatus: mysqlEnum("kycStatus", ["pending", "approved", "rejected", "expired"]).default("pending").notNull(),
+  kycApprovedAt: timestamp("kycApprovedAt"),
+  kycExpiresAt: timestamp("kycExpiresAt"),
+  taxId: varchar("taxId", { length: 20 }),
+  taxCountry: mysqlEnum("taxCountry", ["US", "CA", "other"]).default("US").notNull(),
+  withholdingRate: decimal("withholdingRate", { precision: 5, scale: 4 }).default("0.0000"),
+  bankName: varchar("bankName", { length: 255 }),
+  bankAccountNumber: varchar("bankAccountNumber", { length: 50 }),
+  bankRoutingNumber: varchar("bankRoutingNumber", { length: 20 }),
+  address: text("address"),
+  notes: text("notes"),
+  status: mysqlEnum("status", ["active", "inactive", "suspended"]).default("active").notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_investors_tenantId").on(t.tenantId),
+  index("idx_investors_email").on(t.email),
+  index("idx_investors_kycStatus").on(t.kycStatus),
+]);
+export type Investor = typeof investors.$inferSelect;
+export type InsertInvestor = typeof investors.$inferInsert;
+
+// ─────────────────────────────────────────────
+// INVESTOR SUBSCRIPTIONS
+// ─────────────────────────────────────────────
+export const investorSubscriptions = mysqlTable("investor_subscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  fundId: int("fundId").notNull().references(() => funds.id),
+  committedAmount: decimal("committedAmount", { precision: 15, scale: 2 }).notNull(),
+  fundedAmount: decimal("fundedAmount", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  unitsOwned: decimal("unitsOwned", { precision: 15, scale: 6 }).default("0.000000").notNull(),
+  ownershipPct: decimal("ownershipPct", { precision: 8, scale: 6 }).default("0.000000").notNull(),
+  status: mysqlEnum("status", ["pending", "active", "redeemed", "cancelled"]).default("pending").notNull(),
+  subscriptionDate: timestamp("subscriptionDate").notNull(),
+  fundedDate: timestamp("fundedDate"),
+  redemptionDate: timestamp("redemptionDate"),
+  dripEnabled: boolean("dripEnabled").default(false).notNull(),
+  preferredReturnRate: decimal("preferredReturnRate", { precision: 5, scale: 4 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_subscriptions_investorId").on(t.investorId),
+  index("idx_subscriptions_fundId").on(t.fundId),
+]);
+export type InvestorSubscription = typeof investorSubscriptions.$inferSelect;
+export type InsertInvestorSubscription = typeof investorSubscriptions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// CAPITAL CALLS
+// ─────────────────────────────────────────────
+export const capitalCalls = mysqlTable("capital_calls", {
+  id: int("id").autoincrement().primaryKey(),
+  fundId: int("fundId").notNull().references(() => funds.id),
+  tenantId: int("tenantId").references(() => tenants.id),
+  callNumber: int("callNumber").notNull(),
+  callDate: timestamp("callDate"),
+  dueDate: timestamp("dueDate").notNull(),
+  amountCalled: decimal("amountCalled", { precision: 15, scale: 2 }),
+  amountPaid: decimal("amountPaid", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  description: varchar("description", { length: 500 }),
+  totalAmount: decimal("totalAmount", { precision: 15, scale: 2 }).notNull(),
+  status: mysqlEnum("status", ["draft", "issued", "partially_funded", "fully_funded", "cancelled"]).default("draft").notNull(),
+  notes: text("notes"),
+  issuedAt: timestamp("issuedAt"),
+  issuedBy: int("issuedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_capital_calls_fundId").on(t.fundId),
+  index("idx_capital_calls_status").on(t.status),
+]);
+export type CapitalCall = typeof capitalCalls.$inferSelect;
+export type InsertCapitalCall = typeof capitalCalls.$inferInsert;
+
+// ─────────────────────────────────────────────
+// CAPITAL CALL RESPONSES (per-investor obligations)
+// ─────────────────────────────────────────────
+export const capitalCallResponses = mysqlTable("capital_call_responses", {
+  id: int("id").autoincrement().primaryKey(),
+  capitalCallId: int("capitalCallId").notNull().references(() => capitalCalls.id),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  subscriptionId: int("subscriptionId").notNull().references(() => investorSubscriptions.id),
+  amountDue: decimal("amountDue", { precision: 15, scale: 2 }).notNull(),
+  amountPaid: decimal("amountPaid", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  paidDate: timestamp("paidDate"),
+  status: mysqlEnum("status", ["pending", "paid", "partial", "overdue", "waived"]).default("pending").notNull(),
+  paymentReference: varchar("paymentReference", { length: 100 }),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_cc_responses_capitalCallId").on(t.capitalCallId),
+  index("idx_cc_responses_investorId").on(t.investorId),
+]);
+export type CapitalCallResponse = typeof capitalCallResponses.$inferSelect;
+export type InsertCapitalCallResponse = typeof capitalCallResponses.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DISTRIBUTIONS
+// ─────────────────────────────────────────────
+export const distributions = mysqlTable("distributions", {
+  id: int("id").autoincrement().primaryKey(),
+  fundId: int("fundId").notNull().references(() => funds.id),
+  distributionType: mysqlEnum("distributionType", ["interest", "principal_return", "capital_gain", "return_of_capital", "special"]).default("interest").notNull(),
+  periodStart: timestamp("periodStart").notNull(),
+  periodEnd: timestamp("periodEnd").notNull(),
+  totalAmount: decimal("totalAmount", { precision: 15, scale: 2 }).notNull(),
+  totalDripAmount: decimal("totalDripAmount", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  totalCashAmount: decimal("totalCashAmount", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  status: mysqlEnum("status", ["draft", "calculated", "approved", "processing", "paid", "cancelled"]).default("draft").notNull(),
+  declaredDate: timestamp("declaredDate").notNull(),
+  paymentDate: timestamp("paymentDate"),
+  approvedBy: int("approvedBy").references(() => users.id),
+  approvedAt: timestamp("approvedAt"),
+  notes: text("notes"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_distributions_fundId").on(t.fundId),
+  index("idx_distributions_status").on(t.status),
+]);
+export type Distribution = typeof distributions.$inferSelect;
+export type InsertDistribution = typeof distributions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DISTRIBUTION ALLOCATIONS (per-investor)
+// ─────────────────────────────────────────────
+export const distributionAllocations = mysqlTable("distribution_allocations", {
+  id: int("id").autoincrement().primaryKey(),
+  distributionId: int("distributionId").notNull().references(() => distributions.id),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  subscriptionId: int("subscriptionId").notNull().references(() => investorSubscriptions.id),
+  ownershipPct: decimal("ownershipPct", { precision: 8, scale: 6 }).notNull(),
+  grossAmount: decimal("grossAmount", { precision: 15, scale: 2 }).notNull(),
+  taxWithheld: decimal("taxWithheld", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  netAmount: decimal("netAmount", { precision: 15, scale: 2 }).notNull(),
+  dripUnits: decimal("dripUnits", { precision: 15, scale: 6 }).default("0.000000").notNull(),
+  dripAmount: decimal("dripAmount", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  cashAmount: decimal("cashAmount", { precision: 15, scale: 2 }).notNull(),
+  paymentMethod: mysqlEnum("paymentMethod", ["ach", "wire", "check", "drip"]).default("ach").notNull(),
+  status: mysqlEnum("status", ["pending", "processing", "paid", "failed", "cancelled"]).default("pending").notNull(),
+  paidDate: timestamp("paidDate"),
+  paymentReference: varchar("paymentReference", { length: 100 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_dist_alloc_distributionId").on(t.distributionId),
+  index("idx_dist_alloc_investorId").on(t.investorId),
+]);
+export type DistributionAllocation = typeof distributionAllocations.$inferSelect;
+export type InsertDistributionAllocation = typeof distributionAllocations.$inferInsert;
+
+// ─────────────────────────────────────────────
+// FUND NAV HISTORY
+// ─────────────────────────────────────────────
+export const fundNavHistory = mysqlTable("fund_nav_history", {
+  id: int("id").autoincrement().primaryKey(),
+  fundId: int("fundId").notNull().references(() => funds.id),
+  navPerUnit: decimal("navPerUnit", { precision: 15, scale: 6 }).notNull(),
+  totalNav: decimal("totalNav", { precision: 15, scale: 2 }).notNull(),
+  totalUnits: decimal("totalUnits", { precision: 15, scale: 6 }).notNull(),
+  totalLoans: int("totalLoans").default(0).notNull(),
+  totalLoanBalance: decimal("totalLoanBalance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  accruedInterest: decimal("accruedInterest", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  outstandingFees: decimal("outstandingFees", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  calculatedAt: timestamp("calculatedAt").defaultNow().notNull(),
+  notes: text("notes"),
+  calculatedBy: int("calculatedBy").references(() => users.id),
+}, (t) => [
+  index("idx_nav_history_fundId").on(t.fundId),
+  index("idx_nav_history_calculatedAt").on(t.calculatedAt),
+]);
+export type FundNavHistory = typeof fundNavHistory.$inferSelect;
+export type InsertFundNavHistory = typeof fundNavHistory.$inferInsert;

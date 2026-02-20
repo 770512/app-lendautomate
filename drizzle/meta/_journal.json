@@ -36,6 +36,20 @@
       "when": 1771523473473,
       "tag": "0004_adorable_bucky",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1771549120550,
+      "tag": "0005_whole_lester",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1771555763313,
+      "tag": "0006_wandering_terror",
+      "breakpoints": true
     }
   ]
 }

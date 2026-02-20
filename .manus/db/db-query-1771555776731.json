@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `funds` MODIFY COLUMN `fundType` enum('mortgage_fund','syndication','reit','private_credit','mortgage_investment_corporation') NOT NULL DEFAULT 'mortgage_fund';\nALTER TABLE `capital_calls` ADD `tenantId` int;\nALTER TABLE `capital_calls` ADD `callDate` timestamp;\nALTER TABLE `capital_calls` ADD `amountCalled` decimal(15,2);\nALTER TABLE `capital_calls` ADD `amountPaid` decimal(15,2) DEFAULT '0.00' NOT NULL;\nALTER TABLE `capital_calls` ADD `description` varchar(500);\nALTER TABLE `capital_calls` ADD CONSTRAINT `capital_calls_tenantId_tenants_id_fk` FOREIGN KEY (`tenantId`) REFERENCES `tenants`(`id`) ON DELETE no action ON UPDATE no action;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `funds` MODIFY COLUMN `fundType` enum('mortgage_fund','syndication','reit','private_credit','mortgage_investment_corporation') NOT NULL DEFAULT 'mortgage_fund';\nALTER TABLE `capital_calls` ADD `tenantId` int;\nALTER TABLE `capital_calls` ADD `callDate` timestamp;\nALTER TABLE `capital_calls` ADD `amountCalled` decimal(15,2);\nALTER TABLE `capital_calls` ADD `amountPaid` decimal(15,2) DEFAULT '0.00' NOT NULL;\nALTER TABLE `capital_calls` ADD `description` varchar(500);\nALTER TABLE `capital_calls` ADD CONSTRAINT `capital_calls_tenantId_tenants_id_fk` FOREIGN KEY (`tenantId`) REFERENCES `tenants`(`id`) ON DELETE no action ON UPDATE no action;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 6147
+}
