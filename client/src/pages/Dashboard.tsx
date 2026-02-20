@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
-  CreditCard, GitBranch, PhoneCall, Clock,
+  CreditCard, GitBranch, PhoneCall, Clock, CalendarClock,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -94,6 +94,7 @@ export default function Dashboard() {
   const [, navigate] = useLocation();
   const { data: stats, isLoading } = trpc.dashboard.getStats.useQuery();
   const { data: activity, isLoading: activityLoading } = trpc.dashboard.getRecentActivity.useQuery({ limit: 12 });
+  const { data: upcomingCalls, isLoading: callsLoading } = trpc.funds.getUpcomingCapitalCalls.useQuery({ daysAhead: 14 });
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -406,6 +407,87 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
+          {/* Upcoming Capital Calls */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-1.5">
+                    <CalendarClock className="w-4 h-4 text-purple-500" />
+                    Upcoming Capital Calls
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">Due within the next 14 days</CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate("/funds")} className="text-xs">
+                  Funds <ArrowRight className="w-3 h-3 ml-1" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {callsLoading ? (
+                <div className="px-4 py-3 space-y-3">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="space-y-1.5">
+                      <Skeleton className="w-40 h-3.5 rounded" />
+                      <Skeleton className="w-full h-1.5 rounded-full" />
+                      <Skeleton className="w-28 h-3 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !upcomingCalls || upcomingCalls.length === 0 ? (
+                <div className="px-4 py-5 text-center">
+                  <CalendarClock className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground">No capital calls due in the next 14 days</p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {upcomingCalls.map((call) => {
+                    const urgency = call.daysUntilDue <= 3
+                      ? { bar: "bg-red-500", text: "text-red-600", badge: "bg-red-100 text-red-700" }
+                      : call.daysUntilDue <= 7
+                      ? { bar: "bg-orange-500", text: "text-orange-600", badge: "bg-orange-100 text-orange-700" }
+                      : { bar: "bg-purple-500", text: "text-purple-600", badge: "bg-purple-100 text-purple-700" };
+                    return (
+                      <button
+                        key={call.id}
+                        onClick={() => navigate(`/funds/${call.fundId}`)}
+                        className="w-full px-4 py-3 text-left hover:bg-muted/40 transition-colors group"
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-1.5">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-foreground truncate">{call.fundName}</p>
+                            <p className="text-xs text-muted-foreground">Call #{call.callNumber}</p>
+                          </div>
+                          <span className={`text-xs font-medium px-1.5 py-0.5 rounded flex-shrink-0 ${urgency.badge}`}>
+                            {call.daysUntilDue === 0 ? "Today" : call.daysUntilDue === 1 ? "Tomorrow" : `${call.daysUntilDue}d`}
+                          </span>
+                        </div>
+                        {/* Progress bar */}
+                        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden mb-1">
+                          <div
+                            className={`h-full rounded-full transition-all ${urgency.bar}`}
+                            style={{ width: `${call.pct}%` }}
+                          />
+                        </div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs text-muted-foreground">
+                            {formatCurrency(call.amountPaid)} / {formatCurrency(call.totalAmount)}
+                          </span>
+                          <span className={`text-xs font-semibold ${urgency.text}`}>{call.pct}% collected</span>
+                        </div>
+                        {call.remaining > 0 && (
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {formatCurrency(call.remaining)} remaining
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Delinquency Alert */}
           {!isLoading && delinquentCount > 0 && (
             <Card className="border border-red-200 shadow-sm bg-red-50">
@@ -418,7 +500,7 @@ export default function Dashboard() {
                   <p className="text-xs text-red-700 mt-0.5">Immediate attention required</p>
                 </div>
                 <Button size="sm" variant="outline" className="text-xs border-red-300 text-red-700 hover:bg-red-100"
-                  onClick={() => navigate("/loans")}>
+                  onClick={() => navigate("/loans/delinquent")}>
                   View
                 </Button>
               </CardContent>

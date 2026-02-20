@@ -311,3 +311,8 @@
 - [x] Add DPD tier column (0-30, 31-60, 61-90, 90+) with color-coded badges
 - [x] Add color-coded row highlighting per tier
 - [x] Add summary tier count cards at top of page
+
+## Upcoming Capital Calls Dashboard Widget
+- [x] Add getUpcomingCapitalCalls DB helper — issued calls due within 14 days
+- [x] Add dashboard.getUpcomingCapitalCalls tRPC procedure
+- [x] Add Upcoming Capital Calls panel to Dashboard right column

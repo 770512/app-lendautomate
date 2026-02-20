@@ -698,6 +698,58 @@ export async function getLatestCapitalCallProgressByTenant(tenantId: number) {
   }));
 }
 
+// ─── UPCOMING CAPITAL CALLS (due within N days) ───────────────────────────
+export async function getUpcomingCapitalCalls(tenantId: number, daysAhead = 14) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const now = new Date();
+  const cutoff = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      id: capitalCalls.id,
+      fundId: capitalCalls.fundId,
+      fundName: funds.name,
+      callNumber: capitalCalls.callNumber,
+      totalAmount: capitalCalls.totalAmount,
+      amountPaid: capitalCalls.amountPaid,
+      status: capitalCalls.status,
+      dueDate: capitalCalls.dueDate,
+      description: capitalCalls.description,
+    })
+    .from(capitalCalls)
+    .leftJoin(funds, eq(capitalCalls.fundId, funds.id))
+    .where(
+      and(
+        eq(capitalCalls.tenantId, tenantId),
+        sql`${capitalCalls.status} IN ('issued', 'partially_funded')`,
+        sql`${capitalCalls.dueDate} >= ${now.toISOString().slice(0, 10)}`,
+        sql`${capitalCalls.dueDate} <= ${cutoff.toISOString().slice(0, 10)}`,
+      )
+    )
+    .orderBy(capitalCalls.dueDate);
+
+  return rows.map((r) => {
+    const total = parseFloat(r.totalAmount ?? "0");
+    const paid = parseFloat(r.amountPaid ?? "0");
+    const remaining = Math.max(0, total - paid);
+    const daysUntilDue = Math.ceil((new Date(r.dueDate).getTime() - now.getTime()) / 86_400_000);
+    return {
+      id: r.id,
+      fundId: r.fundId,
+      fundName: r.fundName ?? "Unknown Fund",
+      callNumber: r.callNumber,
+      totalAmount: total,
+      amountPaid: paid,
+      remaining,
+      pct: total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0,
+      status: r.status,
+      dueDate: r.dueDate,
+      daysUntilDue,
+      description: r.description,
+    };
+  });
+}
+
 // ─── ALIASES (for test compatibility) ────────────────────────────────────────
 export async function listSubscriptions(params: { fundId: number }) {
   return listSubscriptionsByFund(params.fundId);

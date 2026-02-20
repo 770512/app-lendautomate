@@ -42,6 +42,7 @@ import {
   updateSubscription,
   getInvestorPortalData,
   getLatestCapitalCallProgressByTenant,
+  getUpcomingCapitalCalls,
 } from "../funds.db";
 import { createAuditLog, getDb } from "../db";
 
@@ -663,5 +664,13 @@ export const fundsRouter = router({
     .query(async ({ ctx }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       return getLatestCapitalCallProgressByTenant(ctx.user.tenantId);
+    }),
+
+  // ── Upcoming Capital Calls (due within N days) ───────────────────────────
+  getUpcomingCapitalCalls: protectedProcedure
+    .input(z.object({ daysAhead: z.number().int().min(1).max(90).default(14) }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      return getUpcomingCapitalCalls(ctx.user.tenantId, input.daysAhead);
     }),
 });
