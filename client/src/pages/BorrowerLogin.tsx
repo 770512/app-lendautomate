@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useLocation } from "wouter";
+import { useState, useEffect } from "react";
+import { useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -10,8 +10,19 @@ import { toast } from "sonner";
 
 export default function BorrowerLogin() {
   const [, navigate] = useLocation();
-  const [loanNumber, setLoanNumber] = useState("");
+  const search = useSearch();
+  const [loanNumber, setLoanNumber] = useState(() => {
+    const params = new URLSearchParams(search);
+    return params.get("loan") ?? "";
+  });
   const [lastName, setLastName] = useState("");
+
+  // If a loan param arrives after mount (e.g. navigation), sync it
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    const loan = params.get("loan");
+    if (loan) setLoanNumber(loan);
+  }, [search]);
 
   const { data: tenant } = trpc.borrower.getDefaultTenant.useQuery();
 

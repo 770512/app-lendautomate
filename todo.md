@@ -335,3 +335,7 @@
 - [x] Create BorrowerPortal.tsx page at /borrower with loan summary, schedule, and transaction tabs
 - [x] Register /borrower and /borrower/login routes in App.tsx
 - [x] Add "Borrower Portal" link to sidebar navigation
+
+## Copy Portal Link (Loan Detail)
+- [x] Add "Copy Portal Link" button to LoanDetail.tsx header action buttons
+- [x] Update BorrowerLogin.tsx to read ?loan= query param and pre-fill the loan number field

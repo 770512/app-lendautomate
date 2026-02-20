@@ -22,7 +22,7 @@ import {
 import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
-  Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus,
+  Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
 } from "lucide-react";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -232,6 +232,22 @@ export default function LoanDetail() {
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">
+          {/* Copy Portal Link */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const url = `${window.location.origin}/borrower?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
+              navigator.clipboard.writeText(url).then(() => {
+                toast.success("Borrower portal link copied to clipboard");
+              }).catch(() => {
+                toast.error("Could not copy — please copy manually: " + url);
+              });
+            }}
+          >
+            <Link2 className="h-4 w-4 mr-1" /> Copy Portal Link
+          </Button>
+
           {/* Payoff Calculator */}
           <Dialog open={payoffOpen} onOpenChange={setPayoffOpen}>
             <DialogTrigger asChild>
