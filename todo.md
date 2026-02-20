@@ -162,56 +162,56 @@
 ## Phase 4 - Loan Servicing Engine
 
 ### Database Schema
-- [ ] Create loans table (id, deal_id, tenant_id, loan_number, status, principal, rate, term, payment_type, maturity_date, funded_date)
-- [ ] Create loan_schedule table (id, loan_id, period_number, due_date, principal_due, interest_due, total_due, status, paid_date, paid_amount)
-- [ ] Create payment_transactions table (id, loan_id, tenant_id, type, amount, payment_method, payment_date, reference_number, status, allocated_principal, allocated_interest, allocated_fees, notes)
-- [ ] Create payment_ledger table (id, loan_id, tenant_id, entry_type, debit, credit, balance, description, transaction_id, created_at)
-- [ ] Create loan_fees table (id, loan_id, tenant_id, fee_type, amount, status, due_date, paid_date, waived_reason)
-- [ ] Create reserves table (id, loan_id, tenant_id, reserve_type, balance, created_at)
+- [x] Create loans table (id, deal_id, tenant_id, loan_number, status, principal, rate, term, payment_type, maturity_date, funded_date)
+- [x] Create loan_schedule table (id, loan_id, period_number, due_date, principal_due, interest_due, total_due, status, paid_date, paid_amount)
+- [x] Create payment_transactions table (id, loan_id, tenant_id, type, amount, payment_method, payment_date, reference_number, status, allocated_principal, allocated_interest, allocated_fees, notes)
+- [x] Create payment_ledger table (id, loan_id, tenant_id, entry_type, debit, credit, balance, description, transaction_id, created_at)
+- [x] Create loan_fees table (id, loan_id, tenant_id, fee_type, amount, status, due_date, paid_date, waived_reason)
+- [x] Create reserves table (id, loan_id, tenant_id, reserve_type, balance, created_at)
 
 ### Backend - Loan Servicing Procedures
-- [ ] servicing.activateLoan — activate funded deal as active loan with schedule generation
-- [ ] servicing.getLoan — get loan with current balance, next payment, schedule summary
-- [ ] servicing.listLoans — paginated list with status filter and balance summary
-- [ ] servicing.getSchedule — full amortization/payment schedule
-- [ ] servicing.postPayment — post payment with full allocation logic (interest-first, then principal)
-- [ ] servicing.reversePayment — reverse/void a payment with ledger correction
-- [ ] servicing.getPaymentHistory — paginated payment transaction history
-- [ ] servicing.getLedger — full double-entry ledger for a loan
-- [ ] servicing.accrueInterest — daily interest accrual calculation
-- [ ] servicing.assessLateFee — assess late fee when payment is overdue
-- [ ] servicing.assessNSFFee — assess NSF fee for returned payments
-- [ ] servicing.waiveFee — waive a fee with reason
-- [ ] servicing.getPayoffQuote — calculate payoff amount as of a given date
-- [ ] servicing.generateStatement — generate monthly statement data
+- [x] servicing.activateLoan — activate funded deal as active loan with schedule generation
+- [x] servicing.getLoan — get loan with current balance, next payment, schedule summary
+- [x] servicing.listLoans — paginated list with status filter and balance summary
+- [x] servicing.getSchedule — full amortization/payment schedule
+- [x] servicing.postPayment — post payment with full allocation logic (interest-first, then principal)
+- [x] servicing.reversePayment — reverse/void a payment with ledger correction
+- [x] servicing.getPaymentHistory — paginated payment transaction history
+- [x] servicing.getLedger — full double-entry ledger for a loan
+- [x] servicing.accrueInterest — daily interest accrual calculation
+- [x] servicing.assessLateFee — assess late fee when payment is overdue
+- [x] servicing.assessNSFFee — assess NSF fee for returned payments
+- [x] servicing.waiveFee — waive a fee with reason
+- [x] servicing.getPayoffQuote — calculate payoff amount as of a given date
+- [x] servicing.generateStatement — generate monthly statement data
 
 ### Loan Schedule Engine (Pure Financial Logic)
-- [ ] generateInterestOnlySchedule — IO payment schedule
-- [ ] generateAmortizingSchedule — fully amortizing schedule
-- [ ] calculateDailyInterest — per diem interest calculation
-- [ ] calculatePayoffAmount — payoff as of date with per diem
-- [ ] allocatePayment — payment allocation waterfall (fees → interest → principal)
+- [x] generateInterestOnlySchedule — IO payment schedule
+- [x] generateAmortizingSchedule — fully amortizing schedule
+- [x] calculateDailyInterest — per diem interest calculation
+- [x] calculatePayoffAmount — payoff as of date with per diem
+- [x] allocatePayment — payment allocation waterfall (fees → interest → principal)
 
 ### Frontend - Servicing Pages
-- [ ] Loans list page (active, matured, paid-off, defaulted)
-- [ ] Loan servicing workspace (tabbed: Overview, Schedule, Payments, Ledger, Fees)
-- [ ] Payment posting form (amount, method, date, reference, notes)
-- [ ] Amortization schedule table with paid/due/upcoming status
-- [ ] Payment ledger table (double-entry with running balance)
-- [ ] Payment history table with reversal capability
-- [ ] Payoff quote calculator
-- [ ] Fee management panel (assess, waive, view)
-- [ ] Add Servicing to sidebar navigation
+- [x] Loans list page (active, matured, paid-off, defaulted)
+- [x] Loan servicing workspace (tabbed: Overview, Schedule, Payments, Ledger, Fees)
+- [x] Payment posting form (amount, method, date, reference, notes)
+- [x] Amortization schedule table with paid/due/upcoming status
+- [x] Payment ledger table (double-entry with running balance)
+- [x] Payment history table with reversal capability
+- [x] Payoff quote calculator
+- [x] Fee management panel (assess, waive, view)
+- [x] Add Servicing to sidebar navigation
 
 ### Testing
-- [ ] generateInterestOnlySchedule tests (IO schedule correctness)
-- [ ] generateAmortizingSchedule tests (amortization math correctness)
-- [ ] allocatePayment tests (waterfall allocation)
-- [ ] calculatePayoffAmount tests (per diem accuracy)
-- [ ] servicing.postPayment tests (full/partial/overpayment)
-- [ ] servicing.reversePayment tests
-- [ ] servicing.assessLateFee tests
-- [ ] servicing.getPayoffQuote tests
+- [x] generateInterestOnlySchedule tests (IO schedule correctness)
+- [x] generateAmortizingSchedule tests (amortization math correctness)
+- [x] allocatePayment tests (waterfall allocation)
+- [x] calculatePayoffAmount tests (per diem accuracy)
+- [x] servicing.postPayment tests (full/partial/overpayment)
+- [x] servicing.reversePayment tests
+- [x] servicing.assessLateFee tests
+- [x] servicing.getPayoffQuote tests
 
 ## Phase 5 - Fund & Investor Management
 
