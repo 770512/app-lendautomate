@@ -104,7 +104,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         {/* Phase badge */}
         <div className="px-5 py-3 border-b border-sidebar-border">
           <Badge className="text-xs bg-sidebar-primary/20 text-sidebar-primary border-sidebar-primary/30">
-            Phase 1 — IAM & Config
+            Phase 1–5 Live
           </Badge>
         </div>
 
@@ -129,20 +129,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-
-        {/* Coming Soon */}
-        <div className="px-3 pb-3">
-          <div className="px-3 py-2 rounded-lg border border-sidebar-border/50">
-            <p className="text-xs font-semibold text-sidebar-foreground/40 uppercase tracking-wider mb-2">Coming in Phase 2</p>
-            {["Loan Origination", "Underwriting", "Loan Servicing", "Fund Management"].map((item) => (
-              <button key={item} className="w-full flex items-center gap-2 py-1.5 text-xs text-sidebar-foreground/30 hover:text-sidebar-foreground/50 transition-colors"
-                onClick={() => toast.info(`${item} — Coming in Phase 2`)}>
-                <div className="w-1.5 h-1.5 rounded-full bg-sidebar-foreground/20" />
-                {item}
-              </button>
-            ))}
-          </div>
-        </div>
 
         {/* User */}
         <div className="px-3 pb-4 border-t border-sidebar-border pt-3">
