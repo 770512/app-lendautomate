@@ -479,3 +479,12 @@
 - [ ] Backend: seed fee defaults into deal fees on deal creation
 - [ ] UI: product fee defaults editor in TenantConfig product card (new Fee Defaults button)
 - [ ] UI: Mark Resolved quick-action button on amber violation banner in DealDetail
+
+## Help System
+- [x] Create HelpPanel component with comprehensive help content for all pages
+- [x] Add Help & Guide button to sidebar footer (desktop)
+- [x] Add Help button to mobile top bar
+- [x] Context-sensitive help: panel shows guide for the current page automatically
+- [x] Search within help panel
+- [x] Pro Tips section per page
+- [x] Accordion sections for easy navigation

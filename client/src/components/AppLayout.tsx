@@ -1,6 +1,7 @@
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import { type ReactNode, useState } from "react";
+import { HelpPanel, HelpButton } from "@/components/HelpPanel";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -11,7 +12,7 @@ import {
   LayoutDashboard, Users, Shield, Building2, Activity,
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
-  AlertTriangle, ChevronDown, CalendarClock, FileText,
+  AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -229,6 +230,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {
@@ -340,6 +342,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
+        {/* Help Button */}
+        <div className="px-3 pt-2">
+          <HelpButton onClick={() => setHelpOpen(true)} />
+        </div>
         {/* User */}
         <div className="px-3 pb-4 border-t border-sidebar-border pt-3">
           <DropdownMenu>
@@ -376,10 +382,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <button onClick={() => setSidebarOpen(true)} className="text-muted-foreground hover:text-foreground">
             <Menu className="w-5 h-5" />
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-1">
             <Building2 className="w-5 h-5 text-primary" />
             <span className="font-semibold text-sm">Lend Automate</span>
           </div>
+          <button onClick={() => setHelpOpen(true)} className="text-muted-foreground hover:text-foreground" title="Help">
+            <HelpCircle className="w-5 h-5" />
+          </button>
         </header>
 
         {/* Page content */}
@@ -387,6 +396,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {/* Global Help Panel */}
+      <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }
