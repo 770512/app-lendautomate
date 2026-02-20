@@ -373,7 +373,7 @@ export default function TenantConfig() {
               <CardContent className="space-y-4">
                 <div className="space-y-1.5">
                   <Label>From Name</Label>
-                  <Input placeholder="Mortgage Automator"
+                  <Input placeholder="Lend Automate"
                     defaultValue={settings?.emailFromName ?? ""}
                     onChange={(e) => setSettingsForm(f => ({ ...f, emailFromName: e.target.value }))} />
                 </div>

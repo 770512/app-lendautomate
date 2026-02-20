@@ -81,7 +81,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </div>
           <div className="flex-1 min-w-0">
             <p className="font-bold text-sm text-sidebar-foreground truncate" style={{ fontFamily: "var(--font-heading)" }}>
-              Mortgage Automator
+              Lend Automate
             </p>
             <p className="text-xs text-sidebar-foreground/50">Private Lending Platform</p>
           </div>
@@ -171,7 +171,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </button>
           <div className="flex items-center gap-2">
             <Building2 className="w-5 h-5 text-primary" />
-            <span className="font-semibold text-sm">Mortgage Automator</span>
+            <span className="font-semibold text-sm">Lend Automate</span>
           </div>
         </header>
 

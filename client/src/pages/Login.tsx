@@ -56,7 +56,7 @@ export default function Login() {
             <Building2 className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white" style={{ fontFamily: "var(--font-heading)" }}>
-            Mortgage Automator
+            Lend Automate
           </h1>
           <p className="text-white/60 text-sm mt-1">Private Lending Platform</p>
         </div>
@@ -131,7 +131,7 @@ export default function Login() {
         </Card>
 
         <p className="text-center text-white/40 text-xs mt-6">
-          © {new Date().getFullYear()} Mortgage Automator. All rights reserved.
+          © {new Date().getFullYear()} Lend Automate. All rights reserved.
         </p>
       </div>
     </div>

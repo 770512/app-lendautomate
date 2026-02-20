@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { startAutomationCron } from "../automation-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -62,4 +63,5 @@ async function startServer() {
   });
 }
 
+startAutomationCron();
 startServer().catch(console.error);

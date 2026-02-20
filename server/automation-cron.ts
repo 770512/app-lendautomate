@@ -1,0 +1,211 @@
+/**
+ * Automation Cron Runner
+ * Schedules a daily midnight job that evaluates all active automation rules
+ * across every tenant in the system. This mirrors the logic in the
+ * automation router's `runRules` procedure but operates without a user
+ * session context, iterating over all tenants automatically.
+ */
+import cron from "node-cron";
+import { getDb } from "./db";
+import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants } from "../drizzle/schema";
+import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
+import { notifyOwner } from "./_core/notification";
+
+// ── Execution logger ──────────────────────────────────────────────────────────
+async function logExecution(
+  db: Awaited<ReturnType<typeof getDb>>,
+  ruleId: number,
+  tenantId: number,
+  entityType: "loan" | "deal" | "capital_call",
+  entityId: number,
+  status: "success" | "failed",
+  message?: string
+) {
+  if (!db) return;
+  await db.insert(automationLogs).values({ ruleId, tenantId, entityType, entityId, status, message: message ?? null });
+}
+
+// ── Core engine: run all active rules for a single tenant ─────────────────────
+export async function runAutomationEngineForTenant(tenantId: number): Promise<{ executed: number; rulesProcessed: number }> {
+  const db = await getDb();
+  if (!db) return { executed: 0, rulesProcessed: 0 };
+
+  const rules = await db
+    .select()
+    .from(automationRules)
+    .where(and(eq(automationRules.tenantId, tenantId), eq(automationRules.isActive, true)));
+
+  let executed = 0;
+  const now = new Date();
+
+  for (const rule of rules) {
+    try {
+      const cfg = (rule.triggerConfig ?? {}) as Record<string, any>;
+      const actionCfg = (rule.actionConfig ?? {}) as Record<string, any>;
+
+      // ── TRIGGER: loan_overdue ───────────────────────────────────────────────
+      if (rule.trigger === "loan_overdue") {
+        const overdueItems = await db
+          .select({ loanId: loanSchedule.loanId, id: loanSchedule.id })
+          .from(loanSchedule)
+          .where(and(
+            eq(loanSchedule.tenantId, tenantId),
+            sql`${loanSchedule.status} IN ('due','late')`,
+            lt(loanSchedule.dueDate, now),
+          ))
+          .limit(100);
+
+        for (const item of overdueItems) {
+          if (rule.action === "notify_owner") {
+            await notifyOwner({
+              title: `Overdue Payment — Loan #${item.loanId}`,
+              content: `Schedule item #${item.id} on Loan #${item.loanId} is overdue. Rule: "${rule.name}".`,
+            });
+            await logExecution(db, rule.id, tenantId, "loan", item.loanId, "success", `Notified owner for overdue item #${item.id}`);
+            executed++;
+          } else if (rule.action === "assess_late_fee") {
+            const feeAmount = Number(actionCfg.feeAmount ?? 50);
+            await db.insert(loanFees).values({
+              loanId: item.loanId,
+              tenantId,
+              feeType: "late_fee",
+              amount: feeAmount.toString(),
+              description: `Auto late fee - rule "${rule.name}"`,
+              status: "outstanding",
+              assessedDate: now,
+            } as any);
+            await logExecution(db, rule.id, tenantId, "loan", item.loanId, "success", `Assessed late fee $${feeAmount} for overdue item #${item.id}`);
+            executed++;
+          } else if (rule.action === "send_borrower_alert") {
+            await logExecution(db, rule.id, tenantId, "loan", item.loanId, "success", `Borrower alert logged for overdue item #${item.id}`);
+            executed++;
+          }
+        }
+      }
+
+      // ── TRIGGER: loan_maturity_alert ────────────────────────────────────────
+      if (rule.trigger === "loan_maturity_alert") {
+        const days = Number(cfg.daysBeforeMaturity ?? 30);
+        const alertDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+        const maturingLoans = await db
+          .select({ id: loans.id, loanNumber: loans.loanNumber })
+          .from(loans)
+          .where(and(
+            eq(loans.tenantId, tenantId),
+            sql`${loans.status} IN ('active','delinquent')`,
+            lt(loans.maturityDate, alertDate),
+            gte(loans.maturityDate, now),
+          ))
+          .limit(100);
+
+        for (const loan of maturingLoans) {
+          if (rule.action === "notify_owner") {
+            await notifyOwner({
+              title: `Loan Maturing Soon — ${loan.loanNumber}`,
+              content: `Loan ${loan.loanNumber} matures within ${days} days. Rule: "${rule.name}".`,
+            });
+            await logExecution(db, rule.id, tenantId, "loan", loan.id, "success", `Maturity alert sent for ${loan.loanNumber}`);
+            executed++;
+          }
+        }
+      }
+
+      // ── TRIGGER: deal_stage_change ──────────────────────────────────────────
+      if (rule.trigger === "deal_stage_change") {
+        const targetStage = cfg.stage as string | undefined;
+        if (targetStage) {
+          const matchingDeals = await db
+            .select({ id: deals.id, borrowerFirstName: deals.borrowerFirstName, borrowerLastName: deals.borrowerLastName })
+            .from(deals)
+            .where(and(
+              eq(deals.tenantId, tenantId),
+              eq(deals.stage, targetStage as any),
+            ))
+            .limit(100);
+
+          for (const deal of matchingDeals) {
+            if (rule.action === "notify_owner") {
+              await notifyOwner({
+                title: `Deal Reached Stage: ${targetStage}`,
+                content: `Deal for ${deal.borrowerFirstName} ${deal.borrowerLastName} is in the "${targetStage}" stage. Rule: "${rule.name}".`,
+              });
+              await logExecution(db, rule.id, tenantId, "deal", deal.id, "success", `Stage notification sent for deal #${deal.id}`);
+              executed++;
+            }
+          }
+        }
+      }
+
+      // ── TRIGGER: capital_call_due ───────────────────────────────────────────
+      if (rule.trigger === "capital_call_due") {
+        const days = Number(cfg.daysBeforeDue ?? 7);
+        const alertDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+        const dueCalls = await db
+          .select({ id: capitalCalls.id, fundId: capitalCalls.fundId, callNumber: capitalCalls.callNumber })
+          .from(capitalCalls)
+          .where(and(
+            eq(capitalCalls.tenantId, tenantId),
+            sql`${capitalCalls.status} IN ('issued','partially_funded')`,
+            lt(capitalCalls.dueDate, alertDate),
+            gte(capitalCalls.dueDate, now),
+          ))
+          .limit(100);
+
+        for (const call of dueCalls) {
+          if (rule.action === "notify_owner") {
+            await notifyOwner({
+              title: `Capital Call Due Soon — Call #${call.callNumber}`,
+              content: `Capital Call #${call.callNumber} for Fund #${call.fundId} is due within ${days} days. Rule: "${rule.name}".`,
+            });
+            await logExecution(db, rule.id, tenantId, "capital_call", call.id, "success", `Capital call due alert sent for call #${call.id}`);
+            executed++;
+          }
+        }
+      }
+    } catch (err: any) {
+      await logExecution(db, rule.id, tenantId, "loan", 0, "failed", err?.message ?? "Unknown error");
+    }
+  }
+
+  return { executed, rulesProcessed: rules.length };
+}
+
+// ── Run engine across ALL tenants ─────────────────────────────────────────────
+export async function runAutomationEngineAllTenants(): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[AutomationCron] Database unavailable, skipping run.");
+    return;
+  }
+
+  const allTenants = await db.select({ id: tenants.id, name: tenants.name }).from(tenants);
+  let totalExecuted = 0;
+  let totalRules = 0;
+
+  for (const tenant of allTenants) {
+    try {
+      const result = await runAutomationEngineForTenant(tenant.id);
+      totalExecuted += result.executed;
+      totalRules += result.rulesProcessed;
+    } catch (err: any) {
+      console.error(`[AutomationCron] Error for tenant ${tenant.id} (${tenant.name}):`, err?.message);
+    }
+  }
+
+  console.log(`[AutomationCron] Completed — ${allTenants.length} tenants, ${totalRules} rules evaluated, ${totalExecuted} actions executed.`);
+}
+
+// ── Schedule: daily at midnight (server timezone) ─────────────────────────────
+export function startAutomationCron(): void {
+  // "0 0 0 * * *" = every day at 00:00:00
+  cron.schedule("0 0 0 * * *", async () => {
+    console.log(`[AutomationCron] Starting scheduled run at ${new Date().toISOString()}`);
+    try {
+      await runAutomationEngineAllTenants();
+    } catch (err: any) {
+      console.error("[AutomationCron] Unhandled error during scheduled run:", err?.message);
+    }
+  });
+
+  console.log("[AutomationCron] Scheduled — runs daily at midnight.");
+}

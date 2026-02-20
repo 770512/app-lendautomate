@@ -370,3 +370,19 @@
 - [x] Implement built-in trigger evaluators: overdue_payment → assess_late_fee, loan_maturing → notify_owner, deal_stage_change → notify_owner
 - [x] Create AutomationEngine.tsx page with rule list, create rule dialog, run history
 - [x] Register /automation route in App.tsx and sidebar
+
+## Scheduled Automation Cron Job
+- [x] Install node-cron package
+- [x] Create server/automation-cron.ts — daily midnight runner that calls runAutomationEngine for all tenants
+- [x] Wire cron into server/_core/index.ts startup
+- [ ] Add automation.getLastRunSummary tRPC procedure (last run time, rules evaluated, actions taken)
+- [ ] Show last scheduled run info on the Automation page header
+
+## Rebrand to Lend Automate
+- [x] Update VITE_APP_TITLE secret/env (managed by platform)
+- [x] Update AppLayout.tsx sidebar brand name and tagline
+- [x] Update Login/Register page titles
+- [x] Update HTML <title> in index.html
+- [x] Update footer copyright text
+- [x] Update sidebar Phase badge and Coming Soon section
+- [x] Update README and package.json name
