@@ -18,6 +18,7 @@ import cron from "node-cron";
 import { getDb } from "./db";
 import { deals, tenants, tenantSettings, loans } from "../drizzle/schema";
 import { eq, and, sql, lte, gte } from "drizzle-orm";
+import { buildMaturityNoticePlainText } from "./maturity-notice-template";
 import { notifyOwner } from "./_core/notification";
 
 // ── Default stages ────────────────────────────────────────────────────────────
@@ -196,16 +197,17 @@ export async function runBorrowerMaturityNotices(): Promise<void> {
     const fmtDate = new Date(loan.maturityDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
     try {
+      const plainText = buildMaturityNoticePlainText({
+        loanNumber: loan.loanNumber,
+        borrowerName,
+        borrowerEmail: loan.borrowerEmail ?? null,
+        maturityDate: loan.maturityDate,
+        daysLeft,
+        outstandingPrincipal: principal,
+      });
       await notifyOwner({
         title: `⚠️ Maturity Notice Required — ${loan.loanNumber} (${daysLeft} day${daysLeft !== 1 ? "s" : ""})`,
-        content: [
-          `Loan **${loan.loanNumber}** for borrower **${borrowerName}** matures in **${daysLeft} day${daysLeft !== 1 ? "s" : ""}** on ${fmtDate}.`,
-          "",
-          `Outstanding principal: **${fmtPrincipal}**`,
-          loan.borrowerEmail ? `Borrower email on file: ${loan.borrowerEmail}` : "⚠️ No borrower email on file — contact manually.",
-          "",
-          "Please contact the borrower immediately to discuss payoff, refinance, or extension options.",
-        ].join("\n"),
+        content: plainText,
       });
       notifiedLoanIds.add(loan.id);
       notified++;

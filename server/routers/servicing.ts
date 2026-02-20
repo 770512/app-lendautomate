@@ -9,6 +9,9 @@ import {
   generateSchedule,
 } from "../loan-schedule.engine";
 import { notifyOwner } from "../_core/notification";
+import { getDb } from "../db";
+import { payoffRequests } from "../../drizzle/schema";
+import { eq, and, desc } from "drizzle-orm";
 import {
   bulkInsertSchedule,
   createLedgerEntry,
@@ -922,4 +925,69 @@ export const servicingRouter = router({
       totalPrincipal: parseFloat(String(r.totalPrincipal ?? '0')),
     }));
   }),
+
+  // ── Request Payoff ───────────────────────────────────────────────────────
+  requestPayoff: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      requestedPayoffDate: z.string().datetime(),
+      notes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
+      ensureTenant(tenantId, loan.tenantId);
+
+      const asOfDate = new Date(input.requestedPayoffDate);
+      const currentPrincipal = parseDecimal(loan.currentPrincipal);
+      const annualRate = parseDecimal(loan.interestRate) / 100;
+      const fromDate = loan.lastPaymentDate ?? loan.fundedDate;
+      const accruedInterest = calcAccruedInterest(currentPrincipal, annualRate, fromDate, asOfDate);
+      const outstandingFees = await getOutstandingFeesTotal(input.loanId);
+      const perDiem = (currentPrincipal * annualRate) / 365;
+      const totalPayoff = calcPayoffAmount(currentPrincipal, accruedInterest, outstandingFees, 0);
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const [result] = await db.insert(payoffRequests).values({
+        tenantId,
+        loanId: input.loanId,
+        requestedBy: ctx.user.id,
+        status: 'pending',
+        requestedPayoffDate: asOfDate,
+        payoffAmount: String(Math.round(totalPayoff * 100) / 100),
+        principalBalance: String(Math.round(currentPrincipal * 100) / 100),
+        accruedInterest: String(Math.round(accruedInterest * 100) / 100),
+        outstandingFees: String(Math.round(outstandingFees * 100) / 100),
+        perDiem: String(Math.round(perDiem * 10000) / 10000),
+        notes: input.notes,
+      });
+
+      const insertId = (result as any).insertId as number;
+
+      await notifyOwner({
+        title: `Payoff Request — ${loan.loanNumber}`,
+        content: `A payoff request has been submitted for loan ${loan.loanNumber} (${loan.borrowerFirstName} ${loan.borrowerLastName}).\n\nRequested payoff date: ${asOfDate.toLocaleDateString()}\nPayoff amount: $${Math.round(totalPayoff * 100) / 100}\nPer diem: $${Math.round(perDiem * 100) / 100}/day\n\nPlease review and respond to the borrower.`,
+      });
+
+      return { id: insertId, payoffAmount: Math.round(totalPayoff * 100) / 100, perDiem: Math.round(perDiem * 100) / 100 };
+    }),
+
+  // ── List Payoff Requests ─────────────────────────────────────────────────
+  listPayoffRequests: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const rows = await db
+        .select()
+        .from(payoffRequests)
+        .where(and(eq(payoffRequests.loanId, input.loanId), eq(payoffRequests.tenantId, tenantId)))
+        .orderBy(desc(payoffRequests.createdAt));
+      return rows;
+    }),
 });

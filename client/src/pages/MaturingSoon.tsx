@@ -25,6 +25,7 @@ import {
   TrendingUp,
   AlertTriangle,
   Clock,
+  FileText,
 } from "lucide-react";
 
 function fmt(val: number | null | undefined) {
@@ -87,11 +88,7 @@ const TIER_ORDER: UrgencyTier[] = ["0-7", "8-14", "15-30"];
 
 // ── Extend Dialog ─────────────────────────────────────────────────────────────
 interface ExtendDialogProps {
-  loan: {
-    id: number;
-    loanNumber: string;
-    maturityDate: Date | string;
-  };
+  loan: { id: number; loanNumber: string; maturityDate: Date | string };
   open: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -175,10 +172,119 @@ function ExtendDialog({ loan, open, onClose, onSuccess }: ExtendDialogProps) {
   );
 }
 
+// ── Request Payoff Dialog ─────────────────────────────────────────────────────
+interface PayoffDialogProps {
+  loan: { id: number; loanNumber: string; maturityDate: Date | string };
+  open: boolean;
+  onClose: () => void;
+}
+
+function PayoffDialog({ loan, open, onClose }: PayoffDialogProps) {
+  const [payoffDate, setPayoffDate] = useState(() => {
+    const d = new Date(loan.maturityDate);
+    return d.toISOString().split("T")[0];
+  });
+  const [notes, setNotes] = useState("");
+  const [result, setResult] = useState<{ payoffAmount: number; perDiem: number } | null>(null);
+
+  const requestMutation = trpc.servicing.requestPayoff.useMutation({
+    onSuccess: (res) => {
+      setResult(res);
+      toast.success(`Payoff request submitted for ${loan.loanNumber}. Servicer has been notified.`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleClose = () => {
+    setResult(null);
+    setNotes("");
+    onClose();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Request Payoff — {loan.loanNumber}</DialogTitle>
+        </DialogHeader>
+        {result ? (
+          <div className="space-y-4 py-2">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-md p-4 space-y-2">
+              <p className="text-sm font-semibold text-emerald-800">Payoff Request Submitted</p>
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <p className="text-muted-foreground text-xs">Payoff Amount</p>
+                  <p className="font-bold text-emerald-700">{fmt(result.payoffAmount)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">Per Diem</p>
+                  <p className="font-semibold">{fmt(result.perDiem)}/day</p>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                The servicer has been notified. A formal payoff letter will be issued within 1–2 business days.
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <Button onClick={handleClose}>Close</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4 py-2">
+            <div className="bg-muted/50 rounded-md p-3 text-sm">
+              <p className="text-muted-foreground">
+                Scheduled maturity: <span className="font-semibold text-foreground">{fmtDate(loan.maturityDate)}</span>
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                The payoff quote will be calculated as of the requested date, including accrued interest and outstanding fees.
+              </p>
+            </div>
+            <div>
+              <Label>Requested Payoff Date *</Label>
+              <Input
+                type="date"
+                className="mt-1"
+                value={payoffDate}
+                onChange={(e) => setPayoffDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <Label>Notes (optional)</Label>
+              <Textarea
+                className="mt-1"
+                placeholder="e.g. Refinancing with another lender, please expedite..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={3}
+              />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button
+                disabled={!payoffDate || requestMutation.isPending}
+                onClick={() => requestMutation.mutate({
+                  loanId: loan.id,
+                  requestedPayoffDate: new Date(payoffDate).toISOString(),
+                  notes: notes || undefined,
+                })}
+              >
+                {requestMutation.isPending
+                  ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />Submitting...</>
+                  : "Submit Payoff Request"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function MaturingSoon() {
   const [search, setSearch] = useState("");
   const [extendTarget, setExtendTarget] = useState<{ id: number; loanNumber: string; maturityDate: Date | string } | null>(null);
+  const [payoffTarget, setPayoffTarget] = useState<{ id: number; loanNumber: string; maturityDate: Date | string } | null>(null);
 
   const utils = trpc.useUtils();
   const { data: alerts = [], isLoading } = trpc.servicing.getMaturityAlerts.useQuery(
@@ -318,7 +424,7 @@ export default function MaturingSoon() {
                         <TableHead>Maturity Date</TableHead>
                         <TableHead>Days Left</TableHead>
                         <TableHead>Status</TableHead>
-                        <TableHead className="text-right">Action</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -356,15 +462,26 @@ export default function MaturingSoon() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 text-xs gap-1"
-                              onClick={() => setExtendTarget({ id: loan.id, loanNumber: loan.loanNumber, maturityDate: loan.maturityDate })}
-                            >
-                              <CalendarPlus className="w-3.5 h-3.5" />
-                              Extend
-                            </Button>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs gap-1"
+                                onClick={() => setExtendTarget({ id: loan.id, loanNumber: loan.loanNumber, maturityDate: loan.maturityDate })}
+                              >
+                                <CalendarPlus className="w-3.5 h-3.5" />
+                                Extend
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs gap-1 border-blue-200 text-blue-700 hover:bg-blue-50"
+                                onClick={() => setPayoffTarget({ id: loan.id, loanNumber: loan.loanNumber, maturityDate: loan.maturityDate })}
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                Request Payoff
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -377,13 +494,22 @@ export default function MaturingSoon() {
         </div>
       )}
 
-      {/* Extend Dialog — rendered once, driven by extendTarget state */}
+      {/* Extend Dialog */}
       {extendTarget && (
         <ExtendDialog
           loan={extendTarget}
           open={!!extendTarget}
           onClose={() => setExtendTarget(null)}
           onSuccess={() => utils.servicing.getMaturityAlerts.invalidate()}
+        />
+      )}
+
+      {/* Request Payoff Dialog */}
+      {payoffTarget && (
+        <PayoffDialog
+          loan={payoffTarget}
+          open={!!payoffTarget}
+          onClose={() => setPayoffTarget(null)}
         />
       )}
     </div>

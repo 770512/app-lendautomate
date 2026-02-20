@@ -1131,3 +1131,31 @@ export const automationLogs = mysqlTable("automation_logs", {
 ]);
 export type AutomationLog = typeof automationLogs.$inferSelect;
 export type InsertAutomationLog = typeof automationLogs.$inferInsert;
+
+// ─────────────────────────────────────────────
+// PAYOFF REQUESTS
+// ─────────────────────────────────────────────
+export const payoffRequests = mysqlTable("payoff_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  requestedBy: int("requestedBy").references(() => users.id),
+  status: mysqlEnum("status", ["pending", "quoted", "accepted", "cancelled", "completed"]).default("pending").notNull(),
+  requestedPayoffDate: timestamp("requestedPayoffDate").notNull(),
+  // Snapshot of the payoff quote at time of request
+  payoffAmount: decimal("payoffAmount", { precision: 15, scale: 2 }),
+  principalBalance: decimal("principalBalance", { precision: 15, scale: 2 }),
+  accruedInterest: decimal("accruedInterest", { precision: 15, scale: 2 }),
+  outstandingFees: decimal("outstandingFees", { precision: 15, scale: 2 }),
+  perDiem: decimal("perDiem", { precision: 10, scale: 4 }),
+  notes: text("notes"),
+  completedAt: timestamp("completedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_payoff_requests_tenantId").on(t.tenantId),
+  index("idx_payoff_requests_loanId").on(t.loanId),
+  index("idx_payoff_requests_status").on(t.status),
+]);
+export type PayoffRequest = typeof payoffRequests.$inferSelect;
+export type InsertPayoffRequest = typeof payoffRequests.$inferInsert;

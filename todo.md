@@ -415,3 +415,8 @@
 - [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)
 - [x] CSV export on Loans page
 - [x] CSV export on Deals page
+
+## Features (Review Round 4)
+- [ ] Payoff request workflow (DB table, backend procedure, Maturing Soon UI button)
+- [ ] Send Test Digest Now button in Tenant Config Daily Deals Digest card
+- [ ] HTML email template for borrower maturity notices

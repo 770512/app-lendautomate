@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal } from "lucide-react";
 
 const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
@@ -20,6 +20,34 @@ const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   rehab: { label: "Rehab Loan", color: "bg-yellow-100 text-yellow-800" },
   commercial: { label: "Commercial Loan", color: "bg-purple-100 text-purple-800" },
 };
+
+// ── Send Test Digest Button ──────────────────────────────────────────────────
+function SendTestDigestButton() {
+  const testDigestMutation = trpc.system.sendTestDigest.useMutation({
+    onSuccess: (res) => {
+      if (res.success) {
+        toast.success(res.message ?? "Test digest sent successfully.");
+      } else {
+        toast.warning(res.message ?? "Nothing to send.");
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="gap-1.5"
+      disabled={testDigestMutation.isPending}
+      onClick={() => testDigestMutation.mutate()}
+    >
+      {testDigestMutation.isPending
+        ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Sending...</>
+        : <><SendHorizonal className="w-3.5 h-3.5" />Send Test Now</>}
+    </Button>
+  );
+}
 
 export default function TenantConfig() {
   const { localUser } = useLocalAuth();
@@ -484,6 +512,14 @@ export default function TenantConfig() {
                     })}
                   </div>
                   <p className="text-xs text-muted-foreground">Only deals in selected stages appear in the digest</p>
+                </div>
+                {/* Send Test Digest */}
+                <div className="flex items-center justify-between pt-4 border-t">
+                  <div>
+                    <p className="font-medium text-sm">Preview Digest</p>
+                    <p className="text-xs text-muted-foreground">Send a test notification now to verify content and formatting</p>
+                  </div>
+                  <SendTestDigestButton />
                 </div>
               </CardContent>
             </Card>
