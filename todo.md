@@ -407,6 +407,9 @@
 - [x] Maturing Soon page (filtered loans view for loans maturing within 30 days)
 - [x] Email notification on role change (notify user when promoted/demoted)
 - [x] Daily pending deals digest email for loan officers (cron job)
+- [x] Inline Extend dialog on Maturing Soon page
+- [x] Digest schedule configurability in Tenant Settings
+- [x] Automated borrower maturity notice for Critical tier loans (≤7 days)
 
 ## Features (Review Round 1)
 - [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)

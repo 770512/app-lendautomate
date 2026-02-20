@@ -589,6 +589,10 @@ const tenantsRouter = router({
       emailFromAddress: z.string().email().optional(),
       borrowerPortalEnabled: z.boolean().optional(),
       investorPortalEnabled: z.boolean().optional(),
+      // Digest schedule
+      digestEnabled: z.boolean().optional(),
+      digestHour: z.number().int().min(0).max(23).optional(),
+      digestStages: z.array(z.string()).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, ...data } = input;

@@ -196,6 +196,10 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Portal
   borrowerPortalEnabled: boolean("borrowerPortalEnabled").default(false).notNull(),
   investorPortalEnabled: boolean("investorPortalEnabled").default(false).notNull(),
+  // Digest schedule
+  digestEnabled: boolean("digestEnabled").default(true).notNull(),
+  digestHour: int("digestHour").default(8).notNull(), // 0-23 in server timezone
+  digestStages: json("digestStages").$type<string[]>(), // null = use default stages
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

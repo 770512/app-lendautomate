@@ -5,17 +5,20 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   CalendarClock,
+  CalendarPlus,
   DollarSign,
   Loader2,
   Search,
@@ -82,9 +85,102 @@ const TIER_CONFIG: Record<UrgencyTier, {
 
 const TIER_ORDER: UrgencyTier[] = ["0-7", "8-14", "15-30"];
 
+// ── Extend Dialog ─────────────────────────────────────────────────────────────
+interface ExtendDialogProps {
+  loan: {
+    id: number;
+    loanNumber: string;
+    maturityDate: Date | string;
+  };
+  open: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+function ExtendDialog({ loan, open, onClose, onSuccess }: ExtendDialogProps) {
+  const [extendMonths, setExtendMonths] = useState("3");
+  const [extendReason, setExtendReason] = useState("");
+
+  const extendMutation = trpc.servicing.extendLoan.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Maturity extended by ${extendMonths} month${extendMonths !== "1" ? "s" : ""}. ${res.periodsAdded} new schedule periods generated.`);
+      setExtendReason("");
+      setExtendMonths("3");
+      onSuccess();
+      onClose();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const newMaturity = (() => {
+    if (!extendMonths || parseInt(extendMonths) <= 0) return null;
+    const d = new Date(loan.maturityDate);
+    d.setMonth(d.getMonth() + parseInt(extendMonths));
+    return d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  })();
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Extend Maturity — {loan.loanNumber}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="bg-muted/50 rounded-md p-3 text-sm">
+            <p className="text-muted-foreground">
+              Current maturity: <span className="font-semibold text-foreground">{fmtDate(loan.maturityDate)}</span>
+            </p>
+            {newMaturity && (
+              <p className="text-muted-foreground mt-0.5">
+                New maturity: <span className="font-semibold text-emerald-600">{newMaturity}</span>
+              </p>
+            )}
+          </div>
+          <div>
+            <Label>Extension (months) *</Label>
+            <Select value={extendMonths} onValueChange={setExtendMonths}>
+              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {[1, 2, 3, 6, 9, 12, 18, 24, 36].map((m) => (
+                  <SelectItem key={m} value={String(m)}>{m} month{m !== 1 ? "s" : ""}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Reason *</Label>
+            <Textarea
+              className="mt-1"
+              placeholder="e.g. Borrower requested extension due to construction delays..."
+              value={extendReason}
+              onChange={(e) => setExtendReason(e.target.value)}
+              rows={3}
+            />
+            {extendReason.length > 0 && extendReason.length < 5 && (
+              <p className="text-xs text-destructive mt-1">Reason must be at least 5 characters</p>
+            )}
+          </div>
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button
+              disabled={!extendMonths || extendReason.length < 5 || extendMutation.isPending}
+              onClick={() => extendMutation.mutate({ loanId: loan.id, extensionMonths: parseInt(extendMonths), reason: extendReason })}
+            >
+              {extendMutation.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />Extending...</> : "Confirm Extension"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── Main Page ─────────────────────────────────────────────────────────────────
 export default function MaturingSoon() {
   const [search, setSearch] = useState("");
+  const [extendTarget, setExtendTarget] = useState<{ id: number; loanNumber: string; maturityDate: Date | string } | null>(null);
 
+  const utils = trpc.useUtils();
   const { data: alerts = [], isLoading } = trpc.servicing.getMaturityAlerts.useQuery(
     { daysAhead: 30 },
     { refetchInterval: 60_000 }
@@ -222,6 +318,7 @@ export default function MaturingSoon() {
                         <TableHead>Maturity Date</TableHead>
                         <TableHead>Days Left</TableHead>
                         <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -258,6 +355,17 @@ export default function MaturingSoon() {
                               {loan.status}
                             </Badge>
                           </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs gap-1"
+                              onClick={() => setExtendTarget({ id: loan.id, loanNumber: loan.loanNumber, maturityDate: loan.maturityDate })}
+                            >
+                              <CalendarPlus className="w-3.5 h-3.5" />
+                              Extend
+                            </Button>
+                          </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
@@ -267,6 +375,16 @@ export default function MaturingSoon() {
             );
           })}
         </div>
+      )}
+
+      {/* Extend Dialog — rendered once, driven by extendTarget state */}
+      {extendTarget && (
+        <ExtendDialog
+          loan={extendTarget}
+          open={!!extendTarget}
+          onClose={() => setExtendTarget(null)}
+          onSuccess={() => utils.servicing.getMaturityAlerts.invalidate()}
+        />
       )}
     </div>
   );

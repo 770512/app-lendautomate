@@ -418,6 +418,75 @@ export default function TenantConfig() {
               </CardContent>
             </Card>
 
+            {/* ── Daily Deals Digest ────────────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base">Daily Deals Digest</CardTitle>
+                <CardDescription>Configure when the pending deals summary notification fires each weekday</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="flex items-center justify-between py-3 border-b">
+                  <div>
+                    <p className="font-medium text-sm">Enable Daily Digest</p>
+                    <p className="text-xs text-muted-foreground">Send a morning summary of deals awaiting action</p>
+                  </div>
+                  <Switch
+                    checked={settings?.digestEnabled ?? true}
+                    onCheckedChange={(v) => updateSettings.mutate({ tenantId, digestEnabled: v })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Send Time (server timezone)</Label>
+                  <Select
+                    value={String(settings?.digestHour ?? 8)}
+                    onValueChange={(v) => updateSettings.mutate({ tenantId, digestHour: parseInt(v) })}
+                    disabled={!(settings?.digestEnabled ?? true)}
+                  >
+                    <SelectTrigger className="w-48">
+                      <SelectValue placeholder="Select hour" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 24 }, (_, i) => (
+                        <SelectItem key={i} value={String(i)}>
+                          {i.toString().padStart(2, "0")}:00
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Digest runs Monday–Friday at the selected hour</p>
+                </div>
+                <div className="space-y-2">
+                  <Label>Stages to Include</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {["underwriting", "approved", "conditional_approval", "processing", "clear_to_close"].map((stage) => {
+                      const activeStages: string[] = (settings?.digestStages as string[] | null) ?? ["underwriting", "approved", "conditional_approval"];
+                      const isActive = activeStages.includes(stage);
+                      return (
+                        <button
+                          key={stage}
+                          type="button"
+                          disabled={!(settings?.digestEnabled ?? true)}
+                          onClick={() => {
+                            const next = isActive
+                              ? activeStages.filter((s) => s !== stage)
+                              : [...activeStages, stage];
+                            updateSettings.mutate({ tenantId, digestStages: next });
+                          }}
+                          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                            isActive
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-muted text-muted-foreground border-border hover:border-primary/50"
+                          } disabled:opacity-40 disabled:cursor-not-allowed`}
+                        >
+                          {stage.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">Only deals in selected stages appear in the digest</p>
+                </div>
+              </CardContent>
+            </Card>
             <Card className="border shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Jurisdiction & Compliance</CardTitle>

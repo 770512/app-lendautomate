@@ -71,6 +71,13 @@
       "when": 1771574551439,
       "tag": "0009_fuzzy_nightcrawler",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1771591137017,
+      "tag": "0010_clever_retro_girl",
+      "breakpoints": true
     }
   ]
 }
