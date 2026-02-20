@@ -196,6 +196,7 @@ export const dealsRouter = router({
       search: z.string().optional(),
       sortBy: z.enum(["createdAt", "loanAmount", "loanNumber", "stage"]).default("createdAt"),
       sortDir: z.enum(["asc", "desc"]).default("desc"),
+      eligibilityStatus: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -416,6 +417,62 @@ export const dealsRouter = router({
         .where(and(eq(eligibilityOverrides.dealId, input.dealId), eq(eligibilityOverrides.tenantId, tenantId)))
         .orderBy(eligibilityOverrides.createdAt);
       return rows;
+    }),
+
+
+  recheckEligibility: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const deal = await getDealById(input.dealId, tenantId);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+      const { deal: dealData } = deal;
+      const settings = await getTenantSettings(tenantId);
+      const failures: Array<{ field: string; rule: string; value: string; limit: string }> = [];
+      const loanAmount = dealData.loanAmount ? Number(dealData.loanAmount) : undefined;
+      const ltv = dealData.ltv ? Number(dealData.ltv) : undefined;
+      const creditScore = dealData.creditScore ?? undefined;
+      const dscr = dealData.dscr ? Number(dealData.dscr) : undefined;
+      const termMonths = dealData.termMonths ?? undefined;
+      if (settings?.eligMaxLtv !== null && settings?.eligMaxLtv !== undefined && ltv !== undefined) {
+        if (ltv > Number(settings.eligMaxLtv)) failures.push({ field: "LTV", rule: "Max LTV exceeded", value: `${ltv}%`, limit: `${settings.eligMaxLtv}%` });
+      }
+      if (settings?.eligMinCreditScore !== null && settings?.eligMinCreditScore !== undefined && creditScore !== undefined) {
+        if (creditScore < settings.eligMinCreditScore) failures.push({ field: "Credit Score", rule: "Below minimum credit score", value: String(creditScore), limit: String(settings.eligMinCreditScore) });
+      }
+      if (settings?.eligMaxLoanAmount !== null && settings?.eligMaxLoanAmount !== undefined && loanAmount !== undefined) {
+        if (loanAmount > Number(settings.eligMaxLoanAmount)) failures.push({ field: "Loan Amount", rule: "Exceeds maximum loan amount", value: `$${loanAmount.toLocaleString()}`, limit: `$${Number(settings.eligMaxLoanAmount).toLocaleString()}` });
+      }
+      if (settings?.eligMinLoanAmount !== null && settings?.eligMinLoanAmount !== undefined && loanAmount !== undefined) {
+        if (loanAmount < Number(settings.eligMinLoanAmount)) failures.push({ field: "Loan Amount", rule: "Below minimum loan amount", value: `$${loanAmount.toLocaleString()}`, limit: `$${Number(settings.eligMinLoanAmount).toLocaleString()}` });
+      }
+      if (settings?.eligMinDscr !== null && settings?.eligMinDscr !== undefined && dscr !== undefined) {
+        if (dscr < Number(settings.eligMinDscr)) failures.push({ field: "DSCR", rule: "Below minimum DSCR", value: String(dscr), limit: String(settings.eligMinDscr) });
+      }
+      if (settings?.eligApprovedStates && (settings.eligApprovedStates as string[]).length > 0 && dealData.propertyState) {
+        if (!(settings.eligApprovedStates as string[]).includes(dealData.propertyState)) failures.push({ field: "Property State", rule: "State not in approved list", value: dealData.propertyState, limit: (settings.eligApprovedStates as string[]).join(", ") });
+      }
+      if (settings?.eligApprovedPropertyTypes && (settings.eligApprovedPropertyTypes as string[]).length > 0 && dealData.propertyType) {
+        if (!(settings.eligApprovedPropertyTypes as string[]).includes(dealData.propertyType)) failures.push({ field: "Property Type", rule: "Property type not approved", value: dealData.propertyType, limit: (settings.eligApprovedPropertyTypes as string[]).join(", ") });
+      }
+      if (settings?.eligMinTermMonths !== null && settings?.eligMinTermMonths !== undefined && termMonths !== undefined) {
+        if (termMonths < settings.eligMinTermMonths) failures.push({ field: "Loan Term", rule: "Below minimum term", value: `${termMonths} months`, limit: `${settings.eligMinTermMonths} months` });
+      }
+      if (settings?.eligMaxTermMonths !== null && settings?.eligMaxTermMonths !== undefined && termMonths !== undefined) {
+        if (termMonths > settings.eligMaxTermMonths) failures.push({ field: "Loan Term", rule: "Exceeds maximum term", value: `${termMonths} months`, limit: `${settings.eligMaxTermMonths} months` });
+      }
+      const eligibilityStatus = failures.length === 0 ? "eligible" : "ineligible";
+      await updateDeal(input.dealId, tenantId, { eligibilityStatus, eligibilityCheckedAt: new Date(), eligibilityFailures: failures } as any);
+      await addDealTimeline({
+        dealId: input.dealId, tenantId,
+        userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null, userName: ctx.user?.name ?? null,
+        eventType: "system",
+        title: `Manual Re-check: ${eligibilityStatus === "eligible" ? "✓ Eligible" : `✗ Ineligible (${failures.length} failure${failures.length > 1 ? "s" : ""})`}`,
+        description: failures.length === 0 ? "Deal passed all eligibility rules." : failures.map((f: any) => `${f.field}: ${f.rule}`).join("; "),
+        metadata: { failures },
+      });
+      return { eligibilityStatus, failures };
     }),
 
   // ── Assign LO / UW / CL ─────────────────────────────────────────────────────

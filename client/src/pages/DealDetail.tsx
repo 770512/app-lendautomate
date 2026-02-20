@@ -17,8 +17,10 @@ import {
 import {
   ArrowLeft, Building2, User, DollarSign, FileText, CheckSquare,
   Clock, MessageSquare, Loader2, Plus, Check,
-  AlertCircle, Edit2, Save, Zap, ExternalLink, Upload, Link2
+  AlertCircle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
+  ShieldCheck, ShieldAlert, RefreshCw, ShieldOff
 } from "lucide-react";
+import { useAuth } from "@/_core/hooks/useAuth";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -92,7 +94,20 @@ export default function DealDetail() {
   });
 
   const utils = trpc.useUtils();
+  const { user } = useAuth();
   const { data, isLoading } = trpc.deals.get.useQuery({ id: dealId });
+  const { data: overridesData, refetch: refetchOverrides } = trpc.deals.listEligibilityOverrides.useQuery(
+    { dealId },
+    { enabled: !isLoading && !!dealId }
+  );
+  const recheckEligibility = trpc.deals.recheckEligibility.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Re-check complete: ${result.eligibilityStatus === "eligible" ? "✓ Eligible" : `✗ Ineligible (${result.failures.length} issue${result.failures.length !== 1 ? "s" : ""})` }`);
+      utils.deals.get.invalidate({ id: dealId });
+      refetchOverrides();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const updateStage = trpc.deals.updateStage.useMutation({
     onSuccess: () => { toast.success("Stage updated"); utils.deals.get.invalidate({ id: dealId }); },
@@ -370,6 +385,19 @@ export default function DealDetail() {
           </TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
+          <TabsTrigger value="overrides" className="flex items-center gap-1">
+            {(deal as any).eligibilityStatus === "ineligible" ? (
+              <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
+            ) : (deal as any).eligibilityStatus === "eligible" ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-green-500" />
+            ) : (
+              <ShieldOff className="w-3.5 h-3.5 text-muted-foreground" />
+            )}
+            Eligibility
+            {overridesData && overridesData.length > 0 && (
+              <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5">{overridesData.length}</span>
+            )}
+          </TabsTrigger>
         </TabsList>
 
         {/* Overview Tab */}
@@ -754,6 +782,120 @@ export default function DealDetail() {
                 </CardContent>
               </Card>
             ))}
+          </div>
+        </TabsContent>
+
+        {/* Eligibility & Overrides Tab */}
+        <TabsContent value="overrides">
+          <div className="space-y-4">
+            {/* Eligibility Status Card */}
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    {(deal as any).eligibilityStatus === "eligible" ? (
+                      <ShieldCheck className="w-5 h-5 text-green-500" />
+                    ) : (deal as any).eligibilityStatus === "ineligible" ? (
+                      <ShieldAlert className="w-5 h-5 text-red-500" />
+                    ) : (
+                      <ShieldOff className="w-5 h-5 text-muted-foreground" />
+                    )}
+                    Eligibility Status
+                  </CardTitle>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => recheckEligibility.mutate({ dealId })}
+                    disabled={recheckEligibility.isPending}
+                  >
+                    {recheckEligibility.isPending ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                    ) : (
+                      <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                    )}
+                    Re-check Eligibility
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {!(deal as any).eligibilityStatus ? (
+                  <div className="text-center py-6 text-muted-foreground">
+                    <ShieldOff className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                    <p className="text-sm">No eligibility check has been run yet.</p>
+                    <p className="text-xs mt-1">Move this deal to Underwriting or click Re-check to evaluate against your tenant rules.</p>
+                  </div>
+                ) : (deal as any).eligibilityStatus === "eligible" ? (
+                  <div className="flex items-center gap-3 p-3 bg-green-50 rounded-lg border border-green-200">
+                    <ShieldCheck className="w-8 h-8 text-green-500 shrink-0" />
+                    <div>
+                      <p className="font-semibold text-green-700">Deal is Eligible</p>
+                      <p className="text-xs text-green-600 mt-0.5">
+                        Passed all underwriting guardrails
+                        {(deal as any).eligibilityCheckedAt && ` · Checked ${new Date((deal as any).eligibilityCheckedAt).toLocaleString()}`}
+                      </p>
+                    </div>
+                  </div>
+                ) : (deal as any).eligibilityStatus === "override" ? (
+                  <div className="flex items-center gap-3 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                    <ShieldAlert className="w-8 h-8 text-amber-500 shrink-0" />
+                    <div>
+                      <p className="font-semibold text-amber-700">Ineligible — Override Applied</p>
+                      <p className="text-xs text-amber-600 mt-0.5">An admin has overridden the eligibility flag. See override history below.</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3 p-3 bg-red-50 rounded-lg border border-red-200">
+                      <ShieldAlert className="w-8 h-8 text-red-500 shrink-0" />
+                      <div>
+                        <p className="font-semibold text-red-700">Deal is Ineligible</p>
+                        <p className="text-xs text-red-600 mt-0.5">
+                          {((deal as any).eligibilityFailures as any[])?.length ?? 0} rule{((deal as any).eligibilityFailures as any[])?.length !== 1 ? "s" : ""} breached
+                          {(deal as any).eligibilityCheckedAt && ` · Checked ${new Date((deal as any).eligibilityCheckedAt).toLocaleString()}`}
+                        </p>
+                      </div>
+                    </div>
+                    {((deal as any).eligibilityFailures as any[] | null)?.map((f: any, i: number) => (
+                      <div key={i} className="flex items-start gap-2 p-2 bg-red-50/50 rounded border border-red-100 text-sm">
+                        <AlertCircle className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+                        <div>
+                          <span className="font-medium text-red-700">{f.field}:</span>{" "}
+                          <span className="text-red-600">{f.rule}</span>
+                          <span className="text-red-400 ml-2 text-xs">(value: {f.value}, limit: {f.limit})</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Override History */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Override History</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {!overridesData || overridesData.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">No overrides recorded for this deal.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {overridesData.map((ov: any) => (
+                      <div key={ov.id} className="border rounded-lg p-3 bg-amber-50/40">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm font-semibold text-amber-700">{ov.overriddenByName ?? ov.overriddenByEmail ?? "Admin"}</span>
+                          <span className="text-xs text-muted-foreground">{new Date(ov.createdAt).toLocaleString()}</span>
+                        </div>
+                        <p className="text-sm text-foreground">{ov.justification}</p>
+                        {ov.previousStatus && (
+                          <p className="text-xs text-muted-foreground mt-1">Previous status: <span className="capitalize">{ov.previousStatus}</span></p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
       </Tabs>

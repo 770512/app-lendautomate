@@ -61,6 +61,7 @@ export async function listDeals(
     search?: string;
     sortBy?: string;
     sortDir?: "asc" | "desc";
+    eligibilityStatus?: string;
   } = {}
 ): Promise<{ data: Deal[]; total: number }> {
   const db = await getDb();
@@ -76,6 +77,7 @@ export async function listDeals(
   if (opts.productType) conditions.push(eq(deals.productType, opts.productType as any));
   if (opts.assignedLO) conditions.push(eq(deals.assignedLO, opts.assignedLO));
   if (opts.assignedUW) conditions.push(eq(deals.assignedUW, opts.assignedUW));
+  if (opts.eligibilityStatus) conditions.push(eq(deals.eligibilityStatus as any, opts.eligibilityStatus as any));
   if (opts.search) {
     conditions.push(
       or(

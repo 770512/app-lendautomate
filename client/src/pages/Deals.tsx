@@ -87,6 +87,7 @@ export default function Deals() {
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [productFilter, setProductFilter] = useState<string>("all");
+  const [eligibilityFilter, setEligibilityFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
@@ -109,6 +110,7 @@ export default function Deals() {
     search: search || undefined,
     stage: stageFilter !== "all" ? stageFilter : undefined,
     productType: productFilter !== "all" ? productFilter : undefined,
+    eligibilityStatus: eligibilityFilter !== "all" ? eligibilityFilter : undefined,
     sortBy: "createdAt",
     sortDir: "desc",
   });
@@ -256,6 +258,24 @@ export default function Deals() {
             {STAGES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <div className="flex gap-1.5 items-center">
+          {(["all", "ineligible", "eligible", "overridden"] as const).map(v => (
+            <button
+              key={v}
+              onClick={() => { setEligibilityFilter(v); setPage(1); }}
+              className={`text-xs px-2.5 py-1 rounded-full border font-medium transition-colors ${
+                eligibilityFilter === v
+                  ? v === "ineligible" ? "bg-red-600 text-white border-red-600"
+                    : v === "eligible" ? "bg-emerald-600 text-white border-emerald-600"
+                    : v === "overridden" ? "bg-amber-500 text-white border-amber-500"
+                    : "bg-primary text-primary-foreground border-primary"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {v === "all" ? "All" : v.charAt(0).toUpperCase() + v.slice(1)}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Deal List */}
