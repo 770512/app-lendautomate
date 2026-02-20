@@ -26,6 +26,8 @@ import Funds from "./pages/Funds";
 import FundDetail from "./pages/FundDetail";
 import Investors from "./pages/Investors";
 import InvestorPortal from "./pages/InvestorPortal";
+import BorrowerLogin from "./pages/BorrowerLogin";
+import BorrowerPortal from "./pages/BorrowerPortal";
 import { useEffect } from "react";
 
 const PUBLIC_ROUTES = ["/login", "/register"];
@@ -54,6 +56,9 @@ function Router() {
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
+      <Route path="/borrower/login" component={BorrowerLogin} />
+      <Route path="/borrower/portal" component={BorrowerPortal} />
+      <Route path="/borrower" component={BorrowerLogin} />
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} />} />
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} />} />

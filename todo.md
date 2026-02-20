@@ -326,3 +326,12 @@
 - [x] Add extendLoan DB helper — update maturity date, delete future unpaid schedule periods, regenerate tail, write audit ledger entry
 - [x] Add servicing.extendLoan tRPC mutation
 - [x] Add Extend Maturity dialog to LoanDetail.tsx with new maturity date picker, extension reason, and confirmation
+
+## Borrower Portal (/borrower)
+- [x] Add borrowerSessions table to schema (loanId, token, expiresAt, tenantId)
+- [x] Run migration SQL for borrowerSessions table
+- [x] Add borrower router with: borrowerLogin (loan# + last name), getBorrowerLoan, getBorrowerSchedule, getBorrowerTransactions
+- [x] Create BorrowerLogin.tsx page at /borrower/login
+- [x] Create BorrowerPortal.tsx page at /borrower with loan summary, schedule, and transaction tabs
+- [x] Register /borrower and /borrower/login routes in App.tsx
+- [x] Add "Borrower Portal" link to sidebar navigation

@@ -50,6 +50,13 @@
       "when": 1771555763313,
       "tag": "0006_wandering_terror",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1771568889445,
+      "tag": "0007_lumpy_garia",
+      "breakpoints": true
     }
   ]
 }

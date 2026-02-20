@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import {
   LayoutDashboard, Users, Shield, Building2, Activity,
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
-  Briefcase, DollarSign, PieChart, UserCheck
+  Briefcase, DollarSign, PieChart, UserCheck, Home
 } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
@@ -22,6 +22,7 @@ const NAV_ITEMS = [
   { label: "Funds", href: "/funds", icon: PieChart },
   { label: "Investors", href: "/investors", icon: UserCheck },
   { label: "Investor Portal", href: "/investor-portal", icon: Building2 },
+  { label: "Borrower Portal", href: "/borrower", icon: Home },
   { label: "Users", href: "/users", icon: Users },
   { label: "Roles & Permissions", href: "/roles", icon: Shield },
   { label: "Tenant Config", href: "/tenants", icon: Building2 },

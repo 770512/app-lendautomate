@@ -5,6 +5,7 @@ import { leadsRouter } from "./routers/leads";
 import { fundsRouter } from "./routers/funds";
 import { dealsRouter } from "./routers/deals";
 import { servicingRouter } from "./routers/servicing";
+import { borrowerRouter } from "./routers/borrower";
 import { getLoanStats } from "./servicing.db";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage } from "./deals.db";
@@ -730,6 +731,7 @@ export const appRouter = router({
   deals: dealsRouter,
   servicing: servicingRouter,
   funds: fundsRouter,
+  borrower: borrowerRouter,
   dashboard: dashboardRouter,
 });
 

@@ -1057,3 +1057,20 @@ export const fundNavHistory = mysqlTable("fund_nav_history", {
 ]);
 export type FundNavHistory = typeof fundNavHistory.$inferSelect;
 export type InsertFundNavHistory = typeof fundNavHistory.$inferInsert;
+
+// ─────────────────────────────────────────────
+// BORROWER PORTAL SESSIONS
+// ─────────────────────────────────────────────
+export const borrowerSessions = mysqlTable("borrower_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_borrower_sessions_token").on(t.token),
+  index("idx_borrower_sessions_loanId").on(t.loanId),
+]);
+export type BorrowerSession = typeof borrowerSessions.$inferSelect;
+export type InsertBorrowerSession = typeof borrowerSessions.$inferInsert;
