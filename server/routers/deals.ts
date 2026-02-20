@@ -14,6 +14,7 @@ import {
   addDealNote, listDealNotes, updateDealNote, deleteDealNote,
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
+import { listProductDocTemplates, listProductCondTemplates } from "../db";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -140,21 +141,34 @@ export const dealsRouter = router({
 
       // Seed default document checklist
       if (input.seedDefaults !== false) {
-        const defaultDocs = getDefaultDocumentChecklist(input.productType);
-        await Promise.all(defaultDocs.map(doc =>
-          addDealDocument({ dealId, tenantId, ...doc })
-        ));
-
-        // Seed default conditions
-        const defaultConditions = getDefaultConditions(input.productType);
-        await Promise.all(defaultConditions.map(cond =>
-          addDealCondition({
-            dealId,
-            tenantId,
-            ...cond,
-            createdBy: (ctx.user as any).id,
-          })
-        ));
+        // 1. Try product-specific templates first, fall back to built-in defaults
+        const productDocTemplates = await listProductDocTemplates(tenantId, input.productType);
+        const productCondTemplates = await listProductCondTemplates(tenantId, input.productType);
+        if (productDocTemplates.length > 0) {
+          await Promise.all(productDocTemplates.map(t =>
+            addDealDocument({ dealId, tenantId, name: t.name, documentType: t.documentType, isRequired: t.isRequired, notes: t.notes ?? undefined })
+          ));
+        } else {
+          const defaultDocs = getDefaultDocumentChecklist(input.productType);
+          await Promise.all(defaultDocs.map(doc =>
+            addDealDocument({ dealId, tenantId, ...doc })
+          ));
+        }
+        if (productCondTemplates.length > 0) {
+          await Promise.all(productCondTemplates.map(t =>
+            addDealCondition({ dealId, tenantId, title: t.title, conditionType: t.conditionType, priority: t.priority ?? "medium", category: t.category ?? undefined, description: t.description ?? undefined, createdBy: (ctx.user as any).id })
+          ));
+        } else {
+          const defaultConditions = getDefaultConditions(input.productType);
+          await Promise.all(defaultConditions.map(cond =>
+            addDealCondition({
+              dealId,
+              tenantId,
+              ...cond,
+              createdBy: (ctx.user as any).id,
+            })
+          ));
+        }
       }
 
       // Log timeline event

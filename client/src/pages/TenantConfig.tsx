@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2 } from "lucide-react";
 
 const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
@@ -64,6 +64,77 @@ export default function TenantConfig() {
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
   // Custom loan products
   const { data: customProducts, refetch: refetchCustomProducts } = trpc.loanProducts.list.useQuery({ tenantId });
+  const { data: usageStats } = trpc.loanProducts.usageStats.useQuery({ tenantId });
+  // Template dialog state
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false);
+  const [templateProductCode, setTemplateProductCode] = useState("");
+  const [templateProductName, setTemplateProductName] = useState("");
+  const [newDocName, setNewDocName] = useState("");
+  const [newDocType, setNewDocType] = useState("appraisal");
+  const [newDocRequired, setNewDocRequired] = useState(true);
+  const [newCondTitle, setNewCondTitle] = useState("");
+  const [newCondType, setNewCondType] = useState<"ptd"|"ptc"|"ptp">("ptd");
+  const [newCondPriority, setNewCondPriority] = useState<"low"|"medium"|"high">("medium");
+  const { data: templateDocs, refetch: refetchTemplateDocs } = trpc.productTemplates.listDocs.useQuery(
+    { tenantId, productCode: templateProductCode },
+    { enabled: !!templateProductCode }
+  );
+  const { data: templateConds, refetch: refetchTemplateConds } = trpc.productTemplates.listConditions.useQuery(
+    { tenantId, productCode: templateProductCode },
+    { enabled: !!templateProductCode }
+  );
+  const createTemplateDoc = trpc.productTemplates.createDoc.useMutation({
+    onSuccess: () => { toast.success("Document template added"); setNewDocName(""); refetchTemplateDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteTemplateDoc = trpc.productTemplates.deleteDoc.useMutation({
+    onSuccess: () => refetchTemplateDocs(),
+    onError: (e) => toast.error(e.message),
+  });
+  const createTemplateCond = trpc.productTemplates.createCondition.useMutation({
+    onSuccess: () => { toast.success("Condition template added"); setNewCondTitle(""); refetchTemplateConds(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteTemplateCond = trpc.productTemplates.deleteCondition.useMutation({
+    onSuccess: () => refetchTemplateConds(),
+    onError: (e) => toast.error(e.message),
+  });
+  // Per-product eligibility rule dialog state
+  const [eligRuleDialogOpen, setEligRuleDialogOpen] = useState(false);
+  const [eligRuleProductCode, setEligRuleProductCode] = useState("");
+  const [eligRuleProductName, setEligRuleProductName] = useState("");
+  const { data: currentEligRule, refetch: refetchEligRule } = trpc.productEligibility.get.useQuery(
+    { tenantId, productCode: eligRuleProductCode },
+    { enabled: !!eligRuleProductCode }
+  );
+  const { data: allEligRules } = trpc.productEligibility.listAll.useQuery({ tenantId });
+  const [eligRuleForm, setEligRuleForm] = useState({ maxLtv: "", minCreditScore: "", minLoanAmount: "", maxLoanAmount: "", minDscr: "", minTermMonths: "", maxTermMonths: "", requireAppraisal: false, requireTitleInsurance: false, requireHazardInsurance: false });
+  const eligRuleInitialised = useRef<string>("" );
+  useEffect(() => {
+    if (eligRuleProductCode && eligRuleInitialised.current !== eligRuleProductCode) {
+      eligRuleInitialised.current = eligRuleProductCode;
+      if (currentEligRule) {
+        setEligRuleForm({
+          maxLtv: currentEligRule.maxLtv != null ? String(currentEligRule.maxLtv) : "",
+          minCreditScore: currentEligRule.minCreditScore != null ? String(currentEligRule.minCreditScore) : "",
+          minLoanAmount: currentEligRule.minLoanAmount != null ? String(currentEligRule.minLoanAmount) : "",
+          maxLoanAmount: currentEligRule.maxLoanAmount != null ? String(currentEligRule.maxLoanAmount) : "",
+          minDscr: currentEligRule.minDscr != null ? String(currentEligRule.minDscr) : "",
+          minTermMonths: currentEligRule.minTermMonths != null ? String(currentEligRule.minTermMonths) : "",
+          maxTermMonths: currentEligRule.maxTermMonths != null ? String(currentEligRule.maxTermMonths) : "",
+          requireAppraisal: currentEligRule.requireAppraisal ?? false,
+          requireTitleInsurance: currentEligRule.requireTitleInsurance ?? false,
+          requireHazardInsurance: currentEligRule.requireHazardInsurance ?? false,
+        });
+      } else {
+        setEligRuleForm({ maxLtv: "", minCreditScore: "", minLoanAmount: "", maxLoanAmount: "", minDscr: "", minTermMonths: "", maxTermMonths: "", requireAppraisal: false, requireTitleInsurance: false, requireHazardInsurance: false });
+      }
+    }
+  }, [currentEligRule, eligRuleProductCode]);
+  const upsertEligRule = trpc.productEligibility.upsert.useMutation({
+    onSuccess: () => { toast.success("Eligibility rules saved"); setEligRuleDialogOpen(false); eligRuleInitialised.current = ""; refetchEligRule(); },
+    onError: (e) => toast.error(e.message),
+  });
   const blankProduct = { name: "", code: "", category: "other", description: "", isEnabled: true, defaultRate: "", minRate: "", maxRate: "", defaultTermMonths: "", minTermMonths: "", maxTermMonths: "", maxLtv: "", minLoanAmount: "", maxLoanAmount: "", paymentType: "interest_only", originationFeeDefault: "", notes: "", sortOrder: 0 };
   const [productDialogOpen, setProductDialogOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<null | { id: number; name: string; code: string; category: string; description: string; isEnabled: boolean; defaultRate: string; minRate: string; maxRate: string; defaultTermMonths: string; minTermMonths: string; maxTermMonths: string; maxLtv: string; minLoanAmount: string; maxLoanAmount: string; paymentType: string; originationFeeDefault: string; notes: string; sortOrder: number; }>(null);
@@ -377,6 +448,22 @@ export default function TenantConfig() {
                         {lp.maxLoanAmount && <div><span className="text-muted-foreground">Max: </span><span className="font-medium">${Number(lp.maxLoanAmount).toLocaleString()}</span></div>}
                         {lp.originationFeeDefault && <div><span className="text-muted-foreground">Orig Fee: </span><span className="font-medium">{lp.originationFeeDefault}%</span></div>}
                       </div>
+                      {/* Usage stats + action buttons */}
+                      <div className="flex items-center justify-between mt-3 pt-3 border-t">
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <BarChart2 className="w-3.5 h-3.5" />
+                          <span className="font-medium text-foreground">{(usageStats ?? []).find(s => s.productType === lp.code)?.count ?? 0}</span>
+                          <span>active deals</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => { setTemplateProductCode(lp.code); setTemplateProductName(lp.name); setTemplateDialogOpen(true); }}>
+                            <FileText className="w-3 h-3" />Templates
+                          </Button>
+                          <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={() => { setEligRuleProductCode(lp.code); setEligRuleProductName(lp.name); eligRuleInitialised.current = ""; setEligRuleDialogOpen(true); }}>
+                            <ShieldCheck className="w-3 h-3" />Eligibility
+                          </Button>
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 ))}
@@ -506,6 +593,135 @@ export default function TenantConfig() {
                 >
                   {(createLoanProduct.isPending || updateLoanProduct.isPending) ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
                   {editingProduct ? "Save Changes" : "Create Product"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Product Template Dialog */}
+          <Dialog open={templateDialogOpen} onOpenChange={(open) => { setTemplateDialogOpen(open); if (!open) { setTemplateProductCode(""); setTemplateProductName(""); setNewDocName(""); setNewCondTitle(""); } }}>
+            <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2"><FileText className="w-4 h-4" />Document &amp; Condition Templates</DialogTitle>
+                <DialogDescription>Define default documents and conditions that are auto-seeded when a deal is created with <strong>{templateProductName}</strong>.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-6 py-2">
+                {/* Document Templates */}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3 flex items-center gap-1.5"><FileText className="w-3.5 h-3.5" />Document Templates</p>
+                  <div className="space-y-2 mb-3">
+                    {(templateDocs ?? []).length === 0 ? (
+                      <p className="text-xs text-muted-foreground italic">No document templates yet.</p>
+                    ) : (templateDocs ?? []).map((d) => (
+                      <div key={d.id} className="flex items-center justify-between p-2 rounded-md border bg-muted/30">
+                        <div>
+                          <p className="text-sm font-medium">{d.name}</p>
+                          <p className="text-xs text-muted-foreground capitalize">{d.documentType.replace(/_/g, " ")} {d.isRequired ? "· Required" : "· Optional"}</p>
+                        </div>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => deleteTemplateDoc.mutate({ id: d.id, tenantId })}><Trash2 className="w-3.5 h-3.5" /></Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input placeholder="Document name" className="flex-1" value={newDocName} onChange={(e) => setNewDocName(e.target.value)} />
+                    <Select value={newDocType} onValueChange={setNewDocType}>
+                      <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {["appraisal","title_report","insurance","income_verification","bank_statement","tax_return","entity_docs","purchase_contract","other"].map(t => (
+                          <SelectItem key={t} value={t}>{t.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <div className="flex items-center gap-1.5">
+                      <Switch checked={newDocRequired} onCheckedChange={setNewDocRequired} />
+                      <span className="text-xs whitespace-nowrap">Required</span>
+                    </div>
+                    <Button size="sm" disabled={!newDocName.trim() || createTemplateDoc.isPending} onClick={() => createTemplateDoc.mutate({ tenantId, productCode: templateProductCode, name: newDocName, documentType: newDocType, isRequired: newDocRequired })}>
+                      <Plus className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+                {/* Condition Templates */}
+                <div className="border-t pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3 flex items-center gap-1.5"><ListChecks className="w-3.5 h-3.5" />Condition Templates</p>
+                  <div className="space-y-2 mb-3">
+                    {(templateConds ?? []).length === 0 ? (
+                      <p className="text-xs text-muted-foreground italic">No condition templates yet.</p>
+                    ) : (templateConds ?? []).map((c) => (
+                      <div key={c.id} className="flex items-center justify-between p-2 rounded-md border bg-muted/30">
+                        <div>
+                          <p className="text-sm font-medium">{c.title}</p>
+                          <p className="text-xs text-muted-foreground">{c.conditionType.toUpperCase()} · {c.priority} priority</p>
+                        </div>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => deleteTemplateCond.mutate({ id: c.id, tenantId })}><Trash2 className="w-3.5 h-3.5" /></Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input placeholder="Condition title" className="flex-1" value={newCondTitle} onChange={(e) => setNewCondTitle(e.target.value)} />
+                    <Select value={newCondType} onValueChange={(v) => setNewCondType(v as "ptd"|"ptc"|"ptp")}>
+                      <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ptd">PTD</SelectItem>
+                        <SelectItem value="ptc">PTC</SelectItem>
+                        <SelectItem value="ptp">PTP</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Select value={newCondPriority} onValueChange={(v) => setNewCondPriority(v as "low"|"medium"|"high")}>
+                      <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" disabled={!newCondTitle.trim() || createTemplateCond.isPending} onClick={() => createTemplateCond.mutate({ tenantId, productCode: templateProductCode, title: newCondTitle, conditionType: newCondType, priority: newCondPriority })}>
+                      <Plus className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setTemplateDialogOpen(false)}>Close</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          {/* Per-product Eligibility Rules Dialog */}
+          <Dialog open={eligRuleDialogOpen} onOpenChange={(open) => { setEligRuleDialogOpen(open); if (!open) { setEligRuleProductCode(""); setEligRuleProductName(""); eligRuleInitialised.current = ""; } }}>
+            <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-600" />Eligibility Rules — {eligRuleProductName}</DialogTitle>
+                <DialogDescription>Override the tenant-wide eligibility guardrails for this specific product. Leave a field blank to inherit the tenant default.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5"><Label className="text-sm">Max LTV (%)</Label><Input type="number" step="0.01" placeholder="inherit" value={eligRuleForm.maxLtv} onChange={(e) => setEligRuleForm(f => ({ ...f, maxLtv: e.target.value }))} /></div>
+                  <div className="space-y-1.5"><Label className="text-sm">Min Credit Score</Label><Input type="number" placeholder="inherit" value={eligRuleForm.minCreditScore} onChange={(e) => setEligRuleForm(f => ({ ...f, minCreditScore: e.target.value }))} /></div>
+                  <div className="space-y-1.5"><Label className="text-sm">Min Loan Amount ($)</Label><Input type="number" placeholder="inherit" value={eligRuleForm.minLoanAmount} onChange={(e) => setEligRuleForm(f => ({ ...f, minLoanAmount: e.target.value }))} /></div>
+                  <div className="space-y-1.5"><Label className="text-sm">Max Loan Amount ($)</Label><Input type="number" placeholder="inherit" value={eligRuleForm.maxLoanAmount} onChange={(e) => setEligRuleForm(f => ({ ...f, maxLoanAmount: e.target.value }))} /></div>
+                  <div className="space-y-1.5"><Label className="text-sm">Min DSCR</Label><Input type="number" step="0.01" placeholder="inherit" value={eligRuleForm.minDscr} onChange={(e) => setEligRuleForm(f => ({ ...f, minDscr: e.target.value }))} /></div>
+                  <div className="space-y-1.5"><Label className="text-sm">Min Term (mo)</Label><Input type="number" placeholder="inherit" value={eligRuleForm.minTermMonths} onChange={(e) => setEligRuleForm(f => ({ ...f, minTermMonths: e.target.value }))} /></div>
+                  <div className="space-y-1.5"><Label className="text-sm">Max Term (mo)</Label><Input type="number" placeholder="inherit" value={eligRuleForm.maxTermMonths} onChange={(e) => setEligRuleForm(f => ({ ...f, maxTermMonths: e.target.value }))} /></div>
+                </div>
+                <div className="border-t pt-3 space-y-2.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Required at Origination</p>
+                  {([
+                    { key: "requireAppraisal" as const, label: "Require Appraisal" },
+                    { key: "requireTitleInsurance" as const, label: "Require Title Insurance" },
+                    { key: "requireHazardInsurance" as const, label: "Require Hazard Insurance" },
+                  ]).map(({ key, label }) => (
+                    <div key={key} className="flex items-center justify-between">
+                      <Label className="text-sm">{label}</Label>
+                      <Switch checked={eligRuleForm[key]} onCheckedChange={(v) => setEligRuleForm(f => ({ ...f, [key]: v }))} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setEligRuleDialogOpen(false)}>Cancel</Button>
+                <Button disabled={upsertEligRule.isPending} onClick={() => upsertEligRule.mutate({ tenantId, productCode: eligRuleProductCode, maxLtv: eligRuleForm.maxLtv || undefined, minCreditScore: eligRuleForm.minCreditScore ? Number(eligRuleForm.minCreditScore) : undefined, minLoanAmount: eligRuleForm.minLoanAmount || undefined, maxLoanAmount: eligRuleForm.maxLoanAmount || undefined, minDscr: eligRuleForm.minDscr || undefined, minTermMonths: eligRuleForm.minTermMonths ? Number(eligRuleForm.minTermMonths) : undefined, maxTermMonths: eligRuleForm.maxTermMonths ? Number(eligRuleForm.maxTermMonths) : undefined, requireAppraisal: eligRuleForm.requireAppraisal, requireTitleInsurance: eligRuleForm.requireTitleInsurance, requireHazardInsurance: eligRuleForm.requireHazardInsurance })}>
+                  {upsertEligRule.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Rules</>}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -885,7 +1101,54 @@ export default function TenantConfig() {
                 </div>
               </CardContent>
             </Card>
-
+            {/* ── Per-Product Eligibility Overrides ─────────────────────── */}
+            {(customProducts ?? []).length > 0 && (
+              <Card className="border shadow-sm">
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-blue-600" />
+                      Per-Product Eligibility Overrides
+                    </CardTitle>
+                    <CardDescription>Product-specific rules override the tenant-wide guardrails above.</CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead>Max LTV</TableHead>
+                        <TableHead>Min Credit</TableHead>
+                        <TableHead>Loan Range</TableHead>
+                        <TableHead className="w-10"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(customProducts ?? []).map((lp) => {
+                        const rule = (allEligRules ?? []).find(r => r.productCode === lp.code);
+                        return (
+                          <TableRow key={lp.id}>
+                            <TableCell>
+                              <p className="font-medium text-sm">{lp.name}</p>
+                              <p className="text-xs text-muted-foreground font-mono">{lp.code}</p>
+                            </TableCell>
+                            <TableCell className="text-sm">{rule?.maxLtv != null ? `${rule.maxLtv}%` : <span className="text-muted-foreground text-xs">inherit</span>}</TableCell>
+                            <TableCell className="text-sm">{rule?.minCreditScore != null ? rule.minCreditScore : <span className="text-muted-foreground text-xs">inherit</span>}</TableCell>
+                            <TableCell className="text-sm">{rule?.minLoanAmount != null || rule?.maxLoanAmount != null ? `$${Number(rule?.minLoanAmount ?? 0).toLocaleString()} – $${Number(rule?.maxLoanAmount ?? 0).toLocaleString()}` : <span className="text-muted-foreground text-xs">inherit</span>}</TableCell>
+                            <TableCell>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit eligibility rules" onClick={() => { setEligRuleProductCode(lp.code); setEligRuleProductName(lp.name); eligRuleInitialised.current = ""; setEligRuleDialogOpen(true); }}>
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            )}
             <Card className="border shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Jurisdiction & Compliance</CardTitle>

@@ -71,6 +71,8 @@ vi.mock("./db", () => ({
   upsertProductConfig: vi.fn().mockResolvedValue(undefined),
   listFeeConfigs: vi.fn().mockResolvedValue([]),
   upsertFeeConfig: vi.fn().mockResolvedValue(undefined),
+  listProductDocTemplates: vi.fn().mockResolvedValue([]),
+  listProductCondTemplates: vi.fn().mockResolvedValue([]),
 }));
 
 // ─── Context Helpers ──────────────────────────────────────────────────────────

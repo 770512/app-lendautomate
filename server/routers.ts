@@ -55,6 +55,17 @@ import {
   updateLoanProduct,
   deleteLoanProduct,
   getLoanProductById,
+  listProductDocTemplates,
+  createProductDocTemplate,
+  deleteProductDocTemplate,
+  listProductCondTemplates,
+  createProductCondTemplate,
+  deleteProductCondTemplate,
+  getProductEligibilityRule,
+  listProductEligibilityRules,
+  upsertProductEligibilityRule,
+  deleteProductEligibilityRule,
+  getProductUsageStats,
   listProductConfigs,
   listRoles,
   listTenants,
@@ -828,6 +839,105 @@ const loanProductsRouter = router({
       await logAudit({ tenantId: input.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "loan_product", entityId: String(input.id), action: "deleted" });
       return { success: true };
     }),
+  usageStats: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      return getProductUsageStats(input.tenantId);
+    }),
+});
+// ─────────────────────────────────────────────
+// PRODUCT TEMPLATES ROUTER
+// ─────────────────────────────────────────────
+const productTemplatesRouter = router({
+  listDocs: protectedProcedure
+    .input(z.object({ tenantId: z.number(), productCode: z.string() }))
+    .query(async ({ input }) => listProductDocTemplates(input.tenantId, input.productCode)),
+  createDoc: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      productCode: z.string(),
+      name: z.string().min(1),
+      documentType: z.string().min(1),
+      category: z.string().optional(),
+      isRequired: z.boolean().default(true),
+      notes: z.string().optional(),
+      sortOrder: z.number().default(0),
+    }))
+    .mutation(async ({ input }) => {
+      await createProductDocTemplate(input);
+      return { success: true };
+    }),
+  deleteDoc: protectedProcedure
+    .input(z.object({ id: z.number(), tenantId: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteProductDocTemplate(input.id, input.tenantId);
+      return { success: true };
+    }),
+  listConditions: protectedProcedure
+    .input(z.object({ tenantId: z.number(), productCode: z.string() }))
+    .query(async ({ input }) => listProductCondTemplates(input.tenantId, input.productCode)),
+  createCondition: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      productCode: z.string(),
+      conditionType: z.enum(["ptd", "ptc", "ptp"]).default("ptd"),
+      category: z.string().optional(),
+      title: z.string().min(1),
+      description: z.string().optional(),
+      priority: z.enum(["low", "medium", "high"]).default("medium"),
+      sortOrder: z.number().default(0),
+    }))
+    .mutation(async ({ input }) => {
+      await createProductCondTemplate(input);
+      return { success: true };
+    }),
+  deleteCondition: protectedProcedure
+    .input(z.object({ id: z.number(), tenantId: z.number() }))
+    .mutation(async ({ input }) => {
+      await deleteProductCondTemplate(input.id, input.tenantId);
+      return { success: true };
+    }),
+});
+// ─────────────────────────────────────────────
+// PRODUCT ELIGIBILITY RULES ROUTER
+// ─────────────────────────────────────────────
+const productEligibilityRouter = router({
+  get: protectedProcedure
+    .input(z.object({ tenantId: z.number(), productCode: z.string() }))
+    .query(async ({ input }) => getProductEligibilityRule(input.tenantId, input.productCode)),
+  listAll: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => listProductEligibilityRules(input.tenantId)),
+  upsert: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      productCode: z.string(),
+      maxLtv: z.string().optional(),
+      minCreditScore: z.number().int().optional(),
+      minLoanAmount: z.string().optional(),
+      maxLoanAmount: z.string().optional(),
+      minDscr: z.string().optional(),
+      minTermMonths: z.number().int().optional(),
+      maxTermMonths: z.number().int().optional(),
+      approvedStates: z.array(z.string()).optional(),
+      approvedPropertyTypes: z.array(z.string()).optional(),
+      requireAppraisal: z.boolean().optional(),
+      requireTitleInsurance: z.boolean().optional(),
+      requireHazardInsurance: z.boolean().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { tenantId, productCode, ...data } = input;
+      await upsertProductEligibilityRule(tenantId, productCode, data);
+      await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "product_eligibility_rule", entityId: productCode, action: "updated", after: data });
+      return { success: true };
+    }),
+  delete: protectedProcedure
+    .input(z.object({ tenantId: z.number(), productCode: z.string() }))
+    .mutation(async ({ input, ctx }) => {
+      await deleteProductEligibilityRule(input.tenantId, input.productCode);
+      await logAudit({ tenantId: input.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "product_eligibility_rule", entityId: input.productCode, action: "deleted" });
+      return { success: true };
+    }),
 });
 // ─────────────────────────────────────────────
 // FEE CONFIG ROUTER
@@ -975,6 +1085,8 @@ export const appRouter = router({
   tenants: tenantsRouter,
   productConfig: productConfigRouter,
   loanProducts: loanProductsRouter,
+  productTemplates: productTemplatesRouter,
+  productEligibility: productEligibilityRouter,
   feeConfig: feeConfigRouter,
   audit: auditRouter,
   setup: setupRouter,

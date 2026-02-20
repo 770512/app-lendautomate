@@ -5,6 +5,9 @@ import {
   auditLog,
   feeConfig,
   loanProducts,
+  productDocumentTemplates,
+  productConditionTemplates,
+  productEligibilityRules,
   permissions,
   productConfig,
   refreshTokens,
@@ -17,6 +20,9 @@ import {
   type InsertAuditLog,
   type InsertFeeConfig,
   type InsertLoanProduct,
+  type InsertProductDocumentTemplate,
+  type InsertProductConditionTemplate,
+  type InsertProductEligibilityRule,
   type InsertProductConfig,
   type InsertRole,
   type InsertTenant,
@@ -466,6 +472,100 @@ export async function deleteLoanProduct(id: number, tenantId: number) {
     .where(and(eq(loanProducts.id, id), eq(loanProducts.tenantId, tenantId)));
 }
 
+// ─────────────────────────────────────────────
+// PRODUCT DOCUMENT TEMPLATES
+// ─────────────────────────────────────────────
+export async function listProductDocTemplates(tenantId: number, productCode: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(productDocumentTemplates)
+    .where(and(eq(productDocumentTemplates.tenantId, tenantId), eq(productDocumentTemplates.productCode, productCode)))
+    .orderBy(productDocumentTemplates.sortOrder, productDocumentTemplates.name);
+}
+export async function createProductDocTemplate(data: InsertProductDocumentTemplate) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const result = await db.insert(productDocumentTemplates).values(data);
+  return result[0];
+}
+export async function deleteProductDocTemplate(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(productDocumentTemplates)
+    .where(and(eq(productDocumentTemplates.id, id), eq(productDocumentTemplates.tenantId, tenantId)));
+}
+// ─────────────────────────────────────────────
+// PRODUCT CONDITION TEMPLATES
+// ─────────────────────────────────────────────
+export async function listProductCondTemplates(tenantId: number, productCode: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(productConditionTemplates)
+    .where(and(eq(productConditionTemplates.tenantId, tenantId), eq(productConditionTemplates.productCode, productCode)))
+    .orderBy(productConditionTemplates.sortOrder, productConditionTemplates.title);
+}
+export async function createProductCondTemplate(data: InsertProductConditionTemplate) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const result = await db.insert(productConditionTemplates).values(data);
+  return result[0];
+}
+export async function deleteProductCondTemplate(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(productConditionTemplates)
+    .where(and(eq(productConditionTemplates.id, id), eq(productConditionTemplates.tenantId, tenantId)));
+}
+// ─────────────────────────────────────────────
+// PRODUCT ELIGIBILITY RULES
+// ─────────────────────────────────────────────
+export async function getProductEligibilityRule(tenantId: number, productCode: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(productEligibilityRules)
+    .where(and(eq(productEligibilityRules.tenantId, tenantId), eq(productEligibilityRules.productCode, productCode)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+export async function listProductEligibilityRules(tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(productEligibilityRules)
+    .where(eq(productEligibilityRules.tenantId, tenantId));
+}
+export async function upsertProductEligibilityRule(tenantId: number, productCode: string, data: Partial<InsertProductEligibilityRule>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const existing = await getProductEligibilityRule(tenantId, productCode);
+  if (existing) {
+    await db.update(productEligibilityRules)
+      .set({ ...data, updatedAt: new Date() })
+      .where(and(eq(productEligibilityRules.tenantId, tenantId), eq(productEligibilityRules.productCode, productCode)));
+  } else {
+    await db.insert(productEligibilityRules).values({ tenantId, productCode, ...data });
+  }
+}
+export async function deleteProductEligibilityRule(tenantId: number, productCode: string) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(productEligibilityRules)
+    .where(and(eq(productEligibilityRules.tenantId, tenantId), eq(productEligibilityRules.productCode, productCode)));
+}
+// ─────────────────────────────────────────────
+// PRODUCT USAGE ANALYTICS
+// ─────────────────────────────────────────────
+export async function getProductUsageStats(tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  // Count deals per productType for this tenant
+  const { deals } = await import("../drizzle/schema");
+  const rows = await db
+    .select({ productType: deals.productType, count: sql<number>`count(*)` })
+    .from(deals)
+    .where(eq(deals.tenantId, tenantId))
+    .groupBy(deals.productType);
+  return rows;
+}
 // ─────────────────────────────────────────────
 // SEED HELPERS
 // ─────────────────────────────────────────────

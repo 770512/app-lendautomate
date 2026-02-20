@@ -1240,3 +1240,75 @@ export const loanProducts = mysqlTable("loan_products", {
 ]);
 export type LoanProduct = typeof loanProducts.$inferSelect;
 export type InsertLoanProduct = typeof loanProducts.$inferInsert;
+
+// ─── Product Document Templates ───────────────────────────────────────────────
+// Default document checklist items for a loan product (custom or built-in code)
+export const productDocumentTemplates = mysqlTable("product_document_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  productCode: varchar("productCode", { length: 100 }).notNull(), // matches deals.productType
+  name: varchar("name", { length: 200 }).notNull(),
+  documentType: varchar("documentType", { length: 100 }).notNull(),
+  category: varchar("category", { length: 100 }),
+  isRequired: boolean("isRequired").default(true).notNull(),
+  notes: text("notes"),
+  sortOrder: int("sortOrder").default(0),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_product_doc_templates_tenant_code").on(t.tenantId, t.productCode),
+]);
+export type ProductDocumentTemplate = typeof productDocumentTemplates.$inferSelect;
+export type InsertProductDocumentTemplate = typeof productDocumentTemplates.$inferInsert;
+
+// ─── Product Condition Templates ─────────────────────────────────────────────
+// Default PTD/PTC/PTP conditions for a loan product
+export const productConditionTemplates = mysqlTable("product_condition_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  productCode: varchar("productCode", { length: 100 }).notNull(),
+  conditionType: mysqlEnum("conditionType", ["ptd", "ptc", "ptp"]).default("ptd").notNull(),
+  category: varchar("category", { length: 100 }),
+  title: varchar("title", { length: 200 }).notNull(),
+  description: text("description"),
+  priority: mysqlEnum("priority", ["low", "medium", "high"]).default("medium"),
+  sortOrder: int("sortOrder").default(0),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_product_cond_templates_tenant_code").on(t.tenantId, t.productCode),
+]);
+export type ProductConditionTemplate = typeof productConditionTemplates.$inferSelect;
+export type InsertProductConditionTemplate = typeof productConditionTemplates.$inferInsert;
+
+// ─── Product Eligibility Rules ────────────────────────────────────────────────
+// Per-product eligibility overrides — take precedence over tenant-wide settings
+export const productEligibilityRules = mysqlTable("product_eligibility_rules", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  productCode: varchar("productCode", { length: 100 }).notNull(),
+  // LTV
+  maxLtv: decimal("maxLtv", { precision: 5, scale: 2 }),
+  // Credit
+  minCreditScore: int("minCreditScore"),
+  // Loan amounts
+  minLoanAmount: decimal("minLoanAmount", { precision: 15, scale: 2 }),
+  maxLoanAmount: decimal("maxLoanAmount", { precision: 15, scale: 2 }),
+  // DSCR
+  minDscr: decimal("minDscr", { precision: 5, scale: 3 }),
+  // Term
+  minTermMonths: int("minTermMonths"),
+  maxTermMonths: int("maxTermMonths"),
+  // Approved states & property types (JSON arrays)
+  approvedStates: json("approvedStates").$type<string[]>(),
+  approvedPropertyTypes: json("approvedPropertyTypes").$type<string[]>(),
+  // Required docs flags
+  requireAppraisal: boolean("requireAppraisal"),
+  requireTitleInsurance: boolean("requireTitleInsurance"),
+  requireHazardInsurance: boolean("requireHazardInsurance"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_product_elig_rules_tenant_code").on(t.tenantId, t.productCode),
+  uniqueIndex("idx_product_elig_rules_unique").on(t.tenantId, t.productCode),
+]);
+export type ProductEligibilityRule = typeof productEligibilityRules.$inferSelect;
+export type InsertProductEligibilityRule = typeof productEligibilityRules.$inferInsert;

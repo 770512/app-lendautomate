@@ -445,3 +445,12 @@
 - [x] Custom products appear in DealCreate.tsx product type dropdown
 - [x] Custom products appear in Deals.tsx product filter dropdown
 - [x] deals.productType and loans.productType changed from enum to varchar(100) to support custom codes
+
+## Product-Level Enhancements (Phase 2)
+- [x] Schema: product_document_templates, product_condition_templates, product_eligibility_rules tables
+- [x] Backend: tRPC procedures for product templates, eligibility rules, and usage analytics
+- [x] UI: Document & Condition Templates dialog on each product card
+- [x] UI: Per-product Eligibility Rules dialog with form (LTV, credit, loan range, DSCR, term, insurance)
+- [x] UI: Per-product Eligibility Overrides summary table in Settings tab
+- [x] UI: Usage analytics badge (active deal count) on each product card
+- [x] Wire deal creation to use product-specific templates (fallback to built-in defaults)
