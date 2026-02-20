@@ -280,5 +280,16 @@
 ## Dashboard Live Stats
 - [x] Add system.getDashboardStats procedure — total AUM, active loans, pipeline value, delinquency count, fund NAV, recent activity
 - [x] Wire Dashboard home page stat cards to live data
-- [ ] Add recent activity feed (latest payments, new deals, capital calls)
+- [x] Add recent activity feed (latest payments, new deals, capital calls)
 - [ ] Add portfolio breakdown chart (loan status distribution)
+
+## Recent Activity Feed
+- [x] Add getRecentActivity DB helper — union of last 15 events from payment_transactions, deal_timeline, capital_calls
+- [x] Add dashboard.getRecentActivity tRPC procedure
+- [x] Add RecentActivity widget to Dashboard.tsx (timeline with icons, timestamps, links)
+
+## Bulk Capital Call Actions
+- [x] Add bulkMarkCapitalCallPaid DB helper — mark all unpaid responses for a capital call as paid
+- [x] Add funds.bulkMarkCapitalCallPaid tRPC procedure
+- [x] Add "Mark All Paid" button to Capital Calls tab in FundDetail.tsx
+- [x] Add confirmation dialog before bulk action

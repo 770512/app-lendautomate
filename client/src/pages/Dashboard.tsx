@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
+  CreditCard, GitBranch, PhoneCall, Clock,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -14,6 +15,19 @@ function formatCurrency(value: number) {
   if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
   if (value >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
   return `$${value.toFixed(0)}`;
+}
+
+function formatRelativeTime(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const diff = Date.now() - d.getTime();
+  const mins = Math.floor(diff / 60_000);
+  const hours = Math.floor(diff / 3_600_000);
+  const days = Math.floor(diff / 86_400_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (hours < 24) return `${hours}h ago`;
+  if (days < 7) return `${days}d ago`;
+  return d.toLocaleDateString();
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -51,6 +65,15 @@ const quickLinks = [
   { label: "Audit Log", description: "Track all system changes", href: "/audit", icon: Activity, color: "bg-orange-500" },
 ];
 
+type ActivityType = "payment" | "deal_stage" | "capital_call" | "loan_activated";
+
+const ACTIVITY_CONFIG: Record<ActivityType, { icon: React.ElementType; iconBg: string; iconColor: string }> = {
+  payment: { icon: CreditCard, iconBg: "bg-emerald-100", iconColor: "text-emerald-600" },
+  deal_stage: { icon: GitBranch, iconBg: "bg-blue-100", iconColor: "text-blue-600" },
+  capital_call: { icon: PhoneCall, iconBg: "bg-purple-100", iconColor: "text-purple-600" },
+  loan_activated: { icon: DollarSign, iconBg: "bg-teal-100", iconColor: "text-teal-600" },
+};
+
 function StatCardSkeleton() {
   return (
     <Card className="border shadow-sm">
@@ -70,6 +93,7 @@ export default function Dashboard() {
   const { localUser } = useLocalAuth();
   const [, navigate] = useLocation();
   const { data: stats, isLoading } = trpc.dashboard.getStats.useQuery();
+  const { data: activity, isLoading: activityLoading } = trpc.dashboard.getRecentActivity.useQuery({ limit: 12 });
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -116,6 +140,16 @@ export default function Dashboard() {
     (a, b) => pipelineOrder.indexOf(a.stage) - pipelineOrder.indexOf(b.stage)
   );
 
+  function handleActivityClick(event: { type: ActivityType; entityId: number }) {
+    if (event.type === "payment" || event.type === "loan_activated") {
+      navigate(`/loans/${event.entityId}`);
+    } else if (event.type === "deal_stage") {
+      navigate(`/deals/${event.entityId}`);
+    } else if (event.type === "capital_call") {
+      navigate(`/funds/${event.entityId}`);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between">
@@ -128,6 +162,7 @@ export default function Dashboard() {
         <Badge variant="outline" className="text-xs">Live</Badge>
       </div>
 
+      {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading
           ? Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)
@@ -147,8 +182,11 @@ export default function Dashboard() {
           ))}
       </div>
 
+      {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left 2/3 */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Quick Actions */}
           <div>
             <h2 className="text-base font-semibold text-foreground mb-3">Quick Actions</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -170,6 +208,7 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {/* Deal Pipeline */}
           <Card className="border shadow-sm">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -222,9 +261,72 @@ export default function Dashboard() {
               )}
             </CardContent>
           </Card>
+
+          {/* Recent Activity Feed */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base">Recent Activity</CardTitle>
+                  <CardDescription>Latest payments, stage changes, and capital calls</CardDescription>
+                </div>
+                <Clock className="w-4 h-4 text-muted-foreground" />
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {activityLoading ? (
+                <div className="px-4 py-2 space-y-3">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="flex items-start gap-3">
+                      <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
+                      <div className="flex-1 space-y-1">
+                        <Skeleton className="w-40 h-3.5 rounded" />
+                        <Skeleton className="w-56 h-3 rounded" />
+                      </div>
+                      <Skeleton className="w-12 h-3 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !activity || activity.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm px-4">
+                  No recent activity yet. Activity will appear here as you post payments, advance deals, and issue capital calls.
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {activity.map((event) => {
+                    const cfg = ACTIVITY_CONFIG[event.type as ActivityType] ?? ACTIVITY_CONFIG.payment;
+                    const Icon = cfg.icon;
+                    return (
+                      <button
+                        key={event.id}
+                        onClick={() => handleActivityClick(event as { type: ActivityType; entityId: number })}
+                        className="w-full flex items-start gap-3 px-4 py-3 hover:bg-muted/40 transition-colors text-left group"
+                      >
+                        <div className={`p-1.5 rounded-full ${cfg.iconBg} flex-shrink-0 mt-0.5`}>
+                          <Icon className={`w-3.5 h-3.5 ${cfg.iconColor}`} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-foreground leading-snug">{event.title}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5 truncate">{event.description}</p>
+                          {event.amount != null && (
+                            <p className="text-xs font-semibold text-emerald-600 mt-0.5">{formatCurrency(event.amount)}</p>
+                          )}
+                        </div>
+                        <span className="text-xs text-muted-foreground flex-shrink-0 mt-0.5">
+                          {formatRelativeTime(event.createdAt)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
+        {/* Right 1/3 */}
         <div className="space-y-4">
+          {/* Portfolio Summary */}
           <Card className="border shadow-sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Portfolio Summary</CardTitle>
@@ -266,6 +368,7 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
+          {/* Administration */}
           <Card className="border shadow-sm">
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Administration</CardTitle>
@@ -292,6 +395,7 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
+          {/* Delinquency Alert */}
           {!isLoading && delinquentCount > 0 && (
             <Card className="border border-red-200 shadow-sm bg-red-50">
               <CardContent className="p-4 flex items-start gap-3">

@@ -8,6 +8,7 @@ import { servicingRouter } from "./routers/servicing";
 import { getLoanStats } from "./servicing.db";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage } from "./deals.db";
+import { getRecentActivity } from "./dashboard.db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -668,6 +669,12 @@ const setupRouter = router({
 // DASHBOARD ROUTER
 // ─────────────────────────────────────────────
 const dashboardRouter = router({
+  getRecentActivity: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(50).optional() }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      return getRecentActivity(ctx.user.tenantId, input?.limit ?? 15);
+    }),
   getStats: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
     const tenantId = ctx.user.tenantId;

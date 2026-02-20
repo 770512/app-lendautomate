@@ -40,6 +40,8 @@ export default function FundDetail() {
   const [selectedResponse, setSelectedResponse] = useState<{ id: number; investorName: string | null; amountDue: string; amountPaid: string } | null>(null);
   const [paymentForm, setPaymentForm] = useState({ amountPaid: "", paymentReference: "" });
   const [ccForm, setCcForm] = useState({ totalAmount: "", dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10), notes: "" });
+  const [bulkPayRef, setBulkPayRef] = useState("");
+  const [bulkPayCallId, setBulkPayCallId] = useState<number | null>(null);
   const [distForm, setDistForm] = useState({
     distributionType: "interest", periodStart: "", periodEnd: "",
     totalAmount: "", declaredDate: new Date().toISOString().slice(0, 10), notes: "",
@@ -80,6 +82,16 @@ export default function FundDetail() {
   });
   const createDistribution = trpc.funds.createDistribution.useMutation({
     onSuccess: () => { toast.success("Distribution created"); setShowDistribution(false); refetchDist(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const bulkMarkPaid = trpc.funds.bulkMarkCapitalCallPaid.useMutation({
+    onSuccess: (r) => {
+      toast.success(`Marked ${r.updated} investor${r.updated !== 1 ? "s" : ""} as paid${r.alreadyPaid > 0 ? ` (${r.alreadyPaid} already paid)` : ""}`);
+      setBulkPayCallId(null);
+      setBulkPayRef("");
+      refetchResponses();
+      refetchCalls();
+    },
     onError: (e) => toast.error(e.message),
   });
   const calcDistribution = trpc.funds.calculateDistribution.useMutation({
@@ -281,9 +293,20 @@ export default function FundDetail() {
                                   <>
                                     <div className="flex items-center justify-between mb-2">
                                       <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Investor Responses</p>
-                                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                        <span>{responses.filter(r => r.status === "paid").length}/{responses.length} paid</span>
-                                        <span>{fmt(collected)} / {fmt(totalDue)} collected</span>
+                                      <div className="flex items-center gap-3">
+                                        <span className="text-xs text-muted-foreground">{responses.filter(r => r.status === "paid").length}/{responses.length} paid</span>
+                                        <span className="text-xs text-muted-foreground">{fmt(collected)} / {fmt(totalDue)} collected</span>
+                                        {responses.some(r => r.status !== "paid") && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-6 text-xs px-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                                            onClick={() => setBulkPayCallId(cc.id)}
+                                            disabled={bulkMarkPaid.isPending}
+                                          >
+                                            Mark All Paid
+                                          </Button>
+                                        )}
                                       </div>
                                     </div>
                                     <table className="w-full text-xs">
@@ -420,6 +443,42 @@ export default function FundDetail() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Bulk Mark All Paid Confirmation Dialog */}
+      <Dialog open={bulkPayCallId !== null} onOpenChange={(open) => { if (!open) { setBulkPayCallId(null); setBulkPayRef(""); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Mark All Investors Paid</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              This will mark all outstanding investor responses for this capital call as fully paid at today&apos;s date.
+              Investors who have already paid will not be affected.
+            </p>
+            <div className="space-y-1.5">
+              <Label>Payment Reference <span className="text-muted-foreground font-normal">(optional)</span></Label>
+              <Input
+                placeholder="Batch wire ref, settlement date, etc."
+                value={bulkPayRef}
+                onChange={(e) => setBulkPayRef(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setBulkPayCallId(null); setBulkPayRef(""); }}>Cancel</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              onClick={() => {
+                if (!bulkPayCallId) return;
+                bulkMarkPaid.mutate({ capitalCallId: bulkPayCallId, paymentReference: bulkPayRef || undefined });
+              }}
+              disabled={bulkMarkPaid.isPending}
+            >
+              {bulkMarkPaid.isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Processing...</> : "Confirm — Mark All Paid"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Record Capital Call Payment Dialog */}
       <Dialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen}>

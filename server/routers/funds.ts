@@ -35,6 +35,7 @@ import {
   updateCapitalCall,
   markAllocationPaid,
   recordCapitalCallPayment,
+  bulkMarkCapitalCallPaid,
   updateDistribution,
   updateFund,
   updateInvestor,
@@ -436,6 +437,20 @@ export const fundsRouter = router({
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       const result = await recordCapitalCallPayment(input.responseId, input.amountPaid, input.paymentReference);
       return result;
+    }),
+  bulkMarkCapitalCallPaid: protectedProcedure
+    .input(z.object({
+      capitalCallId: z.number().int(),
+      paymentReference: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      // Verify the capital call belongs to a fund owned by this tenant
+      const cc = await getCapitalCallById(input.capitalCallId);
+      if (!cc) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
+      const fund = await getFundById(cc.fundId, ctx.user.tenantId);
+      if (!fund) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found or access denied" });
+      return bulkMarkCapitalCallPaid(input.capitalCallId, input.paymentReference);
     }),
 
   listCapitalCalls: protectedProcedure

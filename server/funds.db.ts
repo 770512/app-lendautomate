@@ -600,6 +600,62 @@ export async function getInvestorPortalData(investorId: number, tenantId: number
   };
 }
 
+// ─── BULK CAPITAL CALL ACTIONS ──────────────────────────────────────────────
+export async function bulkMarkCapitalCallPaid(
+  capitalCallId: number,
+  paymentReference?: string,
+): Promise<{ updated: number; alreadyPaid: number }> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // Fetch all unpaid/partial responses for this capital call
+  const responses = await db
+    .select()
+    .from(capitalCallResponses)
+    .where(
+      and(
+        eq(capitalCallResponses.capitalCallId, capitalCallId),
+        sql`${capitalCallResponses.status} IN ('pending', 'partial')`,
+      )
+    );
+
+  const alreadyPaid = (await db
+    .select()
+    .from(capitalCallResponses)
+    .where(
+      and(
+        eq(capitalCallResponses.capitalCallId, capitalCallId),
+        eq(capitalCallResponses.status, "paid"),
+      )
+    )).length;
+
+  if (responses.length === 0) {
+    return { updated: 0, alreadyPaid };
+  }
+
+  const now = new Date();
+  let updated = 0;
+
+  for (const response of responses) {
+    const amountDue = parseFloat(response.amountDue);
+    await db.update(capitalCallResponses).set({
+      amountPaid: amountDue.toFixed(2),
+      paidDate: now,
+      status: "paid",
+      paymentReference: paymentReference ?? null,
+    }).where(eq(capitalCallResponses.id, response.id));
+    updated++;
+  }
+
+  // Update the capital call status to fully_funded
+  await db
+    .update(capitalCalls)
+    .set({ status: "fully_funded" })
+    .where(eq(capitalCalls.id, capitalCallId));
+
+  return { updated, alreadyPaid };
+}
+
 // ─── ALIASES (for test compatibility) ────────────────────────────────────────
 export async function listSubscriptions(params: { fundId: number }) {
   return listSubscriptionsByFund(params.fundId);
