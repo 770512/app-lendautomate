@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X } from "lucide-react";
 
 const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
@@ -63,6 +63,48 @@ export default function TenantConfig() {
   const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
 
+  // Eligibility rules form state
+  const [eligForm, setEligForm] = useState({
+    eligMaxLtv: "",
+    eligMinCreditScore: "",
+    eligMaxLoanAmount: "",
+    eligMinLoanAmount: "",
+    eligMinDscr: "",
+    eligApprovedStates: [] as string[],
+    eligApprovedPropertyTypes: [] as string[],
+    eligMinTermMonths: "",
+    eligMaxTermMonths: "",
+    eligMaxExposurePerBorrower: "",
+    eligRequireAppraisal: true,
+    eligRequireTitleInsurance: true,
+    eligRequireHazardInsurance: true,
+  });
+  const [newState, setNewState] = useState("");
+  const [newPropType, setNewPropType] = useState("");
+
+  // Populate eligibility form when settings load
+  const eligFormInitialised = useRef(false);
+  useEffect(() => {
+    if (settings && !eligFormInitialised.current) {
+      eligFormInitialised.current = true;
+      setEligForm({
+        eligMaxLtv: settings.eligMaxLtv != null ? String(settings.eligMaxLtv) : "",
+        eligMinCreditScore: settings.eligMinCreditScore != null ? String(settings.eligMinCreditScore) : "",
+        eligMaxLoanAmount: settings.eligMaxLoanAmount != null ? String(settings.eligMaxLoanAmount) : "",
+        eligMinLoanAmount: settings.eligMinLoanAmount != null ? String(settings.eligMinLoanAmount) : "",
+        eligMinDscr: settings.eligMinDscr != null ? String(settings.eligMinDscr) : "",
+        eligApprovedStates: (settings.eligApprovedStates as string[] | null) ?? [],
+        eligApprovedPropertyTypes: (settings.eligApprovedPropertyTypes as string[] | null) ?? [],
+        eligMinTermMonths: settings.eligMinTermMonths != null ? String(settings.eligMinTermMonths) : "",
+        eligMaxTermMonths: settings.eligMaxTermMonths != null ? String(settings.eligMaxTermMonths) : "",
+        eligMaxExposurePerBorrower: settings.eligMaxExposurePerBorrower != null ? String(settings.eligMaxExposurePerBorrower) : "",
+        eligRequireAppraisal: settings.eligRequireAppraisal ?? true,
+        eligRequireTitleInsurance: settings.eligRequireTitleInsurance ?? true,
+        eligRequireHazardInsurance: settings.eligRequireHazardInsurance ?? true,
+      });
+    }
+  }, [settings]);
+
   const utils = trpc.useUtils();
 
   const updateTenant = trpc.tenants.update.useMutation({
@@ -96,6 +138,25 @@ export default function TenantConfig() {
 
   const saveSettings = () => {
     updateSettings.mutate({ tenantId, ...settingsForm });
+  };
+
+  const saveEligibilityRules = () => {
+    updateSettings.mutate({
+      tenantId,
+      eligMaxLtv: eligForm.eligMaxLtv !== "" ? Number(eligForm.eligMaxLtv) : null,
+      eligMinCreditScore: eligForm.eligMinCreditScore !== "" ? Number(eligForm.eligMinCreditScore) : null,
+      eligMaxLoanAmount: eligForm.eligMaxLoanAmount !== "" ? Number(eligForm.eligMaxLoanAmount) : null,
+      eligMinLoanAmount: eligForm.eligMinLoanAmount !== "" ? Number(eligForm.eligMinLoanAmount) : null,
+      eligMinDscr: eligForm.eligMinDscr !== "" ? Number(eligForm.eligMinDscr) : null,
+      eligApprovedStates: eligForm.eligApprovedStates,
+      eligApprovedPropertyTypes: eligForm.eligApprovedPropertyTypes,
+      eligMinTermMonths: eligForm.eligMinTermMonths !== "" ? Number(eligForm.eligMinTermMonths) : null,
+      eligMaxTermMonths: eligForm.eligMaxTermMonths !== "" ? Number(eligForm.eligMaxTermMonths) : null,
+      eligMaxExposurePerBorrower: eligForm.eligMaxExposurePerBorrower !== "" ? Number(eligForm.eligMaxExposurePerBorrower) : null,
+      eligRequireAppraisal: eligForm.eligRequireAppraisal,
+      eligRequireTitleInsurance: eligForm.eligRequireTitleInsurance,
+      eligRequireHazardInsurance: eligForm.eligRequireHazardInsurance,
+    });
   };
 
   return (
@@ -523,6 +584,132 @@ export default function TenantConfig() {
                 </div>
               </CardContent>
             </Card>
+            {/* ── Loan Eligibility Rules ─────────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                    Loan Eligibility Rules
+                  </CardTitle>
+                  <CardDescription>Set portfolio-wide underwriting guardrails. Deals are checked against these rules when running an eligibility check.</CardDescription>
+                </div>
+                <Button size="sm" onClick={saveEligibilityRules} disabled={updateSettings.isPending} className="gap-1.5">
+                  {updateSettings.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Save Rules
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                {/* ── Numeric Limits ── */}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">Numeric Limits</p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <Label>Max LTV (%)</Label>
+                      <Input type="number" min={0} max={100} step={0.5} placeholder="e.g. 75" value={eligForm.eligMaxLtv} onChange={e => setEligForm(f => ({ ...f, eligMaxLtv: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Min Credit Score</Label>
+                      <Input type="number" min={300} max={850} step={1} placeholder="e.g. 620" value={eligForm.eligMinCreditScore} onChange={e => setEligForm(f => ({ ...f, eligMinCreditScore: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Min Loan Amount ($)</Label>
+                      <Input type="number" min={0} step={1000} placeholder="e.g. 100000" value={eligForm.eligMinLoanAmount} onChange={e => setEligForm(f => ({ ...f, eligMinLoanAmount: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Max Loan Amount ($)</Label>
+                      <Input type="number" min={0} step={1000} placeholder="e.g. 5000000" value={eligForm.eligMaxLoanAmount} onChange={e => setEligForm(f => ({ ...f, eligMaxLoanAmount: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Min DSCR</Label>
+                      <Input type="number" min={0} step={0.01} placeholder="e.g. 1.25" value={eligForm.eligMinDscr} onChange={e => setEligForm(f => ({ ...f, eligMinDscr: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Max Exposure per Borrower ($)</Label>
+                      <Input type="number" min={0} step={10000} placeholder="e.g. 10000000" value={eligForm.eligMaxExposurePerBorrower} onChange={e => setEligForm(f => ({ ...f, eligMaxExposurePerBorrower: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Min Loan Term (months)</Label>
+                      <Input type="number" min={1} step={1} placeholder="e.g. 3" value={eligForm.eligMinTermMonths} onChange={e => setEligForm(f => ({ ...f, eligMinTermMonths: e.target.value }))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Max Loan Term (months)</Label>
+                      <Input type="number" min={1} step={1} placeholder="e.g. 36" value={eligForm.eligMaxTermMonths} onChange={e => setEligForm(f => ({ ...f, eligMaxTermMonths: e.target.value }))} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Approved States ── */}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Approved States</p>
+                  <p className="text-xs text-muted-foreground mb-2">Leave empty to allow all states. Add state codes (e.g. CA, TX, FL).</p>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {eligForm.eligApprovedStates.map(s => (
+                      <span key={s} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-medium">
+                        {s}
+                        <button onClick={() => setEligForm(f => ({ ...f, eligApprovedStates: f.eligApprovedStates.filter(x => x !== s) }))} className="hover:text-blue-600"><X className="w-3 h-3" /></button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input className="max-w-[120px]" placeholder="e.g. CA" maxLength={2} value={newState} onChange={e => setNewState(e.target.value.toUpperCase())} onKeyDown={e => { if (e.key === "Enter" && newState.trim() && !eligForm.eligApprovedStates.includes(newState.trim())) { setEligForm(f => ({ ...f, eligApprovedStates: [...f.eligApprovedStates, newState.trim()] })); setNewState(""); }}} />
+                    <Button size="sm" variant="outline" onClick={() => { if (newState.trim() && !eligForm.eligApprovedStates.includes(newState.trim())) { setEligForm(f => ({ ...f, eligApprovedStates: [...f.eligApprovedStates, newState.trim()] })); setNewState(""); }}}><Plus className="w-3.5 h-3.5" /></Button>
+                  </div>
+                </div>
+
+                {/* ── Approved Property Types ── */}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Approved Property Types</p>
+                  <p className="text-xs text-muted-foreground mb-2">Leave empty to allow all types.</p>
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {eligForm.eligApprovedPropertyTypes.map(t => (
+                      <span key={t} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-medium">
+                        {t}
+                        <button onClick={() => setEligForm(f => ({ ...f, eligApprovedPropertyTypes: f.eligApprovedPropertyTypes.filter(x => x !== t) }))} className="hover:text-purple-600"><X className="w-3 h-3" /></button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {["SFR", "Multi-Family", "Commercial", "Land", "Mixed-Use", "Condo", "Industrial"].map(pt => (
+                      <Button key={pt} size="sm" variant={eligForm.eligApprovedPropertyTypes.includes(pt) ? "default" : "outline"} className="h-7 text-xs" onClick={() => setEligForm(f => ({ ...f, eligApprovedPropertyTypes: f.eligApprovedPropertyTypes.includes(pt) ? f.eligApprovedPropertyTypes.filter(x => x !== pt) : [...f.eligApprovedPropertyTypes, pt] }))}>{pt}</Button>
+                    ))}
+                    <div className="flex gap-2">
+                      <Input className="max-w-[160px] h-7 text-xs" placeholder="Custom type..." value={newPropType} onChange={e => setNewPropType(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && newPropType.trim() && !eligForm.eligApprovedPropertyTypes.includes(newPropType.trim())) { setEligForm(f => ({ ...f, eligApprovedPropertyTypes: [...f.eligApprovedPropertyTypes, newPropType.trim()] })); setNewPropType(""); }}} />
+                      <Button size="sm" variant="outline" className="h-7" onClick={() => { if (newPropType.trim() && !eligForm.eligApprovedPropertyTypes.includes(newPropType.trim())) { setEligForm(f => ({ ...f, eligApprovedPropertyTypes: [...f.eligApprovedPropertyTypes, newPropType.trim()] })); setNewPropType(""); }}}><Plus className="w-3 h-3" /></Button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Required Documents ── */}
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">Required at Origination</p>
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Require Appraisal</p>
+                        <p className="text-xs text-muted-foreground">All loans must have a completed appraisal before funding</p>
+                      </div>
+                      <Switch checked={eligForm.eligRequireAppraisal} onCheckedChange={v => setEligForm(f => ({ ...f, eligRequireAppraisal: v }))} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Require Title Insurance</p>
+                        <p className="text-xs text-muted-foreground">Lender title insurance policy required at closing</p>
+                      </div>
+                      <Switch checked={eligForm.eligRequireTitleInsurance} onCheckedChange={v => setEligForm(f => ({ ...f, eligRequireTitleInsurance: v }))} />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Require Hazard Insurance</p>
+                        <p className="text-xs text-muted-foreground">Borrower must provide proof of hazard insurance</p>
+                      </div>
+                      <Switch checked={eligForm.eligRequireHazardInsurance} onCheckedChange={v => setEligForm(f => ({ ...f, eligRequireHazardInsurance: v }))} />
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
             <Card className="border shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Jurisdiction & Compliance</CardTitle>

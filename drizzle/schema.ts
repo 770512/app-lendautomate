@@ -207,6 +207,20 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   wireAccountName: varchar("wireAccountName", { length: 255 }),
   wireSwiftCode: varchar("wireSwiftCode", { length: 20 }),
   wireReference: varchar("wireReference", { length: 255 }), // e.g. "Include loan number in memo"
+  // Loan Eligibility Rules
+  eligMaxLtv: decimal("eligMaxLtv", { precision: 5, scale: 2 }),           // e.g. 75.00 = 75%
+  eligMinCreditScore: int("eligMinCreditScore"),                            // e.g. 620
+  eligMaxLoanAmount: decimal("eligMaxLoanAmount", { precision: 15, scale: 2 }),
+  eligMinLoanAmount: decimal("eligMinLoanAmount", { precision: 15, scale: 2 }),
+  eligMinDscr: decimal("eligMinDscr", { precision: 5, scale: 2 }),          // e.g. 1.25
+  eligApprovedStates: json("eligApprovedStates").$type<string[]>(),         // ["CA", "TX", "FL"]
+  eligApprovedPropertyTypes: json("eligApprovedPropertyTypes").$type<string[]>(), // ["SFR", "Multi-Family"]
+  eligMinTermMonths: int("eligMinTermMonths"),
+  eligMaxTermMonths: int("eligMaxTermMonths"),
+  eligMaxExposurePerBorrower: decimal("eligMaxExposurePerBorrower", { precision: 15, scale: 2 }),
+  eligRequireAppraisal: boolean("eligRequireAppraisal").default(true).notNull(),
+  eligRequireTitleInsurance: boolean("eligRequireTitleInsurance").default(true).notNull(),
+  eligRequireHazardInsurance: boolean("eligRequireHazardInsurance").default(true).notNull(),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

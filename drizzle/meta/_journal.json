@@ -92,6 +92,13 @@
       "when": 1771593147919,
       "tag": "0012_clammy_romulus",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1771594059493,
+      "tag": "0013_curvy_yellow_claw",
+      "breakpoints": true
     }
   ]
 }

@@ -599,12 +599,112 @@ const tenantsRouter = router({
       wireAccountName: z.string().max(255).optional(),
       wireSwiftCode: z.string().max(20).optional(),
       wireReference: z.string().max(255).optional(),
+      // Loan Eligibility Rules
+      eligMaxLtv: z.number().min(0).max(100).optional().nullable(),
+      eligMinCreditScore: z.number().int().min(300).max(850).optional().nullable(),
+      eligMaxLoanAmount: z.number().min(0).optional().nullable(),
+      eligMinLoanAmount: z.number().min(0).optional().nullable(),
+      eligMinDscr: z.number().min(0).optional().nullable(),
+      eligApprovedStates: z.array(z.string()).optional().nullable(),
+      eligApprovedPropertyTypes: z.array(z.string()).optional().nullable(),
+      eligMinTermMonths: z.number().int().min(1).optional().nullable(),
+      eligMaxTermMonths: z.number().int().min(1).optional().nullable(),
+      eligMaxExposurePerBorrower: z.number().min(0).optional().nullable(),
+      eligRequireAppraisal: z.boolean().optional(),
+      eligRequireTitleInsurance: z.boolean().optional(),
+      eligRequireHazardInsurance: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, ...data } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, ...rest } = input;
+      const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
+        ...rest,
+        ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
+        ...(eligMaxLoanAmount !== undefined ? { eligMaxLoanAmount: eligMaxLoanAmount !== null ? String(eligMaxLoanAmount) : null } : {}),
+        ...(eligMinLoanAmount !== undefined ? { eligMinLoanAmount: eligMinLoanAmount !== null ? String(eligMinLoanAmount) : null } : {}),
+        ...(eligMinDscr !== undefined ? { eligMinDscr: eligMinDscr !== null ? String(eligMinDscr) : null } : {}),
+        ...(eligMaxExposurePerBorrower !== undefined ? { eligMaxExposurePerBorrower: eligMaxExposurePerBorrower !== null ? String(eligMaxExposurePerBorrower) : null } : {}),
+      };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
       return { success: true };
+    }),
+
+  checkLoanEligibility: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      loanAmount: z.number().optional(),
+      ltv: z.number().optional(),
+      creditScore: z.number().optional(),
+      dscr: z.number().optional(),
+      propertyState: z.string().optional(),
+      propertyType: z.string().optional(),
+      termMonths: z.number().optional(),
+      borrowerTotalExposure: z.number().optional(),
+    }))
+    .query(async ({ input }) => {
+      const settings = await getTenantSettings(input.tenantId);
+      const failures: Array<{ field: string; rule: string; value: string; limit: string }> = [];
+      const warnings: Array<{ field: string; message: string }> = [];
+
+      if (settings) {
+        if (settings.eligMaxLtv !== null && settings.eligMaxLtv !== undefined && input.ltv !== undefined) {
+          if (input.ltv > Number(settings.eligMaxLtv)) {
+            failures.push({ field: "LTV", rule: "Max LTV exceeded", value: `${input.ltv}%`, limit: `${settings.eligMaxLtv}%` });
+          }
+        }
+        if (settings.eligMinCreditScore !== null && settings.eligMinCreditScore !== undefined && input.creditScore !== undefined) {
+          if (input.creditScore < settings.eligMinCreditScore) {
+            failures.push({ field: "Credit Score", rule: "Below minimum credit score", value: String(input.creditScore), limit: String(settings.eligMinCreditScore) });
+          }
+        }
+        if (settings.eligMaxLoanAmount !== null && settings.eligMaxLoanAmount !== undefined && input.loanAmount !== undefined) {
+          if (input.loanAmount > Number(settings.eligMaxLoanAmount)) {
+            failures.push({ field: "Loan Amount", rule: "Exceeds maximum loan amount", value: `$${input.loanAmount.toLocaleString()}`, limit: `$${Number(settings.eligMaxLoanAmount).toLocaleString()}` });
+          }
+        }
+        if (settings.eligMinLoanAmount !== null && settings.eligMinLoanAmount !== undefined && input.loanAmount !== undefined) {
+          if (input.loanAmount < Number(settings.eligMinLoanAmount)) {
+            failures.push({ field: "Loan Amount", rule: "Below minimum loan amount", value: `$${input.loanAmount.toLocaleString()}`, limit: `$${Number(settings.eligMinLoanAmount).toLocaleString()}` });
+          }
+        }
+        if (settings.eligMinDscr !== null && settings.eligMinDscr !== undefined && input.dscr !== undefined) {
+          if (input.dscr < Number(settings.eligMinDscr)) {
+            failures.push({ field: "DSCR", rule: "Below minimum DSCR", value: String(input.dscr), limit: String(settings.eligMinDscr) });
+          }
+        }
+        if (settings.eligApprovedStates && settings.eligApprovedStates.length > 0 && input.propertyState) {
+          if (!settings.eligApprovedStates.includes(input.propertyState)) {
+            failures.push({ field: "Property State", rule: "State not in approved list", value: input.propertyState, limit: settings.eligApprovedStates.join(", ") });
+          }
+        }
+        if (settings.eligApprovedPropertyTypes && settings.eligApprovedPropertyTypes.length > 0 && input.propertyType) {
+          if (!settings.eligApprovedPropertyTypes.includes(input.propertyType)) {
+            failures.push({ field: "Property Type", rule: "Property type not approved", value: input.propertyType, limit: settings.eligApprovedPropertyTypes.join(", ") });
+          }
+        }
+        if (settings.eligMinTermMonths !== null && settings.eligMinTermMonths !== undefined && input.termMonths !== undefined) {
+          if (input.termMonths < settings.eligMinTermMonths) {
+            failures.push({ field: "Loan Term", rule: "Below minimum term", value: `${input.termMonths} months`, limit: `${settings.eligMinTermMonths} months` });
+          }
+        }
+        if (settings.eligMaxTermMonths !== null && settings.eligMaxTermMonths !== undefined && input.termMonths !== undefined) {
+          if (input.termMonths > settings.eligMaxTermMonths) {
+            failures.push({ field: "Loan Term", rule: "Exceeds maximum term", value: `${input.termMonths} months`, limit: `${settings.eligMaxTermMonths} months` });
+          }
+        }
+        if (settings.eligMaxExposurePerBorrower !== null && settings.eligMaxExposurePerBorrower !== undefined && input.borrowerTotalExposure !== undefined) {
+          if (input.borrowerTotalExposure > Number(settings.eligMaxExposurePerBorrower)) {
+            warnings.push({ field: "Borrower Exposure", message: `Total exposure $${input.borrowerTotalExposure.toLocaleString()} exceeds per-borrower limit of $${Number(settings.eligMaxExposurePerBorrower).toLocaleString()}` });
+          }
+        }
+      }
+
+      return {
+        eligible: failures.length === 0,
+        failures,
+        warnings,
+        checkedAt: new Date(),
+      };
     }),
 });
 
