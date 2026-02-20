@@ -21,6 +21,7 @@ import {
   getLoanByDealId,
   getLoanFeeById,
   getLoanStats,
+  getMaturityAlerts,
   getNextDueSchedulePeriod,
   getOutstandingFeesTotal,
   getScheduleByLoan,
@@ -775,5 +776,14 @@ export const servicingRouter = router({
         }`,
       });
       return { sent: true };
+    }),
+
+  // ── Maturity Alerts (loans maturing within N days) ──────────────────────────
+  getMaturityAlerts: protectedProcedure
+    .input(z.object({ daysAhead: z.number().int().min(1).max(365).default(30) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      return getMaturityAlerts(tenantId, input.daysAhead);
     }),
 });

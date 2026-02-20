@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
-  CreditCard, GitBranch, PhoneCall, Clock, CalendarClock,
+  CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -95,6 +95,7 @@ export default function Dashboard() {
   const { data: stats, isLoading } = trpc.dashboard.getStats.useQuery();
   const { data: activity, isLoading: activityLoading } = trpc.dashboard.getRecentActivity.useQuery({ limit: 12 });
   const { data: upcomingCalls, isLoading: callsLoading } = trpc.funds.getUpcomingCapitalCalls.useQuery({ daysAhead: 14 });
+  const { data: maturityAlerts, isLoading: maturityLoading } = trpc.servicing.getMaturityAlerts.useQuery({ daysAhead: 30 });
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -480,6 +481,82 @@ export default function Dashboard() {
                             {formatCurrency(call.remaining)} remaining
                           </p>
                         )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Maturity Alerts */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-1.5">
+                    <Hourglass className="w-4 h-4 text-amber-500" />
+                    Maturing Soon
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">Loans maturing within 30 days</CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate("/loans")} className="text-xs">
+                  Loans <ArrowRight className="w-3 h-3 ml-1" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {maturityLoading ? (
+                <div className="px-4 py-3 space-y-2.5">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
+                      <div className="flex-1 space-y-1">
+                        <Skeleton className="w-36 h-3.5 rounded" />
+                        <Skeleton className="w-24 h-3 rounded" />
+                      </div>
+                      <Skeleton className="w-10 h-5 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !maturityAlerts || maturityAlerts.length === 0 ? (
+                <div className="px-4 py-5 text-center">
+                  <Hourglass className="w-8 h-8 text-muted-foreground/40 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground">No loans maturing in the next 30 days</p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {maturityAlerts.map((loan) => {
+                    const urgency = loan.daysToMaturity <= 7
+                      ? { badge: "bg-red-100 text-red-700", dot: "bg-red-500", text: "text-red-600" }
+                      : loan.daysToMaturity <= 14
+                      ? { badge: "bg-orange-100 text-orange-700", dot: "bg-orange-500", text: "text-orange-600" }
+                      : { badge: "bg-amber-100 text-amber-700", dot: "bg-amber-400", text: "text-amber-600" };
+                    const principal = loan.currentPrincipal >= 1_000_000
+                      ? `$${(loan.currentPrincipal / 1_000_000).toFixed(1)}M`
+                      : `$${(loan.currentPrincipal / 1_000).toFixed(0)}K`;
+                    return (
+                      <button
+                        key={loan.id}
+                        onClick={() => navigate(`/loans/${loan.id}`)}
+                        className="w-full px-4 py-2.5 text-left hover:bg-muted/40 transition-colors group flex items-center gap-3"
+                      >
+                        <div className={`w-2 h-2 rounded-full flex-shrink-0 ${urgency.dot}`} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">{loan.borrowerName}</p>
+                          <p className="text-xs text-muted-foreground font-mono">{loan.loanNumber}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {principal} · {(loan.interestRate).toFixed(2)}% · {loan.productType}
+                          </p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${urgency.badge}`}>
+                            {loan.daysToMaturity === 0 ? "Today" : loan.daysToMaturity === 1 ? "1d" : `${loan.daysToMaturity}d`}
+                          </span>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {new Date(loan.maturityDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          </p>
+                        </div>
                       </button>
                     );
                   })}

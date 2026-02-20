@@ -309,3 +309,50 @@ export async function updateLoanFee(id: number, tenantId: number, data: Partial<
   await db.update(loanFees).set(data)
     .where(and(eq(loanFees.id, id), eq(loanFees.tenantId, tenantId)));
 }
+
+// ─── MATURITY ALERTS ─────────────────────────────────────────────────────────
+export async function getMaturityAlerts(tenantId: number, daysAhead = 30) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const now = new Date();
+  const cutoff = new Date(now.getTime() + daysAhead * 24 * 60 * 60 * 1000);
+  const rows = await db
+    .select({
+      id: loans.id,
+      loanNumber: loans.loanNumber,
+      borrowerFirstName: loans.borrowerFirstName,
+      borrowerLastName: loans.borrowerLastName,
+      currentPrincipal: loans.currentPrincipal,
+      maturityDate: loans.maturityDate,
+      status: loans.status,
+      productType: loans.productType,
+      interestRate: loans.interestRate,
+    })
+    .from(loans)
+    .where(
+      and(
+        eq(loans.tenantId, tenantId),
+        sql`${loans.status} IN ('active', 'delinquent')`,
+        gte(loans.maturityDate, now),
+        lte(loans.maturityDate, cutoff),
+      )
+    )
+    .orderBy(asc(loans.maturityDate));
+
+  return rows.map((r) => {
+    const daysToMaturity = Math.ceil(
+      (new Date(r.maturityDate).getTime() - now.getTime()) / 86_400_000
+    );
+    return {
+      id: r.id,
+      loanNumber: r.loanNumber,
+      borrowerName: `${r.borrowerFirstName} ${r.borrowerLastName}`,
+      currentPrincipal: parseFloat(r.currentPrincipal ?? "0"),
+      maturityDate: r.maturityDate,
+      daysToMaturity,
+      status: r.status,
+      productType: r.productType,
+      interestRate: parseFloat(r.interestRate ?? "0"),
+    };
+  });
+}

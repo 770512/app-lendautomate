@@ -316,3 +316,8 @@
 - [x] Add getUpcomingCapitalCalls DB helper — issued calls due within 14 days
 - [x] Add dashboard.getUpcomingCapitalCalls tRPC procedure
 - [x] Add Upcoming Capital Calls panel to Dashboard right column
+
+## Maturity Date Alert Dashboard Widget
+- [x] Add getMaturityAlerts DB helper — active loans with maturity_date within 30 days
+- [x] Add servicing.getMaturityAlerts tRPC procedure
+- [x] Add Maturity Alert panel to Dashboard right column
