@@ -11,7 +11,7 @@ import {
   LayoutDashboard, Users, Shield, Building2, Activity,
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
-  AlertTriangle, ChevronDown,
+  AlertTriangle, ChevronDown, CalendarClock,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -55,6 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Loans", href: "/loans", icon: DollarSign },
       { label: "Delinquent Loans", href: "/loans/delinquent", icon: AlertTriangle },
+      { label: "Maturing Soon", href: "/loans/maturing", icon: CalendarClock },
     ],
   },
   {
@@ -100,7 +101,7 @@ function isItemActive(href: string, location: string): boolean {
     // Active for /loans and /loans/:id but NOT /loans/delinquent
     return (
       location === "/loans" ||
-      (location.startsWith("/loans/") && !location.startsWith("/loans/delinquent"))
+      (location.startsWith("/loans/") && !location.startsWith("/loans/delinquent") && !location.startsWith("/loans/maturing"))
     );
   }
   return location === href || location.startsWith(href + "/");
@@ -162,6 +163,7 @@ function SidebarGroup({
             const active = isItemActive(item.href, location);
             const isSubItem = item.href.split("/").length > 2;
                 const isDelinquent = item.href === "/loans/delinquent";
+                const isMaturingSoon = item.href === "/loans/maturing";
                 const isLoans = item.href === "/loans";
                 const isDeals = item.href === "/deals";
 
@@ -184,8 +186,8 @@ function SidebarGroup({
                         {delinquentCount > 99 ? "99+" : delinquentCount}
                       </span>
                     )}
-                    {/* Amber badge: loans maturing in 30 days */}
-                    {isLoans && maturityCount > 0 && (
+                    {/* Amber badge: loans maturing in 30 days — shown on both Loans and Maturing Soon links */}
+                    {(isLoans || isMaturingSoon) && maturityCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
                         {maturityCount > 99 ? "99+" : maturityCount}
                       </span>
@@ -196,7 +198,7 @@ function SidebarGroup({
                         {pendingDealsCount > 99 ? "99+" : pendingDealsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isLoans && !isDeals && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}

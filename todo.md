@@ -404,6 +404,9 @@
 - [x] Amber maturity alert badge on Loans sidebar link (loans maturing within 30 days)
 - [x] Pending deals count badge on Deals sidebar link (review/approved stage)
 - [x] User role toggle (admin/user) on user detail page for admins
+- [x] Maturing Soon page (filtered loans view for loans maturing within 30 days)
+- [x] Email notification on role change (notify user when promoted/demoted)
+- [x] Daily pending deals digest email for loan officers (cron job)
 
 ## Features (Review Round 1)
 - [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)

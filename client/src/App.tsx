@@ -21,6 +21,7 @@ import DealCreate from "./pages/DealCreate";
 import DealDetail from "./pages/DealDetail";
 import Loans from "./pages/Loans";
 import DelinquentLoans from "./pages/DelinquentLoans";
+import MaturingSoon from "./pages/MaturingSoon";
 import LoanDetail from "./pages/LoanDetail";
 import Funds from "./pages/Funds";
 import FundDetail from "./pages/FundDetail";
@@ -127,6 +128,7 @@ function Router() {
       <Route path="/deals/:id" component={() => <ProtectedRoute component={DealDetail} />} />
       <Route path="/deals" component={() => <ProtectedRoute component={Deals} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
+      <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/:id" component={() => <ProtectedRoute component={LoanDetail} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} />} />
       <Route path="/funds/:id" component={() => <ProtectedRoute component={FundDetail} />} />

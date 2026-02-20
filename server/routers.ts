@@ -14,6 +14,7 @@ import { countDealsByStage } from "./deals.db";
 import { getRecentActivity } from "./dashboard.db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
+import { notifyOwner } from "./_core/notification";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
   generateJti,
@@ -381,6 +382,12 @@ const usersRouter = router({
       if (input.id === ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot change your own role" });
       await updateUser(input.id, { role: input.role });
       await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "updated", before: { role: user.role }, after: { role: input.role } });
+      // Notify platform owner about the role change
+      const action = input.role === "admin" ? "promoted to Admin" : "demoted to User";
+      notifyOwner({
+        title: `User Role Changed: ${user.name ?? user.email}`,
+        content: `${user.name ?? user.email} (${user.email}) was ${action} by ${ctx.user.name ?? ctx.user.email}.`,
+      }).catch(() => { /* non-critical — swallow notification errors */ });
       return { success: true };
     }),
 
