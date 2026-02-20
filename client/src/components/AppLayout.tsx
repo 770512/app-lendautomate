@@ -8,32 +8,92 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import {
   LayoutDashboard, Users, Shield, Building2, Activity,
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
-  Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap
+  Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
+  AlertTriangle,
 } from "lucide-react";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
-const NAV_ITEMS = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Leads", href: "/leads", icon: UserPlus },
-  { label: "Deals", href: "/deals", icon: Briefcase },
-  { label: "Loans", href: "/loans", icon: DollarSign },
-  { label: "Funds", href: "/funds", icon: PieChart },
-  { label: "Investors", href: "/investors", icon: UserCheck },
-  { label: "Investor Portal", href: "/investor-portal", icon: Building2 },
-  { label: "Borrower Portal", href: "/borrower", icon: Home },
-  { label: "Reports", href: "/reports", icon: BarChart2 },
-  { label: "Automation", href: "/automation", icon: Zap },
-  { label: "Users", href: "/users", icon: Users },
-  { label: "Roles & Permissions", href: "/roles", icon: Shield },
-  { label: "Tenant Config", href: "/tenants", icon: Building2 },
-  { label: "Audit Log", href: "/audit", icon: Activity },
+// Grouped navigation structure
+const NAV_GROUPS = [
+  {
+    label: null, // no header for the top-level item
+    items: [
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: "Origination",
+    items: [
+      { label: "Leads", href: "/leads", icon: UserPlus },
+      { label: "Deals", href: "/deals", icon: Briefcase },
+    ],
+  },
+  {
+    label: "Servicing",
+    items: [
+      { label: "Loans", href: "/loans", icon: DollarSign },
+      { label: "Delinquent Loans", href: "/loans/delinquent", icon: AlertTriangle },
+    ],
+  },
+  {
+    label: "Fund Management",
+    items: [
+      { label: "Funds", href: "/funds", icon: PieChart },
+      { label: "Investors", href: "/investors", icon: UserCheck },
+      { label: "Investor Portal", href: "/investor-portal", icon: Building2 },
+      { label: "Borrower Portal", href: "/borrower", icon: Home },
+    ],
+  },
+  {
+    label: "Analytics",
+    items: [
+      { label: "Reports", href: "/reports", icon: BarChart2 },
+      { label: "Automation", href: "/automation", icon: Zap },
+    ],
+  },
+  {
+    label: "Admin",
+    items: [
+      { label: "Users", href: "/users", icon: Users },
+      { label: "Roles & Permissions", href: "/roles", icon: Shield },
+      { label: "Tenant Config", href: "/tenants", icon: Building2 },
+      { label: "Audit Log", href: "/audit", icon: Activity },
+    ],
+  },
 ];
 
 function getInitials(name: string | null) {
   if (!name) return "?";
   return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
+}
+
+function NavItem({
+  item,
+  isActive,
+  onClick,
+}: {
+  item: { label: string; href: string; icon: React.ElementType };
+  isActive: boolean;
+  onClick: () => void;
+}) {
+  const isSubItem = item.href.split("/").length > 2; // e.g. /loans/delinquent
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150
+        ${isSubItem ? "pl-7" : ""}
+        ${isActive
+          ? "bg-sidebar-accent text-sidebar-foreground"
+          : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+        }`}
+    >
+      <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
+      <span className="flex-1 text-left">{item.label}</span>
+      {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+    </button>
+  );
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -101,33 +161,42 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        {/* Phase badge */}
+        {/* Version badge */}
         <div className="px-5 py-3 border-b border-sidebar-border">
           <Badge className="text-xs bg-sidebar-primary/20 text-sidebar-primary border-sidebar-primary/30">
-            Phase 1–5 Live
+            v1.0 — Private Lending Platform
           </Badge>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            const isActive = location === item.href || location.startsWith(item.href + "/");
-            return (
-              <button
-                key={item.href}
-                onClick={() => { navigate(item.href); setSidebarOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150
-                  ${isActive
-                    ? "bg-sidebar-accent text-sidebar-foreground"
-                    : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
-                  }`}
-              >
-                <item.icon className="w-4 h-4 flex-shrink-0" />
-                <span className="flex-1 text-left">{item.label}</span>
-                {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
-              </button>
-            );
-          })}
+        <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
+          {NAV_GROUPS.map((group, gi) => (
+            <div key={gi}>
+              {group.label && (
+                <p className="px-3 mb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/35 select-none">
+                  {group.label}
+                </p>
+              )}
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  // Active: exact match OR starts with href + "/"
+                  // Special case: /loans should NOT be active when /loans/delinquent is active
+                  const isActive =
+                    item.href === "/loans"
+                      ? location === "/loans" || (location.startsWith("/loans/") && location !== "/loans/delinquent" && !location.startsWith("/loans/delinquent"))
+                      : location === item.href || location.startsWith(item.href + "/");
+                  return (
+                    <NavItem
+                      key={item.href}
+                      item={item}
+                      isActive={isActive}
+                      onClick={() => { navigate(item.href); setSidebarOpen(false); }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
         {/* User */}

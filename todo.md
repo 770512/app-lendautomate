@@ -395,6 +395,9 @@
 - [x] Fix Add Investor not working (same root cause: tenantId was null)
 ## UI Cleanup
 - [x] Remove misleading 'Coming in Phase 2' placeholder section from sidebar
+- [x] Rename phase badge to 'v1.0 — Private Lending Platform'
+- [x] Group sidebar nav links into labelled sections (Origination, Servicing, Fund Management, Admin)
+- [x] Add Delinquent Loans shortcut directly in sidebar under Loans
 
 ## Features (Review Round 1)
 - [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)
