@@ -1,29 +1,48 @@
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { useEffect, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { type ReactNode, useState } from "react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   LayoutDashboard, Users, Shield, Building2, Activity,
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
-  AlertTriangle,
+  AlertTriangle, ChevronDown,
 } from "lucide-react";
-import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
-// Grouped navigation structure
-const NAV_GROUPS = [
+// ─── Nav structure ───────────────────────────────────────────────────────────
+
+type NavItem = {
+  label: string;
+  href: string;
+  icon: React.ElementType;
+  badge?: () => React.ReactNode;
+  adminOnly?: boolean;
+};
+
+type NavGroup = {
+  id: string;
+  label: string | null;
+  adminOnly?: boolean;
+  items: NavItem[];
+};
+
+const NAV_GROUPS: NavGroup[] = [
   {
-    label: null, // no header for the top-level item
+    id: "home",
+    label: null,
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     ],
   },
   {
+    id: "origination",
     label: "Origination",
     items: [
       { label: "Leads", href: "/leads", icon: UserPlus },
@@ -31,6 +50,7 @@ const NAV_GROUPS = [
     ],
   },
   {
+    id: "servicing",
     label: "Servicing",
     items: [
       { label: "Loans", href: "/loans", icon: DollarSign },
@@ -38,6 +58,7 @@ const NAV_GROUPS = [
     ],
   },
   {
+    id: "funds",
     label: "Fund Management",
     items: [
       { label: "Funds", href: "/funds", icon: PieChart },
@@ -47,6 +68,7 @@ const NAV_GROUPS = [
     ],
   },
   {
+    id: "analytics",
     label: "Analytics",
     items: [
       { label: "Reports", href: "/reports", icon: BarChart2 },
@@ -54,73 +76,160 @@ const NAV_GROUPS = [
     ],
   },
   {
+    id: "admin",
     label: "Admin",
+    adminOnly: true,
     items: [
-      { label: "Users", href: "/users", icon: Users },
-      { label: "Roles & Permissions", href: "/roles", icon: Shield },
-      { label: "Tenant Config", href: "/tenants", icon: Building2 },
-      { label: "Audit Log", href: "/audit", icon: Activity },
+      { label: "Users", href: "/users", icon: Users, adminOnly: true },
+      { label: "Roles & Permissions", href: "/roles", icon: Shield, adminOnly: true },
+      { label: "Tenant Config", href: "/tenants", icon: Building2, adminOnly: true },
+      { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true },
     ],
   },
 ];
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function getInitials(name: string | null) {
   if (!name) return "?";
   return name.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
 }
 
-function NavItem({
-  item,
-  isActive,
-  onClick,
+function isItemActive(href: string, location: string): boolean {
+  if (href === "/loans") {
+    // Active for /loans and /loans/:id but NOT /loans/delinquent
+    return (
+      location === "/loans" ||
+      (location.startsWith("/loans/") && !location.startsWith("/loans/delinquent"))
+    );
+  }
+  return location === href || location.startsWith(href + "/");
+}
+
+// ─── Sidebar group component ─────────────────────────────────────────────────
+
+function SidebarGroup({
+  group,
+  location,
+  navigate,
+  setSidebarOpen,
+  isAdmin,
+  delinquentCount,
+  collapsed,
+  onToggle,
 }: {
-  item: { label: string; href: string; icon: React.ElementType };
-  isActive: boolean;
-  onClick: () => void;
+  group: NavGroup;
+  location: string;
+  navigate: (href: string) => void;
+  setSidebarOpen: (v: boolean) => void;
+  isAdmin: boolean;
+  delinquentCount: number;
+  collapsed: boolean;
+  onToggle: () => void;
 }) {
-  const isSubItem = item.href.split("/").length > 2; // e.g. /loans/delinquent
+  // Hide admin-only groups from non-admins
+  if (group.adminOnly && !isAdmin) return null;
+
+  const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin);
+  if (visibleItems.length === 0) return null;
+
+  // A group is "active" if any of its items is the current page
+  const groupHasActive = visibleItems.some(item => isItemActive(item.href, location));
+
   return (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150
-        ${isSubItem ? "pl-7" : ""}
-        ${isActive
-          ? "bg-sidebar-accent text-sidebar-foreground"
-          : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
-        }`}
-    >
-      <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
-      <span className="flex-1 text-left">{item.label}</span>
-      {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
-    </button>
+    <div>
+      {group.label && (
+        <button
+          onClick={onToggle}
+          className="w-full flex items-center justify-between px-3 mb-1 group"
+        >
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/35 group-hover:text-sidebar-foreground/55 transition-colors select-none">
+            {group.label}
+          </p>
+          <ChevronDown
+            className={`w-3 h-3 text-sidebar-foreground/30 group-hover:text-sidebar-foreground/50 transition-all duration-200 ${collapsed ? "-rotate-90" : ""}`}
+          />
+        </button>
+      )}
+
+      {!collapsed && (
+        <div className="space-y-0.5">
+          {visibleItems.map((item) => {
+            const active = isItemActive(item.href, location);
+            const isSubItem = item.href.split("/").length > 2;
+            const isDelinquent = item.href === "/loans/delinquent";
+
+            return (
+              <button
+                key={item.href}
+                onClick={() => { navigate(item.href); setSidebarOpen(false); }}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150
+                  ${isSubItem ? "pl-7" : ""}
+                  ${active
+                    ? "bg-sidebar-accent text-sidebar-foreground"
+                    : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                  }`}
+              >
+                <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
+                <span className="flex-1 text-left">{item.label}</span>
+                {isDelinquent && delinquentCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
+                    {delinquentCount > 99 ? "99+" : delinquentCount}
+                  </span>
+                )}
+                {active && !isDelinquent && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
+}
+
+// ─── Main layout ─────────────────────────────────────────────────────────────
+
+const COLLAPSED_KEY = "ma_sidebar_collapsed";
+
+function loadCollapsed(): Record<string, boolean> {
+  try {
+    const stored = localStorage.getItem(COLLAPSED_KEY);
+    return stored ? JSON.parse(stored) : {};
+  } catch { return {}; }
+}
+
+function saveCollapsed(state: Record<string, boolean>) {
+  try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(state)); } catch { /* noop */ }
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const { localUser, clearLocalAuth } = useLocalAuth();
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
 
-  // Support OAuth users who don't have a localUser in localStorage
+  // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {
     retry: false,
     refetchOnWindowFocus: false,
     enabled: !localUser,
   });
   const oauthUser = meQuery.data;
-
-  // Unified display user: prefer localUser (email/password), fall back to OAuth user
   const displayUser = localUser ?? (oauthUser ? { name: oauthUser.name, email: oauthUser.email } : null);
 
+  // Role: admin check (localUser has role field; OAuth users default to admin for owner)
+  const isAdmin = localUser?.role === "admin" || !!oauthUser;
+
+  // Live delinquent count for sidebar badge
+  const { data: delinquentData } = trpc.servicing.getDelinquentCount.useQuery(undefined, {
+    refetchInterval: 60_000, // refresh every 60 s
+    retry: false,
+  });
+  const delinquentCount = delinquentData?.count ?? 0;
+
   const logoutMutation = trpc.auth.logout.useMutation({
-    onSuccess: () => {
-      clearLocalAuth();
-      navigate("/login");
-    },
-    onError: () => {
-      clearLocalAuth();
-      navigate("/login");
-    },
+    onSuccess: () => { clearLocalAuth(); navigate("/login"); },
+    onError: () => { clearLocalAuth(); navigate("/login"); },
   });
 
   const handleLogout = () => {
@@ -128,6 +237,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     clearLocalAuth();
     navigate("/login");
     toast.success("Signed out successfully");
+  };
+
+  const toggleGroup = (id: string) => {
+    setCollapsed(prev => {
+      const next = { ...prev, [id]: !prev[id] };
+      saveCollapsed(next);
+      return next;
+    });
   };
 
   return (
@@ -170,32 +287,18 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
         {/* Navigation */}
         <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
-          {NAV_GROUPS.map((group, gi) => (
-            <div key={gi}>
-              {group.label && (
-                <p className="px-3 mb-1 text-[10px] font-semibold uppercase tracking-widest text-sidebar-foreground/35 select-none">
-                  {group.label}
-                </p>
-              )}
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  // Active: exact match OR starts with href + "/"
-                  // Special case: /loans should NOT be active when /loans/delinquent is active
-                  const isActive =
-                    item.href === "/loans"
-                      ? location === "/loans" || (location.startsWith("/loans/") && location !== "/loans/delinquent" && !location.startsWith("/loans/delinquent"))
-                      : location === item.href || location.startsWith(item.href + "/");
-                  return (
-                    <NavItem
-                      key={item.href}
-                      item={item}
-                      isActive={isActive}
-                      onClick={() => { navigate(item.href); setSidebarOpen(false); }}
-                    />
-                  );
-                })}
-              </div>
-            </div>
+          {NAV_GROUPS.map((group) => (
+            <SidebarGroup
+              key={group.id}
+              group={group}
+              location={location}
+              navigate={navigate}
+              setSidebarOpen={setSidebarOpen}
+              isAdmin={isAdmin}
+              delinquentCount={delinquentCount}
+              collapsed={!!collapsed[group.id]}
+              onToggle={() => toggleGroup(group.id)}
+            />
           ))}
         </nav>
 

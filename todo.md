@@ -398,6 +398,9 @@
 - [x] Rename phase badge to 'v1.0 — Private Lending Platform'
 - [x] Group sidebar nav links into labelled sections (Origination, Servicing, Fund Management, Admin)
 - [x] Add Delinquent Loans shortcut directly in sidebar under Loans
+- [x] Collapsible sidebar sections (persist collapse state per user)
+- [x] Role-based nav filtering (hide Admin section for non-admin users)
+- [x] Live delinquent count badge on Delinquent Loans sidebar link
 
 ## Features (Review Round 1)
 - [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)

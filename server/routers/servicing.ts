@@ -895,6 +895,14 @@ export const servicingRouter = router({
       return { success: true, newMaturityDate, newTermMonths, periodsAdded: newPeriods.length };
     }),
 
+  // Lightweight delinquent count for sidebar badge
+  getDelinquentCount: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) return { count: 0 };
+    const stats = await getLoanStats(tenantId);
+    return { count: Number(stats?.delinquentLoans ?? 0) };
+  }),
+
   // Portfolio status breakdown for the dashboard chart
   portfolioBreakdown: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId;
