@@ -306,3 +306,8 @@
 - [x] Add getLatestCapitalCallProgress DB helper — latest call per fund with collected/total
 - [x] Add funds.getLatestCallProgress tRPC procedure
 - [x] Render capital call progress bar on each fund card in Funds.tsx
+
+## DPD Tier Enhancements on Delinquent Loans Page
+- [x] Add DPD tier column (0-30, 31-60, 61-90, 90+) with color-coded badges
+- [x] Add color-coded row highlighting per tier
+- [x] Add summary tier count cards at top of page

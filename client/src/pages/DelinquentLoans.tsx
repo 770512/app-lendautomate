@@ -22,14 +22,63 @@ function fmt(val: number | string | null | undefined) {
   return isNaN(n) ? "$0.00" : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function dpd(days: number) {
-  if (days <= 30) return { label: `${days}d`, cls: "bg-amber-100 text-amber-800" };
-  if (days <= 60) return { label: `${days}d`, cls: "bg-orange-100 text-orange-800" };
-  return { label: `${days}d`, cls: "bg-red-100 text-red-800" };
+// DPD tier definitions — 4 buckets
+type DpdTier = "0-30" | "31-60" | "61-90" | "90+";
+
+function getDpdTier(days: number): DpdTier {
+  if (days <= 30) return "0-30";
+  if (days <= 60) return "31-60";
+  if (days <= 90) return "61-90";
+  return "90+";
 }
+
+const TIER_CONFIG: Record<DpdTier, {
+  label: string;
+  badgeCls: string;
+  rowCls: string;
+  cardBg: string;
+  cardIcon: string;
+  cardText: string;
+}> = {
+  "0-30": {
+    label: "0–30 days",
+    badgeCls: "bg-amber-100 text-amber-800 border-amber-200",
+    rowCls: "bg-amber-50/30 hover:bg-amber-50/60",
+    cardBg: "bg-amber-50",
+    cardIcon: "text-amber-500",
+    cardText: "text-amber-700",
+  },
+  "31-60": {
+    label: "31–60 days",
+    badgeCls: "bg-orange-100 text-orange-800 border-orange-200",
+    rowCls: "bg-orange-50/30 hover:bg-orange-50/60",
+    cardBg: "bg-orange-50",
+    cardIcon: "text-orange-500",
+    cardText: "text-orange-700",
+  },
+  "61-90": {
+    label: "61–90 days",
+    badgeCls: "bg-red-100 text-red-800 border-red-200",
+    rowCls: "bg-red-50/30 hover:bg-red-50/60",
+    cardBg: "bg-red-50",
+    cardIcon: "text-red-500",
+    cardText: "text-red-700",
+  },
+  "90+": {
+    label: "90+ days",
+    badgeCls: "bg-rose-200 text-rose-900 border-rose-300",
+    rowCls: "bg-rose-50/50 hover:bg-rose-50/80",
+    cardBg: "bg-rose-50",
+    cardIcon: "text-rose-600",
+    cardText: "text-rose-800",
+  },
+};
+
+const TIER_ORDER: DpdTier[] = ["0-30", "31-60", "61-90", "90+"];
 
 export default function DelinquentLoans() {
   const [search, setSearch] = useState("");
+  const [activeTier, setActiveTier] = useState<DpdTier | null>(null);
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
 
   const { data: items, isLoading } = trpc.servicing.getDelinquentItems.useQuery();
@@ -42,7 +91,8 @@ export default function DelinquentLoans() {
     onError: (e) => toast.error(e.message),
   });
 
-  const filtered = (items ?? []).filter((item) => {
+  // Apply search filter
+  const searched = (items ?? []).filter((item) => {
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -52,10 +102,21 @@ export default function DelinquentLoans() {
     );
   });
 
-  // Summary stats
-  const totalOutstanding = filtered.reduce((s, i) => s + i.outstanding, 0);
-  const uniqueLoans = new Set(filtered.map((i) => i.loanId)).size;
-  const worstDpd = filtered.reduce((max, i) => Math.max(max, i.daysPastDue), 0);
+  // Tier counts (from searched set)
+  const tierCounts = TIER_ORDER.reduce<Record<DpdTier, number>>((acc, t) => {
+    acc[t] = searched.filter((i) => getDpdTier(i.daysPastDue) === t).length;
+    return acc;
+  }, { "0-30": 0, "31-60": 0, "61-90": 0, "90+": 0 });
+
+  // Apply tier filter
+  const filtered = activeTier
+    ? searched.filter((i) => getDpdTier(i.daysPastDue) === activeTier)
+    : searched;
+
+  // Summary stats (from full searched set, not tier-filtered)
+  const totalOutstanding = searched.reduce((s, i) => s + i.outstanding, 0);
+  const uniqueLoans = new Set(searched.map((i) => i.loanId)).size;
+  const worstDpd = searched.reduce((max, i) => Math.max(max, i.daysPastDue), 0);
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -77,7 +138,7 @@ export default function DelinquentLoans() {
         </div>
       </div>
 
-      {/* Summary cards */}
+      {/* Portfolio summary cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <CardContent className="pt-5 pb-4">
@@ -120,11 +181,59 @@ export default function DelinquentLoans() {
         </Card>
       </div>
 
+      {/* DPD Tier breakdown — clickable filter cards */}
+      <div>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-semibold text-foreground">DPD Breakdown</h2>
+          {activeTier && (
+            <button
+              className="text-xs text-primary underline"
+              onClick={() => setActiveTier(null)}
+            >
+              Clear filter
+            </button>
+          )}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {TIER_ORDER.map((tier) => {
+            const cfg = TIER_CONFIG[tier];
+            const count = tierCounts[tier];
+            const isActive = activeTier === tier;
+            return (
+              <button
+                key={tier}
+                onClick={() => setActiveTier(isActive ? null : tier)}
+                className={`rounded-lg border p-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary
+                  ${cfg.cardBg}
+                  ${isActive ? "ring-2 ring-primary shadow-md" : "hover:shadow-sm border-border"}
+                `}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`text-xs font-medium ${cfg.cardText}`}>{cfg.label}</span>
+                  <AlertTriangle className={`h-3.5 w-3.5 ${cfg.cardIcon}`} />
+                </div>
+                <p className={`text-2xl font-bold ${cfg.cardText}`}>{count}</p>
+                <p className={`text-xs mt-0.5 ${cfg.cardText} opacity-70`}>
+                  {count === 1 ? "item" : "items"}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Search + table */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle className="text-base">Overdue Schedule Items</CardTitle>
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <CardTitle className="text-base">
+              Overdue Schedule Items
+              {activeTier && (
+                <Badge className={`ml-2 text-xs ${TIER_CONFIG[activeTier].badgeCls}`}>
+                  {TIER_CONFIG[activeTier].label}
+                </Badge>
+              )}
+            </CardTitle>
             <div className="relative w-64">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -145,10 +254,12 @@ export default function DelinquentLoans() {
             <div className="py-16 text-center">
               <CheckCircle2 className="h-12 w-12 text-emerald-400 mx-auto mb-3" />
               <p className="font-medium text-foreground">
-                {search ? "No matching delinquent items" : "No delinquent items — portfolio is current!"}
+                {search || activeTier
+                  ? "No matching delinquent items"
+                  : "No delinquent items — portfolio is current!"}
               </p>
-              {search && (
-                <p className="text-sm text-muted-foreground mt-1">Try a different search term</p>
+              {(search || activeTier) && (
+                <p className="text-sm text-muted-foreground mt-1">Try adjusting your search or filter</p>
               )}
             </div>
           ) : (
@@ -160,7 +271,8 @@ export default function DelinquentLoans() {
                     <th className="text-left py-2.5 px-4 font-medium">Borrower</th>
                     <th className="text-center py-2.5 px-4 font-medium">Period</th>
                     <th className="text-right py-2.5 px-4 font-medium">Due Date</th>
-                    <th className="text-right py-2.5 px-4 font-medium">DPD</th>
+                    <th className="text-center py-2.5 px-4 font-medium">DPD</th>
+                    <th className="text-center py-2.5 px-4 font-medium">Tier</th>
                     <th className="text-right py-2.5 px-4 font-medium">Total Due</th>
                     <th className="text-right py-2.5 px-4 font-medium">Paid</th>
                     <th className="text-right py-2.5 px-4 font-medium">Outstanding</th>
@@ -170,12 +282,13 @@ export default function DelinquentLoans() {
                 </thead>
                 <tbody>
                   {filtered.map((item) => {
-                    const dpdInfo = dpd(item.daysPastDue);
+                    const tier = getDpdTier(item.daysPastDue);
+                    const cfg = TIER_CONFIG[tier];
                     const alreadySent = sentIds.has(item.loanId);
                     return (
                       <tr
                         key={item.scheduleId}
-                        className="border-b last:border-0 hover:bg-muted/20"
+                        className={`border-b last:border-0 transition-colors ${cfg.rowCls}`}
                       >
                         <td className="py-2.5 px-4">
                           <Link href={`/loans/${item.loanId}`}>
@@ -198,8 +311,17 @@ export default function DelinquentLoans() {
                         <td className="py-2.5 px-4 text-right text-xs text-muted-foreground">
                           {new Date(item.dueDate).toLocaleDateString()}
                         </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <Badge className={`text-xs ${dpdInfo.cls}`}>{dpdInfo.label}</Badge>
+                        {/* DPD raw number */}
+                        <td className="py-2.5 px-4 text-center">
+                          <span className={`text-xs font-bold ${cfg.cardText}`}>
+                            {item.daysPastDue}d
+                          </span>
+                        </td>
+                        {/* DPD tier badge */}
+                        <td className="py-2.5 px-4 text-center">
+                          <Badge className={`text-xs border ${cfg.badgeCls}`}>
+                            {cfg.label}
+                          </Badge>
                         </td>
                         <td className="py-2.5 px-4 text-right font-medium">{fmt(item.totalDue)}</td>
                         <td className="py-2.5 px-4 text-right text-muted-foreground">
