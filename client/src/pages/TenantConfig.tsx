@@ -1,4 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
+import {
+  DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext, verticalListSortingStrategy, useSortable, arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -12,7 +19,53 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2 } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical } from "lucide-react";
+
+// ── Sortable row components for dnd-kit ────────────────────────────────────
+type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
+type CondTemplate = { id: number; title: string; conditionType: string; priority: string | null };
+
+function SortableDocRow({ doc, onDelete }: { doc: DocTemplate; onDelete: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: doc.id });
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  return (
+    <div ref={setNodeRef} style={style} className="flex items-center justify-between p-2 rounded-md border bg-muted/30 group">
+      <div className="flex items-center gap-2">
+        <button {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground p-0.5 rounded" tabIndex={-1}>
+          <GripVertical className="w-4 h-4" />
+        </button>
+        <div>
+          <p className="text-sm font-medium">{doc.name}</p>
+          <p className="text-xs text-muted-foreground capitalize">{doc.documentType.replace(/_/g, " ")} {doc.isRequired ? "· Required" : "· Optional"}</p>
+        </div>
+      </div>
+      <button className="h-7 w-7 flex items-center justify-center rounded text-destructive hover:bg-destructive/10" onClick={onDelete}>
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function SortableCondRow({ cond, onDelete }: { cond: CondTemplate; onDelete: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: cond.id });
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  return (
+    <div ref={setNodeRef} style={style} className="flex items-center justify-between p-2 rounded-md border bg-muted/30 group">
+      <div className="flex items-center gap-2">
+        <button {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground p-0.5 rounded" tabIndex={-1}>
+          <GripVertical className="w-4 h-4" />
+        </button>
+        <div>
+          <p className="text-sm font-medium">{cond.title}</p>
+          <p className="text-xs text-muted-foreground">{cond.conditionType.toUpperCase()} · {cond.priority} priority</p>
+        </div>
+      </div>
+      <button className="h-7 w-7 flex items-center justify-center rounded text-destructive hover:bg-destructive/10" onClick={onDelete}>
+        <Trash2 className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
 
 const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
@@ -99,6 +152,36 @@ export default function TenantConfig() {
     onSuccess: () => refetchTemplateConds(),
     onError: (e) => toast.error(e.message),
   });
+  const reorderDocs = trpc.productTemplates.reorderDocs.useMutation({
+    onError: (e) => toast.error(e.message),
+  });
+  const reorderConditions = trpc.productTemplates.reorderConditions.useMutation({
+    onError: (e) => toast.error(e.message),
+  });
+  // Local optimistic order state for drag-and-drop
+  const [localDocOrder, setLocalDocOrder] = useState<number[]>([]);
+  const [localCondOrder, setLocalCondOrder] = useState<number[]>([]);
+  useEffect(() => { setLocalDocOrder((templateDocs ?? []).map(d => d.id)); }, [templateDocs]);
+  useEffect(() => { setLocalCondOrder((templateConds ?? []).map(c => c.id)); }, [templateConds]);
+  const dndSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  function handleDocDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = localDocOrder.indexOf(Number(active.id));
+    const newIndex = localDocOrder.indexOf(Number(over.id));
+    const newOrder = arrayMove(localDocOrder, oldIndex, newIndex);
+    setLocalDocOrder(newOrder);
+    reorderDocs.mutate({ tenantId, orderedIds: newOrder });
+  }
+  function handleCondDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = localCondOrder.indexOf(Number(active.id));
+    const newIndex = localCondOrder.indexOf(Number(over.id));
+    const newOrder = arrayMove(localCondOrder, oldIndex, newIndex);
+    setLocalCondOrder(newOrder);
+    reorderConditions.mutate({ tenantId, orderedIds: newOrder });
+  }
   // Per-product eligibility rule dialog state
   const [eligRuleDialogOpen, setEligRuleDialogOpen] = useState(false);
   const [eligRuleProductCode, setEligRuleProductCode] = useState("");
@@ -612,15 +695,17 @@ export default function TenantConfig() {
                   <div className="space-y-2 mb-3">
                     {(templateDocs ?? []).length === 0 ? (
                       <p className="text-xs text-muted-foreground italic">No document templates yet.</p>
-                    ) : (templateDocs ?? []).map((d) => (
-                      <div key={d.id} className="flex items-center justify-between p-2 rounded-md border bg-muted/30">
-                        <div>
-                          <p className="text-sm font-medium">{d.name}</p>
-                          <p className="text-xs text-muted-foreground capitalize">{d.documentType.replace(/_/g, " ")} {d.isRequired ? "· Required" : "· Optional"}</p>
-                        </div>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => deleteTemplateDoc.mutate({ id: d.id, tenantId })}><Trash2 className="w-3.5 h-3.5" /></Button>
-                      </div>
-                    ))}
+                    ) : (
+                      <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleDocDragEnd}>
+                        <SortableContext items={localDocOrder} strategy={verticalListSortingStrategy}>
+                          {localDocOrder.map(id => {
+                            const d = (templateDocs ?? []).find(x => x.id === id);
+                            if (!d) return null;
+                            return <SortableDocRow key={d.id} doc={d} onDelete={() => deleteTemplateDoc.mutate({ id: d.id, tenantId })} />;
+                          })}
+                        </SortableContext>
+                      </DndContext>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Input placeholder="Document name" className="flex-1" value={newDocName} onChange={(e) => setNewDocName(e.target.value)} />
@@ -647,15 +732,17 @@ export default function TenantConfig() {
                   <div className="space-y-2 mb-3">
                     {(templateConds ?? []).length === 0 ? (
                       <p className="text-xs text-muted-foreground italic">No condition templates yet.</p>
-                    ) : (templateConds ?? []).map((c) => (
-                      <div key={c.id} className="flex items-center justify-between p-2 rounded-md border bg-muted/30">
-                        <div>
-                          <p className="text-sm font-medium">{c.title}</p>
-                          <p className="text-xs text-muted-foreground">{c.conditionType.toUpperCase()} · {c.priority} priority</p>
-                        </div>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => deleteTemplateCond.mutate({ id: c.id, tenantId })}><Trash2 className="w-3.5 h-3.5" /></Button>
-                      </div>
-                    ))}
+                    ) : (
+                      <DndContext sensors={dndSensors} collisionDetection={closestCenter} onDragEnd={handleCondDragEnd}>
+                        <SortableContext items={localCondOrder} strategy={verticalListSortingStrategy}>
+                          {localCondOrder.map(id => {
+                            const c = (templateConds ?? []).find(x => x.id === id);
+                            if (!c) return null;
+                            return <SortableCondRow key={c.id} cond={c} onDelete={() => deleteTemplateCond.mutate({ id: c.id, tenantId })} />;
+                          })}
+                        </SortableContext>
+                      </DndContext>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Input placeholder="Condition title" className="flex-1" value={newCondTitle} onChange={(e) => setNewCondTitle(e.target.value)} />

@@ -58,9 +58,11 @@ import {
   listProductDocTemplates,
   createProductDocTemplate,
   deleteProductDocTemplate,
+  reorderProductDocTemplates,
   listProductCondTemplates,
   createProductCondTemplate,
   deleteProductCondTemplate,
+  reorderProductCondTemplates,
   getProductEligibilityRule,
   listProductEligibilityRules,
   upsertProductEligibilityRule,
@@ -895,6 +897,18 @@ const productTemplatesRouter = router({
     .input(z.object({ id: z.number(), tenantId: z.number() }))
     .mutation(async ({ input }) => {
       await deleteProductCondTemplate(input.id, input.tenantId);
+      return { success: true };
+    }),
+  reorderDocs: protectedProcedure
+    .input(z.object({ tenantId: z.number(), orderedIds: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      await reorderProductDocTemplates(input.tenantId, input.orderedIds);
+      return { success: true };
+    }),
+  reorderConditions: protectedProcedure
+    .input(z.object({ tenantId: z.number(), orderedIds: z.array(z.number()) }))
+    .mutation(async ({ input }) => {
+      await reorderProductCondTemplates(input.tenantId, input.orderedIds);
       return { success: true };
     }),
 });

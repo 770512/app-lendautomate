@@ -494,6 +494,15 @@ export async function deleteProductDocTemplate(id: number, tenantId: number) {
   await db.delete(productDocumentTemplates)
     .where(and(eq(productDocumentTemplates.id, id), eq(productDocumentTemplates.tenantId, tenantId)));
 }
+export async function reorderProductDocTemplates(tenantId: number, orderedIds: number[]) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await Promise.all(orderedIds.map((id, index) =>
+    db.update(productDocumentTemplates)
+      .set({ sortOrder: index })
+      .where(and(eq(productDocumentTemplates.id, id), eq(productDocumentTemplates.tenantId, tenantId)))
+  ));
+}
 // ─────────────────────────────────────────────
 // PRODUCT CONDITION TEMPLATES
 // ─────────────────────────────────────────────
@@ -515,6 +524,15 @@ export async function deleteProductCondTemplate(id: number, tenantId: number) {
   if (!db) throw new Error("DB unavailable");
   await db.delete(productConditionTemplates)
     .where(and(eq(productConditionTemplates.id, id), eq(productConditionTemplates.tenantId, tenantId)));
+}
+export async function reorderProductCondTemplates(tenantId: number, orderedIds: number[]) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await Promise.all(orderedIds.map((id, index) =>
+    db.update(productConditionTemplates)
+      .set({ sortOrder: index })
+      .where(and(eq(productConditionTemplates.id, id), eq(productConditionTemplates.tenantId, tenantId)))
+  ));
 }
 // ─────────────────────────────────────────────
 // PRODUCT ELIGIBILITY RULES
