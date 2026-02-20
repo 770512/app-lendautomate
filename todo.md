@@ -269,3 +269,10 @@
 
 ## Workflow Enhancements
 - [x] Activate Loan button on Deal detail page (funded stage) — dialog with funded date / first payment date, redirects to loan workspace on success; "View Loan" button shown if loan already exists
+
+## Capital Call Response Tracking
+- [x] Add funds.getCapitalCallResponses procedure — list per-investor responses for a capital call
+- [x] Add funds.recordCapitalCallPayment procedure — record investor payment against a capital call response
+- [x] Update FundDetail Capital Calls tab to show expandable per-investor response rows (amount due, amount paid, paid date, status)
+- [x] Add "Record Payment" dialog per investor row (amount, paid date, payment method, reference)
+- [x] Show aggregate response stats per capital call (total collected vs total called, response rate)

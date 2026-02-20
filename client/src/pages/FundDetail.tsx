@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Calculator, DollarSign, Loader2, Plus, TrendingUp, Users } from "lucide-react";
+import { ArrowLeft, Calculator, ChevronDown, ChevronRight, DollarSign, Loader2, Plus, TrendingUp, Users } from "lucide-react";
 
 function fmt(val: string | number | null | undefined, decimals = 0) {
   const n = parseFloat(String(val ?? "0"));
@@ -35,6 +35,10 @@ export default function FundDetail() {
 
   const [showCapitalCall, setShowCapitalCall] = useState(false);
   const [showDistribution, setShowDistribution] = useState(false);
+  const [expandedCallId, setExpandedCallId] = useState<number | null>(null);
+  const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
+  const [selectedResponse, setSelectedResponse] = useState<{ id: number; investorName: string | null; amountDue: string; amountPaid: string } | null>(null);
+  const [paymentForm, setPaymentForm] = useState({ amountPaid: "", paymentReference: "" });
   const [ccForm, setCcForm] = useState({ totalAmount: "", dueDate: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10), notes: "" });
   const [distForm, setDistForm] = useState({
     distributionType: "interest", periodStart: "", periodEnd: "",
@@ -44,6 +48,10 @@ export default function FundDetail() {
   const { data, isLoading, refetch } = trpc.funds.getFund.useQuery({ id: fundId }, { enabled: fundId > 0 });
   const { data: subscriptionsData } = trpc.funds.listSubscriptions.useQuery({ fundId: Number(fundId) }, { enabled: fundId > 0 });
   const { data: capitalCalls, refetch: refetchCalls } = trpc.funds.listCapitalCalls.useQuery({ fundId: Number(fundId) }, { enabled: fundId > 0 });
+  const { data: callResponses, refetch: refetchResponses } = trpc.funds.getCapitalCallResponses.useQuery(
+    { capitalCallId: expandedCallId! },
+    { enabled: expandedCallId !== null }
+  );
   const { data: distributions, refetch: refetchDist } = trpc.funds.listDistributions.useQuery({ fundId: Number(fundId) }, { enabled: fundId > 0 });
   const { data: navHistoryData } = trpc.funds.getNavHistory.useQuery({ fundId: Number(fundId) }, { enabled: fundId > 0 });
 
@@ -57,6 +65,17 @@ export default function FundDetail() {
   });
   const issueCapitalCall = trpc.funds.issueCapitalCall.useMutation({
     onSuccess: (r) => { toast.success(`Capital call issued to ${r.responseCount} investors`); refetchCalls(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const recordPayment = trpc.funds.recordCapitalCallPayment.useMutation({
+    onSuccess: (r) => {
+      toast.success(`Payment recorded — ${r.status === "paid" ? "Fully paid" : "Partial payment"}`);
+      setRecordPaymentOpen(false);
+      setSelectedResponse(null);
+      setPaymentForm({ amountPaid: "", paymentReference: "" });
+      refetchResponses();
+      refetchCalls();
+    },
     onError: (e) => toast.error(e.message),
   });
   const createDistribution = trpc.funds.createDistribution.useMutation({
@@ -217,26 +236,98 @@ export default function FundDetail() {
               ) : (
                 <table className="w-full text-sm">
                   <thead><tr className="border-b text-muted-foreground text-xs">
+                    <th className="text-left py-2 font-medium w-6"></th>
                     <th className="text-left py-2 font-medium">Call #</th>
                     <th className="text-right py-2 font-medium">Total Amount</th>
+                    <th className="text-right py-2 font-medium">Collected</th>
                     <th className="text-right py-2 font-medium">Due Date</th>
                     <th className="text-right py-2 font-medium">Status</th>
                     <th className="text-right py-2 font-medium">Action</th>
                   </tr></thead>
                   <tbody>
-                    {capitalCalls.map((cc) => (
-                      <tr key={cc.id} className="border-b last:border-0 hover:bg-muted/30">
-                        <td className="py-2 font-medium">Call #{cc.callNumber}</td>
-                        <td className="py-2 text-right">{fmt(cc.totalAmount)}</td>
-                        <td className="py-2 text-right">{new Date(cc.dueDate).toLocaleDateString()}</td>
-                        <td className="py-2 text-right"><Badge className={STATUS_COLORS[cc.status] ?? ""}>{cc.status}</Badge></td>
-                        <td className="py-2 text-right">
-                          {cc.status === "draft" && (
-                            <Button size="sm" variant="outline" onClick={() => issueCapitalCall.mutate({ id: cc.id })} disabled={issueCapitalCall.isPending}>Issue</Button>
+                    {capitalCalls.map((cc) => {
+                      const isExpanded = expandedCallId === cc.id;
+                      const responses = isExpanded ? (callResponses ?? []) : [];
+                      const collected = responses.reduce((sum, r) => sum + parseFloat(r.amountPaid ?? "0"), 0);
+                      const totalDue = parseFloat(cc.totalAmount ?? "0");
+                      const responseRate = totalDue > 0 ? Math.round((collected / totalDue) * 100) : 0;
+                      return (
+                        <>
+                          <tr key={cc.id} className="border-b hover:bg-muted/30 cursor-pointer" onClick={() => setExpandedCallId(isExpanded ? null : cc.id)}>
+                            <td className="py-2 pl-2">
+                              {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                            </td>
+                            <td className="py-2 font-medium">Call #{cc.callNumber}</td>
+                            <td className="py-2 text-right">{fmt(cc.totalAmount)}</td>
+                            <td className="py-2 text-right">
+                              {isExpanded ? (
+                                <span className="text-xs">{fmt(collected)} <span className="text-muted-foreground">({responseRate}%)</span></span>
+                              ) : <span className="text-muted-foreground text-xs">—</span>}
+                            </td>
+                            <td className="py-2 text-right">{new Date(cc.dueDate).toLocaleDateString()}</td>
+                            <td className="py-2 text-right"><Badge className={STATUS_COLORS[cc.status] ?? ""}>{cc.status}</Badge></td>
+                            <td className="py-2 text-right" onClick={(e) => e.stopPropagation()}>
+                              {cc.status === "draft" && (
+                                <Button size="sm" variant="outline" onClick={() => issueCapitalCall.mutate({ id: cc.id })} disabled={issueCapitalCall.isPending}>Issue</Button>
+                              )}
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr key={`${cc.id}-responses`}>
+                              <td colSpan={7} className="bg-muted/20 px-4 py-3">
+                                {responses.length === 0 ? (
+                                  <p className="text-xs text-muted-foreground text-center py-2">No investor responses yet — issue the capital call to generate responses</p>
+                                ) : (
+                                  <>
+                                    <div className="flex items-center justify-between mb-2">
+                                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Investor Responses</p>
+                                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                        <span>{responses.filter(r => r.status === "paid").length}/{responses.length} paid</span>
+                                        <span>{fmt(collected)} / {fmt(totalDue)} collected</span>
+                                      </div>
+                                    </div>
+                                    <table className="w-full text-xs">
+                                      <thead><tr className="border-b text-muted-foreground">
+                                        <th className="text-left py-1.5 font-medium">Investor</th>
+                                        <th className="text-right py-1.5 font-medium">Amount Due</th>
+                                        <th className="text-right py-1.5 font-medium">Amount Paid</th>
+                                        <th className="text-right py-1.5 font-medium">Paid Date</th>
+                                        <th className="text-right py-1.5 font-medium">Reference</th>
+                                        <th className="text-right py-1.5 font-medium">Status</th>
+                                        <th className="text-right py-1.5 font-medium">Action</th>
+                                      </tr></thead>
+                                      <tbody>
+                                        {responses.map((r) => (
+                                          <tr key={r.id} className="border-b last:border-0 hover:bg-muted/30">
+                                            <td className="py-1.5 font-medium">{r.investorName ?? `Investor #${r.investorId}`}</td>
+                                            <td className="py-1.5 text-right">{fmt(r.amountDue)}</td>
+                                            <td className="py-1.5 text-right font-semibold">{fmt(r.amountPaid)}</td>
+                                            <td className="py-1.5 text-right">{r.paidDate ? new Date(r.paidDate).toLocaleDateString() : <span className="text-muted-foreground">—</span>}</td>
+                                            <td className="py-1.5 text-right text-muted-foreground">{r.paymentReference ?? "—"}</td>
+                                            <td className="py-1.5 text-right">
+                                              <Badge className={r.status === "paid" ? "bg-emerald-100 text-emerald-800" : r.status === "partial" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"} >{r.status}</Badge>
+                                            </td>
+                                            <td className="py-1.5 text-right">
+                                              {r.status !== "paid" && (
+                                                <Button size="sm" variant="outline" className="h-6 text-xs px-2" onClick={() => {
+                                                  setSelectedResponse({ id: r.id, investorName: r.investorName, amountDue: r.amountDue, amountPaid: r.amountPaid });
+                                                  setPaymentForm({ amountPaid: (parseFloat(r.amountDue) - parseFloat(r.amountPaid)).toFixed(2), paymentReference: "" });
+                                                  setRecordPaymentOpen(true);
+                                                }}>Record Payment</Button>
+                                              )}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </>
+                                )}
+                              </td>
+                            </tr>
                           )}
-                        </td>
-                      </tr>
-                    ))}
+                        </>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -330,6 +421,64 @@ export default function FundDetail() {
         </TabsContent>
       </Tabs>
 
+      {/* Record Capital Call Payment Dialog */}
+      <Dialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record Payment</DialogTitle>
+          </DialogHeader>
+          {selectedResponse && (
+            <div className="space-y-4 py-2">
+              <div className="rounded-lg bg-muted/50 p-3 text-sm space-y-1">
+                <p className="font-medium">{selectedResponse.investorName ?? "Investor"}</p>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Amount Due</span><span className="font-semibold text-foreground">{fmt(selectedResponse.amountDue)}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Already Paid</span><span>{fmt(selectedResponse.amountPaid)}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Remaining</span><span className="font-semibold text-foreground">{fmt((parseFloat(selectedResponse.amountDue) - parseFloat(selectedResponse.amountPaid)).toFixed(2))}</span>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Amount Paid *</Label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  placeholder="e.g. 50000"
+                  value={paymentForm.amountPaid}
+                  onChange={(e) => setPaymentForm({ ...paymentForm, amountPaid: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Payment Reference</Label>
+                <Input
+                  placeholder="Wire ref, cheque #, etc."
+                  value={paymentForm.paymentReference}
+                  onChange={(e) => setPaymentForm({ ...paymentForm, paymentReference: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRecordPaymentOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!selectedResponse || !paymentForm.amountPaid) return toast.error("Enter an amount");
+                recordPayment.mutate({
+                  responseId: selectedResponse.id,
+                  amountPaid: parseFloat(paymentForm.amountPaid).toFixed(2),
+                  paymentReference: paymentForm.paymentReference || undefined,
+                });
+              }}
+              disabled={recordPayment.isPending}
+            >
+              {recordPayment.isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Recording...</> : "Record Payment"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* Capital Call Dialog */}
       <Dialog open={showCapitalCall} onOpenChange={setShowCapitalCall}>
         <DialogContent>
