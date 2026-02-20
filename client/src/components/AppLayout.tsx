@@ -115,6 +115,8 @@ function SidebarGroup({
   setSidebarOpen,
   isAdmin,
   delinquentCount,
+  maturityCount,
+  pendingDealsCount,
   collapsed,
   onToggle,
 }: {
@@ -124,6 +126,8 @@ function SidebarGroup({
   setSidebarOpen: (v: boolean) => void;
   isAdmin: boolean;
   delinquentCount: number;
+  maturityCount: number;
+  pendingDealsCount: number;
   collapsed: boolean;
   onToggle: () => void;
 }) {
@@ -157,28 +161,43 @@ function SidebarGroup({
           {visibleItems.map((item) => {
             const active = isItemActive(item.href, location);
             const isSubItem = item.href.split("/").length > 2;
-            const isDelinquent = item.href === "/loans/delinquent";
+                const isDelinquent = item.href === "/loans/delinquent";
+                const isLoans = item.href === "/loans";
+                const isDeals = item.href === "/deals";
 
-            return (
-              <button
-                key={item.href}
-                onClick={() => { navigate(item.href); setSidebarOpen(false); }}
-                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150
-                  ${isSubItem ? "pl-7" : ""}
-                  ${active
-                    ? "bg-sidebar-accent text-sidebar-foreground"
-                    : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
-                  }`}
-              >
-                <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
-                <span className="flex-1 text-left">{item.label}</span>
-                {isDelinquent && delinquentCount > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
-                    {delinquentCount > 99 ? "99+" : delinquentCount}
-                  </span>
-                )}
-                {active && !isDelinquent && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
-              </button>
+                return (
+                  <button
+                    key={item.href}
+                    onClick={() => { navigate(item.href); setSidebarOpen(false); }}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors duration-150
+                      ${isSubItem ? "pl-7" : ""}
+                      ${active
+                        ? "bg-sidebar-accent text-sidebar-foreground"
+                        : "text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                      }`}
+                  >
+                    <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
+                    <span className="flex-1 text-left">{item.label}</span>
+                    {/* Red badge: delinquent loans */}
+                    {isDelinquent && delinquentCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
+                        {delinquentCount > 99 ? "99+" : delinquentCount}
+                      </span>
+                    )}
+                    {/* Amber badge: loans maturing in 30 days */}
+                    {isLoans && maturityCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                        {maturityCount > 99 ? "99+" : maturityCount}
+                      </span>
+                    )}
+                    {/* Blue badge: pending deals awaiting action */}
+                    {isDeals && pendingDealsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-blue-500 text-white leading-none">
+                        {pendingDealsCount > 99 ? "99+" : pendingDealsCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isLoans && !isDeals && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                  </button>
             );
           })}
         </div>
@@ -222,10 +241,24 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
   // Live delinquent count for sidebar badge
   const { data: delinquentData } = trpc.servicing.getDelinquentCount.useQuery(undefined, {
-    refetchInterval: 60_000, // refresh every 60 s
+    refetchInterval: 60_000,
     retry: false,
   });
   const delinquentCount = delinquentData?.count ?? 0;
+
+  // Loans maturing within 30 days — amber badge on Loans link
+  const { data: maturityData } = trpc.servicing.getMaturityCount.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const maturityCount = maturityData?.count ?? 0;
+
+  // Pending deals (underwriting/approved/conditional_approval) — blue badge on Deals link
+  const { data: pendingDealsData } = trpc.deals.getPendingCount.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const pendingDealsCount = pendingDealsData?.count ?? 0;
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => { clearLocalAuth(); navigate("/login"); },
@@ -296,6 +329,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               setSidebarOpen={setSidebarOpen}
               isAdmin={isAdmin}
               delinquentCount={delinquentCount}
+              maturityCount={maturityCount}
+              pendingDealsCount={pendingDealsCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
             />

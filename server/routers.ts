@@ -370,6 +370,19 @@ const usersRouter = router({
       await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "disabled" });
       return { success: true };
     }),
+  changeRole: protectedProcedure
+    .input(z.object({ id: z.number(), role: z.enum(["admin", "user"]) }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Only admins can change roles" });
+      const user = await getUserById(input.id);
+      if (!user || (ctx.user.tenantId && user.tenantId !== ctx.user.tenantId)) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      if (input.id === ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "Cannot change your own role" });
+      await updateUser(input.id, { role: input.role });
+      await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(input.id), action: "updated", before: { role: user.role }, after: { role: input.role } });
+      return { success: true };
+    }),
 
   getRoles: protectedProcedure
     .input(z.object({ userId: z.number() }))

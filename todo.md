@@ -401,6 +401,9 @@
 - [x] Collapsible sidebar sections (persist collapse state per user)
 - [x] Role-based nav filtering (hide Admin section for non-admin users)
 - [x] Live delinquent count badge on Delinquent Loans sidebar link
+- [x] Amber maturity alert badge on Loans sidebar link (loans maturing within 30 days)
+- [x] Pending deals count badge on Deals sidebar link (review/approved stage)
+- [x] User role toggle (admin/user) on user detail page for admins
 
 ## Features (Review Round 1)
 - [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)

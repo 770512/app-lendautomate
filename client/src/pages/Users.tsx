@@ -15,7 +15,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff } from "lucide-react";
 
 const createUserSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -67,6 +67,14 @@ export default function Users() {
 
   const disableUser = trpc.users.disable.useMutation({
     onSuccess: () => { toast.success("User disabled"); utils.users.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const changeRole = trpc.users.changeRole.useMutation({
+    onSuccess: (_, vars) => {
+      toast.success(`User is now ${vars.role === "admin" ? "an Admin" : "a standard User"}`);
+      utils.users.list.invalidate();
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -215,7 +223,16 @@ export default function Users() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="secondary" className="text-xs">{user.role}</Badge>
+                      <Badge
+                        variant="secondary"
+                        className={`text-xs ${
+                          user.role === "admin"
+                            ? "bg-purple-100 text-purple-800 border-purple-200"
+                            : "bg-gray-100 text-gray-700 border-gray-200"
+                        }`}
+                      >
+                        {user.role === "admin" ? "Admin" : "User"}
+                      </Badge>
                     </TableCell>
                     <TableCell><StatusBadge status={user.status} /></TableCell>
                     <TableCell className="text-sm text-muted-foreground">
@@ -235,6 +252,16 @@ export default function Users() {
                           <DropdownMenuItem onClick={() => { setSelectedUserId(user.id); setAssignRoleOpen(true); }}>
                             <Shield className="w-4 h-4 mr-2" />Assign Role
                           </DropdownMenuItem>
+                          {localUser?.role === "admin" && user.id !== localUser?.id && (
+                            <DropdownMenuItem
+                              onClick={() => changeRole.mutate({ id: user.id, role: user.role === "admin" ? "user" : "admin" })}
+                              disabled={changeRole.isPending}
+                            >
+                              {user.role === "admin"
+                                ? <><ShieldOff className="w-4 h-4 mr-2" />Demote to User</>
+                                : <><ShieldCheck className="w-4 h-4 mr-2" />Promote to Admin</>}
+                            </DropdownMenuItem>
+                          )}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             className="text-destructive"

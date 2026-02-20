@@ -903,6 +903,14 @@ export const servicingRouter = router({
     return { count: Number(stats?.delinquentLoans ?? 0) };
   }),
 
+  // Loans maturing within 30 days — amber badge on Loans sidebar link
+  getMaturityCount: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) return { count: 0 };
+    const alerts = await getMaturityAlerts(tenantId, 30);
+    return { count: alerts.length };
+  }),
+
   // Portfolio status breakdown for the dashboard chart
   portfolioBreakdown: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId;

@@ -694,4 +694,15 @@ export const dealsRouter = router({
       });
       return { success: true, fileUrl, fileKey };
     }),
+
+  // Lightweight pending deals count for sidebar badge (review + approved stages)
+  getPendingCount: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = (ctx.user as any).tenantId;
+    if (!tenantId) return { count: 0 };
+    const counts = await countDealsByStage(tenantId);
+    const pending = counts
+      .filter(r => ["review", "approved", "conditional_approval", "underwriting"].includes(r.stage))
+      .reduce((sum, r) => sum + Number(r.count), 0);
+    return { count: pending };
+  }),
 });
