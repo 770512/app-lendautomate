@@ -488,3 +488,17 @@
 - [x] Search within help panel
 - [x] Pro Tips section per page
 - [x] Accordion sections for easy navigation
+
+## Video Tutorials in Help Guides
+- [x] Add video embed support to HelpPanel (YouTube, Loom, iframe)
+- [x] Thumbnail-first player (click to expand inline)
+- [x] Video metadata: title, duration badge
+- [x] Add placeholder tutorial videos to key sections
+- [ ] Global "Videos" filter tab in help panel
+
+## Video Tutorials in Help Guides
+- [x] Add video embed support to HelpPanel (YouTube, Loom, iframe)
+- [x] Thumbnail-first player (click to expand inline)
+- [x] Video metadata: title, duration badge
+- [x] Add placeholder tutorial videos to key sections
+- [x] Global Videos filter tab in help panel
