@@ -276,3 +276,9 @@
 - [x] Update FundDetail Capital Calls tab to show expandable per-investor response rows (amount due, amount paid, paid date, status)
 - [x] Add "Record Payment" dialog per investor row (amount, paid date, payment method, reference)
 - [x] Show aggregate response stats per capital call (total collected vs total called, response rate)
+
+## Dashboard Live Stats
+- [x] Add system.getDashboardStats procedure — total AUM, active loans, pipeline value, delinquency count, fund NAV, recent activity
+- [x] Wire Dashboard home page stat cards to live data
+- [ ] Add recent activity feed (latest payments, new deals, capital calls)
+- [ ] Add portfolio breakdown chart (loan status distribution)

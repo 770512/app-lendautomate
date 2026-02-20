@@ -5,6 +5,9 @@ import { leadsRouter } from "./routers/leads";
 import { fundsRouter } from "./routers/funds";
 import { dealsRouter } from "./routers/deals";
 import { servicingRouter } from "./routers/servicing";
+import { getLoanStats } from "./servicing.db";
+import { getFundStats } from "./funds.db";
+import { countDealsByStage } from "./deals.db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -661,10 +664,50 @@ const setupRouter = router({
   }),
 });
 
+/// ─────────────────────────────────────────────
+// DASHBOARD ROUTER
+// ─────────────────────────────────────────────
+const dashboardRouter = router({
+  getStats: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+    const tenantId = ctx.user.tenantId;
+    const [loanStats, fundStats, dealStageCounts] = await Promise.all([
+      getLoanStats(tenantId),
+      getFundStats(tenantId),
+      countDealsByStage(tenantId),
+    ]);
+    // Pipeline value = sum of loanAmount for non-terminal deals
+    const pipelineStages = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing"];
+    const pipelineCount = dealStageCounts
+      .filter((d) => pipelineStages.includes(d.stage))
+      .reduce((s, d) => s + Number(d.count), 0);
+    const fundedCount = dealStageCounts.find((d) => d.stage === "funded")?.count ?? "0";
+    return {
+      loans: {
+        total: Number(loanStats?.totalLoans ?? 0),
+        active: Number(loanStats?.activeLoans ?? 0),
+        delinquent: Number(loanStats?.delinquentLoans ?? 0),
+        totalPortfolio: Number(loanStats?.totalPortfolio ?? 0),
+        totalAccruedInterest: Number(loanStats?.totalAccruedInterest ?? 0),
+      },
+      funds: {
+        total: fundStats.totalFunds,
+        active: fundStats.activeFunds,
+        totalAUM: fundStats.totalAUM,
+        totalCommitted: fundStats.totalCommitted,
+        totalInvestors: fundStats.totalInvestors,
+      },
+      deals: {
+        stageCounts: dealStageCounts,
+        pipelineCount,
+        fundedCount: Number(fundedCount),
+      },
+    };
+  }),
+});
 // ─────────────────────────────────────────────
 // APP ROUTER
 // ─────────────────────────────────────────────
-
 export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
@@ -680,6 +723,7 @@ export const appRouter = router({
   deals: dealsRouter,
   servicing: servicingRouter,
   funds: fundsRouter,
+  dashboard: dashboardRouter,
 });
 
 export type AppRouter = typeof appRouter;

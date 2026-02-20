@@ -3,46 +3,121 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Users, Building2, Shield, Settings, FileText, Activity,
-  TrendingUp, Clock, CheckCircle2, AlertTriangle, ArrowRight
+  Users, Building2, Shield, Activity, ArrowRight,
+  DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
-const statCards = [
-  { label: "Total Users", icon: Users, color: "text-blue-600", bg: "bg-blue-50", value: "—", description: "Active platform users" },
-  { label: "Active Tenants", icon: Building2, color: "text-teal-600", bg: "bg-teal-50", value: "—", description: "Configured organizations" },
-  { label: "System Roles", icon: Shield, color: "text-purple-600", bg: "bg-purple-50", value: "10", description: "Pre-defined roles" },
-  { label: "Permissions", icon: Settings, color: "text-orange-600", bg: "bg-orange-50", value: "27", description: "Granular access controls" },
-];
+function formatCurrency(value: number) {
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(0)}K`;
+  return `$${value.toFixed(0)}`;
+}
+
+const STAGE_LABELS: Record<string, string> = {
+  application: "Application",
+  processing: "Processing",
+  underwriting: "Underwriting",
+  approved: "Approved",
+  conditional_approval: "Cond. Approval",
+  clear_to_close: "Clear to Close",
+  closing: "Closing",
+  funded: "Funded",
+  withdrawn: "Withdrawn",
+  declined: "Declined",
+};
+
+const STAGE_COLORS: Record<string, string> = {
+  application: "bg-slate-100 text-slate-700",
+  processing: "bg-blue-100 text-blue-700",
+  underwriting: "bg-indigo-100 text-indigo-700",
+  approved: "bg-emerald-100 text-emerald-700",
+  conditional_approval: "bg-yellow-100 text-yellow-700",
+  clear_to_close: "bg-teal-100 text-teal-700",
+  closing: "bg-orange-100 text-orange-700",
+  funded: "bg-green-100 text-green-700",
+  withdrawn: "bg-gray-100 text-gray-500",
+  declined: "bg-red-100 text-red-700",
+};
 
 const quickLinks = [
-  { label: "Manage Users", description: "Create, edit, and assign roles to users", href: "/users", icon: Users, color: "bg-blue-500" },
-  { label: "Manage Roles", description: "Configure roles and permissions", href: "/roles", icon: Shield, color: "bg-purple-500" },
-  { label: "Tenant Config", description: "Branding, products, and settings", href: "/tenants", icon: Building2, color: "bg-teal-500" },
+  { label: "New Lead", description: "Start a new borrower lead", href: "/leads/new", icon: FileText, color: "bg-blue-500" },
+  { label: "New Deal", description: "Create a loan origination deal", href: "/deals/new", icon: Briefcase, color: "bg-indigo-500" },
+  { label: "Loans", description: "View and service active loans", href: "/loans", icon: DollarSign, color: "bg-emerald-500" },
+  { label: "Funds", description: "Manage private lending funds", href: "/funds", icon: PieChart, color: "bg-purple-500" },
+  { label: "Investors", description: "Investor KYC and subscriptions", href: "/investors", icon: UserCheck, color: "bg-teal-500" },
   { label: "Audit Log", description: "Track all system changes", href: "/audit", icon: Activity, color: "bg-orange-500" },
 ];
 
-const systemRoles = [
-  { code: "SA", name: "System Admin", desc: "Full system access" },
-  { code: "TA", name: "Tenant Admin", desc: "Full tenant access" },
-  { code: "LO", name: "Loan Officer", desc: "Origination workflows" },
-  { code: "UW", name: "Underwriter", desc: "Credit & risk review" },
-  { code: "CL", name: "Closer/Funder", desc: "Closing & funding" },
-  { code: "SV", name: "Servicing Specialist", desc: "Loan servicing" },
-  { code: "FM", name: "Fund Manager", desc: "Fund & investor mgmt" },
-  { code: "CO", name: "Compliance/Auditor", desc: "Read-only audit access" },
-  { code: "BO", name: "Borrower", desc: "Borrower portal" },
-  { code: "IN", name: "Investor", desc: "Investor portal" },
-];
+function StatCardSkeleton() {
+  return (
+    <Card className="border shadow-sm">
+      <CardContent className="p-5">
+        <div className="flex items-center justify-between mb-3">
+          <Skeleton className="w-9 h-9 rounded-lg" />
+          <Skeleton className="w-16 h-7 rounded" />
+        </div>
+        <Skeleton className="w-24 h-4 rounded mb-1" />
+        <Skeleton className="w-32 h-3 rounded" />
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function Dashboard() {
   const { localUser } = useLocalAuth();
   const [, navigate] = useLocation();
+  const { data: stats, isLoading } = trpc.dashboard.getStats.useQuery();
+
+  const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
+  const pipelineCount = stats?.deals.pipelineCount ?? 0;
+  const delinquentCount = stats?.loans.delinquent ?? 0;
+  const totalInvestors = stats?.funds.totalInvestors ?? 0;
+
+  const statCards = [
+    {
+      label: "Total AUM",
+      icon: DollarSign,
+      color: "text-emerald-600",
+      bg: "bg-emerald-50",
+      value: isLoading ? null : formatCurrency(totalAUM),
+      description: `${stats?.loans.active ?? "\u2014"} active loans + ${stats?.funds.active ?? "\u2014"} active funds`,
+    },
+    {
+      label: "Pipeline Deals",
+      icon: Briefcase,
+      color: "text-blue-600",
+      bg: "bg-blue-50",
+      value: isLoading ? null : String(pipelineCount),
+      description: `${stats?.deals.fundedCount ?? "\u2014"} funded this period`,
+    },
+    {
+      label: "Delinquent Loans",
+      icon: AlertTriangle,
+      color: delinquentCount > 0 ? "text-red-600" : "text-slate-400",
+      bg: delinquentCount > 0 ? "bg-red-50" : "bg-slate-50",
+      value: isLoading ? null : String(delinquentCount),
+      description: `${stats?.loans.total ?? "\u2014"} total loans in portfolio`,
+    },
+    {
+      label: "Fund Investors",
+      icon: Users,
+      color: "text-purple-600",
+      bg: "bg-purple-50",
+      value: isLoading ? null : String(totalInvestors),
+      description: `${stats?.funds.total ?? "\u2014"} funds \u00b7 ${formatCurrency(stats?.funds.totalCommitted ?? 0)} committed`,
+    },
+  ];
+
+  const pipelineOrder = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing", "funded", "withdrawn", "declined"];
+  const sortedStageCounts = [...(stats?.deals.stageCounts ?? [])].sort(
+    (a, b) => pipelineOrder.indexOf(a.stage) - pipelineOrder.indexOf(b.stage)
+  );
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
@@ -50,109 +125,190 @@ export default function Dashboard() {
             Welcome back, <span className="font-medium text-foreground">{localUser?.name ?? "Admin"}</span>
           </p>
         </div>
-        <Badge variant="outline" className="text-xs">
-          Phase 1 MVP
-        </Badge>
+        <Badge variant="outline" className="text-xs">Live</Badge>
       </div>
 
-      {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {statCards.map((stat) => (
-          <Card key={stat.label} className="border shadow-sm">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between mb-3">
-                <div className={`p-2 rounded-lg ${stat.bg}`}>
-                  <stat.icon className={`w-5 h-5 ${stat.color}`} />
+        {isLoading
+          ? Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)
+          : statCards.map((stat) => (
+            <Card key={stat.label} className="border shadow-sm">
+              <CardContent className="p-5">
+                <div className="flex items-center justify-between mb-3">
+                  <div className={`p-2 rounded-lg ${stat.bg}`}>
+                    <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                  </div>
+                  <span className="text-2xl font-bold text-foreground">{stat.value}</span>
                 </div>
-                <span className="text-2xl font-bold text-foreground">{stat.value}</span>
-              </div>
-              <p className="font-medium text-sm text-foreground">{stat.label}</p>
-              <p className="text-xs text-muted-foreground mt-0.5">{stat.description}</p>
-            </CardContent>
-          </Card>
-        ))}
+                <p className="font-medium text-sm text-foreground">{stat.label}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{stat.description}</p>
+              </CardContent>
+            </Card>
+          ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick Actions */}
-        <div className="lg:col-span-2 space-y-4">
-          <h2 className="text-base font-semibold text-foreground">Quick Actions</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {quickLinks.map((link) => (
-              <Card key={link.href} className="border shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
-                onClick={() => navigate(link.href)}>
-                <CardContent className="p-4 flex items-start gap-3">
-                  <div className={`p-2 rounded-lg ${link.color} flex-shrink-0`}>
-                    <link.icon className="w-4 h-4 text-white" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm text-foreground">{link.label}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{link.description}</p>
-                  </div>
-                  <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors flex-shrink-0 mt-0.5" />
-                </CardContent>
-              </Card>
-            ))}
+        <div className="lg:col-span-2 space-y-6">
+          <div>
+            <h2 className="text-base font-semibold text-foreground mb-3">Quick Actions</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {quickLinks.map((link) => (
+                <Card key={link.href} className="border shadow-sm hover:shadow-md transition-shadow cursor-pointer group"
+                  onClick={() => navigate(link.href)}>
+                  <CardContent className="p-4 flex items-start gap-3">
+                    <div className={`p-2 rounded-lg ${link.color} flex-shrink-0`}>
+                      <link.icon className="w-4 h-4 text-white" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm text-foreground">{link.label}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{link.description}</p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors flex-shrink-0 mt-0.5" />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           </div>
 
-          {/* Phase Roadmap */}
           <Card className="border shadow-sm">
             <CardHeader className="pb-3">
-              <CardTitle className="text-base">Development Roadmap</CardTitle>
-              <CardDescription>Phase-by-phase implementation progress</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {[
-                { phase: "Phase 1", name: "IAM & Tenant Configuration", status: "active", desc: "Authentication, RBAC, multi-tenant setup" },
-                { phase: "Phase 2", name: "CRM & Loan Origination", status: "upcoming", desc: "Leads, deals, loan schedule engine" },
-                { phase: "Phase 3", name: "Underwriting & Funding", status: "upcoming", desc: "Credit review, investor allocation" },
-                { phase: "Phase 4", name: "Loan Servicing", status: "upcoming", desc: "Payments, collections, renewals" },
-                { phase: "Phase 5", name: "Fund Management", status: "upcoming", desc: "Funds, investors, distributions" },
-              ].map((item) => (
-                <div key={item.phase} className="flex items-start gap-3">
-                  <div className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center
-                    ${item.status === "active" ? "bg-green-100" : "bg-muted"}`}>
-                    {item.status === "active"
-                      ? <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
-                      : <Clock className="w-3.5 h-3.5 text-muted-foreground" />}
-                  </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{item.phase}</span>
-                      <span className="text-sm font-medium text-foreground">{item.name}</span>
-                      {item.status === "active" && <Badge className="text-xs bg-green-100 text-green-800 border-green-200">Active</Badge>}
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">{item.desc}</p>
-                  </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base">Deal Pipeline</CardTitle>
+                  <CardDescription>Deals by current stage</CardDescription>
                 </div>
-              ))}
+                <Button variant="ghost" size="sm" onClick={() => navigate("/deals")} className="text-xs">
+                  View All <ArrowRight className="w-3 h-3 ml-1" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <Skeleton className="w-28 h-5 rounded" />
+                      <Skeleton className="flex-1 h-2 rounded-full" />
+                      <Skeleton className="w-6 h-4 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : sortedStageCounts.length === 0 ? (
+                <div className="text-center py-6 text-muted-foreground text-sm">
+                  No deals yet.{" "}
+                  <button className="text-primary underline" onClick={() => navigate("/deals/new")}>
+                    Create the first deal
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sortedStageCounts.map((item) => {
+                    const count = Number(item.count);
+                    const total = sortedStageCounts.reduce((s, d) => s + Number(d.count), 0);
+                    const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+                    return (
+                      <div key={item.stage} className="flex items-center gap-3">
+                        <span className={`text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 w-36 text-center ${STAGE_COLORS[item.stage] ?? "bg-gray-100 text-gray-700"}`}>
+                          {STAGE_LABELS[item.stage] ?? item.stage}
+                        </span>
+                        <div className="flex-1 bg-muted rounded-full h-2 overflow-hidden">
+                          <div className="h-full bg-primary/60 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-sm font-semibold text-foreground w-6 text-right">{count}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
 
-        {/* System Roles */}
         <div className="space-y-4">
-          <h2 className="text-base font-semibold text-foreground">System Roles</h2>
           <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Portfolio Summary</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="flex justify-between items-center">
+                    <Skeleton className="w-28 h-4 rounded" />
+                    <Skeleton className="w-16 h-4 rounded" />
+                  </div>
+                ))
+              ) : (
+                <>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Loan Portfolio</span>
+                    <span className="font-semibold text-foreground">{formatCurrency(stats?.loans.totalPortfolio ?? 0)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Accrued Interest</span>
+                    <span className="font-semibold text-foreground">{formatCurrency(stats?.loans.totalAccruedInterest ?? 0)}</span>
+                  </div>
+                  <div className="border-t my-1" />
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Fund AUM</span>
+                    <span className="font-semibold text-foreground">{formatCurrency(stats?.funds.totalAUM ?? 0)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Committed Capital</span>
+                    <span className="font-semibold text-foreground">{formatCurrency(stats?.funds.totalCommitted ?? 0)}</span>
+                  </div>
+                  <div className="border-t my-1" />
+                  <div className="flex justify-between items-center text-sm font-semibold">
+                    <span className="text-foreground">Total AUM</span>
+                    <span className="text-emerald-600">{formatCurrency(totalAUM)}</span>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Administration</CardTitle>
+            </CardHeader>
             <CardContent className="p-0">
               <div className="divide-y">
-                {systemRoles.map((role) => (
-                  <div key={role.code} className="flex items-center gap-3 px-4 py-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <span className="text-xs font-bold text-primary">{role.code}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">{role.name}</p>
-                      <p className="text-xs text-muted-foreground truncate">{role.desc}</p>
-                    </div>
-                  </div>
+                {[
+                  { label: "Users", href: "/users", icon: Users },
+                  { label: "Roles & Permissions", href: "/roles", icon: Shield },
+                  { label: "Tenant Config", href: "/tenants", icon: Building2 },
+                  { label: "Audit Log", href: "/audit", icon: Activity },
+                ].map((item) => (
+                  <button
+                    key={item.href}
+                    onClick={() => navigate(item.href)}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50 transition-colors text-left"
+                  >
+                    <item.icon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                    <span className="text-sm text-foreground">{item.label}</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-muted-foreground ml-auto" />
+                  </button>
                 ))}
               </div>
             </CardContent>
           </Card>
-          <Button variant="outline" className="w-full text-sm" onClick={() => navigate("/roles")}>
-            <Shield className="w-4 h-4 mr-2" /> Manage Roles
-          </Button>
+
+          {!isLoading && delinquentCount > 0 && (
+            <Card className="border border-red-200 shadow-sm bg-red-50">
+              <CardContent className="p-4 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-red-800">
+                    {delinquentCount} Delinquent Loan{delinquentCount > 1 ? "s" : ""}
+                  </p>
+                  <p className="text-xs text-red-700 mt-0.5">Immediate attention required</p>
+                </div>
+                <Button size="sm" variant="outline" className="text-xs border-red-300 text-red-700 hover:bg-red-100"
+                  onClick={() => navigate("/loans")}>
+                  View
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>
