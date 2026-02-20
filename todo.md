@@ -420,3 +420,7 @@
 - [ ] Payoff request workflow (DB table, backend procedure, Maturing Soon UI button)
 - [ ] Send Test Digest Now button in Tenant Config Daily Deals Digest card
 - [ ] HTML email template for borrower maturity notices
+
+## Payoff Request Workflow
+- [ ] Payoff Requests list page (status: pending/quoted/completed, filter, search, sidebar link)
+- [ ] PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)

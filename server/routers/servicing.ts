@@ -10,8 +10,8 @@ import {
 } from "../loan-schedule.engine";
 import { notifyOwner } from "../_core/notification";
 import { getDb } from "../db";
-import { payoffRequests } from "../../drizzle/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { payoffRequests, loans, users, tenants, tenantSettings } from "../../drizzle/schema";
+import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
   bulkInsertSchedule,
   createLedgerEntry,
@@ -989,5 +989,115 @@ export const servicingRouter = router({
         .where(and(eq(payoffRequests.loanId, input.loanId), eq(payoffRequests.tenantId, tenantId)))
         .orderBy(desc(payoffRequests.createdAt));
       return rows;
+    }),
+
+  // ── List All Payoff Requests (tenant-wide) ───────────────────────────────
+  listAllPayoffRequests: protectedProcedure
+    .input(z.object({
+      status: z.enum(["pending", "quoted", "accepted", "cancelled", "completed"]).optional(),
+      search: z.string().max(100).optional(),
+      limit: z.number().int().min(1).max(100).default(50),
+      offset: z.number().int().min(0).default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const conditions: SQL[] = [eq(payoffRequests.tenantId, tenantId)];
+      if (input.status) conditions.push(eq(payoffRequests.status, input.status));
+      const rows = await db
+        .select({
+          id: payoffRequests.id,
+          loanId: payoffRequests.loanId,
+          status: payoffRequests.status,
+          requestedPayoffDate: payoffRequests.requestedPayoffDate,
+          payoffAmount: payoffRequests.payoffAmount,
+          principalBalance: payoffRequests.principalBalance,
+          accruedInterest: payoffRequests.accruedInterest,
+          outstandingFees: payoffRequests.outstandingFees,
+          perDiem: payoffRequests.perDiem,
+          notes: payoffRequests.notes,
+          completedAt: payoffRequests.completedAt,
+          createdAt: payoffRequests.createdAt,
+          updatedAt: payoffRequests.updatedAt,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          borrowerEmail: loans.borrowerEmail,
+          interestRate: loans.interestRate,
+          requestedByName: users.name,
+        })
+        .from(payoffRequests)
+        .leftJoin(loans, eq(payoffRequests.loanId, loans.id))
+        .leftJoin(users, eq(payoffRequests.requestedBy, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(payoffRequests.createdAt))
+        .limit(input.limit)
+        .offset(input.offset);
+      // Apply search filter in JS (loan number or borrower name)
+      const filtered = input.search
+        ? rows.filter(r => {
+            const q = input.search!.toLowerCase();
+            return (
+              r.loanNumber?.toLowerCase().includes(q) ||
+              `${r.borrowerFirstName} ${r.borrowerLastName}`.toLowerCase().includes(q)
+            );
+          })
+        : rows;
+      const total = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(payoffRequests)
+        .where(and(...conditions))
+        .then(r => Number(r[0]?.count ?? 0));
+      return { rows: filtered, total };
+    }),
+
+  // ── Update Payoff Request Status ─────────────────────────────────────────
+  updatePayoffStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["pending", "quoted", "accepted", "cancelled", "completed"]),
+      notes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const [existing] = await db
+        .select()
+        .from(payoffRequests)
+        .where(and(eq(payoffRequests.id, input.id), eq(payoffRequests.tenantId, tenantId)));
+      if (!existing) throw new TRPCError({ code: 'NOT_FOUND', message: 'Payoff request not found' });
+      await db
+        .update(payoffRequests)
+        .set({
+          status: input.status,
+          notes: input.notes ?? existing.notes,
+          completedAt: input.status === 'completed' ? new Date() : existing.completedAt,
+        })
+        .where(eq(payoffRequests.id, input.id));
+      return { success: true };
+    }),
+
+  // ── Generate Payoff Letter Data ──────────────────────────────────────────
+  getPayoffLetterData: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const [req] = await db
+        .select()
+        .from(payoffRequests)
+        .where(and(eq(payoffRequests.id, input.id), eq(payoffRequests.tenantId, tenantId)));
+      if (!req) throw new TRPCError({ code: 'NOT_FOUND', message: 'Payoff request not found' });
+      const loan = await getLoanById(req.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
+      const [settings] = await db.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId));
+      return { request: req, loan, tenant, settings };
     }),
 });

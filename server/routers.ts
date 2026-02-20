@@ -592,7 +592,13 @@ const tenantsRouter = router({
       // Digest schedule
       digestEnabled: z.boolean().optional(),
       digestHour: z.number().int().min(0).max(23).optional(),
-      digestStages: z.array(z.string()).nullable().optional(),
+      digestStages: z.array(z.string()).optional(),
+      wireBank: z.string().max(255).optional(),
+      wireRoutingNumber: z.string().max(20).optional(),
+      wireAccountNumber: z.string().max(50).optional(),
+      wireAccountName: z.string().max(255).optional(),
+      wireSwiftCode: z.string().max(20).optional(),
+      wireReference: z.string().max(255).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, ...data } = input;

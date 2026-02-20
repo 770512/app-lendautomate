@@ -200,6 +200,13 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   digestEnabled: boolean("digestEnabled").default(true).notNull(),
   digestHour: int("digestHour").default(8).notNull(), // 0-23 in server timezone
   digestStages: json("digestStages").$type<string[]>(), // null = use default stages
+  // Wire / Payment Instructions (used in payoff letters)
+  wireBank: varchar("wireBank", { length: 255 }),
+  wireRoutingNumber: varchar("wireRoutingNumber", { length: 20 }),
+  wireAccountNumber: varchar("wireAccountNumber", { length: 50 }),
+  wireAccountName: varchar("wireAccountName", { length: 255 }),
+  wireSwiftCode: varchar("wireSwiftCode", { length: 20 }),
+  wireReference: varchar("wireReference", { length: 255 }), // e.g. "Include loan number in memo"
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
