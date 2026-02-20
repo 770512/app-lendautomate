@@ -22,7 +22,7 @@ import {
 import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
-  Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2,
+  Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus,
 } from "lucide-react";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
@@ -88,6 +88,9 @@ export default function LoanDetail() {
   const [lateFeeAmount, setLateFeeAmount] = useState("35");
   const [payoffDate, setPayoffDate] = useState(new Date().toISOString().slice(0, 16));
   const [payoffOpen, setPayoffOpen] = useState(false);
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [extendMonths, setExtendMonths] = useState("3");
+  const [extendReason, setExtendReason] = useState("");
 
   const utils = trpc.useUtils();
 
@@ -136,6 +139,17 @@ export default function LoanDetail() {
       toast.success("Late fee assessed");
       setLateFeeOpen(false);
       utils.servicing.get.invalidate({ id: loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const extendLoanMutation = trpc.servicing.extendLoan.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Maturity extended by ${extendMonths} month${extendMonths !== "1" ? "s" : ""}. ${res.periodsAdded} new schedule periods generated.`);
+      setExtendOpen(false);
+      setExtendReason("");
+      utils.servicing.get.invalidate({ id: loanId });
+      utils.servicing.getLedger.invalidate({ loanId });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -278,6 +292,60 @@ export default function LoanDetail() {
             </DialogContent>
           </Dialog>
 
+          {/* Extend Maturity */}
+          <Dialog open={extendOpen} onOpenChange={setExtendOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm" variant="outline" disabled={loan.status === "paid_off"}>
+                <CalendarPlus className="h-4 w-4 mr-1" /> Extend Maturity
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader><DialogTitle>Extend Loan Maturity</DialogTitle></DialogHeader>
+              <div className="space-y-4 py-2">
+                <div className="bg-muted/50 rounded-md p-3 text-sm">
+                  <p className="text-muted-foreground">Current maturity: <span className="font-semibold text-foreground">{fmtDate(loan.maturityDate)}</span></p>
+                  {extendMonths && parseInt(extendMonths) > 0 && (() => {
+                    const d = new Date(loan.maturityDate);
+                    d.setMonth(d.getMonth() + parseInt(extendMonths));
+                    return <p className="text-muted-foreground mt-0.5">New maturity: <span className="font-semibold text-emerald-600">{d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}</span></p>;
+                  })()}
+                </div>
+                <div>
+                  <Label>Extension (months) *</Label>
+                  <Select value={extendMonths} onValueChange={setExtendMonths}>
+                    <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {[1,2,3,6,9,12,18,24,36].map(m => (
+                        <SelectItem key={m} value={String(m)}>{m} month{m !== 1 ? "s" : ""}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Reason *</Label>
+                  <Textarea
+                    className="mt-1"
+                    placeholder="e.g. Borrower requested extension due to construction delays..."
+                    value={extendReason}
+                    onChange={e => setExtendReason(e.target.value)}
+                    rows={3}
+                  />
+                  {extendReason.length > 0 && extendReason.length < 5 && (
+                    <p className="text-xs text-destructive mt-1">Reason must be at least 5 characters</p>
+                  )}
+                </div>
+                <div className="flex gap-2 justify-end">
+                  <Button variant="outline" onClick={() => setExtendOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={!extendMonths || extendReason.length < 5 || extendLoanMutation.isPending}
+                    onClick={() => extendLoanMutation.mutate({ loanId, extensionMonths: parseInt(extendMonths), reason: extendReason })}
+                  >
+                    {extendLoanMutation.isPending ? "Extending..." : "Confirm Extension"}
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
           {/* Post Payment */}
           <Dialog open={paymentOpen} onOpenChange={(o) => { setPaymentOpen(o); if (!o) reset(); }}>
             <DialogTrigger asChild>

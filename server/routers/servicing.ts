@@ -15,6 +15,7 @@ import {
   createLoan,
   createLoanFee,
   createTransaction,
+  extendLoan,
   getDelinquentScheduleItems,
   getLedgerByLoan,
   getLoanById,
@@ -785,5 +786,81 @@ export const servicingRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       return getMaturityAlerts(tenantId, input.daysAhead);
+    }),
+
+  // ── Extend Loan Maturity ─────────────────────────────────────────────────
+  extendLoan: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      extensionMonths: z.number().int().min(1).max(120),
+      reason: z.string().min(5).max(1000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      if (loan.status === "paid_off") throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot extend a paid-off loan" });
+
+      const currentPrincipal = parseDecimal(loan.currentPrincipal);
+      const annualRate = parseDecimal(loan.interestRate) / 100;
+      const newTermMonths = (loan.termMonths ?? 12) + input.extensionMonths;
+      const newMaturityDate = new Date(loan.maturityDate);
+      newMaturityDate.setMonth(newMaturityDate.getMonth() + input.extensionMonths);
+
+      // Find the last paid period to know where the new tail starts
+      const existingSchedule = await getScheduleByLoan(input.loanId, tenantId);
+      const lastPaidPeriod = existingSchedule
+        .filter((p) => ["paid", "partial"].includes(p.status))
+        .reduce((max, p) => Math.max(max, p.periodNumber), 0);
+      const startPeriodNumber = lastPaidPeriod + 1;
+
+      // Regenerate the tail of the schedule from the current principal
+      const paymentType = (loan.paymentType ?? "interest_only") as "interest_only" | "amortizing" | "balloon";
+      const remainingPeriods = newTermMonths - lastPaidPeriod;
+
+      // Build first payment date for the new tail (next period after last paid)
+      const lastPaidEntry = existingSchedule.find((p) => p.periodNumber === lastPaidPeriod);
+      const tailStartDate = lastPaidEntry
+        ? new Date(lastPaidEntry.dueDate)
+        : new Date(loan.firstPaymentDate);
+      tailStartDate.setMonth(tailStartDate.getMonth() + 1);
+
+      const tailSchedule = generateSchedule({
+        principal: currentPrincipal,
+        annualRate,
+        termMonths: remainingPeriods,
+        amortizationMonths: loan.amortizationMonths ?? undefined,
+        paymentType,
+        frequency: (loan.paymentFrequency ?? "monthly") as "monthly" | "quarterly" | "semi_annual" | "annual",
+        fundedDate: new Date(loan.fundedDate),
+        firstPaymentDate: tailStartDate,
+      });
+
+      const newPeriods = tailSchedule.periods.map((p, idx) => ({
+        loanId: input.loanId,
+        tenantId,
+        periodNumber: startPeriodNumber + idx,
+        dueDate: p.dueDate,
+        openingBalance: String(p.openingBalance),
+        principalDue: String(p.principalDue),
+        interestDue: String(p.interestDue),
+        totalDue: String(p.totalDue),
+        closingBalance: String(p.closingBalance),
+        status: "upcoming" as const,
+      }));
+
+      await extendLoan({
+        loanId: input.loanId,
+        tenantId,
+        newMaturityDate,
+        reason: input.reason,
+        extensionMonths: input.extensionMonths,
+        performedBy: ctx.user.id,
+        generateSchedulePeriods: newPeriods,
+      });
+
+      return { success: true, newMaturityDate, newTermMonths, periodsAdded: newPeriods.length };
     }),
 });

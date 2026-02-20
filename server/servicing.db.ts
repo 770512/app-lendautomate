@@ -356,3 +356,79 @@ export async function getMaturityAlerts(tenantId: number, daysAhead = 30) {
     };
   });
 }
+
+// ─── LOAN EXTENSION ──────────────────────────────────────────────────────────
+export async function extendLoan(params: {
+  loanId: number;
+  tenantId: number;
+  newMaturityDate: Date;
+  reason: string;
+  extensionMonths: number;
+  performedBy: number;
+  generateSchedulePeriods: import("../drizzle/schema").InsertLoanSchedule[];
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+
+  const { loanId, tenantId, newMaturityDate, reason, extensionMonths, performedBy, generateSchedulePeriods } = params;
+
+  // 1. Find the last paid/partial period number so we know where to start the new tail
+  const [lastPaidRow] = await db
+    .select({ maxPeriod: sql<number>`max(periodNumber)` })
+    .from(loanSchedule)
+    .where(
+      and(
+        eq(loanSchedule.loanId, loanId),
+        eq(loanSchedule.tenantId, tenantId),
+        sql`${loanSchedule.status} IN ('paid', 'partial')`
+      )
+    );
+  const lastPaidPeriod = Number(lastPaidRow?.maxPeriod ?? 0);
+
+  // 2. Delete all future unpaid periods (upcoming, due, late, missed) after the last paid period
+  await db
+    .delete(loanSchedule)
+    .where(
+      and(
+        eq(loanSchedule.loanId, loanId),
+        eq(loanSchedule.tenantId, tenantId),
+        sql`${loanSchedule.status} IN ('upcoming', 'due', 'late', 'missed')`,
+        sql`${loanSchedule.periodNumber} > ${lastPaidPeriod}`
+      )
+    );
+
+  // 3. Insert regenerated schedule periods
+  if (generateSchedulePeriods.length > 0) {
+    for (let i = 0; i < generateSchedulePeriods.length; i += 100) {
+      await db.insert(loanSchedule).values(generateSchedulePeriods.slice(i, i + 100));
+    }
+  }
+
+  // 4. Update loan maturity date and term months
+  await db.update(loans)
+    .set({
+      maturityDate: newMaturityDate,
+      termMonths: sql`${loans.termMonths} + ${extensionMonths}`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
+
+  // 5. Write audit ledger entry (adjustment type)
+  const [loanRow] = await db
+    .select({ currentPrincipal: loans.currentPrincipal })
+    .from(loans)
+    .where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)))
+    .limit(1);
+  const balance = loanRow?.currentPrincipal ?? "0.00";
+
+  await db.insert(paymentLedger).values({
+    loanId,
+    tenantId,
+    entryType: "adjustment",
+    debit: "0.00",
+    credit: "0.00",
+    runningBalance: balance,
+    description: `Maturity extended by ${extensionMonths} month${extensionMonths !== 1 ? "s" : ""} to ${newMaturityDate.toISOString().split("T")[0]}. Reason: ${reason}. Performed by user #${performedBy}.`,
+    entryDate: new Date(),
+  });
+}

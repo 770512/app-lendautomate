@@ -321,3 +321,8 @@
 - [x] Add getMaturityAlerts DB helper — active loans with maturity_date within 30 days
 - [x] Add servicing.getMaturityAlerts tRPC procedure
 - [x] Add Maturity Alert panel to Dashboard right column
+
+## Loan Extension Workflow
+- [x] Add extendLoan DB helper — update maturity date, delete future unpaid schedule periods, regenerate tail, write audit ledger entry
+- [x] Add servicing.extendLoan tRPC mutation
+- [x] Add Extend Maturity dialog to LoanDetail.tsx with new maturity date picker, extension reason, and confirmation
