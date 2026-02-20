@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
-import { createAuditLog } from "../db";
+import { createAuditLog, getTenantSettings, getDb } from "../db";
+import { eligibilityOverrides } from "../../drizzle/schema";
+import { eq, and } from "drizzle-orm";
 import { storagePut } from "../storage";
 import {
   createDeal, listDeals, getDealById, updateDeal, countDealsByStage,
@@ -297,6 +299,56 @@ export const dealsRouter = router({
 
       await updateDeal(input.id, tenantId, updateData as any);
 
+      // ── Auto eligibility check when moving to Underwriting ──────────────
+      if (input.stage === "underwriting") {
+        const settings = await getTenantSettings(tenantId);
+        if (settings) {
+          const failures: Array<{ field: string; rule: string; value: string; limit: string }> = [];
+          const loanAmount = deal.loanAmount ? Number(deal.loanAmount) : undefined;
+          const ltv = deal.ltv ? Number(deal.ltv) : undefined;
+          const creditScore = deal.creditScore ?? undefined;
+          const dscr = deal.dscr ? Number(deal.dscr) : undefined;
+          const termMonths = deal.termMonths ?? undefined;
+          if (settings.eligMaxLtv !== null && settings.eligMaxLtv !== undefined && ltv !== undefined) {
+            if (ltv > Number(settings.eligMaxLtv)) failures.push({ field: "LTV", rule: "Max LTV exceeded", value: `${ltv}%`, limit: `${settings.eligMaxLtv}%` });
+          }
+          if (settings.eligMinCreditScore !== null && settings.eligMinCreditScore !== undefined && creditScore !== undefined) {
+            if (creditScore < settings.eligMinCreditScore) failures.push({ field: "Credit Score", rule: "Below minimum credit score", value: String(creditScore), limit: String(settings.eligMinCreditScore) });
+          }
+          if (settings.eligMaxLoanAmount !== null && settings.eligMaxLoanAmount !== undefined && loanAmount !== undefined) {
+            if (loanAmount > Number(settings.eligMaxLoanAmount)) failures.push({ field: "Loan Amount", rule: "Exceeds maximum loan amount", value: `$${loanAmount.toLocaleString()}`, limit: `$${Number(settings.eligMaxLoanAmount).toLocaleString()}` });
+          }
+          if (settings.eligMinLoanAmount !== null && settings.eligMinLoanAmount !== undefined && loanAmount !== undefined) {
+            if (loanAmount < Number(settings.eligMinLoanAmount)) failures.push({ field: "Loan Amount", rule: "Below minimum loan amount", value: `$${loanAmount.toLocaleString()}`, limit: `$${Number(settings.eligMinLoanAmount).toLocaleString()}` });
+          }
+          if (settings.eligMinDscr !== null && settings.eligMinDscr !== undefined && dscr !== undefined) {
+            if (dscr < Number(settings.eligMinDscr)) failures.push({ field: "DSCR", rule: "Below minimum DSCR", value: String(dscr), limit: String(settings.eligMinDscr) });
+          }
+          if (settings.eligApprovedStates && (settings.eligApprovedStates as string[]).length > 0 && deal.propertyState) {
+            if (!(settings.eligApprovedStates as string[]).includes(deal.propertyState)) failures.push({ field: "Property State", rule: "State not in approved list", value: deal.propertyState, limit: (settings.eligApprovedStates as string[]).join(", ") });
+          }
+          if (settings.eligApprovedPropertyTypes && (settings.eligApprovedPropertyTypes as string[]).length > 0 && deal.propertyType) {
+            if (!(settings.eligApprovedPropertyTypes as string[]).includes(deal.propertyType)) failures.push({ field: "Property Type", rule: "Property type not approved", value: deal.propertyType, limit: (settings.eligApprovedPropertyTypes as string[]).join(", ") });
+          }
+          if (settings.eligMinTermMonths !== null && settings.eligMinTermMonths !== undefined && termMonths !== undefined) {
+            if (termMonths < settings.eligMinTermMonths) failures.push({ field: "Loan Term", rule: "Below minimum term", value: `${termMonths} months`, limit: `${settings.eligMinTermMonths} months` });
+          }
+          if (settings.eligMaxTermMonths !== null && settings.eligMaxTermMonths !== undefined && termMonths !== undefined) {
+            if (termMonths > settings.eligMaxTermMonths) failures.push({ field: "Loan Term", rule: "Exceeds maximum term", value: `${termMonths} months`, limit: `${settings.eligMaxTermMonths} months` });
+          }
+          const eligibilityStatus = failures.length === 0 ? "eligible" : "ineligible";
+          await updateDeal(input.id, tenantId, { eligibilityStatus, eligibilityCheckedAt: new Date(), eligibilityFailures: failures } as any);
+          await addDealTimeline({
+            dealId: input.id, tenantId,
+            userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null, userName: ctx.user?.name ?? null,
+            eventType: "system",
+            title: `Eligibility Check: ${eligibilityStatus === "eligible" ? "✓ Eligible" : `✗ Ineligible (${failures.length} failure${failures.length > 1 ? "s" : ""})`}`,
+            description: failures.length === 0 ? "Deal passed all eligibility rules." : failures.map(f => `${f.field}: ${f.rule}`).join("; "),
+            metadata: { failures },
+          });
+        }
+      }
+
       await addDealTimeline({
         dealId: input.id,
         tenantId,
@@ -310,6 +362,60 @@ export const dealsRouter = router({
       });
 
       return { success: true };
+    }),
+
+  // ── Override Eligibility (admin only) ───────────────────────────────────────
+  overrideEligibility: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      justification: z.string().min(10, "Justification must be at least 10 characters"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if ((ctx.user as any).role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
+      const result = await getDealById(input.dealId, tenantId);
+      if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+      const { deal } = result;
+      if (deal.eligibilityStatus !== "ineligible") throw new TRPCError({ code: "BAD_REQUEST", message: "Deal is not ineligible — no override needed" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db.insert(eligibilityOverrides).values({
+        tenantId,
+        dealId: input.dealId,
+        overriddenBy: (ctx.user as any).id,
+        justification: input.justification,
+        failuresSummary: deal.eligibilityFailures ?? [],
+      });
+      await updateDeal(input.dealId, tenantId, { eligibilityStatus: "overridden" } as any);
+      await addDealTimeline({
+        dealId: input.dealId, tenantId,
+        userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null, userName: ctx.user?.name ?? null,
+        eventType: "system",
+        title: "Eligibility Override Applied",
+        description: `Override by ${ctx.user?.name ?? ctx.user?.email}: ${input.justification}`,
+        metadata: { justification: input.justification },
+      });
+      await createAuditLog({
+        tenantId, userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null,
+        entityType: "deal", entityId: String(input.dealId), action: "eligibility_override",
+        after: { justification: input.justification }, ipAddress: (ctx.req as any)?.socket?.remoteAddress ?? null,
+      });
+      return { success: true };
+    }),
+
+  // ── List Eligibility Overrides ───────────────────────────────────────────────
+  listEligibilityOverrides: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.select().from(eligibilityOverrides)
+        .where(and(eq(eligibilityOverrides.dealId, input.dealId), eq(eligibilityOverrides.tenantId, tenantId)))
+        .orderBy(eligibilityOverrides.createdAt);
+      return rows;
     }),
 
   // ── Assign LO / UW / CL ─────────────────────────────────────────────────────

@@ -9,8 +9,29 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
-  Building2, User, ChevronRight, Loader2, Download,
+  Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
+
+function EligibilityBadge({ status }: { status: string | null | undefined }) {
+  if (!status || status === "pending") return null;
+  const map: Record<string, { label: string; icon: React.ReactNode; className: string }> = {
+    eligible:   { label: "Eligible",   icon: <ShieldCheck className="w-3 h-3" />, className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
+    ineligible: { label: "Ineligible", icon: <ShieldX className="w-3 h-3" />,     className: "bg-red-100 text-red-700 border-red-200" },
+    overridden: { label: "Override",   icon: <ShieldAlert className="w-3 h-3" />, className: "bg-amber-100 text-amber-700 border-amber-200" },
+  };
+  const cfg = map[status];
+  if (!cfg) return null;
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border font-medium ${cfg.className}`}>
+      {cfg.icon}{cfg.label}
+    </span>
+  );
+}
 
 function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
   if (!rows.length) return;
@@ -67,6 +88,19 @@ export default function Deals() {
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [productFilter, setProductFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
+  const [justification, setJustification] = useState("");
+  const { user } = useAuth();
+  const utils = trpc.useUtils();
+  const overrideMutation = trpc.deals.overrideEligibility.useMutation({
+    onSuccess: () => {
+      toast.success("Eligibility override applied");
+      utils.deals.list.invalidate();
+      setOverrideDeal(null);
+      setJustification("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const { data: pipeline } = trpc.deals.pipeline.useQuery();
   const { data: dealsData, isLoading } = trpc.deals.list.useQuery({
@@ -270,10 +304,19 @@ export default function Deals() {
                     <p className="font-semibold text-primary">${parseFloat(String(deal.loanAmount)).toLocaleString()}</p>
                     <p className="text-xs text-muted-foreground">{deal.interestRate ? `${deal.interestRate}%` : ""} {deal.termMonths ? `/ ${deal.termMonths}mo` : ""}</p>
                   </div>
+                  <EligibilityBadge status={(deal as any).eligibilityStatus} />
                   <Badge variant="outline" className={`text-xs capitalize ${PRODUCT_COLORS[deal.productType] ?? ""}`}>
                     {deal.productType}
                   </Badge>
                   <StageTag stage={deal.stage} />
+                  {(deal as any).eligibilityStatus === "ineligible" && (user as any)?.role === "admin" && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setOverrideDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                      className="text-xs px-2 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors font-medium"
+                    >
+                      Override
+                    </button>
+                  )}
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </div>
               </div>
@@ -292,6 +335,47 @@ export default function Deals() {
           </div>
         </div>
       )}
+
+      {/* Eligibility Override Dialog */}
+      <Dialog open={!!overrideDeal} onOpenChange={(open) => { if (!open) { setOverrideDeal(null); setJustification(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-600" />
+              Override Eligibility
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              You are overriding the eligibility check for deal <span className="font-mono font-medium text-foreground">{overrideDeal?.loanNumber}</span>.
+              This action is logged in the audit trail.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="justification">Justification <span className="text-red-500">*</span></Label>
+              <Textarea
+                id="justification"
+                placeholder="Provide a detailed reason for overriding this eligibility failure (min 10 characters)..."
+                value={justification}
+                onChange={(e) => setJustification(e.target.value)}
+                rows={4}
+              />
+              <p className="text-xs text-muted-foreground">{justification.length}/10 characters minimum</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setOverrideDeal(null); setJustification(""); }}>Cancel</Button>
+            <Button
+              variant="default"
+              className="bg-amber-600 hover:bg-amber-700"
+              disabled={justification.length < 10 || overrideMutation.isPending}
+              onClick={() => overrideDeal && overrideMutation.mutate({ dealId: overrideDeal.id, justification })}
+            >
+              {overrideMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Confirm Override
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -457,6 +457,10 @@ export const deals = mysqlTable("deals", {
   uwNotes: text("uwNotes"),
   declineReason: text("declineReason"),
 
+  // Eligibility
+  eligibilityStatus: mysqlEnum("eligibilityStatus", ["pending", "eligible", "ineligible", "overridden"]).default("pending"),
+  eligibilityCheckedAt: timestamp("eligibilityCheckedAt"),
+  eligibilityFailures: json("eligibilityFailures").$type<Array<{ field: string; rule: string; value: string; limit: string }>>(),
   // Compliance
   compliancePack: varchar("compliancePack", { length: 50 }),
 
@@ -1180,3 +1184,19 @@ export const payoffRequests = mysqlTable("payoff_requests", {
 ]);
 export type PayoffRequest = typeof payoffRequests.$inferSelect;
 export type InsertPayoffRequest = typeof payoffRequests.$inferInsert;
+
+// ─── Eligibility Overrides ────────────────────────────────────────────────────
+export const eligibilityOverrides = mysqlTable("eligibility_overrides", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  overriddenBy: int("overriddenBy").notNull().references(() => users.id),
+  justification: text("justification").notNull(),
+  failuresSummary: json("failuresSummary").$type<Array<{ field: string; rule: string; value: string; limit: string }>>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_eligibility_overrides_tenantId").on(t.tenantId),
+  index("idx_eligibility_overrides_dealId").on(t.dealId),
+]);
+export type EligibilityOverride = typeof eligibilityOverrides.$inferSelect;
+export type InsertEligibilityOverride = typeof eligibilityOverrides.$inferInsert;
