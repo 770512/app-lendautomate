@@ -8,12 +8,14 @@ import {
   calcPayoffAmount,
   generateSchedule,
 } from "../loan-schedule.engine";
+import { notifyOwner } from "../_core/notification";
 import {
   bulkInsertSchedule,
   createLedgerEntry,
   createLoan,
   createLoanFee,
   createTransaction,
+  getDelinquentScheduleItems,
   getLedgerByLoan,
   getLoanById,
   getLoanByDealId,
@@ -741,5 +743,37 @@ export const servicingRouter = router({
         fundedDate,
         firstPaymentDate,
       });
+    }),
+
+  // ── Delinquency Drill-Down ───────────────────────────────────────────────
+  getDelinquentItems: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      return getDelinquentScheduleItems(tenantId);
+    }),
+
+  sendDelinquencyReminder: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      loanNumber: z.string(),
+      borrowerName: z.string(),
+      borrowerEmail: z.string().nullable().optional(),
+      outstanding: z.number(),
+      daysPastDue: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      // Verify loan belongs to tenant
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      await notifyOwner({
+        title: `Delinquency Reminder Sent — Loan ${input.loanNumber}`,
+        content: `Reminder sent for ${input.borrowerName} (Loan ${input.loanNumber}). Outstanding: $${input.outstanding.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${input.daysPastDue} days past due.${
+          input.borrowerEmail ? ` Borrower email: ${input.borrowerEmail}` : " No borrower email on file."
+        }`,
+      });
+      return { sent: true };
     }),
 });

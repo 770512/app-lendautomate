@@ -73,6 +73,49 @@ export async function updateLoan(id: number, tenantId: number, data: Partial<Ins
   await db.update(loans).set(data).where(and(eq(loans.id, id), eq(loans.tenantId, tenantId)));
 }
 
+// ─── DELINQUENCY DRILL-DOWN ──────────────────────────────────────────────────
+export async function getDelinquentScheduleItems(tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database unavailable");
+  const today = new Date();
+  const rows = await db
+    .select({
+      scheduleId: loanSchedule.id,
+      loanId: loanSchedule.loanId,
+      periodNumber: loanSchedule.periodNumber,
+      dueDate: loanSchedule.dueDate,
+      totalDue: loanSchedule.totalDue,
+      principalDue: loanSchedule.principalDue,
+      interestDue: loanSchedule.interestDue,
+      paidAmount: loanSchedule.paidAmount,
+      status: loanSchedule.status,
+      lateFeeAssessed: loanSchedule.lateFeeAssessed,
+      loanNumber: loans.loanNumber,
+      borrowerFirstName: loans.borrowerFirstName,
+      borrowerLastName: loans.borrowerLastName,
+      borrowerEmail: loans.borrowerEmail,
+      borrowerPhone: loans.borrowerPhone,
+      loanStatus: loans.status,
+      daysDelinquent: loans.daysDelinquent,
+      currentPrincipal: loans.currentPrincipal,
+    })
+    .from(loanSchedule)
+    .innerJoin(loans, eq(loanSchedule.loanId, loans.id))
+    .where(
+      and(
+        eq(loanSchedule.tenantId, tenantId),
+        sql`${loanSchedule.status} IN ('late', 'missed')`,
+      )
+    )
+    .orderBy(asc(loanSchedule.dueDate));
+
+  return rows.map((r) => ({
+    ...r,
+    daysPastDue: Math.max(0, Math.floor((today.getTime() - new Date(r.dueDate).getTime()) / 86_400_000)),
+    outstanding: Math.max(0, parseFloat(r.totalDue) - parseFloat(r.paidAmount ?? "0")),
+  }));
+}
+
 export async function getLoanStats(tenantId: number) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");

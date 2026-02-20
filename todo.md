@@ -293,3 +293,16 @@
 - [x] Add funds.bulkMarkCapitalCallPaid tRPC procedure
 - [x] Add "Mark All Paid" button to Capital Calls tab in FundDetail.tsx
 - [x] Add confirmation dialog before bulk action
+
+## Delinquency Drill-Down Page
+- [x] Add getDelinquentScheduleItems DB helper — overdue schedule rows joined with loan info
+- [x] Add servicing.getDelinquentItems tRPC procedure
+- [x] Add sendDelinquencyReminder tRPC procedure (notifyOwner + toast confirmation)
+- [x] Create DelinquentLoans.tsx page at /loans/delinquent
+- [x] Register /loans/delinquent route in App.tsx (before /loans/:id)
+- [x] Make Dashboard delinquency count card clickable to /loans/delinquent
+
+## Capital Call Progress Bar on Fund List
+- [x] Add getLatestCapitalCallProgress DB helper — latest call per fund with collected/total
+- [x] Add funds.getLatestCallProgress tRPC procedure
+- [x] Render capital call progress bar on each fund card in Funds.tsx

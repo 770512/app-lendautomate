@@ -40,6 +40,8 @@ export default function Funds() {
 
   const { data: funds, isLoading, refetch } = trpc.funds.listFunds.useQuery({ });
   const { data: stats } = trpc.funds.getStats.useQuery();
+  const { data: callProgress } = trpc.funds.getLatestCallProgress.useQuery();
+  const callProgressMap = new Map((callProgress ?? []).map((c) => [c.fundId, c]));
   const createFund = trpc.funds.createFund.useMutation({
     onSuccess: () => { toast.success("Fund created successfully"); setShowCreate(false); refetch(); },
     onError: (e) => toast.error(e.message),
@@ -150,6 +152,30 @@ export default function Funds() {
                       />
                     </div>
                   </div>
+                  {/* Latest capital call progress bar */}
+                  {callProgressMap.has(fund.id) && (() => {
+                    const cp = callProgressMap.get(fund.id)!;
+                    const barColor = cp.pct >= 100 ? "bg-emerald-500" : cp.pct >= 50 ? "bg-amber-400" : "bg-red-400";
+                    return (
+                      <div>
+                        <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                          <span className="flex items-center gap-1">
+                            <span>Call #{cp.callNumber}</span>
+                            <span className={`inline-block w-1.5 h-1.5 rounded-full ${barColor}`} />
+                            <span>{cp.status === "fully_funded" ? "fully funded" : cp.status.replace("_", " ")}</span>
+                          </span>
+                          <span className="font-medium">{cp.pct}% collected</span>
+                        </div>
+                        <div className="h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${cp.pct}%` }} />
+                        </div>
+                        <div className="flex justify-between text-xs text-muted-foreground mt-0.5">
+                          <span>${cp.amountPaid.toLocaleString("en-US", { maximumFractionDigits: 0 })} collected</span>
+                          <span>${cp.totalAmount.toLocaleString("en-US", { maximumFractionDigits: 0 })} called</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <div className="flex items-center gap-1 text-xs text-muted-foreground pt-1">
                     <BarChart3 className="h-3 w-3" />
                     <span>Inception: {new Date(fund.inceptionDate).toLocaleDateString()}</span>

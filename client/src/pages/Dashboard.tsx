@@ -124,6 +124,7 @@ export default function Dashboard() {
       bg: delinquentCount > 0 ? "bg-red-50" : "bg-slate-50",
       value: isLoading ? null : String(delinquentCount),
       description: `${stats?.loans.total ?? "\u2014"} total loans in portfolio`,
+      href: delinquentCount > 0 ? "/loans/delinquent" : undefined,
     },
     {
       label: "Fund Investors",
@@ -166,20 +167,30 @@ export default function Dashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {isLoading
           ? Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)
-          : statCards.map((stat) => (
-            <Card key={stat.label} className="border shadow-sm">
-              <CardContent className="p-5">
-                <div className="flex items-center justify-between mb-3">
-                  <div className={`p-2 rounded-lg ${stat.bg}`}>
-                    <stat.icon className={`w-5 h-5 ${stat.color}`} />
+          : statCards.map((stat) => {
+            const hasLink = 'href' in stat && stat.href;
+            return (
+              <Card
+                key={stat.label}
+                className={`border shadow-sm ${hasLink ? "cursor-pointer hover:shadow-md transition-shadow" : ""}`}
+                onClick={() => hasLink ? navigate(stat.href as string) : undefined}
+              >
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className={`p-2 rounded-lg ${stat.bg}`}>
+                      <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                    </div>
+                    <span className="text-2xl font-bold text-foreground">{stat.value}</span>
                   </div>
-                  <span className="text-2xl font-bold text-foreground">{stat.value}</span>
-                </div>
-                <p className="font-medium text-sm text-foreground">{stat.label}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{stat.description}</p>
-              </CardContent>
-            </Card>
-          ))}
+                  <p className="font-medium text-sm text-foreground">{stat.label}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{stat.description}</p>
+                  {hasLink && (
+                    <p className="text-xs text-primary mt-1 font-medium">View details →</p>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
       </div>
 
       {/* Main Grid */}

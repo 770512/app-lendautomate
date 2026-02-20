@@ -41,6 +41,7 @@ import {
   updateInvestor,
   updateSubscription,
   getInvestorPortalData,
+  getLatestCapitalCallProgressByTenant,
 } from "../funds.db";
 import { createAuditLog, getDb } from "../db";
 
@@ -655,5 +656,12 @@ export const fundsRouter = router({
       const portalData = await getInvestorPortalData(input.investorId, ctx.user.tenantId);
       if (!portalData) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to load portal data" });
       return portalData;
+    }),
+
+  // ── Latest Capital Call Progress (for fund list) ──────────────────────────
+  getLatestCallProgress: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      return getLatestCapitalCallProgressByTenant(ctx.user.tenantId);
     }),
 });

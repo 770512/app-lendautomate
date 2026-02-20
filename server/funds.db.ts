@@ -656,6 +656,48 @@ export async function bulkMarkCapitalCallPaid(
   return { updated, alreadyPaid };
 }
 
+// ─── LATEST CAPITAL CALL PROGRESS (for fund list) ───────────────────────────
+export async function getLatestCapitalCallProgressByTenant(tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const rows = await db
+    .select({
+      fundId: capitalCalls.fundId,
+      callId: capitalCalls.id,
+      callNumber: capitalCalls.callNumber,
+      totalAmount: capitalCalls.totalAmount,
+      amountPaid: capitalCalls.amountPaid,
+      status: capitalCalls.status,
+      dueDate: capitalCalls.dueDate,
+    })
+    .from(capitalCalls)
+    .where(
+      and(
+        eq(capitalCalls.tenantId, tenantId),
+        sql`${capitalCalls.status} IN ('issued', 'partially_funded', 'fully_funded')`,
+      )
+    )
+    .orderBy(desc(capitalCalls.createdAt));
+
+  // Keep only the latest call per fund
+  const latestByFund = new Map<number, typeof rows[0]>();
+  for (const row of rows) {
+    if (!latestByFund.has(row.fundId)) latestByFund.set(row.fundId, row);
+  }
+  return Array.from(latestByFund.values()).map((r) => ({
+    fundId: r.fundId,
+    callId: r.callId,
+    callNumber: r.callNumber,
+    totalAmount: parseFloat(r.totalAmount ?? "0"),
+    amountPaid: parseFloat(r.amountPaid ?? "0"),
+    status: r.status,
+    dueDate: r.dueDate,
+    pct: parseFloat(r.totalAmount ?? "0") > 0
+      ? Math.min(100, Math.round((parseFloat(r.amountPaid ?? "0") / parseFloat(r.totalAmount ?? "0")) * 100))
+      : 0,
+  }));
+}
+
 // ─── ALIASES (for test compatibility) ────────────────────────────────────────
 export async function listSubscriptions(params: { fundId: number }) {
   return listSubscriptionsByFund(params.fundId);
