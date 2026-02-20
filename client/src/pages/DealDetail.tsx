@@ -12,9 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
+} from "@/components/ui/dialog";
+import {
   ArrowLeft, Building2, User, DollarSign, FileText, CheckSquare,
   Clock, MessageSquare, Loader2, Plus, Check,
-  AlertCircle, Edit2, Save
+  AlertCircle, Edit2, Save, Zap, ExternalLink
 } from "lucide-react";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
@@ -77,6 +80,16 @@ export default function DealDetail() {
   const [showAddDoc, setShowAddDoc] = useState(false);
   const [editingTerms, setEditingTerms] = useState(false);
   const [termsEdit, setTermsEdit] = useState<Record<string, string>>({});
+  const [activateLoanOpen, setActivateLoanOpen] = useState(false);
+  const [activateForm, setActivateForm] = useState({
+    fundedDate: new Date().toISOString().slice(0, 10),
+    firstPaymentDate: (() => {
+      const d = new Date();
+      d.setMonth(d.getMonth() + 1);
+      d.setDate(1);
+      return d.toISOString().slice(0, 10);
+    })(),
+  });
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.deals.get.useQuery({ id: dealId });
@@ -123,6 +136,20 @@ export default function DealDetail() {
 
   const updateTerms = trpc.deals.update.useMutation({
     onSuccess: () => { toast.success("Terms updated"); setEditingTerms(false); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const { data: existingLoanData } = trpc.servicing.getByDealId.useQuery(
+    { dealId },
+    { enabled: !isLoading && !!data?.deal && data.deal.stage === "funded" }
+  );
+
+  const activateLoan = trpc.servicing.activateLoan.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Loan ${result.loanNumber ?? ""} activated successfully`);
+      setActivateLoanOpen(false);
+      navigate(`/loans/${result.loanId}`);
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -178,7 +205,7 @@ export default function DealDetail() {
             </p>
           )}
         </div>
-        {/* Stage Transition Buttons */}
+        {/* Stage Transition Buttons + Activate Loan */}
         <div className="flex gap-2 flex-wrap">
           {transitions.slice(0, 2).map(t => (
             <Button
@@ -192,8 +219,85 @@ export default function DealDetail() {
               {STAGE_LABELS[t]}
             </Button>
           ))}
+          {deal.stage === "funded" && (
+            existingLoanData?.loan ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => navigate(`/loans/${existingLoanData.loan!.id}`)}
+              >
+                <ExternalLink className="w-3 h-3 mr-1" /> View Loan
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={() => setActivateLoanOpen(true)}
+              >
+                <Zap className="w-3 h-3 mr-1" /> Activate Loan
+              </Button>
+            )
+          )}
         </div>
       </div>
+
+      {/* Activate Loan Dialog */}
+      <Dialog open={activateLoanOpen} onOpenChange={setActivateLoanOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="w-5 h-5 text-emerald-600" /> Activate Loan
+            </DialogTitle>
+            <DialogDescription>
+              This will generate the payment schedule and create an active loan record for <strong>{deal.borrowerFirstName} {deal.borrowerLastName}</strong> ({deal.loanNumber}).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3 text-sm bg-muted/40 rounded-lg p-3">
+              <div><span className="text-muted-foreground">Principal:</span> <span className="font-semibold">${parseFloat(String(deal.loanAmount ?? 0)).toLocaleString()}</span></div>
+              <div><span className="text-muted-foreground">Rate:</span> <span className="font-semibold">{deal.interestRate}%</span></div>
+              <div><span className="text-muted-foreground">Term:</span> <span className="font-semibold">{deal.termMonths} months</span></div>
+              <div><span className="text-muted-foreground">Type:</span> <span className="font-semibold capitalize">{deal.paymentType?.replace("_", " ")}</span></div>
+            </div>
+            <div>
+              <Label htmlFor="fundedDate" className="text-sm font-medium">Funded Date</Label>
+              <Input
+                id="fundedDate"
+                type="date"
+                className="mt-1"
+                value={activateForm.fundedDate}
+                onChange={e => setActivateForm(f => ({ ...f, fundedDate: e.target.value }))}
+              />
+            </div>
+            <div>
+              <Label htmlFor="firstPaymentDate" className="text-sm font-medium">First Payment Date</Label>
+              <Input
+                id="firstPaymentDate"
+                type="date"
+                className="mt-1"
+                value={activateForm.firstPaymentDate}
+                onChange={e => setActivateForm(f => ({ ...f, firstPaymentDate: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground mt-1">The schedule will be generated from this date.</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setActivateLoanOpen(false)}>Cancel</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              disabled={activateLoan.isPending || !activateForm.fundedDate || !activateForm.firstPaymentDate}
+              onClick={() => activateLoan.mutate({
+                dealId,
+                fundedDate: new Date(activateForm.fundedDate + "T00:00:00.000Z").toISOString(),
+                firstPaymentDate: new Date(activateForm.firstPaymentDate + "T00:00:00.000Z").toISOString(),
+              })}
+            >
+              {activateLoan.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Zap className="w-4 h-4 mr-2" />}
+              Activate Loan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Top Summary Cards */}
       <div className="grid grid-cols-4 gap-4 mb-6">

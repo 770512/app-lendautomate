@@ -266,3 +266,6 @@
 - [x] capitalCalls.create / capitalCalls.recordPayment tests
 - [x] distributions.declare / distributions.calculate / distributions.process tests
 - [x] portal procedures tests (tenant isolation)
+
+## Workflow Enhancements
+- [x] Activate Loan button on Deal detail page (funded stage) — dialog with funded date / first payment date, redirects to loan workspace on success; "View Loan" button shown if loan already exists

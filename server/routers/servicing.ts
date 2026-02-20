@@ -159,6 +159,16 @@ export const servicingRouter = router({
       return { loanId, loanNumber: deal.loanNumber, schedule };
     }),
 
+  // ── Get Loan by Deal ID ─────────────────────────────────────────────────
+  getByDealId: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const loan = await getLoanByDealId(input.dealId, tenantId);
+      return { loan: loan ?? null };
+    }),
+
   // ── List Loans ───────────────────────────────────────────────────────────
   list: protectedProcedure
     .input(z.object({
