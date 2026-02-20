@@ -424,3 +424,24 @@
 ## Payoff Request Workflow
 - [ ] Payoff Requests list page (status: pending/quoted/completed, filter, search, sidebar link)
 - [ ] PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
+
+## Custom Loan Products (Tenant Configuration)
+- [x] Create loan_products table in database (name, code, category, rates, terms, LTV, fees, etc.)
+- [x] Backend tRPC procedures: loanProducts.list, create, update, delete
+- [x] Products tab in TenantConfig — "Custom Loan Products" section with New Product button
+- [x] Create/Edit dialog with full product fields (rates, terms, LTV, loan amounts, fees, payment type)
+- [x] Enable/disable toggle and delete per product
+- [x] Custom products appear in DealCreate.tsx product type dropdown
+- [x] Custom products appear in Deals.tsx product filter dropdown
+- [x] deals.productType and loans.productType changed from enum to varchar(100) to support custom codes
+
+
+## Custom Loan Products (Tenant Configuration)
+- [x] Create loan_products table in database (name, code, category, rates, terms, LTV, fees, etc.)
+- [x] Backend tRPC procedures: loanProducts.list, create, update, delete
+- [x] Products tab in TenantConfig - Custom Loan Products section with New Product button
+- [x] Create/Edit dialog with full product fields (rates, terms, LTV, loan amounts, fees, payment type)
+- [x] Enable/disable toggle and delete per product
+- [x] Custom products appear in DealCreate.tsx product type dropdown
+- [x] Custom products appear in Deals.tsx product filter dropdown
+- [x] deals.productType and loans.productType changed from enum to varchar(100) to support custom codes

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight } from "lucide-react";
 
 const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
@@ -62,6 +62,12 @@ export default function TenantConfig() {
   const [settingsForm, setSettingsForm] = useState({ emailFromName: "", emailFromAddress: "", borrowerPortalEnabled: false, investorPortalEnabled: false });
   const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
+  // Custom loan products
+  const { data: customProducts, refetch: refetchCustomProducts } = trpc.loanProducts.list.useQuery({ tenantId });
+  const blankProduct = { name: "", code: "", category: "other", description: "", isEnabled: true, defaultRate: "", minRate: "", maxRate: "", defaultTermMonths: "", minTermMonths: "", maxTermMonths: "", maxLtv: "", minLoanAmount: "", maxLoanAmount: "", paymentType: "interest_only", originationFeeDefault: "", notes: "", sortOrder: 0 };
+  const [productDialogOpen, setProductDialogOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<null | { id: number; name: string; code: string; category: string; description: string; isEnabled: boolean; defaultRate: string; minRate: string; maxRate: string; defaultTermMonths: string; minTermMonths: string; maxTermMonths: string; maxLtv: string; minLoanAmount: string; maxLoanAmount: string; paymentType: string; originationFeeDefault: string; notes: string; sortOrder: number; }>(null);
+  const [productForm, setProductForm] = useState(blankProduct);
 
   // Eligibility rules form state
   const [eligForm, setEligForm] = useState({
@@ -122,6 +128,22 @@ export default function TenantConfig() {
     onError: (e) => toast.error(e.message),
   });
 
+  const createLoanProduct = trpc.loanProducts.create.useMutation({
+    onSuccess: () => { toast.success("Product created"); setProductDialogOpen(false); setProductForm(blankProduct); refetchCustomProducts(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const updateLoanProduct = trpc.loanProducts.update.useMutation({
+    onSuccess: () => { toast.success("Product updated"); setProductDialogOpen(false); setEditingProduct(null); refetchCustomProducts(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteLoanProduct = trpc.loanProducts.delete.useMutation({
+    onSuccess: () => { toast.success("Product deleted"); refetchCustomProducts(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const toggleLoanProduct = trpc.loanProducts.update.useMutation({
+    onSuccess: () => refetchCustomProducts(),
+    onError: (e) => toast.error(e.message),
+  });
   const createFee = trpc.feeConfig.create.useMutation({
     onSuccess: () => { toast.success("Fee created"); setFeeDialogOpen(false); refetchFees(); setNewFee({ feeType: "origination", name: "", amount: "", isPercentage: false }); },
     onError: (e) => toast.error(e.message),
@@ -258,83 +280,237 @@ export default function TenantConfig() {
 
         {/* PRODUCTS TAB */}
         <TabsContent value="products" className="mt-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {(products ?? []).map((product) => {
-              const meta = PRODUCT_LABELS[product.productType] ?? { label: product.productType, color: "" };
-              return (
-                <Card key={product.id} className="border shadow-sm">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-base">{meta.label}</CardTitle>
-                      <div className="flex items-center gap-2">
-                        <Badge className={`text-xs ${meta.color}`}>{product.productType}</Badge>
-                        <Switch
-                          checked={product.isEnabled}
-                          onCheckedChange={(v) => updateProduct.mutate({ tenantId, productType: product.productType, isEnabled: v })}
-                        />
+          {/* Built-in product configs */}
+          <div className="mb-8">
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">Built-in Product Types</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(products ?? []).map((product) => {
+                const meta = PRODUCT_LABELS[product.productType] ?? { label: product.productType, color: "" };
+                return (
+                  <Card key={product.id} className="border shadow-sm">
+                    <CardHeader className="pb-3">
+                      <div className="flex items-center justify-between">
+                        <CardTitle className="text-base">{meta.label}</CardTitle>
+                        <div className="flex items-center gap-2">
+                          <Badge className={`text-xs ${meta.color}`}>{product.productType}</Badge>
+                          <Switch checked={product.isEnabled} onCheckedChange={(v) => updateProduct.mutate({ tenantId, productType: product.productType, isEnabled: v })} />
+                        </div>
                       </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="grid grid-cols-3 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-xs">Default Rate (%)</Label>
-                        <Input
-                          type="number" step="0.001" className="text-sm h-8"
-                          defaultValue={product.defaultRate ?? ""}
-                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, defaultRate: e.target.value })}
-                        />
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid grid-cols-3 gap-3">
+                        <div className="space-y-1"><Label className="text-xs">Default Rate (%)</Label><Input type="number" step="0.001" className="text-sm h-8" defaultValue={product.defaultRate ?? ""} onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, defaultRate: e.target.value })} /></div>
+                        <div className="space-y-1"><Label className="text-xs">Min Rate (%)</Label><Input type="number" step="0.001" className="text-sm h-8" defaultValue={product.minRate ?? ""} onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, minRate: e.target.value })} /></div>
+                        <div className="space-y-1"><Label className="text-xs">Max Rate (%)</Label><Input type="number" step="0.001" className="text-sm h-8" defaultValue={product.maxRate ?? ""} onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, maxRate: e.target.value })} /></div>
                       </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Min Rate (%)</Label>
-                        <Input
-                          type="number" step="0.001" className="text-sm h-8"
-                          defaultValue={product.minRate ?? ""}
-                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, minRate: e.target.value })}
-                        />
+                      <div className="grid grid-cols-3 gap-3">
+                        <div className="space-y-1"><Label className="text-xs">Default Term (mo)</Label><Input type="number" className="text-sm h-8" defaultValue={product.defaultTermMonths ?? ""} onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, defaultTermMonths: Number(e.target.value) })} /></div>
+                        <div className="space-y-1"><Label className="text-xs">Min Term (mo)</Label><Input type="number" className="text-sm h-8" defaultValue={product.minTermMonths ?? ""} onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, minTermMonths: Number(e.target.value) })} /></div>
+                        <div className="space-y-1"><Label className="text-xs">Max LTV (%)</Label><Input type="number" step="0.01" className="text-sm h-8" defaultValue={product.maxLtv ?? ""} onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, maxLtv: e.target.value })} /></div>
                       </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Max Rate (%)</Label>
-                        <Input
-                          type="number" step="0.001" className="text-sm h-8"
-                          defaultValue={product.maxRate ?? ""}
-                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, maxRate: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-xs">Default Term (mo)</Label>
-                        <Input
-                          type="number" className="text-sm h-8"
-                          defaultValue={product.defaultTermMonths ?? ""}
-                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, defaultTermMonths: Number(e.target.value) })}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Min Term (mo)</Label>
-                        <Input
-                          type="number" className="text-sm h-8"
-                          defaultValue={product.minTermMonths ?? ""}
-                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, minTermMonths: Number(e.target.value) })}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Max LTV (%)</Label>
-                        <Input
-                          type="number" step="0.01" className="text-sm h-8"
-                          defaultValue={product.maxLtv ?? ""}
-                          onBlur={(e) => updateProduct.mutate({ tenantId, productType: product.productType, maxLtv: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
           </div>
-        </TabsContent>
 
+          {/* Custom loan products */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Custom Loan Products</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">{customProducts?.length ?? 0} custom product{(customProducts?.length ?? 0) !== 1 ? "s" : ""} defined</p>
+              </div>
+              <Button size="sm" onClick={() => { setEditingProduct(null); setProductForm(blankProduct); setProductDialogOpen(true); }}>
+                <Plus className="w-4 h-4 mr-2" />New Product
+              </Button>
+            </div>
+
+            {(customProducts ?? []).length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+                  <Package className="w-10 h-10 text-muted-foreground mb-3" />
+                  <p className="text-sm font-medium">No custom products yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">Click "New Product" to define a custom loan product for your tenant.</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(customProducts ?? []).map((lp) => (
+                  <Card key={lp.id} className={`border shadow-sm ${!lp.isEnabled ? "opacity-60" : ""}`}>
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <CardTitle className="text-base truncate">{lp.name}</CardTitle>
+                          {!lp.isEnabled && <Badge variant="outline" className="text-xs shrink-0">Disabled</Badge>}
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit product"
+                            onClick={() => {
+                              setEditingProduct({ id: lp.id, name: lp.name, code: lp.code, category: lp.category, description: lp.description ?? "", isEnabled: lp.isEnabled, defaultRate: lp.defaultRate ?? "", minRate: lp.minRate ?? "", maxRate: lp.maxRate ?? "", defaultTermMonths: lp.defaultTermMonths != null ? String(lp.defaultTermMonths) : "", minTermMonths: lp.minTermMonths != null ? String(lp.minTermMonths) : "", maxTermMonths: lp.maxTermMonths != null ? String(lp.maxTermMonths) : "", maxLtv: lp.maxLtv ?? "", minLoanAmount: lp.minLoanAmount ?? "", maxLoanAmount: lp.maxLoanAmount ?? "", paymentType: lp.paymentType ?? "interest_only", originationFeeDefault: lp.originationFeeDefault ?? "", notes: lp.notes ?? "", sortOrder: lp.sortOrder ?? 0 });
+                              setProductForm({ name: lp.name, code: lp.code, category: lp.category, description: lp.description ?? "", isEnabled: lp.isEnabled, defaultRate: lp.defaultRate ?? "", minRate: lp.minRate ?? "", maxRate: lp.maxRate ?? "", defaultTermMonths: lp.defaultTermMonths != null ? String(lp.defaultTermMonths) : "", minTermMonths: lp.minTermMonths != null ? String(lp.minTermMonths) : "", maxTermMonths: lp.maxTermMonths != null ? String(lp.maxTermMonths) : "", maxLtv: lp.maxLtv ?? "", minLoanAmount: lp.minLoanAmount ?? "", maxLoanAmount: lp.maxLoanAmount ?? "", paymentType: lp.paymentType ?? "interest_only", originationFeeDefault: lp.originationFeeDefault ?? "", notes: lp.notes ?? "", sortOrder: lp.sortOrder ?? 0 });
+                              setProductDialogOpen(true);
+                            }}
+                          ><Pencil className="w-3.5 h-3.5" /></Button>
+                          <Button size="icon" variant="ghost" className="h-7 w-7" title={lp.isEnabled ? "Disable product" : "Enable product"}
+                            onClick={() => toggleLoanProduct.mutate({ id: lp.id, tenantId, isEnabled: !lp.isEnabled })}
+                          >{lp.isEnabled ? <ToggleRight className="w-4 h-4 text-green-600" /> : <ToggleLeft className="w-4 h-4 text-muted-foreground" />}</Button>
+                          <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" title="Delete product"
+                            onClick={() => { if (confirm(`Delete product "${lp.name}"?`)) deleteLoanProduct.mutate({ id: lp.id, tenantId }); }}
+                          ><Trash2 className="w-3.5 h-3.5" /></Button>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <Badge variant="secondary" className="text-xs font-mono">{lp.code}</Badge>
+                        <Badge variant="outline" className="text-xs capitalize">{lp.category}</Badge>
+                        <Badge variant="outline" className="text-xs">{(lp.paymentType ?? "interest_only").replace("_", " ")}</Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="pt-0">
+                      {lp.description && <p className="text-xs text-muted-foreground mb-2">{lp.description}</p>}
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        {lp.defaultRate && <div><span className="text-muted-foreground">Rate: </span><span className="font-medium">{lp.defaultRate}%</span></div>}
+                        {lp.defaultTermMonths && <div><span className="text-muted-foreground">Term: </span><span className="font-medium">{lp.defaultTermMonths} mo</span></div>}
+                        {lp.maxLtv && <div><span className="text-muted-foreground">Max LTV: </span><span className="font-medium">{lp.maxLtv}%</span></div>}
+                        {lp.minLoanAmount && <div><span className="text-muted-foreground">Min: </span><span className="font-medium">${Number(lp.minLoanAmount).toLocaleString()}</span></div>}
+                        {lp.maxLoanAmount && <div><span className="text-muted-foreground">Max: </span><span className="font-medium">${Number(lp.maxLoanAmount).toLocaleString()}</span></div>}
+                        {lp.originationFeeDefault && <div><span className="text-muted-foreground">Orig Fee: </span><span className="font-medium">{lp.originationFeeDefault}%</span></div>}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Product Create/Edit Dialog */}
+          <Dialog open={productDialogOpen} onOpenChange={(open) => { setProductDialogOpen(open); if (!open) { setEditingProduct(null); setProductForm(blankProduct); } }}>
+            <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>{editingProduct ? "Edit Loan Product" : "Create Loan Product"}</DialogTitle>
+                <DialogDescription>Define a custom loan product for your tenant. It will appear in the deal creation form.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Product Name <span className="text-destructive">*</span></Label>
+                    <Input placeholder="e.g. Fix & Flip 12-Month" value={productForm.name} onChange={(e) => setProductForm(f => ({ ...f, name: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Product Code <span className="text-destructive">*</span></Label>
+                    <Input placeholder="e.g. FIX_FLIP_12" value={productForm.code} onChange={(e) => setProductForm(f => ({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "") }))} />
+                    <p className="text-xs text-muted-foreground">Uppercase letters, numbers, underscores, hyphens only</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Category</Label>
+                    <Select value={productForm.category} onValueChange={(v) => setProductForm(f => ({ ...f, category: v }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {["bridge","construction","rehab","commercial","residential","mezzanine","other"].map(c => (
+                          <SelectItem key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Payment Type</Label>
+                    <Select value={productForm.paymentType} onValueChange={(v) => setProductForm(f => ({ ...f, paymentType: v }))}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="interest_only">Interest Only</SelectItem>
+                        <SelectItem value="amortizing">Amortizing</SelectItem>
+                        <SelectItem value="balloon">Balloon</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Description</Label>
+                  <textarea className="flex min-h-[60px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none" placeholder="Brief description of this product..." rows={2} value={productForm.description} onChange={(e) => setProductForm(f => ({ ...f, description: e.target.value }))} />
+                </div>
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Rate Parameters</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5"><Label className="text-sm">Default Rate (%)</Label><Input type="number" step="0.001" placeholder="e.g. 10.5" value={productForm.defaultRate} onChange={(e) => setProductForm(f => ({ ...f, defaultRate: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Min Rate (%)</Label><Input type="number" step="0.001" placeholder="e.g. 9.0" value={productForm.minRate} onChange={(e) => setProductForm(f => ({ ...f, minRate: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Max Rate (%)</Label><Input type="number" step="0.001" placeholder="e.g. 14.0" value={productForm.maxRate} onChange={(e) => setProductForm(f => ({ ...f, maxRate: e.target.value }))} /></div>
+                  </div>
+                </div>
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Term Parameters</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5"><Label className="text-sm">Default Term (mo)</Label><Input type="number" placeholder="e.g. 12" value={productForm.defaultTermMonths} onChange={(e) => setProductForm(f => ({ ...f, defaultTermMonths: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Min Term (mo)</Label><Input type="number" placeholder="e.g. 6" value={productForm.minTermMonths} onChange={(e) => setProductForm(f => ({ ...f, minTermMonths: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Max Term (mo)</Label><Input type="number" placeholder="e.g. 24" value={productForm.maxTermMonths} onChange={(e) => setProductForm(f => ({ ...f, maxTermMonths: e.target.value }))} /></div>
+                  </div>
+                </div>
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Underwriting Limits</p>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="space-y-1.5"><Label className="text-sm">Max LTV (%)</Label><Input type="number" step="0.01" placeholder="e.g. 75" value={productForm.maxLtv} onChange={(e) => setProductForm(f => ({ ...f, maxLtv: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Min Loan Amount ($)</Label><Input type="number" placeholder="e.g. 100000" value={productForm.minLoanAmount} onChange={(e) => setProductForm(f => ({ ...f, minLoanAmount: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Max Loan Amount ($)</Label><Input type="number" placeholder="e.g. 5000000" value={productForm.maxLoanAmount} onChange={(e) => setProductForm(f => ({ ...f, maxLoanAmount: e.target.value }))} /></div>
+                  </div>
+                </div>
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Default Fees</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5"><Label className="text-sm">Origination Fee (%)</Label><Input type="number" step="0.001" placeholder="e.g. 2.0" value={productForm.originationFeeDefault} onChange={(e) => setProductForm(f => ({ ...f, originationFeeDefault: e.target.value }))} /></div>
+                    <div className="space-y-1.5"><Label className="text-sm">Sort Order</Label><Input type="number" placeholder="0" value={String(productForm.sortOrder)} onChange={(e) => setProductForm(f => ({ ...f, sortOrder: Number(e.target.value) }))} /></div>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Internal Notes</Label>
+                  <textarea className="flex min-h-[60px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 resize-none" placeholder="Any internal notes about this product..." rows={2} value={productForm.notes} onChange={(e) => setProductForm(f => ({ ...f, notes: e.target.value }))} />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch checked={productForm.isEnabled} onCheckedChange={(v) => setProductForm(f => ({ ...f, isEnabled: v }))} />
+                  <Label>Product enabled</Label>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => { setProductDialogOpen(false); setEditingProduct(null); setProductForm(blankProduct); }}>Cancel</Button>
+                <Button
+                  disabled={!productForm.name.trim() || !productForm.code.trim() || createLoanProduct.isPending || updateLoanProduct.isPending}
+                  onClick={() => {
+                    const payload = {
+                      tenantId,
+                      name: productForm.name,
+                      code: productForm.code,
+                      category: productForm.category as "bridge"|"construction"|"rehab"|"commercial"|"residential"|"mezzanine"|"other",
+                      description: productForm.description || undefined,
+                      isEnabled: productForm.isEnabled,
+                      defaultRate: productForm.defaultRate || undefined,
+                      minRate: productForm.minRate || undefined,
+                      maxRate: productForm.maxRate || undefined,
+                      defaultTermMonths: productForm.defaultTermMonths ? Number(productForm.defaultTermMonths) : undefined,
+                      minTermMonths: productForm.minTermMonths ? Number(productForm.minTermMonths) : undefined,
+                      maxTermMonths: productForm.maxTermMonths ? Number(productForm.maxTermMonths) : undefined,
+                      maxLtv: productForm.maxLtv || undefined,
+                      minLoanAmount: productForm.minLoanAmount || undefined,
+                      maxLoanAmount: productForm.maxLoanAmount || undefined,
+                      paymentType: productForm.paymentType as "interest_only"|"amortizing"|"balloon",
+                      originationFeeDefault: productForm.originationFeeDefault || undefined,
+                      notes: productForm.notes || undefined,
+                      sortOrder: productForm.sortOrder,
+                    };
+                    if (editingProduct) {
+                      updateLoanProduct.mutate({ id: editingProduct.id, ...payload });
+                    } else {
+                      createLoanProduct.mutate(payload);
+                    }
+                  }}
+                >
+                  {(createLoanProduct.isPending || updateLoanProduct.isPending) ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                  {editingProduct ? "Save Changes" : "Create Product"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
         {/* FEES TAB */}
         <TabsContent value="fees" className="mt-6">
           <div className="flex items-center justify-between mb-4">

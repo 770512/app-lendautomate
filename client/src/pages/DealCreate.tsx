@@ -17,6 +17,7 @@ import {
   Building2, User, DollarSign, FileText, ChevronRight, ChevronLeft,
   CheckCircle2, Loader2, Calculator
 } from "lucide-react";
+import { useLocalAuth } from "@/contexts/AuthContext";
 
 const STEPS = [
   { id: 1, title: "Borrower", description: "Borrower information", icon: User },
@@ -38,7 +39,7 @@ const schema = z.object({
   propertyZip: z.string().optional(),
   propertyType: z.string().optional(),
   propertyValue: z.string().optional(),
-  productType: z.enum(["bridge", "construction", "rehab", "commercial"]),
+  productType: z.string().min(1, "Product type is required"),
   loanPurpose: z.string().optional(),
   loanAmount: z.string().min(1, "Loan amount is required"),
   interestRate: z.string().optional(),
@@ -85,6 +86,9 @@ export default function DealCreate() {
     },
   });
 
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
   const createDeal = trpc.deals.create.useMutation({
     onSuccess: (data) => {
       toast.success(`Deal created! Loan #${data.loanNumber}`);
@@ -306,6 +310,9 @@ export default function DealCreate() {
                       <SelectItem value="construction">Construction Loan</SelectItem>
                       <SelectItem value="rehab">Rehab Loan</SelectItem>
                       <SelectItem value="commercial">Commercial Loan</SelectItem>
+                      {(customProducts ?? []).filter(p => p.isEnabled).map(p => (
+                        <SelectItem key={p.code} value={p.code}>{p.name}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

@@ -401,7 +401,7 @@ export const deals = mysqlTable("deals", {
   propertyValue: decimal("propertyValue", { precision: 15, scale: 2 }),
 
   // Loan Terms
-  productType: mysqlEnum("productType", ["bridge", "construction", "rehab", "commercial"]).notNull(),
+  productType: varchar("productType", { length: 100 }).notNull().default("bridge"),
   loanPurpose: varchar("loanPurpose", { length: 100 }),
   loanAmount: decimal("loanAmount", { precision: 15, scale: 2 }).notNull(),
   interestRate: decimal("interestRate", { precision: 6, scale: 4 }),
@@ -619,7 +619,7 @@ export const loans = mysqlTable("loans", {
   borrowerPhone: varchar("borrowerPhone", { length: 30 }),
 
   // Loan Terms (locked at funding)
-  productType: mysqlEnum("productType", ["bridge", "construction", "rehab", "commercial"]).notNull(),
+  productType: varchar("productType", { length: 100 }).notNull().default("bridge"),
   paymentType: mysqlEnum("paymentType", ["interest_only", "amortizing", "balloon"]).default("interest_only").notNull(),
   originalPrincipal: decimal("originalPrincipal", { precision: 15, scale: 2 }).notNull(),
   currentPrincipal: decimal("currentPrincipal", { precision: 15, scale: 2 }).notNull(),
@@ -1200,3 +1200,43 @@ export const eligibilityOverrides = mysqlTable("eligibility_overrides", {
 ]);
 export type EligibilityOverride = typeof eligibilityOverrides.$inferSelect;
 export type InsertEligibilityOverride = typeof eligibilityOverrides.$inferInsert;
+
+// ─── Loan Products (custom tenant-defined products) ───────────────────────────
+export const loanProducts = mysqlTable("loan_products", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 100 }).notNull(),
+  code: varchar("code", { length: 40 }).notNull(),
+  category: mysqlEnum("category", ["bridge", "construction", "rehab", "commercial", "residential", "mezzanine", "other"]).notNull().default("other"),
+  description: text("description"),
+  isEnabled: boolean("isEnabled").default(true).notNull(),
+  // Rate parameters
+  defaultRate: decimal("defaultRate", { precision: 5, scale: 3 }),
+  minRate: decimal("minRate", { precision: 5, scale: 3 }),
+  maxRate: decimal("maxRate", { precision: 5, scale: 3 }),
+  // Term parameters (months)
+  defaultTermMonths: int("defaultTermMonths"),
+  minTermMonths: int("minTermMonths"),
+  maxTermMonths: int("maxTermMonths"),
+  // Amortization
+  defaultAmortizationMonths: int("defaultAmortizationMonths"),
+  paymentType: mysqlEnum("paymentType", ["interest_only", "amortizing", "balloon"]).default("interest_only"),
+  // LTV / underwriting limits
+  maxLtv: decimal("maxLtv", { precision: 5, scale: 2 }),
+  minLoanAmount: decimal("minLoanAmount", { precision: 15, scale: 2 }),
+  maxLoanAmount: decimal("maxLoanAmount", { precision: 15, scale: 2 }),
+  // Fees
+  originationFeeDefault: decimal("originationFeeDefault", { precision: 5, scale: 3 }),
+  processingFeeDefault: decimal("processingFeeDefault", { precision: 10, scale: 2 }),
+  // Extra config stored as JSON
+  customFields: json("customFields").$type<Record<string, unknown>>(),
+  notes: text("notes"),
+  sortOrder: int("sortOrder").default(0),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_loan_products_tenantId").on(t.tenantId),
+  uniqueIndex("idx_loan_products_tenant_code").on(t.tenantId, t.code),
+]);
+export type LoanProduct = typeof loanProducts.$inferSelect;
+export type InsertLoanProduct = typeof loanProducts.$inferInsert;

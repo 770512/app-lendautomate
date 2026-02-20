@@ -4,6 +4,7 @@ import {
   InsertUser,
   auditLog,
   feeConfig,
+  loanProducts,
   permissions,
   productConfig,
   refreshTokens,
@@ -15,6 +16,7 @@ import {
   users,
   type InsertAuditLog,
   type InsertFeeConfig,
+  type InsertLoanProduct,
   type InsertProductConfig,
   type InsertRole,
   type InsertTenant,
@@ -422,10 +424,51 @@ export async function listAuditLogs(tenantId: number, opts?: {
   return { data, total: Number(count) };
 }
 
+/// ─────────────────────────────────────────────
+// LOAN PRODUCTS HELPERS
+// ─────────────────────────────────────────────
+export async function listLoanProducts(tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(loanProducts)
+    .where(eq(loanProducts.tenantId, tenantId))
+    .orderBy(loanProducts.sortOrder, loanProducts.name);
+}
+
+export async function getLoanProductById(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(loanProducts)
+    .where(and(eq(loanProducts.id, id), eq(loanProducts.tenantId, tenantId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function createLoanProduct(data: InsertLoanProduct) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  const result = await db.insert(loanProducts).values(data);
+  return result[0];
+}
+
+export async function updateLoanProduct(id: number, tenantId: number, data: Partial<InsertLoanProduct>) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.update(loanProducts)
+    .set({ ...data, updatedAt: new Date() })
+    .where(and(eq(loanProducts.id, id), eq(loanProducts.tenantId, tenantId)));
+}
+
+export async function deleteLoanProduct(id: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("DB unavailable");
+  await db.delete(loanProducts)
+    .where(and(eq(loanProducts.id, id), eq(loanProducts.tenantId, tenantId)));
+}
+
 // ─────────────────────────────────────────────
 // SEED HELPERS
 // ─────────────────────────────────────────────
-
 export async function seedSystemRolesAndPermissions() {
   const db = await getDb();
   if (!db) return;

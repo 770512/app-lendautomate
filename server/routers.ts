@@ -50,6 +50,11 @@ import {
   listAuditLogs,
   listFeeConfigs,
   listPermissions,
+  listLoanProducts,
+  createLoanProduct,
+  updateLoanProduct,
+  deleteLoanProduct,
+  getLoanProductById,
   listProductConfigs,
   listRoles,
   listTenants,
@@ -742,10 +747,91 @@ const productConfigRouter = router({
     }),
 });
 
+/// ─────────────────────────────────────────────
+// LOAN PRODUCTS ROUTER
+// ─────────────────────────────────────────────
+const loanProductsRouter = router({
+  list: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      return listLoanProducts(input.tenantId);
+    }),
+  get: protectedProcedure
+    .input(z.object({ id: z.number(), tenantId: z.number() }))
+    .query(async ({ input }) => {
+      return getLoanProductById(input.id, input.tenantId);
+    }),
+  create: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      name: z.string().min(1).max(100),
+      code: z.string().min(1).max(40),
+      category: z.enum(["bridge", "construction", "rehab", "commercial", "residential", "mezzanine", "other"]).default("other"),
+      description: z.string().optional(),
+      isEnabled: z.boolean().default(true),
+      defaultRate: z.string().optional(),
+      minRate: z.string().optional(),
+      maxRate: z.string().optional(),
+      defaultTermMonths: z.number().optional(),
+      minTermMonths: z.number().optional(),
+      maxTermMonths: z.number().optional(),
+      defaultAmortizationMonths: z.number().optional(),
+      paymentType: z.enum(["interest_only", "amortizing", "balloon"]).default("interest_only"),
+      maxLtv: z.string().optional(),
+      minLoanAmount: z.string().optional(),
+      maxLoanAmount: z.string().optional(),
+      originationFeeDefault: z.string().optional(),
+      processingFeeDefault: z.string().optional(),
+      notes: z.string().optional(),
+      sortOrder: z.number().default(0),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const product = await createLoanProduct(input);
+      await logAudit({ tenantId: input.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "loan_product", entityId: input.code, action: "created", after: input });
+      return product;
+    }),
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      tenantId: z.number(),
+      name: z.string().min(1).max(100).optional(),
+      code: z.string().min(1).max(40).optional(),
+      category: z.enum(["bridge", "construction", "rehab", "commercial", "residential", "mezzanine", "other"]).optional(),
+      description: z.string().optional(),
+      isEnabled: z.boolean().optional(),
+      defaultRate: z.string().optional(),
+      minRate: z.string().optional(),
+      maxRate: z.string().optional(),
+      defaultTermMonths: z.number().optional(),
+      minTermMonths: z.number().optional(),
+      maxTermMonths: z.number().optional(),
+      defaultAmortizationMonths: z.number().optional(),
+      paymentType: z.enum(["interest_only", "amortizing", "balloon"]).optional(),
+      maxLtv: z.string().optional(),
+      minLoanAmount: z.string().optional(),
+      maxLoanAmount: z.string().optional(),
+      originationFeeDefault: z.string().optional(),
+      processingFeeDefault: z.string().optional(),
+      notes: z.string().optional(),
+      sortOrder: z.number().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { id, tenantId, ...data } = input;
+      await updateLoanProduct(id, tenantId, data);
+      await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "loan_product", entityId: String(id), action: "updated", after: data });
+      return { success: true };
+    }),
+  delete: protectedProcedure
+    .input(z.object({ id: z.number(), tenantId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      await deleteLoanProduct(input.id, input.tenantId);
+      await logAudit({ tenantId: input.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "loan_product", entityId: String(input.id), action: "deleted" });
+      return { success: true };
+    }),
+});
 // ─────────────────────────────────────────────
 // FEE CONFIG ROUTER
 // ─────────────────────────────────────────────
-
 const feeConfigRouter = router({
   list: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
@@ -888,6 +974,7 @@ export const appRouter = router({
   permissions: permissionsRouter,
   tenants: tenantsRouter,
   productConfig: productConfigRouter,
+  loanProducts: loanProductsRouter,
   feeConfig: feeConfigRouter,
   audit: auditRouter,
   setup: setupRouter,

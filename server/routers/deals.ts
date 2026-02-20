@@ -31,7 +31,7 @@ const createDealSchema = z.object({
   propertyZip: z.string().optional(),
   propertyType: z.string().optional(),
   propertyValue: z.string().optional(),
-  productType: z.enum(["bridge", "construction", "rehab", "commercial"]),
+  productType: z.string().min(1, "Product type is required"),
   loanPurpose: z.string().optional(),
   loanAmount: z.string().min(1, "Loan amount is required"),
   interestRate: z.string().optional(),

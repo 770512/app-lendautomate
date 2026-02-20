@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useLocalAuth } from "@/contexts/AuthContext";
 
 function EligibilityBadge({ status }: { status: string | null | undefined }) {
   if (!status || status === "pending") return null;
@@ -92,6 +93,9 @@ export default function Deals() {
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
   const { user } = useAuth();
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
   const utils = trpc.useUtils();
   const overrideMutation = trpc.deals.overrideEligibility.useMutation({
     onSuccess: () => {
@@ -249,6 +253,9 @@ export default function Deals() {
             <SelectItem value="construction">Construction</SelectItem>
             <SelectItem value="rehab">Rehab</SelectItem>
             <SelectItem value="commercial">Commercial</SelectItem>
+            {(customProducts ?? []).filter(p => p.isEnabled).map(p => (
+              <SelectItem key={p.code} value={p.code}>{p.name}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <Select value={stageFilter} onValueChange={v => { setStageFilter(v); setPage(1); }}>
