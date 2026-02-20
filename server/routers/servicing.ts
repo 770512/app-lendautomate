@@ -780,6 +780,36 @@ export const servicingRouter = router({
       return { sent: true };
     }),
 
+  // ── Bulk Delinquency Reminders ───────────────────────────────────────────────
+  bulkSendDelinquencyReminders: protectedProcedure
+    .input(z.object({
+      loans: z.array(z.object({
+        loanId: z.number().int().positive(),
+        loanNumber: z.string(),
+        borrowerName: z.string(),
+        borrowerEmail: z.string().nullable().optional(),
+        outstanding: z.number(),
+        daysPastDue: z.number(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      let sent = 0;
+      for (const item of input.loans) {
+        const loan = await getLoanById(item.loanId, tenantId);
+        if (!loan) continue;
+        await notifyOwner({
+          title: `Delinquency Reminder Sent — Loan ${item.loanNumber}`,
+          content: `Reminder sent for ${item.borrowerName} (Loan ${item.loanNumber}). Outstanding: $${item.outstanding.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}, ${item.daysPastDue} days past due.${
+            item.borrowerEmail ? ` Borrower email: ${item.borrowerEmail}` : " No borrower email on file."
+          }`,
+        });
+        sent++;
+      }
+      return { sent };
+    }),
+
   // ── Maturity Alerts (loans maturing within N days) ──────────────────────────
   getMaturityAlerts: protectedProcedure
     .input(z.object({ daysAhead: z.number().int().min(1).max(365).default(30) }))

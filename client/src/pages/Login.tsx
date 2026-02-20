@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Building2, Lock, Mail, AlertCircle, Loader2 } from "lucide-react";
+import { getLoginUrl } from "@/const";
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -21,8 +22,23 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export default function Login() {
   const [, navigate] = useLocation();
-  const { setLocalAuth } = useLocalAuth();
+  const { setLocalAuth, localUser } = useLocalAuth();
   const [error, setError] = useState<string | null>(null);
+
+  // If already logged in via email/password, redirect immediately
+  useEffect(() => {
+    if (localUser) navigate("/dashboard");
+  }, [localUser, navigate]);
+
+  // Check OAuth session cookie — if already logged in via Manus OAuth, redirect
+  const meQuery = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: !localUser,
+  });
+  useEffect(() => {
+    if (meQuery.data) navigate("/dashboard");
+  }, [meQuery.data, navigate]);
 
   const loginMutation = trpc.auth.login.useMutation({
     onSuccess: (data) => {
@@ -120,6 +136,27 @@ export default function Login() {
                 ) : "Sign in"}
               </Button>
             </form>
+
+            {/* Manus OAuth login */}
+            <div className="mt-4">
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t" />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-background px-2 text-muted-foreground">Or</span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full mt-4"
+                onClick={() => { window.location.href = getLoginUrl(); }}
+              >
+                <Building2 className="mr-2 h-4 w-4" />
+                Sign in with Manus
+              </Button>
+            </div>
 
             <div className="mt-6 pt-6 border-t text-center">
               <p className="text-xs text-muted-foreground">

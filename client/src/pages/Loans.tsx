@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText,
+  Search, Eye, FileText, Download,
 } from "lucide-react";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -35,6 +35,26 @@ function fmt(val: string | number | null | undefined, decimals = 2) {
 function fmtCurrency(val: string | number | null | undefined) {
   const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
+  if (!rows.length) return;
+  const headers = Object.keys(rows[0]);
+  const lines = [
+    headers.join(","),
+    ...rows.map(r =>
+      headers.map(h => {
+        const v = r[h] ?? "";
+        const s = String(v).replace(/"/g, '""');
+        return /[,"\n]/.test(s) ? `"${s}"` : s;
+      }).join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
 }
 
 export default function Loans() {
@@ -69,6 +89,23 @@ export default function Loans() {
           <h1 className="text-2xl font-bold text-foreground">Loan Servicing</h1>
           <p className="text-sm text-muted-foreground mt-1">Manage active loans, payments, and portfolio</p>
         </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={filtered.length === 0}
+          onClick={() => exportToCsv(`loans-${new Date().toISOString().slice(0, 10)}.csv`, filtered.map(l => ({
+            "Loan #": l.loanNumber ?? "",
+            "Borrower": `${l.borrowerFirstName} ${l.borrowerLastName}`,
+            "Product": l.productType ?? "",
+            "Principal ($)": l.currentPrincipal ?? "0",
+            "Rate (%)": l.interestRate ?? "0",
+            "Status": l.status ?? "",
+            "Next Payment": l.nextPaymentDate ? new Date(l.nextPaymentDate).toLocaleDateString() : "",
+            "Maturity Date": l.maturityDate ? new Date(l.maturityDate).toLocaleDateString() : "",
+          })))}
+        >
+          <Download className="h-4 w-4 mr-1.5" /> Export CSV
+        </Button>
       </div>
 
       {/* Stats */}

@@ -31,20 +31,74 @@ import BorrowerPortal from "./pages/BorrowerPortal";
 import Reports from "@/pages/Reports";
 import Automation from "@/pages/Automation";
 import { useEffect } from "react";
+import { trpc } from "@/lib/trpc";
+import { getLoginUrl } from "@/const";
+import { Loader2 } from "lucide-react";
 
-const PUBLIC_ROUTES = ["/login", "/register"];
-
+/**
+ * ProtectedRoute supports two auth modes:
+ * 1. Email/password: localUser stored in localStorage (JWT-based)
+ * 2. OAuth (Manus): session cookie validated via trpc.auth.me
+ *
+ * When an OAuth user has tenantId = null (first login before the fix ran),
+ * we call provisionTenant to auto-create their tenant, then refetch me.
+ */
 function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
   const { localUser } = useLocalAuth();
   const [, navigate] = useLocation();
 
+  // OAuth session check (cookie-based)
+  const meQuery = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: !localUser, // Only run when no local JWT user
+  });
+
+  const provisionTenant = trpc.auth.provisionTenant.useMutation({
+    onSuccess: () => {
+      meQuery.refetch();
+    },
+  });
+
+  const oauthUser = meQuery.data;
+  const isAuthenticated = !!localUser || !!oauthUser;
+  const isLoading = !localUser && meQuery.isLoading;
+
+  // Auto-provision tenant for OAuth users that don't have one yet
   useEffect(() => {
-    if (!localUser) {
+    if (oauthUser && !oauthUser.tenantId && !provisionTenant.isPending && !provisionTenant.isSuccess) {
+      provisionTenant.mutate();
+    }
+  }, [oauthUser, provisionTenant]);
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
       navigate("/login");
     }
-  }, [localUser, navigate]);
+  }, [isLoading, isAuthenticated, navigate]);
 
-  if (!localUser) return null;
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) return null;
+
+  // Show spinner while provisioning tenant for OAuth users
+  if (oauthUser && !oauthUser.tenantId && provisionTenant.isPending) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Setting up your workspace…</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <AppLayout>
@@ -81,7 +135,24 @@ function Router() {
       <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} />} />
       <Route path="/reports" component={() => <ProtectedRoute component={Reports} />} />
       <Route path="/automation" component={() => <ProtectedRoute component={Automation} />} />
-      <Route path="/" component={() => { const [, nav] = useLocation(); useEffect(() => nav("/login"), []); return null; }} />
+      <Route path="/" component={() => {
+        const [, nav] = useLocation();
+        const { localUser } = useLocalAuth();
+        const meQuery = trpc.auth.me.useQuery(undefined, { retry: false, refetchOnWindowFocus: false });
+        useEffect(() => {
+          if (meQuery.isLoading) return;
+          if (localUser || meQuery.data) {
+            nav("/dashboard");
+          } else {
+            nav("/login");
+          }
+        }, [localUser, meQuery.data, meQuery.isLoading]);
+        return (
+          <div className="flex items-center justify-center min-h-screen">
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          </div>
+        );
+      }} />
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>
@@ -102,5 +173,4 @@ function App() {
     </ErrorBoundary>
   );
 }
-
 export default App;

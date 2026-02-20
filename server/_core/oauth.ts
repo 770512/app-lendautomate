@@ -9,6 +9,27 @@ function getQueryParam(req: Request, key: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+/** Derive a URL-safe subdomain slug from an email or display name. */
+function toSubdomain(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/@.*$/, "")           // strip domain part if email
+    .replace(/[^a-z0-9]/g, "-")   // replace non-alphanumeric with dash
+    .replace(/^-+|-+$/g, "")      // trim leading/trailing dashes
+    .slice(0, 60) || "org";
+}
+
+/** Ensure a subdomain is unique by appending a numeric suffix when needed. */
+async function uniqueSubdomain(base: string): Promise<string> {
+  let candidate = base;
+  let attempt = 0;
+  while (await db.getTenantBySubdomain(candidate)) {
+    attempt++;
+    candidate = `${base}-${attempt}`;
+  }
+  return candidate;
+}
+
 export function registerOAuthRoutes(app: Express) {
   app.get("/api/oauth/callback", async (req: Request, res: Response) => {
     const code = getQueryParam(req, "code");
@@ -28,6 +49,7 @@ export function registerOAuthRoutes(app: Express) {
         return;
       }
 
+      // Upsert the user record first (without touching tenantId)
       await db.upsertUser({
         openId: userInfo.openId,
         name: userInfo.name || null,
@@ -35,6 +57,53 @@ export function registerOAuthRoutes(app: Express) {
         loginMethod: userInfo.loginMethod ?? userInfo.platform ?? null,
         lastSignedIn: new Date(),
       });
+
+      // Auto-provision a tenant on first OAuth login (when tenantId is still null)
+      const existingUser = await db.getUserByOpenId(userInfo.openId);
+      if (existingUser && !existingUser.tenantId) {
+        // Ensure system roles/permissions are seeded
+        await db.seedSystemRolesAndPermissions();
+
+        const displayName = userInfo.name || (userInfo.email ? userInfo.email.split("@")[0] : "User");
+        const tenantName = `${displayName}'s Organization`;
+        const baseSlug = toSubdomain(userInfo.email ?? userInfo.name ?? userInfo.openId);
+        const subdomain = await uniqueSubdomain(baseSlug);
+
+        const tenantId = await db.createTenant({
+          name: tenantName,
+          subdomain,
+          country: "US",
+          currency: "USD",
+          status: "active",
+        });
+
+        // Seed default product configs for the new tenant
+        for (const productType of ["bridge", "construction", "rehab", "commercial"] as const) {
+          await db.upsertProductConfig(tenantId, productType, {
+            isEnabled: true,
+            defaultRate:
+              productType === "bridge" ? "9.000" :
+              productType === "construction" ? "10.000" :
+              productType === "rehab" ? "9.500" : "8.500",
+            defaultTermMonths:
+              productType === "bridge" ? 12 :
+              productType === "construction" ? 18 :
+              productType === "rehab" ? 12 : 60,
+            maxLtv:
+              productType === "bridge" ? "75.00" :
+              productType === "construction" ? "70.00" :
+              productType === "rehab" ? "70.00" : "65.00",
+          });
+        }
+
+        // Assign tenant and promote to admin
+        await db.upsertUser({
+          openId: userInfo.openId,
+          tenantId,
+          role: "admin",
+          status: "active",
+        });
+      }
 
       const sessionToken = await sdk.createSessionToken(userInfo.openId, {
         name: userInfo.name || "",

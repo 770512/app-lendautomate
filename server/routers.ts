@@ -40,6 +40,7 @@ import {
   getRoleById,
   getRolePermissions,
   getTenantById,
+  getTenantBySubdomain,
   getTenantSettings,
   getUserByEmail,
   getUserById,
@@ -245,6 +246,37 @@ const authRouter = router({
     await revokeAllUserRefreshTokens(ctx.user.id);
     await logAudit({ userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(ctx.user.id), action: "sessions_revoked" });
     return { success: true };
+  }),
+  /**
+   * Backfill: provision a tenant for the current user if they have none.
+   * Called automatically by the frontend when auth.me returns tenantId = null.
+   */
+  provisionTenant: protectedProcedure.mutation(async ({ ctx }) => {
+    if (ctx.user.tenantId) return { tenantId: ctx.user.tenantId, created: false };
+    await seedSystemRolesAndPermissions();
+    const displayName = ctx.user.name || (ctx.user.email ? ctx.user.email.split("@")[0] : "User");
+    const tenantName = `${displayName}'s Organization`;
+    const baseSlug = (ctx.user.email ?? ctx.user.name ?? String(ctx.user.id))
+      .toLowerCase()
+      .replace(/@.*$/, "")
+      .replace(/[^a-z0-9]/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "org";
+    let candidate = baseSlug;
+    let attempt = 0;
+    while (await getTenantBySubdomain(candidate)) { attempt++; candidate = `${baseSlug}-${attempt}`; }
+    const tenantId = await createTenant({ name: tenantName, subdomain: candidate, country: "US", currency: "USD", status: "active" });
+    for (const productType of ["bridge", "construction", "rehab", "commercial"] as const) {
+      await upsertProductConfig(tenantId, productType, {
+        isEnabled: true,
+        defaultRate: productType === "bridge" ? "9.000" : productType === "construction" ? "10.000" : productType === "rehab" ? "9.500" : "8.500",
+        defaultTermMonths: productType === "bridge" ? 12 : productType === "construction" ? 18 : productType === "rehab" ? 12 : 60,
+        maxLtv: productType === "bridge" ? "75.00" : productType === "construction" ? "70.00" : productType === "rehab" ? "70.00" : "65.00",
+      });
+    }
+    await upsertUser({ openId: ctx.user.openId, tenantId, role: "admin", status: "active" });
+    await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email ?? "", entityType: "tenant", entityId: String(tenantId), action: "auto_provisioned" });
+    return { tenantId, created: true };
   }),
 });
 

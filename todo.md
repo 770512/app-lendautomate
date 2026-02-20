@@ -375,8 +375,8 @@
 - [x] Install node-cron package
 - [x] Create server/automation-cron.ts — daily midnight runner that calls runAutomationEngine for all tenants
 - [x] Wire cron into server/_core/index.ts startup
-- [ ] Add automation.getLastRunSummary tRPC procedure (last run time, rules evaluated, actions taken)
-- [ ] Show last scheduled run info on the Automation page header
+- [x] Add automation.getLastRunSummary tRPC procedure (last run time, rules evaluated, actions taken)
+- [x] Show last scheduled run info on the Automation page header
 
 ## Rebrand to Lend Automate
 - [x] Update VITE_APP_TITLE secret/env (managed by platform)
@@ -386,3 +386,14 @@
 - [x] Update footer copyright text
 - [x] Update sidebar Phase badge and Coming Soon section
 - [x] Update README and package.json name
+
+## Bug Fixes (Review Round 1)
+- [x] Fix Tenant Configuration not working (OAuth users now get tenantId auto-provisioned on first login)
+- [x] Fix Roles & Permissions - Create Custom Role not working (same root cause: tenantId was null)
+- [x] Fix Fund Management - New Fund not working (same root cause: tenantId was null)
+- [x] Fix New Deal not working (same root cause: tenantId was null)
+- [x] Fix Add Investor not working (same root cause: tenantId was null)
+## Features (Review Round 1)
+- [x] Bulk send delinquency reminders (checkbox selection + bulk button on Delinquent Loans page)
+- [x] CSV export on Loans page
+- [x] CSV export on Deals page

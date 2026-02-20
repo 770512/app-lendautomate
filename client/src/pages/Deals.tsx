@@ -9,8 +9,28 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
-  Building2, User, ChevronRight, Loader2
+  Building2, User, ChevronRight, Loader2, Download,
 } from "lucide-react";
+
+function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
+  if (!rows.length) return;
+  const headers = Object.keys(rows[0]);
+  const lines = [
+    headers.join(","),
+    ...rows.map(r =>
+      headers.map(h => {
+        const v = r[h] ?? "";
+        const s = String(v).replace(/"/g, '""');
+        return /[,"\n]/.test(s) ? `"${s}"` : s;
+      }).join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
 
 const STAGES = [
   { key: "application",          label: "Application",          color: "bg-slate-100 text-slate-700 border-slate-200" },
@@ -77,9 +97,29 @@ export default function Deals() {
           <h1 className="text-2xl font-bold text-foreground">Loan Pipeline</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Manage and track all loan origination deals</p>
         </div>
-        <Button onClick={() => navigate("/deals/new")}>
-          <Plus className="w-4 h-4 mr-2" /> New Deal
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={deals.length === 0}
+            onClick={() => exportToCsv(`deals-${new Date().toISOString().slice(0, 10)}.csv`, deals.map(d => ({
+              "Deal #": d.loanNumber ?? "",
+              "Borrower": `${d.borrowerFirstName} ${d.borrowerLastName}`,
+              "Product": d.productType ?? "",
+              "Stage": d.stage ?? "",
+              "Loan Amount ($)": d.loanAmount ?? "0",
+              "Rate (%)": d.interestRate ?? "0",
+              "Term (mo)": d.termMonths ?? "",
+              "Property Address": d.propertyAddress ?? "",
+              "Created": d.createdAt ? new Date(d.createdAt).toLocaleDateString() : "",
+            })))}
+          >
+            <Download className="w-4 h-4 mr-1.5" /> Export CSV
+          </Button>
+          <Button onClick={() => navigate("/deals/new")}>
+            <Plus className="w-4 h-4 mr-2" /> New Deal
+          </Button>
+        </div>
       </div>
 
       {/* Summary Stats */}

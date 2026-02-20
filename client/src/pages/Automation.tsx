@@ -73,6 +73,7 @@ export default function Automation() {
   const utils = trpc.useUtils();
   const rulesQ = trpc.automation.listRules.useQuery();
   const logsQ = trpc.automation.getLogs.useQuery({ limit: 100 });
+  const cronStatusQ = trpc.automation.getCronStatus.useQuery(undefined, { refetchInterval: 60_000 });
 
   const createMutation = trpc.automation.createRule.useMutation({
     onSuccess: () => {
@@ -133,6 +134,11 @@ export default function Automation() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2"><Zap className="w-6 h-6 text-amber-500" />Automation Engine</h1>
           <p className="text-muted-foreground text-sm mt-1">Rule-based triggers that fire automatically on loan, deal, and fund events</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {cronStatusQ.data?.lastRunAt
+              ? <>Last cron run: <strong>{new Date(cronStatusQ.data.lastRunAt).toLocaleString()}</strong> &mdash; {cronStatusQ.data.successCount} success, {cronStatusQ.data.failedCount} failed</>
+              : "No cron runs recorded yet (runs daily at midnight)"}
+          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => runMutation.mutate()} disabled={runMutation.isPending}>

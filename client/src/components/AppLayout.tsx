@@ -41,6 +41,17 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Support OAuth users who don't have a localUser in localStorage
+  const meQuery = trpc.auth.me.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: !localUser,
+  });
+  const oauthUser = meQuery.data;
+
+  // Unified display user: prefer localUser (email/password), fall back to OAuth user
+  const displayUser = localUser ?? (oauthUser ? { name: oauthUser.name, email: oauthUser.email } : null);
+
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       clearLocalAuth();
@@ -140,12 +151,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-sidebar-accent transition-colors">
                 <Avatar className="w-8 h-8">
                   <AvatarFallback className="text-xs bg-sidebar-primary/20 text-sidebar-primary font-semibold">
-                    {getInitials(localUser?.name ?? null)}
+                    {getInitials(displayUser?.name ?? null)}
                   </AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0 text-left">
-                  <p className="text-sm font-medium text-sidebar-foreground truncate">{localUser?.name ?? "User"}</p>
-                  <p className="text-xs text-sidebar-foreground/50 truncate">{localUser?.email ?? ""}</p>
+                  <p className="text-sm font-medium text-sidebar-foreground truncate">{displayUser?.name ?? "User"}</p>
+                  <p className="text-xs text-sidebar-foreground/50 truncate">{displayUser?.email ?? ""}</p>
                 </div>
               </button>
             </DropdownMenuTrigger>

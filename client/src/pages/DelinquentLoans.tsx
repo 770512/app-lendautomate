@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -22,7 +23,6 @@ function fmt(val: number | string | null | undefined) {
   return isNaN(n) ? "$0.00" : "$" + n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-// DPD tier definitions — 4 buckets
 type DpdTier = "0-30" | "31-60" | "61-90" | "90+";
 
 function getDpdTier(days: number): DpdTier {
@@ -80,6 +80,7 @@ export default function DelinquentLoans() {
   const [search, setSearch] = useState("");
   const [activeTier, setActiveTier] = useState<DpdTier | null>(null);
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const { data: items, isLoading } = trpc.servicing.getDelinquentItems.useQuery();
 
@@ -87,6 +88,17 @@ export default function DelinquentLoans() {
     onSuccess: (_, vars) => {
       toast.success(`Reminder logged for ${vars.borrowerName}`);
       setSentIds((prev) => { const next = new Set(prev); next.add(vars.loanId); return next; });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const bulkReminder = trpc.servicing.bulkSendDelinquencyReminders.useMutation({
+    onSuccess: (data) => {
+      toast.success(`${data.sent} reminder(s) sent successfully`);
+      setSelectedIds(prev => {
+        prev.forEach(id => setSentIds(s => { const ns = new Set(s); ns.add(id); return ns; }));
+        return new Set();
+      });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -113,10 +125,27 @@ export default function DelinquentLoans() {
     ? searched.filter((i) => getDpdTier(i.daysPastDue) === activeTier)
     : searched;
 
-  // Summary stats (from full searched set, not tier-filtered)
+  // Summary stats
   const totalOutstanding = searched.reduce((s, i) => s + i.outstanding, 0);
   const uniqueLoans = new Set(searched.map((i) => i.loanId)).size;
   const worstDpd = searched.reduce((max, i) => Math.max(max, i.daysPastDue), 0);
+
+  const allSelected = filtered.length > 0 && filtered.every(i => selectedIds.has(i.loanId));
+
+  const handleBulkRemind = () => {
+    const selectedItems = filtered.filter(i => selectedIds.has(i.loanId));
+    if (!selectedItems.length) { toast.error("Select at least one loan"); return; }
+    bulkReminder.mutate({
+      loans: selectedItems.map(i => ({
+        loanId: i.loanId,
+        loanNumber: i.loanNumber,
+        borrowerName: `${i.borrowerFirstName} ${i.borrowerLastName}`,
+        borrowerEmail: i.borrowerEmail,
+        outstanding: i.outstanding,
+        daysPastDue: i.daysPastDue,
+      })),
+    });
+  };
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -181,15 +210,12 @@ export default function DelinquentLoans() {
         </Card>
       </div>
 
-      {/* DPD Tier breakdown — clickable filter cards */}
+      {/* DPD Tier breakdown */}
       <div>
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-sm font-semibold text-foreground">DPD Breakdown</h2>
           {activeTier && (
-            <button
-              className="text-xs text-primary underline"
-              onClick={() => setActiveTier(null)}
-            >
+            <button className="text-xs text-primary underline" onClick={() => setActiveTier(null)}>
               Clear filter
             </button>
           )}
@@ -226,14 +252,31 @@ export default function DelinquentLoans() {
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <CardTitle className="text-base">
-              Overdue Schedule Items
-              {activeTier && (
-                <Badge className={`ml-2 text-xs ${TIER_CONFIG[activeTier].badgeCls}`}>
-                  {TIER_CONFIG[activeTier].label}
-                </Badge>
+            <div className="flex items-center gap-2 flex-wrap">
+              <CardTitle className="text-base">
+                Overdue Schedule Items
+                {activeTier && (
+                  <Badge className={`ml-2 text-xs ${TIER_CONFIG[activeTier].badgeCls}`}>
+                    {TIER_CONFIG[activeTier].label}
+                  </Badge>
+                )}
+              </CardTitle>
+              {selectedIds.size > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
+                  disabled={bulkReminder.isPending}
+                  onClick={handleBulkRemind}
+                >
+                  {bulkReminder.isPending ? (
+                    <><Loader2 className="h-3 w-3 animate-spin" /> Sending…</>
+                  ) : (
+                    <><Bell className="h-3 w-3" /> Send Reminder ({selectedIds.size})</>
+                  )}
+                </Button>
               )}
-            </CardTitle>
+            </div>
             <div className="relative w-64">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
@@ -267,6 +310,15 @@ export default function DelinquentLoans() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-muted-foreground text-xs bg-muted/30">
+                    <th className="py-2.5 px-4">
+                      <Checkbox
+                        checked={allSelected}
+                        onCheckedChange={(v) => {
+                          if (v) setSelectedIds(new Set(filtered.map(i => i.loanId)));
+                          else setSelectedIds(new Set());
+                        }}
+                      />
+                    </th>
                     <th className="text-left py-2.5 px-4 font-medium">Loan #</th>
                     <th className="text-left py-2.5 px-4 font-medium">Borrower</th>
                     <th className="text-center py-2.5 px-4 font-medium">Period</th>
@@ -285,11 +337,24 @@ export default function DelinquentLoans() {
                     const tier = getDpdTier(item.daysPastDue);
                     const cfg = TIER_CONFIG[tier];
                     const alreadySent = sentIds.has(item.loanId);
+                    const isSelected = selectedIds.has(item.loanId);
                     return (
                       <tr
                         key={item.scheduleId}
                         className={`border-b last:border-0 transition-colors ${cfg.rowCls}`}
                       >
+                        <td className="py-2.5 px-4">
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={(v) => {
+                              setSelectedIds(prev => {
+                                const next = new Set(prev);
+                                if (v) next.add(item.loanId); else next.delete(item.loanId);
+                                return next;
+                              });
+                            }}
+                          />
+                        </td>
                         <td className="py-2.5 px-4">
                           <Link href={`/loans/${item.loanId}`}>
                             <span className="font-mono text-xs text-primary hover:underline cursor-pointer">
@@ -311,13 +376,11 @@ export default function DelinquentLoans() {
                         <td className="py-2.5 px-4 text-right text-xs text-muted-foreground">
                           {new Date(item.dueDate).toLocaleDateString()}
                         </td>
-                        {/* DPD raw number */}
                         <td className="py-2.5 px-4 text-center">
                           <span className={`text-xs font-bold ${cfg.cardText}`}>
                             {item.daysPastDue}d
                           </span>
                         </td>
-                        {/* DPD tier badge */}
                         <td className="py-2.5 px-4 text-center">
                           <Badge className={`text-xs border ${cfg.badgeCls}`}>
                             {cfg.label}

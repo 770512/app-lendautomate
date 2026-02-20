@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees } from "../../drizzle/schema";
-import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
+import { eq, and, lt, gte, lte, desc, sql } from "drizzle-orm";
 
 import { notifyOwner } from "../_core/notification";
 
@@ -293,5 +293,34 @@ export const automationRouter = router({
     }
 
     return { executed, rulesProcessed: rules.length };
+  }),
+
+  // Returns a summary of the most recent scheduled cron run for this tenant
+  getCronStatus: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = (ctx.user as any).tenantId;
+    if (!tenantId) return { lastRunAt: null, successCount: 0, failedCount: 0, totalCount: 0 };
+    const db = await getDb();
+    if (!db) return { lastRunAt: null, successCount: 0, failedCount: 0, totalCount: 0 };
+    const lastLog = await db
+      .select({ executedAt: automationLogs.executedAt })
+      .from(automationLogs)
+      .where(eq(automationLogs.tenantId, tenantId))
+      .orderBy(desc(automationLogs.executedAt))
+      .limit(1);
+    if (!lastLog.length) return { lastRunAt: null, successCount: 0, failedCount: 0, totalCount: 0 };
+    const lastRunAt = lastLog[0].executedAt;
+    const windowStart = new Date(lastRunAt.getTime() - 5 * 60 * 1000);
+    const windowEnd = new Date(lastRunAt.getTime() + 5 * 60 * 1000);
+    const windowLogs = await db
+      .select({ status: automationLogs.status })
+      .from(automationLogs)
+      .where(and(
+        eq(automationLogs.tenantId, tenantId),
+        gte(automationLogs.executedAt, windowStart),
+        lte(automationLogs.executedAt, windowEnd),
+      ));
+    const successCount = windowLogs.filter(l => l.status === "success").length;
+    const failedCount = windowLogs.filter(l => l.status === "failed").length;
+    return { lastRunAt, successCount, failedCount, totalCount: windowLogs.length };
   }),
 });
