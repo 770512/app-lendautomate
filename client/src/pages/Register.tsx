@@ -49,13 +49,11 @@ export default function Register() {
 
       <div className="w-full max-w-md relative z-10">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[oklch(0.55_0.15_185)] shadow-lg mb-4">
-            <Building2 className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold text-white" style={{ fontFamily: "var(--font-heading)" }}>
-            Lend Automate
-          </h1>
-          <p className="text-white/60 text-sm mt-1">Private Lending Platform</p>
+          <img
+            src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
+            alt="LendAutomate"
+            className="h-16 w-auto object-contain mx-auto"
+          />
         </div>
 
         <Card className="border-0 shadow-2xl">

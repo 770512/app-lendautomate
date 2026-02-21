@@ -301,15 +301,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
       `}>
         {/* Logo */}
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-sidebar-border">
-          <div className="w-9 h-9 rounded-xl bg-sidebar-primary flex items-center justify-center flex-shrink-0">
-            <Building2 className="w-5 h-5 text-sidebar-primary-foreground" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="font-bold text-sm text-sidebar-foreground truncate" style={{ fontFamily: "var(--font-heading)" }}>
-              Lend Automate
-            </p>
-            <p className="text-xs text-sidebar-foreground/50">Private Lending Platform</p>
+        <div className="flex items-center gap-2 px-4 py-4 border-b border-sidebar-border">
+          <div className="flex-1 min-w-0 flex items-center">
+            <img
+              src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
+              alt="LendAutomate"
+              className="h-10 w-auto object-contain"
+            />
           </div>
           <button className="lg:hidden text-sidebar-foreground/50 hover:text-sidebar-foreground" onClick={() => setSidebarOpen(false)}>
             <X className="w-4 h-4" />
@@ -383,8 +381,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2 flex-1">
-            <Building2 className="w-5 h-5 text-primary" />
-            <span className="font-semibold text-sm">Lend Automate</span>
+            <img
+              src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
+              alt="LendAutomate"
+              className="h-7 w-auto object-contain"
+            />
           </div>
           <button onClick={() => setHelpOpen(true)} className="text-muted-foreground hover:text-foreground" title="Help">
             <HelpCircle className="w-5 h-5" />
