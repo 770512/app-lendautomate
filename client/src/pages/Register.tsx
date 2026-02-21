@@ -43,39 +43,18 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-[oklch(0.97_0.005_240)] flex">
-      {/* Left branding panel */}
-      <div className="hidden lg:flex lg:w-1/2 xl:w-2/5 flex-col items-center justify-center bg-white border-r border-[oklch(0.90_0.006_240)] p-12">
-        <img
-          src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
-          alt="LendAutomate"
-          className="h-20 w-auto object-contain mb-10"
-        />
-        <div className="max-w-xs text-center space-y-4">
-          <h2 className="text-2xl font-bold text-[oklch(0.22_0.04_240)]" style={{ fontFamily: "var(--font-heading)" }}>Private Lending, Automated</h2>
-          <p className="text-[oklch(0.45_0.02_240)] text-sm leading-relaxed">Manage leads, deals, loans, funds, and investor relations — all in one platform built for private lenders.</p>
-        </div>
-        <div className="mt-12 grid grid-cols-2 gap-4 w-full max-w-xs">
-          {[{label:"Deal Pipeline",desc:"Track every stage"},{label:"Loan Servicing",desc:"Payments & ledger"},{label:"Fund Management",desc:"Capital & distributions"},{label:"Investor Portal",desc:"Self-serve access"}].map(f=>(
-            <div key={f.label} className="bg-[oklch(0.97_0.005_240)] rounded-xl p-3 border border-[oklch(0.90_0.006_240)]">
-              <p className="text-xs font-semibold text-[oklch(0.28_0.07_240)]">{f.label}</p>
-              <p className="text-[10px] text-[oklch(0.52_0.02_240)] mt-0.5">{f.desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">
+      <div className="absolute inset-0 opacity-5 pointer-events-none"
+        style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "40px 40px" }} />
 
-      {/* Right register panel */}
-      <div className="flex-1 flex flex-col items-center justify-center p-6">
-        {/* Mobile logo */}
-        <div className="lg:hidden text-center mb-8">
+      <div className="w-full max-w-md relative z-10">
+        <div className="text-center mb-8">
           <img
             src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
             alt="LendAutomate"
-            className="h-14 w-auto object-contain mx-auto"
+            className="h-16 w-auto object-contain mx-auto"
           />
         </div>
-      <div className="w-full max-w-md">
 
         <Card className="border-0 shadow-2xl">
           <CardHeader className="pb-4">
@@ -152,7 +131,6 @@ export default function Register() {
             )}
           </CardContent>
         </Card>
-      </div>
       </div>
     </div>
   );
