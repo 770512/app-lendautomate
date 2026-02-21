@@ -73,11 +73,11 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.623 0.214 259.815);
-  --sidebar: oklch(0.18 0.04 240);
-  --sidebar-foreground: oklch(0.88 0.01 240);
-  --sidebar-accent: oklch(0.25 0.05 240);
-  --sidebar-accent-foreground: oklch(0.88 0.01 240);
-  --sidebar-border: oklch(0.25 0.04 240);
+  --sidebar: oklch(0.99 0.002 240);
+  --sidebar-foreground: oklch(0.22 0.04 240);
+  --sidebar-accent: oklch(0.94 0.008 240);
+  --sidebar-accent-foreground: oklch(0.18 0.04 240);
+  --sidebar-border: oklch(0.90 0.006 240);
   --sidebar-ring: oklch(0.55 0.15 185);
 }
 
