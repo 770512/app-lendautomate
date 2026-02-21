@@ -304,7 +304,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="flex items-center gap-2 px-4 py-4 border-b border-sidebar-border">
           <div className="flex-1 min-w-0 flex items-center">
             <img
-              src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
+              src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/kWbkvqGOPjUUPbrf.png"
               alt="LendAutomate"
               className="h-10 w-auto object-contain"
             />
@@ -382,7 +382,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </button>
           <div className="flex items-center gap-2 flex-1">
             <img
-              src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
+              src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/kWbkvqGOPjUUPbrf.png"
               alt="LendAutomate"
               className="h-7 w-auto object-contain"
             />

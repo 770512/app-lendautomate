@@ -50,7 +50,7 @@ export default function Register() {
       <div className="w-full max-w-md relative z-10">
         <div className="text-center mb-8">
           <img
-            src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/qdeGheTcSdlOUMxU.png"
+            src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/kWbkvqGOPjUUPbrf.png"
             alt="LendAutomate"
             className="h-16 w-auto object-contain mx-auto"
           />
