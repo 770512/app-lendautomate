@@ -1,0 +1,1 @@
+ALTER TABLE `automation_rules` MODIFY COLUMN `action` enum('notify_owner','assess_late_fee','send_borrower_alert','send_borrower_reminder','send_borrower_portal_invite','create_loan_from_deal') NOT NULL;

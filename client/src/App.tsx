@@ -32,6 +32,7 @@ import BorrowerLogin from "./pages/BorrowerLogin";
 import BorrowerPortal from "./pages/BorrowerPortal";
 import Reports from "@/pages/Reports";
 import Automation from "@/pages/Automation";
+import WorkflowBuilder from "@/pages/WorkflowBuilder";
 import IntegrationSettings from "@/pages/IntegrationSettings";
 import DocTemplates from "@/pages/DocTemplates";
 import TaxForms from "@/pages/TaxForms";
@@ -149,6 +150,7 @@ function Router() {
       <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} />} />
       <Route path="/reports" component={() => <ProtectedRoute component={Reports} />} />
       <Route path="/automation" component={() => <ProtectedRoute component={Automation} />} />
+      <Route path="/workflow-builder" component={() => <ProtectedRoute component={WorkflowBuilder} />} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

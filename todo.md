@@ -629,3 +629,14 @@
 - [x] Update Automation UI ACTION_LABELS to include Send Borrower Reminder
 - [x] Add Days Before Payment Due config field to UI form
 - [x] Verify rule creation and execution log end-to-end on live site
+
+## Sprint 14 — Loan Origination Workflow Automation
+- [x] Add send_borrower_portal_invite and create_loan_from_deal to DB schema enum
+- [x] Apply migration for new automation action enum values
+- [x] Extend deal_stage_change handler in automation-cron.ts with new actions
+- [x] Build WorkflowBuilder.tsx visual pipeline page
+- [x] Wire inline automation trigger in deals.updateStage procedure
+- [x] Register /workflow-builder route in App.tsx
+- [x] Add Workflow Builder nav item to AppLayout.tsx sidebar
+- [x] Fix Zod action enum in automation router to include new action values
+- [x] Verify end-to-end: rule creation with send_borrower_portal_invite action works

@@ -1127,6 +1127,8 @@ export const automationRules = mysqlTable("automation_rules", {
     "assess_late_fee",        // add a late fee to the loan
     "send_borrower_alert",    // log a reminder (borrower portal)
     "send_borrower_reminder", // insert a borrower portal notification for upcoming payment
+    "send_borrower_portal_invite", // auto-send a borrower portal invite link when deal reaches a stage
+    "create_loan_from_deal",  // auto-create a loan record when deal reaches funded stage
   ]).notNull(),
   actionConfig: json("actionConfig"), // e.g. { feeAmount: 50, feeType: "late_fee" }
   isActive: boolean("isActive").default(true).notNull(),

@@ -45,7 +45,7 @@ export const automationRouter = router({
       description: z.string().optional(),
       trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder"]),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal"]),
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().default(true),
     }))
@@ -76,7 +76,7 @@ export const automationRouter = router({
       description: z.string().optional(),
       trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]).optional(),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder"]).optional(),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal"]).optional(),
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().optional(),
     }))

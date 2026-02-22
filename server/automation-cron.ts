@@ -7,7 +7,8 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications } from "../drizzle/schema";
+import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications, borrowerSessions } from "../drizzle/schema";
+import * as crypto from "crypto";
 import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 
@@ -170,6 +171,38 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
               });
               await logExecution(db, rule.id, tenantId, "deal", deal.id, "success", `Stage notification sent for deal #${deal.id}`);
               executed++;
+            } else if (rule.action === "send_borrower_portal_invite") {
+              const existingLoan = await db.select({ id: loans.id })
+                .from(loans).where(and(eq(loans.dealId, deal.id), eq(loans.tenantId, tenantId))).limit(1);
+              if (existingLoan.length > 0) {
+                const loanId = existingLoan[0].id;
+                const token = crypto.randomBytes(32).toString("hex");
+                const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+                await db.insert(borrowerSessions).values({ loanId, tenantId, token, expiresAt, createdAt: new Date() } as any);
+                await notifyOwner({ title: `Borrower Portal Invite Generated — ${deal.borrowerFirstName} ${deal.borrowerLastName}`, content: `Portal invite auto-generated for deal #${deal.id} at stage "${targetStage}". Rule: "${rule.name}".` });
+                await logExecution(db, rule.id, tenantId, "deal", deal.id, "success", `Borrower portal invite generated for deal #${deal.id} (loan #${loanId})`);
+                executed++;
+              } else {
+                await logExecution(db, rule.id, tenantId, "deal", deal.id, "failed", `No loan found for deal #${deal.id} — portal invite skipped`);
+              }
+            } else if (rule.action === "create_loan_from_deal") {
+              const existingLoan = await db.select({ id: loans.id })
+                .from(loans).where(and(eq(loans.dealId, deal.id), eq(loans.tenantId, tenantId))).limit(1);
+              const dealFull = await db.select().from(deals).where(eq(deals.id, deal.id)).limit(1);
+              const d = dealFull[0];
+              if (existingLoan.length === 0 && d?.loanAmount && d?.interestRate && d?.termMonths) {
+                const fundedDate = new Date();
+                const maturityDate = new Date(fundedDate); maturityDate.setMonth(maturityDate.getMonth() + (d.termMonths ?? 12));
+                const firstPaymentDate = new Date(fundedDate); firstPaymentDate.setMonth(firstPaymentDate.getMonth() + 1);
+                await db.insert(loans).values({ dealId: deal.id, tenantId, loanNumber: d.loanNumber ?? `LN-AUTO-${deal.id}`, borrowerFirstName: d.borrowerFirstName, borrowerLastName: d.borrowerLastName, borrowerEmail: d.borrowerEmail ?? null, productType: d.productType ?? "bridge", paymentType: "interest_only", originalPrincipal: d.loanAmount, currentPrincipal: d.loanAmount, interestRate: d.interestRate, termMonths: d.termMonths, paymentFrequency: "monthly", fundedDate, firstPaymentDate, maturityDate, status: "active" } as any);
+                await notifyOwner({ title: `Loan Auto-Created — ${d.borrowerFirstName} ${d.borrowerLastName}`, content: `Loan auto-created for deal #${deal.id} at stage "${targetStage}". Rule: "${rule.name}".` });
+                await logExecution(db, rule.id, tenantId, "deal", deal.id, "success", `Loan auto-created from deal #${deal.id}`);
+                executed++;
+              } else if (existingLoan.length > 0) {
+                await logExecution(db, rule.id, tenantId, "deal", deal.id, "failed", `Loan already exists for deal #${deal.id} — skipped`);
+              } else {
+                await logExecution(db, rule.id, tenantId, "deal", deal.id, "failed", `Deal #${deal.id} missing required fields — loan creation skipped`);
+              }
             }
           }
         }

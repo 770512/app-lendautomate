@@ -5,6 +5,7 @@ import { createAuditLog, getTenantSettings, getDb } from "../db";
 import { eligibilityOverrides } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { storagePut } from "../storage";
+import { runAutomationEngineForTenant } from "../automation-cron";
 import {
   createDeal, listDeals, getDealById, updateDeal, countDealsByStage,
   isValidStageTransition, getAllowedNextStages, generateLoanNumber,
@@ -407,13 +408,15 @@ export const dealsRouter = router({
         eventType: "stage_change",
         title: `Stage Changed: ${deal.stage} → ${input.stage}`,
         description: input.reason ?? `Deal moved to ${input.stage} by ${ctx.user?.name ?? ctx.user?.email}`,
-        metadata: { fromStage: deal.stage, toStage: input.stage },
+         metadata: { fromStage: deal.stage, toStage: input.stage },
       });
-
+      // ── Inline automation trigger: fire deal_stage_change rules immediately ──
+      runAutomationEngineForTenant(tenantId).catch((err: any) =>
+        console.error(`[AutomationInline] Error for tenant ${tenantId}:`, err?.message)
+      );
       return { success: true };
     }),
-
-  // ── Override Eligibility (admin only) ───────────────────────────────────────
+  // ── Override Eligibility (admin only)) ───────────────────────────────────────
   overrideEligibility: protectedProcedure
     .input(z.object({
       dealId: z.number().int().positive(),
