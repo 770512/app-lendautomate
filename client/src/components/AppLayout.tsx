@@ -12,7 +12,7 @@ import {
   LayoutDashboard, Users, Shield, Building2, Activity,
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
-  AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle,
+  AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -86,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Users", href: "/users", icon: Users, adminOnly: true },
       { label: "Roles & Permissions", href: "/roles", icon: Shield, adminOnly: true },
       { label: "Tenant Config", href: "/tenants", icon: Building2, adminOnly: true },
+      { label: "Integrations", href: "/integrations", icon: Plug, adminOnly: true },
       { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true },
     ],
   },

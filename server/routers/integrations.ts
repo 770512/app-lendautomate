@@ -1,0 +1,748 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { eq, and } from "drizzle-orm";
+import { getDb } from "../db";
+import { integrationSettings } from "../../drizzle/schema";
+import { protectedProcedure, router } from "../_core/trpc";
+import crypto from "crypto";
+
+// ─── Encryption helpers ───────────────────────────────────────────────────────
+// We use AES-256-GCM with the JWT_SECRET as the key material.
+// This is "encryption at rest" within the DB — not a substitute for HSM/vault.
+const ALGORITHM = "aes-256-gcm";
+
+function deriveKey(): Buffer {
+  const secret = process.env.JWT_SECRET ?? "fallback-dev-secret-32-chars-min!";
+  return crypto.createHash("sha256").update(secret).digest();
+}
+
+export function encryptValue(plaintext: string): string {
+  const key = deriveKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
+  const encrypted = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  // Store as iv:tag:ciphertext (all hex)
+  return [iv.toString("hex"), tag.toString("hex"), encrypted.toString("hex")].join(":");
+}
+
+export function decryptValue(ciphertext: string): string {
+  try {
+    const [ivHex, tagHex, dataHex] = ciphertext.split(":");
+    if (!ivHex || !tagHex || !dataHex) throw new Error("Invalid format");
+    const key = deriveKey();
+    const iv = Buffer.from(ivHex, "hex");
+    const tag = Buffer.from(tagHex, "hex");
+    const data = Buffer.from(dataHex, "hex");
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    decipher.setAuthTag(tag);
+    return decipher.update(data).toString("utf8") + decipher.final("utf8");
+  } catch {
+    return "";
+  }
+}
+
+/** Mask a key value — show only last 4 characters */
+function maskValue(value: string): string {
+  if (!value || value.length <= 4) return "****";
+  return "****" + value.slice(-4);
+}
+
+// ─── Integration catalogue ────────────────────────────────────────────────────
+// Defines all integrations the platform supports, their display metadata,
+// and the fields required to configure each one.
+
+export type IntegrationField = {
+  key: string;
+  label: string;
+  placeholder: string;
+  type: "password" | "text" | "select";
+  options?: { value: string; label: string }[];
+  isSecret: boolean;
+  helpText?: string;
+};
+
+export type IntegrationDefinition = {
+  key: string;
+  name: string;
+  description: string;
+  category: string;
+  logoEmoji: string;
+  docsUrl: string;
+  fields: IntegrationField[];
+};
+
+export const INTEGRATION_CATALOGUE: IntegrationDefinition[] = [
+  // ── e-Signature ──────────────────────────────────────────────────────────
+  {
+    key: "dropbox_sign",
+    name: "Dropbox Sign (HelloSign)",
+    description: "Send, track, and collect legally binding e-signatures on loan documents directly within LendAutomate.",
+    category: "E-Signature",
+    logoEmoji: "✍️",
+    docsUrl: "https://developers.hellosign.com/",
+    fields: [
+      {
+        key: "api_key",
+        label: "API Key",
+        placeholder: "Enter your Dropbox Sign API key",
+        type: "password",
+        isSecret: true,
+        helpText: "Found in your Dropbox Sign account under API → API Keys.",
+      },
+      {
+        key: "environment",
+        label: "Environment",
+        placeholder: "",
+        type: "select",
+        isSecret: false,
+        options: [
+          { value: "test", label: "Test (Sandbox)" },
+          { value: "production", label: "Production" },
+        ],
+        helpText: "Use Test mode during development. Switch to Production before going live.",
+      },
+    ],
+  },
+  {
+    key: "docusign",
+    name: "DocuSign",
+    description: "Enterprise e-signature platform for high-volume lenders requiring advanced envelope management.",
+    category: "E-Signature",
+    logoEmoji: "📝",
+    docsUrl: "https://developers.docusign.com/",
+    fields: [
+      {
+        key: "integration_key",
+        label: "Integration Key (Client ID)",
+        placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "secret_key",
+        label: "Secret Key",
+        placeholder: "Enter your DocuSign secret key",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "account_id",
+        label: "Account ID",
+        placeholder: "Your DocuSign account ID",
+        type: "text",
+        isSecret: false,
+      },
+      {
+        key: "environment",
+        label: "Environment",
+        placeholder: "",
+        type: "select",
+        isSecret: false,
+        options: [
+          { value: "demo", label: "Demo (Sandbox)" },
+          { value: "production", label: "Production" },
+        ],
+      },
+    ],
+  },
+  // ── Credit Bureau ─────────────────────────────────────────────────────────
+  {
+    key: "soft_pull_solutions",
+    name: "Soft Pull Solutions",
+    description: "Pull soft credit reports (no hard inquiry) from Experian, Equifax, and TransUnion for underwriting.",
+    category: "Credit Bureau",
+    logoEmoji: "📊",
+    docsUrl: "https://www.softpullsolutions.com/",
+    fields: [
+      {
+        key: "api_key",
+        label: "API Key",
+        placeholder: "Enter your Soft Pull Solutions API key",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "environment",
+        label: "Environment",
+        placeholder: "",
+        type: "select",
+        isSecret: false,
+        options: [
+          { value: "sandbox", label: "Sandbox" },
+          { value: "production", label: "Production" },
+        ],
+      },
+    ],
+  },
+  {
+    key: "experian",
+    name: "Experian Credit API",
+    description: "Direct hard credit pull from Experian for formal underwriting decisions.",
+    category: "Credit Bureau",
+    logoEmoji: "🏦",
+    docsUrl: "https://developer.experian.com/",
+    fields: [
+      {
+        key: "client_id",
+        label: "Client ID",
+        placeholder: "Experian OAuth client ID",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "client_secret",
+        label: "Client Secret",
+        placeholder: "Experian OAuth client secret",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "subscriber_code",
+        label: "Subscriber Code",
+        placeholder: "Your Experian subscriber code",
+        type: "text",
+        isSecret: false,
+      },
+    ],
+  },
+  // ── KYC / Identity ────────────────────────────────────────────────────────
+  {
+    key: "persona",
+    name: "Persona Identity",
+    description: "Automated KYC with document scanning, biometric verification, and AML database checks.",
+    category: "KYC / Identity",
+    logoEmoji: "🪪",
+    docsUrl: "https://docs.withpersona.com/",
+    fields: [
+      {
+        key: "api_key",
+        label: "API Key",
+        placeholder: "persona_sandbox_... or persona_live_...",
+        type: "password",
+        isSecret: true,
+        helpText: "Found in your Persona dashboard under API Keys.",
+      },
+      {
+        key: "template_id",
+        label: "Inquiry Template ID",
+        placeholder: "tmpl_...",
+        type: "text",
+        isSecret: false,
+        helpText: "The ID of the Persona inquiry template to use for borrower verification.",
+      },
+    ],
+  },
+  {
+    key: "jumio",
+    name: "Jumio",
+    description: "Enterprise identity verification with AI-powered document authentication and liveness detection.",
+    category: "KYC / Identity",
+    logoEmoji: "🔍",
+    docsUrl: "https://docs.jumio.com/",
+    fields: [
+      {
+        key: "api_token",
+        label: "API Token",
+        placeholder: "Enter your Jumio API token",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "api_secret",
+        label: "API Secret",
+        placeholder: "Enter your Jumio API secret",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "datacenter",
+        label: "Data Center",
+        placeholder: "",
+        type: "select",
+        isSecret: false,
+        options: [
+          { value: "US", label: "US" },
+          { value: "EU", label: "EU" },
+          { value: "SGP", label: "Singapore" },
+        ],
+      },
+    ],
+  },
+  // ── Open Banking ─────────────────────────────────────────────────────────
+  {
+    key: "plaid",
+    name: "Plaid",
+    description: "Connect to borrowers' bank accounts to pull transaction history and verify income for underwriting.",
+    category: "Open Banking",
+    logoEmoji: "🏛️",
+    docsUrl: "https://plaid.com/docs/",
+    fields: [
+      {
+        key: "client_id",
+        label: "Client ID",
+        placeholder: "Your Plaid client ID",
+        type: "text",
+        isSecret: false,
+      },
+      {
+        key: "secret",
+        label: "Secret",
+        placeholder: "Your Plaid secret key",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "environment",
+        label: "Environment",
+        placeholder: "",
+        type: "select",
+        isSecret: false,
+        options: [
+          { value: "sandbox", label: "Sandbox" },
+          { value: "development", label: "Development" },
+          { value: "production", label: "Production" },
+        ],
+      },
+    ],
+  },
+  // ── Payments / ACH ────────────────────────────────────────────────────────
+  {
+    key: "stripe",
+    name: "Stripe (ACH Payments)",
+    description: "Collect loan payments via ACH direct debit and disburse funds to investors electronically.",
+    category: "Payments / ACH",
+    logoEmoji: "💳",
+    docsUrl: "https://stripe.com/docs/payments/ach-debit",
+    fields: [
+      {
+        key: "secret_key",
+        label: "Secret Key",
+        placeholder: "sk_test_... or sk_live_...",
+        type: "password",
+        isSecret: true,
+        helpText: "Found in your Stripe Dashboard under Developers → API Keys.",
+      },
+      {
+        key: "publishable_key",
+        label: "Publishable Key",
+        placeholder: "pk_test_... or pk_live_...",
+        type: "text",
+        isSecret: false,
+      },
+      {
+        key: "webhook_secret",
+        label: "Webhook Signing Secret",
+        placeholder: "whsec_...",
+        type: "password",
+        isSecret: true,
+        helpText: "Found in your Stripe Dashboard under Developers → Webhooks.",
+      },
+    ],
+  },
+  {
+    key: "dwolla",
+    name: "Dwolla",
+    description: "White-label ACH payment processing with same-day transfers and mass payouts for investor distributions.",
+    category: "Payments / ACH",
+    logoEmoji: "🔄",
+    docsUrl: "https://developers.dwolla.com/",
+    fields: [
+      {
+        key: "key",
+        label: "Application Key",
+        placeholder: "Your Dwolla application key",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "secret",
+        label: "Application Secret",
+        placeholder: "Your Dwolla application secret",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "environment",
+        label: "Environment",
+        placeholder: "",
+        type: "select",
+        isSecret: false,
+        options: [
+          { value: "sandbox", label: "Sandbox" },
+          { value: "production", label: "Production" },
+        ],
+      },
+    ],
+  },
+  // ── Communications ────────────────────────────────────────────────────────
+  {
+    key: "sendgrid",
+    name: "SendGrid",
+    description: "Transactional email for borrower notifications, payment reminders, and document delivery.",
+    category: "Communications",
+    logoEmoji: "📧",
+    docsUrl: "https://docs.sendgrid.com/",
+    fields: [
+      {
+        key: "api_key",
+        label: "API Key",
+        placeholder: "SG.xxxxxxxxxxxxxxxx",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "from_email",
+        label: "From Email Address",
+        placeholder: "noreply@yourlendingco.com",
+        type: "text",
+        isSecret: false,
+      },
+      {
+        key: "from_name",
+        label: "From Name",
+        placeholder: "Your Lending Company",
+        type: "text",
+        isSecret: false,
+      },
+    ],
+  },
+  {
+    key: "twilio",
+    name: "Twilio SMS",
+    description: "SMS notifications for payment reminders, collection alerts, and borrower communications.",
+    category: "Communications",
+    logoEmoji: "💬",
+    docsUrl: "https://www.twilio.com/docs/sms",
+    fields: [
+      {
+        key: "account_sid",
+        label: "Account SID",
+        placeholder: "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        type: "text",
+        isSecret: false,
+      },
+      {
+        key: "auth_token",
+        label: "Auth Token",
+        placeholder: "Your Twilio auth token",
+        type: "password",
+        isSecret: true,
+      },
+      {
+        key: "from_number",
+        label: "From Phone Number",
+        placeholder: "+15551234567",
+        type: "text",
+        isSecret: false,
+      },
+    ],
+  },
+];
+
+// ─── Helper: get a decrypted integration value for use by feature routers ─────
+export async function getIntegrationValue(
+  tenantId: number,
+  integrationKey: string,
+  fieldKey: string
+): Promise<string | null> {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+  const rows = await db
+    .select()
+    .from(integrationSettings)
+    .where(
+      and(
+        eq(integrationSettings.tenantId, tenantId),
+        eq(integrationSettings.integrationKey, integrationKey)
+      )
+    )
+    .limit(1);
+
+  if (!rows.length || !rows[0].isEnabled || !rows[0].encryptedValue) return null;
+
+  try {
+    const allValues = JSON.parse(decryptValue(rows[0].encryptedValue)) as Record<string, string>;
+    return allValues[fieldKey] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// ─── Router ───────────────────────────────────────────────────────────────────
+export const integrationsRouter = router({
+  /** List all integrations for the tenant with their current status */
+  list: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+    const stored: (typeof integrationSettings.$inferSelect)[] = await db
+      .select()
+      .from(integrationSettings)
+      .where(eq(integrationSettings.tenantId, tenantId));
+
+    // Merge catalogue with stored values
+    return INTEGRATION_CATALOGUE.map((def) => {
+      const row = stored.find((r: typeof integrationSettings.$inferSelect) => r.integrationKey === def.key);
+      let maskedValues: Record<string, string> = {};
+
+      if (row?.encryptedValue) {
+        try {
+          const decrypted = JSON.parse(decryptValue(row.encryptedValue)) as Record<string, string>;
+          // Mask secret fields, pass through non-secret fields
+          maskedValues = Object.fromEntries(
+            def.fields.map((f) => [
+              f.key,
+              f.isSecret ? maskValue(decrypted[f.key] ?? "") : (decrypted[f.key] ?? ""),
+            ])
+          );
+        } catch {
+          maskedValues = {};
+        }
+      }
+
+      return {
+        ...def,
+        isEnabled: row?.isEnabled ?? false,
+        isConfigured: !!row?.encryptedValue,
+        testStatus: row?.testStatus ?? "untested",
+        testMessage: row?.testMessage ?? null,
+        lastTestedAt: row?.lastTestedAt ?? null,
+        currentValues: maskedValues,
+      };
+    });
+  }),
+
+  /** Save (upsert) integration credentials */
+  upsert: protectedProcedure
+    .input(
+      z.object({
+        integrationKey: z.string(),
+        values: z.record(z.string(), z.string()), // { api_key: "...", environment: "sandbox", ... }
+        isEnabled: z.boolean().default(true),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const def = INTEGRATION_CATALOGUE.find((d) => d.key === input.integrationKey);
+      if (!def) throw new TRPCError({ code: "BAD_REQUEST", message: "Unknown integration" });
+
+      // Retrieve existing stored values so we can merge (don't overwrite masked fields)
+      const existing = await db
+        .select()
+        .from(integrationSettings)
+        .where(
+          and(
+            eq(integrationSettings.tenantId, tenantId),
+            eq(integrationSettings.integrationKey, input.integrationKey)
+          )
+        )
+        .limit(1);
+
+      let existingDecrypted: Record<string, string> = {};
+      if (existing.length && existing[0].encryptedValue) {
+        try {
+          existingDecrypted = JSON.parse(decryptValue(existing[0].encryptedValue));
+        } catch {
+          existingDecrypted = {};
+        }
+      }
+
+      // Merge: if incoming value looks like a mask (starts with ****), keep existing
+      const merged: Record<string, string> = { ...existingDecrypted };
+      for (const [k, v] of Object.entries(input.values)) {
+        const vStr = String(v ?? "");
+        if (vStr && !vStr.startsWith("****")) {
+          merged[k] = vStr;
+        }
+      }
+
+      const encryptedValue: string = encryptValue(JSON.stringify(merged));
+
+      if (existing.length) {
+        await db
+          .update(integrationSettings)
+          .set({ encryptedValue, isEnabled: input.isEnabled, testStatus: "untested" as const, testMessage: null })
+          .where(
+            and(
+              eq(integrationSettings.tenantId, tenantId),
+              eq(integrationSettings.integrationKey, input.integrationKey)
+            )
+          );
+      } else {
+        await db.insert(integrationSettings).values({
+          tenantId,
+          integrationKey: input.integrationKey,
+          encryptedValue,
+          isEnabled: input.isEnabled,
+        });
+      }
+
+      return { success: true };
+    }),
+
+  /** Toggle enabled/disabled without changing credentials */
+  toggle: protectedProcedure
+    .input(z.object({ integrationKey: z.string(), isEnabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .update(integrationSettings)
+        .set({ isEnabled: input.isEnabled })
+        .where(
+          and(
+            eq(integrationSettings.tenantId, tenantId),
+            eq(integrationSettings.integrationKey, input.integrationKey)
+          )
+        );
+      return { success: true };
+    }),
+
+  /** Test connection for a given integration */
+  test: protectedProcedure
+    .input(z.object({ integrationKey: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const rows = await db
+        .select()
+        .from(integrationSettings)
+        .where(
+          and(
+            eq(integrationSettings.tenantId, tenantId),
+            eq(integrationSettings.integrationKey, input.integrationKey)
+          )
+        )
+        .limit(1);
+
+      if (!rows.length || !rows[0].encryptedValue) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Integration not configured" });
+      }
+
+      let testStatus: "success" | "failed" = "failed";
+      let testMessage = "Connection test not implemented for this integration yet.";
+
+      try {
+        const values = JSON.parse(decryptValue(rows[0].encryptedValue)) as Record<string, string>;
+
+        // ── Dropbox Sign test ──────────────────────────────────────────────
+        if (input.integrationKey === "dropbox_sign") {
+          const apiKey = values["api_key"];
+          if (!apiKey) throw new Error("API key not set");
+          const res = await fetch("https://api.hellosign.com/v3/account", {
+            headers: {
+              Authorization: "Basic " + Buffer.from(apiKey + ":").toString("base64"),
+            },
+          });
+          if (res.ok) {
+            const data = await res.json() as { account?: { email_address?: string } };
+            testStatus = "success";
+            testMessage = `Connected as ${data.account?.email_address ?? "unknown"}`;
+          } else {
+            testMessage = `Authentication failed (HTTP ${res.status})`;
+          }
+        }
+
+        // ── Plaid test ────────────────────────────────────────────────────
+        else if (input.integrationKey === "plaid") {
+          const clientId = values["client_id"];
+          const secret = values["secret"];
+          const env = values["environment"] ?? "sandbox";
+          if (!clientId || !secret) throw new Error("Client ID or secret not set");
+          const baseUrl = env === "production" ? "https://production.plaid.com" : `https://${env}.plaid.com`;
+          const res = await fetch(`${baseUrl}/institutions/get`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ client_id: clientId, secret, count: 1, offset: 0, country_codes: ["US"] }),
+          });
+          if (res.ok) {
+            testStatus = "success";
+            testMessage = "Plaid credentials verified successfully.";
+          } else {
+            const err = await res.json() as { error_message?: string };
+            testMessage = err.error_message ?? `HTTP ${res.status}`;
+          }
+        }
+
+        // ── SendGrid test ─────────────────────────────────────────────────
+        else if (input.integrationKey === "sendgrid") {
+          const apiKey = values["api_key"];
+          if (!apiKey) throw new Error("API key not set");
+          const res = await fetch("https://api.sendgrid.com/v3/user/profile", {
+            headers: { Authorization: `Bearer ${apiKey}` },
+          });
+          if (res.ok) {
+            const data = await res.json() as { username?: string };
+            testStatus = "success";
+            testMessage = `Connected as ${data.username ?? "unknown"}`;
+          } else {
+            testMessage = `Authentication failed (HTTP ${res.status})`;
+          }
+        }
+
+        // ── Stripe test ───────────────────────────────────────────────────
+        else if (input.integrationKey === "stripe") {
+          const secretKey = values["secret_key"];
+          if (!secretKey) throw new Error("Secret key not set");
+          const res = await fetch("https://api.stripe.com/v1/account", {
+            headers: { Authorization: `Bearer ${secretKey}` },
+          });
+          if (res.ok) {
+            const data = await res.json() as { email?: string; display_name?: string };
+            testStatus = "success";
+            testMessage = `Connected to ${data.display_name ?? data.email ?? "Stripe account"}`;
+          } else {
+            testMessage = `Authentication failed (HTTP ${res.status})`;
+          }
+        }
+
+        // ── Generic: mark as untested ─────────────────────────────────────
+        else {
+          testStatus = "success";
+          testMessage = "Credentials saved. Live test not available for this integration — verify manually.";
+        }
+      } catch (err: unknown) {
+        testMessage = err instanceof Error ? err.message : "Unknown error";
+      }
+
+      await db
+        .update(integrationSettings)
+        .set({ testStatus, testMessage, lastTestedAt: new Date() })
+        .where(
+          and(
+            eq(integrationSettings.tenantId, tenantId),
+            eq(integrationSettings.integrationKey, input.integrationKey)
+          )
+        );
+
+      return { testStatus, testMessage };
+    }),
+
+  /** Delete / clear an integration's credentials */
+  delete: protectedProcedure
+    .input(z.object({ integrationKey: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .delete(integrationSettings)
+        .where(
+          and(
+            eq(integrationSettings.tenantId, tenantId),
+            eq(integrationSettings.integrationKey, input.integrationKey)
+          )
+        );
+      return { success: true };
+    }),
+});

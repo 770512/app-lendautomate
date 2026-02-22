@@ -502,3 +502,45 @@
 - [x] Video metadata: title, duration badge
 - [x] Add placeholder tutorial videos to key sections
 - [x] Global Videos filter tab in help panel
+
+## Integration Settings (Admin Panel — API Key Management)
+- [ ] Add integration_settings table to schema
+- [ ] Run migration for integration_settings table
+- [ ] Backend: integrations router (list, upsert, test, delete)
+- [ ] Backend: getIntegrationValue helper for use by all feature routers
+- [ ] Frontend: IntegrationSettings.tsx page with grouped cards per integration
+- [ ] Frontend: Add "Integrations" nav item to TenantConfig or sidebar
+- [ ] Frontend: Test Connection button per integration with live status badge
+- [ ] Frontend: Masked display of stored API keys (show last 4 chars only)
+
+## Sprint 1 — Native e-Signature
+- [x] Add esign_envelopes table to schema
+- [x] Run migration for esign_envelopes table
+- [ ] Backend: esign router (createEnvelope, sendEnvelope, getEnvelope, voidEnvelope, listByDeal, listByLoan)
+- [ ] Backend: Dropbox Sign API integration using stored key from integration_settings
+- [ ] Frontend: ESign tab in DealDetail.tsx
+- [ ] Frontend: ESignModal.tsx (select docs → add signers → send)
+- [ ] Frontend: Pending Signatures widget on Dashboard
+- [ ] Frontend: ESign tab in LoanDetail.tsx
+- [ ] Tests: esign router unit tests
+
+## Integration Settings (Admin Panel — API Key Management)
+- [x] Add integration_settings table to schema
+- [x] Run migration for integration_settings table
+- [x] Backend: integrations router (list, upsert, test, delete)
+- [x] Backend: getIntegrationValue helper for use by all feature routers
+- [x] Frontend: IntegrationSettings.tsx page with grouped cards per integration
+- [x] Frontend: Add "Integrations" nav item to sidebar / TenantConfig
+- [x] Frontend: Test Connection button per integration with live status badge
+- [x] Frontend: Masked display of stored API keys (show last 4 chars only)
+
+## Sprint 1 — Native e-Signature
+- [x] Add esign_envelopes table to schema
+- [x] Run migration for esign_envelopes table
+- [ ] Backend: esign router (createEnvelope, sendEnvelope, getEnvelope, voidEnvelope, listByDeal, listByLoan)
+- [ ] Backend: Dropbox Sign API integration using stored key from integration_settings
+- [ ] Frontend: ESign tab in DealDetail.tsx
+- [ ] Frontend: ESignModal.tsx (select docs, add signers, send)
+- [ ] Frontend: Pending Signatures widget on Dashboard
+- [ ] Frontend: ESign tab in LoanDetail.tsx
+- [ ] Tests: esign router unit tests

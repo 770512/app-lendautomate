@@ -1,0 +1,489 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import AppLayout from "@/components/AppLayout";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { toast } from "sonner";
+import {
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Loader2,
+  ExternalLink,
+  Settings2,
+  Trash2,
+  TestTube2,
+  ChevronDown,
+  ChevronUp,
+} from "lucide-react";
+
+// ─── Types (mirrored from server catalogue) ───────────────────────────────────
+type IntegrationField = {
+  key: string;
+  label: string;
+  placeholder: string;
+  type: "password" | "text" | "select";
+  options?: { value: string; label: string }[];
+  isSecret: boolean;
+  helpText?: string;
+};
+
+type Integration = {
+  key: string;
+  name: string;
+  description: string;
+  category: string;
+  logoEmoji: string;
+  docsUrl: string;
+  fields: IntegrationField[];
+  isEnabled: boolean;
+  isConfigured: boolean;
+  testStatus: "untested" | "success" | "failed";
+  testMessage: string | null;
+  lastTestedAt: Date | null;
+  currentValues: Record<string, string>;
+};
+
+// ─── Status badge ─────────────────────────────────────────────────────────────
+function StatusBadge({ status, isConfigured }: { status: string; isConfigured: boolean }) {
+  if (!isConfigured) {
+    return (
+      <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40">
+        <AlertCircle className="w-3 h-3 mr-1" /> Not Configured
+      </Badge>
+    );
+  }
+  if (status === "success") {
+    return (
+      <Badge className="bg-emerald-500/15 text-emerald-600 border-emerald-500/30 border">
+        <CheckCircle2 className="w-3 h-3 mr-1" /> Connected
+      </Badge>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <Badge className="bg-red-500/15 text-red-600 border-red-500/30 border">
+        <XCircle className="w-3 h-3 mr-1" /> Failed
+      </Badge>
+    );
+  }
+  return (
+    <Badge className="bg-amber-500/15 text-amber-600 border-amber-500/30 border">
+      <AlertCircle className="w-3 h-3 mr-1" /> Saved — Untested
+    </Badge>
+  );
+}
+
+// ─── Configure dialog ─────────────────────────────────────────────────────────
+function ConfigureDialog({
+  integration,
+  open,
+  onClose,
+  onSaved,
+}: {
+  integration: Integration;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>(
+    Object.fromEntries(integration.fields.map((f) => [f.key, integration.currentValues[f.key] ?? ""]))
+  );
+  const [isEnabled, setIsEnabled] = useState(integration.isEnabled);
+
+  const upsert = trpc.integrations.upsert.useMutation({
+    onSuccess: () => {
+      toast.success(`${integration.name} settings saved`);
+      onSaved();
+      onClose();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  function handleSave() {
+    upsert.mutate({ integrationKey: integration.key, values, isEnabled });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="text-2xl">{integration.logoEmoji}</span>
+            Configure {integration.name}
+          </DialogTitle>
+          <DialogDescription>{integration.description}</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {integration.fields.map((field) => (
+            <div key={field.key} className="space-y-1.5">
+              <Label htmlFor={field.key}>{field.label}</Label>
+              {field.type === "select" ? (
+                <Select
+                  value={values[field.key] ?? ""}
+                  onValueChange={(v) => setValues((prev) => ({ ...prev, [field.key]: v }))}
+                >
+                  <SelectTrigger id={field.key}>
+                    <SelectValue placeholder="Select..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {field.options?.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  id={field.key}
+                  type={field.type === "password" ? "password" : "text"}
+                  placeholder={field.placeholder}
+                  value={values[field.key] ?? ""}
+                  onChange={(e) => setValues((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  autoComplete="off"
+                />
+              )}
+              {field.helpText && (
+                <p className="text-xs text-muted-foreground">{field.helpText}</p>
+              )}
+            </div>
+          ))}
+
+          <Separator />
+
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">Enable Integration</p>
+              <p className="text-xs text-muted-foreground">
+                When disabled, this integration will not be used even if credentials are saved.
+              </p>
+            </div>
+            <Switch checked={isEnabled} onCheckedChange={setIsEnabled} />
+          </div>
+
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <ExternalLink className="w-3 h-3 flex-shrink-0" />
+            <a href={integration.docsUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+              View {integration.name} API documentation
+            </a>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleSave} disabled={upsert.isPending}>
+            {upsert.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            Save Credentials
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Integration card ─────────────────────────────────────────────────────────
+function IntegrationCard({
+  integration,
+  onRefresh,
+}: {
+  integration: Integration;
+  onRefresh: () => void;
+}) {
+  const [configOpen, setConfigOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const test = trpc.integrations.test.useMutation({
+    onSuccess: (data) => {
+      if (data.testStatus === "success") {
+        toast.success(`${integration.name}: ${data.testMessage}`);
+      } else {
+        toast.error(`${integration.name}: ${data.testMessage}`);
+      }
+      onRefresh();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const toggle = trpc.integrations.toggle.useMutation({
+    onSuccess: () => onRefresh(),
+    onError: (err) => toast.error(err.message),
+  });
+
+  const remove = trpc.integrations.delete.useMutation({
+    onSuccess: () => {
+      toast.success(`${integration.name} credentials removed`);
+      onRefresh();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  return (
+    <>
+      <Card className="border border-border/60">
+        <CardHeader className="pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <span className="text-2xl flex-shrink-0 mt-0.5">{integration.logoEmoji}</span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CardTitle className="text-base">{integration.name}</CardTitle>
+                  <StatusBadge status={integration.testStatus} isConfigured={integration.isConfigured} />
+                </div>
+                <CardDescription className="mt-0.5 text-xs">{integration.description}</CardDescription>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {integration.isConfigured && (
+                <Switch
+                  checked={integration.isEnabled}
+                  onCheckedChange={(v) =>
+                    toggle.mutate({ integrationKey: integration.key, isEnabled: v })
+                  }
+                  disabled={toggle.isPending}
+                />
+              )}
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+
+        {expanded && (
+          <CardContent className="pt-0 space-y-3">
+            <Separator />
+
+            {/* Current field values (masked) */}
+            {integration.isConfigured && Object.keys(integration.currentValues).length > 0 && (
+              <div className="grid grid-cols-2 gap-2">
+                {integration.fields.map((field) => {
+                  const val = integration.currentValues[field.key];
+                  if (!val) return null;
+                  return (
+                    <div key={field.key} className="space-y-0.5">
+                      <p className="text-xs text-muted-foreground">{field.label}</p>
+                      <p className="text-xs font-mono bg-muted rounded px-2 py-1 truncate">
+                        {field.isSecret ? val : val}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Test result message */}
+            {integration.testMessage && integration.isConfigured && (
+              <div
+                className={`text-xs rounded px-3 py-2 ${
+                  integration.testStatus === "success"
+                    ? "bg-emerald-500/10 text-emerald-700"
+                    : integration.testStatus === "failed"
+                    ? "bg-red-500/10 text-red-700"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {integration.testMessage}
+                {integration.lastTestedAt && (
+                  <span className="ml-2 opacity-60">
+                    · {new Date(integration.lastTestedAt).toLocaleString()}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setConfigOpen(true)}
+              >
+                <Settings2 className="w-3.5 h-3.5 mr-1.5" />
+                {integration.isConfigured ? "Edit Credentials" : "Configure"}
+              </Button>
+
+              {integration.isConfigured && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => test.mutate({ integrationKey: integration.key })}
+                  disabled={test.isPending}
+                >
+                  {test.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <TestTube2 className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  Test Connection
+                </Button>
+              )}
+
+              <a href={integration.docsUrl} target="_blank" rel="noopener noreferrer">
+                <Button size="sm" variant="ghost" className="text-muted-foreground">
+                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
+                  Docs
+                </Button>
+              </a>
+
+              {integration.isConfigured && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive ml-auto"
+                  onClick={() => {
+                    if (confirm(`Remove ${integration.name} credentials? This cannot be undone.`)) {
+                      remove.mutate({ integrationKey: integration.key });
+                    }
+                  }}
+                  disabled={remove.isPending}
+                >
+                  {remove.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  Remove
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      <ConfigureDialog
+        integration={integration}
+        open={configOpen}
+        onClose={() => setConfigOpen(false)}
+        onSaved={onRefresh}
+      />
+    </>
+  );
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
+const CATEGORY_ORDER = [
+  "E-Signature",
+  "Credit Bureau",
+  "KYC / Identity",
+  "Open Banking",
+  "Payments / ACH",
+  "Communications",
+];
+
+const CATEGORY_DESCRIPTIONS: Record<string, string> = {
+  "E-Signature": "Send and collect legally binding signatures on loan documents without leaving the platform.",
+  "Credit Bureau": "Pull soft or hard credit reports during underwriting to assess borrower creditworthiness.",
+  "KYC / Identity": "Verify borrower and investor identities with document scanning and AML checks.",
+  "Open Banking": "Connect to borrower bank accounts for income verification and transaction history.",
+  "Payments / ACH": "Collect loan payments and disburse investor distributions electronically.",
+  "Communications": "Send automated emails and SMS for payment reminders, document requests, and alerts.",
+};
+
+export default function IntegrationSettings() {
+  const { data: integrations, refetch, isLoading } = trpc.integrations.list.useQuery();
+
+  const grouped = CATEGORY_ORDER.reduce<Record<string, Integration[]>>((acc, cat) => {
+    acc[cat] = (integrations ?? []).filter((i) => i.category === cat);
+    return acc;
+  }, {});
+
+  const configuredCount = (integrations ?? []).filter((i) => i.isConfigured).length;
+  const connectedCount = (integrations ?? []).filter((i) => i.testStatus === "success").length;
+
+  return (
+    <AppLayout>
+      <div className="max-w-4xl mx-auto space-y-6 p-6">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Integration Settings</h1>
+            <p className="text-muted-foreground text-sm mt-1">
+              Configure third-party API connections for e-signature, credit bureau, KYC, payments, and more.
+              All credentials are encrypted at rest.
+            </p>
+          </div>
+          <div className="flex gap-3 text-center flex-shrink-0">
+            <div className="bg-muted rounded-lg px-4 py-2">
+              <p className="text-2xl font-bold">{configuredCount}</p>
+              <p className="text-xs text-muted-foreground">Configured</p>
+            </div>
+            <div className="bg-emerald-500/10 rounded-lg px-4 py-2">
+              <p className="text-2xl font-bold text-emerald-600">{connectedCount}</p>
+              <p className="text-xs text-muted-foreground">Connected</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Security notice */}
+        <div className="flex items-start gap-3 bg-blue-500/10 border border-blue-500/20 rounded-lg px-4 py-3">
+          <AlertCircle className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-blue-700 dark:text-blue-300">
+            All API keys and secrets are encrypted with AES-256-GCM before storage. Only the last 4 characters
+            are shown after saving. Keys are never transmitted to the browser after initial entry.
+          </p>
+        </div>
+
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          CATEGORY_ORDER.map((category) => {
+            const items = grouped[category] ?? [];
+            if (!items.length) return null;
+            return (
+              <section key={category} className="space-y-3">
+                <div>
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                    {category}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {CATEGORY_DESCRIPTIONS[category]}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {items.map((integration) => (
+                    <IntegrationCard
+                      key={integration.key}
+                      integration={integration as Integration}
+                      onRefresh={refetch}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })
+        )}
+      </div>
+    </AppLayout>
+  );
+}

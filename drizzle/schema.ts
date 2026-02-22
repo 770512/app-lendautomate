@@ -1335,3 +1335,72 @@ export const productFeeDefaults = mysqlTable("product_fee_defaults", {
 ]);
 export type ProductFeeDefault = typeof productFeeDefaults.$inferSelect;
 export type InsertProductFeeDefault = typeof productFeeDefaults.$inferInsert;
+
+// ─────────────────────────────────────────────
+// E-SIGNATURE ENVELOPES (Sprint 1)
+// ─────────────────────────────────────────────
+export const eSignEnvelopes = mysqlTable("esign_envelopes", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").references(() => deals.id),
+  loanId: int("loanId").references(() => loans.id),
+  provider: mysqlEnum("provider", ["dropbox_sign", "docusign", "adobe_sign"]).default("dropbox_sign").notNull(),
+  externalEnvelopeId: varchar("externalEnvelopeId", { length: 255 }),
+  status: mysqlEnum("status", ["draft", "sent", "delivered", "completed", "declined", "voided"]).default("draft").notNull(),
+  subject: varchar("subject", { length: 500 }).notNull(),
+  message: text("message"),
+  signers: json("signers").notNull().$type<Array<{
+    name: string;
+    email: string;
+    role: string;
+    order: number;
+    status: string;
+    signedAt?: string;
+    signingUrl?: string;
+  }>>(),
+  documentUrls: json("documentUrls").notNull().$type<Array<{
+    name: string;
+    s3Key?: string;
+    url: string;
+  }>>(),
+  completedAt: timestamp("completedAt"),
+  voidedAt: timestamp("voidedAt"),
+  voidReason: text("voidReason"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_esign_tenantId").on(t.tenantId),
+  index("idx_esign_dealId").on(t.dealId),
+  index("idx_esign_loanId").on(t.loanId),
+  index("idx_esign_status").on(t.status),
+  index("idx_esign_externalId").on(t.externalEnvelopeId),
+]);
+export type ESignEnvelope = typeof eSignEnvelopes.$inferSelect;
+export type InsertESignEnvelope = typeof eSignEnvelopes.$inferInsert;
+
+// ─────────────────────────────────────────────
+// INTEGRATION SETTINGS (Admin-configurable API keys)
+// ─────────────────────────────────────────────
+export const integrationSettings = mysqlTable("integration_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  // Integration identifier — unique per tenant
+  integrationKey: varchar("integrationKey", { length: 100 }).notNull(),
+  // Encrypted API key / secret value
+  encryptedValue: text("encryptedValue"),
+  // Additional config fields (e.g. environment: sandbox/production, webhook URL, etc.)
+  config: json("config").$type<Record<string, string>>(),
+  isEnabled: boolean("isEnabled").default(false).notNull(),
+  // Last connection test result
+  lastTestedAt: timestamp("lastTestedAt"),
+  testStatus: mysqlEnum("testStatus", ["untested", "success", "failed"]).default("untested").notNull(),
+  testMessage: text("testMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_integration_tenantId").on(t.tenantId),
+  uniqueIndex("idx_integration_tenant_key").on(t.tenantId, t.integrationKey),
+]);
+export type IntegrationSetting = typeof integrationSettings.$inferSelect;
+export type InsertIntegrationSetting = typeof integrationSettings.$inferInsert;

@@ -134,6 +134,20 @@
       "when": 1771604213651,
       "tag": "0018_dizzy_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1771742869702,
+      "tag": "0019_round_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1771743047056,
+      "tag": "0020_public_salo",
+      "breakpoints": true
     }
   ]
 }

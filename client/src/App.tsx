@@ -32,6 +32,7 @@ import BorrowerLogin from "./pages/BorrowerLogin";
 import BorrowerPortal from "./pages/BorrowerPortal";
 import Reports from "@/pages/Reports";
 import Automation from "@/pages/Automation";
+import IntegrationSettings from "@/pages/IntegrationSettings";
 import { useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { getLoginUrl } from "@/const";
@@ -122,6 +123,7 @@ function Router() {
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} />} />
       <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
+      <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
       <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} />} />
       <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} />} />
       <Route path="/leads" component={() => <ProtectedRoute component={Leads} />} />
