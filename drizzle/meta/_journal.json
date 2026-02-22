@@ -169,6 +169,13 @@
       "when": 1771757640934,
       "tag": "0023_unusual_giant_man",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1771758364963,
+      "tag": "0024_brown_sebastian_shaw",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import {
   timestamp,
   varchar,
   decimal,
+  date,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
@@ -1559,3 +1560,99 @@ export const taxForms = mysqlTable("tax_forms", {
 ]);
 export type TaxForm = typeof taxForms.$inferSelect;
 export type InsertTaxForm = typeof taxForms.$inferInsert;
+
+// ─── Debt Collection ──────────────────────────────────────────────────────────
+
+export const collectionStrategies = mysqlTable("collection_strategies", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  triggerDpd: int("triggerDpd").notNull().default(1),       // days past due to activate
+  isActive: boolean("isActive").notNull().default(true),
+  // Escalation thresholds (dpd)
+  softReminderDpd: int("softReminderDpd").default(1),
+  formalNoticeDpd: int("formalNoticeDpd").default(15),
+  legalReferralDpd: int("legalReferralDpd").default(60),
+  chargeOffDpd: int("chargeOffDpd").default(120),
+  // Auto-actions
+  autoSendReminder: boolean("autoSendReminder").notNull().default(false),
+  autoSuspendPortalAccess: boolean("autoSuspendPortalAccess").notNull().default(false),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_coll_strategies_tenantId").on(t.tenantId),
+]);
+export type CollectionStrategy = typeof collectionStrategies.$inferSelect;
+export type InsertCollectionStrategy = typeof collectionStrategies.$inferInsert;
+
+export const collectionCases = mysqlTable("collection_cases", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  strategyId: int("strategyId").references(() => collectionStrategies.id),
+  assignedTo: int("assignedTo").references(() => users.id),
+  status: mysqlEnum("status", [
+    "open", "in_progress", "promise_to_pay", "legal", "charge_off", "resolved", "closed"
+  ]).notNull().default("open"),
+  currentDpd: int("currentDpd").notNull().default(0),
+  currentStage: mysqlEnum("currentStage", [
+    "soft_reminder", "formal_notice", "legal_referral", "charge_off"
+  ]).notNull().default("soft_reminder"),
+  totalOwed: decimal("totalOwed", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  totalCollected: decimal("totalCollected", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  notes: text("notes"),
+  openedAt: timestamp("openedAt").defaultNow().notNull(),
+  resolvedAt: timestamp("resolvedAt"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_coll_cases_tenantId").on(t.tenantId),
+  index("idx_coll_cases_loanId").on(t.loanId),
+  index("idx_coll_cases_status").on(t.status),
+  index("idx_coll_cases_assignedTo").on(t.assignedTo),
+]);
+export type CollectionCase = typeof collectionCases.$inferSelect;
+export type InsertCollectionCase = typeof collectionCases.$inferInsert;
+
+export const promiseToPay = mysqlTable("promise_to_pay", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  caseId: int("caseId").notNull().references(() => collectionCases.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  promisedAmount: decimal("promisedAmount", { precision: 15, scale: 2 }).notNull(),
+  promisedDate: date("promisedDate").notNull(),
+  status: mysqlEnum("status", ["pending", "kept", "broken", "partial"]).notNull().default("pending"),
+  actualAmount: decimal("actualAmount", { precision: 15, scale: 2 }),
+  actualDate: date("actualDate"),
+  notes: text("notes"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_ptp_tenantId").on(t.tenantId),
+  index("idx_ptp_caseId").on(t.caseId),
+  index("idx_ptp_loanId").on(t.loanId),
+  index("idx_ptp_status").on(t.status),
+]);
+export type PromiseToPay = typeof promiseToPay.$inferSelect;
+export type InsertPromiseToPay = typeof promiseToPay.$inferInsert;
+
+export const collectionActivities = mysqlTable("collection_activities", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  caseId: int("caseId").notNull().references(() => collectionCases.id),
+  activityType: mysqlEnum("activityType", [
+    "note", "call", "email", "sms", "letter", "legal_action",
+    "payment_received", "promise_created", "stage_change", "case_opened", "case_closed"
+  ]).notNull(),
+  description: text("description").notNull(),
+  outcome: varchar("outcome", { length: 200 }),
+  performedBy: int("performedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_coll_activities_caseId").on(t.caseId),
+  index("idx_coll_activities_tenantId").on(t.tenantId),
+]);
+export type CollectionActivity = typeof collectionActivities.$inferSelect;
+export type InsertCollectionActivity = typeof collectionActivities.$inferInsert;

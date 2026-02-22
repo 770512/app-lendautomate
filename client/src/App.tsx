@@ -35,6 +35,7 @@ import Automation from "@/pages/Automation";
 import IntegrationSettings from "@/pages/IntegrationSettings";
 import DocTemplates from "@/pages/DocTemplates";
 import TaxForms from "@/pages/TaxForms";
+import Collections from "@/pages/Collections";
 import { useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { getLoginUrl } from "@/const";
@@ -128,6 +129,7 @@ function Router() {
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
       <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />
+      <Route path="/collections" component={() => <ProtectedRoute component={Collections} />} />
       <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} />} />
       <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} />} />
       <Route path="/leads" component={() => <ProtectedRoute component={Leads} />} />

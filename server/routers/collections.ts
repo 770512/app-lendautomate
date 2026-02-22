@@ -1,0 +1,473 @@
+import { z } from "zod";
+import { protectedProcedure, router } from "../_core/trpc";
+import { getDb } from "../db";
+import { TRPCError } from "@trpc/server";
+import {
+  collectionStrategies,
+  collectionCases,
+  promiseToPay,
+  collectionActivities,
+  loans,
+  users,
+} from "../../drizzle/schema";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
+
+// ─── Strategies ───────────────────────────────────────────────────────────────
+
+const strategiesRouter = router({
+  list: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    return db
+      .select()
+      .from(collectionStrategies)
+      .where(eq(collectionStrategies.tenantId, tenantId))
+      .orderBy(collectionStrategies.triggerDpd);
+  }),
+
+  create: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1).max(200),
+      description: z.string().optional(),
+      triggerDpd: z.number().int().min(1).default(1),
+      softReminderDpd: z.number().int().min(0).default(1),
+      formalNoticeDpd: z.number().int().min(0).default(15),
+      legalReferralDpd: z.number().int().min(0).default(60),
+      chargeOffDpd: z.number().int().min(0).default(120),
+      autoSendReminder: z.boolean().default(false),
+      autoSuspendPortalAccess: z.boolean().default(false),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [result] = await db.insert(collectionStrategies).values({
+        ...input,
+        tenantId,
+        createdBy: ctx.user.id,
+      });
+      return { id: result.insertId };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number().int(),
+      name: z.string().min(1).max(200).optional(),
+      description: z.string().optional(),
+      triggerDpd: z.number().int().min(1).optional(),
+      softReminderDpd: z.number().int().min(0).optional(),
+      formalNoticeDpd: z.number().int().min(0).optional(),
+      legalReferralDpd: z.number().int().min(0).optional(),
+      chargeOffDpd: z.number().int().min(0).optional(),
+      autoSendReminder: z.boolean().optional(),
+      autoSuspendPortalAccess: z.boolean().optional(),
+      isActive: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { id, ...rest } = input;
+      await db
+        .update(collectionStrategies)
+        .set(rest)
+        .where(and(eq(collectionStrategies.id, id), eq(collectionStrategies.tenantId, tenantId)));
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      await db
+        .delete(collectionStrategies)
+        .where(and(eq(collectionStrategies.id, input.id), eq(collectionStrategies.tenantId, tenantId)));
+      return { success: true };
+    }),
+});
+
+// ─── Cases ────────────────────────────────────────────────────────────────────
+
+const casesRouter = router({
+  list: protectedProcedure
+    .input(z.object({
+      status: z.enum(["open", "in_progress", "promise_to_pay", "legal", "charge_off", "resolved", "closed"]).optional(),
+      assignedTo: z.number().int().optional(),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const conditions = [eq(collectionCases.tenantId, tenantId)];
+      if (input?.status) conditions.push(eq(collectionCases.status, input.status));
+      if (input?.assignedTo) conditions.push(eq(collectionCases.assignedTo, input.assignedTo));
+
+      const cases = await db
+        .select({
+          id: collectionCases.id,
+          loanId: collectionCases.loanId,
+          strategyId: collectionCases.strategyId,
+          assignedTo: collectionCases.assignedTo,
+          status: collectionCases.status,
+          currentDpd: collectionCases.currentDpd,
+          currentStage: collectionCases.currentStage,
+          totalOwed: collectionCases.totalOwed,
+          totalCollected: collectionCases.totalCollected,
+          notes: collectionCases.notes,
+          openedAt: collectionCases.openedAt,
+          resolvedAt: collectionCases.resolvedAt,
+          updatedAt: collectionCases.updatedAt,
+          // Loan info
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          originalPrincipal: loans.originalPrincipal,
+          // Assignee info
+          assigneeName: users.name,
+        })
+        .from(collectionCases)
+        .leftJoin(loans, eq(collectionCases.loanId, loans.id))
+        .leftJoin(users, eq(collectionCases.assignedTo, users.id))
+        .where(and(...conditions))
+        .orderBy(desc(collectionCases.currentDpd));
+
+      return cases;
+    }),
+
+  get: protectedProcedure
+    .input(z.object({ id: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [caseRow] = await db
+        .select({
+          id: collectionCases.id,
+          loanId: collectionCases.loanId,
+          strategyId: collectionCases.strategyId,
+          assignedTo: collectionCases.assignedTo,
+          status: collectionCases.status,
+          currentDpd: collectionCases.currentDpd,
+          currentStage: collectionCases.currentStage,
+          totalOwed: collectionCases.totalOwed,
+          totalCollected: collectionCases.totalCollected,
+          notes: collectionCases.notes,
+          openedAt: collectionCases.openedAt,
+          resolvedAt: collectionCases.resolvedAt,
+          updatedAt: collectionCases.updatedAt,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          borrowerEmail: loans.borrowerEmail,
+          borrowerPhone: loans.borrowerPhone,
+          originalPrincipal: loans.originalPrincipal,
+          currentPrincipal: loans.currentPrincipal,
+          interestRate: loans.interestRate,
+          assigneeName: users.name,
+        })
+        .from(collectionCases)
+        .leftJoin(loans, eq(collectionCases.loanId, loans.id))
+        .leftJoin(users, eq(collectionCases.assignedTo, users.id))
+        .where(and(eq(collectionCases.id, input.id), eq(collectionCases.tenantId, tenantId)));
+
+      if (!caseRow) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Load activities
+      const activities = await db
+        .select({
+          id: collectionActivities.id,
+          activityType: collectionActivities.activityType,
+          description: collectionActivities.description,
+          outcome: collectionActivities.outcome,
+          performedBy: collectionActivities.performedBy,
+          createdAt: collectionActivities.createdAt,
+          performerName: users.name,
+        })
+        .from(collectionActivities)
+        .leftJoin(users, eq(collectionActivities.performedBy, users.id))
+        .where(eq(collectionActivities.caseId, input.id))
+        .orderBy(desc(collectionActivities.createdAt));
+
+      // Load PTPs
+      const ptps = await db
+        .select()
+        .from(promiseToPay)
+        .where(eq(promiseToPay.caseId, input.id))
+        .orderBy(desc(promiseToPay.createdAt));
+
+      return { ...caseRow, activities, ptps };
+    }),
+
+  open: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int(),
+      strategyId: z.number().int().optional(),
+      assignedTo: z.number().int().optional(),
+      currentDpd: z.number().int().min(0).default(0),
+      totalOwed: z.string().default("0.00"),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [result] = await db.insert(collectionCases).values({
+        tenantId,
+        loanId: input.loanId,
+        strategyId: input.strategyId ?? null,
+        assignedTo: input.assignedTo ?? null,
+        currentDpd: input.currentDpd,
+        totalOwed: input.totalOwed,
+        notes: input.notes ?? null,
+        status: "open",
+        currentStage: "soft_reminder",
+      });
+
+      const caseId = result.insertId;
+
+      // Log case opened activity
+      await db.insert(collectionActivities).values({
+        tenantId,
+        caseId,
+        activityType: "case_opened",
+        description: `Collection case opened. DPD: ${input.currentDpd}. Amount owed: $${input.totalOwed}.`,
+        performedBy: ctx.user.id,
+      });
+
+      return { id: caseId };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number().int(),
+      status: z.enum(["open", "in_progress", "promise_to_pay", "legal", "charge_off", "resolved", "closed"]).optional(),
+      currentStage: z.enum(["soft_reminder", "formal_notice", "legal_referral", "charge_off"]).optional(),
+      currentDpd: z.number().int().min(0).optional(),
+      totalOwed: z.string().optional(),
+      totalCollected: z.string().optional(),
+      assignedTo: z.number().int().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { id, ...rest } = input;
+
+      const updateData: Record<string, unknown> = { ...rest };
+      if (rest.status === "resolved" || rest.status === "closed") {
+        updateData.resolvedAt = new Date();
+      }
+
+      await db
+        .update(collectionCases)
+        .set(updateData)
+        .where(and(eq(collectionCases.id, id), eq(collectionCases.tenantId, tenantId)));
+
+      // Log stage change if applicable
+      if (rest.currentStage) {
+        await db.insert(collectionActivities).values({
+          tenantId,
+          caseId: id,
+          activityType: "stage_change",
+          description: `Case escalated to stage: ${rest.currentStage.replace(/_/g, " ")}.`,
+          performedBy: ctx.user.id,
+        });
+      }
+
+      return { success: true };
+    }),
+
+  addActivity: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int(),
+      activityType: z.enum([
+        "note", "call", "email", "sms", "letter", "legal_action",
+        "payment_received", "promise_created", "stage_change", "case_opened", "case_closed"
+      ]),
+      description: z.string().min(1),
+      outcome: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [result] = await db.insert(collectionActivities).values({
+        tenantId,
+        caseId: input.caseId,
+        activityType: input.activityType,
+        description: input.description,
+        outcome: input.outcome ?? null,
+        performedBy: ctx.user.id,
+      });
+
+      return { id: result.insertId };
+    }),
+
+  // Summary stats for dashboard
+  summary: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+    const [stats] = await db
+      .select({
+        totalOpen: sql<number>`COUNT(CASE WHEN ${collectionCases.status} IN ('open','in_progress','promise_to_pay','legal') THEN 1 END)`,
+        totalLegal: sql<number>`COUNT(CASE WHEN ${collectionCases.status} = 'legal' THEN 1 END)`,
+        totalResolved: sql<number>`COUNT(CASE WHEN ${collectionCases.status} IN ('resolved','closed') THEN 1 END)`,
+        totalOwed: sql<string>`COALESCE(SUM(CASE WHEN ${collectionCases.status} NOT IN ('resolved','closed','charge_off') THEN ${collectionCases.totalOwed} ELSE 0 END), 0)`,
+        totalCollected: sql<string>`COALESCE(SUM(${collectionCases.totalCollected}), 0)`,
+        avgDpd: sql<number>`COALESCE(AVG(CASE WHEN ${collectionCases.status} NOT IN ('resolved','closed') THEN ${collectionCases.currentDpd} END), 0)`,
+      })
+      .from(collectionCases)
+      .where(eq(collectionCases.tenantId, tenantId));
+
+    return stats ?? { totalOpen: 0, totalLegal: 0, totalResolved: 0, totalOwed: "0", totalCollected: "0", avgDpd: 0 };
+  }),
+});
+
+// ─── Promise to Pay ───────────────────────────────────────────────────────────
+
+const ptpRouter = router({
+  create: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int(),
+      loanId: z.number().int(),
+      promisedAmount: z.string(),
+      promisedDate: z.string(), // YYYY-MM-DD
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [result] = await db.insert(promiseToPay).values({
+        tenantId,
+        caseId: input.caseId,
+        loanId: input.loanId,
+        promisedAmount: input.promisedAmount,
+        promisedDate: new Date(input.promisedDate),
+        notes: input.notes ?? null,
+        createdBy: ctx.user.id,
+      });
+
+      // Update case status to promise_to_pay
+      await db
+        .update(collectionCases)
+        .set({ status: "promise_to_pay" })
+        .where(eq(collectionCases.id, input.caseId));
+
+      // Log activity
+      await db.insert(collectionActivities).values({
+        tenantId,
+        caseId: input.caseId,
+        activityType: "promise_created",
+        description: `Promise to pay $${input.promisedAmount} by ${input.promisedDate}.`,
+        performedBy: ctx.user.id,
+      });
+
+      return { id: result.insertId };
+    }),
+
+  updateStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int(),
+      status: z.enum(["pending", "kept", "broken", "partial"]),
+      actualAmount: z.string().optional(),
+      actualDate: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [ptp] = await db
+        .select()
+        .from(promiseToPay)
+        .where(and(eq(promiseToPay.id, input.id), eq(promiseToPay.tenantId, tenantId)));
+
+      if (!ptp) throw new TRPCError({ code: "NOT_FOUND" });
+
+      await db
+        .update(promiseToPay)
+        .set({
+          status: input.status,
+        actualAmount: input.actualAmount ?? null,
+        actualDate: input.actualDate ? new Date(input.actualDate) : null,
+        })
+        .where(eq(promiseToPay.id, input.id));
+
+      // Log activity on the case
+      const outcomeLabel = input.status === "kept" ? "Promise kept" : input.status === "broken" ? "Promise broken" : "Promise partially kept";
+      await db.insert(collectionActivities).values({
+        tenantId,
+        caseId: ptp.caseId,
+        activityType: "payment_received",
+        description: `${outcomeLabel}. Amount: $${input.actualAmount ?? "—"} on ${input.actualDate ?? "—"}.`,
+        performedBy: ctx.user.id,
+      });
+
+      return { success: true };
+    }),
+
+  listByCaseId: protectedProcedure
+    .input(z.object({ caseId: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      return db
+        .select()
+        .from(promiseToPay)
+        .where(and(eq(promiseToPay.caseId, input.caseId), eq(promiseToPay.tenantId, tenantId)))
+        .orderBy(desc(promiseToPay.createdAt));
+    }),
+
+  // Upcoming PTPs for dashboard widget
+  upcoming: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const today = new Date().toISOString().slice(0, 10);
+    const in7days = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    return db
+      .select({
+        id: promiseToPay.id,
+        caseId: promiseToPay.caseId,
+        loanId: promiseToPay.loanId,
+        promisedAmount: promiseToPay.promisedAmount,
+        promisedDate: promiseToPay.promisedDate,
+        status: promiseToPay.status,
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+      })
+      .from(promiseToPay)
+      .leftJoin(loans, eq(promiseToPay.loanId, loans.id))
+      .where(
+        and(
+          eq(promiseToPay.tenantId, tenantId),
+          eq(promiseToPay.status, "pending"),
+          sql`${promiseToPay.promisedDate} >= ${today}`,
+          sql`${promiseToPay.promisedDate} <= ${in7days}`
+        )
+      )
+      .orderBy(promiseToPay.promisedDate);
+  }),
+});
+
+// ─── Root collections router ──────────────────────────────────────────────────
+
+export const collectionsRouter = router({
+  strategies: strategiesRouter,
+  cases: casesRouter,
+  ptp: ptpRouter,
+});

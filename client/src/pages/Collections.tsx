@@ -1,0 +1,639 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import {
+  Card, CardContent, CardHeader, CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Tabs, TabsContent, TabsList, TabsTrigger,
+} from "@/components/ui/tabs";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
+  Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
+  TrendingDown, Users, Calendar,
+} from "lucide-react";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const STATUS_COLORS: Record<string, string> = {
+  open: "bg-yellow-100 text-yellow-800",
+  in_progress: "bg-blue-100 text-blue-800",
+  promise_to_pay: "bg-purple-100 text-purple-800",
+  legal: "bg-red-100 text-red-800",
+  charge_off: "bg-gray-100 text-gray-800",
+  resolved: "bg-green-100 text-green-800",
+  closed: "bg-gray-100 text-gray-600",
+};
+
+const STAGE_COLORS: Record<string, string> = {
+  soft_reminder: "bg-yellow-50 text-yellow-700",
+  formal_notice: "bg-orange-100 text-orange-800",
+  legal_referral: "bg-red-100 text-red-800",
+  charge_off: "bg-gray-200 text-gray-700",
+};
+
+const ACTIVITY_ICONS: Record<string, React.ReactNode> = {
+  note: <FileText className="w-4 h-4" />,
+  call: <Phone className="w-4 h-4" />,
+  email: <Mail className="w-4 h-4" />,
+  sms: <Mail className="w-4 h-4" />,
+  letter: <FileText className="w-4 h-4" />,
+  legal_action: <Gavel className="w-4 h-4" />,
+  payment_received: <DollarSign className="w-4 h-4" />,
+  promise_created: <Calendar className="w-4 h-4" />,
+  stage_change: <ChevronRight className="w-4 h-4" />,
+  case_opened: <Plus className="w-4 h-4" />,
+  case_closed: <CheckCircle2 className="w-4 h-4" />,
+};
+
+function fmt(val: string | number | null | undefined) {
+  if (val == null) return "—";
+  const n = parseFloat(String(val));
+  if (isNaN(n)) return "—";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+}
+
+// ─── Open Case Dialog ─────────────────────────────────────────────────────────
+
+function OpenCaseDialog({ onClose }: { onClose: () => void }) {
+  const [loanId, setLoanId] = useState("");
+  const [dpd, setDpd] = useState("0");
+  const [owed, setOwed] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const utils = trpc.useUtils();
+  const openCase = trpc.collections.cases.open.useMutation({
+    onSuccess: () => {
+      toast.success("Collection case opened");
+      utils.collections.cases.list.invalidate();
+      utils.collections.cases.summary.invalidate();
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Open Collection Case</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>Loan ID</Label>
+            <Input placeholder="e.g. 42" value={loanId} onChange={(e) => setLoanId(e.target.value)} />
+          </div>
+          <div>
+            <Label>Days Past Due (DPD)</Label>
+            <Input type="number" min={0} value={dpd} onChange={(e) => setDpd(e.target.value)} />
+          </div>
+          <div>
+            <Label>Total Amount Owed ($)</Label>
+            <Input placeholder="e.g. 12500.00" value={owed} onChange={(e) => setOwed(e.target.value)} />
+          </div>
+          <div>
+            <Label>Notes</Label>
+            <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => openCase.mutate({
+              loanId: parseInt(loanId),
+              currentDpd: parseInt(dpd),
+              totalOwed: owed || "0.00",
+              notes: notes || undefined,
+            })}
+            disabled={!loanId || openCase.isPending}
+          >
+            {openCase.isPending ? "Opening…" : "Open Case"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Case Detail Drawer ───────────────────────────────────────────────────────
+
+function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => void }) {
+  const [actType, setActType] = useState<string>("note");
+  const [actDesc, setActDesc] = useState("");
+  const [actOutcome, setActOutcome] = useState("");
+  const [ptpAmount, setPtpAmount] = useState("");
+  const [ptpDate, setPtpDate] = useState("");
+  const [ptpNotes, setPtpNotes] = useState("");
+  const [showPtpForm, setShowPtpForm] = useState(false);
+
+  const { data, isLoading } = trpc.collections.cases.get.useQuery({ id: caseId });
+  const utils = trpc.useUtils();
+
+  const addActivity = trpc.collections.cases.addActivity.useMutation({
+    onSuccess: () => {
+      toast.success("Activity logged");
+      setActDesc(""); setActOutcome("");
+      utils.collections.cases.get.invalidate({ id: caseId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const createPtp = trpc.collections.ptp.create.useMutation({
+    onSuccess: () => {
+      toast.success("Promise to Pay recorded");
+      setPtpAmount(""); setPtpDate(""); setPtpNotes(""); setShowPtpForm(false);
+      utils.collections.cases.get.invalidate({ id: caseId });
+      utils.collections.cases.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateStatus = trpc.collections.cases.update.useMutation({
+    onSuccess: () => {
+      toast.success("Case updated");
+      utils.collections.cases.get.invalidate({ id: caseId });
+      utils.collections.cases.list.invalidate();
+      utils.collections.cases.summary.invalidate();
+    },
+  });
+
+  const updatePtp = trpc.collections.ptp.updateStatus.useMutation({
+    onSuccess: () => {
+      toast.success("PTP status updated");
+      utils.collections.cases.get.invalidate({ id: caseId });
+    },
+  });
+
+  if (isLoading) return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl"><div className="py-12 text-center text-muted-foreground">Loading…</div></DialogContent>
+    </Dialog>
+  );
+  if (!data) return null;
+
+  const borrowerName = [data.borrowerFirstName, data.borrowerLastName].filter(Boolean).join(" ") || "Unknown Borrower";
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-3">
+            <span>Case #{caseId} — {borrowerName}</span>
+            <Badge className={STATUS_COLORS[data.status]}>{data.status.replace(/_/g, " ")}</Badge>
+          </DialogTitle>
+          <p className="text-sm text-muted-foreground">Loan {data.loanNumber ?? `#${data.loanId}`} · {data.currentDpd} DPD</p>
+        </DialogHeader>
+
+        <Tabs defaultValue="activities">
+          <TabsList>
+            <TabsTrigger value="activities">Activity Log</TabsTrigger>
+            <TabsTrigger value="ptp">Promise to Pay ({data.ptps?.length ?? 0})</TabsTrigger>
+            <TabsTrigger value="actions">Actions</TabsTrigger>
+          </TabsList>
+
+          {/* Activity Log */}
+          <TabsContent value="activities" className="space-y-3 pt-3">
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {(data.activities ?? []).length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-6">No activities yet.</p>
+              )}
+              {(data.activities ?? []).map((act) => (
+                <div key={act.id} className="flex gap-3 text-sm border-l-2 border-muted pl-3 py-1">
+                  <span className="text-muted-foreground mt-0.5">{ACTIVITY_ICONS[act.activityType]}</span>
+                  <div className="flex-1">
+                    <p>{act.description}</p>
+                    {act.outcome && <p className="text-muted-foreground text-xs">Outcome: {act.outcome}</p>}
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {act.performerName ?? "System"} · {new Date(act.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="border-t pt-3 space-y-2">
+              <p className="text-sm font-medium">Log Activity</p>
+              <div className="flex gap-2">
+                <Select value={actType} onValueChange={setActType}>
+                  <SelectTrigger className="w-36">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {["note","call","email","sms","letter","legal_action","payment_received"].map((t) => (
+                      <SelectItem key={t} value={t}>{t.replace(/_/g," ")}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input placeholder="Description" value={actDesc} onChange={(e) => setActDesc(e.target.value)} className="flex-1" />
+              </div>
+              <Input placeholder="Outcome (optional)" value={actOutcome} onChange={(e) => setActOutcome(e.target.value)} />
+              <Button
+                size="sm"
+                disabled={!actDesc || addActivity.isPending}
+                onClick={() => addActivity.mutate({ caseId, activityType: actType as never, description: actDesc, outcome: actOutcome || undefined })}
+              >
+                {addActivity.isPending ? "Logging…" : "Log Activity"}
+              </Button>
+            </div>
+          </TabsContent>
+
+          {/* Promise to Pay */}
+          <TabsContent value="ptp" className="space-y-3 pt-3">
+            {(data.ptps ?? []).length === 0 && !showPtpForm && (
+              <p className="text-sm text-muted-foreground text-center py-4">No promises recorded.</p>
+            )}
+            {(data.ptps ?? []).map((ptp) => (
+              <div key={ptp.id} className="flex items-center justify-between border rounded-lg px-4 py-3 text-sm">
+                <div>
+                  <p className="font-medium">{fmt(ptp.promisedAmount)} by {String(ptp.promisedDate).slice(0,10)}</p>
+                  {ptp.notes && <p className="text-muted-foreground text-xs">{ptp.notes}</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge className={
+                    ptp.status === "kept" ? "bg-green-100 text-green-800" :
+                    ptp.status === "broken" ? "bg-red-100 text-red-800" :
+                    ptp.status === "partial" ? "bg-orange-100 text-orange-800" :
+                    "bg-blue-100 text-blue-800"
+                  }>{ptp.status}</Badge>
+                  {ptp.status === "pending" && (
+                    <>
+                      <Button size="sm" variant="outline" className="text-green-700 border-green-300 h-7 text-xs"
+                        onClick={() => updatePtp.mutate({ id: ptp.id, status: "kept", actualDate: new Date().toISOString().slice(0,10), actualAmount: ptp.promisedAmount })}>
+                        Kept
+                      </Button>
+                      <Button size="sm" variant="outline" className="text-red-700 border-red-300 h-7 text-xs"
+                        onClick={() => updatePtp.mutate({ id: ptp.id, status: "broken" })}>
+                        Broken
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+            {showPtpForm ? (
+              <div className="border rounded-lg p-4 space-y-3">
+                <p className="text-sm font-medium">New Promise to Pay</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs">Amount ($)</Label>
+                    <Input placeholder="5000.00" value={ptpAmount} onChange={(e) => setPtpAmount(e.target.value)} />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Promise Date</Label>
+                    <Input type="date" value={ptpDate} onChange={(e) => setPtpDate(e.target.value)} />
+                  </div>
+                </div>
+                <Textarea rows={2} placeholder="Notes (optional)" value={ptpNotes} onChange={(e) => setPtpNotes(e.target.value)} />
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setShowPtpForm(false)}>Cancel</Button>
+                  <Button size="sm"
+                    disabled={!ptpAmount || !ptpDate || createPtp.isPending}
+                    onClick={() => createPtp.mutate({ caseId, loanId: data.loanId, promisedAmount: ptpAmount, promisedDate: ptpDate, notes: ptpNotes || undefined })}>
+                    {createPtp.isPending ? "Saving…" : "Record Promise"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setShowPtpForm(true)}>
+                <Plus className="w-4 h-4 mr-1" /> Record Promise to Pay
+              </Button>
+            )}
+          </TabsContent>
+
+          {/* Actions */}
+          <TabsContent value="actions" className="pt-3 space-y-3">
+            <p className="text-sm font-medium">Update Case Status</p>
+            <div className="flex flex-wrap gap-2">
+              {(["open","in_progress","promise_to_pay","legal","charge_off","resolved","closed"] as const).map((s) => (
+                <Button key={s} size="sm" variant={data.status === s ? "default" : "outline"}
+                  onClick={() => updateStatus.mutate({ id: caseId, status: s })}>
+                  {s.replace(/_/g," ")}
+                </Button>
+              ))}
+            </div>
+            <p className="text-sm font-medium pt-2">Escalate Stage</p>
+            <div className="flex flex-wrap gap-2">
+              {(["soft_reminder","formal_notice","legal_referral","charge_off"] as const).map((s) => (
+                <Button key={s} size="sm" variant={data.currentStage === s ? "default" : "outline"}
+                  onClick={() => updateStatus.mutate({ id: caseId, currentStage: s })}>
+                  {s.replace(/_/g," ")}
+                </Button>
+              ))}
+            </div>
+          </TabsContent>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Strategy Manager ─────────────────────────────────────────────────────────
+
+function StrategiesPanel() {
+  const { data: strategies = [], isLoading } = trpc.collections.strategies.list.useQuery();
+  const utils = trpc.useUtils();
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [desc, setDesc] = useState("");
+  const [triggerDpd, setTriggerDpd] = useState("1");
+
+  const create = trpc.collections.strategies.create.useMutation({
+    onSuccess: () => {
+      toast.success("Strategy created");
+      setName(""); setDesc(""); setTriggerDpd("1"); setShowForm(false);
+      utils.collections.strategies.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const toggle = trpc.collections.strategies.update.useMutation({
+    onSuccess: () => utils.collections.strategies.list.invalidate(),
+  });
+
+  const del = trpc.collections.strategies.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Strategy deleted");
+      utils.collections.strategies.list.invalidate();
+    },
+  });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">Collection Strategies</h3>
+        <Button size="sm" onClick={() => setShowForm(true)}><Plus className="w-4 h-4 mr-1" />New Strategy</Button>
+      </div>
+
+      {showForm && (
+        <div className="border rounded-lg p-4 space-y-3 bg-muted/30">
+          <p className="text-sm font-medium">New Strategy</p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs">Name</Label>
+              <Input placeholder="e.g. Standard 30-Day" value={name} onChange={(e) => setName(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs">Trigger at DPD</Label>
+              <Input type="number" min={1} value={triggerDpd} onChange={(e) => setTriggerDpd(e.target.value)} />
+            </div>
+          </div>
+          <Textarea rows={2} placeholder="Description (optional)" value={desc} onChange={(e) => setDesc(e.target.value)} />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
+            <Button size="sm" disabled={!name || create.isPending}
+              onClick={() => create.mutate({ name, description: desc || undefined, triggerDpd: parseInt(triggerDpd) })}>
+              {create.isPending ? "Creating…" : "Create"}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isLoading && <p className="text-sm text-muted-foreground py-4 text-center">Loading…</p>}
+      {!isLoading && strategies.length === 0 && (
+        <div className="text-center py-8 text-muted-foreground">
+          <Settings className="w-8 h-8 mx-auto mb-2 opacity-40" />
+          <p className="text-sm">No strategies yet. Create one to automate escalation.</p>
+        </div>
+      )}
+
+      <div className="space-y-2">
+        {strategies.map((s) => (
+          <div key={s.id} className="flex items-center justify-between border rounded-lg px-4 py-3">
+            <div>
+              <p className="font-medium text-sm">{s.name}</p>
+              <p className="text-xs text-muted-foreground">
+                Triggers at {s.triggerDpd} DPD · Formal notice {s.formalNoticeDpd} DPD · Legal {s.legalReferralDpd} DPD
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Badge className={s.isActive ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}>
+                {s.isActive ? "Active" : "Inactive"}
+              </Badge>
+              <Button size="sm" variant="ghost" className="text-xs h-7"
+                onClick={() => toggle.mutate({ id: s.id, isActive: !s.isActive })}>
+                {s.isActive ? "Disable" : "Enable"}
+              </Button>
+              <Button size="sm" variant="ghost" className="text-red-600 h-7 text-xs"
+                onClick={() => del.mutate({ id: s.id })}>
+                Delete
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Collections Page ────────────────────────────────────────────────────
+
+export default function Collections() {
+  const [showOpenCase, setShowOpenCase] = useState(false);
+  const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  const { data: summary } = trpc.collections.cases.summary.useQuery();
+  const { data: cases = [], isLoading } = trpc.collections.cases.list.useQuery(
+    statusFilter !== "all" ? { status: statusFilter as never } : undefined
+  );
+  const { data: upcomingPtps = [] } = trpc.collections.ptp.upcoming.useQuery();
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Collections</h1>
+          <p className="text-muted-foreground text-sm">Manage delinquent loans, collection strategies, and promises to pay.</p>
+        </div>
+        <Button onClick={() => setShowOpenCase(true)}>
+          <Plus className="w-4 h-4 mr-2" /> Open Case
+        </Button>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5 text-yellow-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{summary?.totalOpen ?? 0}</p>
+                <p className="text-xs text-muted-foreground">Open Cases</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+                <Gavel className="w-5 h-5 text-red-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold">{summary?.totalLegal ?? 0}</p>
+                <p className="text-xs text-muted-foreground">In Legal</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center">
+                <TrendingDown className="w-5 h-5 text-orange-600" />
+              </div>
+              <div>
+                <p className="text-lg font-bold">{fmt(summary?.totalOwed)}</p>
+                <p className="text-xs text-muted-foreground">Total Owed</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-lg font-bold">{fmt(summary?.totalCollected)}</p>
+                <p className="text-xs text-muted-foreground">Collected</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Upcoming PTPs widget */}
+      {upcomingPtps.length > 0 && (
+        <Card className="border-purple-200 bg-purple-50/50">
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm flex items-center gap-2 text-purple-800">
+              <Calendar className="w-4 h-4" /> Promises Due in Next 7 Days ({upcomingPtps.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <div className="flex flex-wrap gap-2">
+              {upcomingPtps.map((ptp) => (
+                <div key={ptp.id} className="bg-white border border-purple-200 rounded-lg px-3 py-2 text-xs">
+                  <p className="font-medium">{[ptp.borrowerFirstName, ptp.borrowerLastName].filter(Boolean).join(" ")}</p>
+                  <p className="text-muted-foreground">{fmt(ptp.promisedAmount)} · {String(ptp.promisedDate).slice(0,10)}</p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Main Tabs */}
+      <Tabs defaultValue="cases">
+        <TabsList>
+          <TabsTrigger value="cases">Cases ({cases.length})</TabsTrigger>
+          <TabsTrigger value="strategies">Strategies</TabsTrigger>
+        </TabsList>
+
+        {/* Cases Tab */}
+        <TabsContent value="cases" className="pt-4 space-y-4">
+          {/* Status filter */}
+          <div className="flex gap-2 flex-wrap">
+            {["all","open","in_progress","promise_to_pay","legal","charge_off","resolved","closed"].map((s) => (
+              <Button key={s} size="sm" variant={statusFilter === s ? "default" : "outline"}
+                onClick={() => setStatusFilter(s)} className="text-xs h-7">
+                {s === "all" ? "All" : s.replace(/_/g," ")}
+              </Button>
+            ))}
+          </div>
+
+          {isLoading && <p className="text-sm text-muted-foreground py-8 text-center">Loading cases…</p>}
+          {!isLoading && cases.length === 0 && (
+            <div className="text-center py-12 text-muted-foreground">
+              <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="font-medium">No collection cases</p>
+              <p className="text-sm">Open a case when a loan becomes delinquent to track it here.</p>
+            </div>
+          )}
+
+          {cases.length > 0 && (
+            <div className="border rounded-lg overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Borrower</TableHead>
+                    <TableHead>Loan</TableHead>
+                    <TableHead>DPD</TableHead>
+                    <TableHead>Stage</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Owed</TableHead>
+                    <TableHead>Collected</TableHead>
+                    <TableHead>Assigned To</TableHead>
+                    <TableHead></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {cases.map((c) => (
+                    <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedCaseId(c.id)}>
+                      <TableCell className="font-medium">
+                        {[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-sm">{c.loanNumber ?? `#${c.loanId}`}</TableCell>
+                      <TableCell>
+                        <span className={`font-bold ${c.currentDpd >= 60 ? "text-red-600" : c.currentDpd >= 30 ? "text-orange-600" : "text-yellow-600"}`}>
+                          {c.currentDpd}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={`text-xs ${STAGE_COLORS[c.currentStage]}`}>
+                          {c.currentStage.replace(/_/g," ")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={`text-xs ${STATUS_COLORS[c.status]}`}>
+                          {c.status.replace(/_/g," ")}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-sm">{fmt(c.totalOwed)}</TableCell>
+                      <TableCell className="text-sm text-green-700">{fmt(c.totalCollected)}</TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{c.assigneeName ?? "—"}</TableCell>
+                      <TableCell>
+                        <Button size="sm" variant="ghost" className="h-7">
+                          <ChevronRight className="w-4 h-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* Strategies Tab */}
+        <TabsContent value="strategies" className="pt-4">
+          <StrategiesPanel />
+        </TabsContent>
+      </Tabs>
+
+      {/* Dialogs */}
+      {showOpenCase && <OpenCaseDialog onClose={() => setShowOpenCase(false)} />}
+      {selectedCaseId !== null && (
+        <CaseDetailDialog caseId={selectedCaseId} onClose={() => setSelectedCaseId(null)} />
+      )}
+    </div>
+  );
+}
