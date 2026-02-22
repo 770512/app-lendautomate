@@ -407,16 +407,51 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
   "Communications": "Send automated emails and SMS for payment reminders, document requests, and alerts.",
 };
 
+// ─── Static catalogue fallback (shown when query hasn't loaded yet) ──────────
+// Keys and categories must match the server CATALOGUE exactly.
+const STATIC_CATALOGUE: Array<{ key: string; name: string; description: string; category: string; logoEmoji: string; docsUrl: string }> = [
+  { key: "dropbox_sign", name: "Dropbox Sign (HelloSign)", description: "Send, track, and collect legally binding e-signatures on loan documents directly within LendAutomate.", category: "E-Signature", logoEmoji: "✍️", docsUrl: "https://developers.hellosign.com/" },
+  { key: "docusign", name: "DocuSign", description: "Enterprise e-signature platform for high-volume lenders requiring advanced envelope management.", category: "E-Signature", logoEmoji: "📝", docsUrl: "https://developers.docusign.com/" },
+  { key: "soft_pull_solutions", name: "Soft Pull Solutions", description: "Pull soft credit reports (no hard inquiry) from Experian, Equifax, and TransUnion for underwriting.", category: "Credit Bureau", logoEmoji: "📊", docsUrl: "https://www.softpullsolutions.com/" },
+  { key: "experian", name: "Experian Credit API", description: "Direct hard credit pull from Experian for formal underwriting decisions.", category: "Credit Bureau", logoEmoji: "🏦", docsUrl: "https://developer.experian.com/" },
+  { key: "persona", name: "Persona Identity", description: "Automated KYC with document scanning, biometric verification, and AML database checks.", category: "KYC / Identity", logoEmoji: "🪪", docsUrl: "https://docs.withpersona.com/" },
+  { key: "jumio", name: "Jumio", description: "Enterprise identity verification with AI-powered document authentication and liveness detection.", category: "KYC / Identity", logoEmoji: "🔍", docsUrl: "https://docs.jumio.com/" },
+  { key: "plaid", name: "Plaid", description: "Connect to borrowers' bank accounts to pull transaction history and verify income for underwriting.", category: "Open Banking", logoEmoji: "🏛️", docsUrl: "https://plaid.com/docs/" },
+  { key: "stripe", name: "Stripe (ACH Payments)", description: "Collect loan payments via ACH direct debit and disburse funds to investors electronically.", category: "Payments / ACH", logoEmoji: "💳", docsUrl: "https://stripe.com/docs/ach-debit" },
+  { key: "dwolla", name: "Dwolla", description: "White-label ACH payment processing with same-day transfers and mass payouts for investor distributions.", category: "Payments / ACH", logoEmoji: "🔄", docsUrl: "https://developers.dwolla.com/" },
+  { key: "sendgrid", name: "SendGrid", description: "Transactional email for borrower notifications, payment reminders, and document delivery.", category: "Communications", logoEmoji: "📧", docsUrl: "https://docs.sendgrid.com/" },
+  { key: "twilio", name: "Twilio SMS", description: "SMS notifications for payment reminders, collection alerts, and borrower communications.", category: "Communications", logoEmoji: "💬", docsUrl: "https://www.twilio.com/docs" },
+];
+
 export default function IntegrationSettings() {
-  const { data: integrations, refetch, isLoading } = trpc.integrations.list.useQuery();
+  const { data: integrations, refetch, isLoading, error } = trpc.integrations.list.useQuery(undefined, {
+    retry: 1,
+  });
+
+  // Merge live data with static catalogue — static catalogue always wins for structure,
+  // live data enriches with isConfigured / testStatus / currentValues.
+  const liveMap = new Map((integrations ?? []).map((i) => [i.key, i]));
+  const mergedCatalogue: Integration[] = STATIC_CATALOGUE.map((def) => {
+    const live = liveMap.get(def.key);
+    return live ?? {
+      ...def,
+      fields: [],
+      isEnabled: true,
+      isConfigured: false,
+      testStatus: "untested" as const,
+      testMessage: null,
+      lastTestedAt: null,
+      currentValues: {},
+    };
+  });
 
   const grouped = CATEGORY_ORDER.reduce<Record<string, Integration[]>>((acc, cat) => {
-    acc[cat] = (integrations ?? []).filter((i) => i.category === cat);
+    acc[cat] = mergedCatalogue.filter((i) => i.category === cat);
     return acc;
   }, {});
 
-  const configuredCount = (integrations ?? []).filter((i) => i.isConfigured).length;
-  const connectedCount = (integrations ?? []).filter((i) => i.testStatus === "success").length;
+  const configuredCount = mergedCatalogue.filter((i) => i.isConfigured).length;
+  const connectedCount = mergedCatalogue.filter((i) => i.testStatus === "success").length;
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 p-6">
@@ -450,6 +485,17 @@ export default function IntegrationSettings() {
           </p>
         </div>
 
+        {/* Session error banner — shown when API call fails but catalogue still renders below */}
+        {error && (
+          <div className="flex items-start gap-3 bg-amber-500/10 border border-amber-500/20 rounded-lg px-4 py-3">
+            <AlertCircle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-700 dark:text-amber-300">
+              <span className="font-semibold">Session may have expired.</span> Configuration status cannot be loaded.
+              {" "}<button className="underline" onClick={() => refetch()}>Retry</button> or refresh the page to log in again.
+            </div>
+          </div>
+        )}
+
         {isLoading ? (
           <div className="flex items-center justify-center py-16">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -457,7 +503,7 @@ export default function IntegrationSettings() {
         ) : (
           CATEGORY_ORDER.map((category) => {
             const items = grouped[category] ?? [];
-            if (!items.length) return null;
+            // Always render — static catalogue ensures items are never empty
             return (
               <section key={category} className="space-y-3">
                 <div>

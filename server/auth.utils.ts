@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { ENV } from "./_core/env";
 
-const ACCESS_TOKEN_EXPIRY = "15m";
+const ACCESS_TOKEN_EXPIRY = "7d"; // Extended from 15m — refresh token handles revocation
 const REFRESH_TOKEN_EXPIRY_DAYS = 30;
 
 function getJwtSecret() {

@@ -550,3 +550,8 @@
 - [x] DealDetail: pass deal borrower fields into ESignTab
 - [x] LoanDetail: pass loan borrower fields into ESignTab
 - [x] SendDialog: pre-fill first signer with borrower data, allow editing
+
+## Bug Fix — Integrations Page
+- [ ] Diagnose why default integration cards are not rendering
+- [ ] Fix the root cause (likely INTEGRATION_CATALOG not merging with DB rows, or render error)
+- [ ] Verify all 10 integration cards visible after fix
