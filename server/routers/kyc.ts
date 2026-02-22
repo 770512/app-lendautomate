@@ -96,10 +96,10 @@ export const kycRouter = router({
       loanId: z.number().int().optional(),
       subjectType: z.enum(["borrower", "co_borrower", "guarantor", "entity"]).default("borrower"),
       subjectName: z.string().min(2),
-      subjectEmail: z.string().email().optional(),
+      subjectEmail: z.string().optional(),
       subjectPhone: z.string().optional(),
       subjectDob: z.string().optional(),
-      subjectSsnLast4: z.string().length(4).optional(),
+      subjectSsnLast4: z.string().refine(v => !v || v.length === 4, { message: "Must be 4 digits" }).optional(),
       subjectAddress: z.string().optional(),
       provider: z.enum(["persona", "manual", "jumio", "onfido"]).default("persona"),
     }))

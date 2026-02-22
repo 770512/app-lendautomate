@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals ORDER BY id DESC LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals ORDER BY id DESC LIMIT 1;",
+  "rows": [
+    {
+      "id": "30001",
+      "loanNumber": "LN-TEST-001",
+      "borrowerFirstName": "James",
+      "borrowerLastName": "Thornton",
+      "stage": "application"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\tstage\n30001\tLN-TEST-001\tJames\tThornton\tapplication\n",
+  "stderr": "",
+  "execution_time_ms": 1631
+}

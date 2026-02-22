@@ -1,0 +1,17 @@
+{
+  "query": "INSERT INTO deals (\n  tenantId, loanNumber, stage, productType,\n  borrowerFirstName, borrowerLastName, borrowerEmail,\n  loanAmount, interestRate, termMonths, paymentType,\n  originationFeePercent, processingFee,\n  propertyAddress, propertyCity, propertyState, propertyZip,\n  propertyValue, currency,\n  createdAt, updatedAt\n) VALUES (\n  30001, 'LN-TEST-001', 'application', 'bridge',\n  'James', 'Thornton', 'james.thornton@example.com',\n  350000, 10.00, 12, 'interest_only',\n  2.00, 995,\n  '123 Main Street', 'Los Angeles', 'CA', '90001',\n  500000, 'USD',\n  NOW(), NOW()\n);\nSELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals ORDER BY id DESC LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute INSERT INTO deals (\n  tenantId, loanNumber, stage, productType,\n  borrowerFirstName, borrowerLastName, borrowerEmail,\n  loanAmount, interestRate, termMonths, paymentType,\n  originationFeePercent, processingFee,\n  propertyAddress, propertyCity, propertyState, propertyZip,\n  propertyValue, currency,\n  createdAt, updatedAt\n) VALUES (\n  30001, 'LN-TEST-001', 'application', 'bridge',\n  'James', 'Thornton', 'james.thornton@example.com',\n  350000, 10.00, 12, 'interest_only',\n  2.00, 995,\n  '123 Main Street', 'Los Angeles', 'CA', '90001',\n  500000, 'USD',\n  NOW(), NOW()\n);\nSELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals ORDER BY id DESC LIMIT 1;",
+  "rows": [
+    {
+      "id": "30001",
+      "loanNumber": "LN-TEST-001",
+      "borrowerFirstName": "James",
+      "borrowerLastName": "Thornton",
+      "stage": "application"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\tstage\n30001\tLN-TEST-001\tJames\tThornton\tapplication\n",
+  "stderr": "",
+  "execution_time_ms": 1807
+}

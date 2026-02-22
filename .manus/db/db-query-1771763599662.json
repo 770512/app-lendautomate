@@ -1,0 +1,31 @@
+{
+  "query": "SHOW TABLES LIKE 'kyc_verifications';\nSHOW TABLES LIKE 'plaid_items';\nSHOW TABLES LIKE 'plaid_accounts';\nSHOW TABLES LIKE 'plaid_transactions';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'kyc_verifications';\nSHOW TABLES LIKE 'plaid_items';\nSHOW TABLES LIKE 'plaid_accounts';\nSHOW TABLES LIKE 'plaid_transactions';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "kyc_verifications"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (plaid_items)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "plaid_items"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (plaid_accounts)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "plaid_accounts"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (plaid_transactions)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)": "plaid_transactions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (kyc_verifications)\nkyc_verifications\nTables_in_oG9uRagPPwPnvxmgfgDpwX (plaid_items)\nplaid_items\nTables_in_oG9uRagPPwPnvxmgfgDpwX (plaid_accounts)\nplaid_accounts\nTables_in_oG9uRagPPwPnvxmgfgDpwX (plaid_transactions)\nplaid_transactions\n",
+  "stderr": "",
+  "execution_time_ms": 2190
+}

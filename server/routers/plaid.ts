@@ -12,7 +12,9 @@ function getTenantId(ctx: any): number {
 }
 
 function encryptToken(token: string): string {
-  const key = Buffer.from(process.env.JWT_SECRET ?? "default-secret-key-32-bytes-long!!", "utf8").slice(0, 32);
+  // Derive exactly 32 bytes from JWT_SECRET using SHA-256 to satisfy AES-256 key length requirement
+  const rawSecret = process.env.JWT_SECRET ?? "default-secret-key-for-plaid-token-encryption";
+  const key = crypto.createHash("sha256").update(rawSecret, "utf8").digest();
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(token, "utf8"), cipher.final()]);

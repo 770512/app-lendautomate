@@ -1,0 +1,458 @@
+{
+  "query": "DESCRIBE deals;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute DESCRIBE deals;",
+  "rows": [
+    {
+      "Field": "id",
+      "Type": "int(11)",
+      "Null": "NO",
+      "Key": "PRI",
+      "Default": "NULL",
+      "Extra": "auto_increment"
+    },
+    {
+      "Field": "tenantId",
+      "Type": "int(11)",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "leadId",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "loanNumber",
+      "Type": "varchar(50)",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerFirstName",
+      "Type": "varchar(100)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerLastName",
+      "Type": "varchar(100)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerEmail",
+      "Type": "varchar(320)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerPhone",
+      "Type": "varchar(30)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "borrowerCompany",
+      "Type": "varchar(200)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "coBorrowerName",
+      "Type": "varchar(200)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "propertyAddress",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "propertyCity",
+      "Type": "varchar(100)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "propertyState",
+      "Type": "varchar(50)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "propertyZip",
+      "Type": "varchar(20)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "propertyType",
+      "Type": "varchar(100)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "propertyValue",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "productType",
+      "Type": "varchar(100)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "bridge",
+      "Extra": ""
+    },
+    {
+      "Field": "loanPurpose",
+      "Type": "varchar(100)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "loanAmount",
+      "Type": "decimal(15,2)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "interestRate",
+      "Type": "decimal(6,4)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "termMonths",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "amortizationMonths",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "ltv",
+      "Type": "decimal(5,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "arv",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "arvLtv",
+      "Type": "decimal(5,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "originationFee",
+      "Type": "decimal(10,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "originationFeePercent",
+      "Type": "decimal(5,3)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "processingFee",
+      "Type": "decimal(10,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "otherFees",
+      "Type": "json",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "paymentType",
+      "Type": "enum('interest_only','amortizing','balloon')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "interest_only",
+      "Extra": ""
+    },
+    {
+      "Field": "prepaymentPenalty",
+      "Type": "tinyint(1)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "prepaymentMonths",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "jurisdiction",
+      "Type": "varchar(10)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "currency",
+      "Type": "enum('USD','CAD')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "USD",
+      "Extra": ""
+    },
+    {
+      "Field": "constructionBudget",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "numberOfDraws",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "rehabBudget",
+      "Type": "decimal(15,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "stage",
+      "Type": "enum('application','processing','underwriting','approved','conditional_approval','clear_to_close','closing','funded','withdrawn','declined')",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "application",
+      "Extra": ""
+    },
+    {
+      "Field": "assignedLO",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "assignedUW",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "assignedCL",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "applicationDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": ""
+    },
+    {
+      "Field": "targetCloseDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "approvalDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "fundedDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "withdrawnDate",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "creditScore",
+      "Type": "int(11)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "dscr",
+      "Type": "decimal(5,2)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "uwNotes",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "declineReason",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "compliancePack",
+      "Type": "varchar(50)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "createdAt",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": ""
+    },
+    {
+      "Field": "updatedAt",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+    },
+    {
+      "Field": "eligibilityStatus",
+      "Type": "enum('pending','eligible','ineligible','overridden')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "pending",
+      "Extra": ""
+    },
+    {
+      "Field": "eligibilityCheckedAt",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "eligibilityFailures",
+      "Type": "json",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nid\tint(11)\tNO\tPRI\tNULL\tauto_increment\ntenantId\tint(11)\tNO\tMUL\tNULL\t\nleadId\tint(11)\tYES\tMUL\tNULL\t\nloanNumber\tvarchar(50)\tNO\tMUL\tNULL\t\nborrowerFirstName\tvarchar(100)\tNO\t\tNULL\t\nborrowerLastName\tvarchar(100)\tNO\t\tNULL\t\nborrowerEmail\tvarchar(320)\tYES\t\tNULL\t\nborrowerPhone\tvarchar(30)\tYES\t\tNULL\t\nborrowerCompany\tvarchar(200)\tYES\t\tNULL\t\ncoBorrowerName\tvarchar(200)\tYES\t\tNULL\t\npropertyAddress\ttext\tYES\t\tNULL\t\npropertyCity\tvarchar(100)\tYES\t\tNULL\t\npropertyState\tvarchar(50)\tYES\t\tNULL\t\npropertyZip\tvarchar(20)\tYES\t\tNULL\t\npropertyType\tvarchar(100)\tYES\t\tNULL\t\npropertyValue\tdecimal(15,2)\tYES\t\tNULL\t\nproductType\tvarchar(100)\tNO\t\tbridge\t\nloanPurpose\tvarchar(100)\tYES\t\tNULL\t\nloanAmount\tdecimal(15,2)\tNO\t\tNULL\t\ninterestRate\tdecimal(6,4)\tYES\t\tNULL\t\ntermMonths\tint(11)\tYES\t\tNULL\t\namortizationMonths\tint(11)\tYES\t\tNULL\t\nltv\tdecimal(5,2)\tYES\t\tNULL\t\narv\tdecimal(15,2)\tYES\t\tNULL\t\narvLtv\tdecimal(5,2)\tYES\t\tNULL\t\noriginationFee\tdecimal(10,2)\tYES\t\tNULL\t\noriginationFeePercent\tdecimal(5,3)\tYES\t\tNULL\t\nprocessingFee\tdecimal(10,2)\tYES\t\tNULL\t\notherFees\tjson\tYES\t\tNULL\t\npaymentType\tenum('interest_only','amortizing','balloon')\tYES\t\tinterest_only\t\nprepaymentPenalty\ttinyint(1)\tYES\t\t0\t\nprepaymentMonths\tint(11)\tYES\t\tNULL\t\njurisdiction\tvarchar(10)\tYES\t\tNULL\t\ncurrency\tenum('USD','CAD')\tYES\t\tUSD\t\nconstructionBudget\tdecimal(15,2)\tYES\t\tNULL\t\nnumberOfDraws\tint(11)\tYES\t\tNULL\t\nrehabBudget\tdecimal(15,2)\tYES\t\tNULL\t\nstage\tenum('application','processing','underwriting','approved','conditional_approval','clear_to_close','closing','funded','withdrawn','declined')\tNO\tMUL\tapplication\t\nassignedLO\tint(11)\tYES\tMUL\tNULL\t\nassignedUW\tint(11)\tYES\tMUL\tNULL\t\nassignedCL\tint(11)\tYES\tMUL\tNULL\t\napplicationDate\ttimestamp\tYES\t\tCURRENT_TIMESTAMP\t\ntargetCloseDate\ttimestamp\tYES\t\tNULL\t\napprovalDate\ttimestamp\tYES\t\tNULL\t\nfundedDate\ttimestamp\tYES\t\tNULL\t\nwithdrawnDate\ttimestamp\tYES\t\tNULL\t\ncreditScore\tint(11)\tYES\t\tNULL\t\ndscr\tdecimal(5,2)\tYES\t\tNULL\t\nuwNotes\ttext\tYES\t\tNULL\t\ndeclineReason\ttext\tYES\t\tNULL\t\ncompliancePack\tvarchar(50)\tYES\t\tNULL\t\ncreatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nupdatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP\neligibilityStatus\tenum('pending','eligible','ineligible','overridden')\tYES\t\tpending\t\neligibilityCheckedAt\ttimestamp\tYES\t\tNULL\t\neligibilityFailures\tjson\tYES\t\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1628
+}
