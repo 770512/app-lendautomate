@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BarChart3, Building2, DollarSign, TrendingUp } from "lucide-react";
+import { AlertCircle, BarChart3, Building2, DollarSign, TrendingUp } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 
@@ -11,6 +11,14 @@ const fmtNum = (v: number | string | null | undefined, dec = 2) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Number(v ?? 0));
 const fmtUSD = (v: number | string | null | undefined) => "$" + fmtNum(v);
 const fmtDate = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleDateString() : "—");
+
+// Status badge colour mapping for capital call responses
+const ccStatusVariant = (s: string): "default" | "secondary" | "destructive" | "outline" => {
+  if (s === "paid") return "default";
+  if (s === "partial") return "secondary";
+  if (s === "overdue") return "destructive";
+  return "outline";
+};
 
 export default function InvestorPortal() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -79,6 +87,21 @@ export default function InvestorPortal() {
   }
 
   const { investor, subscriptions, distributions, summary } = portal;
+  // Extended fields returned by the enhanced getInvestorPortalData
+  const capitalCalls = (portal as Record<string, unknown>).capitalCalls as Array<{
+    id: number; capitalCallId: number; amountDue: string; amountPaid: string; status: string;
+    call: { id: number; callNumber: number; dueDate: Date | string; totalAmount: string; description?: string | null; status: string } | null;
+  }> | undefined;
+  const navHistoryByFund = (portal as Record<string, unknown>).navHistoryByFund as Record<number, Array<{ calculatedAt: Date | string; navPerUnit: string; totalNav: string }>> | undefined;
+  const pendingCapitalCalls = (summary as Record<string, unknown>).pendingCapitalCalls as number | undefined;
+
+  // Build fund name map from subscriptions
+  const fundNameMap: Record<number, string> = {};
+  subscriptions.forEach((sub) => {
+    if (sub.fund?.name) fundNameMap[sub.fundId] = sub.fund.name;
+  });
+
+  const pendingCCCount = (capitalCalls ?? []).filter(r => r.status === "pending" || r.status === "partial" || r.status === "overdue").length;
 
   return (
     <div className="p-6 space-y-6">
@@ -103,7 +126,13 @@ export default function InvestorPortal() {
           { label: "Total Committed", value: fmtUSD(summary.totalCommitted), icon: DollarSign, bg: "bg-blue-100", color: "text-blue-600" },
           { label: "Total Funded", value: fmtUSD(summary.totalFunded), icon: TrendingUp, bg: "bg-green-100", color: "text-green-600" },
           { label: "Total Distributed", value: fmtUSD(summary.totalDistributed), icon: BarChart3, bg: "bg-purple-100", color: "text-purple-600" },
-          { label: "Total Units", value: fmtNum(summary.totalUnits, 4), icon: Building2, bg: "bg-amber-100", color: "text-amber-600" },
+          {
+            label: "Pending Capital Calls",
+            value: fmtUSD(pendingCapitalCalls ?? 0),
+            icon: pendingCapitalCalls ? AlertCircle : Building2,
+            bg: pendingCapitalCalls ? "bg-red-100" : "bg-amber-100",
+            color: pendingCapitalCalls ? "text-red-600" : "text-amber-600",
+          },
         ].map((m) => (
           <Card key={m.label}>
             <CardContent className="p-4 flex items-center gap-3">
@@ -125,11 +154,28 @@ export default function InvestorPortal() {
         </div>
       )}
 
+      {/* Pending capital call alert */}
+      {pendingCCCount > 0 && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-red-600 mt-0.5 shrink-0" />
+          <div>
+            <p className="font-medium text-red-800">{pendingCCCount} Pending Capital Call{pendingCCCount > 1 ? "s" : ""}</p>
+            <p className="text-sm text-red-700 mt-1">You have outstanding capital call obligations totalling <strong>{fmtUSD(pendingCapitalCalls)}</strong>. Please review the Capital Calls tab.</p>
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
       <Tabs defaultValue="subscriptions">
         <TabsList>
           <TabsTrigger value="subscriptions">Fund Positions ({subscriptions.length})</TabsTrigger>
           <TabsTrigger value="distributions">Distributions ({distributions.length})</TabsTrigger>
+          <TabsTrigger value="capital-calls">
+            Capital Calls {pendingCCCount > 0 ? <span className="ml-1 inline-flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[10px]">{pendingCCCount}</span> : ""}
+          </TabsTrigger>
+          {navHistoryByFund && Object.keys(navHistoryByFund).length > 0 && (
+            <TabsTrigger value="nav-history">NAV History</TabsTrigger>
+          )}
           <TabsTrigger value="profile">Profile</TabsTrigger>
         </TabsList>
 
@@ -202,7 +248,9 @@ export default function InvestorPortal() {
                     <tbody>
                       {distributions.map((alloc) => (
                         <tr key={alloc.id} className="border-b hover:bg-muted/30">
-                          <td className="py-2 pr-4 font-medium">{alloc.distribution ? `Fund #${alloc.distribution.fundId}` : "—"}</td>
+                          <td className="py-2 pr-4 font-medium">
+                            {alloc.distribution ? (fundNameMap[alloc.distribution.fundId] ?? `Fund #${alloc.distribution.fundId}`) : "—"}
+                          </td>
                           <td className="py-2 pr-4">
                             <Badge variant="outline">{alloc.distribution?.distributionType?.replace(/_/g, " ") ?? "—"}</Badge>
                           </td>
@@ -226,6 +274,95 @@ export default function InvestorPortal() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* Capital Calls */}
+        <TabsContent value="capital-calls" className="mt-4">
+          <Card>
+            <CardHeader><CardTitle>Capital Call Notices</CardTitle></CardHeader>
+            <CardContent>
+              {!capitalCalls || capitalCalls.length === 0 ? (
+                <p className="text-center text-muted-foreground py-8">No capital calls found.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-muted-foreground text-xs">
+                        <th className="text-left py-2 pr-4">Call #</th>
+                        <th className="text-left py-2 pr-4">Due Date</th>
+                        <th className="text-right py-2 pr-4">Amount Due</th>
+                        <th className="text-right py-2 pr-4">Amount Paid</th>
+                        <th className="text-right py-2 pr-4">Remaining</th>
+                        <th className="text-center py-2">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {capitalCalls.map((cc) => {
+                        const remaining = parseFloat(cc.amountDue) - parseFloat(cc.amountPaid);
+                        return (
+                          <tr key={cc.id} className="border-b hover:bg-muted/30">
+                            <td className="py-2 pr-4 font-medium">
+                              {cc.call ? `Call #${cc.call.callNumber}` : `CC #${cc.capitalCallId}`}
+                            </td>
+                            <td className="py-2 pr-4 text-muted-foreground">{fmtDate(cc.call?.dueDate)}</td>
+                            <td className="py-2 pr-4 text-right font-medium">{fmtUSD(cc.amountDue)}</td>
+                            <td className="py-2 pr-4 text-right text-green-600">{fmtUSD(cc.amountPaid)}</td>
+                            <td className={`py-2 pr-4 text-right font-semibold ${remaining > 0 ? "text-red-600" : "text-muted-foreground"}`}>
+                              {remaining > 0 ? fmtUSD(remaining) : "—"}
+                            </td>
+                            <td className="py-2 text-center">
+                              <Badge variant={ccStatusVariant(cc.status)}>{cc.status}</Badge>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* NAV History */}
+        {navHistoryByFund && Object.keys(navHistoryByFund).length > 0 && (
+          <TabsContent value="nav-history" className="mt-4">
+            <div className="space-y-4">
+              {Object.entries(navHistoryByFund).map(([fundId, history]) => (
+                <Card key={fundId}>
+                  <CardHeader>
+                    <CardTitle className="text-base">{fundNameMap[Number(fundId)] ?? `Fund #${fundId}`} — NAV History</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {history.length === 0 ? (
+                      <p className="text-center text-muted-foreground py-4">No NAV history available.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b text-muted-foreground text-xs">
+                              <th className="text-left py-2 pr-4">Date</th>
+                              <th className="text-right py-2 pr-4">NAV per Unit</th>
+                              <th className="text-right py-2">Total NAV</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {[...history].reverse().map((row, i) => (
+                              <tr key={i} className="border-b hover:bg-muted/30">
+                                <td className="py-2 pr-4 text-muted-foreground">{fmtDate(row.calculatedAt)}</td>
+                                <td className="py-2 pr-4 text-right font-medium">{fmtUSD(row.navPerUnit)}</td>
+                                <td className="py-2 text-right">{fmtUSD(row.totalNav)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </TabsContent>
+        )}
 
         {/* Profile */}
         <TabsContent value="profile" className="mt-4">

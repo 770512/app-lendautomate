@@ -90,6 +90,8 @@ export default function Deals() {
   const [productFilter, setProductFilter] = useState<string>("all");
   const [eligibilityFilter, setEligibilityFilter] = useState<string>("all");
   const [loFilter, setLoFilter] = useState<string>("all");
+  const [uwFilter, setUwFilter] = useState<string>("all");
+  const [myDealsOnly, setMyDealsOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
@@ -117,7 +119,8 @@ export default function Deals() {
     stage: stageFilter !== "all" ? stageFilter : undefined,
     productType: productFilter !== "all" ? productFilter : undefined,
     eligibilityStatus: eligibilityFilter !== "all" ? eligibilityFilter : undefined,
-    assignedLO: loFilter !== "all" ? Number(loFilter) : undefined,
+    assignedLO: myDealsOnly ? (user as any)?.id : loFilter !== "all" ? Number(loFilter) : undefined,
+    assignedUW: myDealsOnly ? (user as any)?.id : uwFilter !== "all" ? Number(uwFilter) : undefined,
     sortBy: "createdAt",
     sortDir: "desc",
   });
@@ -268,8 +271,8 @@ export default function Deals() {
             {STAGES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Select value={loFilter} onValueChange={v => { setLoFilter(v); setPage(1); }}>
-          <SelectTrigger className="w-44"><SelectValue placeholder="Loan Officer" /></SelectTrigger>
+        <Select value={myDealsOnly ? "all" : loFilter} onValueChange={v => { setLoFilter(v); setMyDealsOnly(false); setPage(1); }} disabled={myDealsOnly}>
+          <SelectTrigger className="w-36"><SelectValue placeholder="Loan Officer" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All LOs</SelectItem>
             {staffList.map(u => (
@@ -277,6 +280,25 @@ export default function Deals() {
             ))}
           </SelectContent>
         </Select>
+        <Select value={myDealsOnly ? "all" : uwFilter} onValueChange={v => { setUwFilter(v); setMyDealsOnly(false); setPage(1); }} disabled={myDealsOnly}>
+          <SelectTrigger className="w-36"><SelectValue placeholder="Underwriter" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All UWs</SelectItem>
+            {staffList.map(u => (
+              <SelectItem key={u.id} value={String(u.id)}>{u.name || u.email}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <button
+          onClick={() => { setMyDealsOnly(v => !v); setLoFilter("all"); setUwFilter("all"); setPage(1); }}
+          className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors whitespace-nowrap ${
+            myDealsOnly
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-background text-muted-foreground hover:bg-muted border-border"
+          }`}
+        >
+          My Deals
+        </button>
         <div className="flex gap-1.5 items-center">
           {(["all", "ineligible", "eligible", "overridden"] as const).map(v => (
             <button

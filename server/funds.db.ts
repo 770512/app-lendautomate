@@ -567,36 +567,49 @@ export async function getInvestorPortalData(investorId: number, tenantId: number
   const investor = await getInvestorById(investorId, tenantId);
   if (!investor || !db) return null;
 
-  const { eq } = await import("drizzle-orm");
-  const {
-    investorSubscriptions,
-    funds: fundsTable,
-    distributions,
-    distributionAllocations,
-  } = await import("../drizzle/schema");
-
-  const subs = await db
+   const subs = await db
     .select()
     .from(investorSubscriptions)
-    .leftJoin(fundsTable, eq(investorSubscriptions.fundId, fundsTable.id))
+    .leftJoin(funds, eq(investorSubscriptions.fundId, funds.id))
     .where(eq(investorSubscriptions.investorId, investorId));
-
   const allocs = await db
     .select()
     .from(distributionAllocations)
     .leftJoin(distributions, eq(distributionAllocations.distributionId, distributions.id))
     .where(eq(distributionAllocations.investorId, investorId));
-
+  // Capital call responses for this investor
+  const capitalCallRows = await db
+    .select()
+    .from(capitalCallResponses)
+    .leftJoin(capitalCalls, eq(capitalCallResponses.capitalCallId, capitalCalls.id))
+    .where(eq(capitalCallResponses.investorId, investorId))
+    .orderBy(desc(capitalCalls.dueDate));
+  // NAV history for each fund this investor is subscribed to (last 24 data points)
+  const fundIds = Array.from(new Set(subs.map(r => r.investor_subscriptions.fundId)));
+  const navHistoryByFund: Record<number, Array<{ calculatedAt: Date; navPerUnit: string; totalNav: string }>> = {};
+  for (const fid of fundIds) {
+    const rows = await db
+      .select({ calculatedAt: fundNavHistory.calculatedAt, navPerUnit: fundNavHistory.navPerUnit, totalNav: fundNavHistory.totalNav })
+      .from(fundNavHistory)
+      .where(eq(fundNavHistory.fundId, fid))
+      .orderBy(desc(fundNavHistory.calculatedAt))
+      .limit(24);
+    navHistoryByFund[fid] = rows;
+  }
   const totalCommitted = subs.reduce((s, r) => s + parseFloat(r.investor_subscriptions.committedAmount ?? "0"), 0);
   const totalFunded = subs.reduce((s, r) => s + parseFloat(r.investor_subscriptions.fundedAmount ?? "0"), 0);
   const totalDistributed = allocs.reduce((s, r) => s + parseFloat(r.distribution_allocations.grossAmount ?? "0"), 0);
   const totalUnits = subs.reduce((s, r) => s + parseFloat(r.investor_subscriptions.unitsOwned ?? "0"), 0);
-
+  const pendingCapitalCalls = capitalCallRows
+    .filter(r => r.capital_call_responses.status !== "paid" && r.capital_call_responses.status !== "waived")
+    .reduce((s, r) => s + parseFloat(r.capital_call_responses.amountDue ?? "0"), 0);
   return {
     investor,
     subscriptions: subs.map(r => ({ ...r.investor_subscriptions, fund: r.funds })),
     distributions: allocs.map(r => ({ ...r.distribution_allocations, distribution: r.distributions })),
-    summary: { totalCommitted, totalFunded, totalDistributed, totalUnits },
+    capitalCalls: capitalCallRows.map(r => ({ ...r.capital_call_responses, call: r.capital_calls })),
+    navHistoryByFund,
+    summary: { totalCommitted, totalFunded, totalDistributed, totalUnits, pendingCapitalCalls },
   };
 }
 
