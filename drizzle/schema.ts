@@ -1818,3 +1818,85 @@ export const kycVerifications = mysqlTable("kyc_verifications", {
 ]);
 export type KycVerification = typeof kycVerifications.$inferSelect;
 export type InsertKycVerification = typeof kycVerifications.$inferInsert;
+
+// ─── Sprint 9: Open Banking (Plaid) ────────────────────────────────────────
+export const plaidItems = mysqlTable("plaid_items", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull(),
+  dealId: int("dealId"),
+  loanId: int("loanId"),
+  borrowerName: varchar("borrowerName", { length: 200 }),
+  borrowerEmail: varchar("borrowerEmail", { length: 200 }),
+  // Plaid credentials
+  accessToken: text("accessToken"), // encrypted in app layer
+  itemId: varchar("itemId", { length: 200 }),
+  institutionId: varchar("institutionId", { length: 100 }),
+  institutionName: varchar("institutionName", { length: 200 }),
+  // Status
+  status: mysqlEnum("status", ["pending", "active", "error", "disconnected"]).default("pending").notNull(),
+  consentExpiresAt: timestamp("consentExpiresAt"),
+  lastRefreshed: timestamp("lastRefreshed"),
+  errorCode: varchar("errorCode", { length: 100 }),
+  errorMessage: text("errorMessage"),
+  // Metadata
+  createdBy: int("createdBy").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_plaid_items_tenantId").on(t.tenantId),
+  index("idx_plaid_items_dealId").on(t.dealId),
+  index("idx_plaid_items_loanId").on(t.loanId),
+]);
+export type PlaidItem = typeof plaidItems.$inferSelect;
+export type InsertPlaidItem = typeof plaidItems.$inferInsert;
+
+export const plaidAccounts = mysqlTable("plaid_accounts", {
+  id: int("id").primaryKey().autoincrement(),
+  plaidItemId: int("plaidItemId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  // Plaid account fields
+  plaidAccountId: varchar("plaidAccountId", { length: 200 }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  officialName: varchar("officialName", { length: 200 }),
+  mask: varchar("mask", { length: 10 }),
+  type: mysqlEnum("type", ["depository", "credit", "loan", "investment", "other"]).notNull(),
+  subtype: varchar("subtype", { length: 100 }),
+  // Balances (in cents)
+  balanceCurrent: int("balanceCurrent"),
+  balanceAvailable: int("balanceAvailable"),
+  balanceLimit: int("balanceLimit"),
+  isoCurrencyCode: varchar("isoCurrencyCode", { length: 10 }).default("USD"),
+  // Verification
+  verificationStatus: mysqlEnum("verificationStatus", ["pending", "verified", "failed", "manually_verified"]).default("pending"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_plaid_accounts_itemId").on(t.plaidItemId),
+  index("idx_plaid_accounts_tenantId").on(t.tenantId),
+]);
+export type PlaidAccount = typeof plaidAccounts.$inferSelect;
+export type InsertPlaidAccount = typeof plaidAccounts.$inferInsert;
+
+export const plaidTransactions = mysqlTable("plaid_transactions", {
+  id: int("id").primaryKey().autoincrement(),
+  plaidAccountId: int("plaidAccountId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  // Plaid transaction fields
+  plaidTransactionId: varchar("plaidTransactionId", { length: 200 }).notNull(),
+  name: varchar("name", { length: 500 }).notNull(),
+  merchantName: varchar("merchantName", { length: 300 }),
+  amountCents: int("amountCents").notNull(), // positive = debit, negative = credit
+  isoCurrencyCode: varchar("isoCurrencyCode", { length: 10 }).default("USD"),
+  date: varchar("date", { length: 20 }).notNull(), // YYYY-MM-DD
+  pending: boolean("pending").default(false).notNull(),
+  category: varchar("category", { length: 200 }),
+  categoryId: varchar("categoryId", { length: 100 }),
+  paymentChannel: varchar("paymentChannel", { length: 100 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_plaid_txn_accountId").on(t.plaidAccountId),
+  index("idx_plaid_txn_tenantId").on(t.tenantId),
+  index("idx_plaid_txn_date").on(t.date),
+]);
+export type PlaidTransaction = typeof plaidTransactions.$inferSelect;
+export type InsertPlaidTransaction = typeof plaidTransactions.$inferInsert;

@@ -601,3 +601,10 @@
 - [x] Frontend: KycTab shared component with verification history and status badges
 - [x] Frontend: KYC tab in DealDetail.tsx
 - [ ] Zero TypeScript errors
+
+## Sprint 9 - Open Banking (Plaid)
+- [x] Add plaid_items, plaid_accounts, plaid_transactions tables to schema
+- [x] Run migration for Plaid tables
+- [x] Backend: plaidRouter (createLinkToken, exchangePublicToken, listItems, getAccounts, getTransactions, refreshBalances, disconnectItem, getCashFlowSummary)
+- [x] Frontend: OpenBankingTab component with Plaid Link simulation, account list, transaction drill-down, cash flow summary cards
+- [x] Frontend: Open Banking tab in DealDetail.tsx
