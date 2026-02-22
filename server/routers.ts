@@ -18,6 +18,7 @@ import { creditDecisioningRouter } from "./routers/creditDecisioning";
 import { achRouter } from "./routers/ach";
 import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
+import { syndicationRouter } from "./routers/syndication";
 import { getLoanStats } from "./servicing.db";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage } from "./deals.db";
@@ -1229,6 +1230,7 @@ export const appRouter = router({
   ach: achRouter,
   kyc: kycRouter,
   plaid: plaidRouter,
+  syndication: syndicationRouter,
 });
 
 export type AppRouter = typeof appRouter;

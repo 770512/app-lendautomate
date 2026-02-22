@@ -27,6 +27,7 @@ import { GenerateDocDialog } from "@/components/GenerateDocDialog";
 import { DecisionPanel } from "@/components/DecisionPanel";
 import { KycTab } from "@/components/KycTab";
 import { OpenBankingTab } from "@/components/OpenBankingTab";
+import { SyndicationTab } from "@/components/SyndicationTab";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -429,6 +430,7 @@ export default function DealDetail() {
           <TabsTrigger value="decision">Decision</TabsTrigger>
           <TabsTrigger value="kyc">KYC</TabsTrigger>
           <TabsTrigger value="open-banking">Open Banking</TabsTrigger>
+          <TabsTrigger value="syndication">Syndication</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
@@ -860,6 +862,13 @@ export default function DealDetail() {
             dealId={deal.id}
             borrowerName={`${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim() || undefined}
             borrowerEmail={deal.borrowerEmail ?? undefined}
+          />
+        </TabsContent>
+        <TabsContent value="syndication">
+          <SyndicationTab
+            dealId={deal.id}
+            loanAmount={Math.round(parseFloat(String(deal.loanAmount ?? 0)) * 100)}
+            borrowerName={`${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim() || undefined}
           />
         </TabsContent>
         <TabsContent value="esign">

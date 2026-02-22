@@ -1900,3 +1900,87 @@ export const plaidTransactions = mysqlTable("plaid_transactions", {
 ]);
 export type PlaidTransaction = typeof plaidTransactions.$inferSelect;
 export type InsertPlaidTransaction = typeof plaidTransactions.$inferInsert;
+
+// ─── Sprint 10: Deal Syndication / Co-Lending Rooms ──────────────────────────
+
+export const dealSyndications = mysqlTable("deal_syndications", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull(),
+  dealId: int("dealId").notNull(),
+  // Room metadata
+  roomName: varchar("roomName", { length: 300 }).notNull(),
+  description: text("description"),
+  status: mysqlEnum("status", ["open", "soft_closed", "closed", "cancelled"]).default("open").notNull(),
+  // Capital stack
+  totalLoanAmount: int("totalLoanAmount").notNull(), // cents
+  leadLenderAmount: int("leadLenderAmount").notNull(), // cents — amount retained by originator
+  syndicatedAmount: int("syndicatedAmount").default(0).notNull(), // cents — total committed by co-lenders
+  targetSyndicatedAmount: int("targetSyndicatedAmount").notNull(), // cents — target to raise
+  // Dates
+  closingDeadline: timestamp("closingDeadline"),
+  closedAt: timestamp("closedAt"),
+  // Ownership
+  createdBy: int("createdBy").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_syndications_tenantId").on(t.tenantId),
+  index("idx_syndications_dealId").on(t.dealId),
+]);
+export type DealSyndication = typeof dealSyndications.$inferSelect;
+export type InsertDealSyndication = typeof dealSyndications.$inferInsert;
+
+export const syndicationParticipants = mysqlTable("syndication_participants", {
+  id: int("id").primaryKey().autoincrement(),
+  syndicationId: int("syndicationId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  // Co-lender identity (can be internal user or external contact)
+  userId: int("userId"), // null if external
+  lenderName: varchar("lenderName", { length: 300 }).notNull(),
+  lenderEmail: varchar("lenderEmail", { length: 300 }),
+  lenderPhone: varchar("lenderPhone", { length: 50 }),
+  lenderType: mysqlEnum("lenderType", ["individual", "fund", "bank", "family_office", "other"]).default("individual").notNull(),
+  // Participation
+  participationPct: int("participationPct").notNull(), // basis points (e.g. 2500 = 25.00%)
+  commitmentAmount: int("commitmentAmount").notNull(), // cents
+  fundedAmount: int("fundedAmount").default(0).notNull(), // cents — actual wired amount
+  // Status
+  status: mysqlEnum("status", ["invited", "reviewing", "committed", "funded", "declined", "withdrawn"]).default("invited").notNull(),
+  invitedAt: timestamp("invitedAt").defaultNow().notNull(),
+  committedAt: timestamp("committedAt"),
+  fundedAt: timestamp("fundedAt"),
+  declinedAt: timestamp("declinedAt"),
+  declineReason: text("declineReason"),
+  // Notes
+  notes: text("notes"),
+  createdBy: int("createdBy").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_synd_participants_syndicationId").on(t.syndicationId),
+  index("idx_synd_participants_tenantId").on(t.tenantId),
+]);
+export type SyndicationParticipant = typeof syndicationParticipants.$inferSelect;
+export type InsertSyndicationParticipant = typeof syndicationParticipants.$inferInsert;
+
+export const syndicationActivity = mysqlTable("syndication_activity", {
+  id: int("id").primaryKey().autoincrement(),
+  syndicationId: int("syndicationId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  participantId: int("participantId"), // null for system events
+  userId: int("userId"), // who performed the action
+  activityType: mysqlEnum("activityType", [
+    "room_created", "participant_invited", "participant_committed",
+    "participant_funded", "participant_declined", "participant_withdrawn",
+    "participant_removed", "status_updated", "note_posted",
+    "document_shared", "room_closed", "room_cancelled",
+  ]).notNull(),
+  description: text("description").notNull(),
+  metadata: json("metadata"), // extra context (amounts, old/new status, etc.)
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_synd_activity_syndicationId").on(t.syndicationId),
+  index("idx_synd_activity_tenantId").on(t.tenantId),
+]);
+export type SyndicationActivityEntry = typeof syndicationActivity.$inferSelect;
+export type InsertSyndicationActivity = typeof syndicationActivity.$inferInsert;

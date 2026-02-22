@@ -608,3 +608,13 @@
 - [x] Backend: plaidRouter (createLinkToken, exchangePublicToken, listItems, getAccounts, getTransactions, refreshBalances, disconnectItem, getCashFlowSummary)
 - [x] Frontend: OpenBankingTab component with Plaid Link simulation, account list, transaction drill-down, cash flow summary cards
 - [x] Frontend: Open Banking tab in DealDetail.tsx
+
+## Sprint 10 — Deal Syndication / Co-Lending Rooms
+
+- [ ] Add syndication DB tables: deal_syndications, syndication_participants, syndication_activity
+- [ ] Apply Drizzle migration for syndication tables
+- [ ] Build syndicationRouter: create, getRoom, invite, updateParticipant, removeParticipant, postActivity, closeSyndication, getSyndicationStats
+- [ ] Build SyndicationTab component: deal room header, capital stack bar, participants table, invite dialog, activity feed
+- [x] Wire SyndicationTab into DealDetail (new "Syndication" tab)
+- [ ] Register syndicationRouter in appRouter
+- [ ] Verify end-to-end on live site
