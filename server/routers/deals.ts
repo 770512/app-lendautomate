@@ -219,7 +219,25 @@ export const dealsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      return listDeals(tenantId, input);
+      const result = await listDeals(tenantId, input);
+      // Resolve LO and UW names in one batch lookup
+      const userIds = [...new Set([
+        ...result.data.map(d => d.assignedLO).filter(Boolean),
+        ...result.data.map(d => d.assignedUW).filter(Boolean),
+      ])] as number[];
+      let userMap: Record<number, string> = {};
+      if (userIds.length > 0) {
+        const staff = await listUsers(tenantId, { limit: 200 });
+        userMap = Object.fromEntries(staff.data.map(u => [u.id, u.name || u.email]));
+      }
+      return {
+        ...result,
+        data: result.data.map(d => ({
+          ...d,
+          loName: d.assignedLO ? (userMap[d.assignedLO] ?? null) : null,
+          uwName: d.assignedUW ? (userMap[d.assignedUW] ?? null) : null,
+        })),
+      };
     }),
 
   // ── Get Single Deal ─────────────────────────────────────────────────────────

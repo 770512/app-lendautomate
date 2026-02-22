@@ -323,6 +323,12 @@ export default function Deals() {
                       {deal.propertyAddress && (
                         <p className="text-xs text-muted-foreground truncate max-w-xs">{deal.propertyAddress}</p>
                       )}
+                      {(deal as any).loName && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                          <span className="inline-block w-1 h-1 rounded-full bg-muted-foreground/40" />
+                          LO: <span className="font-medium text-foreground/70">{(deal as any).loName}</span>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
