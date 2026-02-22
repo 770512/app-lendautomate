@@ -15,7 +15,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
 import {
-  ArrowLeft, Building2, User, DollarSign, FileText, CheckSquare,
+  ArrowLeft, Building2, User, Users, DollarSign, FileText, CheckSquare,
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff
@@ -104,6 +104,11 @@ export default function DealDetail() {
   const utils = trpc.useUtils();
   const { user } = useAuth();
   const { data, isLoading } = trpc.deals.get.useQuery({ id: dealId });
+  const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
+  const assignMember = trpc.deals.assign.useMutation({
+    onSuccess: () => { toast.success("Assignment updated"); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
   const { data: overridesData, refetch: refetchOverrides } = trpc.deals.listEligibilityOverrides.useQuery(
     { dealId },
     { enabled: !isLoading && !!dealId }
@@ -483,6 +488,55 @@ export default function DealDetail() {
                 {deal.propertyValue && <div><span className="text-muted-foreground">Value:</span> <span className="font-medium">${parseFloat(String(deal.propertyValue)).toLocaleString()}</span></div>}
                 {deal.constructionBudget && <div><span className="text-muted-foreground">Construction Budget:</span> <span>${parseFloat(String(deal.constructionBudget)).toLocaleString()}</span></div>}
                 {deal.rehabBudget && <div><span className="text-muted-foreground">Rehab Budget:</span> <span>${parseFloat(String(deal.rehabBudget)).toLocaleString()}</span></div>}
+              </CardContent>
+            </Card>
+
+            {/* Team Assignment */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Users className="w-4 h-4 text-primary" /> Team Assignment
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <div>
+                  <Label className="text-xs text-muted-foreground">Loan Officer</Label>
+                  <Select
+                    value={(deal as any).assignedLO ? String((deal as any).assignedLO) : ""}
+                    onValueChange={v => assignMember.mutate({ id: dealId, assignedLO: v === "unassigned" ? null : Number(v) })}
+                  >
+                    <SelectTrigger className="mt-1 h-8 text-sm">
+                      <SelectValue placeholder="— Unassigned —" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">— Unassigned —</SelectItem>
+                      {staffList.map(u => (
+                        <SelectItem key={u.id} value={String(u.id)}>
+                          {u.name || u.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs text-muted-foreground">Underwriter</Label>
+                  <Select
+                    value={(deal as any).assignedUW ? String((deal as any).assignedUW) : ""}
+                    onValueChange={v => assignMember.mutate({ id: dealId, assignedUW: v === "unassigned" ? null : Number(v) })}
+                  >
+                    <SelectTrigger className="mt-1 h-8 text-sm">
+                      <SelectValue placeholder="— Unassigned —" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">— Unassigned —</SelectItem>
+                      {staffList.map(u => (
+                        <SelectItem key={u.id} value={String(u.id)}>
+                          {u.name || u.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </CardContent>
             </Card>
 

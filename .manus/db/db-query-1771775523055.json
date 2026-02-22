@@ -1,0 +1,31 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, assignedLO, assignedUW FROM deals LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, assignedLO, assignedUW FROM deals LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "loanNumber": "LN-2026-1-205877",
+      "borrowerFirstName": "Nitin",
+      "assignedLO": "4",
+      "assignedUW": "NULL"
+    },
+    {
+      "id": "2",
+      "loanNumber": "LN-2026-1-460929",
+      "borrowerFirstName": "Nitisha",
+      "assignedLO": "4",
+      "assignedUW": "NULL"
+    },
+    {
+      "id": "30001",
+      "loanNumber": "LN-TEST-001",
+      "borrowerFirstName": "James",
+      "assignedLO": "NULL",
+      "assignedUW": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tassignedLO\tassignedUW\n1\tLN-2026-1-205877\tNitin\t4\tNULL\n2\tLN-2026-1-460929\tNitisha\t4\tNULL\n30001\tLN-TEST-001\tJames\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1563
+}

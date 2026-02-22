@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
-  Building2, User, DollarSign, FileText, ChevronRight, ChevronLeft,
+  Building2, User, Users, DollarSign, FileText, ChevronRight, ChevronLeft,
   CheckCircle2, Loader2, Calculator
 } from "lucide-react";
 import { useLocalAuth } from "@/contexts/AuthContext";
@@ -89,6 +89,9 @@ export default function DealCreate() {
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
   const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
+  const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
+  const [assignedLO, setAssignedLO] = useState<number | undefined>(undefined);
+  const [assignedUW, setAssignedUW] = useState<number | undefined>(undefined);
   const createDeal = trpc.deals.create.useMutation({
     onSuccess: (data) => {
       toast.success(`Deal created! Loan #${data.loanNumber}`);
@@ -136,7 +139,7 @@ export default function DealCreate() {
 
   const onSubmit = (data: FormData) => {
     if (computedLtv) data.ltv = computedLtv;
-    createDeal.mutate(data);
+    createDeal.mutate({ ...data, assignedLO, assignedUW } as any);
   };
 
   const nextStep = () => setStep(s => Math.min(s + 1, 4));
@@ -407,6 +410,42 @@ export default function DealCreate() {
                         </p>
                       </div>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {/* Team Assignment */}
+              {staffList.length > 0 && (
+                <div className="grid grid-cols-2 gap-4 pt-2">
+                  <div>
+                    <Label className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> Assign Loan Officer</Label>
+                    <Select value={assignedLO ? String(assignedLO) : "unassigned"} onValueChange={v => setAssignedLO(v === "unassigned" ? undefined : Number(v))}>
+                      <SelectTrigger className="mt-1"><SelectValue placeholder="Select LO" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">— Unassigned —</SelectItem>
+                        {staffList.map(u => (
+                          <SelectItem key={u.id} value={String(u.id)}>
+                            {u.name || u.email}
+                            {u.role === "admin" && <span className="ml-1 text-xs text-muted-foreground">(Admin)</span>}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> Assign Underwriter</Label>
+                    <Select value={assignedUW ? String(assignedUW) : "unassigned"} onValueChange={v => setAssignedUW(v === "unassigned" ? undefined : Number(v))}>
+                      <SelectTrigger className="mt-1"><SelectValue placeholder="Select UW" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">— Unassigned —</SelectItem>
+                        {staffList.map(u => (
+                          <SelectItem key={u.id} value={String(u.id)}>
+                            {u.name || u.email}
+                            {u.role === "admin" && <span className="ml-1 text-xs text-muted-foreground">(Admin)</span>}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               )}

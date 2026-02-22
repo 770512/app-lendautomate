@@ -15,7 +15,7 @@ import {
   addDealNote, listDealNotes, updateDealNote, deleteDealNote,
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
-import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal } from "../db";
+import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers } from "../db";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -908,6 +908,16 @@ export const dealsRouter = router({
       });
       return { success: true, fileUrl, fileKey };
     }),
+
+  // ── Staff list for LO / UW assignment dropdowns ──────────────────────────
+  // Returns all active users in the tenant — used to populate the Assign LO
+  // and Assign UW dropdowns in the Deal form.
+  getStaff: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = (ctx.user as any).tenantId;
+    if (!tenantId) return [];
+    const result = await listUsers(tenantId, { status: "active", limit: 200 });
+    return result.data.map(u => ({ id: u.id, name: u.name, email: u.email, role: u.role }));
+  }),
 
   // Lightweight pending deals count for sidebar badge (review + approved stages)
   getPendingCount: protectedProcedure.query(async ({ ctx }) => {
