@@ -1404,3 +1404,51 @@ export const integrationSettings = mysqlTable("integration_settings", {
 ]);
 export type IntegrationSetting = typeof integrationSettings.$inferSelect;
 export type InsertIntegrationSetting = typeof integrationSettings.$inferInsert;
+
+// ─────────────────────────────────────────────
+// CREDIT REPORTS (Sprint 2 — Credit Bureau Pull)
+// ─────────────────────────────────────────────
+export const creditReports = mysqlTable("credit_reports", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").references(() => deals.id),
+  // Borrower info at time of pull
+  borrowerName: varchar("borrowerName", { length: 255 }).notNull(),
+  borrowerSsn: varchar("borrowerSsn", { length: 11 }), // last-4 only stored, e.g. "***-**-1234"
+  borrowerDob: varchar("borrowerDob", { length: 10 }), // YYYY-MM-DD
+  borrowerAddress: text("borrowerAddress"),
+  // Pull configuration
+  bureauProvider: mysqlEnum("bureauProvider", ["soft_pull_solutions", "experian", "equifax", "transunion", "simulation"]).notNull(),
+  pullType: mysqlEnum("pullType", ["soft", "hard"]).notNull().default("soft"),
+  bureaus: json("bureaus").$type<("experian" | "equifax" | "transunion")[]>().notNull(),
+  // Result
+  status: mysqlEnum("status", ["pending", "completed", "failed", "error"]).notNull().default("pending"),
+  // Scores per bureau
+  experianScore: int("experianScore"),
+  equifaxScore: int("equifaxScore"),
+  transunionScore: int("transunionScore"),
+  // Composite / recommended score
+  recommendedScore: int("recommendedScore"),
+  // Summary counts from report
+  totalAccounts: int("totalAccounts"),
+  openAccounts: int("openAccounts"),
+  derogAccounts: int("derogAccounts"),
+  publicRecords: int("publicRecords"),
+  inquiries: int("inquiries"),
+  totalDebt: int("totalDebt"), // in cents
+  monthlyObligations: int("monthlyObligations"), // in cents
+  // Full report JSON (from provider) — stored for audit/compliance
+  reportJson: json("reportJson"),
+  // Error info
+  errorMessage: text("errorMessage"),
+  // Audit
+  requestedBy: int("requestedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_credit_reports_tenantId").on(t.tenantId),
+  index("idx_credit_reports_dealId").on(t.dealId),
+  index("idx_credit_reports_status").on(t.status),
+]);
+export type CreditReport = typeof creditReports.$inferSelect;
+export type InsertCreditReport = typeof creditReports.$inferInsert;

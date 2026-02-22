@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
+import { CreditBureauTab } from "@/components/CreditBureauTab";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -419,6 +420,7 @@ export default function DealDetail() {
           </TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
+          <TabsTrigger value="credit">Credit</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
@@ -818,6 +820,14 @@ export default function DealDetail() {
               </Card>
             ))}
           </div>
+        </TabsContent>
+
+        <TabsContent value="credit">
+          <CreditBureauTab
+            dealId={deal.id}
+            borrowerName={`${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim()}
+            borrowerAddress={[deal.propertyAddress, deal.propertyCity, deal.propertyState].filter(Boolean).join(", ")}
+          />
         </TabsContent>
 
         {/* Eligibility & Overrides Tab */}

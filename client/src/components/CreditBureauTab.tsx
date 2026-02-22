@@ -1,0 +1,462 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Loader2, CreditCard, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Clock, TrendingUp, TrendingDown, Minus, RefreshCw, FileText } from "lucide-react";
+import { toast } from "sonner";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface CreditBureauTabProps {
+  dealId: number;
+  borrowerName?: string;
+  borrowerAddress?: string;
+}
+
+// ─── Score colour helper ──────────────────────────────────────────────────────
+function scoreColor(score: number | null | undefined): string {
+  if (!score) return "text-muted-foreground";
+  if (score >= 740) return "text-emerald-600";
+  if (score >= 670) return "text-blue-600";
+  if (score >= 580) return "text-amber-600";
+  return "text-red-600";
+}
+
+function scoreLabel(score: number | null | undefined): string {
+  if (!score) return "N/A";
+  if (score >= 740) return "Excellent";
+  if (score >= 670) return "Good";
+  if (score >= 580) return "Fair";
+  return "Poor";
+}
+
+function scoreBg(score: number | null | undefined): string {
+  if (!score) return "bg-muted";
+  if (score >= 740) return "bg-emerald-500/10 border-emerald-500/20";
+  if (score >= 670) return "bg-blue-500/10 border-blue-500/20";
+  if (score >= 580) return "bg-amber-500/10 border-amber-500/20";
+  return "bg-red-500/10 border-red-500/20";
+}
+
+// ─── Score Gauge ──────────────────────────────────────────────────────────────
+function ScoreGauge({ score, bureau }: { score: number | null | undefined; bureau: string }) {
+  const pct = score ? Math.min(100, Math.max(0, ((score - 300) / (850 - 300)) * 100)) : 0;
+  return (
+    <div className={`flex flex-col items-center gap-1 rounded-xl border p-4 ${scoreBg(score)}`}>
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{bureau}</p>
+      <p className={`text-3xl font-bold tabular-nums ${scoreColor(score)}`}>{score ?? "—"}</p>
+      <p className={`text-xs font-medium ${scoreColor(score)}`}>{scoreLabel(score)}</p>
+      {/* Mini bar */}
+      <div className="w-full h-1.5 rounded-full bg-muted mt-1">
+        <div
+          className={`h-1.5 rounded-full transition-all ${score && score >= 740 ? "bg-emerald-500" : score && score >= 670 ? "bg-blue-500" : score && score >= 580 ? "bg-amber-500" : "bg-red-500"}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="text-[10px] text-muted-foreground">300 – 850</p>
+    </div>
+  );
+}
+
+// ─── Pull Dialog ──────────────────────────────────────────────────────────────
+interface PullDialogProps {
+  open: boolean;
+  onClose: () => void;
+  dealId: number;
+  defaultBorrowerName: string;
+  defaultAddress: string;
+  onSuccess: () => void;
+}
+
+function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress, onSuccess }: PullDialogProps) {
+  const [borrowerName, setBorrowerName] = useState(defaultBorrowerName);
+  const [ssn, setSsn] = useState("");
+  const [dob, setDob] = useState("");
+  const [address, setAddress] = useState(defaultAddress);
+  const [provider, setProvider] = useState<"simulation" | "soft_pull_solutions">("simulation");
+  const [pullType, setPullType] = useState<"soft" | "hard">("soft");
+  const [bureaus, setBureaus] = useState<("experian" | "equifax" | "transunion")[]>(["experian", "equifax", "transunion"]);
+
+  const pullMutation = trpc.creditBureau.pullReport.useMutation({
+    onSuccess: () => {
+      toast.success("Credit report pulled successfully");
+      onSuccess();
+      onClose();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  function toggleBureau(b: "experian" | "equifax" | "transunion") {
+    setBureaus((prev) =>
+      prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b]
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CreditCard className="w-5 h-5 text-primary" />
+            Pull Credit Report
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          {/* Borrower */}
+          <div className="space-y-1">
+            <Label>Borrower Full Name <span className="text-red-500">*</span></Label>
+            <Input value={borrowerName} onChange={(e) => setBorrowerName(e.target.value)} placeholder="John Smith" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>SSN (last 4 only stored)</Label>
+              <Input value={ssn} onChange={(e) => setSsn(e.target.value)} placeholder="XXX-XX-1234" maxLength={11} />
+            </div>
+            <div className="space-y-1">
+              <Label>Date of Birth</Label>
+              <Input type="date" value={dob} onChange={(e) => setDob(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Current Address</Label>
+            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="123 Main St, City, ST 12345" />
+          </div>
+
+          {/* Provider */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Bureau Provider</Label>
+              <Select value={provider} onValueChange={(v) => setProvider(v as any)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="simulation">Simulation (Demo)</SelectItem>
+                  <SelectItem value="soft_pull_solutions">Soft Pull Solutions</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Pull Type</Label>
+              <Select value={pullType} onValueChange={(v) => setPullType(v as any)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="soft">Soft Pull (no inquiry)</SelectItem>
+                  <SelectItem value="hard">Hard Pull (inquiry)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Bureaus */}
+          <div className="space-y-2">
+            <Label>Bureaus to Pull</Label>
+            <div className="flex gap-4">
+              {(["experian", "equifax", "transunion"] as const).map((b) => (
+                <label key={b} className="flex items-center gap-2 cursor-pointer select-none">
+                  <Checkbox
+                    checked={bureaus.includes(b)}
+                    onCheckedChange={() => toggleBureau(b)}
+                  />
+                  <span className="text-sm capitalize">{b}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {provider === "soft_pull_solutions" && (
+            <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                Requires a configured Soft Pull Solutions API key. Go to <strong>Admin → Integrations</strong> to add it.
+              </p>
+            </div>
+          )}
+
+          {pullType === "hard" && (
+            <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-red-700 dark:text-red-300">
+                <strong>Hard pull</strong> will appear as an inquiry on the borrower's credit report and may temporarily lower their score.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={pullMutation.isPending}>Cancel</Button>
+          <Button
+            onClick={() => pullMutation.mutate({
+              dealId,
+              borrowerName,
+              borrowerSsn: ssn || undefined,
+              borrowerDob: dob || undefined,
+              borrowerAddress: address || undefined,
+              bureauProvider: provider,
+              pullType,
+              bureaus,
+            })}
+            disabled={pullMutation.isPending || !borrowerName || bureaus.length === 0}
+          >
+            {pullMutation.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Pulling…</>
+            ) : (
+              <><CreditCard className="w-4 h-4 mr-2" />Pull Report</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Report Detail Accordion ──────────────────────────────────────────────────
+function ReportRow({ report }: { report: any }) {
+  const [expanded, setExpanded] = useState(false);
+
+  const tradelines: any[] = (report.reportJson as any)?.tradelines ?? [];
+  const inquiries: any[] = (report.reportJson as any)?.inquiries ?? [];
+  const isSimulation = (report.reportJson as any)?.simulation === true;
+
+  return (
+    <div className="border rounded-xl overflow-hidden">
+      {/* Summary row */}
+      <button
+        className="w-full flex items-center gap-4 px-4 py-3 hover:bg-muted/40 transition-colors text-left"
+        onClick={() => setExpanded((v) => !v)}
+      >
+        {/* Status icon */}
+        <div className="flex-shrink-0">
+          {report.status === "completed" ? (
+            <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+          ) : report.status === "pending" ? (
+            <Loader2 className="w-5 h-5 text-blue-500 animate-spin" />
+          ) : (
+            <AlertTriangle className="w-5 h-5 text-red-500" />
+          )}
+        </div>
+
+        {/* Borrower + date */}
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium truncate">{report.borrowerName}</p>
+          <p className="text-xs text-muted-foreground">
+            {new Date(report.createdAt).toLocaleString()} · {report.bureauProvider.replace(/_/g, " ")} · {report.pullType} pull
+            {isSimulation && <span className="ml-1 text-amber-600">(simulation)</span>}
+          </p>
+        </div>
+
+        {/* Scores */}
+        {report.status === "completed" && (
+          <div className="flex gap-3 text-right flex-shrink-0">
+            {report.recommendedScore && (
+              <div>
+                <p className={`text-lg font-bold tabular-nums ${scoreColor(report.recommendedScore)}`}>{report.recommendedScore}</p>
+                <p className="text-[10px] text-muted-foreground">Recommended</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {report.status === "error" && (
+          <p className="text-xs text-red-500 max-w-48 truncate">{report.errorMessage}</p>
+        )}
+
+        {expanded ? <ChevronUp className="w-4 h-4 text-muted-foreground flex-shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground flex-shrink-0" />}
+      </button>
+
+      {/* Expanded detail */}
+      {expanded && report.status === "completed" && (
+        <div className="border-t px-4 py-4 space-y-5 bg-muted/20">
+          {/* Score gauges */}
+          <div className="grid grid-cols-3 gap-3">
+            <ScoreGauge score={report.experianScore} bureau="Experian" />
+            <ScoreGauge score={report.equifaxScore} bureau="Equifax" />
+            <ScoreGauge score={report.transunionScore} bureau="TransUnion" />
+          </div>
+
+          {/* Summary stats */}
+          <div className="grid grid-cols-4 gap-3">
+            {[
+              { label: "Total Accounts", value: report.totalAccounts },
+              { label: "Open Accounts", value: report.openAccounts },
+              { label: "Derogatory", value: report.derogAccounts, warn: report.derogAccounts > 0 },
+              { label: "Public Records", value: report.publicRecords, warn: report.publicRecords > 0 },
+              { label: "Inquiries", value: report.inquiries },
+              { label: "Total Debt", value: report.totalDebt ? `$${(report.totalDebt / 100).toLocaleString()}` : "—" },
+              { label: "Monthly Obligations", value: report.monthlyObligations ? `$${(report.monthlyObligations / 100).toLocaleString()}` : "—" },
+            ].map((s) => (
+              <div key={s.label} className="bg-background rounded-lg border px-3 py-2">
+                <p className="text-xs text-muted-foreground">{s.label}</p>
+                <p className={`text-base font-semibold ${s.warn ? "text-red-600" : ""}`}>{s.value ?? "—"}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Tradelines */}
+          {tradelines.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Tradelines ({tradelines.length})</p>
+              <div className="rounded-lg border overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50">
+                    <tr>
+                      <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Creditor</th>
+                      <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Type</th>
+                      <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Balance</th>
+                      <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Limit</th>
+                      <th className="text-center px-3 py-2 text-xs font-medium text-muted-foreground">Status</th>
+                      <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Opened</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tradelines.map((t: any, i: number) => (
+                      <tr key={i} className="border-t hover:bg-muted/30">
+                        <td className="px-3 py-2 font-medium">{t.creditor}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{t.type}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{t.balance ? `$${t.balance.toLocaleString()}` : "—"}</td>
+                        <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{t.limit ? `$${t.limit.toLocaleString()}` : "—"}</td>
+                        <td className="px-3 py-2 text-center">
+                          <Badge variant={t.status === "Current" ? "default" : "destructive"} className="text-[10px]">
+                            {t.status}
+                          </Badge>
+                        </td>
+                        <td className="px-3 py-2 text-right text-muted-foreground">{t.opened}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* Inquiries */}
+          {inquiries.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Recent Inquiries ({inquiries.length})</p>
+              <div className="flex flex-wrap gap-2">
+                {inquiries.map((q: any, i: number) => (
+                  <div key={i} className="flex items-center gap-1.5 bg-muted rounded-lg px-3 py-1.5 text-xs">
+                    <span className="font-medium">{q.creditor}</span>
+                    <span className="text-muted-foreground">·</span>
+                    <span className="text-muted-foreground">{q.date}</span>
+                    <Badge variant="outline" className="text-[10px] ml-1">{q.type}</Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Main Tab Component ───────────────────────────────────────────────────────
+export function CreditBureauTab({ dealId, borrowerName = "", borrowerAddress = "" }: CreditBureauTabProps) {
+  const [pullOpen, setPullOpen] = useState(false);
+
+  const { data: reports = [], isLoading, refetch } = trpc.creditBureau.listReports.useQuery(
+    { dealId },
+    { enabled: !!dealId }
+  );
+
+  const latestCompleted = reports.find((r: any) => r.status === "completed");
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-semibold">Credit Bureau Reports</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Pull soft or hard credit reports from Experian, Equifax, and TransUnion.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading}>
+            <RefreshCw className={`w-4 h-4 mr-1.5 ${isLoading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button size="sm" onClick={() => setPullOpen(true)}>
+            <CreditCard className="w-4 h-4 mr-1.5" />
+            Pull Report
+          </Button>
+        </div>
+      </div>
+
+      {/* Latest score summary */}
+      {latestCompleted && (
+        <div className="rounded-xl border bg-gradient-to-br from-primary/5 to-primary/10 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-sm font-semibold">Latest Credit Scores</p>
+            <p className="text-xs text-muted-foreground">{new Date(latestCompleted.createdAt).toLocaleDateString()}</p>
+          </div>
+          <div className="grid grid-cols-4 gap-3">
+            <ScoreGauge score={latestCompleted.experianScore} bureau="Experian" />
+            <ScoreGauge score={latestCompleted.equifaxScore} bureau="Equifax" />
+            <ScoreGauge score={latestCompleted.transunionScore} bureau="TransUnion" />
+            <div className={`flex flex-col items-center gap-1 rounded-xl border p-4 ${scoreBg(latestCompleted.recommendedScore)}`}>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Recommended</p>
+              <p className={`text-3xl font-bold tabular-nums ${scoreColor(latestCompleted.recommendedScore)}`}>
+                {latestCompleted.recommendedScore ?? "—"}
+              </p>
+              <p className={`text-xs font-medium ${scoreColor(latestCompleted.recommendedScore)}`}>
+                {scoreLabel(latestCompleted.recommendedScore)}
+              </p>
+              <div className="w-full h-1.5 rounded-full bg-muted mt-1">
+                <div
+                  className={`h-1.5 rounded-full ${latestCompleted.recommendedScore && latestCompleted.recommendedScore >= 740 ? "bg-emerald-500" : latestCompleted.recommendedScore && latestCompleted.recommendedScore >= 670 ? "bg-blue-500" : latestCompleted.recommendedScore && latestCompleted.recommendedScore >= 580 ? "bg-amber-500" : "bg-red-500"}`}
+                  style={{ width: `${latestCompleted.recommendedScore ? Math.min(100, ((latestCompleted.recommendedScore - 300) / 550) * 100) : 0}%` }}
+                />
+              </div>
+              <p className="text-[10px] text-muted-foreground">Composite</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report history */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        </div>
+      ) : reports.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-12 text-center border rounded-xl bg-muted/20">
+          <FileText className="w-10 h-10 text-muted-foreground mb-3" />
+          <p className="text-sm font-medium">No credit reports yet</p>
+          <p className="text-xs text-muted-foreground mt-1 max-w-xs">
+            Pull a credit report to assess this borrower's creditworthiness before underwriting.
+          </p>
+          <Button size="sm" className="mt-4" onClick={() => setPullOpen(true)}>
+            <CreditCard className="w-4 h-4 mr-1.5" />
+            Pull First Report
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Report History ({reports.length})
+          </p>
+          {reports.map((r: any) => (
+            <ReportRow key={r.id} report={r} />
+          ))}
+        </div>
+      )}
+
+      {/* Pull dialog */}
+      <PullDialog
+        open={pullOpen}
+        onClose={() => setPullOpen(false)}
+        dealId={dealId}
+        defaultBorrowerName={borrowerName}
+        defaultAddress={borrowerAddress}
+        onSuccess={refetch}
+      />
+    </div>
+  );
+}

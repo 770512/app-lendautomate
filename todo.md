@@ -555,3 +555,11 @@
 - [ ] Diagnose why default integration cards are not rendering
 - [ ] Fix the root cause (likely INTEGRATION_CATALOG not merging with DB rows, or render error)
 - [ ] Verify all 10 integration cards visible after fix
+
+## Sprint 2 — Credit Bureau Pull
+- [x] Add credit_reports table to schema
+- [x] Run migration for credit_reports table
+- [x] Backend: creditBureau router (pullReport, listReports, getReport)
+- [x] Frontend: CreditBureauTab shared component
+- [x] Frontend: Credit Bureau tab in DealDetail.tsx
+- [ ] Tests: creditBureau router unit tests
