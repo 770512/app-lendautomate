@@ -43,9 +43,9 @@ export const automationRouter = router({
     .input(z.object({
       name: z.string().min(1).max(255),
       description: z.string().optional(),
-      trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due"]),
+      trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert"]),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder"]),
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().default(true),
     }))
@@ -74,9 +74,9 @@ export const automationRouter = router({
       id: z.number(),
       name: z.string().min(1).max(255).optional(),
       description: z.string().optional(),
-      trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due"]).optional(),
+      trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]).optional(),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert"]).optional(),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder"]).optional(),
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().optional(),
     }))
@@ -257,6 +257,33 @@ export const automationRouter = router({
                 await logExecution(db, rule.id, tenantId, "deal", deal.id, "success", `Stage notification sent for deal #${deal.id}`);
                 executed++;
               }
+            }
+          }
+        }
+
+        // ── TRIGGER: payment_due ──────────────────────────────────────────
+        if (rule.trigger === "payment_due") {
+          const days = Number(cfg.daysBeforeDue ?? 7);
+          const alertDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+          const dueItems = await db
+            .select({ loanId: loanSchedule.loanId, id: loanSchedule.id, dueDate: loanSchedule.dueDate })
+            .from(loanSchedule)
+            .where(and(
+              eq(loanSchedule.tenantId, tenantId),
+              sql`${loanSchedule.status} IN ('due','scheduled')`,
+              lt(loanSchedule.dueDate, alertDate),
+              gte(loanSchedule.dueDate, now),
+            ))
+            .limit(100);
+
+          for (const item of dueItems) {
+            if (rule.action === "notify_owner" || rule.action === "send_borrower_reminder") {
+              await notifyOwner({
+                title: `Upcoming Payment Due — Loan #${item.loanId}`,
+                content: `A payment on Loan #${item.loanId} is due in ${days} days (${item.dueDate?.toLocaleDateString()}). Rule: "${rule.name}".`,
+              });
+              await logExecution(db, rule.id, tenantId, "loan", item.loanId, "success", `Payment reminder sent for schedule item #${item.id}`);
+              executed++;
             }
           }
         }

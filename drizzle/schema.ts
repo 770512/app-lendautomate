@@ -1119,12 +1119,14 @@ export const automationRules = mysqlTable("automation_rules", {
     "loan_maturity_alert",   // loan matures within N days
     "deal_stage_change",     // deal moves to a new stage
     "capital_call_due",      // capital call due within N days
+    "payment_due",           // upcoming payment within N days (borrower reminder)
   ]).notNull(),
   triggerConfig: json("triggerConfig"), // e.g. { daysBeforeMaturity: 30 } or { stage: "funded" }
   action: mysqlEnum("action", [
-    "notify_owner",          // push notification to platform owner
-    "assess_late_fee",       // add a late fee to the loan
-    "send_borrower_alert",   // log a reminder (borrower portal)
+    "notify_owner",           // push notification to platform owner
+    "assess_late_fee",        // add a late fee to the loan
+    "send_borrower_alert",    // log a reminder (borrower portal)
+    "send_borrower_reminder", // insert a borrower portal notification for upcoming payment
   ]).notNull(),
   actionConfig: json("actionConfig"), // e.g. { feeAmount: 50, feeType: "late_fee" }
   isActive: boolean("isActive").default(true).notNull(),

@@ -7,7 +7,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants } from "../drizzle/schema";
+import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications } from "../drizzle/schema";
 import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 
@@ -78,6 +78,45 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
             executed++;
           } else if (rule.action === "send_borrower_alert") {
             await logExecution(db, rule.id, tenantId, "loan", item.loanId, "success", `Borrower alert logged for overdue item #${item.id}`);
+            executed++;
+          }
+        }
+      }
+
+      // ── TRIGGER: payment_due (advance borrower payment reminder) ───────────
+      if (rule.trigger === "payment_due") {
+        const days = Number(cfg.daysBeforeDue ?? 7);
+        const alertDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
+        const upcomingPayments = await db
+          .select({ id: loanSchedule.id, loanId: loanSchedule.loanId, dueDate: loanSchedule.dueDate, amount: loanSchedule.totalDue })
+          .from(loanSchedule)
+          .where(and(
+            eq(loanSchedule.tenantId, tenantId),
+            sql`${loanSchedule.status} IN ('due','scheduled')`,
+            gte(loanSchedule.dueDate, now),
+            lt(loanSchedule.dueDate, alertDate),
+          ))
+          .limit(100);
+        for (const payment of upcomingPayments) {
+          if (rule.action === "notify_owner") {
+            const dueDateStr = payment.dueDate ? new Date(payment.dueDate).toLocaleDateString() : "upcoming";
+            await notifyOwner({
+              title: `Payment Due Soon — Loan #${payment.loanId}`,
+              content: `A payment of $${payment.amount} on Loan #${payment.loanId} is due on ${dueDateStr} (within ${days} days). Rule: "${rule.name}".`,
+            });
+            await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Payment reminder sent for schedule item #${payment.id} due ${payment.dueDate}`);
+            executed++;
+          } else if (rule.action === "send_borrower_reminder") {
+            await db.insert(borrowerNotifications).values({
+              loanId: payment.loanId,
+              tenantId,
+              type: "payment_reminder" as any,
+              title: `Payment Due in ${days} Days`,
+              message: `Your payment of $${payment.amount} is due on ${payment.dueDate ? new Date(payment.dueDate).toLocaleDateString() : "soon"}. Please ensure funds are available.`,
+              isRead: false,
+              createdAt: now,
+            } as any);
+            await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Borrower reminder created for schedule item #${payment.id}`);
             executed++;
           }
         }

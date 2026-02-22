@@ -17,6 +17,7 @@ import { toast } from "sonner";
 const TRIGGER_LABELS: Record<string, string> = {
   loan_overdue: "Loan Payment Overdue",
   loan_maturity_alert: "Loan Maturing Soon",
+  payment_due: "Upcoming Payment Reminder",
   deal_stage_change: "Deal Stage Changed",
   capital_call_due: "Capital Call Due Soon",
 };
@@ -25,11 +26,13 @@ const ACTION_LABELS: Record<string, string> = {
   notify_owner: "Notify Owner",
   assess_late_fee: "Assess Late Fee",
   send_borrower_alert: "Log Borrower Alert",
+  send_borrower_reminder: "Send Borrower Reminder",
 };
 
 const TRIGGER_COLORS: Record<string, string> = {
   loan_overdue: "bg-red-500/10 text-red-600 border-red-500/20",
   loan_maturity_alert: "bg-amber-500/10 text-amber-600 border-amber-500/20",
+  payment_due: "bg-green-500/10 text-green-600 border-green-500/20",
   deal_stage_change: "bg-blue-500/10 text-blue-600 border-blue-500/20",
   capital_call_due: "bg-purple-500/10 text-purple-600 border-purple-500/20",
 };
@@ -38,6 +41,7 @@ const ACTION_COLORS: Record<string, string> = {
   notify_owner: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
   assess_late_fee: "bg-orange-500/10 text-orange-600 border-orange-500/20",
   send_borrower_alert: "bg-teal-500/10 text-teal-600 border-teal-500/20",
+  send_borrower_reminder: "bg-cyan-500/10 text-cyan-600 border-cyan-500/20",
 };
 
 const DEAL_STAGES = [
@@ -295,6 +299,15 @@ export default function Automation() {
                 <Input type="number" min={1} max={365} placeholder="30"
                   value={form.triggerConfig.daysBeforeMaturity ?? ""}
                   onChange={e => setForm(f => ({ ...f, triggerConfig: { daysBeforeMaturity: Number(e.target.value) } }))} />
+              </div>
+            )}
+            {form.trigger === "payment_due" && (
+              <div className="space-y-1.5">
+                <Label>Days Before Payment Due</Label>
+                <Input type="number" min={1} max={30} placeholder="7"
+                  value={form.triggerConfig.daysBeforeDue ?? ""}
+                  onChange={e => setForm(f => ({ ...f, triggerConfig: { daysBeforeDue: Number(e.target.value) } }))} />
+                <p className="text-xs text-muted-foreground">Sends a reminder to the borrower portal N days before their next payment.</p>
               </div>
             )}
             {form.trigger === "capital_call_due" && (

@@ -618,3 +618,14 @@
 - [x] Wire SyndicationTab into DealDetail (new "Syndication" tab)
 - [ ] Register syndicationRouter in appRouter
 - [ ] Verify end-to-end on live site
+
+## Sprint 13 — Automated Reminders & Notifications
+- [x] Add payment_due trigger to automation schema enum
+- [x] Add send_borrower_reminder action to automation schema enum
+- [x] Apply migration for new enum values
+- [x] Add payment_due trigger handler in automation-cron.ts
+- [x] Fix Zod enum in automation router to include payment_due and send_borrower_reminder
+- [x] Update Automation UI TRIGGER_LABELS to include Upcoming Payment Reminder
+- [x] Update Automation UI ACTION_LABELS to include Send Borrower Reminder
+- [x] Add Days Before Payment Due config field to UI form
+- [x] Verify rule creation and execution log end-to-end on live site
