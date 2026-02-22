@@ -4,7 +4,7 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
   loans, loanSchedule, paymentTransactions, deals, funds,
-  investorSubscriptions, capitalCalls,
+  investorSubscriptions, capitalCalls, users,
 } from "../../drizzle/schema";
 import { eq, and, gte, lte, lt, sql, isNull } from "drizzle-orm";
 
@@ -588,5 +588,79 @@ export const reportsRouter = router({
       }
 
       return Array.from(monthMap.entries()).map(([month, products]) => ({ month, ...products }));
+    }),
+
+  // ── Loan Officer Performance ───────────────────────────────────────────────
+  // Per-user breakdown of deals assigned as Loan Officer (assignedLO).
+  // Supports two date windows for period comparison.
+  loanOfficerPerformance: protectedProcedure
+    .input(z.object({
+      currentFrom: z.string(),
+      currentTo:   z.string(),
+      priorFrom:   z.string().optional(),
+      priorTo:     z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      async function officerStats(from: Date, to: Date) {
+        // Deals created in window grouped by assignedLO
+        const dealRows = await db!
+          .select({
+            userId:      deals.assignedLO,
+            userName:    users.name,
+            userEmail:   users.email,
+            totalDeals:  sql<string>`count(distinct ${deals.id})`,
+            fundedDeals: sql<string>`sum(case when ${deals.stage} = 'funded' then 1 else 0 end)`,
+            totalVolume: sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
+            fundedVolume:sql<string>`coalesce(sum(case when ${deals.stage} = 'funded' then cast(${deals.loanAmount} as decimal(18,2)) else 0 end), 0)`,
+            avgLtv:      sql<string>`coalesce(avg(cast(${deals.ltv} as decimal(10,4))), 0)`,
+            avgRate:     sql<string>`coalesce(avg(cast(${deals.interestRate} as decimal(10,6))), 0)`,
+            avgLoanAmt:  sql<string>`coalesce(avg(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
+          })
+          .from(deals)
+          .leftJoin(users, eq(users.id, deals.assignedLO))
+          .where(and(
+            eq(deals.tenantId, tenantId),
+            gte(deals.createdAt, from),
+            lte(deals.createdAt, to),
+          ))
+          .groupBy(deals.assignedLO, users.name, users.email)
+          .orderBy(sql`sum(case when ${deals.stage} = 'funded' then cast(${deals.loanAmount} as decimal(18,2)) else 0 end) desc`);
+
+        return dealRows.map((r: any) => ({
+          userId:       r.userId,
+          userName:     r.userName ?? "Unassigned",
+          userEmail:    r.userEmail ?? "",
+          totalDeals:   Number(r.totalDeals),
+          fundedDeals:  Number(r.fundedDeals),
+          totalVolume:  Number(r.totalVolume),
+          fundedVolume: Number(r.fundedVolume),
+          avgLtv:       Number(r.avgLtv),
+          avgRate:      Number(r.avgRate),
+          avgLoanAmt:   Number(r.avgLoanAmt),
+          conversionRate: Number(r.totalDeals) > 0
+            ? (Number(r.fundedDeals) / Number(r.totalDeals)) * 100
+            : 0,
+        }));
+      }
+
+      const current = await officerStats(
+        new Date(input.currentFrom),
+        new Date(input.currentTo),
+      );
+
+      let prior: typeof current | null = null;
+      if (input.priorFrom && input.priorTo) {
+        prior = await officerStats(
+          new Date(input.priorFrom),
+          new Date(input.priorTo),
+        );
+      }
+
+      return { current, prior };
     }),
 });
