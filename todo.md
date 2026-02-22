@@ -544,3 +544,9 @@
 - [ ] Frontend: Pending Signatures widget on Dashboard
 - [x] Frontend: ESign tab in LoanDetail.tsx
 - [ ] Tests: esign router unit tests
+
+## E-Sign UX — Auto-populate Borrower
+- [x] ESignTab: accept optional borrowerName/borrowerEmail/coBorrowerName/coBorrowerEmail props
+- [x] DealDetail: pass deal borrower fields into ESignTab
+- [x] LoanDetail: pass loan borrower fields into ESignTab
+- [x] SendDialog: pre-fill first signer with borrower data, allow editing

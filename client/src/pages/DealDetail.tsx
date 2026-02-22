@@ -822,7 +822,12 @@ export default function DealDetail() {
 
         {/* Eligibility & Overrides Tab */}
         <TabsContent value="esign">
-          <ESignTab dealId={deal.id} />
+          <ESignTab
+            dealId={deal.id}
+            borrowerName={`${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim() || undefined}
+            borrowerEmail={deal.borrowerEmail ?? undefined}
+            coBorrowerName={(deal as any).coBorrowerName ?? undefined}
+          />
         </TabsContent>
 
         <TabsContent value="overrides">

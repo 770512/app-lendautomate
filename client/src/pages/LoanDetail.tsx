@@ -804,7 +804,11 @@ export default function LoanDetail() {
 
         {/* E-Signature Tab */}
         <TabsContent value="esign">
-          <ESignTab loanId={loanId} />
+          <ESignTab
+            loanId={loanId}
+            borrowerName={`${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || undefined}
+            borrowerEmail={loan.borrowerEmail ?? undefined}
+          />
         </TabsContent>
       </Tabs>
     </div>

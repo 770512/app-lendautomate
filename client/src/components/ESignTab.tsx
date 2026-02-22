@@ -111,14 +111,28 @@ type SendDialogProps = {
   dealId?: number;
   loanId?: number;
   onSent: () => void;
+  borrowerName?: string;
+  borrowerEmail?: string;
+  coBorrowerName?: string;
+  coBorrowerEmail?: string;
 };
 
-function SendDialog({ open, onClose, dealId, loanId, onSent }: SendDialogProps) {
+function SendDialog({ open, onClose, dealId, loanId, onSent, borrowerName, borrowerEmail, coBorrowerName, coBorrowerEmail }: SendDialogProps) {
+  const defaultSigners = () => {
+    const list: Array<{ name: string; email: string; role: string }> = [
+      { name: borrowerName ?? "", email: borrowerEmail ?? "", role: "Borrower" },
+    ];
+    if (coBorrowerName || coBorrowerEmail) {
+      list.push({ name: coBorrowerName ?? "", email: coBorrowerEmail ?? "", role: "Co-Borrower" });
+    }
+    return list;
+  };
+
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
-  const [signers, setSigners] = useState<Array<{ name: string; email: string; role: string }>>([
-    { name: "", email: "", role: "Borrower" },
-  ]);
+  const [signers, setSigners] = useState<Array<{ name: string; email: string; role: string }>>(
+    defaultSigners
+  );
   const [docUrl, setDocUrl] = useState("");
   const [docName, setDocName] = useState("Loan Agreement");
 
@@ -139,7 +153,7 @@ function SendDialog({ open, onClose, dealId, loanId, onSent }: SendDialogProps) 
   function resetForm() {
     setSubject("");
     setMessage("");
-    setSigners([{ name: "", email: "", role: "Borrower" }]);
+    setSigners(defaultSigners());
     setDocUrl("");
     setDocName("Loan Agreement");
   }
@@ -513,9 +527,13 @@ function EnvelopeCard({
 type ESignTabProps = {
   dealId?: number;
   loanId?: number;
+  borrowerName?: string;
+  borrowerEmail?: string;
+  coBorrowerName?: string;
+  coBorrowerEmail?: string;
 };
 
-export default function ESignTab({ dealId, loanId }: ESignTabProps) {
+export default function ESignTab({ dealId, loanId, borrowerName, borrowerEmail, coBorrowerName, coBorrowerEmail }: ESignTabProps) {
   const [sendOpen, setSendOpen] = useState(false);
 
   const { data: envelopes = [], refetch, isLoading } = trpc.esign.list.useQuery(
@@ -610,6 +628,10 @@ export default function ESignTab({ dealId, loanId }: ESignTabProps) {
         dealId={dealId}
         loanId={loanId}
         onSent={refetch}
+        borrowerName={borrowerName}
+        borrowerEmail={borrowerEmail}
+        coBorrowerName={coBorrowerName}
+        coBorrowerEmail={coBorrowerEmail}
       />
     </div>
   );
