@@ -221,14 +221,17 @@ export const dealsRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       const result = await listDeals(tenantId, input);
       // Resolve LO and UW names in one batch lookup
-      const userIds = [...new Set([
-        ...result.data.map(d => d.assignedLO).filter(Boolean),
-        ...result.data.map(d => d.assignedUW).filter(Boolean),
-      ])] as number[];
-      let userMap: Record<number, string> = {};
+      const rawIds = [
+        ...result.data.map(d => d.assignedLO),
+        ...result.data.map(d => d.assignedUW),
+      ].filter((id): id is number => id != null);
+      const userIds = Array.from(new Set(rawIds));
+      const userMap: Record<number, string> = {};
       if (userIds.length > 0) {
         const staff = await listUsers(tenantId, { limit: 200 });
-        userMap = Object.fromEntries(staff.data.map(u => [u.id, u.name || u.email]));
+        for (const u of staff.data) {
+          userMap[u.id] = u.name ?? u.email ?? String(u.id);
+        }
       }
       return {
         ...result,
