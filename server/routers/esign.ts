@@ -1,0 +1,390 @@
+/**
+ * E-Signature Router — Sprint 1
+ * Supports Dropbox Sign (HelloSign) as primary provider.
+ * Falls back to "simulated" mode when no API key is configured, so the UI
+ * is always functional for demos.
+ */
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { eq, and, desc } from "drizzle-orm";
+import { protectedProcedure, router } from "../_core/trpc";
+import { getDb } from "../db";
+import { eSignEnvelopes, integrationSettings } from "../../drizzle/schema";
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const ALGORITHM = "aes-256-gcm";
+import crypto from "crypto";
+
+function deriveKey() {
+  const secret = process.env.JWT_SECRET ?? "fallback-dev-secret-32-chars-min!";
+  return crypto.createHash("sha256").update(secret).digest();
+}
+
+function decrypt(stored: string): string {
+  try {
+    const [ivHex, tagHex, encHex] = stored.split(":");
+    const key = deriveKey();
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(ivHex, "hex"));
+    decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+    const dec = Buffer.concat([decipher.update(Buffer.from(encHex, "hex")), decipher.final()]);
+    return dec.toString("utf8");
+  } catch {
+    return "";
+  }
+}
+
+async function getDropboxSignKey(tenantId: number): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select()
+    .from(integrationSettings)
+    .where(
+      and(
+        eq(integrationSettings.tenantId, tenantId),
+        eq(integrationSettings.integrationKey, "dropbox_sign")
+      )
+    )
+    .limit(1);
+  if (!rows.length || !rows[0].isEnabled || !rows[0].encryptedValue) return null;
+  return decrypt(rows[0].encryptedValue) || null;
+}
+
+// ─── Dropbox Sign API call ─────────────────────────────────────────────────────
+
+async function dropboxSignRequest(
+  apiKey: string,
+  method: string,
+  path: string,
+  body?: Record<string, unknown>
+): Promise<{ ok: boolean; data: unknown; status: number }> {
+  const base64 = Buffer.from(`${apiKey}:`).toString("base64");
+  const res = await fetch(`https://api.hellosign.com/v3${path}`, {
+    method,
+    headers: {
+      Authorization: `Basic ${base64}`,
+      "Content-Type": "application/json",
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, data, status: res.status };
+}
+
+// ─── Router ───────────────────────────────────────────────────────────────────
+
+export const esignRouter = router({
+  /**
+   * List all envelopes for a deal or loan
+   */
+  list: protectedProcedure
+    .input(
+      z.object({
+        dealId: z.number().optional(),
+        loanId: z.number().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+
+      const conditions = [eq(eSignEnvelopes.tenantId, tenantId)];
+      if (input.dealId) conditions.push(eq(eSignEnvelopes.dealId, input.dealId));
+      if (input.loanId) conditions.push(eq(eSignEnvelopes.loanId, input.loanId));
+
+      const rows = await db
+        .select()
+        .from(eSignEnvelopes)
+        .where(and(...conditions))
+        .orderBy(desc(eSignEnvelopes.createdAt));
+      return rows;
+    }),
+
+  /**
+   * Send a new signature request
+   */
+  send: protectedProcedure
+    .input(
+      z.object({
+        dealId: z.number().optional(),
+        loanId: z.number().optional(),
+        subject: z.string().min(1),
+        message: z.string().optional(),
+        signers: z.array(
+          z.object({
+            name: z.string().min(1),
+            email: z.string().email(),
+            role: z.string().default("Signer"),
+            order: z.number().default(1),
+          })
+        ).min(1),
+        documentUrls: z.array(
+          z.object({
+            name: z.string(),
+            url: z.string().url(),
+          })
+        ).min(1),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const apiKey = await getDropboxSignKey(tenantId);
+
+      // Build signer objects with initial status
+      const signersWithStatus = input.signers.map((s) => ({
+        ...s,
+        status: "pending",
+        signedAt: undefined as string | undefined,
+        signingUrl: undefined as string | undefined,
+      }));
+
+      let externalEnvelopeId: string | undefined;
+      let provider: "dropbox_sign" | "docusign" | "adobe_sign" = "dropbox_sign";
+      let status: "draft" | "sent" = "draft";
+
+      if (apiKey) {
+        // Real Dropbox Sign API call
+        const signatureRequestBody: Record<string, unknown> = {
+          title: input.subject,
+          subject: input.subject,
+          message: input.message ?? "",
+          signers: input.signers.map((s, i) => ({
+            email_address: s.email,
+            name: s.name,
+            order: i,
+          })),
+          file_url: input.documentUrls.map((d) => d.url),
+          test_mode: 1, // remove for production
+        };
+
+        const result = await dropboxSignRequest(
+          apiKey,
+          "POST",
+          "/signature_request/send",
+          signatureRequestBody
+        );
+
+        if (!result.ok) {
+          const errData = result.data as { error?: { error_msg?: string } };
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: errData?.error?.error_msg ?? "Dropbox Sign API error",
+          });
+        }
+
+        const responseData = result.data as {
+          signature_request?: {
+            signature_request_id?: string;
+            signatures?: Array<{
+              signer_email_address: string;
+              sign_url?: string;
+            }>;
+          };
+        };
+        externalEnvelopeId = responseData.signature_request?.signature_request_id;
+        status = "sent";
+
+        // Attach signing URLs to signers
+        const signatures = responseData.signature_request?.signatures ?? [];
+        signersWithStatus.forEach((s) => {
+          const match = signatures.find(
+            (sig) => sig.signer_email_address === s.email
+          );
+          if (match?.sign_url) s.signingUrl = match.sign_url;
+        });
+      } else {
+        // Simulated mode — create a draft envelope for demo purposes
+        externalEnvelopeId = `sim_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        status = "sent"; // mark as sent in simulation
+        signersWithStatus.forEach((s, i) => {
+          s.signingUrl = `https://app.hellosign.com/sign/demo?signer=${i}&envelope=${externalEnvelopeId}`;
+        });
+      }
+
+      const [inserted] = await db
+        .insert(eSignEnvelopes)
+        .values({
+          tenantId,
+          dealId: input.dealId ?? null,
+          loanId: input.loanId ?? null,
+          provider,
+          externalEnvelopeId,
+          status,
+          subject: input.subject,
+          message: input.message ?? null,
+          signers: signersWithStatus,
+          documentUrls: input.documentUrls,
+          createdBy: ctx.user.id,
+        });
+
+      // Fetch the inserted row
+      const rows = await db
+        .select()
+        .from(eSignEnvelopes)
+        .where(eq(eSignEnvelopes.tenantId, tenantId))
+        .orderBy(desc(eSignEnvelopes.createdAt))
+        .limit(1);
+
+      return {
+        envelope: rows[0],
+        simulated: !apiKey,
+      };
+    }),
+
+  /**
+   * Void / cancel an envelope
+   */
+  void: protectedProcedure
+    .input(
+      z.object({
+        envelopeId: z.number(),
+        reason: z.string().min(1),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [envelope] = await db
+        .select()
+        .from(eSignEnvelopes)
+        .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+        .limit(1);
+
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND" });
+      if (envelope.status === "completed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot void a completed envelope" });
+      }
+
+      const apiKey = await getDropboxSignKey(tenantId);
+      if (apiKey && envelope.externalEnvelopeId && !envelope.externalEnvelopeId.startsWith("sim_")) {
+        await dropboxSignRequest(
+          apiKey,
+          "POST",
+          `/signature_request/cancel/${envelope.externalEnvelopeId}`
+        );
+      }
+
+      await db
+        .update(eSignEnvelopes)
+        .set({
+          status: "voided",
+          voidedAt: new Date(),
+          voidReason: input.reason,
+        })
+        .where(eq(eSignEnvelopes.id, input.envelopeId));
+
+      return { success: true };
+    }),
+
+  /**
+   * Sync status from Dropbox Sign API
+   */
+  sync: protectedProcedure
+    .input(z.object({ envelopeId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [envelope] = await db
+        .select()
+        .from(eSignEnvelopes)
+        .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+        .limit(1);
+
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const apiKey = await getDropboxSignKey(tenantId);
+      if (!apiKey || !envelope.externalEnvelopeId || envelope.externalEnvelopeId.startsWith("sim_")) {
+        return { synced: false, message: "No API key configured or simulated envelope" };
+      }
+
+      const result = await dropboxSignRequest(
+        apiKey,
+        "GET",
+        `/signature_request/${envelope.externalEnvelopeId}`
+      );
+
+      if (!result.ok) {
+        return { synced: false, message: "Failed to fetch from Dropbox Sign" };
+      }
+
+      const data = result.data as {
+        signature_request?: {
+          is_complete?: boolean;
+          is_declined?: boolean;
+          signatures?: Array<{
+            signer_email_address: string;
+            status_code: string;
+            signed_at?: number;
+          }>;
+        };
+      };
+
+      const sr = data.signature_request;
+      if (!sr) return { synced: false, message: "No data returned" };
+
+      let newStatus: "sent" | "delivered" | "completed" | "declined" = "sent";
+      if (sr.is_complete) newStatus = "completed";
+      else if (sr.is_declined) newStatus = "declined";
+
+      // Update signer statuses
+      const updatedSigners = (envelope.signers ?? []).map((s) => {
+        const match = (sr.signatures ?? []).find(
+          (sig) => sig.signer_email_address === s.email
+        );
+        if (match) {
+          return {
+            ...s,
+            status: match.status_code === "signed" ? "signed" : "pending",
+            signedAt: match.signed_at
+              ? new Date(match.signed_at * 1000).toISOString()
+              : s.signedAt,
+          };
+        }
+        return s;
+      });
+
+      await db
+        .update(eSignEnvelopes)
+        .set({
+          status: newStatus,
+          signers: updatedSigners,
+          completedAt: newStatus === "completed" ? new Date() : envelope.completedAt,
+        })
+        .where(eq(eSignEnvelopes.id, input.envelopeId));
+
+      return { synced: true, status: newStatus };
+    }),
+
+  /**
+   * Get a single envelope by ID
+   */
+  get: protectedProcedure
+    .input(z.object({ envelopeId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return null;
+
+      const [row] = await db
+        .select()
+        .from(eSignEnvelopes)
+        .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+        .limit(1);
+
+      return row ?? null;
+    }),
+});

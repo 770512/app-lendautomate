@@ -24,6 +24,7 @@ import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
 } from "lucide-react";
+import ESignTab from "@/components/ESignTab";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -507,6 +508,7 @@ export default function LoanDetail() {
           <TabsTrigger value="ledger">Ledger ({ledgerEntries.length})</TabsTrigger>
           <TabsTrigger value="fees">Fees ({fees.length})</TabsTrigger>
           <TabsTrigger value="details">Loan Details</TabsTrigger>
+          <TabsTrigger value="esign">E-Sign</TabsTrigger>
         </TabsList>
 
         {/* Amortization Schedule */}
@@ -798,6 +800,11 @@ export default function LoanDetail() {
               </CardContent>
             </Card>
           </div>
+        </TabsContent>
+
+        {/* E-Signature Tab */}
+        <TabsContent value="esign">
+          <ESignTab loanId={loanId} />
         </TabsContent>
       </Tabs>
     </div>

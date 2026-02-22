@@ -516,12 +516,12 @@
 ## Sprint 1 — Native e-Signature
 - [x] Add esign_envelopes table to schema
 - [x] Run migration for esign_envelopes table
-- [ ] Backend: esign router (createEnvelope, sendEnvelope, getEnvelope, voidEnvelope, listByDeal, listByLoan)
+- [x] Backend: esign router (send, list, void, sync, get)
 - [ ] Backend: Dropbox Sign API integration using stored key from integration_settings
-- [ ] Frontend: ESign tab in DealDetail.tsx
-- [ ] Frontend: ESignModal.tsx (select docs → add signers → send)
+- [x] Frontend: ESign tab in DealDetail.tsx
+- [x] Frontend: ESignTab shared component (inline send dialog)
 - [ ] Frontend: Pending Signatures widget on Dashboard
-- [ ] Frontend: ESign tab in LoanDetail.tsx
+- [x] Frontend: ESign tab in LoanDetail.tsx
 - [ ] Tests: esign router unit tests
 
 ## Integration Settings (Admin Panel — API Key Management)
@@ -537,10 +537,10 @@
 ## Sprint 1 — Native e-Signature
 - [x] Add esign_envelopes table to schema
 - [x] Run migration for esign_envelopes table
-- [ ] Backend: esign router (createEnvelope, sendEnvelope, getEnvelope, voidEnvelope, listByDeal, listByLoan)
+- [x] Backend: esign router (send, list, void, sync, get)
 - [ ] Backend: Dropbox Sign API integration using stored key from integration_settings
-- [ ] Frontend: ESign tab in DealDetail.tsx
-- [ ] Frontend: ESignModal.tsx (select docs, add signers, send)
+- [x] Frontend: ESign tab in DealDetail.tsx
+- [x] Frontend: ESignTab shared component (inline send dialog)
 - [ ] Frontend: Pending Signatures widget on Dashboard
-- [ ] Frontend: ESign tab in LoanDetail.tsx
+- [x] Frontend: ESign tab in LoanDetail.tsx
 - [ ] Tests: esign router unit tests

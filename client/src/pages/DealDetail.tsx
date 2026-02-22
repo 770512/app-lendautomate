@@ -21,6 +21,7 @@ import {
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
+import ESignTab from "@/components/ESignTab";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -418,6 +419,7 @@ export default function DealDetail() {
           </TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
+          <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
               <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
@@ -819,6 +821,10 @@ export default function DealDetail() {
         </TabsContent>
 
         {/* Eligibility & Overrides Tab */}
+        <TabsContent value="esign">
+          <ESignTab dealId={deal.id} />
+        </TabsContent>
+
         <TabsContent value="overrides">
           <div className="space-y-4">
             {/* Eligibility Status Card */}
