@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
-import AppLayout from "@/components/AppLayout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -420,8 +419,7 @@ export default function IntegrationSettings() {
   const connectedCount = (integrations ?? []).filter((i) => i.testStatus === "success").length;
 
   return (
-    <AppLayout>
-      <div className="max-w-4xl mx-auto space-y-6 p-6">
+    <div className="max-w-4xl mx-auto space-y-6 p-6">
         {/* Header */}
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -483,7 +481,6 @@ export default function IntegrationSettings() {
             );
           })
         )}
-      </div>
-    </AppLayout>
+    </div>
   );
 }
