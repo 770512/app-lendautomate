@@ -1,0 +1,15 @@
+{
+  "query": "SELECT loanNumber, CAST(interestRate AS DECIMAL(10,6)) as rate, CAST(originalPrincipal AS DECIMAL(15,2)) as principal FROM loans LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT loanNumber, CAST(interestRate AS DECIMAL(10,6)) as rate, CAST(originalPrincipal AS DECIMAL(15,2)) as principal FROM loans LIMIT 5;",
+  "rows": [
+    {
+      "loanNumber": "LN-2025-0001",
+      "rate": "9.500000",
+      "principal": "350000.00"
+    }
+  ],
+  "messages": [],
+  "stdout": "loanNumber\trate\tprincipal\nLN-2025-0001\t9.500000\t350000.00\n",
+  "stderr": "",
+  "execution_time_ms": 1589
+}

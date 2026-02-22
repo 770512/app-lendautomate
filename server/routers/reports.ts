@@ -269,4 +269,231 @@ export const reportsRouter = router({
         })),
       };
     }),
+
+  // ── Portfolio KPIs (Sprint 15) ────────────────────────────────────────────
+  portfolioKpis: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      // Weighted average metrics from active loans joined with deals for LTV
+      const loanMetrics = await db
+        .select({
+          totalLoans: sql<string>`count(*)`,
+          activeLoans: sql<string>`sum(case when ${loans.status} = 'active' then 1 else 0 end)`,
+          delinquentLoans: sql<string>`sum(case when ${loans.status} in ('delinquent','default') then 1 else 0 end)`,
+          totalPrincipal: sql<string>`coalesce(sum(${loans.currentPrincipal}), 0)`,
+          activePrincipal: sql<string>`coalesce(sum(case when ${loans.status} = 'active' then ${loans.currentPrincipal} else 0 end), 0)`,
+          weightedRate: sql<string>`coalesce(sum(cast(${loans.interestRate} as decimal(10,6)) * cast(${loans.currentPrincipal} as decimal(18,2))), 0)`,
+          weightedTerm: sql<string>`coalesce(sum(cast(${loans.termMonths} as decimal(10,2)) * cast(${loans.currentPrincipal} as decimal(18,2))), 0)`,
+          totalInterestPaid: sql<string>`coalesce(sum(${loans.totalInterestPaid}), 0)`,
+          totalOriginalPrincipal: sql<string>`coalesce(sum(${loans.originalPrincipal}), 0)`,
+        })
+        .from(loans)
+        .where(eq(loans.tenantId, tenantId));
+
+      // Average LTV from deals (deals have LTV field)
+      const ltvMetrics = await db
+        .select({
+          avgLtv: sql<string>`coalesce(avg(cast(${deals.ltv} as decimal(10,4))), 0)`,
+          avgLoanAmount: sql<string>`coalesce(avg(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
+          fundedCount: sql<string>`sum(case when ${deals.stage} = 'funded' then 1 else 0 end)`,
+          totalCount: sql<string>`count(*)`,
+        })
+        .from(deals)
+        .where(eq(deals.tenantId, tenantId));
+
+      const m = loanMetrics[0];
+      const l = ltvMetrics[0];
+      const totalPrincipal = Number(m?.totalPrincipal ?? 0);
+      const activePrincipal = Number(m?.activePrincipal ?? 0);
+      const weightedRate = Number(m?.weightedRate ?? 0);
+      const weightedTerm = Number(m?.weightedTerm ?? 0);
+      const totalInterestPaid = Number(m?.totalInterestPaid ?? 0);
+      const totalOriginalPrincipal = Number(m?.totalOriginalPrincipal ?? 0);
+      const activeLoans = Number(m?.activeLoans ?? 0);
+      const delinquentLoans = Number(m?.delinquentLoans ?? 0);
+      const totalLoans = Number(m?.totalLoans ?? 0);
+      const fundedCount = Number(l?.fundedCount ?? 0);
+      const totalDeals = Number(l?.totalCount ?? 0);
+
+      return {
+        totalLoans,
+        activeLoans,
+        delinquentLoans,
+        totalAUM: activePrincipal,
+        avgLtv: Number(l?.avgLtv ?? 0),
+        avgLoanAmount: Number(l?.avgLoanAmount ?? 0),
+        // Weighted average interest rate (annualized %) — interestRate stored as e.g. 9.5000 = 9.5%
+        wair: activePrincipal > 0 ? weightedRate / activePrincipal : 0,
+        // Weighted average maturity in months
+        wam: activePrincipal > 0 ? weightedTerm / activePrincipal : 0,
+        // Portfolio yield: total interest paid / avg outstanding principal
+        portfolioYield: totalOriginalPrincipal > 0 ? (totalInterestPaid / totalOriginalPrincipal) * 100 : 0,
+        // Delinquency rate
+        delinquencyRate: totalLoans > 0 ? (delinquentLoans / totalLoans) * 100 : 0,
+        // Deal conversion rate (funded / total)
+        conversionRate: totalDeals > 0 ? (fundedCount / totalDeals) * 100 : 0,
+      };
+    }),
+
+  // ── Monthly Origination Trend (last 12 months) ────────────────────────────
+  originationTrend: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
+      twelveMonthsAgo.setDate(1);
+      twelveMonthsAgo.setHours(0, 0, 0, 0);
+
+      const rows = await db
+        .select({
+          month: sql<string>`date_format(${loans.fundedDate}, '%Y-%m')`,
+          count: sql<string>`count(*)`,
+          totalAmount: sql<string>`coalesce(sum(${loans.originalPrincipal}), 0)`,
+          avgRate: sql<string>`coalesce(avg(cast(${loans.interestRate} as decimal(10,6))), 0)`,
+          avgLtv: sql<string>`coalesce(avg(cast(${deals.ltv} as decimal(10,4))), 0)`,
+        })
+        .from(loans)
+        .leftJoin(deals, eq(deals.id, loans.dealId))
+        .where(and(
+          eq(loans.tenantId, tenantId),
+          gte(loans.fundedDate, twelveMonthsAgo),
+        ))
+        .groupBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`)
+        .orderBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`);
+
+      return rows.map((r: any) => ({
+        month: r.month,
+        count: Number(r.count),
+        totalAmount: Number(r.totalAmount),
+        avgRate: Number(r.avgRate) * 100,
+        avgLtv: Number(r.avgLtv),
+      }));
+    }),
+
+  // ── Deal Stage Conversion Rates ───────────────────────────────────────────
+  conversionRates: protectedProcedure
+    .input(z.object({
+      fromDate: z.string().optional(),
+      toDate: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const now = new Date();
+      const from = input.fromDate ? new Date(input.fromDate) : new Date(now.getFullYear(), 0, 1);
+      const to = input.toDate ? new Date(input.toDate) : now;
+
+      const stageCounts = await db
+        .select({
+          stage: deals.stage,
+          count: sql<string>`count(*)`,
+          totalAmount: sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
+          avgDays: sql<string>`coalesce(avg(datediff(${deals.updatedAt}, ${deals.createdAt})), 0)`,
+        })
+        .from(deals)
+        .where(and(
+          eq(deals.tenantId, tenantId),
+          gte(deals.createdAt, from),
+          lte(deals.createdAt, to),
+        ))
+        .groupBy(deals.stage);
+
+      const STAGE_ORDER = [
+        "application", "processing", "underwriting", "approved",
+        "conditional_approval", "clear_to_close", "closing", "funded",
+      ];
+      const stageMap = new Map(stageCounts.map(r => [r.stage as string, r]));
+      const totalDeals = stageCounts.reduce((s, r) => s + Number(r.count), 0);
+
+      return STAGE_ORDER.map(stage => {
+        const r = stageMap.get(stage);
+        const count = Number(r?.count ?? 0);
+        return {
+          stage,
+          count,
+          totalAmount: Number(r?.totalAmount ?? 0),
+          avgDaysInStage: Number(r?.avgDays ?? 0),
+          conversionPct: totalDeals > 0 ? Math.round((count / totalDeals) * 100) : 0,
+        };
+      });
+    }),
+
+  // ── Property State Distribution ───────────────────────────────────────────
+  geographyBreakdown: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      const rows = await db
+        .select({
+          state: deals.propertyState,
+          count: sql<string>`count(*)`,
+          totalAmount: sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
+          avgLtv: sql<string>`coalesce(avg(cast(${deals.ltv} as decimal(10,4))), 0)`,
+        })
+        .from(deals)
+        .where(and(
+          eq(deals.tenantId, tenantId),
+          sql`${deals.propertyState} is not null`,
+        ))
+        .groupBy(deals.propertyState)
+        .orderBy(sql`count(*) desc`);
+
+      return rows.map((r: any) => ({
+        state: r.state || "Unknown",
+        count: Number(r.count),
+        totalAmount: Number(r.totalAmount),
+        avgLtv: Number(r.avgLtv),
+      }));
+    }),
+
+  // ── Product Mix Trend (monthly, last 12 months) ───────────────────────────
+  productMixTrend: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 11);
+      twelveMonthsAgo.setDate(1);
+      twelveMonthsAgo.setHours(0, 0, 0, 0);
+
+      const rows = await db
+        .select({
+          month: sql<string>`date_format(${loans.fundedDate}, '%Y-%m')`,
+          productType: loans.productType,
+          count: sql<string>`count(*)`,
+          totalAmount: sql<string>`coalesce(sum(${loans.originalPrincipal}), 0)`,
+        })
+        .from(loans)
+        .where(and(
+          eq(loans.tenantId, tenantId),
+          gte(loans.fundedDate, twelveMonthsAgo),
+        ))
+        .groupBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`, loans.productType)
+        .orderBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`);
+
+      // Pivot: group by month, collect product types
+      const monthMap = new Map<string, Record<string, number>>();
+      for (const r of rows as any[]) {
+        if (!monthMap.has(r.month)) monthMap.set(r.month, {});
+        monthMap.get(r.month)![r.productType] = Number(r.count);
+      }
+
+      return Array.from(monthMap.entries()).map(([month, products]) => ({ month, ...products }));
+    }),
 });

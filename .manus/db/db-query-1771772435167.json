@@ -1,0 +1,16 @@
+{
+  "query": "SELECT loanNumber, interestRate, originalPrincipal, currentPrincipal FROM loans LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT loanNumber, interestRate, originalPrincipal, currentPrincipal FROM loans LIMIT 5;",
+  "rows": [
+    {
+      "loanNumber": "LN-2025-0001",
+      "interestRate": "9.5000",
+      "originalPrincipal": "350000.00",
+      "currentPrincipal": "342500.00"
+    }
+  ],
+  "messages": [],
+  "stdout": "loanNumber\tinterestRate\toriginalPrincipal\tcurrentPrincipal\nLN-2025-0001\t9.5000\t350000.00\t342500.00\n",
+  "stderr": "",
+  "execution_time_ms": 1563
+}
