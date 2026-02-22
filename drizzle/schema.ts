@@ -1707,3 +1707,68 @@ export const scorecardDecisions = mysqlTable("scorecard_decisions", {
 ]);
 export type ScorecardDecision = typeof scorecardDecisions.$inferSelect;
 export type InsertScorecardDecision = typeof scorecardDecisions.$inferInsert;
+
+// ─────────────────────────────────────────────
+// ACH / DIRECT DEBIT (Sprint 7)
+// ─────────────────────────────────────────────
+export const achMandates = mysqlTable("ach_mandates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  borrowerName: varchar("borrowerName", { length: 200 }).notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 200 }),
+  // Stripe customer / payment method IDs (null until linked)
+  stripeCustomerId: varchar("stripeCustomerId", { length: 100 }),
+  stripePaymentMethodId: varchar("stripePaymentMethodId", { length: 100 }),
+  bankName: varchar("bankName", { length: 100 }),
+  accountLast4: varchar("accountLast4", { length: 4 }),
+  routingNumber: varchar("routingNumber", { length: 9 }),
+  accountType: mysqlEnum("accountType", ["checking", "savings"]).default("checking"),
+  // Status lifecycle: pending_verification → verified → active → suspended → cancelled
+  status: mysqlEnum("status", ["pending_verification", "verified", "active", "suspended", "cancelled"]).default("pending_verification").notNull(),
+  mandateReference: varchar("mandateReference", { length: 100 }),
+  // Consent tracking
+  consentGivenAt: timestamp("consentGivenAt"),
+  consentIpAddress: varchar("consentIpAddress", { length: 45 }),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_ach_mandates_tenantId").on(t.tenantId),
+  index("idx_ach_mandates_loanId").on(t.loanId),
+]);
+export type AchMandate = typeof achMandates.$inferSelect;
+export type InsertAchMandate = typeof achMandates.$inferInsert;
+
+export const achPayments = mysqlTable("ach_payments", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  mandateId: int("mandateId").notNull().references(() => achMandates.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  // Stripe PaymentIntent or Charge ID
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 100 }),
+  amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+  currency: varchar("currency", { length: 3 }).default("USD").notNull(),
+  // Payment type: scheduled | manual | retry
+  paymentType: mysqlEnum("paymentType", ["scheduled", "manual", "retry"]).default("scheduled").notNull(),
+  // Status: pending | processing | succeeded | failed | cancelled | refunded
+  status: mysqlEnum("status", ["pending", "processing", "succeeded", "failed", "cancelled", "refunded"]).default("pending").notNull(),
+  scheduledDate: date("scheduledDate"),
+  processedAt: timestamp("processedAt"),
+  failureReason: text("failureReason"),
+  retryCount: int("retryCount").default(0).notNull(),
+  // Breakdown
+  principalAmount: decimal("principalAmount", { precision: 12, scale: 2 }).default("0"),
+  interestAmount: decimal("interestAmount", { precision: 12, scale: 2 }).default("0"),
+  feesAmount: decimal("feesAmount", { precision: 12, scale: 2 }).default("0"),
+  description: varchar("description", { length: 300 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_ach_payments_tenantId").on(t.tenantId),
+  index("idx_ach_payments_mandateId").on(t.mandateId),
+  index("idx_ach_payments_loanId").on(t.loanId),
+  index("idx_ach_payments_scheduledDate").on(t.scheduledDate),
+]);
+export type AchPayment = typeof achPayments.$inferSelect;
+export type InsertAchPayment = typeof achPayments.$inferInsert;

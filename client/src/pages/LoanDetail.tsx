@@ -25,6 +25,7 @@ import {
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
 } from "lucide-react";
 import ESignTab from "@/components/ESignTab";
+import { AchTab } from "@/components/AchTab";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -509,6 +510,7 @@ export default function LoanDetail() {
           <TabsTrigger value="fees">Fees ({fees.length})</TabsTrigger>
           <TabsTrigger value="details">Loan Details</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
+          <TabsTrigger value="ach">ACH / Payments</TabsTrigger>
         </TabsList>
 
         {/* Amortization Schedule */}
@@ -806,6 +808,14 @@ export default function LoanDetail() {
         <TabsContent value="esign">
           <ESignTab
             loanId={loanId}
+            borrowerName={`${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || undefined}
+            borrowerEmail={loan.borrowerEmail ?? undefined}
+          />
+        </TabsContent>
+        <TabsContent value="ach">
+          <AchTab
+            loanId={loanId}
+            monthlyPayment={loan.nextPaymentAmount ? parseFloat(String(loan.nextPaymentAmount)) : undefined}
             borrowerName={`${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || undefined}
             borrowerEmail={loan.borrowerEmail ?? undefined}
           />
