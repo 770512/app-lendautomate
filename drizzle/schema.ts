@@ -1511,3 +1511,51 @@ export const generatedDocs = mysqlTable("generated_docs", {
 ]);
 export type GeneratedDoc = typeof generatedDocs.$inferSelect;
 export type InsertGeneratedDoc = typeof generatedDocs.$inferInsert;
+
+// ─── Tax Forms (1098 / 1099-INT) ─────────────────────────────────────────────
+export const taxForms = mysqlTable("tax_forms", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  taxYear: int("taxYear").notNull(),
+  formType: varchar("formType", { length: 20 }).notNull(), // '1098' | '1099-INT'
+  // Borrower / Payer info
+  borrowerName: varchar("borrowerName", { length: 200 }).notNull(),
+  borrowerTin: varchar("borrowerTin", { length: 20 }), // SSN/EIN (last 4 stored only)
+  borrowerAddress: varchar("borrowerAddress", { length: 500 }),
+  // Lender / Recipient info
+  lenderName: varchar("lenderName", { length: 200 }).notNull(),
+  lenderTin: varchar("lenderTin", { length: 20 }),
+  lenderAddress: varchar("lenderAddress", { length: 500 }),
+  // 1098 fields
+  mortgageInterestReceived: varchar("mortgageInterestReceived", { length: 20 }), // Box 1
+  outstandingPrincipal: varchar("outstandingPrincipal", { length: 20 }),         // Box 2
+  originationDate: varchar("originationDate", { length: 20 }),                   // Box 3
+  refundOfOverpaidInterest: varchar("refundOfOverpaidInterest", { length: 20 }), // Box 4
+  mortgageInsurancePremiums: varchar("mortgageInsurancePremiums", { length: 20 }),// Box 5
+  pointsPaid: varchar("pointsPaid", { length: 20 }),                             // Box 6
+  propertyAddress: varchar("propertyAddress", { length: 500 }),                  // Box 8
+  // 1099-INT fields
+  interestIncome: varchar("interestIncome", { length: 20 }),                     // Box 1
+  earlyWithdrawalPenalty: varchar("earlyWithdrawalPenalty", { length: 20 }),     // Box 2
+  usSavingsBondInterest: varchar("usSavingsBondInterest", { length: 20 }),       // Box 3
+  federalIncomeTaxWithheld: varchar("federalIncomeTaxWithheld", { length: 20 }), // Box 4
+  // Status
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // draft | ready | filed | corrected
+  filedAt: timestamp("filedAt"),
+  filedBy: int("filedBy").references(() => users.id),
+  // Computed totals snapshot
+  totalInterestPaid: varchar("totalInterestPaid", { length: 20 }),
+  totalPrincipalPaid: varchar("totalPrincipalPaid", { length: 20 }),
+  paymentCount: int("paymentCount"),
+  generatedBy: int("generatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_tax_forms_tenantId").on(t.tenantId),
+  index("idx_tax_forms_loanId").on(t.loanId),
+  index("idx_tax_forms_taxYear").on(t.taxYear),
+  index("idx_tax_forms_formType").on(t.formType),
+]);
+export type TaxForm = typeof taxForms.$inferSelect;
+export type InsertTaxForm = typeof taxForms.$inferInsert;

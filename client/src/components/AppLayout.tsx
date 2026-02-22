@@ -88,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Tenant Config", href: "/tenants", icon: Building2, adminOnly: true },
       { label: "Integrations", href: "/integrations", icon: Plug, adminOnly: true },
       { label: "Doc Templates", href: "/doc-templates", icon: FileText, adminOnly: true },
+      { label: "Tax Forms", href: "/tax-forms", icon: FileText, adminOnly: true },
       { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true },
     ],
   },

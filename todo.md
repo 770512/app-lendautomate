@@ -573,3 +573,14 @@
 - [ ] Frontend: GenerateDocDialog component — pick template, preview merged output, download
 - [ ] Frontend: "Generate Document" button in DealDetail Documents tab
 - [ ] Frontend: Add "Doc Templates" nav item to sidebar under Admin
+
+## Sprint 4 — Tax Module (1098/1099)
+- [x] Add tax_forms table to schema
+- [x] Run migration for tax_forms table
+- [x] Backend: taxForms router (generate1098, generate1099, list, get, markFiled)
+- [ ] Backend: compute interest paid / proceeds from payment history
+- [ ] Frontend: TaxForms page (Admin → Tax Forms) with year filter and batch generation
+- [ ] Frontend: 1098 form preview with printable layout
+- [ ] Frontend: 1099-INT form preview with printable layout
+- [ ] Frontend: Tax Forms nav item in sidebar (Admin section)
+- [ ] Frontend: Tax summary widget on Loan Detail page

@@ -162,6 +162,13 @@
       "when": 1771756793677,
       "tag": "0022_brave_lord_hawal",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1771757640934,
+      "tag": "0023_unusual_giant_man",
+      "breakpoints": true
     }
   ]
 }

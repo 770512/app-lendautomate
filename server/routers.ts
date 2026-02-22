@@ -12,6 +12,7 @@ import { integrationsRouter } from "./routers/integrations";
 import { esignRouter } from "./routers/esign";
 import { creditBureauRouter } from "./routers/creditBureau";
 import { docTemplatesRouter } from "./routers/docTemplates";
+import { taxFormsRouter } from "./routers/taxForms";
 import { getLoanStats } from "./servicing.db";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage } from "./deals.db";
@@ -1217,6 +1218,7 @@ export const appRouter = router({
   esign: esignRouter,
   creditBureau: creditBureauRouter,
   docTemplates: docTemplatesRouter,
+  taxForms: taxFormsRouter,
 });
 
 export type AppRouter = typeof appRouter;
