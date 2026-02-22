@@ -500,7 +500,18 @@ export default function DealDetail() {
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div>
-                  <Label className="text-xs text-muted-foreground">Loan Officer</Label>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs text-muted-foreground">Loan Officer</Label>
+                    {(deal as any).assignedLO !== (user as any)?.id && (
+                      <button
+                        onClick={() => assignMember.mutate({ id: dealId, assignedLO: (user as any)?.id ?? null })}
+                        disabled={assignMember.isPending}
+                        className="text-xs text-primary hover:underline disabled:opacity-50"
+                      >
+                        Assign to me
+                      </button>
+                    )}
+                  </div>
                   <Select
                     value={(deal as any).assignedLO ? String((deal as any).assignedLO) : ""}
                     onValueChange={v => assignMember.mutate({ id: dealId, assignedLO: v === "unassigned" ? null : Number(v) })}
@@ -519,7 +530,18 @@ export default function DealDetail() {
                   </Select>
                 </div>
                 <div>
-                  <Label className="text-xs text-muted-foreground">Underwriter</Label>
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs text-muted-foreground">Underwriter</Label>
+                    {(deal as any).assignedUW !== (user as any)?.id && (
+                      <button
+                        onClick={() => assignMember.mutate({ id: dealId, assignedUW: (user as any)?.id ?? null })}
+                        disabled={assignMember.isPending}
+                        className="text-xs text-primary hover:underline disabled:opacity-50"
+                      >
+                        Assign to me
+                      </button>
+                    )}
+                  </div>
                   <Select
                     value={(deal as any).assignedUW ? String((deal as any).assignedUW) : ""}
                     onValueChange={v => assignMember.mutate({ id: dealId, assignedUW: v === "unassigned" ? null : Number(v) })}
