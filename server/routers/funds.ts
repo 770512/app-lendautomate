@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
+import { generateCapitalCallNoticePdf } from "../capital-call-notice";
 import {
   addLoanToFund,
   calculateAndSaveNav,
@@ -672,5 +673,51 @@ export const fundsRouter = router({
     .query(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       return getUpcomingCapitalCalls(ctx.user.tenantId, input.daysAhead);
+    }),
+  // ── Capital Call Notice PDF ────────────────────────────────────────────────
+  generateCapitalCallNoticePdf: protectedProcedure
+    .input(z.object({
+      capitalCallResponseId: z.number().int(),
+      investorId: z.number().int(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const investor = await getInvestorById(input.investorId, ctx.user.tenantId);
+      if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { capitalCallResponses: ccr, capitalCalls: cc, funds: fundsTable } = await import("../../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      const rows = await db
+        .select()
+        .from(ccr)
+        .leftJoin(cc, eq(ccr.capitalCallId, cc.id))
+        .leftJoin(fundsTable, eq(cc.fundId, fundsTable.id))
+        .where(eq(ccr.id, input.capitalCallResponseId))
+        .limit(1);
+      const row = rows[0];
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call response not found" });
+      const capitalCall = row.capital_calls;
+      const fund = row.funds;
+      const response = row.capital_call_responses;
+      if (!capitalCall || !fund) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call or fund not found" });
+      const pdfBuffer = await generateCapitalCallNoticePdf({
+        callNumber: capitalCall.callNumber,
+        fundName: fund.name,
+        investorName: investor.name,
+        investorEmail: investor.email,
+        investorAddress: investor.address,
+        callDate: capitalCall.callDate ?? capitalCall.createdAt,
+        dueDate: capitalCall.dueDate,
+        totalCallAmount: capitalCall.totalAmount,
+        investorAmountDue: response.amountDue,
+        investorAmountPaid: response.amountPaid,
+        description: capitalCall.description,
+        tenantName: "LendAutomate",
+      });
+      return {
+        pdfBase64: pdfBuffer.toString("base64"),
+        filename: `capital-call-${capitalCall.callNumber}-${investor.name.replace(/\s+/g, "-")}.pdf`,
+      };
     }),
 });

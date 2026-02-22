@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, name FROM tenants LIMIT 1; SELECT id, name, email FROM users LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, name FROM tenants LIMIT 1; SELECT id, name, email FROM users LIMIT 3;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "Vivek Ghai's Organization"
+    }
+  ],
+  "messages": [
+    "id\tname\temail",
+    "4\tVivek Ghai\tvivghai@gmail.com",
+    "30001\tvivghai\tvivghai@gmail.com"
+  ],
+  "stdout": "id\tname\n1\tVivek Ghai's Organization\nid\tname\temail\n4\tVivek Ghai\tvivghai@gmail.com\n30001\tvivghai\tvivghai@gmail.com\n",
+  "stderr": "",
+  "execution_time_ms": 1754
+}

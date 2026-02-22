@@ -1,0 +1,27 @@
+{
+  "query": "SELECT id, tenantId FROM users LIMIT 3; SELECT id, name, tenantId FROM investors LIMIT 3; SELECT id, name, tenantId FROM funds LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, tenantId FROM users LIMIT 3; SELECT id, name, tenantId FROM investors LIMIT 3; SELECT id, name, tenantId FROM funds LIMIT 3;",
+  "rows": [
+    {
+      "id": "4",
+      "tenantId": "1"
+    },
+    {
+      "id": "30001",
+      "tenantId": "30001"
+    }
+  ],
+  "messages": [
+    "id\tname\ttenantId",
+    "1\tNitin Nimbalkar\t1",
+    "30001\tVivek Ghai (Test LP)\t1",
+    "30002\tVivek Ghai (Test LP)\t1",
+    "id\tname\ttenantId",
+    "1\tAcme funds\t1",
+    "2\tAlpha Mortgage Fund I\t1",
+    "3\tAlpha Mortgage Fund I\t1"
+  ],
+  "stdout": "id\ttenantId\n4\t1\n30001\t30001\nid\tname\ttenantId\n1\tNitin Nimbalkar\t1\n30001\tVivek Ghai (Test LP)\t1\n30002\tVivek Ghai (Test LP)\t1\nid\tname\ttenantId\n1\tAcme funds\t1\n2\tAlpha Mortgage Fund I\t1\n3\tAlpha Mortgage Fund I\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1998
+}

@@ -21,7 +21,7 @@ import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
 import { getLoanStats } from "./servicing.db";
 import { getFundStats } from "./funds.db";
-import { countDealsByStage } from "./deals.db";
+import { countDealsByStage, listDeals } from "./deals.db";
 import { getRecentActivity } from "./dashboard.db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -1105,6 +1105,34 @@ const dashboardRouter = router({
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       return getRecentActivity(ctx.user.tenantId, input?.limit ?? 15);
     }),
+  getLOWorkload: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+    const tenantId = ctx.user.tenantId;
+    // Fetch all open (non-terminal) deals for this tenant
+    const openStages = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing"];
+    const dealsResult = await listDeals({ tenantId, limit: 500 });
+    const openDeals = dealsResult.data.filter((d: { stage?: string | null }) => openStages.includes(d.stage ?? ""));
+    // Get all users for name resolution
+    const allUsers = await listUsers(tenantId);
+    const userMap: Record<number, string> = {};
+    allUsers.forEach((u: { id?: number | null; name?: string | null; email?: string | null }) => { if (u.id) userMap[u.id] = u.name ?? u.email ?? `User #${u.id}`; });
+    // Aggregate per LO
+    const loMap: Record<string, { loId: number | null; loName: string; openDeals: number; pipelineVolume: number }> = {};
+    for (const deal of openDeals) {
+      const key = deal.assignedLO != null ? String(deal.assignedLO) : "unassigned";
+      if (!loMap[key]) {
+        loMap[key] = {
+          loId: deal.assignedLO ?? null,
+          loName: deal.assignedLO != null ? (userMap[deal.assignedLO] ?? `User #${deal.assignedLO}`) : "Unassigned",
+          openDeals: 0,
+          pipelineVolume: 0,
+        };
+      }
+      loMap[key].openDeals += 1;
+      loMap[key].pipelineVolume += Number(deal.loanAmount ?? 0);
+    }
+    return Object.values(loMap).sort((a, b) => b.pipelineVolume - a.pipelineVolume);
+  }),
   getStats: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
     const tenantId = ctx.user.tenantId;

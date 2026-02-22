@@ -98,6 +98,7 @@ export default function Dashboard() {
   const { data: upcomingCalls, isLoading: callsLoading } = trpc.funds.getUpcomingCapitalCalls.useQuery({ daysAhead: 14 });
   const { data: maturityAlerts, isLoading: maturityLoading } = trpc.servicing.getMaturityAlerts.useQuery({ daysAhead: 30 });
   const { data: portfolioBreakdown, isLoading: breakdownLoading } = trpc.servicing.portfolioBreakdown.useQuery();
+  const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -341,6 +342,59 @@ export default function Dashboard() {
 
         {/* Right 1/3 */}
         <div className="space-y-4">
+          {/* LO Workload Summary */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base">LO Workload</CardTitle>
+                <CardDescription className="text-xs">Open deals &amp; pipeline per officer</CardDescription>
+              </div>
+              <Button size="sm" variant="ghost" className="text-xs h-7 px-2" onClick={() => navigate("/deals")}>
+                View All
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              {loWorkloadLoading ? (
+                <div className="px-4 py-3 space-y-2.5">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
+                      <div className="flex-1 space-y-1">
+                        <Skeleton className="w-28 h-3.5 rounded" />
+                        <Skeleton className="w-20 h-3 rounded" />
+                      </div>
+                      <Skeleton className="w-12 h-5 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !loWorkload || loWorkload.length === 0 ? (
+                <div className="px-4 py-5 text-center">
+                  <p className="text-xs text-muted-foreground">No open deals assigned yet</p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {loWorkload.map((lo, idx) => {
+                    const vol = lo.pipelineVolume >= 1_000_000
+                      ? `$${(lo.pipelineVolume / 1_000_000).toFixed(1)}M`
+                      : `$${(lo.pipelineVolume / 1_000).toFixed(0)}K`;
+                    const medals = ["\uD83E\uDD47", "\uD83E\uDD48", "\uD83E\uDD49"];
+                    return (
+                      <div key={lo.loId ?? "unassigned"} className="px-4 py-2.5 flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                          <span className="text-sm">{idx < 3 ? medals[idx] : `#${idx + 1}`}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{lo.loName}</p>
+                          <p className="text-xs text-muted-foreground">{lo.openDeals} open deal{lo.openDeals !== 1 ? "s" : ""}</p>
+                        </div>
+                        <span className="text-sm font-semibold text-indigo-700 flex-shrink-0">{vol}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
           {/* Portfolio Breakdown Chart */}
           <Card className="border shadow-sm">
             <CardHeader className="pb-2">

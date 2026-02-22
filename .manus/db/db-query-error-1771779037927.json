@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, tenantId, username FROM users; SELECT id, name, tenantId FROM investors;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, tenantId, username FROM users; SELECT id, name, tenantId FROM investors;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'username' in 'field list'"
+  ]
+}

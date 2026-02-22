@@ -3,8 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertCircle, BarChart3, Building2, DollarSign, TrendingUp } from "lucide-react";
+import { AlertCircle, BarChart3, Building2, DollarSign, Download, Loader2, TrendingUp } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Link } from "wouter";
 
 const fmtNum = (v: number | string | null | undefined, dec = 2) =>
@@ -22,6 +23,27 @@ const ccStatusVariant = (s: string): "default" | "secondary" | "destructive" | "
 
 export default function InvestorPortal() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState<number | null>(null);
+  const generatePdfMutation = trpc.funds.generateCapitalCallNoticePdf.useMutation();
+  const handleDownloadNotice = async (responseId: number, investorId: number) => {
+    setDownloadingPdf(responseId);
+    try {
+      const result = await generatePdfMutation.mutateAsync({ capitalCallResponseId: responseId, investorId });
+      const bytes = Uint8Array.from(atob(result.pdfBase64), (c) => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success("Downloaded", { description: result.filename });
+    } catch {
+      toast.error("Failed to generate PDF notice.");
+    } finally {
+      setDownloadingPdf(null);
+    }
+  };
 
   const { data: investorList, isLoading: loadingList } = trpc.funds.listInvestors.useQuery({});
   const { data: portal, isLoading: loadingPortal } = trpc.funds.getInvestorPortal.useQuery(
@@ -293,6 +315,7 @@ export default function InvestorPortal() {
                         <th className="text-right py-2 pr-4">Amount Paid</th>
                         <th className="text-right py-2 pr-4">Remaining</th>
                         <th className="text-center py-2">Status</th>
+                        <th className="text-center py-2">Notice</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -311,6 +334,18 @@ export default function InvestorPortal() {
                             </td>
                             <td className="py-2 text-center">
                               <Badge variant={ccStatusVariant(cc.status)}>{cc.status}</Badge>
+                            </td>
+                            <td className="py-2 text-center">
+                              <button
+                                onClick={() => handleDownloadNotice(cc.id, selectedId!)}
+                                disabled={downloadingPdf === cc.id}
+                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
+                              >
+                                {downloadingPdf === cc.id
+                                  ? <Loader2 className="h-3 w-3 animate-spin" />
+                                  : <Download className="h-3 w-3" />}
+                                PDF
+                              </button>
                             </td>
                           </tr>
                         );

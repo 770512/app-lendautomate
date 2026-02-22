@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, tenantId, name FROM users; SELECT id, name, tenantId FROM investors;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, tenantId, name FROM users; SELECT id, name, tenantId FROM investors;",
+  "rows": [
+    {
+      "id": "4",
+      "tenantId": "1",
+      "name": "Vivek Ghai"
+    },
+    {
+      "id": "30001",
+      "tenantId": "30001",
+      "name": "vivghai"
+    },
+    {
+      "id": "id",
+      "tenantId": "name",
+      "name": "tenantId"
+    },
+    {
+      "id": "1",
+      "tenantId": "Nitin Nimbalkar",
+      "name": "1"
+    },
+    {
+      "id": "30001",
+      "tenantId": "Vivek Ghai (Test LP)",
+      "name": "1"
+    },
+    {
+      "id": "30002",
+      "tenantId": "Vivek Ghai (Test LP)",
+      "name": "1"
+    },
+    {
+      "id": "30003",
+      "tenantId": "Vivek Ghai (Test LP)",
+      "name": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttenantId\tname\n4\t1\tVivek Ghai\n30001\t30001\tvivghai\nid\tname\ttenantId\n1\tNitin Nimbalkar\t1\n30001\tVivek Ghai (Test LP)\t1\n30002\tVivek Ghai (Test LP)\t1\n30003\tVivek Ghai (Test LP)\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1728
+}

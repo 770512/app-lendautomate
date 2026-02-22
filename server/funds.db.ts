@@ -566,8 +566,7 @@ export async function getInvestorPortalData(investorId: number, tenantId: number
   const db = await getDb();
   const investor = await getInvestorById(investorId, tenantId);
   if (!investor || !db) return null;
-
-   const subs = await db
+  const subs = await db
     .select()
     .from(investorSubscriptions)
     .leftJoin(funds, eq(investorSubscriptions.fundId, funds.id))
