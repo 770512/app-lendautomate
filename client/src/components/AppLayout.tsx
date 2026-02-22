@@ -87,6 +87,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Roles & Permissions", href: "/roles", icon: Shield, adminOnly: true },
       { label: "Tenant Config", href: "/tenants", icon: Building2, adminOnly: true },
       { label: "Integrations", href: "/integrations", icon: Plug, adminOnly: true },
+      { label: "Doc Templates", href: "/doc-templates", icon: FileText, adminOnly: true },
       { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true },
     ],
   },

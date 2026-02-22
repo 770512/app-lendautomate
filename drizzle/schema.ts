@@ -1452,3 +1452,62 @@ export const creditReports = mysqlTable("credit_reports", {
 ]);
 export type CreditReport = typeof creditReports.$inferSelect;
 export type InsertCreditReport = typeof creditReports.$inferInsert;
+
+// ─── Document Templates (Auto-Assembly) ──────────────────────────────────────
+export const docTemplates = mysqlTable("doc_templates", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  category: mysqlEnum("category", [
+    "commitment_letter",
+    "loan_agreement",
+    "promissory_note",
+    "deed_of_trust",
+    "closing_disclosure",
+    "payoff_letter",
+    "extension_agreement",
+    "modification_agreement",
+    "forbearance_agreement",
+    "other",
+  ]).notNull().default("other"),
+  // The template body — plain text or HTML with {{merge_field}} placeholders
+  bodyHtml: text("bodyHtml").notNull(),
+  // JSON array of merge fields used in this template (for UI hints)
+  mergeFields: json("mergeFields").$type<string[]>(),
+  isActive: boolean("isActive").notNull().default(true),
+  isDefault: boolean("isDefault").notNull().default(false),
+  createdBy: int("createdBy").references(() => users.id),
+  updatedBy: int("updatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_doc_templates_tenantId").on(t.tenantId),
+  index("idx_doc_templates_category").on(t.category),
+]);
+export type DocTemplate = typeof docTemplates.$inferSelect;
+export type InsertDocTemplate = typeof docTemplates.$inferInsert;
+
+// ─── Generated Documents ──────────────────────────────────────────────────────
+export const generatedDocs = mysqlTable("generated_docs", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  templateId: int("templateId").notNull().references(() => docTemplates.id),
+  // Source entity — either a deal or a loan
+  dealId: int("dealId").references(() => deals.id),
+  loanId: int("loanId").references(() => loans.id),
+  // Rendered output
+  name: varchar("name", { length: 300 }).notNull(),
+  renderedHtml: text("renderedHtml").notNull(),
+  // Snapshot of the merge context used (for audit)
+  mergeContext: json("mergeContext"),
+  generatedBy: int("generatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_generated_docs_tenantId").on(t.tenantId),
+  index("idx_generated_docs_dealId").on(t.dealId),
+  index("idx_generated_docs_loanId").on(t.loanId),
+  index("idx_generated_docs_templateId").on(t.templateId),
+]);
+export type GeneratedDoc = typeof generatedDocs.$inferSelect;
+export type InsertGeneratedDoc = typeof generatedDocs.$inferInsert;

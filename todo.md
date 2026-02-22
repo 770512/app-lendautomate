@@ -563,3 +563,13 @@
 - [x] Frontend: CreditBureauTab shared component
 - [x] Frontend: Credit Bureau tab in DealDetail.tsx
 - [ ] Tests: creditBureau router unit tests
+
+## Sprint 3 — Document Auto-Assembly
+- [x] Add doc_templates and generated_docs tables to schema
+- [ ] Run migration for new tables
+- [x] Backend: docTemplates router (list, create, update, delete, preview, generate)
+- [ ] Backend: merge-field engine — resolve all deal/loan fields into a flat context object
+- [ ] Frontend: DocTemplates.tsx admin page (template library with editor)
+- [ ] Frontend: GenerateDocDialog component — pick template, preview merged output, download
+- [ ] Frontend: "Generate Document" button in DealDetail Documents tab
+- [ ] Frontend: Add "Doc Templates" nav item to sidebar under Admin

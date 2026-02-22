@@ -23,6 +23,7 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
 import { CreditBureauTab } from "@/components/CreditBureauTab";
+import { GenerateDocDialog } from "@/components/GenerateDocDialog";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -82,6 +83,7 @@ export default function DealDetail() {
   const [newDoc, setNewDoc] = useState({ name: "", documentType: "borrower_document" });
   const [showAddCondition, setShowAddCondition] = useState(false);
   const [showAddDoc, setShowAddDoc] = useState(false);
+  const [showGenerateDoc, setShowGenerateDoc] = useState(false);
   const [editingTerms, setEditingTerms] = useState(false);
   const [termsEdit, setTermsEdit] = useState<Record<string, string>>({});
   const [activateLoanOpen, setActivateLoanOpen] = useState(false);
@@ -644,9 +646,14 @@ export default function DealDetail() {
               <p className="font-medium">{documents.length} Documents</p>
               <p className="text-sm text-muted-foreground">{docsApproved} approved or waived</p>
             </div>
-            <Button size="sm" onClick={() => setShowAddDoc(true)}>
-              <Plus className="w-4 h-4 mr-1" /> Add Document
-            </Button>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={() => setShowGenerateDoc(true)}>
+                <Zap className="w-4 h-4 mr-1" /> Generate
+              </Button>
+              <Button size="sm" onClick={() => setShowAddDoc(true)}>
+                <Plus className="w-4 h-4 mr-1" /> Add Document
+              </Button>
+            </div>
           </div>
 
           {showAddDoc && (
@@ -953,6 +960,15 @@ export default function DealDetail() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Generate Document Dialog */}
+      <GenerateDocDialog
+        open={showGenerateDoc}
+        onClose={() => setShowGenerateDoc(false)}
+        dealId={dealId}
+        loanNumber={deal.loanNumber ?? undefined}
+        onGenerated={() => utils.deals.get.invalidate({ id: dealId })}
+      />
     </div>
   );
 }

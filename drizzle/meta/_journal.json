@@ -155,6 +155,13 @@
       "when": 1771755408465,
       "tag": "0021_unique_brother_voodoo",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "5",
+      "when": 1771756793677,
+      "tag": "0022_brave_lord_hawal",
+      "breakpoints": true
     }
   ]
 }
