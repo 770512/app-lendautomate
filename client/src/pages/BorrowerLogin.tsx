@@ -28,7 +28,7 @@ export default function BorrowerLogin() {
 
   const loginMutation = trpc.borrower.login.useMutation({
     onSuccess: ({ token }) => {
-      localStorage.setItem("borrower_token", token);
+      sessionStorage.setItem("borrower_token", token);
       navigate("/borrower/portal");
     },
     onError: (e) => toast.error(e.message),
@@ -36,15 +36,11 @@ export default function BorrowerLogin() {
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!tenant?.id) {
-      toast.error("Portal not configured. Please contact your lender.");
-      return;
-    }
     if (!loanNumber.trim() || !lastName.trim()) {
       toast.error("Please enter both your loan number and last name.");
       return;
     }
-    loginMutation.mutate({ loanNumber: loanNumber.trim(), lastName: lastName.trim(), tenantId: tenant.id });
+    loginMutation.mutate({ loanNumber: loanNumber.trim(), lastName: lastName.trim() });
   };
 
   return (

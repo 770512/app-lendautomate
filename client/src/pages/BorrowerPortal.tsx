@@ -57,7 +57,7 @@ const DOC_STATUS_COLORS: Record<string, string> = {
 
 export default function BorrowerPortal() {
   const [, navigate] = useLocation();
-  const token = localStorage.getItem("borrower_token") ?? "";
+  const token = sessionStorage.getItem("borrower_token") ?? "";
   const [activeTab, setActiveTab] = useState("overview");
   const [msgBody, setMsgBody] = useState("");
   const [msgSubject, setMsgSubject] = useState("");
@@ -77,7 +77,7 @@ export default function BorrowerPortal() {
     { retry: false }
   );
   useEffect(() => {
-    if (loanError) { localStorage.removeItem("borrower_token"); navigate("/borrower/login"); }
+    if (loanError) { sessionStorage.removeItem("borrower_token"); navigate("/borrower/login"); }
   }, [loanError]);
   const { data: schedule = [] } = trpc.borrower.getSchedule.useQuery({ token });
   const { data: transactions = [] } = trpc.borrower.getTransactions.useQuery({ token });
@@ -86,7 +86,7 @@ export default function BorrowerPortal() {
   const { data: notifications = [] } = trpc.borrower.getNotifications.useQuery({ token });
 
   const logoutMutation = trpc.borrower.logout.useMutation({
-    onSuccess: () => { localStorage.removeItem("borrower_token"); navigate("/borrower/login"); },
+    onSuccess: () => { sessionStorage.removeItem("borrower_token"); navigate("/borrower/login"); },
   });
 
   const sendMessageMutation = trpc.borrower.sendMessage.useMutation({

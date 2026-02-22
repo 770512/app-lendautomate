@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import {
   FileText, MessageSquare, Link2, Plus, Send, CheckCircle, XCircle,
-  MinusCircle, Clock, Upload, RefreshCw, Copy, ExternalLink,
+  MinusCircle, Clock, Download, RefreshCw, Copy, ExternalLink, Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -39,6 +39,7 @@ export default function BorrowerPortalTab({ loanId }: Props) {
   const [showMsgDialog, setShowMsgDialog] = useState(false);
   const [showReviewDialog, setShowReviewDialog] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<{ id: number; name: string } | null>(null);
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [docForm, setDocForm] = useState({ documentName: "", description: "", dueDate: "" });
   const [msgForm, setMsgForm] = useState({ subject: "", body: "" });
   const [reviewForm, setReviewForm] = useState<{ status: "approved" | "rejected" | "waived"; reviewNote: string }>({ status: "approved", reviewNote: "" });
@@ -80,6 +81,27 @@ export default function BorrowerPortalTab({ loanId }: Props) {
   const markMsgRead = trpc.borrower.lenderMarkMessageRead.useMutation({
     onSuccess: () => utils.borrower.lenderListMessages.invalidate(),
   });
+
+  const getDownloadUrl = trpc.borrower.getDownloadUrl.useQuery(
+    { requestId: downloadingId! },
+    {
+      enabled: downloadingId !== null,
+      retry: false,
+    }
+  );
+
+  // Auto-open download when URL is ready
+  const handleDownload = (reqId: number) => {
+    setDownloadingId(reqId);
+  };
+
+  // Effect to open download URL when query resolves
+  useEffect(() => {
+    if (getDownloadUrl.data && downloadingId !== null) {
+      window.open(getDownloadUrl.data.url, "_blank");
+      setDownloadingId(null);
+    }
+  }, [getDownloadUrl.data, downloadingId]);
 
   const copyPortalLink = () => {
     if (!portalLink) return;
@@ -193,24 +215,39 @@ export default function BorrowerPortalTab({ loanId }: Props) {
                       <Badge className={`${DOC_STATUS_COLORS[req.status] ?? ""} capitalize text-xs`}>{req.status}</Badge>
                     </TableCell>
                     <TableCell>
-                      {req.status === "uploaded" && (
-                        <div className="flex gap-1">
+                      <div className="flex gap-1 flex-wrap">
+                        {req.fileUrl && (
+                          <Button
+                            size="sm" variant="outline" className="text-xs h-7"
+                            disabled={downloadingId === req.id}
+                            onClick={() => handleDownload(req.id)}
+                          >
+                            <Download className="h-3 w-3 mr-1" />
+                            {downloadingId === req.id ? "…" : "Download"}
+                          </Button>
+                        )}
+                        {req.status === "uploaded" && (
                           <Button size="sm" variant="outline" className="text-xs h-7 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
                             onClick={() => { setReviewTarget({ id: req.id, name: req.documentName }); setReviewForm({ status: "approved", reviewNote: "" }); setShowReviewDialog(true); }}>
-                            <CheckCircle className="h-3 w-3 mr-1" /> Review
+                            <Eye className="h-3 w-3 mr-1" /> Review
                           </Button>
-                          {req.fileUrl && (
-                            <a href={req.fileUrl} target="_blank" rel="noopener noreferrer">
-                              <Button size="sm" variant="ghost" className="text-xs h-7"><Upload className="h-3 w-3" /></Button>
-                            </a>
-                          )}
-                        </div>
-                      )}
-                      {req.status === "pending" && (
-                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                          <Clock className="h-3 w-3" /> Awaiting upload
-                        </div>
-                      )}
+                        )}
+                        {req.status === "approved" && (
+                          <span className="flex items-center gap-1 text-xs text-emerald-600"><CheckCircle className="h-3 w-3" /> Approved</span>
+                        )}
+                        {req.status === "rejected" && (
+                          <Button size="sm" variant="outline" className="text-xs h-7 text-red-600 border-red-300 hover:bg-red-50"
+                            onClick={() => { setReviewTarget({ id: req.id, name: req.documentName }); setReviewForm({ status: "rejected", reviewNote: "" }); setShowReviewDialog(true); }}>
+                            <XCircle className="h-3 w-3 mr-1" /> Re-review
+                          </Button>
+                        )}
+                        {req.status === "pending" && (
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground"><Clock className="h-3 w-3" /> Awaiting upload</span>
+                        )}
+                        {req.status === "waived" && (
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground"><MinusCircle className="h-3 w-3" /> Waived</span>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

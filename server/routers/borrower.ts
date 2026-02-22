@@ -17,7 +17,8 @@ import {
   tenants, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc } from "drizzle-orm";
-import { storagePut } from "../storage";
+import { storagePut, storageGet } from "../storage";
+import { notifyOwner } from "../_core/notification";
 
 async function requireBorrowerSession(token: string) {
   const session = await validateBorrowerToken(token);
@@ -39,7 +40,7 @@ export const borrowerRouter = router({
     }),
 
   login: publicProcedure
-    .input(z.object({ loanNumber: z.string().min(1).max(50), lastName: z.string().min(1).max(100), tenantId: z.number().int().positive() }))
+    .input(z.object({ loanNumber: z.string().min(1).max(50), lastName: z.string().min(1).max(100), tenantId: z.number().int().positive().optional() }))
     .mutation(async ({ input }) => {
       const token = await borrowerLogin(input.loanNumber, input.lastName, input.tenantId);
       if (!token) throw new TRPCError({ code: "UNAUTHORIZED", message: "Loan number or last name not found. Please check your details and try again." });
@@ -107,6 +108,8 @@ export const borrowerRouter = router({
       const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
       await db.update(borrowerDocRequests).set({ status: "uploaded", fileUrl: url, fileKey, fileName: input.fileName, fileMimeType: input.mimeType, fileSize: input.fileSize, uploadedAt: new Date() }).where(eq(borrowerDocRequests.id, input.requestId));
       await db.insert(borrowerNotifications).values({ loanId: session.loanId, tenantId: session.tenantId, type: "document_requested", title: "Document Uploaded", body: `Borrower uploaded "${input.fileName}".`, isRead: false });
+      // Push notification to lender (platform-level)
+      await notifyOwner({ title: "Borrower Document Uploaded", content: `A borrower has uploaded "${input.fileName}" for loan #${session.loanId}. Please review it in the Borrower Portal tab.` }).catch(() => {/* non-critical */});
       return { success: true, fileUrl: url };
     }),
 
@@ -230,6 +233,27 @@ export const borrowerRouter = router({
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       await db.update(borrowerMessages).set({ isRead: true, readAt: new Date() }).where(and(eq(borrowerMessages.id, input.messageId), eq(borrowerMessages.tenantId, tenantId)));
       return { success: true };
+    }),
+
+  getDownloadUrl: protectedProcedure
+    .input(z.object({ requestId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [req] = await db.select({
+        fileKey: borrowerDocRequests.fileKey,
+        fileUrl: borrowerDocRequests.fileUrl,
+        fileName: borrowerDocRequests.fileName,
+        fileMimeType: borrowerDocRequests.fileMimeType,
+        fileSize: borrowerDocRequests.fileSize,
+      }).from(borrowerDocRequests)
+        .where(and(eq(borrowerDocRequests.id, input.requestId), eq(borrowerDocRequests.tenantId, tenantId)))
+        .limit(1);
+      if (!req) throw new TRPCError({ code: "NOT_FOUND", message: "Document request not found." });
+      if (!req.fileKey) throw new TRPCError({ code: "NOT_FOUND", message: "No file uploaded yet." });
+      const { url } = await storageGet(req.fileKey);
+      return { url, fileName: req.fileName, fileMimeType: req.fileMimeType, fileSize: req.fileSize };
     }),
 
   getPortalLink: protectedProcedure

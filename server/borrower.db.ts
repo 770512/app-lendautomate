@@ -22,21 +22,22 @@ import crypto from "crypto";
 export async function borrowerLogin(
   loanNumber: string,
   lastName: string,
-  tenantId: number
+  tenantId?: number
 ): Promise<string | null> {
   const db = await getDb();
   if (!db) return null;
 
+  // Look up loan by number + last name; optionally scoped to a specific tenant
+  const whereConditions = [
+    eq(loans.loanNumber, loanNumber.trim().toUpperCase()),
+    sql`LOWER(${loans.borrowerLastName}) = LOWER(${lastName.trim()})`,
+    ...(tenantId ? [eq(loans.tenantId, tenantId)] : []),
+  ];
+
   const [loan] = await db
-    .select({ id: loans.id, borrowerLastName: loans.borrowerLastName })
+    .select({ id: loans.id, tenantId: loans.tenantId, borrowerLastName: loans.borrowerLastName })
     .from(loans)
-    .where(
-      and(
-        eq(loans.loanNumber, loanNumber.trim().toUpperCase()),
-        eq(loans.tenantId, tenantId),
-        sql`LOWER(${loans.borrowerLastName}) = LOWER(${lastName.trim()})`
-      )
-    )
+    .where(and(...whereConditions))
     .limit(1);
 
   if (!loan) return null;
@@ -46,7 +47,7 @@ export async function borrowerLogin(
 
   await db.insert(borrowerSessions).values({
     loanId: loan.id,
-    tenantId,
+    tenantId: loan.tenantId,
     token,
     expiresAt,
   });
