@@ -24,6 +24,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
 import { CreditBureauTab } from "@/components/CreditBureauTab";
 import { GenerateDocDialog } from "@/components/GenerateDocDialog";
+import { DecisionPanel } from "@/components/DecisionPanel";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -423,6 +424,7 @@ export default function DealDetail() {
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="notes">Notes ({notes.length})</TabsTrigger>
           <TabsTrigger value="credit">Credit</TabsTrigger>
+          <TabsTrigger value="decision">Decision</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
@@ -837,6 +839,10 @@ export default function DealDetail() {
           />
         </TabsContent>
 
+        {/* Decision Tab */}
+        <TabsContent value="decision">
+          <DecisionPanel dealId={deal.id} />
+        </TabsContent>
         {/* Eligibility & Overrides Tab */}
         <TabsContent value="esign">
           <ESignTab

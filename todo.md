@@ -584,3 +584,12 @@
 - [ ] Frontend: 1099-INT form preview with printable layout
 - [ ] Frontend: Tax Forms nav item in sidebar (Admin section)
 - [ ] Frontend: Tax summary widget on Loan Detail page
+
+## Sprint 6 — Rules-Based Credit Decisioning Engine
+- [x] Add credit_scorecards and scorecard_decisions tables to schema
+- [ ] Run migration for credit decisioning tables
+- [x] Backend: creditDecisioning router (scorecards CRUD, run decision, list decisions)
+- [x] Frontend: CreditDecisioning admin page (scorecard builder with rule editor)
+- [ ] Frontend: Decision result panel in DealDetail (score, recommendation, rule breakdown)
+- [ ] Frontend: Add Credit Decisioning nav item to Admin section
+- [ ] Frontend: Add route /credit-decisioning to App.tsx

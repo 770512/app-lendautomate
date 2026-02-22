@@ -1656,3 +1656,54 @@ export const collectionActivities = mysqlTable("collection_activities", {
 ]);
 export type CollectionActivity = typeof collectionActivities.$inferSelect;
 export type InsertCollectionActivity = typeof collectionActivities.$inferInsert;
+
+// ─── Sprint 6: Credit Decisioning Engine ─────────────────────────────────────
+
+export const creditScorecards = mysqlTable("credit_scorecards", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  productType: varchar("productType", { length: 100 }),
+  isActive: boolean("isActive").default(true).notNull(),
+  isDefault: boolean("isDefault").default(false).notNull(),
+  // Rules stored as JSON array: [{field, operator, value, weight, hardStop}]
+  rules: text("rules").notNull().default("[]"),
+  // Thresholds: {approve: 80, conditional: 60, decline: 0}
+  thresholds: text("thresholds").notNull().default('{"approve":80,"conditional":60}'),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_scorecards_tenantId").on(t.tenantId),
+  index("idx_scorecards_isActive").on(t.isActive),
+]);
+export type CreditScorecard = typeof creditScorecards.$inferSelect;
+export type InsertCreditScorecard = typeof creditScorecards.$inferInsert;
+
+export const scorecardDecisions = mysqlTable("scorecard_decisions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  scorecardId: int("scorecardId").notNull().references(() => creditScorecards.id),
+  dealId: int("dealId").references(() => deals.id),
+  loanId: int("loanId").references(() => loans.id),
+  // Recommendation: approve | conditional | decline
+  recommendation: mysqlEnum("recommendation", ["approve", "conditional", "decline"]).notNull(),
+  totalScore: decimal("totalScore", { precision: 5, scale: 2 }).notNull(),
+  maxScore: decimal("maxScore", { precision: 5, scale: 2 }).notNull(),
+  scorePercent: decimal("scorePercent", { precision: 5, scale: 2 }).notNull(),
+  hardStopTriggered: boolean("hardStopTriggered").default(false).notNull(),
+  hardStopReason: text("hardStopReason"),
+  // Rule results stored as JSON: [{field, label, value, passed, score, maxScore, hardStop}]
+  ruleResults: text("ruleResults").notNull().default("[]"),
+  // Snapshot of input data used for this decision
+  inputSnapshot: text("inputSnapshot").notNull().default("{}"),
+  runBy: int("runBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_decisions_tenantId").on(t.tenantId),
+  index("idx_decisions_dealId").on(t.dealId),
+  index("idx_decisions_scorecardId").on(t.scorecardId),
+]);
+export type ScorecardDecision = typeof scorecardDecisions.$inferSelect;
+export type InsertScorecardDecision = typeof scorecardDecisions.$inferInsert;
