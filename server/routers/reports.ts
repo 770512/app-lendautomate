@@ -25,82 +25,52 @@ export const reportsRouter = router({
       const from = input.fromDate ? new Date(input.fromDate) : new Date(now.getFullYear(), 0, 1);
       const to = input.toDate ? new Date(input.toDate) : now;
 
-      const statusBreakdown = await db
-        .select({
+      const [statusBreakdown, monthlyOriginations, productBreakdown, monthlyCollections, delinquencyBuckets] = await Promise.all([
+        db.select({
           status: loans.status,
           count: sql<string>`count(*)`,
           totalPrincipal: sql<string>`coalesce(sum(${loans.currentPrincipal}), 0)`,
-        })
-        .from(loans)
-        .where(eq(loans.tenantId, tenantId))
-        .groupBy(loans.status);
+        }).from(loans).where(eq(loans.tenantId, tenantId)).groupBy(loans.status).catch(() => [] as any[]),
 
-      const monthlyOriginations = await db
-        .select({
+        db.select({
           month: sql<string>`date_format(${loans.fundedDate}, '%Y-%m')`,
           count: sql<string>`count(*)`,
           totalAmount: sql<string>`coalesce(sum(${loans.originalPrincipal}), 0)`,
-        })
-        .from(loans)
-        .where(and(
+        }).from(loans).where(and(
           eq(loans.tenantId, tenantId),
           gte(loans.fundedDate, from),
           lte(loans.fundedDate, to),
-        ))
-        .groupBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`)
-        .orderBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`);
+        )).groupBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`)
+          .orderBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`).catch(() => [] as any[]),
 
-      const productBreakdown = await db
-        .select({
+        db.select({
           productType: loans.productType,
           count: sql<string>`count(*)`,
           totalPrincipal: sql<string>`coalesce(sum(${loans.currentPrincipal}), 0)`,
-        })
-        .from(loans)
-        .where(eq(loans.tenantId, tenantId))
-        .groupBy(loans.productType);
+        }).from(loans).where(eq(loans.tenantId, tenantId)).groupBy(loans.productType).catch(() => [] as any[]),
 
-      const monthlyCollections = await db
-        .select({
+        db.select({
           month: sql<string>`date_format(${paymentTransactions.effectiveDate}, '%Y-%m')`,
           totalCollected: sql<string>`coalesce(sum(${paymentTransactions.amount}), 0)`,
           count: sql<string>`count(*)`,
-        })
-        .from(paymentTransactions)
-        .where(and(
+        }).from(paymentTransactions).where(and(
           eq(paymentTransactions.tenantId, tenantId),
           gte(paymentTransactions.effectiveDate, from),
           lte(paymentTransactions.effectiveDate, to),
           eq(paymentTransactions.status, "posted"),
-        ))
-        .groupBy(sql`date_format(${paymentTransactions.effectiveDate}, '%Y-%m')`)
-        .orderBy(sql`date_format(${paymentTransactions.effectiveDate}, '%Y-%m')`);
+        )).groupBy(sql`date_format(${paymentTransactions.effectiveDate}, '%Y-%m')`)
+          .orderBy(sql`date_format(${paymentTransactions.effectiveDate}, '%Y-%m')`).catch(() => [] as any[]),
 
-      const delinquencyBuckets = await db
-        .select({
-          bucket: sql<string>`
-            case
-              when datediff(now(), ${loanSchedule.dueDate}) between 1 and 30 then '1-30'
-              when datediff(now(), ${loanSchedule.dueDate}) between 31 and 60 then '31-60'
-              when datediff(now(), ${loanSchedule.dueDate}) between 61 and 90 then '61-90'
-              else '90+'
-            end`,
+        db.select({
+          bucket: sql<string>`case when datediff(now(), ${loanSchedule.dueDate}) between 1 and 30 then '1-30' when datediff(now(), ${loanSchedule.dueDate}) between 31 and 60 then '31-60' when datediff(now(), ${loanSchedule.dueDate}) between 61 and 90 then '61-90' else '90+' end`,
           count: sql<string>`count(distinct ${loanSchedule.loanId})`,
           totalOutstanding: sql<string>`coalesce(sum(${loanSchedule.principalDue} + ${loanSchedule.interestDue}), 0)`,
-        })
-        .from(loanSchedule)
-        .where(and(
+        }).from(loanSchedule).where(and(
           eq(loanSchedule.tenantId, tenantId),
           sql`${loanSchedule.status} = 'overdue'`,
           lt(loanSchedule.dueDate, now),
-        ))
-        .groupBy(sql`
-          case
-            when datediff(now(), ${loanSchedule.dueDate}) between 1 and 30 then '1-30'
-            when datediff(now(), ${loanSchedule.dueDate}) between 31 and 60 then '31-60'
-            when datediff(now(), ${loanSchedule.dueDate}) between 61 and 90 then '61-90'
-            else '90+'
-          end`) as Array<{ bucket: string; count: string; totalOutstanding: string }>;
+        )).groupBy(sql`case when datediff(now(), ${loanSchedule.dueDate}) between 1 and 30 then '1-30' when datediff(now(), ${loanSchedule.dueDate}) between 31 and 60 then '31-60' when datediff(now(), ${loanSchedule.dueDate}) between 61 and 90 then '61-90' else '90+' end`).catch(() => [] as any[]),
+      ]);
 
       return {
         statusBreakdown: statusBreakdown.map((r: { status: string; count: string; totalPrincipal: string }) => ({
@@ -206,48 +176,38 @@ export const reportsRouter = router({
       const from = input.fromDate ? new Date(input.fromDate) : new Date(now.getFullYear(), 0, 1);
       const to = input.toDate ? new Date(input.toDate) : now;
 
-      const stageCounts = await db
-        .select({
+      const [stageCounts, productDist, monthlyDeals] = await Promise.all([
+        db.select({
           stage: deals.stage,
           count: sql<string>`count(*)`,
           totalAmount: sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
-        })
-        .from(deals)
-        .where(and(
+        }).from(deals).where(and(
           eq(deals.tenantId, tenantId),
           gte(deals.createdAt, from),
           lte(deals.createdAt, to),
-        ))
-        .groupBy(deals.stage);
+        )).groupBy(deals.stage).catch(() => [] as any[]),
 
-      const productDist = await db
-        .select({
+        db.select({
           productType: deals.productType,
           count: sql<string>`count(*)`,
           totalAmount: sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
-        })
-        .from(deals)
-        .where(and(
+        }).from(deals).where(and(
           eq(deals.tenantId, tenantId),
           gte(deals.createdAt, from),
           lte(deals.createdAt, to),
-        ))
-        .groupBy(deals.productType);
+        )).groupBy(deals.productType).catch(() => [] as any[]),
 
-      const monthlyDeals = await db
-        .select({
+        db.select({
           month: sql<string>`date_format(${deals.createdAt}, '%Y-%m')`,
           count: sql<string>`count(*)`,
           totalAmount: sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
-        })
-        .from(deals)
-        .where(and(
+        }).from(deals).where(and(
           eq(deals.tenantId, tenantId),
           gte(deals.createdAt, from),
           lte(deals.createdAt, to),
-        ))
-        .groupBy(sql`date_format(${deals.createdAt}, '%Y-%m')`)
-        .orderBy(sql`date_format(${deals.createdAt}, '%Y-%m')`);
+        )).groupBy(sql`date_format(${deals.createdAt}, '%Y-%m')`)
+          .orderBy(sql`date_format(${deals.createdAt}, '%Y-%m')`).catch(() => [] as any[]),
+      ]);
 
       const STAGE_ORDER = [
         "application", "processing", "underwriting", "approved",
@@ -578,7 +538,8 @@ export const reportsRouter = router({
           gte(loans.fundedDate, twelveMonthsAgo),
         ))
         .groupBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`, loans.productType)
-        .orderBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`);
+        .orderBy(sql`date_format(${loans.fundedDate}, '%Y-%m')`)
+        .catch(() => [] as any[]);
 
       // Pivot: group by month, collect product types
       const monthMap = new Map<string, Record<string, number>>();
