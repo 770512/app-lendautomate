@@ -16,6 +16,7 @@ import {
   getDefaultDocumentChecklist, getDefaultConditions,
 } from "../deals.db";
 import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers } from "../db";
+import { notifyOwner } from "../_core/notification";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -567,8 +568,7 @@ export const dealsRouter = router({
       if (input.assignedUW !== undefined) updateData.assignedUW = input.assignedUW;
       if (input.assignedCL !== undefined) updateData.assignedCL = input.assignedCL;
 
-      await updateDeal(input.id, tenantId, updateData as any);
-
+       await updateDeal(input.id, tenantId, updateData as any);
       await addDealTimeline({
         dealId: input.id,
         tenantId,
@@ -580,8 +580,30 @@ export const dealsRouter = router({
         description: `Assignment updated by ${ctx.user?.name ?? ctx.user?.email}`,
         metadata: updateData,
       });
-
-      return { success: true };
+      // Send notification for new LO/UW assignments
+      const deal = result.deal;
+      const assignedByName = ctx.user?.name ?? ctx.user?.email ?? "A team member";
+      const dealRef = `${deal.loanNumber ?? `Deal #${deal.id}`} — ${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim();
+      const loanAmt = deal.loanAmount ? `$${Number(deal.loanAmount).toLocaleString()}` : "";
+      if (input.assignedLO !== undefined && input.assignedLO !== null) {
+        const staffList = await listUsers(tenantId, { limit: 200 });
+        const lo = staffList.data.find(u => u.id === input.assignedLO);
+        const loName = lo?.name ?? lo?.email ?? `User #${input.assignedLO}`;
+        await notifyOwner({
+          title: `Deal Assigned to LO: ${loName}`,
+          content: `${assignedByName} assigned ${dealRef}${loanAmt ? ` (${loanAmt})` : ""} to Loan Officer ${loName}.`,
+        }).catch(() => {/* non-critical */});
+      }
+      if (input.assignedUW !== undefined && input.assignedUW !== null) {
+        const staffList = await listUsers(tenantId, { limit: 200 });
+        const uw = staffList.data.find(u => u.id === input.assignedUW);
+        const uwName = uw?.name ?? uw?.email ?? `User #${input.assignedUW}`;
+        await notifyOwner({
+          title: `Deal Assigned to UW: ${uwName}`,
+          content: `${assignedByName} assigned ${dealRef}${loanAmt ? ` (${loanAmt})` : ""} to Underwriter ${uwName}.`,
+        }).catch(() => {/* non-critical */});
+      }
+      return { success: true };;
     }),
 
   // ── Pipeline Summary ────────────────────────────────────────────────────────

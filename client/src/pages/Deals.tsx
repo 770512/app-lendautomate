@@ -89,6 +89,7 @@ export default function Deals() {
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [productFilter, setProductFilter] = useState<string>("all");
   const [eligibilityFilter, setEligibilityFilter] = useState<string>("all");
+  const [loFilter, setLoFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
@@ -108,6 +109,7 @@ export default function Deals() {
   });
 
   const { data: pipeline } = trpc.deals.pipeline.useQuery();
+  const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
   const { data: dealsData, isLoading } = trpc.deals.list.useQuery({
     page,
     limit: 20,
@@ -115,6 +117,7 @@ export default function Deals() {
     stage: stageFilter !== "all" ? stageFilter : undefined,
     productType: productFilter !== "all" ? productFilter : undefined,
     eligibilityStatus: eligibilityFilter !== "all" ? eligibilityFilter : undefined,
+    assignedLO: loFilter !== "all" ? Number(loFilter) : undefined,
     sortBy: "createdAt",
     sortDir: "desc",
   });
@@ -265,6 +268,15 @@ export default function Deals() {
             {STAGES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={loFilter} onValueChange={v => { setLoFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-44"><SelectValue placeholder="Loan Officer" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All LOs</SelectItem>
+            {staffList.map(u => (
+              <SelectItem key={u.id} value={String(u.id)}>{u.name || u.email}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="flex gap-1.5 items-center">
           {(["all", "ineligible", "eligible", "overridden"] as const).map(v => (
             <button
@@ -327,6 +339,12 @@ export default function Deals() {
                         <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
                           <span className="inline-block w-1 h-1 rounded-full bg-muted-foreground/40" />
                           LO: <span className="font-medium text-foreground/70">{(deal as any).loName}</span>
+                        </span>
+                      )}
+                      {(deal as any).uwName && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                          <span className="inline-block w-1 h-1 rounded-full bg-muted-foreground/40" />
+                          UW: <span className="font-medium text-foreground/70">{(deal as any).uwName}</span>
                         </span>
                       )}
                     </div>
