@@ -459,6 +459,99 @@ export const reportsRouter = router({
       }));
     }),
 
+  // ── Period Comparison ─────────────────────────────────────────────────────
+  // Returns KPI snapshots for two arbitrary date windows so the UI can show
+  // delta indicators (current vs prior period).
+  periodComparison: protectedProcedure
+    .input(z.object({
+      currentFrom: z.string(),
+      currentTo:   z.string(),
+      priorFrom:   z.string(),
+      priorTo:     z.string(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      async function periodKpis(from: Date, to: Date) {
+        // Loans originated (funded) in the window
+        const origRows = await db!
+          .select({
+            count:        sql<string>`count(*)`,
+            totalAmount:  sql<string>`coalesce(sum(${loans.originalPrincipal}), 0)`,
+            avgRate:      sql<string>`coalesce(avg(cast(${loans.interestRate} as decimal(10,6))), 0)`,
+            avgLtv:       sql<string>`coalesce(avg(cast(${deals.ltv} as decimal(10,4))), 0)`,
+            avgTermMonths:sql<string>`coalesce(avg(cast(${loans.termMonths} as decimal(10,2))), 0)`,
+          })
+          .from(loans)
+          .leftJoin(deals, eq(deals.id, loans.dealId))
+          .where(and(
+            eq(loans.tenantId, tenantId),
+            gte(loans.fundedDate, from),
+            lte(loans.fundedDate, to),
+          ));
+
+        // Deals created in window
+        const dealRows = await db!
+          .select({
+            total:   sql<string>`count(*)`,
+            funded:  sql<string>`sum(case when ${deals.stage} = 'funded' then 1 else 0 end)`,
+            totalAmt:sql<string>`coalesce(sum(cast(${deals.loanAmount} as decimal(18,2))), 0)`,
+          })
+          .from(deals)
+          .where(and(
+            eq(deals.tenantId, tenantId),
+            gte(deals.createdAt, from),
+            lte(deals.createdAt, to),
+          ));
+
+        // Payments collected in window
+        const pmtRows = await db!
+          .select({
+            totalCollected: sql<string>`coalesce(sum(${paymentTransactions.amount}), 0)`,
+            totalInterest:  sql<string>`coalesce(sum(${paymentTransactions.allocatedInterest}), 0)`,
+            totalPrincipal: sql<string>`coalesce(sum(${paymentTransactions.allocatedPrincipal}), 0)`,
+          })
+          .from(paymentTransactions)
+          .where(and(
+            eq(paymentTransactions.tenantId, tenantId),
+            eq(paymentTransactions.status, 'posted'),
+            gte(paymentTransactions.paymentDate, from),
+            lte(paymentTransactions.paymentDate, to),
+          ));
+
+        const o = origRows[0];
+        const d = dealRows[0];
+        const p = pmtRows[0];
+        const totalDeals = Number(d?.total ?? 0);
+        const fundedDeals = Number(d?.funded ?? 0);
+
+        return {
+          loansOriginated:   Number(o?.count ?? 0),
+          originationVolume: Number(o?.totalAmount ?? 0),
+          avgRate:           Number(o?.avgRate ?? 0),
+          avgLtv:            Number(o?.avgLtv ?? 0),
+          avgTermMonths:     Number(o?.avgTermMonths ?? 0),
+          dealsCreated:      totalDeals,
+          dealsFunded:       fundedDeals,
+          conversionRate:    totalDeals > 0 ? (fundedDeals / totalDeals) * 100 : 0,
+          pipelineValue:     Number(d?.totalAmt ?? 0),
+          totalCollected:    Number(p?.totalCollected ?? 0),
+          totalInterest:     Number(p?.totalInterest ?? 0),
+          totalPrincipal:    Number(p?.totalPrincipal ?? 0),
+        };
+      }
+
+      const [current, prior] = await Promise.all([
+        periodKpis(new Date(input.currentFrom), new Date(input.currentTo)),
+        periodKpis(new Date(input.priorFrom),   new Date(input.priorTo)),
+      ]);
+
+      return { current, prior };
+    }),
+
   // ── Product Mix Trend (monthly, last 12 months) ───────────────────────────
   productMixTrend: protectedProcedure
     .query(async ({ ctx }) => {

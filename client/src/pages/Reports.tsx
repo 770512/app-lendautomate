@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, LineChart, Line, Legend, AreaChart, Area, ComposedChart,
@@ -14,13 +15,20 @@ import {
 import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
+  Minus, GitCompare,
 } from "lucide-react";
 
+// ── Helpers ──────────────────────────────────────────────────────────────────
 const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
 const STAGE_COLORS: Record<string, string> = {
   application: "#94a3b8", processing: "#60a5fa", underwriting: "#a78bfa",
   approved: "#34d399", conditional_approval: "#fbbf24", clear_to_close: "#fb923c",
   closing: "#f472b6", funded: "#22c55e",
+};
+const STAGE_LABELS: Record<string, string> = {
+  application: "Application", processing: "Processing", underwriting: "Underwriting",
+  approved: "Approved", conditional_approval: "Cond. Approval", clear_to_close: "CTC",
+  closing: "Closing", funded: "Funded", withdrawn: "Withdrawn", declined: "Declined",
 };
 
 function fmt(n: number) {
@@ -30,12 +38,6 @@ function fmt(n: number) {
 }
 function pct(n: number) { return `${n.toFixed(1)}%`; }
 function num(n: number) { return n.toLocaleString(); }
-
-const STAGE_LABELS: Record<string, string> = {
-  application: "Application", processing: "Processing", underwriting: "Underwriting",
-  approved: "Approved", conditional_approval: "Cond. Approval", clear_to_close: "CTC",
-  closing: "Closing", funded: "Funded", withdrawn: "Withdrawn", declined: "Declined",
-};
 
 function exportCsv(rows: Record<string, any>[], filename: string) {
   if (!rows.length) return;
@@ -48,6 +50,89 @@ function exportCsv(rows: Record<string, any>[], filename: string) {
   URL.revokeObjectURL(url);
 }
 
+// ── Delta badge ───────────────────────────────────────────────────────────────
+type DeltaProps = {
+  current: number;
+  prior: number;
+  format?: "money" | "pct" | "num" | "rate";
+  invertColor?: boolean; // true = lower is better (e.g. delinquency)
+};
+function Delta({ current, prior, format = "num", invertColor = false }: DeltaProps) {
+  if (prior === 0 && current === 0) return <span className="text-xs text-muted-foreground">—</span>;
+  const diff = current - prior;
+  const relPct = prior !== 0 ? (diff / Math.abs(prior)) * 100 : null;
+  const isUp = diff > 0;
+  const isGood = invertColor ? !isUp : isUp;
+  const colorClass = diff === 0 ? "text-muted-foreground" : isGood ? "text-emerald-600" : "text-red-500";
+  const Icon = diff === 0 ? Minus : isUp ? ArrowUpRight : ArrowDownRight;
+
+  let absStr: string;
+  if (format === "money") absStr = fmt(Math.abs(diff));
+  else if (format === "pct" || format === "rate") absStr = `${Math.abs(diff).toFixed(1)}%`;
+  else absStr = num(Math.abs(diff));
+
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${colorClass}`}>
+      <Icon className="w-3 h-3" />
+      {absStr}
+      {relPct !== null && <span className="opacity-70">({Math.abs(relPct).toFixed(0)}%)</span>}
+    </span>
+  );
+}
+
+// ── Comparison KPI card ───────────────────────────────────────────────────────
+type CompareCardProps = {
+  label: string;
+  currentLabel: string;
+  priorLabel: string;
+  current: number;
+  prior: number;
+  format?: "money" | "pct" | "num" | "rate";
+  icon: React.ReactNode;
+  color?: string;
+  invertColor?: boolean;
+  loading?: boolean;
+};
+function CompareCard({ label, currentLabel, priorLabel, current, prior, format = "num", icon, color = "text-indigo-500", invertColor = false, loading }: CompareCardProps) {
+  function display(v: number) {
+    if (format === "money") return fmt(v);
+    if (format === "pct") return `${v.toFixed(1)}%`;
+    if (format === "rate") return `${v.toFixed(2)}%`;
+    return num(v);
+  }
+  return (
+    <Card>
+      <CardContent className="pt-4 pb-3">
+        <div className="flex items-start justify-between mb-3">
+          <p className="text-xs text-muted-foreground font-medium">{label}</p>
+          <div className={`p-1.5 rounded-lg bg-muted/50 ${color} shrink-0`}>{icon}</div>
+        </div>
+        {loading ? <Skeleton className="h-28 w-full" /> : (
+          <div className="grid grid-cols-2 gap-3">
+            {/* Current period */}
+            <div className="rounded-lg bg-indigo-500/8 border border-indigo-500/20 p-2.5">
+              <p className="text-[10px] text-indigo-400 font-medium uppercase tracking-wide truncate">{currentLabel}</p>
+              <p className={`text-xl font-bold mt-1 ${color}`}>{display(current)}</p>
+            </div>
+            {/* Prior period */}
+            <div className="rounded-lg bg-muted/40 border border-border p-2.5">
+              <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide truncate">{priorLabel}</p>
+              <p className="text-xl font-bold mt-1 text-muted-foreground">{display(prior)}</p>
+            </div>
+          </div>
+        )}
+        {!loading && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <span className="text-[10px] text-muted-foreground">Change:</span>
+            <Delta current={current} prior={prior} format={format} invertColor={invertColor} />
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Simple KPI card (non-comparison) ─────────────────────────────────────────
 interface KpiCardProps {
   label: string;
   value: string;
@@ -57,7 +142,6 @@ interface KpiCardProps {
   color?: string;
   loading?: boolean;
 }
-
 function KpiCard({ label, value, sub, icon, trend, color = "text-indigo-500", loading }: KpiCardProps) {
   return (
     <Card>
@@ -65,9 +149,7 @@ function KpiCard({ label, value, sub, icon, trend, color = "text-indigo-500", lo
         <div className="flex items-start justify-between">
           <div className="flex-1 min-w-0">
             <p className="text-xs text-muted-foreground font-medium">{label}</p>
-            {loading
-              ? <Skeleton className="h-7 w-24 mt-1" />
-              : <p className={`text-2xl font-bold mt-1 ${color}`}>{value}</p>}
+            {loading ? <Skeleton className="h-7 w-24 mt-1" /> : <p className={`text-2xl font-bold mt-1 ${color}`}>{value}</p>}
             {sub && !loading && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
           </div>
           <div className={`p-2 rounded-lg bg-muted/50 ${color} shrink-0 ml-2`}>{icon}</div>
@@ -83,37 +165,116 @@ function KpiCard({ label, value, sub, icon, trend, color = "text-indigo-500", lo
   );
 }
 
+// ── Preset helpers ────────────────────────────────────────────────────────────
+function isoDate(d: Date) { return d.toISOString().slice(0, 10); }
+
+type Preset = { label: string; currentFrom: string; currentTo: string; priorFrom: string; priorTo: string };
+function buildPresets(): Preset[] {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth(); // 0-based
+
+  // MTD vs prior month
+  const mtdFrom = isoDate(new Date(y, m, 1));
+  const mtdTo = isoDate(now);
+  const priorMStart = new Date(y, m - 1, 1);
+  const priorMEnd = new Date(y, m, 0);
+  const mtdPreset: Preset = { label: "MTD vs Prior Month", currentFrom: mtdFrom, currentTo: mtdTo, priorFrom: isoDate(priorMStart), priorTo: isoDate(priorMEnd) };
+
+  // QTD vs prior quarter
+  const qStart = Math.floor(m / 3) * 3;
+  const qtdFrom = isoDate(new Date(y, qStart, 1));
+  const qtdTo = isoDate(now);
+  const priorQStart = new Date(y, qStart - 3, 1);
+  const priorQEnd = new Date(y, qStart, 0);
+  const qtdPreset: Preset = { label: "QTD vs Prior Quarter", currentFrom: qtdFrom, currentTo: qtdTo, priorFrom: isoDate(priorQStart), priorTo: isoDate(priorQEnd) };
+
+  // YTD vs prior year
+  const ytdFrom = `${y}-01-01`;
+  const ytdTo = isoDate(now);
+  const priorYFrom = `${y - 1}-01-01`;
+  const priorYTo = `${y - 1}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const ytdPreset: Preset = { label: "YTD vs Prior Year", currentFrom: ytdFrom, currentTo: ytdTo, priorFrom: priorYFrom, priorTo: priorYTo };
+
+  // Last 30d vs prior 30d
+  const l30From = isoDate(new Date(now.getTime() - 30 * 86400000));
+  const l30To = isoDate(now);
+  const p30From = isoDate(new Date(now.getTime() - 60 * 86400000));
+  const p30To = isoDate(new Date(now.getTime() - 31 * 86400000));
+  const l30Preset: Preset = { label: "Last 30d vs Prior 30d", currentFrom: l30From, currentTo: l30To, priorFrom: p30From, priorTo: p30To };
+
+  return [mtdPreset, qtdPreset, ytdPreset, l30Preset];
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
 export default function Reports() {
   const currentYear = new Date().getFullYear();
   const [fromDate, setFromDate] = useState(`${currentYear}-01-01`);
   const [toDate, setToDate] = useState(`${currentYear}-12-31`);
 
-  const portfolioQ = trpc.reports.loanPortfolio.useQuery({ fromDate, toDate });
-  const fundsQ = trpc.reports.fundPerformance.useQuery();
-  const funnelQ = trpc.reports.pipelineFunnel.useQuery({ fromDate, toDate });
-  const kpisQ = trpc.reports.portfolioKpis.useQuery();
-  const trendQ = trpc.reports.originationTrend.useQuery();
-  const conversionQ = trpc.reports.conversionRates.useQuery({ fromDate, toDate });
-  const geoQ = trpc.reports.geographyBreakdown.useQuery();
-  const productMixQ = trpc.reports.productMixTrend.useQuery();
+  // Comparison state
+  const [compareEnabled, setCompareEnabled] = useState(false);
+  const presets = useMemo(() => buildPresets(), []);
+  const [selectedPreset, setSelectedPreset] = useState<number | null>(null);
 
-  const totalFundNAV = useMemo(() =>
-    (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0),
-    [fundsQ.data]);
+  // Derive comparison dates from preset or manual
+  const [manualPriorFrom, setManualPriorFrom] = useState(() => `${currentYear - 1}-01-01`);
+  const [manualPriorTo, setManualPriorTo] = useState(() => `${currentYear - 1}-12-31`);
 
-  const totalPipelineValue = useMemo(() =>
-    (funnelQ.data?.funnel ?? [])
-      .filter(r => !["withdrawn", "declined", "funded"].includes(r.stage))
-      .reduce((s, r) => s + r.totalAmount, 0),
-    [funnelQ.data]);
+  const compDates = useMemo(() => {
+    if (selectedPreset !== null) {
+      const p = presets[selectedPreset];
+      return { currentFrom: p.currentFrom, currentTo: p.currentTo, priorFrom: p.priorFrom, priorTo: p.priorTo };
+    }
+    return { currentFrom: fromDate, currentTo: toDate, priorFrom: manualPriorFrom, priorTo: manualPriorTo };
+  }, [selectedPreset, presets, fromDate, toDate, manualPriorFrom, manualPriorTo]);
 
+  // Current-period label
+  const currentLabel = selectedPreset !== null ? "Current" : `${fromDate} → ${toDate}`;
+  const priorLabel   = selectedPreset !== null ? "Prior"   : `${manualPriorFrom} → ${manualPriorTo}`;
+
+  // Queries
+  const portfolioQ   = trpc.reports.loanPortfolio.useQuery({ fromDate, toDate });
+  const fundsQ       = trpc.reports.fundPerformance.useQuery();
+  const funnelQ      = trpc.reports.pipelineFunnel.useQuery({ fromDate, toDate });
+  const kpisQ        = trpc.reports.portfolioKpis.useQuery();
+  const trendQ       = trpc.reports.originationTrend.useQuery();
+  const conversionQ  = trpc.reports.conversionRates.useQuery({ fromDate, toDate });
+  const geoQ         = trpc.reports.geographyBreakdown.useQuery();
+  const productMixQ  = trpc.reports.productMixTrend.useQuery();
+  const compareQ     = trpc.reports.periodComparison.useQuery(compDates, { enabled: compareEnabled });
+
+  const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0), [fundsQ.data]);
   const kpis = kpisQ.data;
   const loading = kpisQ.isLoading;
 
+  const cur = compareQ.data?.current;
+  const pri = compareQ.data?.prior;
+  const cmpLoading = compareQ.isLoading;
+
+  // Comparison bar chart data
+  const compareChartData = useMemo(() => {
+    if (!cur || !pri) return [];
+    return [
+      { metric: "Originations", current: cur.loansOriginated, prior: pri.loansOriginated },
+      { metric: "Deals Created", current: cur.dealsCreated, prior: pri.dealsCreated },
+      { metric: "Deals Funded", current: cur.dealsFunded, prior: pri.dealsFunded },
+    ];
+  }, [cur, pri]);
+
+  const compareVolumeData = useMemo(() => {
+    if (!cur || !pri) return [];
+    return [
+      { metric: "Orig. Volume", current: cur.originationVolume, prior: pri.originationVolume },
+      { metric: "Pipeline", current: cur.pipelineValue, prior: pri.pipelineValue },
+      { metric: "Collected", current: cur.totalCollected, prior: pri.totalCollected },
+    ];
+  }, [cur, pri]);
+
   return (
     <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
+      {/* ── Header ─────────────────────────────────────────────────────────── */}
+      <div className="flex items-start justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <BarChart2 className="w-6 h-6 text-indigo-500" />
@@ -121,19 +282,66 @@ export default function Reports() {
           </h1>
           <p className="text-muted-foreground text-sm mt-1">Portfolio intelligence, origination trends, and performance metrics</p>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Label className="text-xs">From</Label>
-            <Input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="w-36 h-8 text-sm" />
+
+        <div className="flex flex-col gap-3">
+          {/* Current period pickers */}
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Label className="text-xs whitespace-nowrap">Current From</Label>
+              <Input type="date" value={selectedPreset !== null ? presets[selectedPreset].currentFrom : fromDate}
+                onChange={e => { setFromDate(e.target.value); setSelectedPreset(null); }}
+                className="w-36 h-8 text-sm" />
+            </div>
+            <div className="flex items-center gap-2">
+              <Label className="text-xs whitespace-nowrap">To</Label>
+              <Input type="date" value={selectedPreset !== null ? presets[selectedPreset].currentTo : toDate}
+                onChange={e => { setToDate(e.target.value); setSelectedPreset(null); }}
+                className="w-36 h-8 text-sm" />
+            </div>
+            {/* Compare toggle */}
+            <div className="flex items-center gap-2 pl-2 border-l border-border">
+              <GitCompare className="w-4 h-4 text-muted-foreground" />
+              <Label className="text-xs cursor-pointer" htmlFor="compare-toggle">Compare</Label>
+              <Switch id="compare-toggle" checked={compareEnabled} onCheckedChange={v => setCompareEnabled(v)} />
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Label className="text-xs">To</Label>
-            <Input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="w-36 h-8 text-sm" />
-          </div>
+
+          {/* Prior period row — only shown when compare is on */}
+          {compareEnabled && (
+            <div className="flex items-center gap-3 flex-wrap bg-muted/40 border border-border rounded-lg px-3 py-2">
+              <span className="text-xs font-medium text-muted-foreground">Prior period:</span>
+              {/* Presets */}
+              <div className="flex gap-1.5 flex-wrap">
+                {presets.map((p, i) => (
+                  <button key={i} onClick={() => setSelectedPreset(i)}
+                    className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${selectedPreset === i ? "bg-indigo-500 text-white border-indigo-500" : "bg-background border-border text-muted-foreground hover:border-indigo-400 hover:text-indigo-400"}`}>
+                    {p.label}
+                  </button>
+                ))}
+                <button onClick={() => setSelectedPreset(null)}
+                  className={`text-[11px] px-2 py-0.5 rounded-full border transition-colors ${selectedPreset === null ? "bg-indigo-500 text-white border-indigo-500" : "bg-background border-border text-muted-foreground hover:border-indigo-400 hover:text-indigo-400"}`}>
+                  Custom
+                </button>
+              </div>
+              {/* Manual pickers — only when Custom selected */}
+              {selectedPreset === null && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs whitespace-nowrap">From</Label>
+                    <Input type="date" value={manualPriorFrom} onChange={e => setManualPriorFrom(e.target.value)} className="w-36 h-8 text-sm" />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="text-xs whitespace-nowrap">To</Label>
+                    <Input type="date" value={manualPriorTo} onChange={e => setManualPriorTo(e.target.value)} className="w-36 h-8 text-sm" />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* KPI Scorecards — 8 cards */}
+      {/* ── KPI Scorecards ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <KpiCard label="Total AUM" value={fmt(kpis?.totalAUM ?? 0)} sub={`${num(kpis?.activeLoans ?? 0)} active loans`}
           icon={<DollarSign className="w-4 h-4" />} color="text-indigo-500" loading={loading} trend="up" />
@@ -155,8 +363,13 @@ export default function Reports() {
           icon={<TrendingUp className="w-4 h-4" />} color="text-pink-500" loading={loading} trend={kpis && kpis.conversionRate > 30 ? "up" : "down"} />
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue={compareEnabled ? "comparison" : "overview"} key={compareEnabled ? "cmp" : "std"}>
         <TabsList className="flex-wrap h-auto gap-1">
+          {compareEnabled && (
+            <TabsTrigger value="comparison" className="gap-1.5">
+              <GitCompare className="w-3.5 h-3.5" /> Period Comparison
+            </TabsTrigger>
+          )}
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="portfolio">Loan Portfolio</TabsTrigger>
           <TabsTrigger value="origination">Origination Trend</TabsTrigger>
@@ -165,10 +378,182 @@ export default function Reports() {
           <TabsTrigger value="funds">Fund Performance</TabsTrigger>
         </TabsList>
 
+        {/* ── Period Comparison Tab ─────────────────────────────────────────── */}
+        {compareEnabled && (
+          <TabsContent value="comparison" className="space-y-6 mt-4">
+            {/* Period labels banner */}
+            <div className="flex items-center gap-4 p-3 rounded-lg bg-muted/40 border border-border text-sm">
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-sm bg-indigo-500" />
+                <span className="font-medium">Current:</span>
+                <span className="text-muted-foreground">{selectedPreset !== null ? presets[selectedPreset].currentFrom : fromDate} → {selectedPreset !== null ? presets[selectedPreset].currentTo : toDate}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-sm bg-slate-400" />
+                <span className="font-medium">Prior:</span>
+                <span className="text-muted-foreground">{selectedPreset !== null ? presets[selectedPreset].priorFrom : manualPriorFrom} → {selectedPreset !== null ? presets[selectedPreset].priorTo : manualPriorTo}</span>
+              </div>
+            </div>
+
+            {/* Compare KPI cards — 3 columns × 2 rows */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <CompareCard label="Loans Originated" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.loansOriginated ?? 0} prior={pri?.loansOriginated ?? 0}
+                format="num" icon={<DollarSign className="w-4 h-4" />} color="text-indigo-500" loading={cmpLoading} />
+              <CompareCard label="Origination Volume" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.originationVolume ?? 0} prior={pri?.originationVolume ?? 0}
+                format="money" icon={<TrendingUp className="w-4 h-4" />} color="text-emerald-500" loading={cmpLoading} />
+              <CompareCard label="Deals Created" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.dealsCreated ?? 0} prior={pri?.dealsCreated ?? 0}
+                format="num" icon={<Activity className="w-4 h-4" />} color="text-sky-500" loading={cmpLoading} />
+              <CompareCard label="Deals Funded" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.dealsFunded ?? 0} prior={pri?.dealsFunded ?? 0}
+                format="num" icon={<TrendingUp className="w-4 h-4" />} color="text-violet-500" loading={cmpLoading} />
+              <CompareCard label="Conversion Rate" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.conversionRate ?? 0} prior={pri?.conversionRate ?? 0}
+                format="pct" icon={<Percent className="w-4 h-4" />} color="text-pink-500" loading={cmpLoading} />
+              <CompareCard label="Total Collected" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.totalCollected ?? 0} prior={pri?.totalCollected ?? 0}
+                format="money" icon={<DollarSign className="w-4 h-4" />} color="text-amber-500" loading={cmpLoading} />
+              <CompareCard label="Avg Interest Rate" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.avgRate ?? 0} prior={pri?.avgRate ?? 0}
+                format="rate" icon={<Percent className="w-4 h-4" />} color="text-sky-500" loading={cmpLoading} />
+              <CompareCard label="Avg LTV" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.avgLtv ?? 0} prior={pri?.avgLtv ?? 0}
+                format="pct" icon={<Percent className="w-4 h-4" />} color="text-amber-500"
+                invertColor loading={cmpLoading} />
+              <CompareCard label="Avg Term (months)" currentLabel={currentLabel} priorLabel={priorLabel}
+                current={cur?.avgTermMonths ?? 0} prior={pri?.avgTermMonths ?? 0}
+                format="num" icon={<Clock className="w-4 h-4" />} color="text-violet-500" loading={cmpLoading} />
+            </div>
+
+            {/* Side-by-side bar charts */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Deal Activity Comparison</CardTitle></CardHeader>
+                <CardContent>
+                  {cmpLoading ? <Skeleton className="h-52 w-full" /> : (
+                    <ResponsiveContainer width="100%" height={220}>
+                      <BarChart data={compareChartData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis dataKey="metric" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Legend />
+                        <Bar dataKey="current" fill="#6366f1" radius={[4, 4, 0, 0]} name={currentLabel} />
+                        <Bar dataKey="prior" fill="#94a3b8" radius={[4, 4, 0, 0]} name={priorLabel} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader><CardTitle className="text-sm">Volume Comparison ($)</CardTitle></CardHeader>
+                <CardContent>
+                  {cmpLoading ? <Skeleton className="h-52 w-full" /> : (
+                    <ResponsiveContainer width="100%" height={220}>
+                      <BarChart data={compareVolumeData} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                        <XAxis dataKey="metric" tick={{ fontSize: 11 }} />
+                        <YAxis tickFormatter={fmt} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(v: number) => fmt(v)} />
+                        <Legend />
+                        <Bar dataKey="current" fill="#22c55e" radius={[4, 4, 0, 0]} name={currentLabel} />
+                        <Bar dataKey="prior" fill="#94a3b8" radius={[4, 4, 0, 0]} name={priorLabel} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Delta summary table */}
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <CardTitle className="text-sm">Full Metric Delta Table</CardTitle>
+                <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
+                  onClick={() => {
+                    if (!cur || !pri) return;
+                    const rows = [
+                      { metric: "Loans Originated", current: cur.loansOriginated, prior: pri.loansOriginated, delta: cur.loansOriginated - pri.loansOriginated },
+                      { metric: "Origination Volume ($)", current: cur.originationVolume, prior: pri.originationVolume, delta: cur.originationVolume - pri.originationVolume },
+                      { metric: "Deals Created", current: cur.dealsCreated, prior: pri.dealsCreated, delta: cur.dealsCreated - pri.dealsCreated },
+                      { metric: "Deals Funded", current: cur.dealsFunded, prior: pri.dealsFunded, delta: cur.dealsFunded - pri.dealsFunded },
+                      { metric: "Conversion Rate (%)", current: cur.conversionRate, prior: pri.conversionRate, delta: cur.conversionRate - pri.conversionRate },
+                      { metric: "Total Collected ($)", current: cur.totalCollected, prior: pri.totalCollected, delta: cur.totalCollected - pri.totalCollected },
+                      { metric: "Avg Rate (%)", current: cur.avgRate, prior: pri.avgRate, delta: cur.avgRate - pri.avgRate },
+                      { metric: "Avg LTV (%)", current: cur.avgLtv, prior: pri.avgLtv, delta: cur.avgLtv - pri.avgLtv },
+                      { metric: "Avg Term (mo)", current: cur.avgTermMonths, prior: pri.avgTermMonths, delta: cur.avgTermMonths - pri.avgTermMonths },
+                    ];
+                    exportCsv(rows, "period-comparison.csv");
+                  }}>
+                  <Download className="w-3 h-3" /> Export
+                </Button>
+              </CardHeader>
+              <CardContent>
+                {cmpLoading ? <Skeleton className="h-40 w-full" /> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b text-muted-foreground text-xs">
+                          <th className="text-left py-2 pr-4">Metric</th>
+                          <th className="text-right py-2 pr-4">Current Period</th>
+                          <th className="text-right py-2 pr-4">Prior Period</th>
+                          <th className="text-right py-2 pr-4">Change</th>
+                          <th className="text-right py-2">% Change</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[
+                          { label: "Loans Originated", cur: cur?.loansOriginated ?? 0, pri: pri?.loansOriginated ?? 0, fmt: "num" as const },
+                          { label: "Origination Volume", cur: cur?.originationVolume ?? 0, pri: pri?.originationVolume ?? 0, fmt: "money" as const },
+                          { label: "Deals Created", cur: cur?.dealsCreated ?? 0, pri: pri?.dealsCreated ?? 0, fmt: "num" as const },
+                          { label: "Deals Funded", cur: cur?.dealsFunded ?? 0, pri: pri?.dealsFunded ?? 0, fmt: "num" as const },
+                          { label: "Conversion Rate", cur: cur?.conversionRate ?? 0, pri: pri?.conversionRate ?? 0, fmt: "pct" as const },
+                          { label: "Total Collected", cur: cur?.totalCollected ?? 0, pri: pri?.totalCollected ?? 0, fmt: "money" as const },
+                          { label: "Interest Collected", cur: cur?.totalInterest ?? 0, pri: pri?.totalInterest ?? 0, fmt: "money" as const },
+                          { label: "Principal Collected", cur: cur?.totalPrincipal ?? 0, pri: pri?.totalPrincipal ?? 0, fmt: "money" as const },
+                          { label: "Avg Interest Rate", cur: cur?.avgRate ?? 0, pri: pri?.avgRate ?? 0, fmt: "rate" as const },
+                          { label: "Avg LTV", cur: cur?.avgLtv ?? 0, pri: pri?.avgLtv ?? 0, fmt: "pct" as const },
+                          { label: "Avg Term (months)", cur: cur?.avgTermMonths ?? 0, pri: pri?.avgTermMonths ?? 0, fmt: "num" as const },
+                        ].map(row => {
+                          const diff = row.cur - row.pri;
+                          const relPct = row.pri !== 0 ? (diff / Math.abs(row.pri)) * 100 : null;
+                          const isUp = diff > 0;
+                          const colorClass = diff === 0 ? "text-muted-foreground" : isUp ? "text-emerald-600" : "text-red-500";
+                          function disp(v: number) {
+                            if (row.fmt === "money") return fmt(v);
+                            if (row.fmt === "pct") return `${v.toFixed(1)}%`;
+                            if (row.fmt === "rate") return `${v.toFixed(2)}%`;
+                            return num(v);
+                          }
+                          return (
+                            <tr key={row.label} className="border-b last:border-0 hover:bg-muted/30">
+                              <td className="py-2 pr-4 font-medium">{row.label}</td>
+                              <td className="py-2 pr-4 text-right text-indigo-500 font-semibold">{disp(row.cur)}</td>
+                              <td className="py-2 pr-4 text-right text-muted-foreground">{disp(row.pri)}</td>
+                              <td className={`py-2 pr-4 text-right font-medium ${colorClass}`}>
+                                {diff >= 0 ? "+" : ""}{disp(diff)}
+                              </td>
+                              <td className={`py-2 text-right font-medium ${colorClass}`}>
+                                {relPct !== null ? `${relPct >= 0 ? "+" : ""}${relPct.toFixed(1)}%` : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
+
         {/* ── Overview Tab ──────────────────────────────────────────────────── */}
         <TabsContent value="overview" className="space-y-6 mt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Origination Volume (12 months) */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm">Origination Volume (12 Months)</CardTitle>
@@ -195,7 +580,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Portfolio Status Pie */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm">Portfolio by Status</CardTitle>
@@ -222,7 +606,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Delinquency Buckets */}
             <Card>
               <CardHeader><CardTitle className="text-sm">Delinquency by DPD Bucket</CardTitle></CardHeader>
               <CardContent>
@@ -246,7 +629,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Pipeline Value by Stage */}
             <Card>
               <CardHeader><CardTitle className="text-sm">Active Pipeline Value</CardTitle></CardHeader>
               <CardContent>
@@ -256,8 +638,7 @@ export default function Reports() {
                       data={(funnelQ.data?.funnel ?? [])
                         .filter(r => !["withdrawn", "declined"].includes(r.stage))
                         .map(r => ({ ...r, stage: STAGE_LABELS[r.stage] ?? r.stage }))}
-                      margin={{ top: 5, right: 10, left: 0, bottom: 5 }}
-                    >
+                      margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                       <XAxis dataKey="stage" tick={{ fontSize: 9 }} />
                       <YAxis tickFormatter={fmt} tick={{ fontSize: 10 }} />
@@ -283,7 +664,6 @@ export default function Reports() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Status Breakdown Pie */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm">Loan Status Breakdown</CardTitle>
@@ -296,7 +676,8 @@ export default function Reports() {
                   <ResponsiveContainer width="100%" height={220}>
                     <PieChart>
                       <Pie data={portfolioQ.data?.statusBreakdown ?? []} dataKey="totalPrincipal" nameKey="status"
-                        cx="50%" cy="50%" outerRadius={80} label={({ status, percent }) => `${status} ${(percent * 100).toFixed(0)}%`}>
+                        cx="50%" cy="50%" outerRadius={80}
+                        label={({ status, percent }) => `${status} ${(percent * 100).toFixed(0)}%`}>
                         {(portfolioQ.data?.statusBreakdown ?? []).map((_, i) => (
                           <Cell key={i} fill={COLORS[i % COLORS.length]} />
                         ))}
@@ -307,7 +688,6 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* Product Type Breakdown */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm">Portfolio by Product Type</CardTitle>
@@ -329,7 +709,6 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* Monthly Originations */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm">Monthly Originations</CardTitle>
@@ -351,10 +730,9 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* Monthly Collections */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
-                  <CardTitle className="text-sm">Monthly Collections (Posted Payments)</CardTitle>
+                  <CardTitle className="text-sm">Monthly Collections</CardTitle>
                   <Button variant="ghost" size="sm" className="h-7 text-xs gap-1"
                     onClick={() => exportCsv(portfolioQ.data?.monthlyCollections ?? [], "monthly-collections.csv")}>
                     <Download className="w-3 h-3" /> Export
@@ -373,7 +751,6 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* Delinquency Buckets */}
               <Card className="md:col-span-2">
                 <CardHeader><CardTitle className="text-sm">Delinquency by DPD Bucket</CardTitle></CardHeader>
                 <CardContent>
@@ -403,7 +780,6 @@ export default function Reports() {
         {/* ── Origination Trend Tab ──────────────────────────────────────────── */}
         <TabsContent value="origination" className="space-y-6 mt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Volume + Count Combined */}
             <Card className="md:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm">Monthly Origination Volume & Count (Last 12 Months)</CardTitle>
@@ -431,7 +807,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Avg LTV Trend */}
             <Card>
               <CardHeader><CardTitle className="text-sm">Average LTV Trend</CardTitle></CardHeader>
               <CardContent>
@@ -455,7 +830,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Product Mix Trend */}
             <Card>
               <CardHeader><CardTitle className="text-sm">Product Mix Over Time</CardTitle></CardHeader>
               <CardContent>
@@ -486,7 +860,6 @@ export default function Reports() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Stage Funnel Bar */}
               <Card className="md:col-span-2">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm">Deal Pipeline Funnel</CardTitle>
@@ -499,8 +872,7 @@ export default function Reports() {
                   <ResponsiveContainer width="100%" height={260}>
                     <BarChart
                       data={(funnelQ.data?.funnel ?? []).map(r => ({ ...r, stage: STAGE_LABELS[r.stage] ?? r.stage }))}
-                      margin={{ top: 5, right: 10, left: 0, bottom: 5 }}
-                    >
+                      margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                       <XAxis dataKey="stage" tick={{ fontSize: 10 }} />
                       <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
@@ -514,7 +886,6 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* Product Distribution */}
               <Card>
                 <CardHeader><CardTitle className="text-sm">Pipeline by Product Type</CardTitle></CardHeader>
                 <CardContent>
@@ -533,7 +904,6 @@ export default function Reports() {
                 </CardContent>
               </Card>
 
-              {/* Monthly New Deals */}
               <Card>
                 <CardHeader><CardTitle className="text-sm">Monthly New Deals</CardTitle></CardHeader>
                 <CardContent>
@@ -552,10 +922,9 @@ export default function Reports() {
           )}
         </TabsContent>
 
-        {/* ── Analytics Tab (Sprint 15) ──────────────────────────────────── */}
+        {/* ── Analytics Tab ──────────────────────────────────────────────── */}
         <TabsContent value="analytics" className="space-y-6 mt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Stage Conversion Rates */}
             <Card className="md:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm">Deal Stage Conversion Rates</CardTitle>
@@ -606,7 +975,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Geography Breakdown */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
@@ -644,7 +1012,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* Avg LTV by State */}
             <Card>
               <CardHeader><CardTitle className="text-sm">Avg LTV by State</CardTitle></CardHeader>
               <CardContent>
@@ -668,7 +1035,6 @@ export default function Reports() {
               </CardContent>
             </Card>
 
-            {/* KPI Summary Table */}
             <Card className="md:col-span-2">
               <CardHeader><CardTitle className="text-sm">Portfolio KPI Summary</CardTitle></CardHeader>
               <CardContent>
@@ -704,7 +1070,6 @@ export default function Reports() {
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* NAV by Fund */}
                 <Card>
                   <CardHeader><CardTitle className="text-sm">Fund NAV Comparison</CardTitle></CardHeader>
                   <CardContent>
@@ -721,7 +1086,6 @@ export default function Reports() {
                   </CardContent>
                 </Card>
 
-                {/* Capital Call Collection Rate */}
                 <Card>
                   <CardHeader><CardTitle className="text-sm">Capital Call Collection Rate</CardTitle></CardHeader>
                   <CardContent>
@@ -738,7 +1102,6 @@ export default function Reports() {
                 </Card>
               </div>
 
-              {/* Fund Table */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm">Fund Summary Table</CardTitle>
