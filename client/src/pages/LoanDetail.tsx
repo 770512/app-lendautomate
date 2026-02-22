@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import ESignTab from "@/components/ESignTab";
 import { AchTab } from "@/components/AchTab";
+import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -511,6 +512,7 @@ export default function LoanDetail() {
           <TabsTrigger value="details">Loan Details</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="ach">ACH / Payments</TabsTrigger>
+          <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
         </TabsList>
 
         {/* Amortization Schedule */}
@@ -819,6 +821,9 @@ export default function LoanDetail() {
             borrowerName={`${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || undefined}
             borrowerEmail={loan.borrowerEmail ?? undefined}
           />
+        </TabsContent>
+        <TabsContent value="borrower-portal">
+          <BorrowerPortalTab loanId={loanId} />
         </TabsContent>
       </Tabs>
     </div>

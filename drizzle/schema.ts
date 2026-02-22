@@ -1984,3 +1984,76 @@ export const syndicationActivity = mysqlTable("syndication_activity", {
 ]);
 export type SyndicationActivityEntry = typeof syndicationActivity.$inferSelect;
 export type InsertSyndicationActivity = typeof syndicationActivity.$inferInsert;
+
+// ─── Borrower Portal: Messages ────────────────────────────────────────────────
+export const borrowerMessages = mysqlTable("borrower_messages", {
+  id: int("id").primaryKey().autoincrement(),
+  loanId: int("loanId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  // sender: "borrower" or "lender" (userId set for lender messages)
+  senderType: mysqlEnum("senderType", ["borrower", "lender"]).notNull(),
+  senderUserId: int("senderUserId"), // null for borrower messages
+  senderName: varchar("senderName", { length: 200 }).notNull(),
+  subject: varchar("subject", { length: 300 }),
+  body: text("body").notNull(),
+  isRead: boolean("isRead").default(false).notNull(),
+  readAt: timestamp("readAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_borrower_messages_loanId").on(t.loanId),
+  index("idx_borrower_messages_tenantId").on(t.tenantId),
+]);
+export type BorrowerMessage = typeof borrowerMessages.$inferSelect;
+export type InsertBorrowerMessage = typeof borrowerMessages.$inferInsert;
+
+// ─── Borrower Portal: Document Requests ──────────────────────────────────────
+// Allows lenders to request specific docs from borrowers via the portal
+export const borrowerDocRequests = mysqlTable("borrower_doc_requests", {
+  id: int("id").primaryKey().autoincrement(),
+  loanId: int("loanId").notNull(),
+  dealId: int("dealId"), // optional — linked to deal if pre-funding
+  tenantId: int("tenantId").notNull(),
+  requestedBy: int("requestedBy").notNull(), // lender userId
+  documentName: varchar("documentName", { length: 300 }).notNull(),
+  description: text("description"),
+  dueDate: timestamp("dueDate"),
+  status: mysqlEnum("status", ["pending", "uploaded", "approved", "rejected", "waived"]).default("pending").notNull(),
+  // Uploaded file info
+  fileUrl: text("fileUrl"),
+  fileKey: text("fileKey"),
+  fileName: varchar("fileName", { length: 300 }),
+  fileMimeType: varchar("fileMimeType", { length: 100 }),
+  fileSize: int("fileSize"),
+  uploadedAt: timestamp("uploadedAt"),
+  reviewedAt: timestamp("reviewedAt"),
+  reviewNote: text("reviewNote"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_borrower_doc_requests_loanId").on(t.loanId),
+  index("idx_borrower_doc_requests_tenantId").on(t.tenantId),
+]);
+export type BorrowerDocRequest = typeof borrowerDocRequests.$inferSelect;
+export type InsertBorrowerDocRequest = typeof borrowerDocRequests.$inferInsert;
+
+// ─── Borrower Portal: Notifications ──────────────────────────────────────────
+export const borrowerNotifications = mysqlTable("borrower_notifications", {
+  id: int("id").primaryKey().autoincrement(),
+  loanId: int("loanId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  type: mysqlEnum("type", [
+    "payment_due", "payment_received", "document_requested",
+    "document_approved", "document_rejected", "message_received",
+    "loan_status_change", "maturity_reminder", "general"
+  ]).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  body: text("body").notNull(),
+  isRead: boolean("isRead").default(false).notNull(),
+  readAt: timestamp("readAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_borrower_notifications_loanId").on(t.loanId),
+  index("idx_borrower_notifications_tenantId").on(t.tenantId),
+]);
+export type BorrowerNotification = typeof borrowerNotifications.$inferSelect;
+export type InsertBorrowerNotification = typeof borrowerNotifications.$inferInsert;

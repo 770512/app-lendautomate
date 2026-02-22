@@ -1,0 +1,30 @@
+{
+  "query": "SELECT u.id, u.tenantId, u.openId FROM users u LIMIT 3;\nSELECT l.id, l.tenantId, l.loanNumber FROM loans l LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT u.id, u.tenantId, u.openId FROM users u LIMIT 3;\nSELECT l.id, l.tenantId, l.loanNumber FROM loans l LIMIT 3;",
+  "rows": [
+    {
+      "id": "4",
+      "tenantId": "1",
+      "openId": "local:vivghai@gmail.com"
+    },
+    {
+      "id": "30001",
+      "tenantId": "30001",
+      "openId": "V9QXpZXrxb8zvuELKSzoyv"
+    },
+    {
+      "id": "id",
+      "tenantId": "tenantId",
+      "openId": "loanNumber"
+    },
+    {
+      "id": "1",
+      "tenantId": "1",
+      "openId": "LN-2025-0001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttenantId\topenId\n4\t1\tlocal:vivghai@gmail.com\n30001\t30001\tV9QXpZXrxb8zvuELKSzoyv\nid\ttenantId\tloanNumber\n1\t1\tLN-2025-0001\n",
+  "stderr": "",
+  "execution_time_ms": 1707
+}
