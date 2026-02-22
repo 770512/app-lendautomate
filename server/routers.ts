@@ -1110,12 +1110,12 @@ const dashboardRouter = router({
     const tenantId = ctx.user.tenantId;
     // Fetch all open (non-terminal) deals for this tenant
     const openStages = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing"];
-    const dealsResult = await listDeals({ tenantId, limit: 500 });
+    const dealsResult = await listDeals(tenantId, { limit: 500 });
     const openDeals = dealsResult.data.filter((d: { stage?: string | null }) => openStages.includes(d.stage ?? ""));
     // Get all users for name resolution
-    const allUsers = await listUsers(tenantId);
+    const usersResult = await listUsers(tenantId, { limit: 500 });
     const userMap: Record<number, string> = {};
-    allUsers.forEach((u: { id?: number | null; name?: string | null; email?: string | null }) => { if (u.id) userMap[u.id] = u.name ?? u.email ?? `User #${u.id}`; });
+    usersResult.data.forEach((u: { id?: number | null; name?: string | null; email?: string | null }) => { if (u.id) userMap[u.id] = u.name ?? u.email ?? `User #${u.id}`; });
     // Aggregate per LO
     const loMap: Record<string, { loId: number | null; loName: string; openDeals: number; pipelineVolume: number }> = {};
     for (const deal of openDeals) {
