@@ -1,0 +1,444 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import {
+  ShieldCheck, ShieldX, ShieldAlert, Clock, Plus, CheckCircle2,
+  XCircle, AlertCircle, User, Eye, RefreshCw,
+} from "lucide-react";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type VerificationStatus = "pending" | "in_progress" | "approved" | "declined" | "needs_review" | "expired";
+type RiskLevel = "low" | "medium" | "high" | "unknown";
+
+interface Check {
+  name: string;
+  status: "passed" | "failed" | "pending";
+  detail: string;
+}
+
+interface Verification {
+  id: number;
+  subjectType: string;
+  subjectName: string;
+  subjectEmail?: string | null;
+  provider: string;
+  providerInquiryId?: string | null;
+  status: VerificationStatus;
+  riskLevel?: RiskLevel | null;
+  watchlistHit: boolean;
+  idVerified: boolean;
+  selfieVerified: boolean;
+  addressVerified: boolean;
+  checksDetail: Check[];
+  declineReasons: string[];
+  reviewNotes?: string | null;
+  completedAt?: Date | string | null;
+  createdAt: Date | string;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const STATUS_CONFIG: Record<VerificationStatus, { label: string; color: string; icon: React.ReactNode }> = {
+  pending:      { label: "Pending",       color: "bg-slate-100 text-slate-700",   icon: <Clock className="h-3 w-3" /> },
+  in_progress:  { label: "In Progress",   color: "bg-blue-100 text-blue-700",     icon: <RefreshCw className="h-3 w-3" /> },
+  approved:     { label: "Approved",      color: "bg-emerald-100 text-emerald-700", icon: <ShieldCheck className="h-3 w-3" /> },
+  declined:     { label: "Declined",      color: "bg-red-100 text-red-700",       icon: <ShieldX className="h-3 w-3" /> },
+  needs_review: { label: "Needs Review",  color: "bg-amber-100 text-amber-700",   icon: <ShieldAlert className="h-3 w-3" /> },
+  expired:      { label: "Expired",       color: "bg-gray-100 text-gray-500",     icon: <Clock className="h-3 w-3" /> },
+};
+
+const RISK_CONFIG: Record<RiskLevel, { label: string; color: string }> = {
+  low:     { label: "Low Risk",     color: "text-emerald-600" },
+  medium:  { label: "Medium Risk",  color: "text-amber-600" },
+  high:    { label: "High Risk",    color: "text-red-600" },
+  unknown: { label: "Unknown",      color: "text-slate-500" },
+};
+
+function fmtDate(d: Date | string | null | undefined) {
+  if (!d) return "—";
+  return new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// ─── Initiate Dialog ──────────────────────────────────────────────────────────
+
+interface InitiateDialogProps {
+  dealId?: number;
+  loanId?: number;
+  defaultName?: string;
+  defaultEmail?: string;
+  onSuccess: () => void;
+}
+
+function InitiateDialog({ dealId, loanId, defaultName = "", defaultEmail = "", onSuccess }: InitiateDialogProps) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({
+    subjectType: "borrower" as const,
+    subjectName: defaultName,
+    subjectEmail: defaultEmail,
+    subjectPhone: "",
+    subjectDob: "",
+    subjectSsnLast4: "",
+    subjectAddress: "",
+    provider: "persona" as const,
+  });
+
+  const initiate = trpc.kyc.initiate.useMutation({
+    onSuccess: (res) => {
+      const msg = res.isSimulation
+        ? `KYC check completed (simulation) — ${res.status}`
+        : `KYC inquiry initiated — ID: ${res.inquiryId}`;
+      toast.success(msg);
+      setOpen(false);
+      onSuccess();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm">
+          <Plus className="h-4 w-4 mr-1" /> Run KYC Check
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Initiate KYC / Identity Verification</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {/* Info banner */}
+          <div className="bg-blue-50 border border-blue-200 rounded-md p-3 text-sm text-blue-800">
+            <p className="font-medium mb-0.5">Powered by Persona</p>
+            <p className="text-blue-600">Configure your Persona API key in Admin → Integrations to enable live checks. Simulation mode is active until then.</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Subject Type *</Label>
+              <Select value={form.subjectType} onValueChange={(v) => setForm(f => ({ ...f, subjectType: v as typeof form.subjectType }))}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="borrower">Borrower</SelectItem>
+                  <SelectItem value="co_borrower">Co-Borrower</SelectItem>
+                  <SelectItem value="guarantor">Guarantor</SelectItem>
+                  <SelectItem value="entity">Entity / Business</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Provider</Label>
+              <Select value={form.provider} onValueChange={(v) => setForm(f => ({ ...f, provider: v as typeof form.provider }))}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="persona">Persona</SelectItem>
+                  <SelectItem value="manual">Manual Review</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div>
+            <Label>Full Name *</Label>
+            <Input className="mt-1" value={form.subjectName} onChange={(e) => setForm(f => ({ ...f, subjectName: e.target.value }))} placeholder="John Smith" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Email</Label>
+              <Input className="mt-1" type="email" value={form.subjectEmail} onChange={(e) => setForm(f => ({ ...f, subjectEmail: e.target.value }))} placeholder="john@example.com" />
+            </div>
+            <div>
+              <Label>Phone</Label>
+              <Input className="mt-1" value={form.subjectPhone} onChange={(e) => setForm(f => ({ ...f, subjectPhone: e.target.value }))} placeholder="+1 (555) 000-0000" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Date of Birth</Label>
+              <Input className="mt-1" type="date" value={form.subjectDob} onChange={(e) => setForm(f => ({ ...f, subjectDob: e.target.value }))} />
+            </div>
+            <div>
+              <Label>SSN Last 4</Label>
+              <Input className="mt-1" maxLength={4} value={form.subjectSsnLast4} onChange={(e) => setForm(f => ({ ...f, subjectSsnLast4: e.target.value.replace(/\D/g, "") }))} placeholder="1234" />
+            </div>
+          </div>
+
+          <div>
+            <Label>Address</Label>
+            <Textarea className="mt-1" rows={2} value={form.subjectAddress} onChange={(e) => setForm(f => ({ ...f, subjectAddress: e.target.value }))} placeholder="123 Main St, City, State 00000" />
+          </div>
+
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button
+              disabled={!form.subjectName.trim() || initiate.isPending}
+              onClick={() => initiate.mutate({ ...form, dealId, loanId })}
+            >
+              {initiate.isPending ? "Running Check..." : "Run KYC Check"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Review Dialog ────────────────────────────────────────────────────────────
+
+function ReviewDialog({ verification, onSuccess }: { verification: Verification; onSuccess: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"approved" | "declined" | "needs_review">("approved");
+  const [notes, setNotes] = useState("");
+
+  const update = trpc.kyc.updateStatus.useMutation({
+    onSuccess: () => {
+      toast.success("KYC status updated");
+      setOpen(false);
+      onSuccess();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm"><Eye className="h-3 w-3 mr-1" /> Review</Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Manual Review Override</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>Override Status</Label>
+            <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
+              <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="declined">Declined</SelectItem>
+                <SelectItem value="needs_review">Needs Review</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label>Review Notes</Label>
+            <Textarea className="mt-1" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Reason for override..." />
+          </div>
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button disabled={update.isPending} onClick={() => update.mutate({ id: verification.id, status, reviewNotes: notes })}>
+              {update.isPending ? "Saving..." : "Save Override"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Verification Card ────────────────────────────────────────────────────────
+
+function VerificationCard({ v, onRefresh }: { v: Verification; onRefresh: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const sc = STATUS_CONFIG[v.status];
+  const rc = RISK_CONFIG[v.riskLevel ?? "unknown"];
+
+  return (
+    <Card className="border border-border">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <User className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="font-semibold text-sm">{v.subjectName}</p>
+              <p className="text-xs text-muted-foreground capitalize">{v.subjectType.replace("_", " ")} · {v.provider}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge className={`${sc.color} flex items-center gap-1 text-xs`}>
+              {sc.icon} {sc.label}
+            </Badge>
+            {(v.status === "needs_review" || v.status === "in_progress") && (
+              <ReviewDialog verification={v} onSuccess={onRefresh} />
+            )}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {/* Summary row */}
+        <div className="flex items-center gap-4 text-sm flex-wrap">
+          <span className={`font-medium ${rc.color}`}>{rc.label}</span>
+          {v.watchlistHit && (
+            <span className="flex items-center gap-1 text-red-600 font-medium">
+              <AlertCircle className="h-3.5 w-3.5" /> Watchlist Hit
+            </span>
+          )}
+          <span className="text-muted-foreground text-xs">{fmtDate(v.createdAt)}</span>
+          {v.providerInquiryId && (
+            <span className="text-muted-foreground text-xs font-mono">{v.providerInquiryId}</span>
+          )}
+        </div>
+
+        {/* Check pills */}
+        <div className="flex gap-2 flex-wrap">
+          {[
+            { label: "ID", ok: v.idVerified },
+            { label: "Selfie", ok: v.selfieVerified },
+            { label: "Address", ok: v.addressVerified },
+            { label: "Watchlist", ok: !v.watchlistHit },
+          ].map((c) => (
+            <span key={c.label} className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium ${c.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>
+              {c.ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+              {c.label}
+            </span>
+          ))}
+        </div>
+
+        {/* Expand checks */}
+        {v.checksDetail && v.checksDetail.length > 0 && (
+          <div>
+            <button
+              className="text-xs text-primary hover:underline"
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? "Hide" : "Show"} detailed checks ({v.checksDetail.length})
+            </button>
+            {expanded && (
+              <div className="mt-2 space-y-1.5">
+                {v.checksDetail.map((ch, i) => (
+                  <div key={i} className="flex items-start gap-2 text-xs">
+                    {ch.status === "passed"
+                      ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                      : ch.status === "failed"
+                      ? <XCircle className="h-3.5 w-3.5 text-red-600 mt-0.5 shrink-0" />
+                      : <Clock className="h-3.5 w-3.5 text-amber-500 mt-0.5 shrink-0" />
+                    }
+                    <div>
+                      <span className="font-medium">{ch.name}</span>
+                      <span className="text-muted-foreground ml-1">— {ch.detail}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Review notes */}
+        {v.reviewNotes && (
+          <div className="bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-800">
+            <span className="font-medium">Review note:</span> {v.reviewNotes}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Main KycTab ──────────────────────────────────────────────────────────────
+
+interface KycTabProps {
+  dealId?: number;
+  loanId?: number;
+  borrowerName?: string;
+  borrowerEmail?: string;
+}
+
+export function KycTab({ dealId, loanId, borrowerName, borrowerEmail }: KycTabProps) {
+  const utils = trpc.useUtils();
+
+  const { data: verifications = [], isLoading } = trpc.kyc.list.useQuery(
+    { dealId, loanId },
+    { enabled: !!(dealId || loanId) }
+  );
+
+  const { data: stats } = trpc.kyc.getStats.useQuery(
+    { dealId },
+    { enabled: !!dealId }
+  );
+
+  const refresh = () => {
+    utils.kyc.list.invalidate({ dealId, loanId });
+    utils.kyc.getStats.invalidate({ dealId });
+  };
+
+  const approved = verifications.filter((v) => v.status === "approved").length;
+  const declined = verifications.filter((v) => v.status === "declined").length;
+  const needsReview = verifications.filter((v) => v.status === "needs_review").length;
+  const watchlistHits = verifications.filter((v) => v.watchlistHit).length;
+
+  return (
+    <div className="p-4 space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h3 className="font-semibold text-base">KYC / Identity Verification</h3>
+          <p className="text-sm text-muted-foreground">Verify borrower identity, run watchlist screening, and maintain compliance records.</p>
+        </div>
+        <InitiateDialog
+          dealId={dealId}
+          loanId={loanId}
+          defaultName={borrowerName}
+          defaultEmail={borrowerEmail}
+          onSuccess={refresh}
+        />
+      </div>
+
+      {/* Stats */}
+      {stats && stats.total > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[
+            { label: "Approved", value: approved, color: "text-emerald-600" },
+            { label: "Declined", value: declined, color: "text-red-600" },
+            { label: "Needs Review", value: needsReview, color: "text-amber-600" },
+            { label: "Watchlist Hits", value: watchlistHits, color: watchlistHits > 0 ? "text-red-700 font-bold" : "text-slate-600" },
+          ].map((s) => (
+            <Card key={s.label} className="border border-border">
+              <CardContent className="pt-4 pb-3">
+                <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{s.label}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Simulation notice */}
+      <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-sm text-amber-800 flex items-start gap-2">
+        <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+        <div>
+          <span className="font-medium">Simulation Mode Active</span> — Results are simulated until a Persona API key is configured in{" "}
+          <a href="/integrations" className="underline font-medium">Admin → Integrations</a>.
+          Live checks include government ID, biometric selfie, address verification, and OFAC/PEP watchlist screening.
+        </div>
+      </div>
+
+      {/* Verification list */}
+      {isLoading ? (
+        <div className="text-sm text-muted-foreground py-6 text-center">Loading verifications...</div>
+      ) : verifications.length === 0 ? (
+        <div className="text-center py-10 border-2 border-dashed rounded-lg">
+          <ShieldCheck className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+          <p className="font-medium text-sm">No KYC checks yet</p>
+          <p className="text-xs text-muted-foreground mt-1">Run a KYC check to verify borrower identity and screen against watchlists.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {verifications.map((v) => (
+            <VerificationCard key={v.id} v={v as Verification} onRefresh={refresh} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -593,3 +593,11 @@
 - [ ] Frontend: Decision result panel in DealDetail (score, recommendation, rule breakdown)
 - [ ] Frontend: Add Credit Decisioning nav item to Admin section
 - [ ] Frontend: Add route /credit-decisioning to App.tsx
+
+## Sprint 8 — KYC / Identity Verification
+- [x] Add kyc_verifications table to schema
+- [x] Run migration for kyc_verifications table
+- [x] Backend: kyc router (initiateVerification, listVerifications, getVerification, updateStatus, getStats)
+- [x] Frontend: KycTab shared component with verification history and status badges
+- [x] Frontend: KYC tab in DealDetail.tsx
+- [ ] Zero TypeScript errors

@@ -1772,3 +1772,49 @@ export const achPayments = mysqlTable("ach_payments", {
 ]);
 export type AchPayment = typeof achPayments.$inferSelect;
 export type InsertAchPayment = typeof achPayments.$inferInsert;
+
+// ─── KYC / Identity Verification ─────────────────────────────────────────────
+export const kycVerifications = mysqlTable("kyc_verifications", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  dealId: int("dealId"),
+  loanId: int("loanId"),
+  // Subject
+  subjectType: mysqlEnum("subjectType", ["borrower", "co_borrower", "guarantor", "entity"]).default("borrower").notNull(),
+  subjectName: varchar("subjectName", { length: 200 }).notNull(),
+  subjectEmail: varchar("subjectEmail", { length: 200 }),
+  subjectPhone: varchar("subjectPhone", { length: 30 }),
+  subjectDob: varchar("subjectDob", { length: 20 }),
+  subjectSsnLast4: varchar("subjectSsnLast4", { length: 4 }),
+  subjectAddress: text("subjectAddress"),
+  // Provider
+  provider: mysqlEnum("provider", ["persona", "manual", "jumio", "onfido"]).default("persona").notNull(),
+  providerInquiryId: varchar("providerInquiryId", { length: 200 }),
+  providerSessionToken: text("providerSessionToken"),
+  providerReportUrl: text("providerReportUrl"),
+  // Status & result
+  status: mysqlEnum("status", ["pending", "in_progress", "approved", "declined", "needs_review", "expired"]).default("pending").notNull(),
+  riskLevel: mysqlEnum("riskLevel", ["low", "medium", "high", "unknown"]).default("unknown"),
+  watchlistHit: boolean("watchlistHit").default(false).notNull(),
+  idVerified: boolean("idVerified").default(false).notNull(),
+  selfieVerified: boolean("selfieVerified").default(false).notNull(),
+  addressVerified: boolean("addressVerified").default(false).notNull(),
+  // Checks detail (JSON)
+  checksDetail: text("checksDetail"), // JSON array of check results
+  declineReasons: text("declineReasons"), // JSON array of strings
+  // Metadata
+  initiatedBy: int("initiatedBy").notNull(),
+  reviewedBy: int("reviewedBy"),
+  reviewNotes: text("reviewNotes"),
+  expiresAt: timestamp("expiresAt"),
+  completedAt: timestamp("completedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_kyc_tenantId").on(t.tenantId),
+  index("idx_kyc_dealId").on(t.dealId),
+  index("idx_kyc_loanId").on(t.loanId),
+  index("idx_kyc_status").on(t.status),
+]);
+export type KycVerification = typeof kycVerifications.$inferSelect;
+export type InsertKycVerification = typeof kycVerifications.$inferInsert;
