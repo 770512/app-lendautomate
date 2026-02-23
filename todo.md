@@ -959,3 +959,9 @@
 - [x] Auto-set onboardingComplete=false when creating a new tenant in Super Admin portal
 - [x] Resend Invite flow: generate invite token, send email link, set-password page for pending users
 - [ ] Make Portfolio Summary cards on Dashboard clickable (filtered deep links)
+
+## Sprint: Email Config, Invite Status, Onboarding Banner
+
+- [x] SMTP/SendGrid email configuration in Super Admin → Configuration
+- [x] Invite Sent timestamp + expiry indicator in Users table
+- [x] Setup-incomplete banner on tenant dashboard for admin users

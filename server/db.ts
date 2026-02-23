@@ -131,6 +131,7 @@ export async function listUsers(tenantId: number, opts?: { search?: string; stat
     phone: users.phone, avatarUrl: users.avatarUrl, role: users.role,
     status: users.status, mfaEnabled: users.mfaEnabled, tenantId: users.tenantId,
     lastSignedIn: users.lastSignedIn, createdAt: users.createdAt, updatedAt: users.updatedAt,
+    inviteTokenExpiresAt: users.inviteTokenExpiresAt,
   }).from(users).where(and(...conditions)).limit(limit).offset(offset).orderBy(desc(users.createdAt));
 
   const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(users).where(and(...conditions));

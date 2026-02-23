@@ -216,6 +216,7 @@ export default function Users() {
                   <TableHead>User</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Invite</TableHead>
                   <TableHead>Last Sign In</TableHead>
                   <TableHead>Created</TableHead>
                   <TableHead className="w-10"></TableHead>
@@ -250,6 +251,27 @@ export default function Users() {
                       </Badge>
                     </TableCell>
                     <TableCell><StatusBadge status={user.status} /></TableCell>
+                    <TableCell>
+                      {user.status === "pending" && user.inviteTokenExpiresAt ? (
+                        (() => {
+                          const expiresAt = new Date(user.inviteTokenExpiresAt);
+                          const isExpired = expiresAt < new Date();
+                          const daysLeft = Math.ceil((expiresAt.getTime() - Date.now()) / 86_400_000);
+                          return (
+                            <div className="flex flex-col gap-0.5">
+                              <span className={`text-xs font-medium ${isExpired ? "text-red-500" : "text-amber-600"}`}>
+                                {isExpired ? "Expired" : `${daysLeft}d left`}
+                              </span>
+                              <span className="text-xs text-muted-foreground">{expiresAt.toLocaleDateString()}</span>
+                            </div>
+                          );
+                        })()
+                      ) : user.status === "pending" ? (
+                        <span className="text-xs text-muted-foreground italic">Not sent</span>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {user.lastSignedIn ? new Date(user.lastSignedIn).toLocaleDateString() : "Never"}
                     </TableCell>

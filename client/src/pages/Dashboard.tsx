@@ -9,7 +9,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  PenLine, CheckCircle2, AlertCircle,
+  PenLine, CheckCircle2, AlertCircle, Settings,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -103,6 +103,11 @@ export default function Dashboard() {
   const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
+  const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
+    undefined,
+    { enabled: !!localUser && localUser.role === "admin" }
+  );
+  const showSetupBanner = localUser?.role === "admin" && onboardingStatus?.complete === false;
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -177,6 +182,26 @@ export default function Dashboard() {
           <Badge variant="outline" className="text-xs">Live</Badge>
         </div>
       </div>
+
+      {/* Setup Incomplete Banner */}
+      {showSetupBanner && (
+        <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="flex-1">
+            <span className="font-medium text-amber-800">Setup incomplete</span>
+            <span className="text-amber-700 ml-1">— Complete your platform configuration to get the most out of LendAutomate.</span>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            className="border-amber-300 text-amber-800 hover:bg-amber-100 shrink-0"
+            onClick={() => navigate("/settings")}
+          >
+            <Settings className="w-3.5 h-3.5 mr-1.5" />
+            Complete Setup
+          </Button>
+        </div>
+      )}
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
