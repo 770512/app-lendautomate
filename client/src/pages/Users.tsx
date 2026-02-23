@@ -2,6 +2,7 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -112,10 +113,12 @@ export default function Users() {
           <h1 className="text-2xl font-bold">User Management</h1>
           <p className="text-muted-foreground text-sm mt-0.5">{total} users in this tenant</p>
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button><UserPlus className="w-4 h-4 mr-2" />Add User</Button>
-          </DialogTrigger>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button><UserPlus className="w-4 h-4 mr-2" />Add User</Button>
+            </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Create New User</DialogTitle>
@@ -163,6 +166,7 @@ export default function Users() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       {/* Filters */}

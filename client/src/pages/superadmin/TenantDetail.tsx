@@ -1,14 +1,164 @@
+import { useState } from "react";
 import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   ArrowLeft, Building2, Users, CreditCard, Activity,
-  FileText, Briefcase, DollarSign, TrendingUp, BarChart3, Layers
+  FileText, Briefcase, DollarSign, TrendingUp, BarChart3, Layers,
+  Package, CheckCircle2, XCircle, Loader2, Save
 } from "lucide-react";
 import { Link, useParams } from "wouter";
 import { formatDistanceToNow, format } from "date-fns";
+import { toast } from "sonner";
+
+// ─── Module definitions ────────────────────────────────────────────────────────
+type ModuleKey =
+  | "deals" | "loans" | "leads"
+  | "funds" | "investors" | "syndication"
+  | "collections" | "documents" | "reports"
+  | "automation" | "workflowBuilder" | "integrations"
+  | "taxForms" | "investorPortal" | "creditDecisioning"
+  | "userManagement" | "rolesPermissions" | "auditLog";
+
+interface ModuleDef {
+  key: ModuleKey;
+  label: string;
+  description: string;
+  category: string;
+  core?: boolean;
+}
+
+const MODULES: ModuleDef[] = [
+  { key: "deals", label: "Deals", description: "Pipeline management, deal stages, and underwriting", category: "Core", core: true },
+  { key: "loans", label: "Loan Servicing", description: "Active loan management, payments, and amortization", category: "Core", core: true },
+  { key: "leads", label: "Leads CRM", description: "Lead capture, scoring, and pipeline conversion", category: "Core", core: true },
+  { key: "funds", label: "Fund Management", description: "Mortgage fund creation, AUM tracking, and distributions", category: "Funds & Investors" },
+  { key: "investors", label: "Investors", description: "Investor profiles, KYC, and accreditation management", category: "Funds & Investors" },
+  { key: "syndication", label: "Syndication", description: "Multi-lender deal syndication and participation", category: "Funds & Investors" },
+  { key: "investorPortal", label: "Investor Portal", description: "Self-service investor dashboard and document access", category: "Funds & Investors" },
+  { key: "collections", label: "Collections", description: "Delinquency tracking, notices, and workout plans", category: "Operations" },
+  { key: "documents", label: "Document Tracker", description: "Document checklist, status tracking, and uploads", category: "Operations" },
+  { key: "taxForms", label: "Tax Forms", description: "IRS 1098 and 1099-INT generation and filing", category: "Operations" },
+  { key: "reports", label: "Reports & Analytics", description: "Portfolio intelligence, origination trends, and KPIs", category: "Intelligence" },
+  { key: "creditDecisioning", label: "Credit Decisioning", description: "Configurable scorecards for automated deal scoring", category: "Intelligence" },
+  { key: "automation", label: "Automation Engine", description: "Rule-based triggers on loan, deal, and fund events", category: "Automation" },
+  { key: "workflowBuilder", label: "Workflow Builder", description: "Stage-based automation rules for deal pipelines", category: "Automation" },
+  { key: "integrations", label: "Integrations", description: "Third-party API connections (e-sign, credit, KYC, etc.)", category: "Automation" },
+  { key: "userManagement", label: "User Management", description: "Invite, manage, and deactivate tenant users", category: "Admin" },
+  { key: "rolesPermissions", label: "Roles & Permissions", description: "Custom role definitions and access control", category: "Admin" },
+  { key: "auditLog", label: "Audit Log", description: "Full audit trail of all platform actions", category: "Admin" },
+];
+
+const CATEGORIES = ["Core", "Funds & Investors", "Operations", "Intelligence", "Automation", "Admin"];
+
+// ─── Products Tab ──────────────────────────────────────────────────────────────
+function ProductsTab({ tenantId }: { tenantId: number }) {
+  const { data: products, isLoading, refetch } = trpc.superAdmin.getTenantProducts.useQuery({ tenantId });
+  const [localState, setLocalState] = useState<Record<string, boolean>>({});
+  const [isDirty, setIsDirty] = useState(false);
+
+  const updateMutation = trpc.superAdmin.updateTenantProducts.useMutation({
+    onSuccess: () => {
+      toast.success("Product configuration saved");
+      setIsDirty(false);
+      setLocalState({});
+      refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const getModuleState = (key: ModuleKey): boolean => {
+    if (key in localState) return localState[key];
+    return (products as Record<string, boolean> | undefined)?.[key] ?? true;
+  };
+
+  const toggleModule = (key: ModuleKey, value: boolean) => {
+    setLocalState((prev) => ({ ...prev, [key]: value }));
+    setIsDirty(true);
+  };
+
+  const handleSave = () => {
+    if (!isDirty) return;
+    updateMutation.mutate({ tenantId, products: localState });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+
+  const enabledCount = MODULES.filter((m) => getModuleState(m.key)).length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-slate-300 text-sm">
+            Enable or disable platform modules for this tenant.{" "}
+            <span className="text-slate-500">Core modules cannot be disabled.</span>
+          </p>
+          <p className="text-slate-500 text-xs mt-1">{enabledCount} of {MODULES.length} modules enabled</p>
+        </div>
+        <div className="flex items-center gap-3">
+          {isDirty && (
+            <Button variant="ghost" size="sm" className="text-slate-400" onClick={() => { setLocalState({}); setIsDirty(false); }}>
+              Reset
+            </Button>
+          )}
+          <Button size="sm" onClick={handleSave} disabled={!isDirty || updateMutation.isPending} className="gap-2">
+            {updateMutation.isPending ? <><Loader2 className="w-4 h-4 animate-spin" />Saving...</> : <><Save className="w-4 h-4" />Save Changes</>}
+          </Button>
+        </div>
+      </div>
+      {CATEGORIES.map((category) => (
+        <div key={category}>
+          <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+            <span className="w-6 h-px bg-slate-700 inline-block" />{category}
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {MODULES.filter((m) => m.category === category).map((mod) => {
+              const enabled = getModuleState(mod.key);
+              return (
+                <div key={mod.key} className={`flex items-start gap-4 p-4 rounded-xl border transition-colors ${
+                  enabled ? "bg-slate-800/60 border-slate-700" : "bg-slate-900/40 border-slate-800 opacity-60"
+                }`}>
+                  <div className={`mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                    enabled ? "bg-violet-600/20" : "bg-slate-800"
+                  }`}>
+                    {enabled ? <CheckCircle2 className="w-4 h-4 text-violet-400" /> : <XCircle className="w-4 h-4 text-slate-500" />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-medium text-white">{mod.label}</p>
+                      {mod.core && <Badge className="text-[10px] px-1.5 bg-slate-700 text-slate-300 border-slate-600">Core</Badge>}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">{mod.description}</p>
+                  </div>
+                  <Switch
+                    checked={enabled}
+                    onCheckedChange={(v) => {
+                      if (mod.core) { toast.info("Core modules cannot be disabled"); return; }
+                      toggleModule(mod.key, v);
+                    }}
+                    disabled={mod.core}
+                    className="flex-shrink-0 mt-0.5"
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const roleColors: Record<string, string> = {
   super_admin: "bg-violet-900/50 text-violet-400 border-violet-700",
@@ -26,29 +176,14 @@ const statusColors: Record<string, string> = {
 export default function TenantDetail() {
   const params = useParams<{ id: string }>();
   const tenantId = Number(params.id);
-
   const { data, isLoading } = trpc.superAdmin.getTenant.useQuery({ id: tenantId });
   const { data: usage, isLoading: usageLoading } = trpc.superAdmin.getTenantUsage.useQuery({ tenantId });
 
-  if (isLoading) {
-    return (
-      <SuperAdminLayout>
-        <div className="p-8 text-center text-slate-400">Loading tenant details...</div>
-      </SuperAdminLayout>
-    );
-  }
-
-  if (!data) {
-    return (
-      <SuperAdminLayout>
-        <div className="p-8 text-center text-slate-400">Tenant not found</div>
-      </SuperAdminLayout>
-    );
-  }
+  if (isLoading) return <SuperAdminLayout><div className="p-8 text-center text-slate-400">Loading tenant details...</div></SuperAdminLayout>;
+  if (!data) return <SuperAdminLayout><div className="p-8 text-center text-slate-400">Tenant not found</div></SuperAdminLayout>;
 
   const { tenant, users, subscription, recentAudit } = data;
 
-  // ─── Health Score ───────────────────────────────────────────────────────────
   const computeHealthScore = () => {
     if (!usage) return null;
     const loanScore = usage.totalLoans > 0 ? (usage.activeLoans / usage.totalLoans) * 40 : 0;
@@ -60,7 +195,6 @@ export default function TenantDetail() {
     return { score: total, label: "At Risk", color: "bg-red-900/50 text-red-400 border-red-700", dot: "bg-red-400" };
   };
   const healthScore = computeHealthScore();
-
   const usageMetrics = [
     { label: "Total Loans", value: usage?.totalLoans ?? 0, sub: `${usage?.activeLoans ?? 0} active`, icon: FileText, color: "text-emerald-400", bg: "bg-emerald-900/20" },
     { label: "Pipeline Deals", value: usage?.pipelineDeals ?? 0, sub: `${usage?.totalDeals ?? 0} total deals`, icon: Briefcase, color: "text-indigo-400", bg: "bg-indigo-900/20" },
@@ -108,15 +242,10 @@ export default function TenantDetail() {
             {usageMetrics.map(({ label, value, sub, icon: Icon, color, bg }) => (
               <div key={label} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
                 {usageLoading ? (
-                  <div className="animate-pulse">
-                    <div className="h-3 bg-slate-700 rounded w-2/3 mb-2" />
-                    <div className="h-6 bg-slate-700 rounded w-1/2" />
-                  </div>
+                  <div className="animate-pulse"><div className="h-3 bg-slate-700 rounded w-2/3 mb-2" /><div className="h-6 bg-slate-700 rounded w-1/2" /></div>
                 ) : (
                   <>
-                    <div className={`w-7 h-7 rounded-lg ${bg} flex items-center justify-center mb-2`}>
-                      <Icon className={`w-3.5 h-3.5 ${color}`} />
-                    </div>
+                    <div className={`w-7 h-7 rounded-lg ${bg} flex items-center justify-center mb-2`}><Icon className={`w-3.5 h-3.5 ${color}`} /></div>
                     <p className="text-xl font-bold text-white">{value}</p>
                     <p className="text-xs text-slate-400 mt-0.5">{label}</p>
                     <p className="text-[10px] text-slate-600 mt-0.5">{sub}</p>
@@ -127,132 +256,96 @@ export default function TenantDetail() {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-6">
-          {/* Tenant Info */}
-          <div className="space-y-4">
-            <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm text-slate-300 font-medium">Tenant Details</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <dl className="space-y-3">
+        {/* Tabbed Detail */}
+        <Tabs defaultValue="overview" className="space-y-6">
+          <TabsList className="bg-slate-900 border border-slate-800">
+            <TabsTrigger value="overview" className="data-[state=active]:bg-slate-700 data-[state=active]:text-white text-slate-400 gap-2">
+              <CreditCard className="w-3.5 h-3.5" />Overview
+            </TabsTrigger>
+            <TabsTrigger value="users" className="data-[state=active]:bg-slate-700 data-[state=active]:text-white text-slate-400 gap-2">
+              <Users className="w-3.5 h-3.5" />Users ({users.length})
+            </TabsTrigger>
+            <TabsTrigger value="products" className="data-[state=active]:bg-slate-700 data-[state=active]:text-white text-slate-400 gap-2">
+              <Package className="w-3.5 h-3.5" />Products
+            </TabsTrigger>
+            <TabsTrigger value="activity" className="data-[state=active]:bg-slate-700 data-[state=active]:text-white text-slate-400 gap-2">
+              <Activity className="w-3.5 h-3.5" />Activity
+            </TabsTrigger>
+          </TabsList>
+
+          {/* Overview */}
+          <TabsContent value="overview">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <Card className="bg-slate-900 border-slate-800">
+                <CardHeader className="pb-3"><CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2"><Building2 className="w-4 h-4 text-slate-400" />Tenant Details</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
                   {[
-                    { label: "Tenant ID", value: tenant.id },
+                    { label: "Name", value: tenant.name },
+                    { label: "Subdomain", value: tenant.subdomain },
                     { label: "Country", value: tenant.country ?? "—" },
                     { label: "Currency", value: tenant.currency ?? "—" },
                     { label: "Created", value: tenant.createdAt ? format(new Date(tenant.createdAt), "MMM d, yyyy") : "—" },
                   ].map(({ label, value }) => (
-                    <div key={label} className="flex justify-between">
-                      <dt className="text-xs text-slate-400">{label}</dt>
-                      <dd className="text-xs text-slate-200 font-medium">{String(value)}</dd>
+                    <div key={label} className="flex items-center justify-between">
+                      <span className="text-xs text-slate-500">{label}</span>
+                      <span className="text-xs text-slate-200">{value}</span>
                     </div>
                   ))}
-                </dl>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+              <Card className="bg-slate-900 border-slate-800">
+                <CardHeader className="pb-3"><CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2"><CreditCard className="w-4 h-4 text-slate-400" />Subscription</CardTitle></CardHeader>
+                <CardContent>
+                  {subscription ? (
+                    <div className="space-y-3">
+                      {[
+                        { label: "Plan", value: subscription.planName ?? "—" },
+                        { label: "Status", value: <Badge className={`text-[10px] ${statusColors[subscription.status] ?? ""}`}>{subscription.status}</Badge> },
+                        { label: "Billing", value: subscription.billingCycle },
+                        { label: "Renews", value: subscription.currentPeriodEnd ? format(new Date(subscription.currentPeriodEnd), "MMM d, yyyy") : "—" },
+                        { label: "Price", value: subscription.monthlyPrice ? `$${Number(subscription.monthlyPrice).toLocaleString()}/mo` : "—" },
+                      ].map(({ label, value }) => (
+                        <div key={label} className="flex items-center justify-between">
+                          <span className="text-xs text-slate-500">{label}</span>
+                          <span className="text-xs text-slate-200">{value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-500">No subscription assigned</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
 
-            {/* Subscription */}
+          {/* Users */}
+          <TabsContent value="users">
             <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
-                  <CreditCard className="w-4 h-4 text-slate-400" />
-                  Subscription
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {subscription ? (
-                  <dl className="space-y-3">
-                    <div className="flex justify-between">
-                      <dt className="text-xs text-slate-400">Plan</dt>
-                      <dd className="text-xs text-slate-200 font-medium">{subscription.planName ?? "—"}</dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-xs text-slate-400">Status</dt>
-                      <dd>
-                        <Badge className={`text-[10px] ${statusColors[subscription.status] ?? ""}`}>
-                          {subscription.status}
-                        </Badge>
-                      </dd>
-                    </div>
-                    <div className="flex justify-between">
-                      <dt className="text-xs text-slate-400">Billing</dt>
-                      <dd className="text-xs text-slate-200">{subscription.billingCycle}</dd>
-                    </div>
-                    {subscription.currentPeriodEnd && (
-                      <div className="flex justify-between">
-                        <dt className="text-xs text-slate-400">Renews</dt>
-                        <dd className="text-xs text-slate-200">
-                          {format(new Date(subscription.currentPeriodEnd), "MMM d, yyyy")}
-                        </dd>
-                      </div>
-                    )}
-                    {subscription.monthlyPrice && (
-                      <div className="flex justify-between">
-                        <dt className="text-xs text-slate-400">Price</dt>
-                        <dd className="text-xs text-slate-200">${Number(subscription.monthlyPrice).toLocaleString()}/mo</dd>
-                      </div>
-                    )}
-                  </dl>
-                ) : (
-                  <p className="text-xs text-slate-500 italic">No active subscription</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Users Table */}
-          <div className="col-span-2 space-y-4">
-            <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
-                  <Users className="w-4 h-4 text-slate-400" />
-                  Users ({users.length})
-                </CardTitle>
-              </CardHeader>
+              <CardHeader className="pb-3"><CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2"><Users className="w-4 h-4 text-slate-400" />Users ({users.length})</CardTitle></CardHeader>
               <CardContent className="p-0">
                 {users.length === 0 ? (
                   <p className="text-sm text-slate-500 px-5 py-4">No users in this tenant</p>
                 ) : (
                   <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-slate-800">
-                        <th className="text-left text-xs text-slate-400 font-medium px-5 py-2">User</th>
-                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Role</th>
-                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Status</th>
-                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Last Login</th>
-                      </tr>
-                    </thead>
+                    <thead><tr className="border-b border-slate-800">
+                      <th className="text-left text-xs text-slate-400 font-medium px-5 py-2">User</th>
+                      <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Role</th>
+                      <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Status</th>
+                      <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Last Login</th>
+                    </tr></thead>
                     <tbody>
                       {users.map((user) => (
                         <tr key={user.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
                           <td className="px-5 py-3">
                             <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-full bg-indigo-600/30 flex items-center justify-center text-xs font-bold text-indigo-300">
-                                {user.name?.charAt(0)?.toUpperCase() ?? "?"}
-                              </div>
-                              <div>
-                                <p className="text-sm text-white">{user.name ?? "—"}</p>
-                                <p className="text-xs text-slate-500">{user.email ?? "—"}</p>
-                              </div>
+                              <div className="w-7 h-7 rounded-full bg-indigo-600/30 flex items-center justify-center text-xs font-bold text-indigo-300">{user.name?.charAt(0)?.toUpperCase() ?? "?"}</div>
+                              <div><p className="text-sm text-white">{user.name ?? "—"}</p><p className="text-xs text-slate-500">{user.email ?? "—"}</p></div>
                             </div>
                           </td>
-                          <td className="px-4 py-3">
-                            <Badge className={`text-[10px] ${roleColors[user.role ?? "user"] ?? ""}`}>
-                              {user.role ?? "user"}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge className={`text-[10px] ${statusColors[user.status ?? "active"] ?? ""}`}>
-                              {user.status ?? "active"}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className="text-xs text-slate-400">
-                              {user.lastSignedIn
-                                ? formatDistanceToNow(new Date(user.lastSignedIn), { addSuffix: true })
-                                : "Never"}
-                            </span>
-                          </td>
+                          <td className="px-4 py-3"><Badge className={`text-[10px] ${roleColors[user.role ?? "user"] ?? ""}`}>{user.role ?? "user"}</Badge></td>
+                          <td className="px-4 py-3"><Badge className={`text-[10px] ${statusColors[user.status ?? "active"] ?? ""}`}>{user.status ?? "active"}</Badge></td>
+                          <td className="px-4 py-3"><span className="text-xs text-slate-400">{user.lastSignedIn ? formatDistanceToNow(new Date(user.lastSignedIn), { addSuffix: true }) : "Never"}</span></td>
                         </tr>
                       ))}
                     </tbody>
@@ -260,38 +353,36 @@ export default function TenantDetail() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
 
-            {/* Recent Audit */}
+          {/* Products */}
+          <TabsContent value="products">
+            <ProductsTab tenantId={tenantId} />
+          </TabsContent>
+
+          {/* Activity */}
+          <TabsContent value="activity">
             <Card className="bg-slate-900 border-slate-800">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-slate-400" />
-                  Recent Activity
-                </CardTitle>
-              </CardHeader>
+              <CardHeader className="pb-3"><CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2"><Activity className="w-4 h-4 text-slate-400" />Recent Activity</CardTitle></CardHeader>
               <CardContent className="p-0">
                 {recentAudit.length === 0 ? (
                   <p className="text-sm text-slate-500 px-5 py-4">No audit entries</p>
                 ) : (
                   <div className="divide-y divide-slate-800">
-                    {recentAudit.slice(0, 10).map((entry) => (
+                    {recentAudit.slice(0, 20).map((entry) => (
                       <div key={entry.id} className="flex items-center gap-3 px-5 py-2.5">
                         <div className="w-1.5 h-1.5 rounded-full bg-violet-500 flex-shrink-0" />
-                        <Badge variant="outline" className="text-[10px] px-1.5 border-slate-700 text-slate-400 capitalize">
-                          {entry.entityType}
-                        </Badge>
+                        <Badge variant="outline" className="text-[10px] px-1.5 border-slate-700 text-slate-400 capitalize">{entry.entityType}</Badge>
                         <span className="text-xs text-slate-300 flex-1">{entry.action}</span>
-                        <span className="text-xs text-slate-500">
-                          {entry.createdAt ? formatDistanceToNow(new Date(entry.createdAt), { addSuffix: true }) : ""}
-                        </span>
+                        <span className="text-xs text-slate-500">{entry.createdAt ? formatDistanceToNow(new Date(entry.createdAt), { addSuffix: true }) : ""}</span>
                       </div>
                     ))}
                   </div>
                 )}
               </CardContent>
             </Card>
-          </div>
-        </div>
+          </TabsContent>
+        </Tabs>
       </div>
     </SuperAdminLayout>
   );

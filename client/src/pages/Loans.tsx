@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -106,6 +107,7 @@ export default function Loans() {
         >
           <Download className="h-4 w-4 mr-1.5" /> Export CSV
         </Button>
+        <PageHelpButton />
       </div>
 
       {/* Stats */}

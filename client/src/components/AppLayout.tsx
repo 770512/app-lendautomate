@@ -2,6 +2,7 @@ import { useLocalAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
 import { type ReactNode, useState } from "react";
 import { HelpPanel, HelpButton } from "@/components/HelpPanel";
+import { HelpProvider, useHelp } from "@/contexts/HelpContext";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -26,6 +27,7 @@ type NavItem = {
   icon: React.ElementType;
   badge?: () => React.ReactNode;
   adminOnly?: boolean;
+  productKey?: string; // matches a key in tenantProducts
 };
 
 type NavGroup = {
@@ -47,29 +49,29 @@ const NAV_GROUPS: NavGroup[] = [
     id: "origination",
     label: "Origination",
     items: [
-      { label: "Leads", href: "/leads", icon: UserPlus },
-      { label: "Deals", href: "/deals", icon: Briefcase },
+      { label: "Leads", href: "/leads", icon: UserPlus, productKey: "leads" },
+      { label: "Deals", href: "/deals", icon: Briefcase, productKey: "deals" },
     ],
   },
   {
     id: "servicing",
     label: "Servicing",
     items: [
-      { label: "Loans", href: "/loans", icon: DollarSign },
-      { label: "Delinquent Loans", href: "/loans/delinquent", icon: AlertTriangle },
-      { label: "Maturing Soon", href: "/loans/maturing", icon: CalendarClock },
-      { label: "Payoff Requests", href: "/loans/payoff-requests", icon: FileText },
-      { label: "Collections", href: "/collections", icon: Gavel },
-      { label: "Documents", href: "/documents", icon: FolderOpen },
+      { label: "Loans", href: "/loans", icon: DollarSign, productKey: "loans" },
+      { label: "Delinquent Loans", href: "/loans/delinquent", icon: AlertTriangle, productKey: "loans" },
+      { label: "Maturing Soon", href: "/loans/maturing", icon: CalendarClock, productKey: "loans" },
+      { label: "Payoff Requests", href: "/loans/payoff-requests", icon: FileText, productKey: "loans" },
+      { label: "Collections", href: "/collections", icon: Gavel, productKey: "collections" },
+      { label: "Documents", href: "/documents", icon: FolderOpen, productKey: "documents" },
     ],
   },
   {
     id: "funds",
     label: "Fund Management",
     items: [
-      { label: "Funds", href: "/funds", icon: PieChart },
-      { label: "Investors", href: "/investors", icon: UserCheck },
-      { label: "Investor Portal", href: "/investor-portal", icon: Building2 },
+      { label: "Funds", href: "/funds", icon: PieChart, productKey: "funds" },
+      { label: "Investors", href: "/investors", icon: UserCheck, productKey: "investors" },
+      { label: "Investor Portal", href: "/investor-portal", icon: Building2, productKey: "investorPortal" },
       { label: "Borrower Portal", href: "/borrower", icon: Home },
     ],
   },
@@ -77,9 +79,9 @@ const NAV_GROUPS: NavGroup[] = [
     id: "analytics",
     label: "Analytics",
     items: [
-      { label: "Reports", href: "/reports", icon: BarChart2 },
-      { label: "Automation", href: "/automation", icon: Zap },
-      { label: "Workflow Builder", href: "/workflow-builder", icon: GitBranch },
+      { label: "Reports", href: "/reports", icon: BarChart2, productKey: "reports" },
+      { label: "Automation", href: "/automation", icon: Zap, productKey: "automation" },
+      { label: "Workflow Builder", href: "/workflow-builder", icon: GitBranch, productKey: "workflowBuilder" },
     ],
   },
   {
@@ -87,14 +89,14 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Admin",
     adminOnly: true,
     items: [
-      { label: "Users", href: "/users", icon: Users, adminOnly: true },
-      { label: "Roles & Permissions", href: "/roles", icon: Shield, adminOnly: true },
+      { label: "Users", href: "/users", icon: Users, adminOnly: true, productKey: "userManagement" },
+      { label: "Roles & Permissions", href: "/roles", icon: Shield, adminOnly: true, productKey: "rolesPermissions" },
       { label: "Tenant Config", href: "/tenants", icon: Building2, adminOnly: true },
-      { label: "Integrations", href: "/integrations", icon: Plug, adminOnly: true },
+      { label: "Integrations", href: "/integrations", icon: Plug, adminOnly: true, productKey: "integrations" },
       { label: "Doc Templates", href: "/doc-templates", icon: FileText, adminOnly: true },
-      { label: "Tax Forms", href: "/tax-forms", icon: FileText, adminOnly: true },
-      { label: "Credit Decisioning", href: "/credit-decisioning", icon: Brain, adminOnly: true },
-      { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true },
+      { label: "Tax Forms", href: "/tax-forms", icon: FileText, adminOnly: true, productKey: "taxForms" },
+      { label: "Credit Decisioning", href: "/credit-decisioning", icon: Brain, adminOnly: true, productKey: "creditDecisioning" },
+      { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true, productKey: "auditLog" },
     ],
   },
 ];
@@ -131,6 +133,7 @@ function SidebarGroup({
   pendingSignaturesCount,
   collapsed,
   onToggle,
+  products,
 }: {
   group: NavGroup;
   location: string;
@@ -143,11 +146,17 @@ function SidebarGroup({
   pendingSignaturesCount: number;
   collapsed: boolean;
   onToggle: () => void;
+  products?: Record<string, boolean>;
 }) {
   // Hide admin-only groups from non-admins
   if (group.adminOnly && !isAdmin) return null;
 
-  const visibleItems = group.items.filter(item => !item.adminOnly || isAdmin);
+  const visibleItems = group.items.filter(item => {
+    if (item.adminOnly && !isAdmin) return false;
+    // If a productKey is set and products data is loaded, hide disabled modules
+    if (item.productKey && products && products[item.productKey] === false) return false;
+    return true;
+  });
   if (visibleItems.length === 0) return null;
 
   // A group is "active" if any of its items is the current page
@@ -242,12 +251,12 @@ function saveCollapsed(state: Record<string, boolean>) {
   try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(state)); } catch { /* noop */ }
 }
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+function AppLayoutInner({ children }: { children: ReactNode }) {
   const { localUser, clearLocalAuth } = useLocalAuth();
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const { helpOpen, openHelp, closeHelp } = useHelp();
 
   // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {
@@ -290,6 +299,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     retry: false,
   });
   const pendingSignaturesCount = pendingSignaturesData?.count ?? 0;
+
+  // Tenant product config — determines which modules are visible in the sidebar
+  const { data: myProducts } = trpc.myProducts.get.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60 * 1000,
+  });
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => { clearLocalAuth(); navigate("/login"); },
@@ -363,6 +379,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               pendingSignaturesCount={pendingSignaturesCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
+              products={myProducts as Record<string, boolean> | undefined}
             />
           ))}
         </nav>
@@ -385,7 +402,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         )}
         {/* Help Button */}
         <div className="px-3 pt-2">
-          <HelpButton onClick={() => setHelpOpen(true)} />
+          <HelpButton onClick={openHelp} />
         </div>
         {/* User */}
         <div className="px-3 pb-4 border-t border-sidebar-border pt-3">
@@ -430,7 +447,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               className="h-7 w-auto object-contain"
             />
           </div>
-          <button onClick={() => setHelpOpen(true)} className="text-muted-foreground hover:text-foreground" title="Help">
+          <button onClick={openHelp} className="text-muted-foreground hover:text-foreground" title="Help">
             <HelpCircle className="w-5 h-5" />
           </button>
         </header>
@@ -441,7 +458,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </div>
       {/* Global Help Panel */}
-      <HelpPanel open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <HelpPanel open={helpOpen} onClose={closeHelp} />
     </div>
+  );
+}
+
+export default function AppLayout({ children }: { children: ReactNode }) {
+  return (
+    <HelpProvider>
+      <AppLayoutInner>{children}</AppLayoutInner>
+    </HelpProvider>
   );
 }

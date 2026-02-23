@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -165,6 +166,7 @@ export default function Deals() {
           <Button onClick={() => navigate("/deals/new")}>
             <Plus className="w-4 h-4 mr-2" /> New Deal
           </Button>
+          <PageHelpButton />
         </div>
       </div>
 

@@ -669,6 +669,238 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
   },
 
+  "/collections": {
+    pageTitle: "Collections",
+    summary: "Manage delinquent borrower accounts — track promises to pay, send notices, and escalate to legal action.",
+    sections: [
+      {
+        title: "Collections Dashboard",
+        content:
+          "The Collections page shows all loans with overdue payments. Each row displays the borrower name, loan number, days past due (DPD), outstanding balance, and the last contact date. Loans are colour-coded: yellow (1–30 DPD), orange (31–60 DPD), red (60+ DPD).",
+      },
+      {
+        title: "Creating a Collection Case",
+        content:
+          "Click 'New Case' on a delinquent loan to open a collection case. Set the priority (Low / Medium / High / Critical), assign a collector, and add initial notes. The case is linked to the loan and appears in the collector's queue.",
+      },
+      {
+        title: "Promise to Pay (PTP)",
+        content:
+          "Inside a collection case, click 'Add PTP' to record a borrower's commitment to pay by a specific date. The system tracks whether the PTP was kept or broken. Broken PTPs automatically escalate the case priority.",
+      },
+      {
+        title: "Sending Notices",
+        content:
+          "Use the 'Send Notice' button to generate and send a formal demand letter or notice of default. Select the notice type (Demand Letter, Notice of Default, Intent to Foreclose), preview the document, and send via email or mark as mailed.",
+      },
+      {
+        title: "Escalation & Legal",
+        content:
+          "When a case reaches Critical priority or 90+ DPD, use 'Escalate to Legal' to flag the account for attorney referral. Add the attorney's contact details and any relevant case notes. Legal cases are tracked separately in the escalated view.",
+      },
+    ],
+    tips: [
+      "Set up automated delinquency reminders in Automation to notify borrowers before a case is created.",
+      "Always log every borrower contact in the case notes — this creates an audit trail for legal proceedings.",
+      "Use the PTP feature rather than informal notes — broken PTPs trigger automatic escalation.",
+    ],
+  },
+  "/documents": {
+    pageTitle: "Documents",
+    summary: "Centralised document repository — upload, organise, and track all deal and loan documents.",
+    sections: [
+      {
+        title: "Document Library",
+        content:
+          "The Documents page shows all uploaded files across all deals and loans. Filter by deal, loan, document type, or upload date. Use the search bar to find documents by file name or borrower name.",
+      },
+      {
+        title: "Uploading Documents",
+        content:
+          "Click 'Upload' to add a new document. Select the associated deal or loan, choose the document type (e.g., Appraisal, Title Report, Insurance, Signed Note), and drag-and-drop or browse for the file. Supported formats: PDF, DOCX, XLSX, JPG, PNG.",
+      },
+      {
+        title: "Document Checklists",
+        content:
+          "Each deal has a document checklist defined by its product template. The checklist shows required documents, their status (Pending / Uploaded / Approved / Rejected), and who uploaded them. Green checkmarks indicate all required documents are received.",
+      },
+      {
+        title: "E-Sign Integration",
+        content:
+          "For documents requiring signatures, click 'Send for E-Sign' to create a DocuSign envelope. Select the signers (borrower, guarantor, lender), add the document, and send. Track envelope status (Sent / Delivered / Completed / Declined) from the deal's E-Sign tab.",
+      },
+      {
+        title: "Document Templates",
+        content:
+          "Go to Settings → Doc Templates to manage reusable document templates. Templates can be configured per product type and are auto-seeded into the deal checklist when a deal is created.",
+      },
+    ],
+    tips: [
+      "Use consistent naming conventions for uploaded files — include the loan number and document type (e.g., LN-2024-0101-Appraisal.pdf).",
+      "Approved documents cannot be deleted — only Super Admins can remove approved files.",
+      "Set up e-sign templates in DocuSign for your most common documents to speed up the closing process.",
+    ],
+  },
+  "/credit-decisioning": {
+    pageTitle: "Credit Decisioning",
+    summary: "AI-assisted underwriting — run automated credit analysis and generate decision memos for deals.",
+    sections: [
+      {
+        title: "Running a Credit Analysis",
+        content:
+          "Select a deal in the Underwriting stage and click 'Run Analysis'. The system evaluates LTV, DSCR, credit score, property type, loan term, and borrower experience against your product eligibility rules. Results are returned within 30 seconds.",
+      },
+      {
+        title: "Decision Outcomes",
+        content:
+          "The analysis returns one of four outcomes: Approve (all criteria met), Conditional Approve (minor exceptions requiring conditions), Refer (borderline — requires manual review), or Decline (hard stop — one or more criteria failed). Each outcome includes a detailed rationale.",
+      },
+      {
+        title: "Conditions & Exceptions",
+        content:
+          "For Conditional Approve outcomes, the system lists the specific conditions that must be satisfied before funding. Click 'Add to Deal' to automatically create these as deal conditions. Exceptions can be approved by a manager with a written justification.",
+      },
+      {
+        title: "Decision Memo",
+        content:
+          "Click 'Generate Memo' to produce a formatted credit decision memo in PDF format. The memo includes the deal summary, property details, borrower profile, LTV/DSCR analysis, risk factors, and the final decision with rationale. This can be attached to the deal file.",
+      },
+    ],
+    tips: [
+      "Configure your eligibility rules in Tenant Config → Products before running analyses — the engine uses these rules to evaluate deals.",
+      "Refer outcomes are not automatic declines — review the rationale and add exceptions if the deal has compensating factors.",
+      "Decision memos are stored in the deal's document tab for audit trail purposes.",
+    ],
+  },
+  "/workflow-builder": {
+    pageTitle: "Workflow Builder",
+    summary: "Build custom automation workflows with a visual drag-and-drop editor — triggers, conditions, and actions.",
+    sections: [
+      {
+        title: "Creating a Workflow",
+        content:
+          "Click 'New Workflow' and give it a name and description. Select a trigger event (e.g., Deal Stage Changed, Loan Payment Overdue, Lead Created). The workflow runs automatically whenever the trigger condition is met.",
+      },
+      {
+        title: "Triggers",
+        content:
+          "Available triggers: Deal Stage Changed, Loan Payment Posted, Loan Becomes Delinquent, Lead Created, Document Uploaded, Capital Call Issued, Investor Subscription Added. Each trigger passes relevant data (deal ID, loan ID, etc.) to the workflow steps.",
+      },
+      {
+        title: "Conditions",
+        content:
+          "Add conditions to filter when the workflow runs. For example: 'Only run if Deal.LoanAmount > 500000' or 'Only run if Loan.DaysPastDue >= 30'. Conditions use AND/OR logic and support all deal and loan fields.",
+      },
+      {
+        title: "Actions",
+        content:
+          "Available actions: Send Email, Send SMS, Create Task, Update Deal Stage, Send Notification, Generate Document, Create Collection Case, Post to Webhook. Chain multiple actions in sequence. Each action can use data from the trigger (e.g., insert the borrower's name into the email body).",
+      },
+      {
+        title: "Testing & Activating",
+        content:
+          "Use 'Test Run' to simulate the workflow with a specific deal or loan without sending real notifications. Review the execution log to verify each step ran correctly. Toggle 'Active' to enable the workflow in production.",
+      },
+    ],
+    tips: [
+      "Start with the pre-built workflow templates (Delinquency Reminder, Stage Change Notification) and customise them rather than building from scratch.",
+      "Always test workflows before activating — a misconfigured email action can send hundreds of messages.",
+      "Use webhook actions to push events to external systems like Salesforce, HubSpot, or Zapier.",
+    ],
+  },
+  "/integrations": {
+    pageTitle: "Integrations",
+    summary: "Connect LendAutomate to external services — DocuSign, credit bureaus, accounting, and more.",
+    sections: [
+      {
+        title: "Available Integrations",
+        content:
+          "Current integrations: DocuSign (e-signatures), Experian/Equifax (credit pulls), Plaid (bank verification), QuickBooks (accounting sync), Salesforce (CRM sync), and Zapier (custom automation). Each integration has its own configuration panel.",
+      },
+      {
+        title: "Connecting an Integration",
+        content:
+          "Click the integration card and enter the required credentials (API key, OAuth token, or account ID). Click 'Test Connection' to verify the credentials work. Once connected, the integration status shows 'Active' with a green badge.",
+      },
+      {
+        title: "DocuSign Setup",
+        content:
+          "Enter your DocuSign Integration Key, Secret Key, and Account ID. Use the Sandbox toggle for testing. Once connected, the 'Send for E-Sign' button on deal documents will route envelopes through your DocuSign account.",
+      },
+      {
+        title: "Webhook Endpoints",
+        content:
+          "Configure outbound webhooks to push platform events to external systems. Enter the endpoint URL and select which events to send (deal stage changes, loan payments, investor subscriptions). The platform signs each payload with an HMAC signature for security.",
+      },
+    ],
+    tips: [
+      "Always use sandbox/test credentials first before connecting production accounts.",
+      "Webhook payloads are retried up to 3 times on failure with exponential backoff.",
+      "The API documentation (OpenAPI spec) is available in the Help menu for building custom integrations.",
+    ],
+  },
+  "/tax-forms": {
+    pageTitle: "Tax Forms",
+    summary: "Generate and manage annual tax documents for investors — 1099-INT, K-1, and other required forms.",
+    sections: [
+      {
+        title: "Generating Tax Forms",
+        content:
+          "Select the tax year and click 'Generate Forms'. The system calculates interest income, capital gains distributions, and fund allocations for each investor based on their payment history and fund distributions. Forms are generated as PDFs.",
+      },
+      {
+        title: "1099-INT Forms",
+        content:
+          "1099-INT forms are generated for investors who received $10 or more in interest income during the tax year. The form includes the investor's name, TIN, and total interest paid. Download individually or bulk-export as a ZIP file.",
+      },
+      {
+        title: "K-1 Forms",
+        content:
+          "For fund investors, Schedule K-1 forms are generated showing each investor's share of income, deductions, and credits from the fund. K-1s are calculated based on the investor's ownership percentage and the fund's annual financial results.",
+      },
+      {
+        title: "Distributing Forms",
+        content:
+          "Click 'Send to Investors' to email tax forms directly to each investor's registered email address. Forms are also made available in the Investor Portal for self-service download. Track delivery status (Sent / Downloaded / Not Sent) from the distribution log.",
+      },
+    ],
+    tips: [
+      "Verify all investor TINs (SSN/EIN) are on file before generating forms — missing TINs trigger IRS backup withholding requirements.",
+      "Generate forms in January for the prior tax year to give investors time before the April filing deadline.",
+      "K-1 forms require the fund's final annual financials — ensure all distributions are recorded before generating.",
+    ],
+  },
+  "/investor-portal": {
+    pageTitle: "Investor Portal",
+    summary: "The investor-facing portal — manage investor access, view their portfolio, and handle communications.",
+    sections: [
+      {
+        title: "Investor Access",
+        content:
+          "Investors access the portal via a secure login link sent to their registered email. From the admin side, you can view what each investor sees: their fund subscriptions, capital call history, distribution history, and tax documents.",
+      },
+      {
+        title: "Portfolio View",
+        content:
+          "The investor portal shows each investor's total committed capital, current NAV, total distributions received, and IRR. Individual fund cards show the fund name, their subscription amount, current period performance, and capital call status.",
+      },
+      {
+        title: "Capital Call Notifications",
+        content:
+          "When a capital call is issued, investors receive an email notification with the call amount, due date, and payment instructions. The portal shows the call status (Pending / Partially Funded / Fully Funded) and allows investors to confirm their funding intent.",
+      },
+      {
+        title: "Document Access",
+        content:
+          "Investors can download their subscription agreements, capital call notices, distribution statements, and tax forms (1099-INT, K-1) directly from the portal. Documents are organised by fund and year.",
+      },
+    ],
+    tips: [
+      "Send a welcome email with portal access instructions when onboarding new investors.",
+      "Investors can only see their own data — the portal enforces strict data isolation per investor.",
+      "Use the Investor Portal preview (Admin → Investors → View Portal) to see exactly what an investor sees before sending them access.",
+    ],
+  },
   "/tenants": {
     pageTitle: "Tenant Configuration",
     summary: "Configure your lending platform — products, fees, eligibility rules, notifications, and branding.",

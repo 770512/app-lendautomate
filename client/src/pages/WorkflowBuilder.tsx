@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -114,6 +115,7 @@ export default function WorkflowBuilder() {
               <Plus className="h-4 w-4 mr-1" />
               Add Rule
             </Button>
+            <PageHelpButton />
           </div>
         </div>
 

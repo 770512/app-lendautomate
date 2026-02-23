@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -314,6 +315,7 @@ export default function Reports() {
         </div>
 
         <div className="flex flex-col gap-3">
+          <div className="flex justify-end"><PageHelpButton /></div>
           {/* Current period pickers */}
           <div className="flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-2">

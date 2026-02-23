@@ -889,3 +889,26 @@
 - [x] Tenant health score badge on Tenant Detail (Green/Amber/Red composite score)
 - [x] Bulk subscription renewal with checkboxes on Subscription Management
 - [ ] bulkRenewSubscriptions procedure in superAdmin router
+
+## Sprint 26 — Help Drawers & Tenant Product Config
+
+- [ ] Reusable HelpDrawer component with Sheet slide-out
+- [ ] Per-page help content for Dashboard, Leads, Deals, Loans, Funds, Investors, Reports, Automation, Collections, Documents
+- [ ] Help button integrated into each module page header
+- [ ] tenant_feature_flags table in schema
+- [ ] getTenantFeatureFlags and setTenantFeatureFlag procedures in superAdmin router
+- [ ] Products tab on Tenant Detail page with module toggles
+
+## Sprint: Help Buttons & Tenant Product Configuration
+- [x] Create HelpContext (openHelp/closeHelp) and wire into AppLayout
+- [x] Create PageHelpButton reusable component
+- [x] Add PageHelpButton to all 16 module page headers (Dashboard, Leads, Deals, Loans, Funds, Investors, Collections, Documents, Reports, Automation, WorkflowBuilder, IntegrationSettings, TaxForms, CreditDecisioning, Users, Roles, AuditLog)
+- [x] Create tenantProducts table in drizzle schema with 18 boolean module flags
+- [x] Apply tenantProducts migration via webdev_execute_sql
+- [x] Add getTenantProducts and updateTenantProducts procedures to superAdmin router
+- [x] Add myProducts.get procedure to main router (protected, returns tenant's product flags)
+- [x] Rewrite TenantDetail page with tabbed layout (Overview, Users, Products, Activity)
+- [x] Build ProductsTab component with module toggle UI grouped by category
+- [x] Add productKey to NavItem type in AppLayout
+- [x] Wire myProducts query into SidebarGroup to filter disabled modules from sidebar
+- [x] Write 5 vitest tests for tenantProducts logic (239 total passing)

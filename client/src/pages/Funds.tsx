@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -67,9 +68,12 @@ export default function Funds() {
           <h1 className="text-2xl font-bold text-foreground">Fund Management</h1>
           <p className="text-muted-foreground text-sm mt-1">Manage mortgage funds, investor capital, and distributions</p>
         </div>
-        <Button onClick={() => setShowCreate(true)} className="gap-2">
-          <Plus className="h-4 w-4" /> New Fund
-        </Button>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Button onClick={() => setShowCreate(true)} className="gap-2">
+            <Plus className="h-4 w-4" /> New Fund
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}

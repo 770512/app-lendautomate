@@ -35,6 +35,38 @@ export type Tenant = typeof tenants.$inferSelect;
 export type InsertTenant = typeof tenants.$inferInsert;
 
 // ─────────────────────────────────────────────
+// TENANT PRODUCTS (feature flags per tenant)
+// ─────────────────────────────────────────────
+export const tenantProducts = mysqlTable("tenantProducts", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id).unique(),
+  // Core modules (always on)
+  deals: boolean("deals").default(true).notNull(),
+  loans: boolean("loans").default(true).notNull(),
+  leads: boolean("leads").default(true).notNull(),
+  // Optional modules
+  funds: boolean("funds").default(true).notNull(),
+  investors: boolean("investors").default(true).notNull(),
+  syndication: boolean("syndication").default(true).notNull(),
+  collections: boolean("collections").default(true).notNull(),
+  documents: boolean("documents").default(true).notNull(),
+  reports: boolean("reports").default(true).notNull(),
+  automation: boolean("automation").default(true).notNull(),
+  workflowBuilder: boolean("workflowBuilder").default(true).notNull(),
+  integrations: boolean("integrations").default(true).notNull(),
+  taxForms: boolean("taxForms").default(true).notNull(),
+  investorPortal: boolean("investorPortal").default(true).notNull(),
+  creditDecisioning: boolean("creditDecisioning").default(true).notNull(),
+  // Admin modules
+  userManagement: boolean("userManagement").default(true).notNull(),
+  rolesPermissions: boolean("rolesPermissions").default(true).notNull(),
+  auditLog: boolean("auditLog").default(true).notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type TenantProducts = typeof tenantProducts.$inferSelect;
+export type InsertTenantProducts = typeof tenantProducts.$inferInsert;
+
+// ─────────────────────────────────────────────
 // USERS (extended)
 // ─────────────────────────────────────────────
 export const users = mysqlTable("users", {

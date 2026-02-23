@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -375,6 +376,7 @@ export default function CreditDecisioning() {
           <Button onClick={() => { setEditingCard(null); setEditorOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" /> New Scorecard
           </Button>
+          <PageHelpButton />
         </div>
       </div>
 

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,9 +50,12 @@ export default function AuditLog() {
           <h1 className="text-2xl font-bold">Audit Log</h1>
           <p className="text-muted-foreground text-sm mt-0.5">{total} total audit events</p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()}>
-          <RefreshCw className="w-4 h-4 mr-2" />Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <RefreshCw className="w-4 h-4 mr-2" />Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}

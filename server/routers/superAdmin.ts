@@ -5,7 +5,7 @@ import { getDb } from "../db";
 import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
-  loans, deals, funds, investors, leads, paymentTransactions
+  loans, deals, funds, investors, leads, paymentTransactions, tenantProducts
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -979,7 +979,7 @@ export const superAdminRouter = router({
             tenantId: sub.tenantId, userId: ctx.user.id,
             action: "subscription.bulk_renewed", entityType: "tenant_subscription",
             entityId: String(subId),
-            metadata: JSON.stringify({ newPeriodEnd: newPeriodEnd.toISOString(), billingCycle: sub.billingCycle }),
+            metadata: { newPeriodEnd: newPeriodEnd.toISOString(), billingCycle: sub.billingCycle } as Record<string, unknown>,
             createdAt: new Date(),
           });
           results.push({ id: subId, success: true });
@@ -993,5 +993,68 @@ export const superAdminRouter = router({
         content: `Bulk renewal processed by ${ctx.user.name ?? ctx.user.email}. ${succeeded} of ${input.subscriptionIds.length} subscriptions renewed successfully.`,
       });
       return { results, succeeded, failed: input.subscriptionIds.length - succeeded };
+    }),
+
+  // ─── Tenant Product Configuration ─────────────────────────────────────────
+  getTenantProducts: superAdminProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const row = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, input.tenantId)).limit(1);
+      if (row.length === 0) {
+        return {
+          tenantId: input.tenantId,
+          deals: true, loans: true, leads: true,
+          funds: true, investors: true, syndication: true,
+          collections: true, documents: true, reports: true,
+          automation: true, workflowBuilder: true, integrations: true,
+          taxForms: true, investorPortal: true, creditDecisioning: true,
+          userManagement: true, rolesPermissions: true, auditLog: true,
+        };
+      }
+      return row[0];
+    }),
+
+  updateTenantProducts: superAdminProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      products: z.object({
+        deals: z.boolean().optional(),
+        loans: z.boolean().optional(),
+        leads: z.boolean().optional(),
+        funds: z.boolean().optional(),
+        investors: z.boolean().optional(),
+        syndication: z.boolean().optional(),
+        collections: z.boolean().optional(),
+        documents: z.boolean().optional(),
+        reports: z.boolean().optional(),
+        automation: z.boolean().optional(),
+        workflowBuilder: z.boolean().optional(),
+        integrations: z.boolean().optional(),
+        taxForms: z.boolean().optional(),
+        investorPortal: z.boolean().optional(),
+        creditDecisioning: z.boolean().optional(),
+        userManagement: z.boolean().optional(),
+        rolesPermissions: z.boolean().optional(),
+        auditLog: z.boolean().optional(),
+      }),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const existing = await db.select({ id: tenantProducts.id }).from(tenantProducts).where(eq(tenantProducts.tenantId, input.tenantId)).limit(1);
+      if (existing.length === 0) {
+        await db.insert(tenantProducts).values({ tenantId: input.tenantId, ...input.products });
+      } else {
+        await db.update(tenantProducts).set(input.products).where(eq(tenantProducts.tenantId, input.tenantId));
+      }
+      await db.insert(auditLog).values({
+        tenantId: input.tenantId,
+        userId: ctx.user.id,
+        action: "update_tenant_products",
+        entityType: "tenant",
+        entityId: String(input.tenantId),
+        metadata: { updatedModules: Object.keys(input.products) } as Record<string, unknown>,
+      });
+      return { success: true };
     }),
 });

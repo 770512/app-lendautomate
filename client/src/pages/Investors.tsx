@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -73,7 +74,10 @@ export default function Investors() {
           <h1 className="text-2xl font-bold text-foreground">Investors</h1>
           <p className="text-muted-foreground text-sm mt-1">Manage investor profiles, KYC status, and fund subscriptions</p>
         </div>
-        <Button onClick={() => setShowCreate(true)} className="gap-2"><Plus className="h-4 w-4" /> Add Investor</Button>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Button onClick={() => setShowCreate(true)} className="gap-2"><Plus className="h-4 w-4" /> Add Investor</Button>
+        </div>
       </div>
 
       {/* KYC Summary Cards */}

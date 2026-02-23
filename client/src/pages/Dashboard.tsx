@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, Building2, Shield, Activity, ArrowRight,
@@ -168,7 +169,10 @@ export default function Dashboard() {
             Welcome back, <span className="font-medium text-foreground">{localUser?.name ?? "Admin"}</span>
           </p>
         </div>
-        <Badge variant="outline" className="text-xs">Live</Badge>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Badge variant="outline" className="text-xs">Live</Badge>
+        </div>
       </div>
 
       {/* Stat Cards */}

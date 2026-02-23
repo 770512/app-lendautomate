@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -147,9 +148,12 @@ export default function Leads() {
               {total} lead{total !== 1 ? "s" : ""} in pipeline
             </p>
           </div>
-          <Button onClick={() => navigate("/leads/new")}>
-            <Plus className="w-4 h-4 mr-2" /> New Lead
-          </Button>
+          <div className="flex items-center gap-2">
+            <PageHelpButton />
+            <Button onClick={() => navigate("/leads/new")}>
+              <Plus className="w-4 h-4 mr-2" /> New Lead
+            </Button>
+          </div>
         </div>
       </div>
 

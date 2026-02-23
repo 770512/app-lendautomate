@@ -23,7 +23,7 @@ import { syndicationRouter } from "./routers/syndication";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts } from "../drizzle/schema";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
@@ -1490,6 +1490,19 @@ export const appRouter = router({
   plaid: plaidRouter,
   syndication: syndicationRouter,
   superAdmin: superAdminRouter,
+  myProducts: router({
+    get: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) {
+        return { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true };
+      }
+      const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+      if (rows.length === 0) {
+        return { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true };
+      }
+      return rows[0];
+    }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;

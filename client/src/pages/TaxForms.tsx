@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -364,6 +365,7 @@ export default function TaxForms() {
           <Button onClick={() => setShowGenerate(true)}>
             <Plus className="h-4 w-4 mr-2" /> New Form
           </Button>
+          <PageHelpButton />
         </div>
       </div>
 

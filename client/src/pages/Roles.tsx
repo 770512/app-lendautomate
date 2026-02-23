@@ -2,6 +2,7 @@ import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -138,10 +139,12 @@ export default function Roles() {
           <h1 className="text-2xl font-bold">Roles & Permissions</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Manage access control for your organization</p>
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="w-4 h-4 mr-2" />Create Role</Button>
-          </DialogTrigger>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="w-4 h-4 mr-2" />Create Role</Button>
+            </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Create Custom Role</DialogTitle>
@@ -172,6 +175,7 @@ export default function Roles() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       {/* Roles Grid */}

@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -146,10 +147,13 @@ export default function Documents() {
             Track and manage document status across all deals
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => utils.dashboard.listAllDocuments.invalidate()} className="gap-1.5">
-          <RefreshCw className="w-3.5 h-3.5" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <PageHelpButton />
+          <Button variant="outline" size="sm" onClick={() => utils.dashboard.listAllDocuments.invalidate()} className="gap-1.5">
+            <RefreshCw className="w-3.5 h-3.5" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* KPI Scorecards */}
