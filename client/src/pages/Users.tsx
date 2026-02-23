@@ -16,7 +16,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 
 const createUserSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -54,6 +55,9 @@ export default function Users() {
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [bulkInviteOpen, setBulkInviteOpen] = useState(false);
+  const [csvText, setCsvText] = useState("");
+  const [bulkResults, setBulkResults] = useState<{ email: string; status: "sent" | "skipped"; reason?: string }[] | null>(null);
   const [assignRoleOpen, setAssignRoleOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
@@ -109,6 +113,16 @@ export default function Users() {
     onError: (e) => toast.error(e.message),
   });
 
+  const bulkInvite = trpc.onboarding.bulkInviteUsers.useMutation({
+    onSuccess: (data) => {
+      setBulkResults(data.results);
+      utils.users.list.invalidate();
+      utils.onboarding.getChecklistStatus.invalidate();
+      toast.success(`Sent ${data.sent} invite${data.sent !== 1 ? "s" : ""}${data.skipped > 0 ? `, skipped ${data.skipped}` : ""}`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const resendInvite = trpc.onboarding.resendInvite.useMutation({
     onSuccess: (data) => {
       if (data.emailSent) {
@@ -150,6 +164,27 @@ export default function Users() {
     });
   };
 
+  const parseCsv = (text: string) => {
+    const lines = text.trim().split("\n").filter(Boolean);
+    const results: { name: string; email: string; role: "user" | "admin" }[] = [];
+    for (const line of lines) {
+      const parts = line.split(",").map(p => p.trim());
+      if (parts.length < 2) continue;
+      const name = parts[0].replace(/^"|"$/g, "");
+      const email = parts[1].replace(/^"|"$/g, "");
+      const role = (parts[2]?.toLowerCase().replace(/^"|"$/g, "") === "admin" ? "admin" : "user") as "user" | "admin";
+      if (name && email.includes("@")) results.push({ name, email, role });
+    }
+    return results;
+  };
+
+  const onBulkInvite = () => {
+    const invites = parseCsv(csvText);
+    if (invites.length === 0) { toast.error("No valid rows found. Format: Name, Email, Role"); return; }
+    if (invites.length > 100) { toast.error("Maximum 100 invites per batch"); return; }
+    bulkInvite.mutate({ invites, origin: window.location.origin });
+  };
+
   const handleAssignRole = () => {
     if (!selectedUserId || !selectedRoleId) return;
     assignRole.mutate({ userId: selectedUserId, roleId: Number(selectedRoleId) });
@@ -167,6 +202,56 @@ export default function Users() {
         </div>
         <div className="flex items-center gap-2">
           <PageHelpButton />
+
+          {/* Bulk Import Users Dialog */}
+          <Dialog open={bulkInviteOpen} onOpenChange={(open) => { setBulkInviteOpen(open); if (!open) { setCsvText(""); setBulkResults(null); } }}>
+            <DialogTrigger asChild>
+              <Button variant="outline"><Upload className="w-4 h-4 mr-2" />Import Users</Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Bulk Invite via CSV</DialogTitle>
+                <DialogDescription>
+                  Paste a CSV list of users to invite. One row per line, format: <code className="text-xs bg-muted px-1 rounded">Name, Email, Role</code> (role is optional, defaults to &quot;user&quot;).
+                </DialogDescription>
+              </DialogHeader>
+              {bulkResults ? (
+                <div className="space-y-3 py-2">
+                  <p className="text-sm font-medium">Results</p>
+                  <div className="max-h-60 overflow-y-auto space-y-1.5">
+                    {bulkResults.map((r) => (
+                      <div key={r.email} className="flex items-center gap-2 text-sm">
+                        {r.status === "sent" ? <CheckCircle className="w-4 h-4 text-green-500 shrink-0" /> : <XCircle className="w-4 h-4 text-amber-500 shrink-0" />}
+                        <span className="flex-1 truncate">{r.email}</span>
+                        <span className="text-xs text-muted-foreground">{r.status === "sent" ? "Invite sent" : r.reason ?? "Skipped"}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <DialogFooter>
+                    <Button onClick={() => { setBulkResults(null); setCsvText(""); setBulkInviteOpen(false); }}>Done</Button>
+                  </DialogFooter>
+                </div>
+              ) : (
+                <div className="space-y-3 py-2">
+                  <Textarea
+                    placeholder={`Alice Smith, alice@company.com, admin\nBob Jones, bob@company.com, user\nCarol White, carol@company.com`}
+                    className="font-mono text-xs min-h-[160px]"
+                    value={csvText}
+                    onChange={(e) => setCsvText(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {parseCsv(csvText).length > 0 ? `${parseCsv(csvText).length} valid row${parseCsv(csvText).length !== 1 ? "s" : ""} detected` : "Paste CSV rows above"}
+                  </p>
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setBulkInviteOpen(false)}>Cancel</Button>
+                    <Button onClick={onBulkInvite} disabled={bulkInvite.isPending || parseCsv(csvText).length === 0}>
+                      {bulkInvite.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Sending...</> : <><Send className="w-4 h-4 mr-2" />Send {parseCsv(csvText).length > 0 ? parseCsv(csvText).length : ""} Invite{parseCsv(csvText).length !== 1 ? "s" : ""}</>}
+                    </Button>
+                  </DialogFooter>
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
 
           {/* Invite User Dialog */}
           <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>

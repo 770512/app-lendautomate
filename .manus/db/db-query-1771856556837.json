@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, email, status, invitedAt, tenantId FROM users WHERE email = 'testinvite@lendautomate.com' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, email, status, invitedAt, tenantId FROM users WHERE email = 'testinvite@lendautomate.com' LIMIT 5;",
+  "rows": [
+    {
+      "id": "390157",
+      "email": "testinvite@lendautomate.com",
+      "status": "pending",
+      "invitedAt": "2026-02-23 14:21:58",
+      "tenantId": "30001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temail\tstatus\tinvitedAt\ttenantId\n390157\ttestinvite@lendautomate.com\tpending\t2026-02-23 14:21:58\t30001\n",
+  "stderr": "",
+  "execution_time_ms": 1538
+}

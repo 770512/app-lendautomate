@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, email, status, invitedAt, tenantId, inviteToken IS NOT NULL as hasToken FROM users WHERE email = 'testinvite@lendautomate.com';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, email, status, invitedAt, tenantId, inviteToken IS NOT NULL as hasToken FROM users WHERE email = 'testinvite@lendautomate.com';",
+  "rows": [
+    {
+      "id": "390157",
+      "email": "testinvite@lendautomate.com",
+      "status": "pending",
+      "invitedAt": "2026-02-23 14:21:58",
+      "tenantId": "30001",
+      "hasToken": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temail\tstatus\tinvitedAt\ttenantId\thasToken\n390157\ttestinvite@lendautomate.com\tpending\t2026-02-23 14:21:58\t30001\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}

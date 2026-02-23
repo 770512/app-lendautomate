@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, email, status, tenantId FROM users ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, email, status, tenantId FROM users ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "390157",
+      "email": "testinvite@lendautomate.com",
+      "status": "pending",
+      "tenantId": "30001"
+    },
+    {
+      "id": "390119",
+      "email": "nitin.pipl@gmail.com",
+      "status": "active",
+      "tenantId": "1"
+    },
+    {
+      "id": "390118",
+      "email": "demo.user@lendautomate.com",
+      "status": "active",
+      "tenantId": "1"
+    },
+    {
+      "id": "390117",
+      "email": "demo.admin@lendautomate.com",
+      "status": "active",
+      "tenantId": "1"
+    },
+    {
+      "id": "390116",
+      "email": "demo.superadmin@lendautomate.com",
+      "status": "active",
+      "tenantId": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temail\tstatus\ttenantId\n390157\ttestinvite@lendautomate.com\tpending\t30001\n390119\tnitin.pipl@gmail.com\tactive\t1\n390118\tdemo.user@lendautomate.com\tactive\t1\n390117\tdemo.admin@lendautomate.com\tactive\t1\n390116\tdemo.superadmin@lendautomate.com\tactive\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1524
+}

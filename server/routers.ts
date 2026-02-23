@@ -1652,6 +1652,51 @@ export const appRouter = router({
         const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, user.tenantId!)).limit(1);
         return { userName: user.name, email: user.email, tenantName: tenant?.name ?? "LendAutomate" };
       }),
+    bulkInviteUsers: protectedProcedure
+      .input(z.object({
+        invites: z.array(z.object({
+          name: z.string().min(1),
+          email: z.string().email(),
+          role: z.enum(["user", "admin"]).default("user"),
+        })).min(1).max(100),
+        origin: z.string().url(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
+        const tenantName = tenant?.name ?? "LendAutomate";
+        const results: { email: string; status: "sent" | "skipped"; reason?: string }[] = [];
+        for (const invite of input.invites) {
+          const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, invite.email)).limit(1);
+          if (existing.length > 0) {
+            results.push({ email: invite.email, status: "skipped", reason: "already exists" });
+            continue;
+          }
+          const openId = `onboard_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+          const inviteToken = randomBytes(32).toString("hex");
+          const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+          await db.insert(users).values({
+            name: invite.name, email: invite.email, role: invite.role,
+            tenantId: ctx.user.tenantId!, openId, status: "pending",
+            inviteToken, inviteTokenExpiresAt, invitedAt: new Date(),
+          });
+          const inviteUrl = `${input.origin}/set-password?token=${inviteToken}`;
+          const html = buildUserInviteEmail({
+            userName: invite.name, tenantName, inviteUrl,
+            expiresAt: inviteTokenExpiresAt,
+            inviterName: ctx.user.name ?? "Your admin",
+            role: invite.role,
+          });
+          await sendEmail({ to: invite.email, subject: `You've been invited to ${tenantName}`, html });
+          results.push({ email: invite.email, status: "sent" });
+        }
+        const sent = results.filter(r => r.status === "sent").length;
+        const skipped = results.filter(r => r.status === "skipped").length;
+        await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", action: "bulk_invite", after: { sent, skipped } });
+        return { results, sent, skipped };
+      }),
+
     activateAccount: publicProcedure
       .input(z.object({ token: z.string(), password: z.string().min(8) }))
       .mutation(async ({ input }) => {
