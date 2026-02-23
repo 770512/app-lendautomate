@@ -464,6 +464,7 @@ export const superAdminRouter = router({
         "pending_deals_digest",
         "nav_calculation",
         "report_generation",
+        "subscription_expiry_check",
       ]),
     }))
     .mutation(async ({ input, ctx }) => {
