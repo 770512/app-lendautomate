@@ -23,7 +23,7 @@ import { syndicationRouter } from "./routers/syndication";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
@@ -1493,6 +1493,38 @@ export const appRouter = router({
   syndication: syndicationRouter,
   superAdmin: superAdminRouter,
   onboarding: router({
+    getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) return { steps: [], allDone: false };
+      // Check 1: Tenant name configured (not default)
+      const [tenant] = await db.select({ name: tenants.name })
+        .from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+      const tenantNameSet = !!(tenant?.name && tenant.name !== "New Tenant" && !tenant.name.endsWith("'s Organization") && tenant.name.length > 2);
+      // Check 2: At least one non-owner user invited
+      const userRows = await db.select({ id: users.id })
+        .from(users).where(eq(users.tenantId, ctx.user.tenantId));
+      const hasInvitedUser = userRows.length > 1;
+      // Check 3: Modules configured (tenantProducts row exists)
+      const [products] = await db.select({ id: tenantProducts.id })
+        .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
+      const modulesConfigured = !!products;
+      // Check 4: Email configured (platform_config has email provider set)
+      const emailRows = await db.select({ configValue: platformConfig.configValue })
+        .from(platformConfig).where(eq(platformConfig.configKey, "email_provider")).limit(1);
+      const emailConfigured = emailRows.length > 0 && emailRows[0].configValue !== "none" && emailRows[0].configValue !== "";
+      // Check 5: Subscription plan assigned
+      const [sub] = await db.select({ id: tenantSubscriptions.id })
+        .from(tenantSubscriptions).where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId)).limit(1);
+      const planAssigned = !!sub;
+      const steps = [
+        { id: "company", label: "Set company name", description: "Configure your company name to personalise the platform", done: tenantNameSet, href: "/tenants" },
+        { id: "invite", label: "Invite your first team member", description: "Add at least one colleague to your workspace", done: hasInvitedUser, href: "/users" },
+        { id: "modules", label: "Configure platform modules", description: "Enable the features your team needs", done: modulesConfigured, href: "/tenants" },
+        { id: "email", label: "Configure email delivery", description: "Set up email so invites and notifications deliver correctly", done: emailConfigured, href: "/tenants" },
+        { id: "plan", label: "Assign a subscription plan", description: "Choose a plan that matches your team size and features", done: planAssigned, href: "/super-admin/subscriptions" },
+      ];
+      return { steps, allDone: steps.every(s => s.done) };
+    }),
     getStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
       if (!db || !ctx.user.tenantId) return { complete: true };

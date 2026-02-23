@@ -965,3 +965,15 @@
 - [x] SMTP/SendGrid email configuration in Super Admin → Configuration
 - [x] Invite Sent timestamp + expiry indicator in Users table
 - [x] Setup-incomplete banner on tenant dashboard for admin users
+
+## Sprint: Invite E2E, Banner Dismiss, Onboarding Checklist
+
+- [ ] Add Resend API key and verify end-to-end invite email delivery
+- [ ] Add dismiss option to setup-incomplete banner (persistent)
+- [ ] Build onboarding checklist page with progress indicators
+
+## Sprint: Invite E2E, Banner Dismiss, Onboarding Checklist
+
+- [ ] Add Resend API key and verify end-to-end invite email delivery
+- [ ] Add dismiss option to setup-incomplete banner (persistent)
+- [ ] Build onboarding checklist page with progress indicators
