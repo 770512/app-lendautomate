@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
-  Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal
+  Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -255,6 +255,9 @@ export default function BrokerPortalApp() {
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submissionsPage, setSubmissionsPage] = useState(1);
   const [commissionsPage, setCommissionsPage] = useState(1);
+  const [stmtFromDate, setStmtFromDate] = useState("");
+  const [stmtToDate, setStmtToDate] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"ytd" | "mtd" | "all">("ytd");
 
   useEffect(() => {
@@ -520,7 +523,58 @@ export default function BrokerPortalApp() {
             </div>
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">Commission History</CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base">Commission History</CardTitle>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="date"
+                      value={stmtFromDate}
+                      onChange={(e) => setStmtFromDate(e.target.value)}
+                      className="text-xs border rounded px-2 py-1 text-slate-600 focus:outline-none focus:ring-1 focus:ring-primary"
+                      placeholder="From"
+                    />
+                    <span className="text-slate-400 text-xs">to</span>
+                    <input
+                      type="date"
+                      value={stmtToDate}
+                      onChange={(e) => setStmtToDate(e.target.value)}
+                      className="text-xs border rounded px-2 py-1 text-slate-600 focus:outline-none focus:ring-1 focus:ring-primary"
+                      placeholder="To"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isExporting}
+                      onClick={async () => {
+                        if (!token) return;
+                        setIsExporting(true);
+                        try {
+                          const params = new URLSearchParams({ token });
+                          if (stmtFromDate) params.set("fromDate", stmtFromDate);
+                          if (stmtToDate) params.set("toDate", stmtToDate);
+                          const res = await fetch(`/api/broker-portal/commission-statement?${params}`);
+                          if (!res.ok) throw new Error("Failed to generate statement");
+                          const blob = await res.blob();
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `commission-statement-${new Date().toISOString().split("T")[0]}.html`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          toast.success("Statement downloaded");
+                        } catch (e) {
+                          toast.error("Failed to download statement");
+                        } finally {
+                          setIsExporting(false);
+                        }
+                      }}
+                      className="gap-1.5"
+                    >
+                      {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                      Statement
+                    </Button>
+                  </div>
+                </div>
               </CardHeader>
               <CardContent>
                 {commissions.isLoading ? (

@@ -410,7 +410,24 @@ export const brokerPortalRouter = router({
       return { data: rows, total: Number(total), page: input.page, limit };
     }),
 
-  // ─── Lender-side: update submission status ────────────────────────────────
+  // ─── Lender-side: get single submission detail ───────────────────────────
+  getSubmissionDetail: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [row] = await db
+        .select()
+        .from(brokerDealSubmissions)
+        .where(and(eq(brokerDealSubmissions.id, input.id), eq(brokerDealSubmissions.tenantId, tenantId)))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+      const [broker] = await db.select().from(brokers).where(eq(brokers.id, row.brokerId)).limit(1);
+      return { ...row, broker };
+    }),
+  // ─── Lender-side: update submission status + email notification ──────────
   updateSubmissionStatus: protectedProcedure
     .input(z.object({
       id: z.number().int().positive(),
@@ -422,10 +439,111 @@ export const brokerPortalRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Fetch submission + broker for email
+      const [submission] = await db
+        .select()
+        .from(brokerDealSubmissions)
+        .where(and(eq(brokerDealSubmissions.id, input.id), eq(brokerDealSubmissions.tenantId, tenantId)))
+        .limit(1);
+      if (!submission) throw new TRPCError({ code: "NOT_FOUND" });
+      const [broker] = await db.select().from(brokers).where(eq(brokers.id, submission.brokerId)).limit(1);
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      // Update status
       await db
         .update(brokerDealSubmissions)
         .set({ status: input.status, lenderNotes: input.lenderNotes, reviewedByUserId: ctx.user.id, reviewedAt: new Date() })
         .where(and(eq(brokerDealSubmissions.id, input.id), eq(brokerDealSubmissions.tenantId, tenantId)));
+      // Send email notification to broker
+      if (broker?.email) {
+        const statusLabels: Record<string, string> = {
+          under_review: "Under Review",
+          approved: "Approved ✓",
+          declined: "Declined",
+          converted: "Converted to Loan",
+        };
+        const statusColors: Record<string, string> = {
+          under_review: "#f59e0b",
+          approved: "#16a34a",
+          declined: "#dc2626",
+          converted: "#7c3aed",
+        };
+        const label = statusLabels[input.status] ?? input.status;
+        const color = statusColors[input.status] ?? "#1e3a5f";
+        const tenantName = tenant?.name ?? "LendAutomate";
+        const tenantColor = (tenant as any)?.primaryColor ?? "#1e3a5f";
+        try {
+          await sendEmail({
+            to: broker.email,
+            subject: `Deal Submission Update: ${label} — ${tenantName}`,
+            html: `
+              <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+                <div style="text-align:center;margin-bottom:24px">
+                  ${(tenant as any)?.logoUrl ? `<img src="${(tenant as any).logoUrl}" alt="${tenantName}" style="height:40px;object-fit:contain" />` : `<h2 style="color:${tenantColor};margin:0">${tenantName}</h2>`}
+                </div>
+                <h1 style="font-size:20px;font-weight:700;color:#111;margin-bottom:8px">Deal Submission Update</h1>
+                <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, your deal submission for <strong>${submission.borrowerFirstName} ${submission.borrowerLastName}</strong> has been updated.</p>
+                <div style="background:#f8fafc;border-left:4px solid ${color};padding:16px 20px;border-radius:4px;margin-bottom:20px">
+                  <p style="margin:0;font-size:15px">Status: <strong style="color:${color}">${label}</strong></p>
+                  ${submission.loanAmount ? `<p style="margin:4px 0 0;color:#666;font-size:13px">Loan Amount: $${Number(submission.loanAmount).toLocaleString()}</p>` : ""}
+                  ${input.lenderNotes ? `<p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Lender Notes:</strong> ${input.lenderNotes}</p>` : ""}
+                </div>
+                <p style="color:#888;font-size:12px">Log in to your broker portal to view full details.</p>
+                <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+                <p style="color:#aaa;font-size:11px;text-align:center">${tenantName} · Broker Portal</p>
+              </div>`,
+          });
+        } catch (e) {
+          console.error("[BrokerPortal] Failed to send status update email:", e);
+        }
+      }
       return { success: true };
+    }),
+  // ─── Broker portal: commission statement data for PDF export ─────────────
+  getCommissionStatementData: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      fromDate: z.string().optional(),
+      toDate: z.string().optional(),
+    }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions: ReturnType<typeof eq>[] = [
+        eq(brokerCommissions.brokerId, broker.id),
+        eq(brokerCommissions.status, "PAID"),
+      ];
+      if (input.fromDate) conditions.push(gte(brokerCommissions.createdAt, new Date(input.fromDate)));
+      const rows = await db
+        .select({
+          id: brokerCommissions.id,
+          amount: brokerCommissions.commissionAmount,
+          commissionType: brokerCommissions.commissionType,
+          status: brokerCommissions.status,
+          paidAt: brokerCommissions.paidAt,
+          createdAt: brokerCommissions.createdAt,
+          loanNumber: deals.loanNumber,
+          borrowerFirst: deals.borrowerFirstName,
+          borrowerLast: deals.borrowerLastName,
+        })
+        .from(brokerCommissions)
+        .leftJoin(deals, eq(brokerCommissions.dealId, deals.id))
+        .where(and(...conditions))
+        .orderBy(desc(brokerCommissions.paidAt));
+      const [brokerage] = broker.brokerageId
+        ? await db.select().from(brokerages).where(eq(brokerages.id, broker.brokerageId)).limit(1)
+        : [null];
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, broker.tenantId)).limit(1);
+      const total = rows.reduce((s, r) => s + Number(r.amount ?? 0), 0);
+      return {
+        broker: { firstName: broker.firstName, lastName: broker.lastName, email: broker.email, nmlsId: broker.nmlsId },
+        brokerage: brokerage ? { name: brokerage.name } : null,
+        tenant: { name: tenant?.name, logoUrl: (tenant as any)?.logoUrl, primaryColor: (tenant as any)?.primaryColor },
+        commissions: rows,
+        total,
+        generatedAt: new Date().toISOString(),
+        fromDate: input.fromDate,
+        toDate: input.toDate,
+      };
     }),
 });

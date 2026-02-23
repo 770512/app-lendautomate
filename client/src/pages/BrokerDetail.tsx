@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -10,12 +9,15 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  ArrowLeft, UserCheck, Building2, Phone, Mail, MapPin,
-  FileText, DollarSign, Activity, Pencil, AlertTriangle,
+  ArrowLeft, UserCheck, Building2, Phone, Mail,
+  FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -34,18 +36,51 @@ const STATUS_COLORS: Record<string, string> = {
   void: "bg-gray-100 text-gray-500",
 };
 
+const SUB_STATUS_COLORS: Record<string, string> = {
+  draft: "bg-gray-100 text-gray-600",
+  submitted: "bg-blue-100 text-blue-700",
+  under_review: "bg-amber-100 text-amber-700",
+  approved: "bg-emerald-100 text-emerald-700",
+  declined: "bg-red-100 text-red-700",
+  converted: "bg-violet-100 text-violet-700",
+};
+
 export default function BrokerDetail() {
   const [, navigate] = useLocation();
   const [, params] = useRoute("/brokers/:id");
   const id = Number(params?.id);
   const [editOpen, setEditOpen] = useState(false);
+  const [reviewSubmission, setReviewSubmission] = useState<any>(null);
+  const [reviewStatus, setReviewStatus] = useState("under_review");
+  const [reviewNotes, setReviewNotes] = useState("");
+  const [submissionsPage, setSubmissionsPage] = useState(1);
   const utils = trpc.useUtils();
 
   const { data: broker, isLoading } = trpc.broker.getBroker.useQuery({ id }, { enabled: !!id });
   const { data: dealsData } = trpc.broker.getBrokerDeals.useQuery({ brokerId: id }, { enabled: !!id });
   const { data: commissionsData } = trpc.broker.getBrokerCommissions.useQuery({ brokerId: id }, { enabled: !!id });
   const { data: brokeragesData } = trpc.broker.listBrokerages.useQuery({ page: 1, limit: 100 });
+  const { data: submissionsData, refetch: refetchSubmissions } = trpc.brokerPortal.listAllSubmissions.useQuery(
+    { page: submissionsPage },
+    { enabled: !!id },
+  );
   const brokerages = brokeragesData?.data ?? [];
+
+  // Filter submissions to this broker by matching email or name
+  const allSubmissions = submissionsData?.data ?? [];
+  const brokerSubmissions = allSubmissions.filter((s: any) =>
+    (broker?.email && s.brokerEmail === broker.email) ||
+    (broker && s.brokerFirstName === broker.firstName && s.brokerLastName === broker.lastName)
+  );
+
+  const updateStatusMutation = trpc.brokerPortal.updateSubmissionStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Status updated — broker notified by email");
+      refetchSubmissions();
+      setReviewSubmission(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const updateMutation = trpc.broker.updateBroker.useMutation({
     onSuccess: () => {
@@ -113,7 +148,14 @@ export default function BrokerDetail() {
             </span>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { editForm.reset({ ...broker, licenseExpiryDate: broker.licenseExpiryDate ? new Date(broker.licenseExpiryDate).toISOString().split("T")[0] : undefined }); setEditOpen(true); }}>
+        <Button variant="outline" size="sm" onClick={() => {
+          editForm.reset({
+            ...broker,
+            licenseExpiryDate: broker.licenseExpiryDate ? new Date(broker.licenseExpiryDate).toISOString().split("T")[0] : undefined,
+            brokerageId: broker.brokerageId ?? undefined,
+          });
+          setEditOpen(true);
+        }}>
           <Pencil className="w-4 h-4 mr-2" /> Edit
         </Button>
       </div>
@@ -149,6 +191,10 @@ export default function BrokerDetail() {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="deals">Deals ({deals.length})</TabsTrigger>
           <TabsTrigger value="commissions">Commissions ({commissions.length})</TabsTrigger>
+          <TabsTrigger value="submissions" className="gap-1.5">
+            <ClipboardList className="w-3.5 h-3.5" />
+            Submissions {brokerSubmissions.length > 0 ? `(${brokerSubmissions.length})` : ""}
+          </TabsTrigger>
         </TabsList>
 
         {/* Overview */}
@@ -279,7 +325,137 @@ export default function BrokerDetail() {
             </table>
           </div>
         </TabsContent>
+
+        {/* Deal Submissions */}
+        <TabsContent value="submissions" className="mt-4">
+          <div className="border rounded-lg overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 border-b">
+                <tr>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Borrower</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Amount</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Product</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">LTV</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Submitted</th>
+                  <th className="w-10 px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {!brokerSubmissions.length ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center">
+                      <ClipboardList className="w-8 h-8 mx-auto text-muted-foreground/40 mb-2" />
+                      <p className="text-muted-foreground text-sm">No deal submissions from this broker yet.</p>
+                    </td>
+                  </tr>
+                ) : brokerSubmissions.map((s: any) => (
+                  <tr key={s.id} className="hover:bg-muted/30">
+                    <td className="px-4 py-3 font-medium">
+                      {s.borrowerFirstName} {s.borrowerLastName}
+                      {s.borrowerEmail && <div className="text-xs text-muted-foreground">{s.borrowerEmail}</div>}
+                    </td>
+                    <td className="px-4 py-3">{s.loanAmount ? fmt(Number(s.loanAmount)) : "—"}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{s.productType ?? "—"}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{s.ltv ? `${Number(s.ltv).toFixed(1)}%` : "—"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${SUB_STATUS_COLORS[s.status] ?? "bg-muted text-muted-foreground"}`}>
+                        {s.status.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">{new Date(s.createdAt).toLocaleDateString()}</td>
+                    <td className="px-4 py-3">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs">
+                            Review <ChevronDown className="w-3 h-3" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => { setReviewSubmission(s); setReviewStatus("under_review"); setReviewNotes(""); }}>
+                            Mark Under Review
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { setReviewSubmission(s); setReviewStatus("approved"); setReviewNotes(""); }}>
+                            Approve
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { setReviewSubmission(s); setReviewStatus("declined"); setReviewNotes(""); }}>
+                            Decline
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { setReviewSubmission(s); setReviewStatus("converted"); setReviewNotes(""); }}>
+                            Mark Converted to Loan
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {submissionsData && submissionsData.total > 25 && (
+            <div className="flex items-center justify-between mt-3 text-sm text-muted-foreground">
+              <span>{submissionsData.total} total submissions</span>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={submissionsPage === 1} onClick={() => setSubmissionsPage(p => p - 1)}>Previous</Button>
+                <Button variant="outline" size="sm" disabled={submissionsPage * 25 >= submissionsData.total} onClick={() => setSubmissionsPage(p => p + 1)}>Next</Button>
+              </div>
+            </div>
+          )}
+        </TabsContent>
       </Tabs>
+
+      {/* Review Submission Dialog */}
+      <Dialog open={!!reviewSubmission} onOpenChange={(o) => !o && setReviewSubmission(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Update Submission Status</DialogTitle></DialogHeader>
+          {reviewSubmission && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
+                <p><span className="text-muted-foreground">Borrower:</span> <strong>{reviewSubmission.borrowerFirstName} {reviewSubmission.borrowerLastName}</strong></p>
+                {reviewSubmission.loanAmount && <p><span className="text-muted-foreground">Amount:</span> {fmt(Number(reviewSubmission.loanAmount))}</p>}
+                {reviewSubmission.productType && <p><span className="text-muted-foreground">Product:</span> {reviewSubmission.productType}</p>}
+              </div>
+              <div className="space-y-1">
+                <Label>New Status</Label>
+                <Select value={reviewStatus} onValueChange={setReviewStatus}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="under_review">Under Review</SelectItem>
+                    <SelectItem value="approved">Approved</SelectItem>
+                    <SelectItem value="declined">Declined</SelectItem>
+                    <SelectItem value="converted">Converted to Loan</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label>
+                  Lender Notes{" "}
+                  <span className="text-muted-foreground text-xs font-normal">(sent to broker via email)</span>
+                </Label>
+                <Textarea
+                  value={reviewNotes}
+                  onChange={(e) => setReviewNotes(e.target.value)}
+                  placeholder="Optional notes for the broker…"
+                  rows={3}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReviewSubmission(null)}>Cancel</Button>
+            <Button
+              disabled={!reviewStatus || updateStatusMutation.isPending}
+              onClick={() => updateStatusMutation.mutate({
+                id: reviewSubmission.id,
+                status: reviewStatus as any,
+                lenderNotes: reviewNotes || undefined,
+              })}
+            >
+              {updateStatusMutation.isPending ? "Saving…" : "Update & Notify Broker"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Dialog */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
@@ -317,7 +493,7 @@ export default function BrokerDetail() {
               </div>
               <div className="space-y-1">
                 <Label>Status</Label>
-                <Select value={editForm.watch("status")} onValueChange={(v) => editForm.setValue("status", v)}>
+                <Select value={editForm.watch("status") ?? "active"} onValueChange={(v) => editForm.setValue("status", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="active">Active</SelectItem>
@@ -329,12 +505,12 @@ export default function BrokerDetail() {
               <div className="space-y-1">
                 <Label>Brokerage</Label>
                 <Select
-                  value={String(editForm.watch("brokerageId") ?? "")}
-                  onValueChange={(v) => editForm.setValue("brokerageId", v ? Number(v) : undefined)}
+                  value={String(editForm.watch("brokerageId") ?? "none")}
+                  onValueChange={(v) => editForm.setValue("brokerageId", v && v !== "none" ? Number(v) : undefined)}
                 >
                   <SelectTrigger><SelectValue placeholder="Select brokerage" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">None</SelectItem>
+                    <SelectItem value="none">None</SelectItem>
                     {brokerages.map((b: any) => (
                       <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
                     ))}

@@ -132,12 +132,12 @@ export default function Brokers() {
         <div className="space-y-1">
           <Label>Brokerage</Label>
           <Select
-            value={String(form.watch("brokerageId") ?? "")}
-            onValueChange={(v) => form.setValue("brokerageId", v ? Number(v) : undefined)}
+            value={String(form.watch("brokerageId") ?? "none")}
+            onValueChange={(v) => form.setValue("brokerageId", v && v !== "none" ? Number(v) : undefined)}
           >
             <SelectTrigger><SelectValue placeholder="Select brokerage" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="">None</SelectItem>
+              <SelectItem value="none">None</SelectItem>
               {brokerages.map((b: any) => (
                 <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
               ))}
