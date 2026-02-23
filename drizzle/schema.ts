@@ -85,6 +85,7 @@ export const users = mysqlTable("users", {
   mfaEnabled: boolean("mfaEnabled").default(false).notNull(),
   inviteToken: varchar("inviteToken", { length: 128 }),
   inviteTokenExpiresAt: timestamp("inviteTokenExpiresAt"),
+  invitedAt: timestamp("invitedAt"),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

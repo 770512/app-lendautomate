@@ -362,7 +362,7 @@ export default function TenantConfig() {
   });
 
   const updateSettings = trpc.tenants.updateSettings.useMutation({
-    onSuccess: () => { toast.success("Settings updated"); refetchSettings(); },
+    onSuccess: () => { toast.success("Settings updated"); refetchSettings(); utils.onboarding.getChecklistStatus.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 

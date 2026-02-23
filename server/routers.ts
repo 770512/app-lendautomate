@@ -23,7 +23,7 @@ import { syndicationRouter } from "./routers/syndication";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
@@ -1531,10 +1531,13 @@ export const appRouter = router({
       const [products] = await db.select({ id: tenantProducts.id })
         .from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
       const modulesConfigured = !!products;
-      // Check 4: Email configured (platform_config has email provider set)
+      // Check 4: Email configured (platform has email provider set AND tenant has emailFromAddress)
       const emailRows = await db.select({ configValue: platformConfig.configValue })
         .from(platformConfig).where(eq(platformConfig.configKey, "email_provider")).limit(1);
-      const emailConfigured = emailRows.length > 0 && emailRows[0].configValue !== "none" && emailRows[0].configValue !== "";
+      const platformEmailReady = emailRows.length > 0 && emailRows[0].configValue !== "none" && emailRows[0].configValue !== "";
+      const [tenantSettingsRow] = await db.select({ emailFromAddress: tenantSettings.emailFromAddress })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, ctx.user.tenantId)).limit(1);
+      const emailConfigured = platformEmailReady && !!(tenantSettingsRow?.emailFromAddress && tenantSettingsRow.emailFromAddress.includes("@"));
       // Check 5: Subscription plan assigned
       const [sub] = await db.select({ id: tenantSubscriptions.id })
         .from(tenantSubscriptions).where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId)).limit(1);
@@ -1585,7 +1588,7 @@ export const appRouter = router({
         await db.insert(users).values({
           name: input.name, email: input.email, role: input.role,
           tenantId: ctx.user.tenantId, openId, status: "pending",
-          inviteToken, inviteTokenExpiresAt,
+          inviteToken, inviteTokenExpiresAt, invitedAt: new Date(),
         });
         // Send invite email if origin provided
         if (input.origin) {
@@ -1617,7 +1620,7 @@ export const appRouter = router({
         // Generate new token
         const inviteToken = randomBytes(32).toString("hex");
         const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-        await db.update(users).set({ inviteToken, inviteTokenExpiresAt }).where(eq(users.id, input.userId));
+        await db.update(users).set({ inviteToken, inviteTokenExpiresAt, invitedAt: new Date() }).where(eq(users.id, input.userId));
         const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
         const inviteUrl = `${input.origin}/set-password?token=${inviteToken}`;
         const html = buildUserInviteEmail({

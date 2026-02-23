@@ -6,7 +6,7 @@ import { PageHelpButton } from "@/components/PageHelpButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,7 +16,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send } from "lucide-react";
 
 const createUserSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -26,6 +26,13 @@ const createUserSchema = z.object({
   roleId: z.string().optional(),
 });
 type CreateUserForm = z.infer<typeof createUserSchema>;
+
+const inviteUserSchema = z.object({
+  name: z.string().min(1, "Name is required"),
+  email: z.string().email("Valid email required"),
+  role: z.enum(["user", "admin"]).default("user"),
+});
+type InviteUserForm = z.infer<typeof inviteUserSchema>;
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
@@ -46,6 +53,7 @@ export default function Users() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [assignRoleOpen, setAssignRoleOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [selectedRoleId, setSelectedRoleId] = useState<string>("");
@@ -62,7 +70,24 @@ export default function Users() {
   const utils = trpc.useUtils();
 
   const createUser = trpc.users.create.useMutation({
-    onSuccess: () => { toast.success("User created successfully"); setCreateOpen(false); utils.users.list.invalidate(); reset(); },
+    onSuccess: () => {
+      toast.success("User created successfully");
+      setCreateOpen(false);
+      utils.users.list.invalidate();
+      utils.onboarding.getChecklistStatus.invalidate();
+      reset();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const sendInvite = trpc.onboarding.inviteUser.useMutation({
+    onSuccess: () => {
+      toast.success("Invitation email sent successfully");
+      setInviteOpen(false);
+      utils.users.list.invalidate();
+      utils.onboarding.getChecklistStatus.invalidate();
+      inviteReset();
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -91,12 +116,19 @@ export default function Users() {
       } else {
         toast.info("Invite link generated. Email not sent — configure email in Super Admin → Configuration.");
       }
+      utils.users.list.invalidate();
+      utils.onboarding.getChecklistStatus.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<CreateUserForm>({
     resolver: zodResolver(createUserSchema),
+  });
+
+  const { register: inviteRegister, handleSubmit: inviteHandleSubmit, reset: inviteReset, formState: { errors: inviteErrors }, setValue: inviteSetValue } = useForm<InviteUserForm>({
+    resolver: zodResolver(inviteUserSchema) as any,
+    defaultValues: { role: "user" },
   });
 
   const onCreateUser = (data: CreateUserForm) => {
@@ -106,6 +138,15 @@ export default function Users() {
       password: data.password,
       phone: data.phone,
       roleId: data.roleId ? Number(data.roleId) : undefined,
+    });
+  };
+
+  const onInviteUser = (data: InviteUserForm) => {
+    sendInvite.mutate({
+      name: data.name,
+      email: data.email,
+      role: data.role,
+      origin: window.location.origin,
     });
   };
 
@@ -126,57 +167,107 @@ export default function Users() {
         </div>
         <div className="flex items-center gap-2">
           <PageHelpButton />
+
+          {/* Invite User Dialog */}
+          <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline"><Send className="w-4 h-4 mr-2" />Invite User</Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Invite Team Member</DialogTitle>
+                <DialogDescription>
+                  Send an email invitation with a secure link to set up their account.
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={inviteHandleSubmit(onInviteUser)} className="space-y-4 py-2">
+                <div className="space-y-1.5">
+                  <Label>Full Name</Label>
+                  <Input placeholder="Jane Smith" {...inviteRegister("name")} />
+                  {inviteErrors.name && <p className="text-xs text-destructive">{inviteErrors.name.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Email Address</Label>
+                  <Input type="email" placeholder="jane@company.com" {...inviteRegister("email")} />
+                  {inviteErrors.email && <p className="text-xs text-destructive">{inviteErrors.email.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Role</Label>
+                  <Select defaultValue="user" onValueChange={(v) => inviteSetValue("role", v as "user" | "admin")}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="user">User</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  The invitee will receive an email with a link to set their password. The link expires in 7 days.
+                </p>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>Cancel</Button>
+                  <Button type="submit" disabled={sendInvite.isPending}>
+                    {sendInvite.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Sending...</> : <><Mail className="w-4 h-4 mr-2" />Send Invite</>}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+
+          {/* Add User Dialog */}
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger asChild>
               <Button><UserPlus className="w-4 h-4 mr-2" />Add User</Button>
             </DialogTrigger>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Create New User</DialogTitle>
-              <DialogDescription>Add a new user to your organization</DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleSubmit(onCreateUser)} className="space-y-4 py-2">
-              <div className="space-y-1.5">
-                <Label>Full Name</Label>
-                <Input placeholder="John Smith" {...register("name")} />
-                {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Email Address</Label>
-                <Input type="email" placeholder="john@company.com" {...register("email")} />
-                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Password</Label>
-                <Input type="password" placeholder="Min. 8 characters" {...register("password")} />
-                {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Phone (optional)</Label>
-                <Input placeholder="+1 (555) 000-0000" {...register("phone")} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Assign Role (optional)</Label>
-                <Select onValueChange={(v) => {}}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a role" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {roles?.map((r) => (
-                      <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                <Button type="submit" disabled={createUser.isPending}>
-                  {createUser.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating...</> : "Create User"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Create New User</DialogTitle>
+                <DialogDescription>Add a new user with a password directly</DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSubmit(onCreateUser)} className="space-y-4 py-2">
+                <div className="space-y-1.5">
+                  <Label>Full Name</Label>
+                  <Input placeholder="John Smith" {...register("name")} />
+                  {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Email Address</Label>
+                  <Input type="email" placeholder="john@company.com" {...register("email")} />
+                  {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Password</Label>
+                  <Input type="password" placeholder="Min. 8 characters" {...register("password")} />
+                  {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Phone (optional)</Label>
+                  <Input placeholder="+1 (555) 000-0000" {...register("phone")} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Assign Role (optional)</Label>
+                  <Select onValueChange={(v) => {}}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a role" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {roles?.map((r) => (
+                        <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+                  <Button type="submit" disabled={createUser.isPending}>
+                    {createUser.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Creating...</> : "Create User"}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
 
@@ -216,7 +307,8 @@ export default function Users() {
                   <TableHead>User</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Invite</TableHead>
+                  <TableHead>Invite Sent</TableHead>
+                  <TableHead>Invite Expiry</TableHead>
                   <TableHead>Last Sign In</TableHead>
                   <TableHead>Created</TableHead>
                   <TableHead className="w-10"></TableHead>
@@ -251,6 +343,13 @@ export default function Users() {
                       </Badge>
                     </TableCell>
                     <TableCell><StatusBadge status={user.status} /></TableCell>
+                    {/* Invite Sent column */}
+                    <TableCell className="text-sm text-muted-foreground">
+                      {user.invitedAt
+                        ? new Date(user.invitedAt).toLocaleDateString()
+                        : <span className="italic text-xs">—</span>}
+                    </TableCell>
+                    {/* Invite Expiry column */}
                     <TableCell>
                       {user.status === "pending" && user.inviteTokenExpiresAt ? (
                         (() => {
@@ -260,7 +359,7 @@ export default function Users() {
                           return (
                             <div className="flex flex-col gap-0.5">
                               <span className={`text-xs font-medium ${isExpired ? "text-red-500" : "text-amber-600"}`}>
-                                {isExpired ? "Expired" : `${daysLeft}d left`}
+                                {isExpired ? "Expired" : `Expires in ${daysLeft}d`}
                               </span>
                               <span className="text-xs text-muted-foreground">{expiresAt.toLocaleDateString()}</span>
                             </div>
@@ -364,7 +463,7 @@ export default function Users() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setAssignRoleOpen(false)}>Cancel</Button>
             <Button onClick={handleAssignRole} disabled={!selectedRoleId || assignRole.isPending}>
-              {assignRole.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Assigning...</> : "Assign Role"}
+              {assignRole.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Assign"}
             </Button>
           </DialogFooter>
         </DialogContent>
