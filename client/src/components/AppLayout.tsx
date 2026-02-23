@@ -13,7 +13,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen,
+  FolderOpen, ShieldCheck,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -259,7 +259,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const displayUser = localUser ?? (oauthUser ? { name: oauthUser.name, email: oauthUser.email } : null);
 
   // Role: admin check (localUser has role field; OAuth users default to admin for owner)
-  const isAdmin = localUser?.role === "admin" || !!oauthUser;
+  const isAdmin = localUser?.role === "admin" || localUser?.role === "super_admin" || !!oauthUser;
+  // Super admin check — only users with super_admin role see the Super Admin portal link
+  const isSuperAdmin = localUser?.role === "super_admin" || oauthUser?.role === "super_admin";
 
   // Live delinquent count for sidebar badge
   const { data: delinquentData } = trpc.servicing.getDelinquentCount.useQuery(undefined, {
@@ -365,6 +367,22 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           ))}
         </nav>
 
+        {/* Super Admin Portal Link — only visible to super_admin role */}
+        {isSuperAdmin && (
+          <div className="px-3 pt-2">
+            <button
+              onClick={() => { navigate("/super-admin"); setSidebarOpen(false); }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                location.startsWith("/super-admin")
+                  ? "bg-violet-600/20 text-violet-400 border border-violet-500/30"
+                  : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground border border-transparent"
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Super Admin</span>
+            </button>
+          </div>
+        )}
         {/* Help Button */}
         <div className="px-3 pt-2">
           <HelpButton onClick={() => setHelpOpen(true)} />

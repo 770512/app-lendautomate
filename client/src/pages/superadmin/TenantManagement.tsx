@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Building2, Search, Plus, Users, ChevronRight, PauseCircle, PlayCircle, Eye } from "lucide-react";
+import { Building2, Search, Plus, Users, PauseCircle, PlayCircle, Eye, Mail, Clipboard, XCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
 
@@ -20,9 +20,14 @@ const statusColors: Record<string, string> = {
   trial: "bg-amber-900/50 text-amber-400 border-amber-700",
   suspended: "bg-red-900/50 text-red-400 border-red-700",
 };
+const inviteStatusColors: Record<string, string> = {
+  pending: "bg-amber-900/50 text-amber-400 border-amber-700",
+  accepted: "bg-emerald-900/50 text-emerald-400 border-emerald-700",
+  expired: "bg-slate-700/50 text-slate-400 border-slate-600",
+  revoked: "bg-red-900/50 text-red-400 border-red-700",
+};
 
 export default function TenantManagement() {
-  
   const utils = trpc.useUtils();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -30,6 +35,9 @@ export default function TenantManagement() {
   const [showCreate, setShowCreate] = useState(false);
   const [showSuspend, setShowSuspend] = useState<{ id: number; name: string } | null>(null);
   const [suspendReason, setSuspendReason] = useState("");
+  const [showInvite, setShowInvite] = useState(false);
+  const [inviteForm, setInviteForm] = useState({ companyName: "", contactName: "", email: "", message: "", planId: "" });
+  const [inviteResult, setInviteResult] = useState<{ inviteUrl: string } | null>(null);
   const [createForm, setCreateForm] = useState({
     name: "", subdomain: "", country: "US" as "US" | "CA", currency: "USD" as "USD" | "CAD", status: "trial" as "active" | "trial",
   });
@@ -40,6 +48,9 @@ export default function TenantManagement() {
     page,
     limit: 15,
   });
+
+  const { data: invitesData, refetch: refetchInvites } = trpc.superAdmin.listTenantInvites.useQuery({ limit: 50 });
+  const { data: plansData } = trpc.superAdmin.listPlans.useQuery();
 
   const createMutation = trpc.superAdmin.createTenant.useMutation({
     onSuccess: () => {
@@ -69,6 +80,20 @@ export default function TenantManagement() {
     onError: (e) => toast.error(e.message),
   });
 
+  const sendInviteMutation = trpc.superAdmin.sendTenantInvite.useMutation({
+    onSuccess: (result) => {
+      setInviteResult({ inviteUrl: result.inviteUrl });
+      refetchInvites();
+      toast.success("Invitation sent successfully!");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const revokeInviteMutation = trpc.superAdmin.revokeTenantInvite.useMutation({
+    onSuccess: () => { refetchInvites(); toast.success("Invite revoked"); },
+    onError: (e) => toast.error(e.message),
+  });
+
   return (
     <SuperAdminLayout>
       <div className="p-8">
@@ -79,141 +104,217 @@ export default function TenantManagement() {
               {data?.total ?? 0} tenants on the platform
             </p>
           </div>
-          <Button onClick={() => setShowCreate(true)} className="bg-violet-600 hover:bg-violet-700">
-            <Plus className="w-4 h-4 mr-2" /> New Tenant
-          </Button>
-        </div>
-
-        {/* Filters */}
-        <div className="flex gap-3 mb-6">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <Input
-              placeholder="Search tenants..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="pl-9 bg-slate-900 border-slate-700 text-white placeholder:text-slate-500"
-            />
+          <div className="flex gap-2">
+            <Button onClick={() => { setShowInvite(true); setInviteResult(null); }} variant="outline" className="border-violet-600 text-violet-400 hover:bg-violet-600/20">
+              <Mail className="w-4 h-4 mr-2" /> Send Invite
+            </Button>
+            <Button onClick={() => setShowCreate(true)} className="bg-violet-600 hover:bg-violet-700">
+              <Plus className="w-4 h-4 mr-2" /> New Tenant
+            </Button>
           </div>
-          <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
-            <SelectTrigger className="w-40 bg-slate-900 border-slate-700 text-white">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="bg-slate-900 border-slate-700">
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="trial">Trial</SelectItem>
-              <SelectItem value="suspended">Suspended</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
 
-        {/* Tenant Table */}
-        <Card className="bg-slate-900 border-slate-800">
-          <CardContent className="p-0">
-            {isLoading ? (
-              <div className="p-8 text-center text-slate-400">Loading tenants...</div>
-            ) : data?.rows.length === 0 ? (
-              <div className="p-8 text-center text-slate-400">No tenants found</div>
-            ) : (
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-slate-800">
-                    <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
-                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
-                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
-                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Users</th>
-                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Created</th>
-                    <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data?.rows.map((row) => (
-                    <tr key={row.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-violet-600/20 flex items-center justify-center">
-                            <Building2 className="w-4 h-4 text-violet-400" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-white">{row.name}</p>
-                            <p className="text-xs text-slate-500">{row.subdomain}.lendautomate.com</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <Badge className={`text-xs ${statusColors[row.status] ?? ""}`}>
-                          {row.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-4">
-                        {row.planName ? (
-                          <span className="text-sm text-slate-300">{row.planName}</span>
-                        ) : (
-                          <span className="text-xs text-slate-500 italic">No plan</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-1.5">
-                          <Users className="w-3.5 h-3.5 text-slate-500" />
-                          <span className="text-sm text-slate-300">{row.userCount ?? 0}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <span className="text-xs text-slate-400">
-                          {row.createdAt ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true }) : "—"}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center justify-end gap-2">
-                          <Link href={`/super-admin/tenants/${row.id}`}>
-                            <Button size="sm" variant="ghost" className="text-slate-400 hover:text-white h-7 px-2">
-                              <Eye className="w-3.5 h-3.5 mr-1" /> View
-                            </Button>
-                          </Link>
-                          {row.status === "suspended" ? (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-emerald-400 hover:text-emerald-300 h-7 px-2"
-                              onClick={() => reactivateMutation.mutate({ id: row.id })}
-                            >
-                              <PlayCircle className="w-3.5 h-3.5 mr-1" /> Reactivate
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-red-400 hover:text-red-300 h-7 px-2"
-                              onClick={() => setShowSuspend({ id: row.id, name: row.name })}
-                            >
-                              <PauseCircle className="w-3.5 h-3.5 mr-1" /> Suspend
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </CardContent>
-        </Card>
+        <Tabs defaultValue="tenants">
+          <TabsList className="bg-slate-800 border border-slate-700 mb-6">
+            <TabsTrigger value="tenants" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              Tenants ({data?.total ?? 0})
+            </TabsTrigger>
+            <TabsTrigger value="invites" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              Invites ({invitesData?.length ?? 0})
+            </TabsTrigger>
+          </TabsList>
 
-        {/* Pagination */}
-        {data && data.total > 15 && (
-          <div className="flex items-center justify-between mt-4">
-            <p className="text-xs text-slate-400">
-              Showing {(page - 1) * 15 + 1}–{Math.min(page * 15, data.total)} of {data.total}
-            </p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)}
-                className="border-slate-700 text-slate-300">Previous</Button>
-              <Button size="sm" variant="outline" disabled={page * 15 >= data.total} onClick={() => setPage(p => p + 1)}
-                className="border-slate-700 text-slate-300">Next</Button>
+          <TabsContent value="tenants">
+            {/* Filters */}
+            <div className="flex gap-3 mb-6">
+              <div className="relative flex-1 max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <Input
+                  placeholder="Search tenants..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                  className="pl-9 bg-slate-900 border-slate-700 text-white placeholder:text-slate-500"
+                />
+              </div>
+              <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+                <SelectTrigger className="w-40 bg-slate-900 border-slate-700 text-white">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-slate-900 border-slate-700">
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="trial">Trial</SelectItem>
+                  <SelectItem value="suspended">Suspended</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-          </div>
-        )}
+
+            {/* Tenant Table */}
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-0">
+                {isLoading ? (
+                  <div className="p-8 text-center text-slate-400">Loading tenants...</div>
+                ) : data?.rows.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400">No tenants found</div>
+                ) : (
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-slate-800">
+                        <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Users</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Created</th>
+                        <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data?.rows.map((row) => (
+                        <tr key={row.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-lg bg-violet-600/20 flex items-center justify-center">
+                                <Building2 className="w-4 h-4 text-violet-400" />
+                              </div>
+                              <div>
+                                <p className="text-sm font-medium text-white">{row.name}</p>
+                                <p className="text-xs text-slate-500">{row.subdomain}.lendautomate.com</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <Badge className={`text-xs ${statusColors[row.status] ?? ""}`}>{row.status}</Badge>
+                          </td>
+                          <td className="px-4 py-4">
+                            {row.planName ? (
+                              <span className="text-sm text-slate-300">{row.planName}</span>
+                            ) : (
+                              <span className="text-xs text-slate-500 italic">No plan</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-slate-500" />
+                              <span className="text-sm text-slate-300">{row.userCount ?? 0}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="text-xs text-slate-400">
+                              {row.createdAt ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true }) : "—"}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center justify-end gap-2">
+                              <Link href={`/super-admin/tenants/${row.id}`}>
+                                <Button size="sm" variant="ghost" className="text-slate-400 hover:text-white h-7 px-2">
+                                  <Eye className="w-3.5 h-3.5 mr-1" /> View
+                                </Button>
+                              </Link>
+                              {row.status === "suspended" ? (
+                                <Button size="sm" variant="ghost" className="text-emerald-400 hover:text-emerald-300 h-7 px-2"
+                                  onClick={() => reactivateMutation.mutate({ id: row.id })}>
+                                  <PlayCircle className="w-3.5 h-3.5 mr-1" /> Reactivate
+                                </Button>
+                              ) : (
+                                <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300 h-7 px-2"
+                                  onClick={() => setShowSuspend({ id: row.id, name: row.name })}>
+                                  <PauseCircle className="w-3.5 h-3.5 mr-1" /> Suspend
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </CardContent>
+            </Card>
+
+            {data && data.total > 15 && (
+              <div className="flex items-center justify-between mt-4">
+                <p className="text-xs text-slate-400">
+                  Showing {(page - 1) * 15 + 1}–{Math.min(page * 15, data.total)} of {data.total}
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)}
+                    className="border-slate-700 text-slate-300">Previous</Button>
+                  <Button size="sm" variant="outline" disabled={page * 15 >= data.total} onClick={() => setPage(p => p + 1)}
+                    className="border-slate-700 text-slate-300">Next</Button>
+                </div>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="invites">
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-0">
+                {!invitesData || invitesData.length === 0 ? (
+                  <div className="p-8 text-center">
+                    <Mail className="w-10 h-10 text-slate-600 mx-auto mb-3" />
+                    <p className="text-slate-400 text-sm">No invitations sent yet.</p>
+                    <Button onClick={() => { setShowInvite(true); setInviteResult(null); }} className="mt-4 bg-violet-600 hover:bg-violet-700">
+                      <Mail className="w-4 h-4 mr-2" /> Send First Invite
+                    </Button>
+                  </div>
+                ) : (
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-slate-800">
+                        <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Company</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Contact</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Expires</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Sent</th>
+                        <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {invitesData.map((inv) => (
+                        <tr key={inv.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
+                          <td className="px-5 py-4">
+                            <p className="text-sm font-medium text-white">{inv.companyName}</p>
+                          </td>
+                          <td className="px-4 py-4">
+                            <p className="text-sm text-slate-300">{inv.contactName}</p>
+                            <p className="text-xs text-slate-500">{inv.email}</p>
+                          </td>
+                          <td className="px-4 py-4">
+                            <Badge className={`text-xs ${inviteStatusColors[inv.status] ?? ""}`}>{inv.status}</Badge>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="text-xs text-slate-400">
+                              {inv.expiresAt ? formatDistanceToNow(new Date(inv.expiresAt), { addSuffix: true }) : "—"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-4">
+                            <span className="text-xs text-slate-400">
+                              {inv.createdAt ? formatDistanceToNow(new Date(inv.createdAt), { addSuffix: true }) : "—"}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button size="sm" variant="ghost" className="text-slate-400 hover:text-white h-7 px-2"
+                                onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/invite/accept?token=${inv.token}`); toast.success("Link copied!"); }}>
+                                <Clipboard className="w-3.5 h-3.5 mr-1" /> Copy Link
+                              </Button>
+                              {inv.status === "pending" && (
+                                <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300 h-7 px-2"
+                                  onClick={() => revokeInviteMutation.mutate({ inviteId: inv.id })}>
+                                  <XCircle className="w-3.5 h-3.5 mr-1" /> Revoke
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* Create Tenant Dialog */}
@@ -238,9 +339,7 @@ export default function TenantManagement() {
               <div>
                 <Label className="text-slate-300 text-xs">Country</Label>
                 <Select value={createForm.country} onValueChange={v => setCreateForm(f => ({ ...f, country: v as "US" | "CA" }))}>
-                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     <SelectItem value="US">United States</SelectItem>
                     <SelectItem value="CA">Canada</SelectItem>
@@ -250,9 +349,7 @@ export default function TenantManagement() {
               <div>
                 <Label className="text-slate-300 text-xs">Initial Status</Label>
                 <Select value={createForm.status} onValueChange={v => setCreateForm(f => ({ ...f, status: v as "active" | "trial" }))}>
-                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
                     <SelectItem value="trial">Trial</SelectItem>
                     <SelectItem value="active">Active</SelectItem>
@@ -263,11 +360,9 @@ export default function TenantManagement() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setShowCreate(false)} className="text-slate-400">Cancel</Button>
-            <Button
-              onClick={() => createMutation.mutate(createForm)}
+            <Button onClick={() => createMutation.mutate(createForm)}
               disabled={!createForm.name || !createForm.subdomain || createMutation.isPending}
-              className="bg-violet-600 hover:bg-violet-700"
-            >
+              className="bg-violet-600 hover:bg-violet-700">
               {createMutation.isPending ? "Creating..." : "Create Tenant"}
             </Button>
           </DialogFooter>
@@ -287,14 +382,95 @@ export default function TenantManagement() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setShowSuspend(null)} className="text-slate-400">Cancel</Button>
-            <Button
-              onClick={() => showSuspend && suspendMutation.mutate({ id: showSuspend.id, reason: suspendReason })}
+            <Button onClick={() => showSuspend && suspendMutation.mutate({ id: showSuspend.id, reason: suspendReason })}
               disabled={suspendReason.length < 5 || suspendMutation.isPending}
-              className="bg-red-600 hover:bg-red-700"
-            >
+              className="bg-red-600 hover:bg-red-700">
               Suspend Tenant
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Send Invite Dialog */}
+      <Dialog open={showInvite} onOpenChange={(o) => { setShowInvite(o); if (!o) { setInviteResult(null); setInviteForm({ companyName: "", contactName: "", email: "", message: "", planId: "" }); } }}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2">
+              <Mail className="w-5 h-5 text-violet-400" /> Send Tenant Invitation
+            </DialogTitle>
+          </DialogHeader>
+          {inviteResult ? (
+            <div className="py-4">
+              <div className="bg-emerald-900/30 border border-emerald-700 rounded-lg p-4 mb-4">
+                <p className="text-emerald-400 font-medium text-sm mb-2">✓ Invitation created successfully!</p>
+                <p className="text-slate-300 text-xs mb-3">Share this link with the new tenant. It expires in 7 days.</p>
+                <div className="flex items-center gap-2 bg-slate-800 rounded p-2">
+                  <code className="text-xs text-violet-300 flex-1 break-all">{inviteResult.inviteUrl}</code>
+                  <button onClick={() => { navigator.clipboard.writeText(inviteResult.inviteUrl); toast.success("Copied!"); }}
+                    className="text-slate-400 hover:text-white shrink-0">
+                    <Clipboard className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <Button onClick={() => { setShowInvite(false); setInviteResult(null); }} className="w-full bg-violet-600 hover:bg-violet-700">Done</Button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3 py-2">
+                <div>
+                  <Label className="text-slate-300 text-xs">Company Name *</Label>
+                  <Input value={inviteForm.companyName} onChange={e => setInviteForm(f => ({ ...f, companyName: e.target.value }))}
+                    placeholder="Acme Lending LLC" className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                </div>
+                <div>
+                  <Label className="text-slate-300 text-xs">Contact Name *</Label>
+                  <Input value={inviteForm.contactName} onChange={e => setInviteForm(f => ({ ...f, contactName: e.target.value }))}
+                    placeholder="John Smith" className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                </div>
+                <div>
+                  <Label className="text-slate-300 text-xs">Email Address *</Label>
+                  <Input type="email" value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))}
+                    placeholder="john@acmelending.com" className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                </div>
+                <div>
+                  <Label className="text-slate-300 text-xs">Subscription Plan (optional)</Label>
+                  <Select value={inviteForm.planId} onValueChange={v => setInviteForm(f => ({ ...f, planId: v }))}>
+                    <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
+                      <SelectValue placeholder="Select a plan..." />
+                    </SelectTrigger>
+                    <SelectContent className="bg-slate-800 border-slate-700">
+                      {plansData?.map(p => (
+                        <SelectItem key={p.id} value={String(p.id)} className="text-white">{p.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-slate-300 text-xs">Personal Message (optional)</Label>
+                  <Textarea value={inviteForm.message} onChange={e => setInviteForm(f => ({ ...f, message: e.target.value }))}
+                    placeholder="Welcome to LendAutomate..." rows={3}
+                    className="mt-1 bg-slate-800 border-slate-700 text-white resize-none" />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setShowInvite(false)} className="text-slate-400">Cancel</Button>
+                <Button
+                  onClick={() => sendInviteMutation.mutate({
+                    companyName: inviteForm.companyName,
+                    contactName: inviteForm.contactName,
+                    email: inviteForm.email,
+                    planId: inviteForm.planId ? Number(inviteForm.planId) : undefined,
+                    message: inviteForm.message || undefined,
+                    origin: window.location.origin,
+                  })}
+                  disabled={!inviteForm.companyName || !inviteForm.contactName || !inviteForm.email || sendInviteMutation.isPending}
+                  className="bg-violet-600 hover:bg-violet-700"
+                >
+                  {sendInviteMutation.isPending ? "Sending..." : "Send Invitation"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </SuperAdminLayout>

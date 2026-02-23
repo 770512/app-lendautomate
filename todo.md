@@ -853,3 +853,14 @@
 - [x] Promote Vivek Ghai (user id=4) to super_admin role
 - [x] Protect /super-admin routes — only super_admin role can access
 - [x] Save checkpoint
+
+## Sprint 22 — Super Admin Enhancements
+- [ ] Add conditional Super Admin nav link in DashboardLayout sidebar (visible only to super_admin role)
+- [ ] Build tenant invite backend: superAdmin.sendTenantInvite procedure (generate token, store in DB, send notification)
+- [ ] Add tenant_invites table to schema
+- [ ] Build Send Invite dialog on Tenant Management page
+- [ ] Build /invite/accept route to handle invite token redemption
+- [ ] Add subscription expiry check: superAdmin.checkExpiringSubscriptions procedure
+- [ ] Wire subscription expiry check to a scheduled background job (runs daily)
+- [ ] Send owner notification for subscriptions expiring within 7 days
+- [ ] Save checkpoint

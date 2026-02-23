@@ -2186,3 +2186,22 @@ export const impersonationSessions = mysqlTable("impersonation_sessions", {
 ]);
 export type ImpersonationSession = typeof impersonationSessions.$inferSelect;
 export type InsertImpersonationSession = typeof impersonationSessions.$inferInsert;
+
+// ─── Tenant Invites ───────────────────────────────────────────────────────────
+export const tenantInvites = mysqlTable("tenant_invites", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenant_id"),
+  companyName: varchar("company_name", { length: 255 }).notNull(),
+  contactName: varchar("contact_name", { length: 255 }).notNull(),
+  email: varchar("email", { length: 255 }).notNull(),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  planId: int("plan_id"),
+  status: mysqlEnum("status", ["pending", "accepted", "expired", "revoked"]).default("pending").notNull(),
+  message: text("message"),
+  expiresAt: timestamp("expires_at").notNull(),
+  acceptedAt: timestamp("accepted_at"),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type TenantInvite = typeof tenantInvites.$inferSelect;
+export type InsertTenantInvite = typeof tenantInvites.$inferInsert;

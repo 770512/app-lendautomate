@@ -4,8 +4,10 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
-  platformConfig, systemJobsLog, impersonationSessions, auditLog
+  platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites
 } from "../../drizzle/schema";
+import { randomBytes } from "crypto";
+import { notifyOwner } from "../_core/notification";
 import { eq, desc, count, sql, and, like } from "drizzle-orm";
 
 // ─── Super Admin Guard Middleware ─────────────────────────────────────────────
@@ -584,5 +586,94 @@ export const superAdminRouter = router({
         .leftJoin(tenants, eq(tenants.id, impersonationSessions.targetTenantId))
         .orderBy(desc(impersonationSessions.startedAt))
         .limit(input.limit);
+    }),
+
+  // ─── Tenant Invite Procedures ──────────────────────────────────────────────
+
+  sendTenantInvite: superAdminProcedure
+    .input(z.object({
+      companyName: z.string().min(1),
+      contactName: z.string().min(1),
+      email: z.string().email(),
+      planId: z.number().optional(),
+      message: z.string().optional(),
+      origin: z.string().url(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const token = randomBytes(48).toString("hex");
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      await db.insert(tenantInvites).values({
+        companyName: input.companyName,
+        contactName: input.contactName,
+        email: input.email,
+        token,
+        planId: input.planId ?? null,
+        message: input.message ?? null,
+        expiresAt,
+        createdBy: ctx.user.id,
+        status: "pending",
+      });
+      const inviteUrl = `${input.origin}/invite/accept?token=${token}`;
+      await notifyOwner({
+        title: `Tenant Invite Sent: ${input.companyName}`,
+        content: `An invitation has been sent to ${input.contactName} (${input.email}) at ${input.companyName}.\nInvite URL: ${inviteUrl}\nExpires: ${expiresAt.toLocaleDateString()}`,
+      });
+      return { success: true, inviteUrl, token, expiresAt };
+    }),
+
+  listTenantInvites: superAdminProcedure
+    .input(z.object({ limit: z.number().default(50) }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      return db.select().from(tenantInvites)
+        .orderBy(desc(tenantInvites.createdAt))
+        .limit(input.limit);
+    }),
+
+  revokeTenantInvite: superAdminProcedure
+    .input(z.object({ inviteId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db.update(tenantInvites)
+        .set({ status: "revoked" })
+        .where(eq(tenantInvites.id, input.inviteId));
+      return { success: true };
+    }),
+
+  // ─── Subscription Expiry Check ──────────────────────────────────────────────
+
+  checkExpiringSubscriptions: superAdminProcedure
+    .mutation(async () => {
+      const db = await requireDb();
+      const sevenDaysFromNow = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const expiring = await db.select({
+        id: tenantSubscriptions.id,
+        tenantId: tenantSubscriptions.tenantId,
+        tenantName: tenants.name,
+        planName: subscriptionPlans.name,
+        endDate: tenantSubscriptions.currentPeriodEnd,
+        status: tenantSubscriptions.status,
+      })
+        .from(tenantSubscriptions)
+        .leftJoin(tenants, eq(tenants.id, tenantSubscriptions.tenantId))
+        .leftJoin(subscriptionPlans, eq(subscriptionPlans.id, tenantSubscriptions.planId))
+        .where(
+          and(
+            eq(tenantSubscriptions.status, "active"),
+            sql`${tenantSubscriptions.currentPeriodEnd} <= ${sevenDaysFromNow}`,
+            sql`${tenantSubscriptions.currentPeriodEnd} >= NOW()`
+          )
+        );
+      if (expiring.length > 0) {
+        const lines = expiring.map((s: { tenantName: string | null; planName: string | null; endDate: Date | null }) =>
+          `\u2022 ${s.tenantName} \u2014 ${s.planName} plan expires ${s.endDate ? new Date(s.endDate).toLocaleDateString() : "unknown"}`
+        ).join("\n");
+        await notifyOwner({
+          title: `\u26a0\ufe0f ${expiring.length} Subscription(s) Expiring Within 7 Days`,
+          content: `The following tenant subscriptions are expiring soon:\n\n${lines}\n\nPlease contact these tenants to renew their subscriptions.`,
+        });
+      }
+      return { checked: true, expiringCount: expiring.length, expiring };
     }),
 });
