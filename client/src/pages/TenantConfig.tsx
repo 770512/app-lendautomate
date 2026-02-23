@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -99,6 +99,57 @@ function SendTestDigestButton() {
         ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Sending...</>
         : <><SendHorizonal className="w-3.5 h-3.5" />Send Test Now</>}
     </Button>
+  );
+}
+
+function PlanTab() {
+  const { data: sub, isLoading } = trpc.tenants.getMySubscription.useQuery();
+
+  const planColors: Record<string, string> = {
+    starter: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+    professional: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300",
+    enterprise: "bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300",
+  };
+
+  const statusIcon = sub?.status === "active" ? <CheckCircle className="w-4 h-4 text-emerald-500" /> :
+    sub?.status === "trialing" ? <Clock className="w-4 h-4 text-amber-500" /> :
+    <AlertCircle className="w-4 h-4 text-red-500" />;
+
+  if (isLoading) return <div className="flex items-center gap-2 text-muted-foreground text-sm py-3"><Loader2 className="w-4 h-4 animate-spin" />Loading plan info…</div>;
+  if (!sub) return (
+    <div className="flex items-center gap-3 p-4 rounded-lg border border-dashed border-border bg-muted/30 mb-6">
+      <CreditCard className="w-5 h-5 text-muted-foreground" />
+      <div>
+        <p className="text-sm font-medium">No active plan</p>
+        <p className="text-xs text-muted-foreground">Contact your administrator to assign a subscription plan.</p>
+      </div>
+    </div>
+  );
+
+  const price = sub.billingCycle === "annual" ? sub.annualPrice : sub.monthlyPrice;
+  const periodEnd = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString() : "—";
+
+  return (
+    <div className="flex items-center gap-4 p-4 rounded-lg border border-border bg-card mb-6">
+      <div className="flex-1 flex items-center gap-3">
+        <CreditCard className="w-5 h-5 text-muted-foreground shrink-0" />
+        <div>
+          <div className="flex items-center gap-2">
+            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full uppercase tracking-wide ${planColors[sub.planCode] ?? planColors.starter}`}>
+              {sub.planName}
+            </span>
+            <span className="flex items-center gap-1 text-xs text-muted-foreground capitalize">{statusIcon}{sub.status}</span>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">
+            {sub.billingCycle === "annual" ? "Annual" : "Monthly"} · ${Number(price).toLocaleString()}/{sub.billingCycle === "annual" ? "yr" : "mo"} · Renews {periodEnd}
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-4 text-center">
+        <div><p className="text-xs text-muted-foreground">Max Users</p><p className="text-sm font-semibold">{sub.maxUsers}</p></div>
+        <div><p className="text-xs text-muted-foreground">Max Loans</p><p className="text-sm font-semibold">{sub.maxLoans}</p></div>
+      </div>
+    </div>
   );
 }
 
@@ -304,8 +355,9 @@ export default function TenantConfig() {
 
   const utils = trpc.useUtils();
 
+  const completeOnboarding = trpc.onboarding.complete.useMutation();
   const updateTenant = trpc.tenants.update.useMutation({
-    onSuccess: () => { toast.success("Branding updated"); refetchTenant(); },
+    onSuccess: () => { toast.success("Branding updated"); refetchTenant(); completeOnboarding.mutate({}); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -382,6 +434,7 @@ export default function TenantConfig() {
         </p>
       </div>
 
+      <PlanTab />
       <Tabs defaultValue="branding">
         <TabsList className="grid grid-cols-4 w-full max-w-lg">
           <TabsTrigger value="branding"><Palette className="w-3.5 h-3.5 mr-1.5" />Branding</TabsTrigger>

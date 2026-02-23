@@ -977,3 +977,9 @@
 - [ ] Add Resend API key and verify end-to-end invite email delivery
 - [ ] Add dismiss option to setup-incomplete banner (persistent)
 - [ ] Build onboarding checklist page with progress indicators
+
+## Sprint: Domain Verify, Auto-Checklist, Plan Summary
+- [ ] Verify lendautomate.com on Resend and update from address
+- [x] Auto-mark checklist steps complete on save (company name, modules)
+- [ ] Read-only plan summary on Tenant Config page
+- [ ] Fix Plan step deep link in checklist to /tenants

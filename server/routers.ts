@@ -23,7 +23,7 @@ import { syndicationRouter } from "./routers/syndication";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
@@ -750,10 +750,33 @@ const tenantsRouter = router({
         checkedAt: new Date(),
       };
     }),
+  getMySubscription: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db || !ctx.user.tenantId) return null;
+    const [sub] = await db
+      .select({
+        planCode: subscriptionPlans.code,
+        planName: subscriptionPlans.name,
+        status: tenantSubscriptions.status,
+        currentPeriodStart: tenantSubscriptions.currentPeriodStart,
+        currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
+        billingCycle: tenantSubscriptions.billingCycle,
+        monthlyPrice: subscriptionPlans.monthlyPrice,
+        annualPrice: subscriptionPlans.annualPrice,
+        maxUsers: subscriptionPlans.maxUsers,
+        maxLoans: subscriptionPlans.maxLoans,
+        features: subscriptionPlans.features,
+      })
+      .from(tenantSubscriptions)
+      .innerJoin(subscriptionPlans, eq(tenantSubscriptions.planId, subscriptionPlans.id))
+      .where(eq(tenantSubscriptions.tenantId, ctx.user.tenantId))
+      .orderBy(desc(tenantSubscriptions.createdAt))
+      .limit(1);
+    return sub ?? null;
+  }),
 });
-
 // ─────────────────────────────────────────────
-// PRODUCT CONFIG ROUTER
+// PRODUCT CONFIG ROUTERR
 // ─────────────────────────────────────────────
 
 const productConfigRouter = router({
@@ -1521,7 +1544,7 @@ export const appRouter = router({
         { id: "invite", label: "Invite your first team member", description: "Add at least one colleague to your workspace", done: hasInvitedUser, href: "/users" },
         { id: "modules", label: "Configure platform modules", description: "Enable the features your team needs", done: modulesConfigured, href: "/tenants" },
         { id: "email", label: "Configure email delivery", description: "Set up email so invites and notifications deliver correctly", done: emailConfigured, href: "/tenants" },
-        { id: "plan", label: "Assign a subscription plan", description: "Choose a plan that matches your team size and features", done: planAssigned, href: "/super-admin/subscriptions" },
+        { id: "plan", label: "Subscription plan", description: "View your current plan details and limits in Tenant Settings", done: planAssigned, href: "/settings" },
       ];
       return { steps, allDone: steps.every(s => s.done) };
     }),
