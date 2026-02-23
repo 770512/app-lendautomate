@@ -16,7 +16,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail } from "lucide-react";
 
 const createUserSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -81,6 +81,17 @@ export default function Users() {
 
   const assignRole = trpc.users.assignRole.useMutation({
     onSuccess: () => { toast.success("Role assigned"); setAssignRoleOpen(false); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const resendInvite = trpc.onboarding.resendInvite.useMutation({
+    onSuccess: (data) => {
+      if (data.emailSent) {
+        toast.success("Invite email resent successfully");
+      } else {
+        toast.info("Invite link generated. Email not sent — configure email in Super Admin → Configuration.");
+      }
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -264,6 +275,14 @@ export default function Users() {
                               {user.role === "admin"
                                 ? <><ShieldOff className="w-4 h-4 mr-2" />Demote to User</>
                                 : <><ShieldCheck className="w-4 h-4 mr-2" />Promote to Admin</>}
+                            </DropdownMenuItem>
+                          )}
+                          {user.status === "pending" && (
+                            <DropdownMenuItem
+                              onClick={() => resendInvite.mutate({ userId: user.id, origin: window.location.origin })}
+                              disabled={resendInvite.isPending}
+                            >
+                              <Mail className="w-4 h-4 mr-2" />Resend Invite
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />

@@ -217,6 +217,7 @@ export const superAdminRouter = router({
         country: input.country,
         currency: input.currency,
         status: input.status,
+        onboardingComplete: false, // wizard fires on first login for new tenants
       });
       const tenantId = (result as { insertId: number }).insertId;
 

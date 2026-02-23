@@ -24,6 +24,8 @@ import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users } from "../drizzle/schema";
+import { randomBytes, createHash } from "crypto";
+import { sendEmail, buildUserInviteEmail } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
@@ -1511,18 +1513,108 @@ export const appRouter = router({
         return { success: true };
       }),
     inviteUser: protectedProcedure
-      .input(z.object({ name: z.string().min(2), email: z.string().email(), role: z.enum(["user", "admin"]).default("user") }))
+      .input(z.object({
+        name: z.string().min(2),
+        email: z.string().email(),
+        role: z.enum(["user", "admin"]).default("user"),
+        origin: z.string().url().optional(),
+      }))
       .mutation(async ({ ctx, input }) => {
         const db = await getDb();
         if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
         const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
         if (existing.length > 0) throw new TRPCError({ code: "CONFLICT", message: "User with this email already exists" });
         const openId = `onboard_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const inviteToken = randomBytes(32).toString("hex");
+        const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
         await db.insert(users).values({
           name: input.name, email: input.email, role: input.role,
           tenantId: ctx.user.tenantId, openId, status: "pending",
+          inviteToken, inviteTokenExpiresAt,
         });
+        // Send invite email if origin provided
+        if (input.origin) {
+          const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
+          const inviteUrl = `${input.origin}/set-password?token=${inviteToken}`;
+          const html = buildUserInviteEmail({
+            userName: input.name,
+            tenantName: tenant?.name ?? "LendAutomate",
+            inviteUrl,
+            expiresAt: inviteTokenExpiresAt,
+            inviterName: ctx.user.name ?? "Your admin",
+            role: input.role,
+          });
+          await sendEmail({ to: input.email, subject: `You've been invited to ${tenant?.name ?? "LendAutomate"}`, html });
+        }
         return { success: true };
+      }),
+    resendInvite: protectedProcedure
+      .input(z.object({ userId: z.number(), origin: z.string().url() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const [user] = await db.select().from(users)
+          .where(eq(users.id, input.userId))
+          .limit(1);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
+        if (user.tenantId !== ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+        if (user.status !== "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "User is already active" });
+        // Generate new token
+        const inviteToken = randomBytes(32).toString("hex");
+        const inviteTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        await db.update(users).set({ inviteToken, inviteTokenExpiresAt }).where(eq(users.id, input.userId));
+        const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
+        const inviteUrl = `${input.origin}/set-password?token=${inviteToken}`;
+        const html = buildUserInviteEmail({
+          userName: user.name ?? "Team member",
+          tenantName: tenant?.name ?? "LendAutomate",
+          inviteUrl,
+          expiresAt: inviteTokenExpiresAt,
+          inviterName: ctx.user.name ?? "Your admin",
+          role: user.role,
+        });
+        const result = await sendEmail({ to: user.email!, subject: `Invitation reminder: Activate your LendAutomate account`, html });
+        return { success: true, emailSent: result.sent, inviteUrl };
+      }),
+    verifyInviteToken: publicProcedure
+      .input(z.object({ token: z.string() }))
+      .query(async ({ input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const [user] = await db.select({
+          id: users.id, name: users.name, email: users.email,
+          status: users.status, inviteTokenExpiresAt: users.inviteTokenExpiresAt,
+          tenantId: users.tenantId,
+        }).from(users).where(eq(users.inviteToken, input.token)).limit(1);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid or expired invite link" });
+        if (user.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "Account already activated" });
+        if (user.inviteTokenExpiresAt && new Date(user.inviteTokenExpiresAt) < new Date()) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Invite link has expired. Ask your admin to resend the invite." });
+        }
+        const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, user.tenantId!)).limit(1);
+        return { userName: user.name, email: user.email, tenantName: tenant?.name ?? "LendAutomate" };
+      }),
+    activateAccount: publicProcedure
+      .input(z.object({ token: z.string(), password: z.string().min(8) }))
+      .mutation(async ({ input }) => {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const [user] = await db.select().from(users).where(eq(users.inviteToken, input.token)).limit(1);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid invite link" });
+        if (user.status !== "pending") throw new TRPCError({ code: "CONFLICT", message: "Account already activated" });
+        if (user.inviteTokenExpiresAt && new Date(user.inviteTokenExpiresAt) < new Date()) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "Invite link has expired" });
+        }
+        // Hash password with SHA-256 (consistent with existing auth)
+        const passwordHash = createHash("sha256").update(input.password).digest("hex");
+        await db.update(users).set({
+          passwordHash,
+          status: "active",
+          inviteToken: null,
+          inviteTokenExpiresAt: null,
+          loginMethod: "password",
+        }).where(eq(users.id, user.id));
+        return { success: true, email: user.email };
       }),
   }),
   myProducts: router({

@@ -52,6 +52,7 @@ import PlatformMonitoring from "@/pages/superadmin/PlatformMonitoring";
 import PlatformConfig from "@/pages/superadmin/PlatformConfig";
 import SupportTools from "@/pages/superadmin/SupportTools";
 import InviteAccept from "@/pages/InviteAccept";
+import SetPassword from "@/pages/SetPassword";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -171,6 +172,7 @@ function Router() {
       <Route path="/super-admin/support" component={() => <ProtectedRoute component={SupportTools} />} />
       <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} />} />
       <Route path="/invite/accept" component={InviteAccept} />
+      <Route path="/set-password" component={SetPassword} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

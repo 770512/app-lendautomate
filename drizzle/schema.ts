@@ -83,6 +83,8 @@ export const users = mysqlTable("users", {
   role: mysqlEnum("role", ["user", "admin", "super_admin"]).default("user").notNull(),
   status: mysqlEnum("status", ["active", "inactive", "pending"]).default("active").notNull(),
   mfaEnabled: boolean("mfaEnabled").default(false).notNull(),
+  inviteToken: varchar("inviteToken", { length: 128 }),
+  inviteTokenExpiresAt: timestamp("inviteTokenExpiresAt"),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

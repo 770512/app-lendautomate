@@ -527,28 +527,28 @@ export default function Dashboard() {
                 ))
               ) : (
                 <>
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-muted-foreground">Loan Portfolio</span>
-                    <span className="font-semibold text-foreground">{formatCurrency(stats?.loans.totalPortfolio ?? 0)}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-muted-foreground">Accrued Interest</span>
-                    <span className="font-semibold text-foreground">{formatCurrency(stats?.loans.totalAccruedInterest ?? 0)}</span>
-                  </div>
+                  <button onClick={() => navigate("/loans")} className="w-full flex justify-between items-center text-sm hover:bg-muted/50 rounded px-1 py-0.5 -mx-1 transition-colors group">
+                    <span className="text-muted-foreground group-hover:text-foreground transition-colors">Loan Portfolio</span>
+                    <span className="font-semibold text-foreground flex items-center gap-1">{formatCurrency(stats?.loans.totalPortfolio ?? 0)}<ArrowRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" /></span>
+                  </button>
+                  <button onClick={() => navigate("/loans")} className="w-full flex justify-between items-center text-sm hover:bg-muted/50 rounded px-1 py-0.5 -mx-1 transition-colors group">
+                    <span className="text-muted-foreground group-hover:text-foreground transition-colors">Accrued Interest</span>
+                    <span className="font-semibold text-foreground flex items-center gap-1">{formatCurrency(stats?.loans.totalAccruedInterest ?? 0)}<ArrowRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" /></span>
+                  </button>
                   <div className="border-t my-1" />
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-muted-foreground">Fund AUM</span>
-                    <span className="font-semibold text-foreground">{formatCurrency(stats?.funds.totalAUM ?? 0)}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-muted-foreground">Committed Capital</span>
-                    <span className="font-semibold text-foreground">{formatCurrency(stats?.funds.totalCommitted ?? 0)}</span>
-                  </div>
+                  <button onClick={() => navigate("/funds")} className="w-full flex justify-between items-center text-sm hover:bg-muted/50 rounded px-1 py-0.5 -mx-1 transition-colors group">
+                    <span className="text-muted-foreground group-hover:text-foreground transition-colors">Fund AUM</span>
+                    <span className="font-semibold text-foreground flex items-center gap-1">{formatCurrency(stats?.funds.totalAUM ?? 0)}<ArrowRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" /></span>
+                  </button>
+                  <button onClick={() => navigate("/funds")} className="w-full flex justify-between items-center text-sm hover:bg-muted/50 rounded px-1 py-0.5 -mx-1 transition-colors group">
+                    <span className="text-muted-foreground group-hover:text-foreground transition-colors">Committed Capital</span>
+                    <span className="font-semibold text-foreground flex items-center gap-1">{formatCurrency(stats?.funds.totalCommitted ?? 0)}<ArrowRight className="w-3 h-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" /></span>
+                  </button>
                   <div className="border-t my-1" />
-                  <div className="flex justify-between items-center text-sm font-semibold">
+                  <button onClick={() => navigate("/loans")} className="w-full flex justify-between items-center text-sm font-semibold hover:bg-muted/50 rounded px-1 py-0.5 -mx-1 transition-colors group">
                     <span className="text-foreground">Total AUM</span>
-                    <span className="text-emerald-600">{formatCurrency(totalAUM)}</span>
-                  </div>
+                    <span className="text-emerald-600 flex items-center gap-1">{formatCurrency(totalAUM)}<ArrowRight className="w-3 h-3 text-emerald-500 opacity-0 group-hover:opacity-100 transition-opacity" /></span>
+                  </button>
                 </>
               )}
             </CardContent>

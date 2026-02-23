@@ -954,3 +954,8 @@
 - [x] Show wizard automatically on first login if onboardingComplete is false
 - [x] Add onboarding.complete procedure to mark tenant as onboarded
 - [x] Add skip/dismiss option for existing tenants
+
+## Sprint: Onboarding Auto-Trigger, Resend Invite, Clickable Portfolio Cards
+- [x] Auto-set onboardingComplete=false when creating a new tenant in Super Admin portal
+- [x] Resend Invite flow: generate invite token, send email link, set-password page for pending users
+- [ ] Make Portfolio Summary cards on Dashboard clickable (filtered deep links)

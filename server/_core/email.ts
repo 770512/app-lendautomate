@@ -216,6 +216,52 @@ export async function sendTestEmail(toAddress: string): Promise<SendEmailResult>
 }
 
 /**
+ * Build the branded HTML email for a user invite (set-password link).
+ */
+export function buildUserInviteEmail(opts: {
+  userName: string;
+  tenantName: string;
+  inviteUrl: string;
+  expiresAt: Date;
+  inviterName: string;
+  role: string;
+}): string {
+  const expiryStr = opts.expiresAt.toLocaleDateString("en-US", {
+    weekday: "long", year: "numeric", month: "long", day: "numeric",
+  });
+  const roleLabel = opts.role === "admin" ? "Administrator" : "Staff User";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Activate your LendAutomate account</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden;">
+        <tr><td style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%);padding:32px;text-align:center;">
+          <h2 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;">LendAutomate</h2>
+          <p style="margin:4px 0 0;color:#94a3b8;font-size:13px;">Private Lending Platform</p>
+        </td></tr>
+        <tr><td style="padding:40px 32px 24px;">
+          <h1 style="margin:0 0 8px;font-size:26px;font-weight:700;color:#0f172a;">You've been invited!</h1>
+          <p style="margin:0 0 16px;color:#475569;font-size:16px;line-height:1.6;">Hi <strong>\${opts.userName}</strong>, <strong>\${opts.inviterName}</strong> has invited you to join <strong>\${opts.tenantName}</strong> on LendAutomate as a <strong>\${roleLabel}</strong>.</p>
+          <p style="margin:0 0 24px;color:#475569;font-size:14px;">Click the button below to set your password and activate your account:</p>
+          <div style="text-align:center;">
+            <a href="\${opts.inviteUrl}" style="display:inline-block;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:16px 40px;border-radius:8px;">Set Password &amp; Activate &rarr;</a>
+            <p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">Or copy: <a href="\${opts.inviteUrl}" style="color:#0ea5e9;word-break:break-all;">\${opts.inviteUrl}</a></p>
+          </div>
+        </td></tr>
+        <tr><td style="background:#f8fafc;padding:24px 32px;border-top:1px solid #e2e8f0;">
+          <p style="margin:0 0 8px;color:#64748b;font-size:13px;">&#9200; Expires: <strong>\${expiryStr}</strong></p>
+          <p style="margin:0;color:#94a3b8;font-size:12px;">If you didn't expect this, you can safely ignore it.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+/**
  * Build the branded HTML email for a tenant invite.
  */
 export function buildTenantInviteEmail(opts: {
