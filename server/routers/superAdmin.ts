@@ -910,4 +910,88 @@ export const superAdminRouter = router({
         recentActivity,
       };
     }),
+
+  // ─── Email Configuration ───────────────────────────────────────────────────
+  getEmailConfig: superAdminProcedure
+    .query(async () => {
+      const db = await requireDb();
+      const rows = await db.select()
+        .from(platformConfig)
+        .where(eq(platformConfig.category, "email"))
+        .orderBy(platformConfig.configKey);
+      // Mask secret values but preserve whether they are set
+      return rows.map(r => ({
+        ...r,
+        configValue: r.isSecret && r.configValue ? "••••••••" : r.configValue,
+        isSet: r.isSecret ? r.configValue.length > 0 : undefined,
+      }));
+    }),
+
+  saveEmailConfig: superAdminProcedure
+    .input(z.object({
+      updates: z.array(z.object({
+        configKey: z.string(),
+        configValue: z.string(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      for (const update of input.updates) {
+        // Skip masked values (user didn't change them)
+        if (update.configValue === "••••••••") continue;
+        await db.update(platformConfig)
+          .set({ configValue: update.configValue, updatedBy: ctx.user.id, updatedAt: new Date() })
+          .where(eq(platformConfig.configKey, update.configKey));
+      }
+      return { success: true, updated: input.updates.length };
+    }),
+
+  testEmailConfig: superAdminProcedure
+    .input(z.object({ toAddress: z.string().email() }))
+    .mutation(async ({ input }) => {
+      const { sendTestEmail } = await import("../_core/email");
+      const result = await sendTestEmail(input.toAddress);
+      return result;
+    }),
+
+  bulkRenewSubscriptions: superAdminProcedure
+    .input(z.object({ subscriptionIds: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      const results: { id: number; success: boolean; error?: string }[] = [];
+      for (const subId of input.subscriptionIds) {
+        try {
+          const [sub] = await db.select({
+            id: tenantSubscriptions.id,
+            tenantId: tenantSubscriptions.tenantId,
+            billingCycle: tenantSubscriptions.billingCycle,
+            currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
+          }).from(tenantSubscriptions).where(eq(tenantSubscriptions.id, subId)).limit(1);
+          if (!sub) { results.push({ id: subId, success: false, error: "Not found" }); continue; }
+          const periodEnd = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : new Date();
+          const daysToAdd = sub.billingCycle === "annual" ? 365 : 30;
+          const newPeriodEnd = new Date(periodEnd);
+          newPeriodEnd.setDate(newPeriodEnd.getDate() + daysToAdd);
+          await db.update(tenantSubscriptions)
+            .set({ currentPeriodEnd: newPeriodEnd, status: "active", updatedAt: new Date() })
+            .where(eq(tenantSubscriptions.id, subId));
+          await db.insert(auditLog).values({
+            tenantId: sub.tenantId, userId: ctx.user.id,
+            action: "subscription.bulk_renewed", entityType: "tenant_subscription",
+            entityId: String(subId),
+            metadata: JSON.stringify({ newPeriodEnd: newPeriodEnd.toISOString(), billingCycle: sub.billingCycle }),
+            createdAt: new Date(),
+          });
+          results.push({ id: subId, success: true });
+        } catch (err) {
+          results.push({ id: subId, success: false, error: String(err) });
+        }
+      }
+      const succeeded = results.filter(r => r.success).length;
+      await notifyOwner({
+        title: `Bulk Subscription Renewal — ${succeeded}/${input.subscriptionIds.length} renewed`,
+        content: `Bulk renewal processed by ${ctx.user.name ?? ctx.user.email}. ${succeeded} of ${input.subscriptionIds.length} subscriptions renewed successfully.`,
+      });
+      return { results, succeeded, failed: input.subscriptionIds.length - succeeded };
+    }),
 });

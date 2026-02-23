@@ -882,3 +882,10 @@
 - [ ] Add getTenantUsage procedure (loans, deals, investors, documents, API calls)
 - [ ] Build tenant usage dashboard section on Tenant Detail page
 - [ ] Add usage trend indicators (growth arrows) on usage metrics
+
+## Sprint 25 — Resend API Key, Health Score, Bulk Renewal
+
+- [x] Email Provider Settings panel in Platform Config (Resend/SendGrid/Mailgun/SMTP)
+- [x] Tenant health score badge on Tenant Detail (Green/Amber/Red composite score)
+- [x] Bulk subscription renewal with checkboxes on Subscription Management
+- [ ] bulkRenewSubscriptions procedure in superAdmin router

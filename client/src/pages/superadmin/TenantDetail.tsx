@@ -48,6 +48,19 @@ export default function TenantDetail() {
 
   const { tenant, users, subscription, recentAudit } = data;
 
+  // ─── Health Score ───────────────────────────────────────────────────────────
+  const computeHealthScore = () => {
+    if (!usage) return null;
+    const loanScore = usage.totalLoans > 0 ? (usage.activeLoans / usage.totalLoans) * 40 : 0;
+    const dealScore = Math.min(usage.pipelineDeals / 5, 1) * 30;
+    const volumeScore = Math.min(usage.paymentVolume / 500000, 1) * 30;
+    const total = Math.round(loanScore + dealScore + volumeScore);
+    if (total >= 70) return { score: total, label: "Healthy", color: "bg-emerald-900/50 text-emerald-400 border-emerald-700", dot: "bg-emerald-400" };
+    if (total >= 40) return { score: total, label: "Moderate", color: "bg-amber-900/50 text-amber-400 border-amber-700", dot: "bg-amber-400" };
+    return { score: total, label: "At Risk", color: "bg-red-900/50 text-red-400 border-red-700", dot: "bg-red-400" };
+  };
+  const healthScore = computeHealthScore();
+
   const usageMetrics = [
     { label: "Total Loans", value: usage?.totalLoans ?? 0, sub: `${usage?.activeLoans ?? 0} active`, icon: FileText, color: "text-emerald-400", bg: "bg-emerald-900/20" },
     { label: "Pipeline Deals", value: usage?.pipelineDeals ?? 0, sub: `${usage?.totalDeals ?? 0} total deals`, icon: Briefcase, color: "text-indigo-400", bg: "bg-indigo-900/20" },
@@ -84,6 +97,12 @@ export default function TenantDetail() {
           <div className="flex items-center gap-2 mb-4">
             <BarChart3 className="w-4 h-4 text-slate-400" />
             <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">Usage Dashboard</h2>
+            {healthScore && (
+              <Badge className={`ml-2 flex items-center gap-1.5 ${healthScore.color}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${healthScore.dot}`} />
+                {healthScore.label} — {healthScore.score}/100
+              </Badge>
+            )}
           </div>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {usageMetrics.map(({ label, value, sub, icon: Icon, color, bg }) => (

@@ -1,18 +1,20 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2 } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -23,8 +25,338 @@ const categoryColors: Record<string, string> = {
   general: "bg-slate-800 text-slate-400 border-slate-700",
 };
 
-export default function PlatformConfig() {
-  
+const PROVIDER_INFO: Record<string, { label: string; description: string; color: string; url?: string }> = {
+  none: { label: "Disabled", description: "No email will be sent. Invite links must be shared manually.", color: "text-slate-400" },
+  resend: { label: "Resend", description: "Free tier: 3,000 emails/month. Get your API key at resend.com → API Keys.", color: "text-blue-400", url: "https://resend.com" },
+  sendgrid: { label: "SendGrid", description: "Free tier: 100 emails/day. Get your API key at app.sendgrid.com → Settings → API Keys.", color: "text-teal-400", url: "https://sendgrid.com" },
+  mailgun: { label: "Mailgun", description: "Free trial available. Get your API key at app.mailgun.com → API Keys.", color: "text-orange-400", url: "https://mailgun.com" },
+  smtp: { label: "Custom SMTP", description: "Use your own SMTP server (Gmail, Outlook, AWS SES, Postmark, etc.).", color: "text-purple-400" },
+};
+
+// ─── Email Settings Panel ────────────────────────────────────────────────────
+function EmailSettings() {
+  const utils = trpc.useUtils();
+  const { data: emailConfig, isLoading } = trpc.superAdmin.getEmailConfig.useQuery();
+  const [localValues, setLocalValues] = useState<Record<string, string>>({});
+  const [testEmail, setTestEmail] = useState("");
+  const [testResult, setTestResult] = useState<{ sent: boolean; error?: string } | null>(null);
+
+  useEffect(() => {
+    if (emailConfig) {
+      const vals: Record<string, string> = {};
+      for (const row of emailConfig) {
+        vals[row.configKey] = row.configValue;
+      }
+      setLocalValues(vals);
+    }
+  }, [emailConfig]);
+
+  const saveMutation = trpc.superAdmin.saveEmailConfig.useMutation({
+    onSuccess: () => {
+      utils.superAdmin.getEmailConfig.invalidate();
+      toast.success("Email settings saved");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const testMutation = trpc.superAdmin.testEmailConfig.useMutation({
+    onSuccess: (result) => {
+      setTestResult(result);
+      if (result.sent) {
+        toast.success(`Test email sent to ${testEmail}`);
+      } else {
+        toast.error(`Test failed: ${result.error}`);
+      }
+    },
+    onError: (e) => {
+      toast.error(e.message);
+      setTestResult({ sent: false, error: e.message });
+    },
+  });
+
+  const handleSave = () => {
+    const updates = Object.entries(localValues).map(([configKey, configValue]) => ({ configKey, configValue }));
+    saveMutation.mutate({ updates });
+  };
+
+  const provider = (localValues["email_provider"] ?? "none") as string;
+  const providerInfo = PROVIDER_INFO[provider] ?? PROVIDER_INFO.none;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-40">
+        <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Provider Selection */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Mail className="h-5 w-5 text-blue-400" />
+            Email Provider
+          </CardTitle>
+          <CardDescription className="text-slate-400">
+            Choose how LendAutomate sends transactional emails (invites, notifications, alerts).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label className="text-slate-300">Provider</Label>
+            <Select
+              value={localValues["email_provider"] ?? "none"}
+              onValueChange={(v) => setLocalValues(prev => ({ ...prev, email_provider: v }))}
+            >
+              <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-900 border-slate-700">
+                {Object.entries(PROVIDER_INFO).map(([key, info]) => (
+                  <SelectItem key={key} value={key} className="text-white focus:bg-slate-800">
+                    <span className={info.color}>{info.label}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-500">{providerInfo.description}
+              {providerInfo.url && (
+                <> Visit <a href={providerInfo.url} target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">{providerInfo.url}</a> to get started.</>
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label className="text-slate-300">From Email Address</Label>
+              <Input
+                value={localValues["email_from_address"] ?? ""}
+                onChange={(e) => setLocalValues(prev => ({ ...prev, email_from_address: e.target.value }))}
+                placeholder="noreply@yourdomain.com"
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-slate-300">From Name</Label>
+              <Input
+                value={localValues["email_from_name"] ?? ""}
+                onChange={(e) => setLocalValues(prev => ({ ...prev, email_from_name: e.target.value }))}
+                placeholder="LendAutomate"
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Provider-specific credentials */}
+      {provider === "resend" && (
+        <Card className="bg-slate-900 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white text-base">Resend API Key</CardTitle>
+            <CardDescription className="text-slate-400">
+              Sign up at <a href="https://resend.com" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">resend.com</a> → API Keys → Create API Key. Free tier includes 3,000 emails/month.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Label className="text-slate-300">API Key</Label>
+              <Input
+                type="password"
+                value={localValues["resend_api_key"] ?? ""}
+                onChange={(e) => setLocalValues(prev => ({ ...prev, resend_api_key: e.target.value }))}
+                placeholder={emailConfig?.find(r => r.configKey === "resend_api_key")?.isSet ? "••••••••  (already set — leave blank to keep)" : "re_xxxxxxxxxxxx"}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {provider === "sendgrid" && (
+        <Card className="bg-slate-900 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white text-base">SendGrid API Key</CardTitle>
+            <CardDescription className="text-slate-400">
+              Sign up at <a href="https://app.sendgrid.com" target="_blank" rel="noreferrer" className="text-teal-400 hover:underline">app.sendgrid.com</a> → Settings → API Keys → Create API Key. Free tier: 100 emails/day.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <Label className="text-slate-300">API Key</Label>
+              <Input
+                type="password"
+                value={localValues["sendgrid_api_key"] ?? ""}
+                onChange={(e) => setLocalValues(prev => ({ ...prev, sendgrid_api_key: e.target.value }))}
+                placeholder={emailConfig?.find(r => r.configKey === "sendgrid_api_key")?.isSet ? "••••••••  (already set)" : "SG.xxxxxxxxxxxx"}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {provider === "mailgun" && (
+        <Card className="bg-slate-900 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white text-base">Mailgun Credentials</CardTitle>
+            <CardDescription className="text-slate-400">
+              Sign up at <a href="https://app.mailgun.com" target="_blank" rel="noreferrer" className="text-orange-400 hover:underline">app.mailgun.com</a> → API Keys.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label className="text-slate-300">API Key</Label>
+              <Input
+                type="password"
+                value={localValues["mailgun_api_key"] ?? ""}
+                onChange={(e) => setLocalValues(prev => ({ ...prev, mailgun_api_key: e.target.value }))}
+                placeholder={emailConfig?.find(r => r.configKey === "mailgun_api_key")?.isSet ? "••••••••  (already set)" : "key-xxxxxxxxxxxx"}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-slate-300">Sending Domain</Label>
+                <Input
+                  value={localValues["mailgun_domain"] ?? ""}
+                  onChange={(e) => setLocalValues(prev => ({ ...prev, mailgun_domain: e.target.value }))}
+                  placeholder="mg.yourdomain.com"
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300">Region</Label>
+                <Select
+                  value={localValues["mailgun_region"] ?? "us"}
+                  onValueChange={(v) => setLocalValues(prev => ({ ...prev, mailgun_region: v }))}
+                >
+                  <SelectTrigger className="bg-slate-800 border-slate-700 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-900 border-slate-700">
+                    <SelectItem value="us" className="text-white">US (api.mailgun.net)</SelectItem>
+                    <SelectItem value="eu" className="text-white">EU (api.eu.mailgun.net)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {provider === "smtp" && (
+        <Card className="bg-slate-900 border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-white text-base">SMTP Configuration</CardTitle>
+            <CardDescription className="text-slate-400">
+              Works with Gmail (use App Passwords), Outlook, AWS SES, Postmark, and any standard SMTP server.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-3 gap-4">
+              <div className="col-span-2 space-y-2">
+                <Label className="text-slate-300">SMTP Host</Label>
+                <Input
+                  value={localValues["smtp_host"] ?? ""}
+                  onChange={(e) => setLocalValues(prev => ({ ...prev, smtp_host: e.target.value }))}
+                  placeholder="smtp.gmail.com"
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300">Port</Label>
+                <Input
+                  value={localValues["smtp_port"] ?? "587"}
+                  onChange={(e) => setLocalValues(prev => ({ ...prev, smtp_port: e.target.value }))}
+                  placeholder="587"
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-slate-300">Username</Label>
+                <Input
+                  value={localValues["smtp_username"] ?? ""}
+                  onChange={(e) => setLocalValues(prev => ({ ...prev, smtp_username: e.target.value }))}
+                  placeholder="you@gmail.com"
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300">Password / App Password</Label>
+                <Input
+                  type="password"
+                  value={localValues["smtp_password"] ?? ""}
+                  onChange={(e) => setLocalValues(prev => ({ ...prev, smtp_password: e.target.value }))}
+                  placeholder={emailConfig?.find(r => r.configKey === "smtp_password")?.isSet ? "••••••••  (already set)" : "app-specific password"}
+                  className="bg-slate-800 border-slate-700 text-white"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Switch
+                checked={localValues["smtp_secure"] === "true"}
+                onCheckedChange={(v) => setLocalValues(prev => ({ ...prev, smtp_secure: v ? "true" : "false" }))}
+              />
+              <Label className="text-slate-300">Use TLS/SSL encryption (recommended for port 465)</Label>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Test & Save */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader>
+          <CardTitle className="text-white text-base flex items-center gap-2">
+            <Send className="h-4 w-4 text-green-400" />
+            Test & Save
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {testResult && (
+            <div className={`flex items-center gap-2 p-3 rounded-lg text-sm ${testResult.sent ? "bg-green-900/30 text-green-400 border border-green-800" : "bg-red-900/30 text-red-400 border border-red-800"}`}>
+              {testResult.sent
+                ? <><CheckCircle className="h-4 w-4 shrink-0" /> Test email sent successfully!</>
+                : <><AlertCircle className="h-4 w-4 shrink-0" /> Failed: {testResult.error}</>
+              }
+            </div>
+          )}
+          <div className="flex gap-3">
+            <Input
+              value={testEmail}
+              onChange={(e) => setTestEmail(e.target.value)}
+              placeholder="your@email.com — send a test email"
+              className="bg-slate-800 border-slate-700 text-white"
+            />
+            <Button
+              variant="outline"
+              onClick={() => { setTestResult(null); testMutation.mutate({ toAddress: testEmail }); }}
+              disabled={!testEmail || testMutation.isPending || provider === "none"}
+              className="border-slate-600 text-slate-300 hover:bg-slate-700 shrink-0"
+            >
+              {testMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Send Test"}
+            </Button>
+          </div>
+          <Button
+            onClick={handleSave}
+            disabled={saveMutation.isPending}
+            className="w-full bg-blue-600 hover:bg-blue-700"
+          >
+            {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+            Save Email Settings
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── General Config Panel ────────────────────────────────────────────────────
+function GeneralConfig() {
   const utils = trpc.useUtils();
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [showForm, setShowForm] = useState(false);
@@ -50,155 +382,127 @@ export default function PlatformConfig() {
     onError: (e) => toast.error(e.message),
   });
 
-  const categories = ["all", "general", "email", "integrations", "features", "limits", "security"];
-
-  const groupedConfigs = configs?.reduce((acc, c) => {
+  const categories = ["all", "general", "integrations", "features", "limits", "security"];
+  const filteredConfigs = configs?.filter(c => c.category !== "email");
+  const groupedConfigs = filteredConfigs?.reduce((acc, c) => {
     const cat = c.category ?? "general";
     if (!acc[cat]) acc[cat] = [];
     acc[cat].push(c);
     return acc;
-  }, {} as Record<string, typeof configs>);
+  }, {} as Record<string, typeof filteredConfigs>);
 
   return (
-    <SuperAdminLayout>
-      <div className="p-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-white">Platform Configuration</h1>
-            <p className="text-slate-400 text-sm mt-1">Global settings, feature flags, and integration credentials</p>
-          </div>
-          <Button onClick={() => { setEditingId(null); setShowForm(true); }} className="bg-violet-600 hover:bg-violet-700">
-            <Plus className="w-4 h-4 mr-2" /> Add Config
+    <div className="space-y-6">
+      <div className="flex gap-2 flex-wrap">
+        {categories.map(cat => (
+          <Button
+            key={cat}
+            size="sm"
+            variant={categoryFilter === cat ? "default" : "outline"}
+            onClick={() => setCategoryFilter(cat)}
+            className={categoryFilter === cat
+              ? "bg-violet-600 hover:bg-violet-700 text-white capitalize"
+              : "border-slate-700 text-slate-400 hover:text-white capitalize"
+            }
+          >
+            {cat}
           </Button>
-        </div>
-
-        {/* Category Filter */}
-        <div className="flex gap-2 mb-6 flex-wrap">
-          {categories.map(cat => (
-            <Button
-              key={cat}
-              size="sm"
-              variant={categoryFilter === cat ? "default" : "outline"}
-              onClick={() => setCategoryFilter(cat)}
-              className={categoryFilter === cat
-                ? "bg-violet-600 hover:bg-violet-700 text-white"
-                : "border-slate-700 text-slate-400 hover:text-white capitalize"
-              }
-            >
-              {cat}
-            </Button>
-          ))}
-        </div>
-
-        {isLoading ? (
-          <div className="text-center py-8 text-slate-400">Loading configuration...</div>
-        ) : !configs || configs.length === 0 ? (
-          <div className="text-center py-16 text-slate-400">
-            <Settings className="w-12 h-12 mx-auto mb-4 opacity-30" />
-            <p>No configuration entries yet.</p>
-            <Button onClick={() => setShowForm(true)} className="mt-4 bg-violet-600 hover:bg-violet-700">
-              Add First Config
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-6">
-            {Object.entries(groupedConfigs ?? {}).map(([category, items]) => (
-              <Card key={category} className="bg-slate-900 border-slate-800">
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-sm font-medium text-slate-300 flex items-center gap-2">
-                    <Badge className={`text-xs capitalize ${categoryColors[category] ?? categoryColors.general}`}>
-                      {category}
-                    </Badge>
-                    <span className="text-slate-500 text-xs">{items?.length} entries</span>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b border-slate-800">
-                        <th className="text-left text-xs text-slate-400 font-medium px-5 py-2">Key</th>
-                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Label</th>
-                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Value</th>
-                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Type</th>
-                        <th className="text-right text-xs text-slate-400 font-medium px-5 py-2">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items?.map((config) => (
-                        <tr key={config.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
-                          <td className="px-5 py-3">
-                            <code className="text-xs text-violet-300 bg-violet-900/20 px-1.5 py-0.5 rounded">
-                              {config.configKey}
-                            </code>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="text-sm text-slate-300">{config.label}</p>
-                            {config.description && (
-                              <p className="text-xs text-slate-500 mt-0.5">{config.description}</p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            {config.isSecret ? (
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm text-slate-300 font-mono">
-                                  {revealedKeys.has(config.id) ? config.configValue : "••••••••"}
-                                </span>
-                                <button
-                                  onClick={() => setRevealedKeys(prev => {
-                                    const next = new Set(prev);
-                                    next.has(config.id) ? next.delete(config.id) : next.add(config.id);
-                                    return next;
-                                  })}
-                                  className="text-slate-500 hover:text-slate-300"
-                                >
-                                  {revealedKeys.has(config.id) ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-sm text-slate-300 font-mono truncate max-w-[200px] block">
-                                {config.configValue}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <Badge variant="outline" className="text-[10px] border-slate-700 text-slate-400">
-                              {config.valueType}
-                            </Badge>
-                          </td>
-                          <td className="px-5 py-3 text-right">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-slate-400 hover:text-white h-7 px-2"
-                              onClick={() => {
-                                setEditingId(config.id);
-                                setForm({
-                                  configKey: config.configKey,
-                                  configValue: config.configValue,
-                                  valueType: (config.valueType as "string" | "number" | "boolean" | "json") ?? "string",
-                                  category: config.category ?? "general",
-                                  label: config.label ?? "",
-                                  description: config.description ?? "",
-                                  isSecret: config.isSecret ?? false,
-                                });
-                                setShowForm(true);
-                              }}
-                            >
-                              <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
+        ))}
+        <Button
+          size="sm"
+          onClick={() => { setEditingId(null); setShowForm(true); }}
+          className="ml-auto bg-violet-600 hover:bg-violet-700 text-white"
+        >
+          <Plus className="h-4 w-4 mr-1" /> Add Config
+        </Button>
       </div>
 
-      {/* Add/Edit Config Dialog */}
+      {isLoading ? (
+        <div className="flex items-center justify-center h-40">
+          <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+        </div>
+      ) : (
+        groupedConfigs && Object.entries(groupedConfigs).map(([category, items]) => (
+          <Card key={category} className="bg-slate-900 border-slate-800">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-white text-sm font-medium flex items-center gap-2">
+                <Settings className="h-4 w-4 text-slate-400" />
+                <span className="capitalize">{category}</span>
+                <Badge className={`text-xs ${categoryColors[category] ?? categoryColors.general}`}>{items?.length ?? 0}</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-800">
+                    <th className="text-left text-xs text-slate-400 font-medium px-5 py-2">Key</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Label</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Value</th>
+                    <th className="text-right text-xs text-slate-400 font-medium px-5 py-2">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items?.map(config => (
+                    <tr key={config.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
+                      <td className="px-5 py-3">
+                        <code className="text-xs text-violet-300 bg-violet-900/20 px-1.5 py-0.5 rounded">{config.configKey}</code>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-sm text-slate-300">{config.label}</p>
+                        {config.description && <p className="text-xs text-slate-500 mt-0.5">{config.description}</p>}
+                      </td>
+                      <td className="px-4 py-3">
+                        {config.isSecret ? (
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-slate-300 font-mono">
+                              {revealedKeys.has(config.id) ? config.configValue : "••••••••"}
+                            </span>
+                            <button
+                              onClick={() => setRevealedKeys(prev => {
+                                const next = new Set(prev);
+                                next.has(config.id) ? next.delete(config.id) : next.add(config.id);
+                                return next;
+                              })}
+                              className="text-slate-500 hover:text-slate-300"
+                            >
+                              {revealedKeys.has(config.id) ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-slate-300 font-mono truncate max-w-[200px] block">{config.configValue}</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-slate-400 hover:text-white h-7 px-2"
+                          onClick={() => {
+                            setEditingId(config.id);
+                            setForm({
+                              configKey: config.configKey,
+                              configValue: config.configValue,
+                              valueType: (config.valueType as "string" | "number" | "boolean" | "json") ?? "string",
+                              category: config.category ?? "general",
+                              label: config.label ?? "",
+                              description: config.description ?? "",
+                              isSecret: config.isSecret ?? false,
+                            });
+                            setShowForm(true);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        ))
+      )}
+
       <Dialog open={showForm} onOpenChange={(open) => { if (!open) { setShowForm(false); setEditingId(null); } }}>
         <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
           <DialogHeader>
@@ -208,23 +512,17 @@ export default function PlatformConfig() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label className="text-slate-300 text-xs">Config Key</Label>
-                <Input
-                  value={form.configKey}
-                  onChange={e => setForm(f => ({ ...f, configKey: e.target.value }))}
-                  placeholder="smtp_host"
-                  disabled={!!editingId}
-                  className="mt-1 bg-slate-800 border-slate-700 text-white disabled:opacity-60"
-                />
+                <Input value={form.configKey} onChange={e => setForm(f => ({ ...f, configKey: e.target.value }))}
+                  placeholder="my_config_key" disabled={!!editingId}
+                  className="mt-1 bg-slate-800 border-slate-700 text-white disabled:opacity-60" />
               </div>
               <div>
                 <Label className="text-slate-300 text-xs">Category</Label>
                 <Select value={form.category} onValueChange={v => setForm(f => ({ ...f, category: v }))}>
-                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
+                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-slate-800 border-slate-700">
-                    {categories.filter(c => c !== "all").map(c => (
-                      <SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>
+                    {["general", "integrations", "features", "limits", "security"].map(c => (
+                      <SelectItem key={c} value={c} className="capitalize text-white">{c}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -233,7 +531,7 @@ export default function PlatformConfig() {
             <div>
               <Label className="text-slate-300 text-xs">Label</Label>
               <Input value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))}
-                placeholder="SMTP Host" className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                placeholder="Human-readable label" className="mt-1 bg-slate-800 border-slate-700 text-white" />
             </div>
             <div>
               <Label className="text-slate-300 text-xs">Value</Label>
@@ -241,37 +539,14 @@ export default function PlatformConfig() {
                 placeholder="Enter value..." rows={3}
                 className="mt-1 bg-slate-800 border-slate-700 text-white font-mono text-sm resize-none" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label className="text-slate-300 text-xs">Value Type</Label>
-                <Select value={form.valueType} onValueChange={v => setForm(f => ({ ...f, valueType: v as "string" | "number" | "boolean" | "json" }))}>
-                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-slate-800 border-slate-700">
-                    <SelectItem value="string">String</SelectItem>
-                    <SelectItem value="number">Number</SelectItem>
-                    <SelectItem value="boolean">Boolean</SelectItem>
-                    <SelectItem value="json">JSON</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex items-end pb-0.5">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.isSecret}
-                    onChange={e => setForm(f => ({ ...f, isSecret: e.target.checked }))}
-                    className="w-4 h-4 rounded border-slate-600 bg-slate-800"
-                  />
-                  <span className="text-sm text-slate-300">Secret / Sensitive</span>
-                </label>
-              </div>
+            <div className="flex items-center gap-3">
+              <Switch checked={form.isSecret} onCheckedChange={v => setForm(f => ({ ...f, isSecret: v }))} />
+              <Label className="text-slate-300">Mark as secret (mask value in UI)</Label>
             </div>
             <div>
               <Label className="text-slate-300 text-xs">Description (optional)</Label>
               <Input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                placeholder="Brief description of this config" className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                placeholder="Brief description" className="mt-1 bg-slate-800 border-slate-700 text-white" />
             </div>
           </div>
           <DialogFooter>
@@ -281,11 +556,47 @@ export default function PlatformConfig() {
               disabled={!form.configKey || !form.label || !form.configValue || upsertMutation.isPending}
               className="bg-violet-600 hover:bg-violet-700"
             >
-              {upsertMutation.isPending ? "Saving..." : "Save Config"}
+              {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Save Config
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// ─── Main Page ───────────────────────────────────────────────────────────────
+export default function PlatformConfig() {
+  return (
+    <SuperAdminLayout>
+      <div className="p-8 space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-white">Platform Configuration</h1>
+          <p className="text-slate-400 text-sm mt-1">Manage global settings, integrations, and email delivery provider.</p>
+        </div>
+
+        <Tabs defaultValue="email" className="space-y-6">
+          <TabsList className="bg-slate-800 border border-slate-700">
+            <TabsTrigger value="email" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <Mail className="h-4 w-4 mr-2" />
+              Email Settings
+            </TabsTrigger>
+            <TabsTrigger value="general" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <Settings className="h-4 w-4 mr-2" />
+              General Config
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="email">
+            <EmailSettings />
+          </TabsContent>
+
+          <TabsContent value="general">
+            <GeneralConfig />
+          </TabsContent>
+        </Tabs>
+      </div>
     </SuperAdminLayout>
   );
 }

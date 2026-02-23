@@ -1,8 +1,11 @@
 /**
- * Email helper — sends transactional emails via Resend.
- * If RESEND_API_KEY is not configured, falls back gracefully (returns false).
- * All emails use the LendAutomate brand.
+ * Email helper — sends transactional emails via a configurable provider.
+ * Provider and credentials are stored in the platform_config table (category='email').
+ * Supported providers: resend, sendgrid, mailgun, smtp, none (disabled).
+ * Falls back gracefully when provider is not configured.
  */
+
+import nodemailer from "nodemailer";
 
 interface SendEmailOptions {
   to: string;
@@ -17,52 +20,199 @@ interface SendEmailResult {
   error?: string;
 }
 
-const FROM_ADDRESS = "LendAutomate <onboarding@resend.dev>";
+interface EmailConfig {
+  provider: "none" | "resend" | "sendgrid" | "mailgun" | "smtp";
+  fromAddress: string;
+  fromName: string;
+  resendApiKey?: string;
+  sendgridApiKey?: string;
+  mailgunApiKey?: string;
+  mailgunDomain?: string;
+  mailgunRegion?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUsername?: string;
+  smtpPassword?: string;
+  smtpSecure?: boolean;
+}
 
 /**
- * Send a transactional email via Resend.
- * Returns { sent: true, id } on success, { sent: false, error } on failure.
- * If RESEND_API_KEY is not set, returns { sent: false, error: "not_configured" }.
+ * Load email configuration from platform_config table.
+ * Falls back to env var RESEND_API_KEY for backward compatibility.
+ */
+async function loadEmailConfig(): Promise<EmailConfig> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mysql = require("mysql2/promise");
+    const conn = await mysql.createConnection(process.env.DATABASE_URL!);
+    const [rows] = await conn.query(
+      "SELECT configKey, configValue FROM platform_config WHERE category = 'email'"
+    ) as [Array<{ configKey: string; configValue: string }>, unknown];
+    await conn.end();
+
+    const cfg: Record<string, string> = {};
+    for (const row of rows) {
+      cfg[row.configKey] = row.configValue;
+    }
+
+    return {
+      provider: (cfg["email_provider"] as EmailConfig["provider"]) ?? "none",
+      fromAddress: cfg["email_from_address"] ?? "noreply@lendautomate.com",
+      fromName: cfg["email_from_name"] ?? "LendAutomate",
+      resendApiKey: cfg["resend_api_key"] || process.env.RESEND_API_KEY,
+      sendgridApiKey: cfg["sendgrid_api_key"],
+      mailgunApiKey: cfg["mailgun_api_key"],
+      mailgunDomain: cfg["mailgun_domain"],
+      mailgunRegion: cfg["mailgun_region"] ?? "us",
+      smtpHost: cfg["smtp_host"],
+      smtpPort: cfg["smtp_port"] ? parseInt(cfg["smtp_port"], 10) : 587,
+      smtpUsername: cfg["smtp_username"],
+      smtpPassword: cfg["smtp_password"],
+      smtpSecure: cfg["smtp_secure"] === "true",
+    };
+  } catch (err) {
+    console.warn("[Email] Failed to load config from DB, using env fallback:", err);
+    return {
+      provider: process.env.RESEND_API_KEY ? "resend" : "none",
+      fromAddress: "noreply@lendautomate.com",
+      fromName: "LendAutomate",
+      resendApiKey: process.env.RESEND_API_KEY,
+    };
+  }
+}
+
+async function sendViaResend(options: SendEmailOptions, cfg: EmailConfig): Promise<SendEmailResult> {
+  if (!cfg.resendApiKey) {
+    return { sent: false, error: "Resend API key not configured. Go to Super Admin → Configuration → Email Settings." };
+  }
+  const from = `${cfg.fromName} <${cfg.fromAddress}>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.resendApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from, to: [options.to], subject: options.subject, html: options.html, reply_to: options.replyTo }),
+  });
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) {
+    return { sent: false, error: (data as { message?: string }).message ?? `HTTP ${response.status}` };
+  }
+  return { sent: true, id: (data as { id?: string }).id };
+}
+
+async function sendViaSendGrid(options: SendEmailOptions, cfg: EmailConfig): Promise<SendEmailResult> {
+  if (!cfg.sendgridApiKey) {
+    return { sent: false, error: "SendGrid API key not configured. Go to Super Admin → Configuration → Email Settings." };
+  }
+  const response = await fetch("https://api.sendgrid.com/v3/mail/send", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${cfg.sendgridApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      personalizations: [{ to: [{ email: options.to }] }],
+      from: { email: cfg.fromAddress, name: cfg.fromName },
+      subject: options.subject,
+      content: [{ type: "text/html", value: options.html }],
+      ...(options.replyTo ? { reply_to: { email: options.replyTo } } : {}),
+    }),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+    return { sent: false, error: JSON.stringify((data as { errors?: unknown[] }).errors ?? `HTTP ${response.status}`) };
+  }
+  return { sent: true, id: response.headers.get("X-Message-Id") ?? undefined };
+}
+
+async function sendViaMailgun(options: SendEmailOptions, cfg: EmailConfig): Promise<SendEmailResult> {
+  if (!cfg.mailgunApiKey || !cfg.mailgunDomain) {
+    return { sent: false, error: "Mailgun API key and domain not configured. Go to Super Admin → Configuration → Email Settings." };
+  }
+  const baseUrl = cfg.mailgunRegion === "eu" ? "https://api.eu.mailgun.net" : "https://api.mailgun.net";
+  const auth = Buffer.from(`api:${cfg.mailgunApiKey}`).toString("base64");
+  const body = new URLSearchParams({
+    from: `${cfg.fromName} <${cfg.fromAddress}>`,
+    to: options.to,
+    subject: options.subject,
+    html: options.html,
+  });
+  if (options.replyTo) body.append("h:Reply-To", options.replyTo);
+  const response = await fetch(`${baseUrl}/v3/${cfg.mailgunDomain}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: body.toString(),
+  });
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (!response.ok) {
+    return { sent: false, error: (data as { message?: string }).message ?? `HTTP ${response.status}` };
+  }
+  return { sent: true, id: (data as { id?: string }).id };
+}
+
+async function sendViaSmtp(options: SendEmailOptions, cfg: EmailConfig): Promise<SendEmailResult> {
+  if (!cfg.smtpHost || !cfg.smtpUsername || !cfg.smtpPassword) {
+    return { sent: false, error: "SMTP host, username, and password not configured. Go to Super Admin → Configuration → Email Settings." };
+  }
+  const transporter = nodemailer.createTransport({
+    host: cfg.smtpHost,
+    port: cfg.smtpPort ?? 587,
+    secure: cfg.smtpSecure ?? false,
+    auth: { user: cfg.smtpUsername, pass: cfg.smtpPassword },
+  });
+  const info = await transporter.sendMail({
+    from: `"${cfg.fromName}" <${cfg.fromAddress}>`,
+    to: options.to,
+    subject: options.subject,
+    html: options.html,
+    replyTo: options.replyTo,
+  });
+  return { sent: true, id: info.messageId };
+}
+
+/**
+ * Send a transactional email using the configured provider.
  */
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    console.warn("[Email] RESEND_API_KEY not configured — email not sent.");
-    return { sent: false, error: "not_configured" };
+  const cfg = await loadEmailConfig();
+
+  if (cfg.provider === "none" || !cfg.provider) {
+    console.warn("[Email] No email provider configured. Configure one in Super Admin → Configuration → Email Settings.");
+    return { sent: false, error: "no_provider" };
   }
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: FROM_ADDRESS,
-        to: [options.to],
-        subject: options.subject,
-        html: options.html,
-        reply_to: options.replyTo,
-      }),
-    });
-
-    const data = await response.json().catch(() => ({})) as Record<string, unknown>;
-
-    if (!response.ok) {
-      const errMsg = (data as { message?: string }).message ?? `HTTP ${response.status}`;
-      console.warn(`[Email] Failed to send email: ${errMsg}`);
-      return { sent: false, error: errMsg };
+    let result: SendEmailResult;
+    switch (cfg.provider) {
+      case "resend":    result = await sendViaResend(options, cfg); break;
+      case "sendgrid":  result = await sendViaSendGrid(options, cfg); break;
+      case "mailgun":   result = await sendViaMailgun(options, cfg); break;
+      case "smtp":      result = await sendViaSmtp(options, cfg); break;
+      default:          return { sent: false, error: "Unknown provider" };
     }
-
-    const id = (data as { id?: string }).id;
-    console.log(`[Email] Sent to ${options.to} — id: ${id}`);
-    return { sent: true, id };
+    if (result.sent) {
+      console.log(`[Email] Sent via ${cfg.provider} to ${options.to} — id: ${result.id}`);
+    } else {
+      console.warn(`[Email] Failed via ${cfg.provider}: ${result.error}`);
+    }
+    return result;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    console.warn(`[Email] Error sending email: ${msg}`);
+    console.warn(`[Email] Error sending via ${cfg.provider}: ${msg}`);
     return { sent: false, error: msg };
   }
+}
+
+/**
+ * Send a test email to verify the current configuration.
+ */
+export async function sendTestEmail(toAddress: string): Promise<SendEmailResult> {
+  return sendEmail({
+    to: toAddress,
+    subject: "LendAutomate — Email Configuration Test ✅",
+    html: `
+      <div style="font-family:sans-serif;max-width:500px;margin:40px auto;padding:32px;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;">
+        <h2 style="color:#0f172a;margin:0 0 16px;">✅ Email Configuration Working</h2>
+        <p style="color:#475569;margin:0 0 12px;">Your LendAutomate email provider is correctly configured and sending emails successfully.</p>
+        <p style="color:#94a3b8;font-size:13px;margin:0;">Sent at: ${new Date().toISOString()}</p>
+      </div>
+    `,
+  });
 }
 
 /**
@@ -77,136 +227,49 @@ export function buildTenantInviteEmail(opts: {
   senderName: string;
 }): string {
   const expiryStr = opts.expiresAt.toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
+    weekday: "long", year: "numeric", month: "long", day: "numeric",
   });
 
   const personalMessageBlock = opts.personalMessage
     ? `<tr><td style="padding:0 32px 24px;">
         <div style="background:#f0f9ff;border-left:4px solid #0ea5e9;padding:16px 20px;border-radius:0 8px 8px 0;">
-          <p style="margin:0;color:#0369a1;font-style:italic;">"${opts.personalMessage}"</p>
+          <p style="margin:0;color:#0369a1;font-size:14px;font-style:italic;">"${opts.personalMessage}"</p>
+          <p style="margin:8px 0 0;color:#0284c7;font-size:12px;font-weight:600;">— ${opts.senderName}</p>
         </div>
       </td></tr>`
     : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>You're Invited to LendAutomate</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 20px;">
-    <tr>
-      <td align="center">
-        <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
-
-          <!-- Header -->
-          <tr>
-            <td style="background:linear-gradient(135deg,#1e3a5f 0%,#0f5c8a 100%);border-radius:12px 12px 0 0;padding:32px;">
-              <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td>
-                    <span style="color:#38bdf8;font-size:22px;font-weight:800;letter-spacing:-0.5px;">Lend</span><span style="color:#ffffff;font-size:22px;font-weight:800;letter-spacing:-0.5px;">Automate</span>
-                    <p style="color:#94a3b8;margin:4px 0 0;font-size:12px;letter-spacing:1px;text-transform:uppercase;">Private Lending Platform</p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- Body -->
-          <tr>
-            <td style="background:#ffffff;padding:0;">
-              <table width="100%" cellpadding="0" cellspacing="0">
-
-                <!-- Greeting -->
-                <tr>
-                  <td style="padding:40px 32px 24px;">
-                    <h1 style="margin:0 0 8px;font-size:26px;font-weight:700;color:#0f172a;">You're Invited!</h1>
-                    <p style="margin:0;color:#475569;font-size:16px;line-height:1.6;">
-                      Hi <strong>${opts.contactName}</strong>, <strong>${opts.senderName}</strong> has invited <strong>${opts.companyName}</strong> to join LendAutomate — the all-in-one private lending platform for loan origination, servicing, and fund management.
-                    </p>
-                  </td>
-                </tr>
-
-                ${personalMessageBlock}
-
-                <!-- Features -->
-                <tr>
-                  <td style="padding:0 32px 24px;">
-                    <table width="100%" cellpadding="0" cellspacing="0">
-                      <tr>
-                        <td style="padding:12px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;">
-                          <table width="100%" cellpadding="0" cellspacing="0">
-                            <tr>
-                              <td width="50%" style="padding:8px 12px;vertical-align:top;">
-                                <p style="margin:0;font-size:14px;color:#0f172a;font-weight:600;">✅ Loan Origination</p>
-                                <p style="margin:2px 0 0;font-size:12px;color:#64748b;">Leads → Deals → Funded in one workflow</p>
-                              </td>
-                              <td width="50%" style="padding:8px 12px;vertical-align:top;">
-                                <p style="margin:0;font-size:14px;color:#0f172a;font-weight:600;">✅ Loan Servicing</p>
-                                <p style="margin:2px 0 0;font-size:12px;color:#64748b;">Payments, schedules, payoff quotes</p>
-                              </td>
-                            </tr>
-                            <tr>
-                              <td width="50%" style="padding:8px 12px;vertical-align:top;">
-                                <p style="margin:0;font-size:14px;color:#0f172a;font-weight:600;">✅ Fund Management</p>
-                                <p style="margin:2px 0 0;font-size:12px;color:#64748b;">Capital calls, distributions, NAV tracking</p>
-                              </td>
-                              <td width="50%" style="padding:8px 12px;vertical-align:top;">
-                                <p style="margin:0;font-size:14px;color:#0f172a;font-weight:600;">✅ E-Sign & Compliance</p>
-                                <p style="margin:2px 0 0;font-size:12px;color:#64748b;">DocuSign integration, KYC, audit trail</p>
-                              </td>
-                            </tr>
-                          </table>
-                        </td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-
-                <!-- CTA -->
-                <tr>
-                  <td style="padding:0 32px 32px;text-align:center;">
-                    <p style="margin:0 0 20px;color:#475569;font-size:14px;">Click the button below to set up your account and get started:</p>
-                    <a href="${opts.inviteUrl}" style="display:inline-block;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:16px 40px;border-radius:8px;letter-spacing:0.3px;">
-                      Accept Invitation &rarr;
-                    </a>
-                    <p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">
-                      Or copy this link: <a href="${opts.inviteUrl}" style="color:#0ea5e9;word-break:break-all;">${opts.inviteUrl}</a>
-                    </p>
-                  </td>
-                </tr>
-
-              </table>
-            </td>
-          </tr>
-
-          <!-- Footer -->
-          <tr>
-            <td style="background:#f8fafc;border-radius:0 0 12px 12px;padding:24px 32px;border-top:1px solid #e2e8f0;">
-              <table width="100%" cellpadding="0" cellspacing="0">
-                <tr>
-                  <td>
-                    <p style="margin:0 0 8px;color:#64748b;font-size:13px;">
-                      ⏰ This invitation expires on <strong>${expiryStr}</strong>.
-                    </p>
-                    <p style="margin:0;color:#94a3b8;font-size:12px;">
-                      If you did not expect this invitation, you can safely ignore this email. This invite was sent by ${opts.senderName} via LendAutomate.
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-        </table>
-      </td>
-    </tr>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>You're Invited to LendAutomate</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden;">
+        <tr><td style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%);padding:32px;text-align:center;">
+          <h2 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;">LendAutomate</h2>
+          <p style="margin:4px 0 0;color:#94a3b8;font-size:13px;">Private Lending Platform</p>
+        </td></tr>
+        <tr><td style="background:#ffffff;padding:0;">
+          <table width="100%" cellpadding="0" cellspacing="0">
+            <tr><td style="padding:40px 32px 24px;">
+              <h1 style="margin:0 0 8px;font-size:26px;font-weight:700;color:#0f172a;">You're Invited!</h1>
+              <p style="margin:0;color:#475569;font-size:16px;line-height:1.6;">Hi <strong>${opts.contactName}</strong>, <strong>${opts.senderName}</strong> has invited <strong>${opts.companyName}</strong> to join LendAutomate.</p>
+            </td></tr>
+            ${personalMessageBlock}
+            <tr><td style="padding:0 32px 32px;text-align:center;">
+              <p style="margin:0 0 20px;color:#475569;font-size:14px;">Click the button below to set up your account:</p>
+              <a href="${opts.inviteUrl}" style="display:inline-block;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:16px 40px;border-radius:8px;">Accept Invitation &rarr;</a>
+              <p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">Or copy: <a href="${opts.inviteUrl}" style="color:#0ea5e9;word-break:break-all;">${opts.inviteUrl}</a></p>
+            </td></tr>
+          </table>
+        </td></tr>
+        <tr><td style="background:#f8fafc;padding:24px 32px;border-top:1px solid #e2e8f0;">
+          <p style="margin:0 0 8px;color:#64748b;font-size:13px;">⏰ Expires: <strong>${expiryStr}</strong></p>
+          <p style="margin:0;color:#94a3b8;font-size:12px;">If you didn't expect this, you can safely ignore it.</p>
+        </td></tr>
+      </table>
+    </td></tr>
   </table>
 </body>
 </html>`;

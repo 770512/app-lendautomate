@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar } from "lucide-react";
+import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
 const subStatusColors: Record<string, string> = {
@@ -45,6 +45,37 @@ export default function SubscriptionManagement() {
   const [renewTarget, setRenewTarget] = useState<{ id: number; tenantName: string | null; planName: string | null; billingCycle: string | null } | null>(null);
   const [renewCycles, setRenewCycles] = useState("1");
   const [renewNotes, setRenewNotes] = useState("");
+
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+
+  const bulkRenewMutation = trpc.superAdmin.bulkRenewSubscriptions.useMutation({
+    onSuccess: (result) => {
+      refetchSubs();
+      setSelectedIds(new Set());
+      setShowBulkConfirm(false);
+      toast.success(`Bulk renewal complete: ${result.succeeded} renewed${result.failed > 0 ? `, ${result.failed} failed` : ""}`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (!subscriptions) return;
+    if (selectedIds.size === subscriptions.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(subscriptions.map(s => s.id)));
+    }
+  };
 
   const { data: plans, isLoading } = trpc.superAdmin.listPlans.useQuery();
   const { data: subscriptions, isLoading: subsLoading, refetch: refetchSubs } = trpc.superAdmin.listTenantSubscriptions.useQuery({ limit: 100 });
@@ -196,6 +227,20 @@ export default function SubscriptionManagement() {
 
           {/* ── Tenant Subscriptions Tab ── */}
           <TabsContent value="subscriptions">
+            {/* Bulk action bar */}
+            {selectedIds.size > 0 && (
+              <div className="flex items-center justify-between bg-violet-900/30 border border-violet-700 rounded-lg px-4 py-3 mb-4">
+                <span className="text-sm text-violet-300 font-medium">{selectedIds.size} subscription{selectedIds.size > 1 ? "s" : ""} selected</span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="ghost" className="text-slate-400 hover:text-white"
+                    onClick={() => setSelectedIds(new Set())}>Clear</Button>
+                  <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700"
+                    onClick={() => setShowBulkConfirm(true)}>
+                    <RefreshCw className="w-3.5 h-3.5 mr-1.5" /> Bulk Renew ({selectedIds.size})
+                  </Button>
+                </div>
+              </div>
+            )}
             <Card className="bg-slate-900 border-slate-800">
               <CardContent className="p-0">
                 {subsLoading ? (
@@ -209,6 +254,13 @@ export default function SubscriptionManagement() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-slate-800">
+                        <th className="px-4 py-3 w-10">
+                          <button onClick={toggleSelectAll} className="text-slate-400 hover:text-white">
+                            {subscriptions && selectedIds.size === subscriptions.length
+                              ? <CheckSquare className="w-4 h-4 text-violet-400" />
+                              : <Square className="w-4 h-4" />}
+                          </button>
+                        </th>
                         <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
@@ -226,7 +278,14 @@ export default function SubscriptionManagement() {
                           ? new Date(sub.currentPeriodEnd) < new Date()
                           : false;
                         return (
-                          <tr key={sub.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
+                          <tr key={sub.id} className={`border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors ${selectedIds.has(sub.id) ? "bg-violet-900/10" : ""}`}>
+                            <td className="px-4 py-4">
+                              <button onClick={() => toggleSelect(sub.id)} className="text-slate-400 hover:text-violet-400">
+                                {selectedIds.has(sub.id)
+                                  ? <CheckSquare className="w-4 h-4 text-violet-400" />
+                                  : <Square className="w-4 h-4" />}
+                              </button>
+                            </td>
                             <td className="px-5 py-4">
                               <div className="flex items-center gap-2">
                                 <Building2 className="w-4 h-4 text-slate-500" />
@@ -439,6 +498,34 @@ export default function SubscriptionManagement() {
             <Button className="bg-violet-600 hover:bg-violet-700" disabled={createMutation.isPending || !createForm.name || !createForm.code}
               onClick={() => createMutation.mutate({ ...createForm })}>
               {createMutation.isPending ? "Creating..." : "Create Plan"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Bulk Renew Confirmation Dialog ── */}
+      <Dialog open={showBulkConfirm} onOpenChange={(o) => { if (!o) setShowBulkConfirm(false); }}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-emerald-400" /> Bulk Renew Subscriptions
+            </DialogTitle>
+          </DialogHeader>
+          <div className="py-3 space-y-3">
+            <div className="bg-emerald-900/20 border border-emerald-800 rounded-lg p-3">
+              <p className="text-sm text-emerald-300">
+                You are about to renew <strong>{selectedIds.size}</strong> subscription{selectedIds.size > 1 ? "s" : ""} by one billing cycle each.
+              </p>
+              <p className="text-xs text-emerald-400/70 mt-1">Each subscription's period end will be extended by 30 days (monthly) or 365 days (annual). All renewals will be logged in the audit trail.</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setShowBulkConfirm(false)} className="text-slate-400">Cancel</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700"
+              disabled={bulkRenewMutation.isPending}
+              onClick={() => bulkRenewMutation.mutate({ subscriptionIds: Array.from(selectedIds) })}>
+              {bulkRenewMutation.isPending ? "Renewing..." : `Renew ${selectedIds.size} Subscription${selectedIds.size > 1 ? "s" : ""}`}
             </Button>
           </DialogFooter>
         </DialogContent>
