@@ -15,8 +15,11 @@ import {
 import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
-  Minus, GitCompare, Users, Medal, Trophy,
+  Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 const COLORS = ["#6366f1", "#22c55e", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#ec4899", "#84cc16"];
@@ -250,6 +253,27 @@ export default function Reports() {
     priorTo:     compareEnabled ? compDates.priorTo   : undefined,
   });
 
+  // Scheduled Reports state
+  const [showScheduleDialog, setShowScheduleDialog] = useState(false);
+  const [schedName, setSchedName] = useState("");
+  const [schedType, setSchedType] = useState<string>("portfolio_summary");
+  const [schedFreq, setSchedFreq] = useState<string>("weekly");
+  const [schedDayOfWeek, setSchedDayOfWeek] = useState<string>("1");
+  const [schedDayOfMonth, setSchedDayOfMonth] = useState<string>("1");
+  const [schedRecipients, setSchedRecipients] = useState("");
+  const scheduledQ = trpc.scheduledReports.list.useQuery();
+  const utils = trpc.useUtils();
+  const createSchedule = trpc.scheduledReports.create.useMutation({
+    onSuccess: () => { utils.scheduledReports.list.invalidate(); setShowScheduleDialog(false); setSchedName(""); setSchedRecipients(""); toast.success("Scheduled report created"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const toggleSchedule = trpc.scheduledReports.toggle.useMutation({
+    onSuccess: () => utils.scheduledReports.list.invalidate(),
+  });
+  const deleteSchedule = trpc.scheduledReports.delete.useMutation({
+    onSuccess: () => { utils.scheduledReports.list.invalidate(); toast.success("Schedule deleted"); },
+  });
+
   const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0), [fundsQ.data]);
   const kpis = kpisQ.data;
   const loading = kpisQ.isLoading;
@@ -382,6 +406,10 @@ export default function Reports() {
           <TabsTrigger value="pipeline">Pipeline Funnel</TabsTrigger>
           <TabsTrigger value="analytics">Analytics</TabsTrigger>
           <TabsTrigger value="funds">Fund Performance</TabsTrigger>
+          <TabsTrigger value="scheduled" className="gap-1.5">
+            <CalendarClock className="w-3.5 h-3.5" />
+            Scheduled
+          </TabsTrigger>
         </TabsList>
 
         {/* ── Period Comparison Tab ─────────────────────────────────────────── */}
@@ -1284,7 +1312,180 @@ export default function Reports() {
             </>
           )}
         </TabsContent>
+
+        {/* ── Scheduled Reports Tab ─────────────────────────────────────── */}
+        <TabsContent value="scheduled" className="space-y-6 mt-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold">Scheduled Reports</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Automate report delivery to your team via email</p>
+            </div>
+            <Button size="sm" className="gap-1.5" onClick={() => setShowScheduleDialog(true)}>
+              <Plus className="w-4 h-4" /> New Schedule
+            </Button>
+          </div>
+
+          {scheduledQ.isLoading ? (
+            <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>
+          ) : !scheduledQ.data || scheduledQ.data.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <CalendarClock className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                <p className="text-sm font-medium text-muted-foreground">No scheduled reports yet</p>
+                <p className="text-xs text-muted-foreground mt-1">Create a schedule to automatically deliver reports to your team</p>
+                <Button size="sm" className="mt-4 gap-1.5" onClick={() => setShowScheduleDialog(true)}>
+                  <Plus className="w-4 h-4" /> Create First Schedule
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {scheduledQ.data.map((s) => {
+                const recipients: string[] = JSON.parse(s.recipients || "[]");
+                const reportLabels: Record<string, string> = {
+                  portfolio_summary: "Portfolio Summary",
+                  origination_trend: "Origination Trend",
+                  pipeline_funnel: "Pipeline Funnel",
+                  lo_performance: "LO Performance",
+                  fund_performance: "Fund Performance",
+                  delinquency_report: "Delinquency Report",
+                };
+                return (
+                  <Card key={s.id} className={`border ${s.isActive ? "" : "opacity-60"}` }>
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            <p className="text-sm font-semibold truncate">{s.name}</p>
+                            <Badge variant={s.isActive ? "default" : "secondary"} className="text-[10px] px-1.5 py-0">
+                              {s.isActive ? "Active" : "Paused"}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {reportLabels[s.reportType] ?? s.reportType} · {s.frequency.charAt(0).toUpperCase() + s.frequency.slice(1)}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            Recipients: {recipients.join(", ") || "—"}
+                          </p>
+                          {s.nextRunAt && (
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              Next run: {new Date(s.nextRunAt).toLocaleDateString()}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <Button
+                            size="sm" variant="ghost" className="h-8 text-xs"
+                            onClick={() => toggleSchedule.mutate({ id: s.id, isActive: !s.isActive })}
+                          >
+                            {s.isActive ? "Pause" : "Resume"}
+                          </Button>
+                          <Button
+                            size="sm" variant="ghost" className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
+                            onClick={() => { if (confirm("Delete this schedule?")) deleteSchedule.mutate({ id: s.id }); }}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
       </Tabs>
+
+      {/* ── Create Schedule Dialog ─────────────────────────────────────────── */}
+      <Dialog open={showScheduleDialog} onOpenChange={setShowScheduleDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>New Scheduled Report</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-xs mb-1 block">Report Name</Label>
+              <Input placeholder="e.g. Weekly Portfolio Summary" value={schedName} onChange={e => setSchedName(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Report Type</Label>
+              <Select value={schedType} onValueChange={setSchedType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="portfolio_summary">Portfolio Summary</SelectItem>
+                  <SelectItem value="origination_trend">Origination Trend</SelectItem>
+                  <SelectItem value="pipeline_funnel">Pipeline Funnel</SelectItem>
+                  <SelectItem value="lo_performance">LO Performance</SelectItem>
+                  <SelectItem value="fund_performance">Fund Performance</SelectItem>
+                  <SelectItem value="delinquency_report">Delinquency Report</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Frequency</Label>
+              <Select value={schedFreq} onValueChange={setSchedFreq}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="daily">Daily</SelectItem>
+                  <SelectItem value="weekly">Weekly</SelectItem>
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                  <SelectItem value="quarterly">Quarterly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {schedFreq === "weekly" && (
+              <div>
+                <Label className="text-xs mb-1 block">Day of Week</Label>
+                <Select value={schedDayOfWeek} onValueChange={setSchedDayOfWeek}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((d, i) => (
+                      <SelectItem key={i} value={String(i)}>{d}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {(schedFreq === "monthly" || schedFreq === "quarterly") && (
+              <div>
+                <Label className="text-xs mb-1 block">Day of Month</Label>
+                <Select value={schedDayOfMonth} onValueChange={setSchedDayOfMonth}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
+                      <SelectItem key={d} value={String(d)}>{d}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div>
+              <Label className="text-xs mb-1 block">Recipients (comma-separated emails)</Label>
+              <Input placeholder="alice@example.com, bob@example.com" value={schedRecipients} onChange={e => setSchedRecipients(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowScheduleDialog(false)}>Cancel</Button>
+            <Button
+              disabled={createSchedule.isPending || !schedName.trim() || !schedRecipients.trim()}
+              onClick={() => {
+                const emails = schedRecipients.split(",").map(e => e.trim()).filter(Boolean);
+                createSchedule.mutate({
+                  name: schedName.trim(),
+                  reportType: schedType as any,
+                  frequency: schedFreq as any,
+                  dayOfWeek: schedFreq === "weekly" ? Number(schedDayOfWeek) : undefined,
+                  dayOfMonth: (schedFreq === "monthly" || schedFreq === "quarterly") ? Number(schedDayOfMonth) : undefined,
+                  recipients: emails,
+                });
+              }}
+            >
+              {createSchedule.isPending ? "Creating..." : "Create Schedule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -232,6 +232,13 @@
       "when": 1771770192598,
       "tag": "0032_condemned_retro_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1771818627643,
+      "tag": "0033_curly_dexter_bennett",
+      "breakpoints": true
     }
   ]
 }

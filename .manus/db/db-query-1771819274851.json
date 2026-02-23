@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, loanNumber, tenantId, currentPrincipal, originalPrincipal, status FROM loans LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, tenantId, currentPrincipal, originalPrincipal, status FROM loans LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "loanNumber": "LN-2025-0001",
+      "tenantId": "30001",
+      "currentPrincipal": "342500.00",
+      "originalPrincipal": "350000.00",
+      "status": "active"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\ttenantId\tcurrentPrincipal\toriginalPrincipal\tstatus\n1\tLN-2025-0001\t30001\t342500.00\t350000.00\tactive\n",
+  "stderr": "",
+  "execution_time_ms": 1587
+}

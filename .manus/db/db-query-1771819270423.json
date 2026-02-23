@@ -1,0 +1,22 @@
+{
+  "query": "SELECT l.id, l.loanNumber, l.tenantId, l.currentPrincipal, l.originalPrincipal, l.status FROM loans l LIMIT 5;\nSELECT id, name FROM tenants LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT l.id, l.loanNumber, l.tenantId, l.currentPrincipal, l.originalPrincipal, l.status FROM loans l LIMIT 5;\nSELECT id, name FROM tenants LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "loanNumber": "LN-2025-0001",
+      "tenantId": "30001",
+      "currentPrincipal": "342500.00",
+      "originalPrincipal": "350000.00",
+      "status": "active"
+    }
+  ],
+  "messages": [
+    "id\tname",
+    "1\tVivek Ghai's Organization",
+    "30001\tvivghai's Organization"
+  ],
+  "stdout": "id\tloanNumber\ttenantId\tcurrentPrincipal\toriginalPrincipal\tstatus\n1\tLN-2025-0001\t30001\t342500.00\t350000.00\tactive\nid\tname\n1\tVivek Ghai's Organization\n30001\tvivghai's Organization\n",
+  "stderr": "",
+  "execution_time_ms": 1768
+}

@@ -2061,3 +2061,28 @@ export const borrowerNotifications = mysqlTable("borrower_notifications", {
 ]);
 export type BorrowerNotification = typeof borrowerNotifications.$inferSelect;
 export type InsertBorrowerNotification = typeof borrowerNotifications.$inferInsert;
+// ─── Scheduled Reports ───────────────────────────────────────────────────────
+export const scheduledReports = mysqlTable("scheduled_reports", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull(),
+  createdBy: int("createdBy").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  reportType: mysqlEnum("reportType", [
+    "portfolio_summary", "origination_trend", "pipeline_funnel",
+    "lo_performance", "fund_performance", "delinquency_report"
+  ]).notNull(),
+  frequency: mysqlEnum("frequency", ["daily", "weekly", "monthly", "quarterly"]).notNull(),
+  dayOfWeek: int("dayOfWeek"), // 0-6 for weekly (0=Sunday)
+  dayOfMonth: int("dayOfMonth"), // 1-31 for monthly/quarterly
+  recipients: text("recipients").notNull(), // JSON array of email addresses
+  isActive: boolean("isActive").default(true).notNull(),
+  lastRunAt: timestamp("lastRunAt"),
+  nextRunAt: timestamp("nextRunAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_scheduled_reports_tenantId").on(t.tenantId),
+  index("idx_scheduled_reports_nextRunAt").on(t.nextRunAt),
+]);
+export type ScheduledReport = typeof scheduledReports.$inferSelect;
+export type InsertScheduledReport = typeof scheduledReports.$inferInsert;

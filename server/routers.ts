@@ -13,6 +13,7 @@ import { esignRouter } from "./routers/esign";
 import { creditBureauRouter } from "./routers/creditBureau";
 import { docTemplatesRouter } from "./routers/docTemplates";
 import { taxFormsRouter } from "./routers/taxForms";
+import { scheduledReportsRouter } from "./routers/scheduledReports";
 import { collectionsRouter } from "./routers/collections";
 import { creditDecisioningRouter } from "./routers/creditDecisioning";
 import { achRouter } from "./routers/ach";
@@ -1133,6 +1134,32 @@ const dashboardRouter = router({
     }
     return Object.values(loMap).sort((a, b) => b.pipelineVolume - a.pipelineVolume);
   }),
+  getUWWorkload: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+    const tenantId = ctx.user.tenantId;
+    const openStages = ["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing"];
+    const dealsResult = await listDeals(tenantId, { limit: 500 });
+    const openDeals = dealsResult.data.filter((d: { stage?: string | null }) => openStages.includes(d.stage ?? ""));
+    const usersResult = await listUsers(tenantId, { limit: 500 });
+    const userMap: Record<number, string> = {};
+    usersResult.data.forEach((u: { id?: number | null; name?: string | null; email?: string | null }) => { if (u.id) userMap[u.id] = u.name ?? u.email ?? `User #${u.id}`; });
+    // Aggregate per UW
+    const uwMap: Record<string, { uwId: number | null; uwName: string; openDeals: number; pipelineVolume: number }> = {};
+    for (const deal of openDeals) {
+      const key = (deal as any).assignedUW != null ? String((deal as any).assignedUW) : "unassigned";
+      if (!uwMap[key]) {
+        uwMap[key] = {
+          uwId: (deal as any).assignedUW ?? null,
+          uwName: (deal as any).assignedUW != null ? (userMap[(deal as any).assignedUW] ?? `User #${(deal as any).assignedUW}`) : "Unassigned",
+          openDeals: 0,
+          pipelineVolume: 0,
+        };
+      }
+      uwMap[key].openDeals += 1;
+      uwMap[key].pipelineVolume += Number(deal.loanAmount ?? 0);
+    }
+    return Object.values(uwMap).sort((a, b) => b.pipelineVolume - a.pipelineVolume);
+  }),
   getStats: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
     const tenantId = ctx.user.tenantId;
@@ -1253,6 +1280,7 @@ export const appRouter = router({
   creditBureau: creditBureauRouter,
   docTemplates: docTemplatesRouter,
   taxForms: taxFormsRouter,
+  scheduledReports: scheduledReportsRouter,
   collections: collectionsRouter,
   creditDecisioning: creditDecisioningRouter,
   ach: achRouter,

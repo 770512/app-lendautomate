@@ -1,0 +1,98 @@
+import { z } from "zod";
+import { router, protectedProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import { scheduledReports } from "../../drizzle/schema";
+import { eq, and, desc } from "drizzle-orm";
+
+function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
+  const now = new Date();
+  const next = new Date(now);
+  if (frequency === "daily") {
+    next.setDate(next.getDate() + 1);
+    next.setHours(8, 0, 0, 0);
+  } else if (frequency === "weekly") {
+    const targetDay = dayOfWeek ?? 1; // Monday default
+    const daysUntil = (targetDay - now.getDay() + 7) % 7 || 7;
+    next.setDate(next.getDate() + daysUntil);
+    next.setHours(8, 0, 0, 0);
+  } else if (frequency === "monthly") {
+    const targetDay = dayOfMonth ?? 1;
+    next.setMonth(next.getMonth() + 1);
+    next.setDate(targetDay);
+    next.setHours(8, 0, 0, 0);
+  } else if (frequency === "quarterly") {
+    const targetDay = dayOfMonth ?? 1;
+    next.setMonth(next.getMonth() + 3);
+    next.setDate(targetDay);
+    next.setHours(8, 0, 0, 0);
+  }
+  return next;
+}
+
+export const scheduledReportsRouter = router({
+  list: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+    return db
+      .select()
+      .from(scheduledReports)
+      .where(eq(scheduledReports.tenantId, ctx.user.tenantId))
+      .orderBy(desc(scheduledReports.createdAt));
+  }),
+
+  create: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1).max(200),
+      reportType: z.enum(["portfolio_summary", "origination_trend", "pipeline_funnel", "lo_performance", "fund_performance", "delinquency_report"]),
+      frequency: z.enum(["daily", "weekly", "monthly", "quarterly"]),
+      dayOfWeek: z.number().min(0).max(6).optional(),
+      dayOfMonth: z.number().min(1).max(31).optional(),
+      recipients: z.array(z.string().email()).min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const nextRunAt = computeNextRunAt(input.frequency, input.dayOfWeek, input.dayOfMonth);
+      const [result] = await db.insert(scheduledReports).values({
+        tenantId: ctx.user.tenantId,
+        createdBy: ctx.user.id,
+        name: input.name,
+        reportType: input.reportType,
+        frequency: input.frequency,
+        dayOfWeek: input.dayOfWeek ?? null,
+        dayOfMonth: input.dayOfMonth ?? null,
+        recipients: JSON.stringify(input.recipients),
+        isActive: true,
+        nextRunAt,
+      });
+      return { id: (result as any).insertId };
+    }),
+
+  toggle: protectedProcedure
+    .input(z.object({ id: z.number(), isActive: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .update(scheduledReports)
+        .set({ isActive: input.isActive })
+        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .delete(scheduledReports)
+        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+      return { success: true };
+    }),
+});

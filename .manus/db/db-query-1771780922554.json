@@ -1,0 +1,25 @@
+{
+  "query": "SHOW TABLES LIKE 'integration_settings'; SHOW TABLES LIKE 'deal_syndications'; SHOW TABLES LIKE 'credit_scorecards'; SHOW TABLES LIKE 'scorecard_decisions'; SHOW TABLES LIKE 'product_fee_defaults';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'integration_settings'; SHOW TABLES LIKE 'deal_syndications'; SHOW TABLES LIKE 'credit_scorecards'; SHOW TABLES LIKE 'scorecard_decisions'; SHOW TABLES LIKE 'product_fee_defaults';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "integration_settings"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "deal_syndications"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (product_fee_defaults)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "product_fee_defaults"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)\nintegration_settings\nTables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)\ndeal_syndications\nTables_in_oG9uRagPPwPnvxmgfgDpwX (product_fee_defaults)\nproduct_fee_defaults\n",
+  "stderr": "",
+  "execution_time_ms": 2479
+}

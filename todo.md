@@ -640,3 +640,106 @@
 - [x] Add Workflow Builder nav item to AppLayout.tsx sidebar
 - [x] Fix Zod action enum in automation router to include new action values
 - [x] Verify end-to-end: rule creation with send_borrower_portal_invite action works
+
+## Sprint 16 — Pending Functionality Batch Build
+
+### Payoff Requests (High Priority)
+- [ ] Backend: payoff_requests table in schema + migration
+- [ ] Backend: payoffRequests router (create, list, get, quote, complete)
+- [ ] Backend: PDF payoff letter generation (loan number, per-diem, good-through date, wire instructions)
+- [ ] Frontend: PayoffRequests.tsx full list page (status filter, search, sidebar link)
+- [ ] Frontend: "Request Payoff" button on LoanDetail page
+- [ ] Frontend: Payoff quote dialog with per-diem calculator
+
+### Integration Settings (High Priority)
+- [ ] Backend: integration_settings table in schema + migration
+- [ ] Backend: integrationsRouter wired to DB (list, upsert, test, delete)
+- [ ] Frontend: IntegrationSettings.tsx fix — merge INTEGRATION_CATALOG with DB rows
+- [ ] Frontend: Test Connection button per integration with live status badge
+- [ ] Frontend: Masked display of stored API keys (show last 4 chars only)
+
+### Deal Syndication (High Priority)
+- [ ] Backend: deal_syndications, syndication_participants, syndication_activity tables + migration
+- [ ] Backend: syndicationRouter (create, getRoom, invite, updateParticipant, postActivity, closeSyndication)
+- [ ] Frontend: SyndicationTab — deal room header, capital stack bar, participants table, invite dialog, activity feed
+- [ ] Register syndicationRouter in appRouter
+
+### Doc Templates Merge-Field Engine (High Priority)
+- [ ] Backend: merge-field engine resolving deal/loan/borrower fields into flat context
+- [ ] Frontend: GenerateDocDialog — pick template, preview merged output, download
+- [ ] Frontend: "Generate Document" button in DealDetail Documents tab
+
+### Tax Forms Frontend (Medium Priority)
+- [ ] Frontend: TaxForms.tsx — year filter, batch 1098/1099 generation, printable preview
+- [ ] Frontend: Tax summary widget on LoanDetail page
+
+### Credit Decisioning Decision Panel (Medium Priority)
+- [ ] Run migration for credit_scorecards and scorecard_decisions tables
+- [ ] Frontend: Decision result panel in DealDetail (score, recommendation, rule breakdown)
+
+### Product Fee Defaults (Medium Priority)
+- [ ] Backend: product_fee_defaults table + migration
+- [ ] Backend: upsert/get/delete fee defaults procedures
+- [ ] Backend: seed fee defaults into deal fees on deal creation
+- [ ] Frontend: Fee defaults editor in TenantConfig product card
+
+## Sprint 16 — Pending Functionality Batch Build
+
+### Payoff Requests (High Priority)
+- [ ] Backend: payoff_requests table in schema + migration
+- [ ] Backend: payoffRequests router (create, list, get, quote, complete)
+- [ ] Backend: PDF payoff letter generation
+- [ ] Frontend: PayoffRequests.tsx full list page
+- [ ] Frontend: Request Payoff button on LoanDetail page
+
+### Integration Settings (High Priority)
+- [ ] Backend: integration_settings table in schema + migration
+- [ ] Backend: integrationsRouter wired to DB
+- [ ] Frontend: IntegrationSettings.tsx fix
+
+### Deal Syndication (High Priority)
+- [ ] Backend: syndication tables + migration
+- [ ] Backend: syndicationRouter
+- [ ] Frontend: SyndicationTab complete
+- [ ] Register syndicationRouter in appRouter
+
+### Doc Templates Merge-Field Engine (High Priority)
+- [ ] Backend: merge-field engine
+- [ ] Frontend: GenerateDocDialog
+- [ ] Frontend: Generate Document button in DealDetail
+
+### Tax Forms Frontend (Medium Priority)
+- [ ] Frontend: TaxForms.tsx year filter + batch generation + printable preview
+- [ ] Frontend: Tax summary widget on LoanDetail
+
+### Credit Decisioning Decision Panel (Medium Priority)
+- [ ] Run migration for credit decisioning tables
+- [ ] Frontend: Decision result panel in DealDetail
+
+### Product Fee Defaults (Medium Priority)
+- [ ] Backend: product_fee_defaults table + migration + procedures
+- [ ] Frontend: Fee defaults editor in TenantConfig
+
+## Phase 5 — Dashboard & Reports Enhancements
+
+### UW Workload Dashboard Card
+- [x] Backend: getUWWorkload procedure (aggregates open deals by assignedUW)
+- [x] Frontend: UW Workload card on Dashboard (mirrors LO Workload card)
+- [x] Tests: getUWWorkload aggregation logic (3 unit tests)
+
+### Scheduled Reports
+- [x] Database: scheduled_reports table (id, tenant_id, name, report_type, frequency, day_of_week, day_of_month, recipients, is_active, next_run_at, last_run_at)
+- [x] Run migration for scheduled_reports table
+- [x] Backend: scheduledReportsRouter (list, create, toggle, delete)
+- [x] Frontend: Scheduled Reports tab in Reports.tsx (list, create dialog, pause/resume/delete)
+- [x] Tests: scheduledReports logic tests (9 unit tests)
+
+### Tax Forms — End-to-End Verification
+- [x] Seeded 12 monthly payment transactions for 2025 ($35,000 total interest)
+- [x] Verified Batch Generate 1098s produces correct form (James Thornton, $35,000.04, 12 payments)
+- [x] Tax Forms KPI scorecards update correctly after generation
+
+### Final Checkpoint
+- [x] All 168 tests passing (7 test files)
+- [x] TypeScript: 0 errors
+- [x] Final checkpoint saved
