@@ -262,6 +262,55 @@ export function buildUserInviteEmail(opts: {
 }
 
 /**
+ * Build a softer follow-up reminder email for pending users who haven't accepted yet.
+ */
+export function buildInviteReminderEmail(opts: {
+  userName: string;
+  tenantName: string;
+  inviteUrl: string;
+  expiresAt: Date;
+  inviterName: string;
+  daysSinceInvite: number;
+}): string {
+  const expiryStr = opts.expiresAt.toLocaleDateString("en-US", {
+    weekday: "long", year: "numeric", month: "long", day: "numeric",
+  });
+  const daysLeft = Math.max(0, Math.ceil((opts.expiresAt.getTime() - Date.now()) / 86400000));
+  const urgencyNote = daysLeft <= 1
+    ? `<p style="margin:0;color:#b45309;font-size:12px;">&#9888; Your link expires very soon — contact your admin if you need it resent.</p>`
+    : `<p style="margin:0;color:#b45309;font-size:12px;">If you didn't expect this invitation, you can safely ignore it.</p>`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Reminder: Your LendAutomate invitation</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden;">
+        <tr><td style="background:linear-gradient(135deg,#0f172a 0%,#1e3a5f 100%);padding:32px;text-align:center;">
+          <h2 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;">LendAutomate</h2>
+          <p style="margin:4px 0 0;color:#94a3b8;font-size:13px;">Private Lending Platform</p>
+        </td></tr>
+        <tr><td style="padding:40px 32px 24px;">
+          <h1 style="margin:0 0 8px;font-size:24px;font-weight:700;color:#0f172a;">Just a friendly reminder &#128075;</h1>
+          <p style="margin:0 0 16px;color:#475569;font-size:16px;line-height:1.6;">Hi <strong>${opts.userName}</strong>, we noticed you haven't had a chance to activate your <strong>${opts.tenantName}</strong> account yet.</p>
+          <p style="margin:0 0 24px;color:#475569;font-size:14px;">Your invitation from <strong>${opts.inviterName}</strong> is still waiting. Click below whenever you're ready — it only takes a minute:</p>
+          <div style="text-align:center;">
+            <a href="${opts.inviteUrl}" style="display:inline-block;background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:16px 40px;border-radius:8px;">Activate My Account &rarr;</a>
+            <p style="margin:20px 0 0;color:#94a3b8;font-size:12px;">Or copy: <a href="${opts.inviteUrl}" style="color:#0ea5e9;word-break:break-all;">${opts.inviteUrl}</a></p>
+          </div>
+        </td></tr>
+        <tr><td style="background:#fffbeb;padding:20px 32px;border-top:1px solid #fde68a;">
+          <p style="margin:0 0 4px;color:#92400e;font-size:13px;">&#9201; Your link expires <strong>${expiryStr}</strong>${daysLeft > 0 ? ` (${daysLeft} day${daysLeft !== 1 ? 's' : ''} left)` : ' — contact your admin to resend'}.</p>
+          ${urgencyNote}
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
+/**
  * Build the branded HTML email for a tenant invite.
  */
 export function buildTenantInviteEmail(opts: {

@@ -16,7 +16,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle, Bell, Download } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 
 const createUserSchema = z.object({
@@ -123,6 +123,28 @@ export default function Users() {
     onError: (e) => toast.error(e.message),
   });
 
+  const sendReminder = trpc.onboarding.sendInviteReminder.useMutation({
+    onSuccess: (data) => {
+      if (data.emailSent) {
+        toast.success("Reminder email sent successfully");
+      } else {
+        toast.info("Reminder not sent — check email configuration.");
+      }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const downloadCsvTemplate = () => {
+    const lines = ["Name,Email,Role", "Alice Smith,alice@company.com,user", "Bob Jones,bob@company.com,admin", "Carol White,carol@company.com,user"];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "invite-users-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const resendInvite = trpc.onboarding.resendInvite.useMutation({
     onSuccess: (data) => {
       if (data.emailSent) {
@@ -214,6 +236,9 @@ export default function Users() {
                 <DialogDescription>
                   Paste a CSV list of users to invite. One row per line, format: <code className="text-xs bg-muted px-1 rounded">Name, Email, Role</code> (role is optional, defaults to &quot;user&quot;).
                 </DialogDescription>
+                <button type="button" onClick={downloadCsvTemplate} className="inline-flex items-center gap-1 text-xs text-primary hover:underline underline-offset-2 mt-1">
+                  <Download className="w-3 h-3" />Download template
+                </button>
               </DialogHeader>
               {bulkResults ? (
                 <div className="space-y-3 py-2">
@@ -489,6 +514,14 @@ export default function Users() {
                               disabled={resendInvite.isPending}
                             >
                               <Mail className="w-4 h-4 mr-2" />Resend Invite
+                            </DropdownMenuItem>
+                          )}
+                          {user.status === "pending" && user.invitedAt && (
+                            <DropdownMenuItem
+                              onClick={() => sendReminder.mutate({ userId: user.id, origin: window.location.origin })}
+                              disabled={sendReminder.isPending}
+                            >
+                              <Bell className="w-4 h-4 mr-2" />Send Reminder
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuSeparator />

@@ -25,7 +25,7 @@ import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
-import { sendEmail, buildUserInviteEmail } from "./_core/email";
+import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
@@ -1652,6 +1652,47 @@ export const appRouter = router({
         const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, user.tenantId!)).limit(1);
         return { userName: user.name, email: user.email, tenantName: tenant?.name ?? "LendAutomate" };
       }),
+    sendInviteReminder: protectedProcedure
+      .input(z.object({ userId: z.number(), origin: z.string().url() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const [user] = await db.select().from(users)
+          .where(and(eq(users.id, input.userId), eq(users.tenantId, ctx.user.tenantId!)))
+          .limit(1);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "User not found" });
+        if (user.status !== "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "User has already activated their account" });
+        if (!user.inviteToken || !user.inviteTokenExpiresAt) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "No active invite token. Use Resend Invite instead." });
+        }
+        if (new Date(user.inviteTokenExpiresAt) < new Date()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invite token has expired. Use Resend Invite to generate a new link." });
+        }
+        const daysSinceInvite = user.invitedAt
+          ? Math.floor((Date.now() - new Date(user.invitedAt).getTime()) / 86400000)
+          : 0;
+        if (daysSinceInvite < 3) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Invite was sent ${daysSinceInvite} day(s) ago. Reminders are available after 3 days.` });
+        }
+        const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
+        const inviteUrl = `${input.origin}/set-password?token=${user.inviteToken}`;
+        const html = buildInviteReminderEmail({
+          userName: user.name ?? "there",
+          tenantName: tenant?.name ?? "LendAutomate",
+          inviteUrl,
+          expiresAt: new Date(user.inviteTokenExpiresAt),
+          inviterName: ctx.user.name ?? "Your admin",
+          daysSinceInvite,
+        });
+        const result = await sendEmail({
+          to: user.email ?? "",
+          subject: `Reminder: Your ${tenant?.name ?? "LendAutomate"} invitation is waiting`,
+          html,
+        });
+        await logAudit({ tenantId: ctx.user.tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "user", entityId: String(user.id), action: "send_reminder", after: { targetEmail: user.email, emailSent: result.sent } });
+        return { success: true, emailSent: result.sent, daysSinceInvite };
+      }),
+
     bulkInviteUsers: protectedProcedure
       .input(z.object({
         invites: z.array(z.object({
@@ -1717,6 +1758,12 @@ export const appRouter = router({
           inviteTokenExpiresAt: null,
           loginMethod: "password",
         }).where(eq(users.id, user.id));
+        // Notify the platform owner that the invite was accepted
+        const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, user.tenantId!)).limit(1).catch(() => [null]);
+        notifyOwner({
+          title: `\u2705 Invite Accepted — ${user.name ?? user.email}`,
+          content: `${user.name ?? "A user"} (${user.email}) has accepted their invitation and activated their account on ${tenant?.name ?? "LendAutomate"}.\n\nRole: ${user.role}\nTenant: ${tenant?.name ?? "Unknown"}\nActivated at: ${new Date().toLocaleString()}`,
+        }).catch(() => { /* non-critical */ });
         return { success: true, email: user.email };
       }),
   }),
