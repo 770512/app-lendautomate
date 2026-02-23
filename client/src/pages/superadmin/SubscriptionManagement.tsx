@@ -437,7 +437,7 @@ export default function SubscriptionManagement() {
           <DialogFooter>
             <Button variant="ghost" onClick={() => setShowCreate(false)} className="text-slate-400">Cancel</Button>
             <Button className="bg-violet-600 hover:bg-violet-700" disabled={createMutation.isPending || !createForm.name || !createForm.code}
-              onClick={() => createMutation.mutate({ ...createForm, billingCycle: "monthly" })}>
+              onClick={() => createMutation.mutate({ ...createForm })}>
               {createMutation.isPending ? "Creating..." : "Create Plan"}
             </Button>
           </DialogFooter>

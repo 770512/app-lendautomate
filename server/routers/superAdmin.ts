@@ -737,7 +737,7 @@ export const superAdminRouter = router({
         tenantName: tenants.name,
         planId: tenantSubscriptions.planId,
         planName: subscriptionPlans.name,
-        billingCycle: subscriptionPlans.billingCycle,
+        billingCycle: tenantSubscriptions.billingCycle,
         monthlyPrice: subscriptionPlans.monthlyPrice,
         annualPrice: subscriptionPlans.annualPrice,
         status: tenantSubscriptions.status,
@@ -768,7 +768,7 @@ export const superAdminRouter = router({
         planId: tenantSubscriptions.planId,
         status: tenantSubscriptions.status,
         currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
-        billingCycle: subscriptionPlans.billingCycle,
+        billingCycle: tenantSubscriptions.billingCycle,
         planName: subscriptionPlans.name,
         tenantName: tenants.name,
       })
@@ -804,14 +804,14 @@ export const superAdminRouter = router({
         action: "subscription.renewed",
         entityType: "tenant_subscription",
         entityId: String(input.subscriptionId),
-        details: JSON.stringify({
+        metadata: {
           previousEnd: sub.currentPeriodEnd,
           newEnd: newPeriodEnd,
           cycles: input.cycles,
           billingCycle: sub.billingCycle,
           notes: input.notes,
           renewedBy: ctx.user.name ?? ctx.user.email,
-        }),
+        },
         createdAt: new Date(),
       });
 
