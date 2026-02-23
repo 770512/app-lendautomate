@@ -55,8 +55,17 @@ const MODULES: ModuleDef[] = [
 
 const CATEGORIES = ["Core", "Funds & Investors", "Operations", "Intelligence", "Automation", "Admin"];
 
-// ─── Products Tab ──────────────────────────────────────────────────────────────
-function ProductsTab({ tenantId }: { tenantId: number }) {
+/// ─── Products Tab ──────────────────────────────────────────────
+const PLAN_INCLUDED_MODULES: Record<string, string[]> = {
+  starter: ["Deals", "Loan Servicing", "Leads CRM", "Collections", "Document Tracker", "Reports & Analytics", "User Management", "Audit Log"],
+  professional: ["All Starter modules", "Fund Management", "Investors", "Automation Engine", "Workflow Builder", "Integrations", "Tax Forms", "Investor Portal", "Credit Decisioning", "Roles & Permissions"],
+  enterprise: ["All Professional modules", "Syndication"],
+};
+
+function ProductsTab({ tenantId, subscription }: {
+  tenantId: number;
+  subscription?: { planName?: string | null; planCode?: string | null } | null;
+}) {
   const { data: products, isLoading, refetch } = trpc.superAdmin.getTenantProducts.useQuery({ tenantId });
   const [localState, setLocalState] = useState<Record<string, boolean>>({});
   const [isDirty, setIsDirty] = useState(false);
@@ -95,9 +104,50 @@ function ProductsTab({ tenantId }: { tenantId: number }) {
   }
 
   const enabledCount = MODULES.filter((m) => getModuleState(m.key)).length;
+  const planCode = subscription?.planCode?.toLowerCase();
+  const planModules = planCode ? PLAN_INCLUDED_MODULES[planCode] : null;
+
+  const applyPlanDefaults = () => {
+    if (!planCode) return;
+    const PLAN_DEFAULTS: Record<string, Partial<Record<string, boolean>>> = {
+      starter: { deals: true, loans: true, leads: true, funds: false, investors: false, syndication: false, collections: true, documents: true, reports: true, automation: false, workflowBuilder: false, integrations: false, taxForms: false, investorPortal: false, creditDecisioning: false, userManagement: true, rolesPermissions: false, auditLog: true },
+      professional: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: false, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true },
+      enterprise: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true },
+    };
+    const defaults = PLAN_DEFAULTS[planCode];
+    if (defaults) {
+      setLocalState(defaults as Record<string, boolean>);
+      setIsDirty(true);
+      toast.success(`Applied ${subscription?.planName ?? planCode} plan defaults`);
+    }
+  };
 
   return (
     <div className="space-y-6">
+      {/* Plan context banner */}
+      {subscription?.planName && (
+        <div className="flex items-center justify-between p-3 rounded-xl bg-violet-950/40 border border-violet-800/40">
+          <div className="flex items-center gap-3">
+            <div className="w-7 h-7 rounded-lg bg-violet-600/20 flex items-center justify-center">
+              <Package className="w-3.5 h-3.5 text-violet-400" />
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-violet-300">{subscription.planName} Plan</p>
+              {planModules && (
+                <p className="text-[10px] text-violet-500 mt-0.5">
+                  Includes: {planModules.slice(0, 3).join(", ")}{planModules.length > 3 ? ` +${planModules.length - 3} more` : ""}
+                </p>
+              )}
+            </div>
+          </div>
+          {planCode && PLAN_INCLUDED_MODULES[planCode] && (
+            <Button variant="outline" size="sm" onClick={applyPlanDefaults}
+              className="text-violet-400 border-violet-700 hover:bg-violet-900/30 text-xs gap-1.5">
+              Apply Plan Defaults
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <div>
           <p className="text-slate-300 text-sm">
@@ -357,7 +407,7 @@ export default function TenantDetail() {
 
           {/* Products */}
           <TabsContent value="products">
-            <ProductsTab tenantId={tenantId} />
+            <ProductsTab tenantId={tenantId} subscription={subscription} />
           </TabsContent>
 
           {/* Activity */}

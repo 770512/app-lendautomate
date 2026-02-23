@@ -1,0 +1,42 @@
+{
+  "query": "SELECT u.id, u.name, u.email, u.role, u.status, t.name as tenant_name FROM users u LEFT JOIN tenants t ON t.id = u.tenantId ORDER BY u.role, u.id LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT u.id, u.name, u.email, u.role, u.status, t.name as tenant_name FROM users u LEFT JOIN tenants t ON t.id = u.tenantId ORDER BY u.role, u.id LIMIT 30;",
+  "rows": [
+    {
+      "id": "330109",
+      "name": "Nitin Nimbalkar",
+      "email": "nitin.nimbalkar7@gmail.com",
+      "role": "user",
+      "status": "inactive",
+      "tenant_name": "Vivek Ghai Capital"
+    },
+    {
+      "id": "330232",
+      "name": "Nitisha Nimbalkar",
+      "email": "nitisha.nimbalkar7@gmail.com",
+      "role": "admin",
+      "status": "active",
+      "tenant_name": "Nitisha Nimbalkar's Organization"
+    },
+    {
+      "id": "4",
+      "name": "Vivek Ghai",
+      "email": "vivghai@gmail.com",
+      "role": "super_admin",
+      "status": "active",
+      "tenant_name": "Vivek Ghai Capital"
+    },
+    {
+      "id": "30001",
+      "name": "Vivek Ghai",
+      "email": "vivghai@gmail.com",
+      "role": "super_admin",
+      "status": "active",
+      "tenant_name": "vivghai's Organization"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\trole\tstatus\ttenant_name\n330109\tNitin Nimbalkar\tnitin.nimbalkar7@gmail.com\tuser\tinactive\tVivek Ghai Capital\n330232\tNitisha Nimbalkar\tnitisha.nimbalkar7@gmail.com\tadmin\tactive\tNitisha Nimbalkar's Organization\n4\tVivek Ghai\tvivghai@gmail.com\tsuper_admin\tactive\tVivek Ghai Capital\n30001\tVivek Ghai\tvivghai@gmail.com\tsuper_admin\tactive\tvivghai's Organization\n",
+  "stderr": "",
+  "execution_time_ms": 1691
+}

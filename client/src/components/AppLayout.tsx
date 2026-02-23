@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { type ReactNode, useState } from "react";
 import { HelpPanel, HelpButton } from "@/components/HelpPanel";
 import { HelpProvider, useHelp } from "@/contexts/HelpContext";
+import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -300,6 +301,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   });
   const pendingSignaturesCount = pendingSignaturesData?.count ?? 0;
 
+  // Onboarding wizard — show for tenant users who haven't completed setup
+  const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    enabled: !isSuperAdmin && !!localUser,
+  });
+  const showWizard = !isSuperAdmin && !!localUser && onboardingStatus?.complete === false;
   // Tenant product config — determines which modules are visible in the sidebar
   const { data: myProducts } = trpc.myProducts.get.useQuery(undefined, {
     retry: false,
@@ -329,6 +337,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
+      {/* Onboarding wizard overlay — shown for new tenants on first login */}
+      {showWizard && (
+        <OnboardingWizard
+          tenantName={onboardingStatus?.tenantName}
+          onComplete={() => refetchOnboarding()}
+        />
+      )}
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-20 bg-black/50 lg:hidden" onClick={() => setSidebarOpen(false)} />

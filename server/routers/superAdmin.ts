@@ -12,6 +12,37 @@ import { notifyOwner } from "../_core/notification";
 import { sendEmail, buildTenantInviteEmail } from "../_core/email";
 import { eq, desc, count, sql, and, like } from "drizzle-orm";
 
+// ─── Plan → Product Defaults ─────────────────────────────────────────────────
+// Defines which modules are enabled by default for each subscription plan code.
+// When a plan is assigned, tenantProducts is upserted with these defaults.
+// Super admins can still override individual modules from the Products tab.
+const PLAN_PRODUCT_DEFAULTS: Record<string, Partial<Record<string, boolean>>> = {
+  starter: {
+    deals: true, loans: true, leads: true,
+    funds: false, investors: false, syndication: false,
+    collections: true, documents: true, reports: true,
+    automation: false, workflowBuilder: false, integrations: false,
+    taxForms: false, investorPortal: false, creditDecisioning: false,
+    userManagement: true, rolesPermissions: false, auditLog: true,
+  },
+  professional: {
+    deals: true, loans: true, leads: true,
+    funds: true, investors: true, syndication: false,
+    collections: true, documents: true, reports: true,
+    automation: true, workflowBuilder: true, integrations: true,
+    taxForms: true, investorPortal: true, creditDecisioning: true,
+    userManagement: true, rolesPermissions: true, auditLog: true,
+  },
+  enterprise: {
+    deals: true, loans: true, leads: true,
+    funds: true, investors: true, syndication: true,
+    collections: true, documents: true, reports: true,
+    automation: true, workflowBuilder: true, integrations: true,
+    taxForms: true, investorPortal: true, creditDecisioning: true,
+    userManagement: true, rolesPermissions: true, auditLog: true,
+  },
+};
+
 // ─── Super Admin Guard Middleware ─────────────────────────────────────────────
 const superAdminProcedure = protectedProcedure.use(({ ctx, next }) => {
   if (ctx.user.role !== "super_admin") {
@@ -401,7 +432,30 @@ export const superAdminRouter = router({
         currentPeriodStart: now,
         currentPeriodEnd: periodEnd,
       });
-      return { success: true };
+
+      // Auto-configure tenantProducts based on the plan's defaults
+      const [plan] = await db.select().from(subscriptionPlans)
+        .where(eq(subscriptionPlans.id, input.planId)).limit(1);
+      if (plan) {
+        const planCode = plan.code.toLowerCase();
+        const defaults = PLAN_PRODUCT_DEFAULTS[planCode];
+        if (defaults) {
+          const existing = await db.select({ id: tenantProducts.id })
+            .from(tenantProducts)
+            .where(eq(tenantProducts.tenantId, input.tenantId))
+            .limit(1);
+          if (existing.length > 0) {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await db.update(tenantProducts).set(defaults as any)
+              .where(eq(tenantProducts.tenantId, input.tenantId));
+          } else {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            await db.insert(tenantProducts).values({ tenantId: input.tenantId, ...defaults } as any);
+          }
+        }
+      }
+
+      return { success: true, planCode: plan?.code };
     }),
 
   // ─── Platform Config ────────────────────────────────────────────────────────

@@ -27,6 +27,7 @@ export const tenants = mysqlTable("tenants", {
   primaryColor: varchar("primaryColor", { length: 7 }).default("#1e3a5f"),
   secondaryColor: varchar("secondaryColor", { length: 7 }).default("#0d9488"),
   portalSubdomain: varchar("portalSubdomain", { length: 100 }),
+  onboardingComplete: boolean("onboardingComplete").default(false).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

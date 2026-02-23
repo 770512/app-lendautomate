@@ -117,6 +117,7 @@ export default function Dashboard() {
       bg: "bg-emerald-50",
       value: isLoading ? null : formatCurrency(totalAUM),
       description: `${stats?.loans.active ?? "\u2014"} active loans + ${stats?.funds.active ?? "\u2014"} active funds`,
+      href: "/loans",
     },
     {
       label: "Pipeline Deals",
@@ -125,6 +126,7 @@ export default function Dashboard() {
       bg: "bg-blue-50",
       value: isLoading ? null : String(pipelineCount),
       description: `${stats?.deals.fundedCount ?? "\u2014"} funded this period`,
+      href: "/deals",
     },
     {
       label: "Delinquent Loans",
@@ -142,6 +144,7 @@ export default function Dashboard() {
       bg: "bg-purple-50",
       value: isLoading ? null : String(totalInvestors),
       description: `${stats?.funds.total ?? "\u2014"} funds \u00b7 ${formatCurrency(stats?.funds.totalCommitted ?? 0)} committed`,
+      href: "/investors",
     },
   ];
 

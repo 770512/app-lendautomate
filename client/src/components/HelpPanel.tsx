@@ -494,11 +494,29 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Deploying Capital",
         content:
-          "Capital is deployed when a loan is linked to a fund. From the Loan Detail page, you can associate a loan with one or more funds. The fund's deployed capital updates automatically.",
+          "Capital is deployed when a loan is linked to a fund. From the Loan Detail page, you can associate a loan with one or more funds. The fund's deployed capital updates automatically. The fund dashboard shows Committed Capital, Deployed Capital, Available Capital, and Returned Capital.",
+      },
+      {
+        title: "Issuing a Capital Call",
+        content:
+          "When a new loan is ready to fund, issue a capital call to collect investor contributions. Go to the Fund Detail page \u2192 Capital Calls tab \u2192 'New Capital Call'. Enter the call amount, due date, and a memo explaining the purpose (e.g. 'Funding Loan LN-2025-0012 \u2014 123 Main St'). The system sends email notifications to all investors with their pro-rata share. Track funding status (Pending / Partially Funded / Fully Funded) in real time.",
+      },
+      {
+        title: "Recording Distributions",
+        content:
+          "When the fund earns income (interest payments, origination fees), record a distribution from the Fund Detail page \u2192 Distributions tab \u2192 'New Distribution'. Enter the distribution date, total amount, and type (Interest Income, Return of Capital, Preferred Return). The system calculates each investor's share based on their ownership percentage and records it in their investor ledger.",
+      },
+      {
+        title: "Closing a Fund",
+        content:
+          "To close a fund, ensure all loans are paid off or sold, all distributions are recorded, and all capital is returned. Change the fund status to 'Closed' from the Fund Detail page. The system generates a final performance report showing IRR, total distributions, and return of capital for each investor.",
       },
     ],
     tips: [
       "Monitor the Available Capital column to know when a fund needs additional investor subscriptions.",
+      "Issue capital calls at least 5 business days before the loan funding date to allow investors time to wire funds.",
+      "Record distributions promptly after receiving loan payments \u2014 investors track their returns in the Investor Portal.",
+      "Use the Fund Performance report (Reports \u2192 Fund Reports) to generate quarterly investor statements.",
     ],
   },
 
@@ -528,11 +546,29 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Fund Subscriptions",
         content:
-          "From the investor detail page, you can add a fund subscription — select the fund, enter the commitment amount, and set the subscription date. The fund's committed capital updates automatically.",
+          "From the investor detail page, you can add a fund subscription \u2014 select the fund, enter the commitment amount, and set the subscription date. The fund's committed capital updates automatically. You can also record the subscription agreement document from this tab.",
+      },
+      {
+        title: "KYC Document Checklist",
+        content:
+          "For each investor, upload the following KYC documents from the Documents tab: Government-issued ID (passport or driver's licence), Accreditation letter (for accredited investors), Entity documents (articles of incorporation or trust agreement for entity investors), W-9 or W-8BEN (for tax reporting), Bank wire instructions. Mark each document as Verified once reviewed.",
+      },
+      {
+        title: "Accreditation Renewal",
+        content:
+          "Accreditation letters expire annually. The investor list shows an 'Accreditation Expires' column. Filter by 'Expiring Soon' to find investors whose accreditation expires within 60 days. Contact them to provide a renewed letter before the expiry date \u2014 you cannot issue capital calls to investors with expired accreditation.",
+      },
+      {
+        title: "Distribution History",
+        content:
+          "The Distributions tab on the investor detail page shows every distribution received across all fund subscriptions \u2014 date, amount, type, and the fund it came from. The total distributions column on the investor list shows lifetime distributions per investor.",
       },
     ],
     tips: [
-      "Keep accreditation expiry dates tracked — accreditation letters typically expire annually.",
+      "Keep accreditation expiry dates tracked \u2014 accreditation letters typically expire annually.",
+      "Set a calendar reminder 60 days before accreditation expiry to request renewals proactively.",
+      "Entity investors (LLCs, trusts) require additional KYC documents \u2014 check with your compliance team for the full checklist.",
+      "Use the Investor Portal preview (Admin \u2192 Investors \u2192 View Portal) to see exactly what an investor sees before sending them access.",
     ],
   },
 
@@ -543,28 +579,34 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Origination Reports",
         content:
-          "Track deal volume by stage, product type, loan officer, and time period. The Pipeline Velocity report shows average days spent in each stage.",
-        video: {
-          title: "Using the Origination Reports",
-          duration: "2:50",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
-          description: "How to read pipeline velocity and identify bottlenecks.",
-        },
+          "Monitor pipeline velocity: deals by stage, average time in each stage, funded volume by LO, and conversion rates from lead to deal to funded. The Pipeline Velocity report shows average days in each stage so you can identify bottlenecks. The LO Leaderboard ranks loan officers by funded volume, deal count, and average loan size. Export any report to CSV for use in Excel or your accounting system.",
       },
       {
         title: "Servicing Reports",
         content:
-          "Monitor portfolio performance: delinquency rates, average LTV, weighted average interest rate, and loan maturity schedule. Export to CSV for external analysis.",
+          "Monitor portfolio performance: delinquency rates, average LTV, weighted average interest rate, and loan maturity schedule. The Maturity Schedule report lists all loans by maturity date \u2014 use this to plan extension conversations. The Delinquency Report shows days past due, outstanding balance, and last contact date for each delinquent loan.",
       },
       {
         title: "Fund Reports",
         content:
-          "Review fund performance: committed vs deployed capital, investor count, average subscription size, and target vs actual returns.",
+          "Review fund performance: committed vs deployed capital, investor count, average subscription size, and target vs actual returns. The Investor Statement report generates a PDF statement per investor showing their subscriptions, capital calls, distributions, and current NAV. The Capital Call Summary report shows all open capital calls and their funding status.",
+      },
+      {
+        title: "Exporting Reports",
+        content:
+          "Every report has an Export button that downloads the data as a CSV file. The CSV includes all columns visible in the table plus additional metadata fields. For PDF exports (investor statements, decision memos), use the Print/PDF button on the individual record page.",
+      },
+      {
+        title: "Date Range Filtering",
+        content:
+          "All reports support a date range picker in the top-right corner. Use preset ranges (This Month, Last Quarter, Year to Date, Last Year) or enter a custom date range. The comparison mode shows the same period in the prior year side-by-side.",
       },
     ],
     tips: [
       "Use the date range picker to compare performance across quarters.",
       "Export any report to CSV for use in Excel or your accounting system.",
+      "Schedule a weekly export of the Delinquency Report to share with your collections team every Monday morning.",
+      "The LO Leaderboard is a great tool for team performance reviews \u2014 share it in your weekly pipeline meeting.",
     ],
   },
 
@@ -592,14 +634,31 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         },
       },
       {
+        title: "Available Triggers",
+        content:
+          "Deal Stage Changed: fires when a deal moves to a specific stage. Loan Payment Posted: fires when a payment is recorded on a loan. Loan Becomes Delinquent: fires when a loan's next due date passes without payment. Lead Created: fires when a new lead is added. Document Uploaded: fires when a document is added to a deal or loan. Capital Call Issued: fires when a capital call is created for a fund. Investor Subscription Added: fires when a new investor subscribes to a fund.",
+      },
+      {
+        title: "Available Actions",
+        content:
+          "Send Email: send a templated email to the borrower, LO, or a fixed address. Send SMS: send a text message to the borrower's phone number. Create Task: create a follow-up task assigned to the LO or a specific user. Update Deal Stage: automatically advance the deal to the next stage. Send Notification: push an in-app notification to a user or role. Generate Document: auto-generate a document from a template and attach it to the deal. Post to Webhook: send a JSON payload to an external URL (for Zapier, Salesforce, etc.).",
+      },
+      {
         title: "Testing",
         content:
-          "Use the 'Test' button to simulate the trigger and verify the actions fire correctly before enabling the automation in production.",
+          "Use the 'Test' button to simulate the trigger with a specific deal or loan without sending real notifications. Review the execution log to verify each step ran correctly. Toggle 'Active' to enable the automation in production.",
+      },
+      {
+        title: "Common Automation Templates",
+        content:
+          "Delinquency Reminder: trigger = Loan Becomes Delinquent, action = Send Email to borrower with payment instructions + Create Task for collections team. Stage Change Notification: trigger = Deal Stage Changed to Approved, action = Send Email to borrower with approval letter. Capital Call Alert: trigger = Capital Call Issued, action = Send Email to all fund investors with call details and wire instructions.",
       },
     ],
     tips: [
       "Start with a simple automation: send an email to the LO when a deal enters Underwriting.",
       "Disable automations before making bulk data changes to avoid flooding inboxes.",
+      "Use the execution log (Automation \u2192 History tab) to debug failed automations \u2014 it shows the exact error and which step failed.",
+      "Chain multiple actions in a single automation rather than creating separate automations for the same trigger \u2014 it's easier to manage.",
     ],
   },
 

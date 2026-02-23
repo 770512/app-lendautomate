@@ -912,3 +912,45 @@
 - [x] Add productKey to NavItem type in AppLayout
 - [x] Wire myProducts query into SidebarGroup to filter disabled modules from sidebar
 - [x] Write 5 vitest tests for tenantProducts logic (239 total passing)
+
+## Sprint: Help Content, Plan-Product Mapping, Onboarding Wizard, Clickable Dashboard
+
+### Dashboard Clickable Stat Cards
+- [x] Make Total AUM card link to /loans (active loans view)
+- [x] Make Pipeline Deals card link to /deals
+- [x] Make Delinquent Loans card link to /loans/delinquent
+- [x] Make Fund Investors card link to /investors
+- [x] Make all Quick Actions cards already navigate (verify)
+- [x] Make Portfolio Summary cards (Loan Portfolio, Fund AUM, etc.) clickable
+
+### Help Drawer Content (16 modules)
+- [x] Dashboard help content
+- [x] Leads help content
+- [x] Deals help content
+- [x] Loans help content
+- [x] Funds help content
+- [x] Investors help content
+- [x] Collections help content
+- [x] Documents help content
+- [x] Reports help content
+- [x] Automation help content
+- [x] Workflow Builder help content
+- [x] Integrations help content
+- [x] Tax Forms help content
+- [x] Credit Decisioning help content
+- [x] Users help content
+- [x] Roles & Permissions help content
+- [x] Audit Log help content
+
+### Plan-to-Product Mapping
+- [x] Define module sets per plan (Starter, Growth, Enterprise) in shared config
+- [x] Auto-apply product config when a plan is assigned to a tenant (assignPlan procedure)
+- [x] Show module restrictions on the plan card in Subscriptions tab
+- [x] Update Products tab UI to show which modules are locked by plan tier
+
+### Tenant Onboarding Wizard
+- [x] Add onboardingComplete boolean field to tenants table + migration
+- [x] Build OnboardingWizard component (multi-step: Welcome → Create Users → Configure Products → Assign Plan → Done)
+- [x] Show wizard automatically on first login if onboardingComplete is false
+- [x] Add onboarding.complete procedure to mark tenant as onboarded
+- [x] Add skip/dismiss option for existing tenants

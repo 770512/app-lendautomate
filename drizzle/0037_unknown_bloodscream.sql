@@ -1,0 +1,1 @@
+ALTER TABLE `tenants` ADD `onboardingComplete` boolean DEFAULT false NOT NULL;

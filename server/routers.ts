@@ -23,7 +23,7 @@ import { syndicationRouter } from "./routers/syndication";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users } from "../drizzle/schema";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
@@ -1490,6 +1490,41 @@ export const appRouter = router({
   plaid: plaidRouter,
   syndication: syndicationRouter,
   superAdmin: superAdminRouter,
+  onboarding: router({
+    getStatus: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) return { complete: true };
+      const [tenant] = await db.select({ onboardingComplete: tenants.onboardingComplete, name: tenants.name })
+        .from(tenants).where(eq(tenants.id, ctx.user.tenantId)).limit(1);
+      return { complete: tenant?.onboardingComplete ?? true, tenantName: tenant?.name };
+    }),
+    complete: protectedProcedure
+      .input(z.object({ tenantName: z.string().min(2).optional() }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db || !ctx.user.tenantId) return { success: false };
+        if (input.tenantName) {
+          await db.update(tenants).set({ onboardingComplete: true, name: input.tenantName }).where(eq(tenants.id, ctx.user.tenantId));
+        } else {
+          await db.update(tenants).set({ onboardingComplete: true }).where(eq(tenants.id, ctx.user.tenantId));
+        }
+        return { success: true };
+      }),
+    inviteUser: protectedProcedure
+      .input(z.object({ name: z.string().min(2), email: z.string().email(), role: z.enum(["user", "admin"]).default("user") }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db || !ctx.user.tenantId) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+        const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
+        if (existing.length > 0) throw new TRPCError({ code: "CONFLICT", message: "User with this email already exists" });
+        const openId = `onboard_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        await db.insert(users).values({
+          name: input.name, email: input.email, role: input.role,
+          tenantId: ctx.user.tenantId, openId, status: "pending",
+        });
+        return { success: true };
+      }),
+  }),
   myProducts: router({
     get: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
