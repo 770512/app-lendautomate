@@ -2385,6 +2385,7 @@ export const brokerPortalSessions = mysqlTable("broker_portal_sessions", {
   tenantId: int("tenantId").notNull().references(() => tenants.id),
   token: varchar("token", { length: 128 }).notNull(),
   expiresAt: timestamp("expiresAt").notNull(),
+  reminderSentAt: timestamp("reminderSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   uniqueIndex("uq_bps_token").on(t.token),

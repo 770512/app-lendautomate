@@ -6,9 +6,10 @@ import {
   brokers, brokerages, brokerPortalSessions, brokerDealSubmissions,
   brokerCommissions, dealBrokerAssignments, deals, tenants, tenantSettings,
 } from "../../drizzle/schema";
-import { eq, and, desc, count, sum, sql, gte } from "drizzle-orm";
+import { eq, and, desc, count, sum, sql, gte, lte } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { sendEmail } from "../_core/email";
+import { createDeal, generateLoanNumber } from "../deals.db";
 
 const SESSION_TTL_HOURS = 24;
 
@@ -453,6 +454,70 @@ export const brokerPortalRouter = router({
         .update(brokerDealSubmissions)
         .set({ status: input.status, lenderNotes: input.lenderNotes, reviewedByUserId: ctx.user.id, reviewedAt: new Date() })
         .where(and(eq(brokerDealSubmissions.id, input.id), eq(brokerDealSubmissions.tenantId, tenantId)));
+      // Auto-create Deal when converting, if not already linked
+      if (input.status === "converted" && !submission.dealId) {
+        try {
+          const loanNumber = generateLoanNumber(tenantId);
+          const dealId = await createDeal({
+            tenantId,
+            loanNumber,
+            borrowerFirstName: submission.borrowerFirstName,
+            borrowerLastName: submission.borrowerLastName,
+            borrowerEmail: submission.borrowerEmail ?? null,
+            borrowerPhone: submission.borrowerPhone ?? null,
+            borrowerCompany: null,
+            coBorrowerName: null,
+            propertyAddress: submission.propertyAddress ?? null,
+            propertyCity: submission.propertyCity ?? null,
+            propertyState: submission.propertyState ?? null,
+            propertyZip: submission.propertyZip ?? null,
+            propertyType: submission.propertyType ?? null,
+            propertyValue: null,
+            productType: submission.productType ?? "bridge",
+            loanPurpose: submission.loanPurpose ?? null,
+            loanAmount: String(submission.loanAmount ?? "0"),
+            interestRate: null,
+            termMonths: null,
+            amortizationMonths: null,
+            ltv: submission.ltv ? String(submission.ltv) : null,
+            arv: null,
+            arvLtv: null,
+            originationFee: null,
+            originationFeePercent: null,
+            processingFee: null,
+            paymentType: null,
+            prepaymentPenalty: null,
+            prepaymentMonths: null,
+            jurisdiction: null,
+            currency: "USD",
+            constructionBudget: null,
+            numberOfDraws: null,
+            rehabBudget: null,
+            creditScore: submission.creditScore ?? null,
+            targetCloseDate: null,
+            stage: "application",
+            assignedLO: null,
+            assignedUW: null,
+            leadId: null,
+          });
+          // Link the deal back to the submission
+          await db
+            .update(brokerDealSubmissions)
+            .set({ dealId })
+            .where(eq(brokerDealSubmissions.id, input.id));
+          // Assign broker to the new deal
+          await db.insert(dealBrokerAssignments).values({
+            tenantId,
+            dealId,
+            brokerId: submission.brokerId,
+            feeType: "PERCENT",
+            feeValue: "0",
+            overrideFlag: false,
+          });
+        } catch (e) {
+          console.error("[BrokerPortal] Failed to auto-create deal from submission:", e);
+        }
+      }
       // Send email notification to broker
       if (broker?.email) {
         const statusLabels: Record<string, string> = {

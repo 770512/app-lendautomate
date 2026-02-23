@@ -104,6 +104,7 @@ export default function Dashboard() {
   const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
+  const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
     undefined,
     { enabled: !!localUser && localUser.role === "admin" }
@@ -159,6 +160,15 @@ export default function Dashboard() {
       value: isLoading ? null : String(totalInvestors),
       description: `${stats?.funds.total ?? "\u2014"} funds \u00b7 ${formatCurrency(stats?.funds.totalCommitted ?? 0)} committed`,
       href: "/investors",
+    },
+    {
+      label: "Pending Submissions",
+      icon: FileText,
+      color: (pendingSubmissions?.count ?? 0) > 0 ? "text-amber-600" : "text-slate-400",
+      bg: (pendingSubmissions?.count ?? 0) > 0 ? "bg-amber-50" : "bg-slate-50",
+      value: isLoading ? null : String(pendingSubmissions?.count ?? 0),
+      description: "Broker submissions awaiting review",
+      href: "/brokers",
     },
   ];
 

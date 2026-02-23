@@ -25,7 +25,7 @@ import { syndicationRouter } from "./routers/syndication";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
@@ -1424,6 +1424,22 @@ const dashboardRouter = router({
         fundedCount: Number(fundedCount),
       },
     };
+  }),
+  getPendingSubmissions: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = (ctx.user as any).tenantId;
+    if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) return { count: 0 };
+    const [row] = await db
+      .select({ total: drizzleSql<number>`count(*)` })
+      .from(brokerDealSubmissions)
+      .where(
+        and(
+          eq(brokerDealSubmissions.tenantId, tenantId),
+          drizzleInArray(brokerDealSubmissions.status, ["submitted", "under_review"])
+        )
+      );
+    return { count: Number(row?.total ?? 0) };
   }),
 });
 // ─────────────────────────────────────────────

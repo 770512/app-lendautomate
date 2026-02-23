@@ -960,6 +960,78 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Use the Investor Portal preview (Admin → Investors → View Portal) to see exactly what an investor sees before sending them access.",
     ],
   },
+  "/brokers": {
+    pageTitle: "Broker Management",
+    summary: "Manage your broker network — onboard brokers, track commissions, review portal submissions, and monitor performance.",
+    sections: [
+      {
+        title: "Adding a Broker",
+        content:
+          "Click '+ New Broker' to register a broker. Enter their name, email, phone, NMLS ID, and state/province. Optionally link them to a brokerage. Set their default fee type (Flat, Percent, or Points) and fee value — this is used as the default when assigning them to a deal.",
+      },
+      {
+        title: "Assigning a Broker to a Deal",
+        content:
+          "On the Deal Create or Deal Edit form, use the 'Broker' dropdown to assign a broker at origination. The broker's default fee is pre-filled but can be overridden. Only one broker can be assigned per deal.",
+      },
+      {
+        title: "Commission Ledger",
+        content:
+          "Open a broker's detail page and click the 'Commissions' tab to view all commissions linked to that broker. The monthly bar chart shows paid vs pending commissions over the last 12 months. Use the 'Record Commission' button to manually log a commission.",
+      },
+      {
+        title: "Deal Submissions Tab",
+        content:
+          "The 'Submissions' tab on a broker's detail page shows all deals submitted by that broker through the Broker Portal. Use the Review dropdown to change a submission's status: Under Review, Approved, Declined, or Converted. When you set a submission to 'Converted', a new Deal is automatically created and pre-populated with the borrower and loan details. The broker receives an email notification when the status changes.",
+      },
+      {
+        title: "Broker Portal Access",
+        content:
+          "Brokers access their portal at /broker-portal. They log in via a magic link sent to their registered email — no password required. Sessions are valid for 24 hours. Brokers receive an automated reminder email 1 hour before their session expires.",
+      },
+    ],
+    tips: [
+      "Set a broker's default fee type and value when creating them — it saves time when assigning them to deals.",
+      "Use the Submissions tab to review broker-submitted deals before converting them to official pipeline deals.",
+      "The Commission Ledger chart gives management a quick view of broker cost trends over the last 12 months.",
+    ],
+  },
+  "/broker-portal": {
+    pageTitle: "Broker Portal",
+    summary: "The broker-facing portal — submit deals, view commissions, track rankings, and manage your profile.",
+    sections: [
+      {
+        title: "Logging In",
+        content:
+          "Visit /broker-portal/login and enter your registered email address. A magic link will be sent to your inbox — click it to log in instantly. No password is required. Sessions last 24 hours; you will receive a reminder email before your session expires.",
+      },
+      {
+        title: "Submitting a Deal",
+        content:
+          "Click 'Submit a Deal' on the Dashboard or My Deals tab. The 3-step wizard collects: (1) Borrower information — name, email, phone, credit score; (2) Property and loan details — address, property type, loan amount, LTV, purpose, product type; (3) Review and submit. You can save a draft at any step and return to it later.",
+      },
+      {
+        title: "Tracking Submissions",
+        content:
+          "The 'My Deals' tab shows all your submitted deals with their current status: Draft, Submitted, Under Review, Approved, Declined, or Converted. You will receive an email notification whenever a lender updates the status of your submission.",
+      },
+      {
+        title: "Commission Statements",
+        content:
+          "The 'Commissions' tab shows your full commission history with paid and pending totals. Use the From/To date pickers to filter by date range, then click 'Statement' to download a print-ready HTML statement. Use your browser's Print function (Ctrl+P / Cmd+P) to save it as a PDF.",
+      },
+      {
+        title: "Leaderboard",
+        content:
+          "The Leaderboard tab shows broker rankings by total deal volume. Switch between YTD, MTD, and All-Time views. Your own rank is highlighted. Rankings update in real time as deals are processed.",
+      },
+    ],
+    tips: [
+      "Save drafts as you go — the wizard auto-saves your progress so you can return to incomplete submissions.",
+      "Check the Commissions tab regularly to track pending payments and download statements for your records.",
+      "The leaderboard resets at the start of each month for MTD rankings.",
+    ],
+  },
   "/tenants": {
     pageTitle: "Tenant Configuration",
     summary: "Configure your lending platform — products, fees, eligibility rules, notifications, and branding.",
