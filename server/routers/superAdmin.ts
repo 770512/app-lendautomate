@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { router, protectedProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import {
@@ -639,6 +639,68 @@ export const superAdminRouter = router({
         .set({ status: "revoked" })
         .where(eq(tenantInvites.id, input.inviteId));
       return { success: true };
+    }),
+
+  // Public procedure — no auth required (used by invite acceptance page)
+  getInviteByToken: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const rows = await db.select().from(tenantInvites)
+        .where(eq(tenantInvites.token, input.token))
+        .limit(1);
+      const invite = rows[0];
+      if (!invite) throw new TRPCError({ code: "NOT_FOUND", message: "Invitation not found" });
+      if (invite.status === "revoked") throw new TRPCError({ code: "FORBIDDEN", message: "This invitation has been revoked" });
+      if (invite.status === "accepted") throw new TRPCError({ code: "CONFLICT", message: "This invitation has already been accepted" });
+      if (invite.expiresAt && new Date(invite.expiresAt) < new Date()) {
+        await db.update(tenantInvites).set({ status: "expired" }).where(eq(tenantInvites.id, invite.id));
+        throw new TRPCError({ code: "FORBIDDEN", message: "This invitation has expired" });
+      }
+      return { companyName: invite.companyName, contactName: invite.contactName, email: invite.email, message: invite.message, expiresAt: invite.expiresAt };
+    }),
+
+  acceptInvite: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      companyName: z.string().min(2),
+      subdomain: z.string().min(2).regex(/^[a-z0-9-]+$/, "Only lowercase letters, numbers and hyphens"),
+      country: z.enum(["US", "CA", "AU", "GB", "NZ"]),
+      adminName: z.string().min(2),
+      adminEmail: z.string().email(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      // Validate invite
+      const rows = await db.select().from(tenantInvites).where(eq(tenantInvites.token, input.token)).limit(1);
+      const invite = rows[0];
+      if (!invite) throw new TRPCError({ code: "NOT_FOUND", message: "Invitation not found" });
+      if (invite.status !== "pending") throw new TRPCError({ code: "FORBIDDEN", message: `Invitation is ${invite.status}` });
+      if (invite.expiresAt && new Date(invite.expiresAt) < new Date()) {
+        await db.update(tenantInvites).set({ status: "expired" }).where(eq(tenantInvites.id, invite.id));
+        throw new TRPCError({ code: "FORBIDDEN", message: "Invitation has expired" });
+      }
+      // Check subdomain uniqueness
+      const existing = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.subdomain, input.subdomain)).limit(1);
+      if (existing.length > 0) throw new TRPCError({ code: "CONFLICT", message: "This subdomain is already taken" });
+      // Create tenant
+      const currency = input.country === "CA" ? "CAD" : input.country === "AU" ? "AUD" : input.country === "GB" ? "GBP" : "USD";
+      const tenantResult = await db.insert(tenants).values({
+        name: input.companyName,
+        subdomain: input.subdomain,
+        country: input.country as any,
+        currency: currency as any,
+        status: "trial",
+      });
+      const tenantId = Number((tenantResult as any).insertId);
+      // Mark invite accepted
+      await db.update(tenantInvites).set({ status: "accepted", acceptedAt: new Date(), tenantId }).where(eq(tenantInvites.id, invite.id));
+      // Notify owner
+      await notifyOwner({
+        title: `New Tenant Onboarded: ${input.companyName}`,
+        content: `${input.adminName} (${input.adminEmail}) has accepted the invitation and set up their company "${input.companyName}" with subdomain "${input.subdomain}.lendautomate.com". Tenant ID: ${tenantId}.`,
+      });
+      return { success: true, tenantId, subdomain: input.subdomain, loginUrl: `/` };
     }),
 
   // ─── Subscription Expiry Check ──────────────────────────────────────────────

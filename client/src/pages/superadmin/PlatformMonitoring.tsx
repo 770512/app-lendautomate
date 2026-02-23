@@ -16,6 +16,7 @@ const jobLabels: Record<string, string> = {
   pending_deals_digest: "Pending Deals Digest",
   nav_calculation: "NAV Calculation",
   report_generation: "Report Generation",
+  subscription_expiry_check: "Subscription Expiry Check",
 };
 
 const statusIcons: Record<string, React.ReactNode> = {
@@ -36,7 +37,7 @@ export default function PlatformMonitoring() {
   
   const utils = trpc.useUtils();
   const [statusFilter, setStatusFilter] = useState("all");
-  type JobName = "delinquency_check" | "interest_accrual" | "maturity_notice" | "pending_deals_digest" | "nav_calculation" | "report_generation";
+  type JobName = "delinquency_check" | "interest_accrual" | "maturity_notice" | "pending_deals_digest" | "nav_calculation" | "report_generation" | "subscription_expiry_check";
   const [selectedJob, setSelectedJob] = useState<JobName>("delinquency_check");
 
   const { data: jobs, isLoading } = trpc.superAdmin.listJobs.useQuery({
@@ -48,6 +49,17 @@ export default function PlatformMonitoring() {
     onSuccess: (data) => {
       utils.superAdmin.listJobs.invalidate();
       toast.success("Job triggered: " + data.message);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const expiryCheckMutation = trpc.superAdmin.checkExpiringSubscriptions.useMutation({
+    onSuccess: (data) => {
+      if (data.expiringCount > 0) {
+        toast.warning(`Found ${data.expiringCount} subscription(s) expiring within 7 days. Owner notified.`);
+      } else {
+        toast.success("No subscriptions expiring within 7 days.");
+      }
     },
     onError: (e) => toast.error(e.message),
   });
@@ -119,6 +131,22 @@ export default function PlatformMonitoring() {
                 <p className="text-xs text-slate-500">
                   Manual triggers run immediately and are logged in the job history below.
                 </p>
+                <div className="border-t border-slate-800 pt-3 mt-1">
+                  <p className="text-xs text-slate-400 mb-2">Quick Actions</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => expiryCheckMutation.mutate()}
+                    disabled={expiryCheckMutation.isPending}
+                    className="w-full border-amber-700/50 text-amber-400 hover:bg-amber-900/20 bg-transparent text-xs"
+                  >
+                    {expiryCheckMutation.isPending ? (
+                      <><Loader2 className="w-3 h-3 mr-1.5 animate-spin" /> Checking...</>
+                    ) : (
+                      <><AlertTriangle className="w-3 h-3 mr-1.5" /> Check Expiring Subscriptions</>
+                    )}
+                  </Button>
+                </div>
               </div>
 
               {/* Scheduled Jobs Status */}
@@ -130,6 +158,7 @@ export default function PlatformMonitoring() {
                     { name: "Interest Accrual", schedule: "Monthly 1st", status: "active" },
                     { name: "Maturity Notices", schedule: "Daily 7:00 AM", status: "active" },
                     { name: "Deals Digest", schedule: "Hourly (weekdays)", status: "active" },
+                    { name: "Subscription Expiry", schedule: "Daily 8:00 AM", status: "active" },
                   ].map((job) => (
                     <div key={job.name} className="flex items-center justify-between">
                       <div>

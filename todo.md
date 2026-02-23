@@ -864,3 +864,11 @@
 - [ ] Wire subscription expiry check to a scheduled background job (runs daily)
 - [ ] Send owner notification for subscriptions expiring within 7 days
 - [ ] Save checkpoint
+
+## Sprint 23 — Invite Onboarding & Monitoring Enhancements
+
+- [ ] acceptInvite tRPC procedure (validate token, create tenant + admin user)
+- [ ] /invite/accept landing page (branded, multi-step onboarding form)
+- [ ] Route /invite/accept registered in App.tsx
+- [ ] Manual Check button on Platform Monitoring page
+- [ ] Three-tier subscription expiry alerts (30d, 14d, 1d) in subscription-expiry-cron.ts
