@@ -1213,6 +1213,22 @@ const dashboardRouter = router({
     });
   }),
 
+  getPendingSignaturesCount: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+    const tenantId = ctx.user.tenantId;
+    const db = await getDb();
+    if (!db) return { count: 0 };
+    const rows = await db
+      .select({ id: eSignEnvelopes.id })
+      .from(eSignEnvelopes)
+      .where(
+        and(
+          eq(eSignEnvelopes.tenantId, tenantId),
+          drizzleInArray(eSignEnvelopes.status, ["sent", "delivered"])
+        )
+      );
+    return { count: rows.length };
+  }),
   listAllDocuments: protectedProcedure
     .input(z.object({
       status: z.enum(["required", "pending", "received", "approved", "rejected", "waived", "all"]).optional().default("all"),

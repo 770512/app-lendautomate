@@ -768,3 +768,13 @@
 - [x] Add Documents nav item to Servicing section in AppLayout sidebar
 - [x] Register /documents route in App.tsx
 - [x] Write 19 unit tests for new procedures (documents.test.ts) — all 187 tests pass
+
+## Sprint 17 — Pending Signatures Badge, PDF Generation, Integrations Verification
+
+- [x] Add getPendingSignaturesCount procedure to dashboardRouter
+- [x] Add violet pending signatures badge to Deals nav link in AppLayout sidebar
+- [x] Add generatePdf procedure to docTemplates router (PDFKit + html-to-text + S3 upload)
+- [x] Add Download PDF button to GenerateDocDialog success state
+- [x] Verify Integrations page renders all 10 cards correctly (was already working)
+- [x] Write Sprint 17 unit tests (16 tests: badge count logic, PDF generation, merge field rendering)
+- [x] All 203 tests passing, TypeScript 0 errors

@@ -58,6 +58,22 @@ export function GenerateDocDialog({ open, onClose, dealId, loanId, loanNumber, o
     onError: (e: any) => toast.error(e.message),
   });
 
+  const generatePdfMutation = trpc.docTemplates.generatePdf.useMutation({
+    onSuccess: (result: any) => {
+      // Trigger browser download via the S3 URL
+      const a = document.createElement("a");
+      a.href = result.url;
+      a.download = result.fileName;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      toast.success("PDF downloaded successfully");
+    },
+    onError: (e: any) => toast.error(`PDF generation failed: ${e.message}`),
+  });
+
   function handleGenerate() {
     if (!selectedTemplateId) return;
     generateMutation.mutate({
@@ -109,14 +125,23 @@ export function GenerateDocDialog({ open, onClose, dealId, loanId, loanNumber, o
               <p className="text-lg font-semibold">{generated.name}</p>
               <p className="text-sm text-muted-foreground mt-1">Document generated and saved successfully.</p>
             </div>
-            <div className="flex gap-3">
+            <div className="flex gap-3 flex-wrap justify-center">
               <Button variant="outline" onClick={() => setGenerated(null)}>
                 <FileText className="w-4 h-4 mr-2" />
                 Generate Another
               </Button>
-              <Button onClick={handleDownload}>
+              <Button variant="outline" onClick={handleDownload}>
                 <Download className="w-4 h-4 mr-2" />
                 Download HTML
+              </Button>
+              <Button
+                onClick={() => generated && generatePdfMutation.mutate({ generatedDocId: generated.id })}
+                disabled={generatePdfMutation.isPending}
+              >
+                {generatePdfMutation.isPending
+                  ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  : <Download className="w-4 h-4 mr-2" />}
+                {generatePdfMutation.isPending ? "Generating PDF…" : "Download PDF"}
               </Button>
             </div>
           </div>

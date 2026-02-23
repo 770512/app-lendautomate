@@ -128,6 +128,7 @@ function SidebarGroup({
   delinquentCount,
   maturityCount,
   pendingDealsCount,
+  pendingSignaturesCount,
   collapsed,
   onToggle,
 }: {
@@ -139,6 +140,7 @@ function SidebarGroup({
   delinquentCount: number;
   maturityCount: number;
   pendingDealsCount: number;
+  pendingSignaturesCount: number;
   collapsed: boolean;
   onToggle: () => void;
 }) {
@@ -176,6 +178,7 @@ function SidebarGroup({
                 const isMaturingSoon = item.href === "/loans/maturing";
                 const isLoans = item.href === "/loans";
                 const isDeals = item.href === "/deals";
+                const isEsign = item.href === "/esign";
 
                 return (
                   <button
@@ -208,7 +211,13 @@ function SidebarGroup({
                         {pendingDealsCount > 99 ? "99+" : pendingDealsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Violet badge: pending e-signatures awaiting action — shown on Deals link */}
+                    {isDeals && pendingSignaturesCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-violet-500 text-white leading-none">
+                        {pendingSignaturesCount > 99 ? "99+" : pendingSignaturesCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -272,6 +281,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     retry: false,
   });
   const pendingDealsCount = pendingDealsData?.count ?? 0;
+
+  // Pending e-signatures (sent/delivered envelopes) — violet badge on E-Sign link
+  const { data: pendingSignaturesData } = trpc.dashboard.getPendingSignaturesCount.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const pendingSignaturesCount = pendingSignaturesData?.count ?? 0;
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => { clearLocalAuth(); navigate("/login"); },
@@ -342,6 +358,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               delinquentCount={delinquentCount}
               maturityCount={maturityCount}
               pendingDealsCount={pendingDealsCount}
+              pendingSignaturesCount={pendingSignaturesCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
             />
