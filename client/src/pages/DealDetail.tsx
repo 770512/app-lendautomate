@@ -18,8 +18,9 @@ import {
   ArrowLeft, Building2, User, Users, DollarSign, FileText, CheckSquare,
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
-  ShieldCheck, ShieldAlert, RefreshCw, ShieldOff
+  ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
 } from "lucide-react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
 import { CreditBureauTab } from "@/components/CreditBureauTab";
@@ -103,7 +104,20 @@ export default function DealDetail() {
 
   const utils = trpc.useUtils();
   const { user } = useAuth();
+  const [genDocPreviewId, setGenDocPreviewId] = useState<number | null>(null);
+  const [genDocPdfLoading, setGenDocPdfLoading] = useState<number | null>(null);
   const { data, isLoading } = trpc.deals.get.useQuery({ id: dealId });
+  const { data: generatedDocsData } = trpc.docTemplates.listGenerated.useQuery(
+    { dealId },
+    { enabled: dealId > 0 }
+  );
+  const generatePdfMutation = trpc.docTemplates.generatePdf.useMutation({
+    onSuccess: (res) => {
+      window.open(res.url, "_blank");
+      setGenDocPdfLoading(null);
+    },
+    onError: (e) => { toast.error(e.message); setGenDocPdfLoading(null); },
+  });
   const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
   const assignMember = trpc.deals.assign.useMutation({
     onSuccess: () => { toast.success("Assignment updated"); utils.deals.get.invalidate({ id: dealId }); },
@@ -437,6 +451,7 @@ export default function DealDetail() {
           <TabsTrigger value="open-banking">Open Banking</TabsTrigger>
           <TabsTrigger value="syndication">Syndication</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
+          <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
               <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
@@ -954,6 +969,95 @@ export default function DealDetail() {
             borrowerEmail={deal.borrowerEmail ?? undefined}
             coBorrowerName={(deal as any).coBorrowerName ?? undefined}
           />
+        </TabsContent>
+
+        {/* Generated Docs Tab */}
+        <TabsContent value="gen-docs">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <FolderOpen className="h-4 w-4 text-violet-600" /> Generated Documents
+                </CardTitle>
+                <Button size="sm" variant="outline" onClick={() => setShowGenerateDoc(true)}>
+                  <Plus className="h-4 w-4 mr-1" /> Generate New
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {(generatedDocsData ?? []).length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <FolderOpen className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                  <p className="text-sm">No documents generated yet.</p>
+                  <p className="text-xs mt-1">Use the Generate Document button to create one from a template.</p>
+                </div>
+              ) : (
+                <>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Document Name</TableHead>
+                        <TableHead>Template</TableHead>
+                        <TableHead>Generated</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(generatedDocsData ?? []).map((doc: any) => (
+                        <TableRow key={doc.id}>
+                          <TableCell className="font-medium">{doc.name}</TableCell>
+                          <TableCell className="text-muted-foreground text-sm">{(doc as any).templateName ?? "—"}</TableCell>
+                          <TableCell className="text-muted-foreground text-sm">
+                            {new Date(doc.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex gap-2 justify-end">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setGenDocPreviewId(genDocPreviewId === doc.id ? null : doc.id)}
+                              >
+                                <Eye className="h-3.5 w-3.5 mr-1" />
+                                {genDocPreviewId === doc.id ? "Hide" : "Preview"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={genDocPdfLoading === doc.id}
+                                onClick={() => {
+                                  setGenDocPdfLoading(doc.id);
+                                  generatePdfMutation.mutate({ generatedDocId: doc.id });
+                                }}
+                              >
+                                <Download className="h-3.5 w-3.5 mr-1" />
+                                {genDocPdfLoading === doc.id ? "Generating..." : "PDF"}
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  {genDocPreviewId !== null && (() => {
+                    const doc = (generatedDocsData ?? []).find((d: any) => d.id === genDocPreviewId);
+                    if (!doc?.renderedHtml) return null;
+                    return (
+                      <div className="mt-4 border rounded-lg overflow-hidden">
+                        <div className="bg-muted px-4 py-2 text-xs font-medium text-muted-foreground flex items-center justify-between">
+                          <span>Preview: {doc.name}</span>
+                          <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => setGenDocPreviewId(null)}>Close</Button>
+                        </div>
+                        <div
+                          className="p-4 prose prose-sm max-w-none bg-white text-black max-h-96 overflow-y-auto"
+                          dangerouslySetInnerHTML={{ __html: doc.renderedHtml }}
+                        />
+                      </div>
+                    );
+                  })()}
+                </>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="overrides">

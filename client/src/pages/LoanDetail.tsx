@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
+  ClipboardList, Receipt, CheckCircle2, Clock,
 } from "lucide-react";
 import ESignTab from "@/components/ESignTab";
 import { AchTab } from "@/components/AchTab";
@@ -94,12 +95,37 @@ export default function LoanDetail() {
   const [extendOpen, setExtendOpen] = useState(false);
   const [extendMonths, setExtendMonths] = useState("3");
   const [extendReason, setExtendReason] = useState("");
+  const [requestPayoffOpen, setRequestPayoffOpen] = useState(false);
+  const [requestPayoffDate, setRequestPayoffDate] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [requestPayoffNotes, setRequestPayoffNotes] = useState("");
+  const [taxYear, setTaxYear] = useState(new Date().getFullYear());
 
   const utils = trpc.useUtils();
 
   const { data, isLoading } = trpc.servicing.get.useQuery({ id: loanId }, { enabled: loanId > 0 });
   const { data: txData } = trpc.servicing.getTransactions.useQuery({ loanId }, { enabled: loanId > 0 });
   const { data: ledgerData } = trpc.servicing.getLedger.useQuery({ loanId }, { enabled: loanId > 0 });
+  const { data: taxSummaryData } = trpc.taxForms.getLoanTaxSummary.useQuery(
+    { loanId, taxYear },
+    { enabled: loanId > 0 }
+  );
+  const { data: payoffRequestsData } = trpc.servicing.listPayoffRequests.useQuery(
+    { loanId },
+    { enabled: loanId > 0 }
+  );
+  const requestPayoffMutation = trpc.servicing.requestPayoff.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Payoff request submitted. Total payoff: $${res.payoffAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })} (per diem: $${res.perDiem}/day)`);
+      setRequestPayoffOpen(false);
+      setRequestPayoffNotes("");
+      utils.servicing.listPayoffRequests.invalidate({ loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const { data: payoffData } = trpc.servicing.calcPayoff.useQuery(
     { loanId, asOfDate: new Date(payoffDate).toISOString() },
     { enabled: loanId > 0 && payoffOpen }
@@ -250,6 +276,53 @@ export default function LoanDetail() {
           >
             <Link2 className="h-4 w-4 mr-1" /> Copy Portal Link
           </Button>
+
+          {/* Request Payoff */}
+          <Dialog open={requestPayoffOpen} onOpenChange={setRequestPayoffOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" size="sm" disabled={loan.status === "paid_off"}>
+                <ClipboardList className="h-4 w-4 mr-1" /> Request Payoff
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader><DialogTitle>Submit Payoff Request</DialogTitle></DialogHeader>
+              <div className="space-y-4 py-2">
+                <p className="text-sm text-muted-foreground">Submit a formal payoff request. A payoff quote will be calculated as of the requested date and the lender will be notified.</p>
+                <div>
+                  <Label>Requested Payoff Date *</Label>
+                  <Input
+                    type="date"
+                    value={requestPayoffDate}
+                    onChange={(e) => setRequestPayoffDate(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label>Notes (optional)</Label>
+                  <Textarea
+                    className="mt-1"
+                    placeholder="e.g. Property sale closing on this date..."
+                    value={requestPayoffNotes}
+                    onChange={(e) => setRequestPayoffNotes(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+                <div className="flex gap-2 justify-end">
+                  <Button variant="outline" onClick={() => setRequestPayoffOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={!requestPayoffDate || requestPayoffMutation.isPending}
+                    onClick={() => requestPayoffMutation.mutate({
+                      loanId,
+                      requestedPayoffDate: new Date(requestPayoffDate + "T12:00:00Z").toISOString(),
+                      notes: requestPayoffNotes || undefined,
+                    })}
+                  >
+                    {requestPayoffMutation.isPending ? "Submitting..." : "Submit Request"}
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           {/* Payoff Calculator */}
           <Dialog open={payoffOpen} onOpenChange={setPayoffOpen}>
@@ -513,6 +586,8 @@ export default function LoanDetail() {
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="ach">ACH / Payments</TabsTrigger>
           <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
+          <TabsTrigger value="tax">Tax Summary</TabsTrigger>
+          <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
         </TabsList>
 
         {/* Amortization Schedule */}
@@ -824,6 +899,121 @@ export default function LoanDetail() {
         </TabsContent>
         <TabsContent value="borrower-portal">
           <BorrowerPortalTab loanId={loanId} />
+        </TabsContent>
+
+        {/* Tax Summary Tab */}
+        <TabsContent value="tax">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Receipt className="h-4 w-4 text-emerald-600" /> Tax Summary
+                </CardTitle>
+                <Select value={String(taxYear)} onValueChange={(v) => setTaxYear(parseInt(v))}>
+                  <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {[2026, 2025, 2024, 2023, 2022].map(y => (
+                      <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {!taxSummaryData ? (
+                <div className="space-y-2"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-4">
+                    <div className="bg-muted/50 rounded-lg p-4 text-center">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Interest Paid {taxSummaryData.taxYear}</p>
+                      <p className="text-2xl font-bold mt-1 text-emerald-600">
+                        {fmtCurrency(taxSummaryData.totalInterest)}
+                      </p>
+                    </div>
+                    <div className="bg-muted/50 rounded-lg p-4 text-center">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Principal Paid {taxSummaryData.taxYear}</p>
+                      <p className="text-2xl font-bold mt-1">{fmtCurrency(taxSummaryData.totalPrincipal)}</p>
+                    </div>
+                    <div className="bg-muted/50 rounded-lg p-4 text-center">
+                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Payments Made</p>
+                      <p className="text-2xl font-bold mt-1">{taxSummaryData.paymentCount}</p>
+                    </div>
+                  </div>
+                  <div className="border rounded-lg p-4">
+                    <p className="text-sm font-semibold mb-3">Form 1098 Status — Tax Year {taxSummaryData.taxYear}</p>
+                    {taxSummaryData.form1098 ? (
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        <span className="text-sm">Form generated</span>
+                        <Badge className={taxSummaryData.form1098.status === "filed" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}>
+                          {taxSummaryData.form1098.status}
+                        </Badge>
+                        <span className="text-xs text-muted-foreground ml-auto">
+                          {new Date(taxSummaryData.form1098.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Clock className="h-4 w-4" />
+                        <span className="text-sm">
+                          {taxSummaryData.paymentCount > 0
+                            ? "No 1098 generated yet — go to Tax Forms to generate"
+                            : "No payments recorded for this tax year"}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Payoff Requests Tab */}
+        <TabsContent value="payoff-requests">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <ClipboardList className="h-4 w-4 text-violet-600" /> Payoff Requests
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {(payoffRequestsData ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">No payoff requests submitted yet. Use the "Request Payoff" button above to submit one.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Requested Date</TableHead>
+                      <TableHead>Payoff Amount</TableHead>
+                      <TableHead>Per Diem</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Submitted</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(payoffRequestsData ?? []).map((req: any) => (
+                      <TableRow key={req.id}>
+                        <TableCell>{new Date(req.requestedPayoffDate).toLocaleDateString()}</TableCell>
+                        <TableCell className="font-medium">{fmtCurrency(req.payoffAmount)}</TableCell>
+                        <TableCell>${parseFloat(req.perDiem).toFixed(2)}/day</TableCell>
+                        <TableCell>
+                          <Badge className={
+                            req.status === "approved" ? "bg-emerald-100 text-emerald-800" :
+                            req.status === "denied" ? "bg-red-100 text-red-800" :
+                            req.status === "completed" ? "bg-slate-100 text-slate-600" :
+                            "bg-amber-100 text-amber-800"
+                          }>{req.status}</Badge>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{new Date(req.createdAt).toLocaleDateString()}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>

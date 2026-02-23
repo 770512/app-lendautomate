@@ -778,3 +778,18 @@
 - [x] Verify Integrations page renders all 10 cards correctly (was already working)
 - [x] Write Sprint 17 unit tests (16 tests: badge count logic, PDF generation, merge field rendering)
 - [x] All 203 tests passing, TypeScript 0 errors
+
+## Sprint 18 — Pending Features Completion (Feb 23 2026)
+
+- [x] Request Payoff button on LoanDetail (dialog with payoff date, notes, submits to servicing.requestPayoff)
+- [x] Tax Summary tab on LoanDetail (YTD interest, principal, payment count, Form 1098 status with year selector)
+- [x] Payoff Requests tab on LoanDetail (lists all payoff requests with status, payoff amount, per diem)
+- [x] Generated Docs tab on DealDetail (lists all generated documents with inline HTML preview and Download PDF button)
+- [x] getLoanTaxSummary procedure added to taxForms router
+- [x] Integrations page verified fully functional (all 10 cards render, Configure dialog works)
+- [x] Mark Resolved button on covenant violation banner verified working
+- [x] Send Test Digest Now button in TenantConfig verified working
+- [x] robots.txt verified correct
+- [x] Pending Signatures badge (violet) on Deals sidebar nav link
+- [x] Document Status Tracker page (/documents) with cross-deal unified view
+- [x] All 219 tests passing

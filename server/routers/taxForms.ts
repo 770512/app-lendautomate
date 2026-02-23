@@ -401,4 +401,37 @@ export const taxFormsRouter = router({
 
       return { generated, skipped, errors };
     }),
+
+  // ── Get Loan Tax Summary (for LoanDetail widget) ─────────────────────────
+  getLoanTaxSummary: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      taxYear: z.number().int().min(2000).max(2100).optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const year = input.taxYear ?? new Date().getFullYear();
+      const summary = await computeLoanTaxSummary(db, input.loanId, year);
+      // Check if a 1098 has been generated for this loan/year
+      const [existingForm] = await db
+        .select({ id: taxForms.id, status: taxForms.status, createdAt: taxForms.createdAt })
+        .from(taxForms)
+        .where(and(
+          eq(taxForms.loanId, input.loanId),
+          eq(taxForms.tenantId, tenantId),
+          eq(taxForms.taxYear, year),
+          eq(taxForms.formType, "1098"),
+        ))
+        .limit(1);
+      return {
+        taxYear: year,
+        totalInterest: summary.totalInterest,
+        totalPrincipal: summary.totalPrincipal,
+        paymentCount: summary.paymentCount,
+        form1098: existingForm ?? null,
+      };
+    }),
 });
