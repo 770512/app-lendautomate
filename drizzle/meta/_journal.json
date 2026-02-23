@@ -295,6 +295,13 @@
       "when": 1771867375698,
       "tag": "0041_unknown_wendigo",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "5",
+      "when": 1771869845002,
+      "tag": "0042_strong_sister_grimm",
+      "breakpoints": true
     }
   ]
 }

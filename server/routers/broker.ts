@@ -788,6 +788,37 @@ export const brokerRouter = router({
       };
     }),
 
+  // Monthly commission trend for chart (last 12 months)
+  getMonthlyCommissions: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const rows = await db
+        .select({
+          month: sql<string>`DATE_FORMAT(${brokerCommissions.createdAt}, '%Y-%m')`,
+          paid: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN CAST(${brokerCommissions.commissionAmount} AS DECIMAL(15,2)) ELSE 0 END)`,
+          pending: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PENDING' THEN CAST(${brokerCommissions.commissionAmount} AS DECIMAL(15,2)) ELSE 0 END)`,
+        })
+        .from(brokerCommissions)
+        .where(and(
+          eq(brokerCommissions.tenantId, tenantId),
+          sql`${brokerCommissions.createdAt} >= DATE_SUB(NOW(), INTERVAL 12 MONTH)`
+        ))
+        .groupBy(sql`DATE_FORMAT(${brokerCommissions.createdAt}, '%Y-%m')`);
+      const monthMap: Record<string, { paid: number; pending: number }> = {};
+      for (const r of rows) monthMap[r.month] = { paid: Number(r.paid), pending: Number(r.pending) };
+      const result = [];
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - i);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const label = d.toLocaleString('default', { month: 'short', year: '2-digit' });
+        result.push({ month: label, paid: monthMap[key]?.paid ?? 0, pending: monthMap[key]?.pending ?? 0 });
+      }
+      return result;
+    }),
   // Delete brokerage
   deleteBrokerage: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

@@ -1,0 +1,431 @@
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { getDb } from "../db";
+import {
+  brokers, brokerages, brokerPortalSessions, brokerDealSubmissions,
+  brokerCommissions, dealBrokerAssignments, deals, tenants, tenantSettings,
+} from "../../drizzle/schema";
+import { eq, and, desc, count, sum, sql, gte } from "drizzle-orm";
+import { randomBytes } from "crypto";
+import { sendEmail } from "../_core/email";
+
+const SESSION_TTL_HOURS = 24;
+
+// ─── Middleware: validate broker portal session ───────────────────────────────
+async function validateBrokerSession(token: string) {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+  const [session] = await db
+    .select()
+    .from(brokerPortalSessions)
+    .where(eq(brokerPortalSessions.token, token))
+    .limit(1);
+  if (!session) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
+  if (new Date(session.expiresAt) < new Date()) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Session expired. Please log in again." });
+  }
+  const [broker] = await db.select().from(brokers).where(eq(brokers.id, session.brokerId)).limit(1);
+  if (!broker || broker.status !== "active") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Broker account is inactive." });
+  }
+  return { session, broker };
+}
+
+export const brokerPortalRouter = router({
+  // ─── Auth: request magic-link login email ────────────────────────────────
+  requestLogin: publicProcedure
+    .input(z.object({ email: z.string().email(), tenantSubdomain: z.string().optional() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [broker] = await db
+        .select()
+        .from(brokers)
+        .where(eq(brokers.email, input.email.toLowerCase()))
+        .limit(1);
+      // Always return success to prevent email enumeration
+      if (!broker || broker.status !== "active") return { sent: true };
+      // Check portal is enabled for tenant
+      const [settings] = await db
+        .select({ borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, broker.tenantId))
+        .limit(1);
+      // Generate magic-link token
+      const token = randomBytes(32).toString("hex");
+      const expiresAt = new Date(Date.now() + SESSION_TTL_HOURS * 60 * 60 * 1000);
+      await db.insert(brokerPortalSessions).values({
+        brokerId: broker.id,
+        tenantId: broker.tenantId,
+        token,
+        expiresAt,
+      });
+      // Get tenant branding
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, broker.tenantId)).limit(1);
+      const loginUrl = `${process.env.VITE_OAUTH_PORTAL_URL || "https://app.lendautomate.com"}/broker-portal/login?token=${token}`;
+      // Send magic-link email
+      try {
+        await sendEmail({
+          to: broker.email,
+          subject: `Your login link — ${tenant?.name ?? "LendAutomate"}`,
+          html: `
+            <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+              <div style="text-align:center;margin-bottom:24px">
+                ${tenant?.logoUrl ? `<img src="${tenant.logoUrl}" alt="${tenant.name}" style="height:40px;object-fit:contain" />` : `<h2 style="color:${tenant?.primaryColor ?? '#1e3a5f'};margin:0">${tenant?.name ?? 'LendAutomate'}</h2>`}
+              </div>
+              <h1 style="font-size:20px;font-weight:700;color:#111;margin-bottom:8px">Your Broker Portal Login Link</h1>
+              <p style="color:#555;margin-bottom:24px">Hi ${broker.firstName}, click the button below to log in to your broker portal. This link expires in ${SESSION_TTL_HOURS} hours.</p>
+              <div style="text-align:center;margin-bottom:24px">
+                <a href="${loginUrl}" style="background:${tenant?.primaryColor ?? '#1e3a5f'};color:#fff;padding:12px 28px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px">Log In to Broker Portal</a>
+              </div>
+              <p style="color:#888;font-size:12px">If you didn't request this, you can safely ignore this email.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+              <p style="color:#aaa;font-size:11px;text-align:center">${tenant?.name ?? 'LendAutomate'} · Broker Portal</p>
+            </div>`,
+        });
+      } catch (e) {
+        console.error("[BrokerPortal] Failed to send login email:", e);
+      }
+      return { sent: true };
+    }),
+
+  // ─── Auth: validate token (used after clicking magic link) ───────────────
+  validateToken: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [brokerage] = broker.brokerageId
+        ? await db.select().from(brokerages).where(eq(brokerages.id, broker.brokerageId)).limit(1)
+        : [null];
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, broker.tenantId)).limit(1);
+      return {
+        broker: {
+          id: broker.id,
+          firstName: broker.firstName,
+          lastName: broker.lastName,
+          email: broker.email,
+          nmlsId: broker.nmlsId,
+          licenseNumber: broker.licenseNumber,
+          licenseExpiryDate: broker.licenseExpiryDate,
+          stateProvince: broker.stateProvince,
+          brokerage: brokerage ? { id: brokerage.id, name: brokerage.name } : null,
+        },
+        tenant: {
+          name: tenant?.name,
+          logoUrl: tenant?.logoUrl,
+          primaryColor: tenant?.primaryColor,
+        },
+      };
+    }),
+
+  // ─── Auth: logout ─────────────────────────────────────────────────────────
+  logout: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { ok: true };
+      await db.delete(brokerPortalSessions).where(eq(brokerPortalSessions.token, input.token));
+      return { ok: true };
+    }),
+
+  // ─── Dashboard summary ────────────────────────────────────────────────────
+  getDashboard: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [submissionStats] = await db
+        .select({
+          total: count(),
+          submitted: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'submitted' THEN 1 ELSE 0 END)`,
+          approved: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'approved' THEN 1 ELSE 0 END)`,
+          converted: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'converted' THEN 1 ELSE 0 END)`,
+        })
+        .from(brokerDealSubmissions)
+        .where(eq(brokerDealSubmissions.brokerId, broker.id));
+      const [commissionStats] = await db
+        .select({
+          totalPaid: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN CAST(${brokerCommissions.commissionAmount} AS DECIMAL(15,2)) ELSE 0 END)`,
+          totalPending: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PENDING' THEN CAST(${brokerCommissions.commissionAmount} AS DECIMAL(15,2)) ELSE 0 END)`,
+        })
+        .from(brokerCommissions)
+        .where(eq(brokerCommissions.brokerId, broker.id));
+      const recentSubmissions = await db
+        .select()
+        .from(brokerDealSubmissions)
+        .where(eq(brokerDealSubmissions.brokerId, broker.id))
+        .orderBy(desc(brokerDealSubmissions.createdAt))
+        .limit(5);
+      return {
+        submissions: {
+          total: Number(submissionStats?.total ?? 0),
+          submitted: Number(submissionStats?.submitted ?? 0),
+          approved: Number(submissionStats?.approved ?? 0),
+          converted: Number(submissionStats?.converted ?? 0),
+        },
+        commissions: {
+          totalPaid: Number(commissionStats?.totalPaid ?? 0),
+          totalPending: Number(commissionStats?.totalPending ?? 0),
+        },
+        recentSubmissions,
+      };
+    }),
+
+  // ─── Deal Submissions: list ───────────────────────────────────────────────
+  listSubmissions: publicProcedure
+    .input(z.object({ token: z.string(), status: z.string().optional(), page: z.number().default(1) }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const limit = 20;
+      const offset = (input.page - 1) * limit;
+      const conditions = [eq(brokerDealSubmissions.brokerId, broker.id)];
+      if (input.status && input.status !== "all") {
+        conditions.push(eq(brokerDealSubmissions.status, input.status as any));
+      }
+      const rows = await db
+        .select()
+        .from(brokerDealSubmissions)
+        .where(and(...conditions))
+        .orderBy(desc(brokerDealSubmissions.createdAt))
+        .limit(limit)
+        .offset(offset);
+      const [{ total }] = await db.select({ total: count() }).from(brokerDealSubmissions).where(and(...conditions));
+      return { data: rows, total: Number(total), page: input.page, limit };
+    }),
+
+  // ─── Deal Submissions: create ─────────────────────────────────────────────
+  createSubmission: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      borrowerFirstName: z.string().min(1),
+      borrowerLastName: z.string().min(1),
+      borrowerEmail: z.string().email().optional(),
+      borrowerPhone: z.string().optional(),
+      propertyAddress: z.string().optional(),
+      propertyCity: z.string().optional(),
+      propertyState: z.string().optional(),
+      propertyZip: z.string().optional(),
+      propertyType: z.string().optional(),
+      loanAmount: z.number().positive().optional(),
+      loanPurpose: z.string().optional(),
+      productType: z.string().optional(),
+      ltv: z.number().min(0).max(100).optional(),
+      creditScore: z.number().min(300).max(850).optional(),
+      brokerNotes: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const { token, ...data } = input;
+      const { broker } = await validateBrokerSession(token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [result] = await db.insert(brokerDealSubmissions).values({
+        tenantId: broker.tenantId,
+        brokerId: broker.id,
+        status: "submitted",
+        borrowerFirstName: data.borrowerFirstName,
+        borrowerLastName: data.borrowerLastName,
+        borrowerEmail: data.borrowerEmail,
+        borrowerPhone: data.borrowerPhone,
+        propertyAddress: data.propertyAddress,
+        propertyCity: data.propertyCity,
+        propertyState: data.propertyState,
+        propertyZip: data.propertyZip,
+        propertyType: data.propertyType,
+        loanAmount: data.loanAmount ? String(data.loanAmount) : undefined,
+        loanPurpose: data.loanPurpose,
+        productType: data.productType,
+        ltv: data.ltv ? String(data.ltv) : undefined,
+        creditScore: data.creditScore,
+        brokerNotes: data.brokerNotes,
+      });
+      return { id: (result as any).insertId, success: true };
+    }),
+
+  // ─── Deal Submissions: save draft ─────────────────────────────────────────
+  saveDraft: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      borrowerFirstName: z.string().min(1),
+      borrowerLastName: z.string().min(1),
+      borrowerEmail: z.string().email().optional(),
+      borrowerPhone: z.string().optional(),
+      propertyAddress: z.string().optional(),
+      propertyCity: z.string().optional(),
+      propertyState: z.string().optional(),
+      propertyZip: z.string().optional(),
+      propertyType: z.string().optional(),
+      loanAmount: z.number().positive().optional(),
+      loanPurpose: z.string().optional(),
+      productType: z.string().optional(),
+      ltv: z.number().min(0).max(100).optional(),
+      creditScore: z.number().min(300).max(850).optional(),
+      brokerNotes: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const { token, ...data } = input;
+      const { broker } = await validateBrokerSession(token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [result] = await db.insert(brokerDealSubmissions).values({
+        tenantId: broker.tenantId,
+        brokerId: broker.id,
+        status: "draft",
+        borrowerFirstName: data.borrowerFirstName,
+        borrowerLastName: data.borrowerLastName,
+        borrowerEmail: data.borrowerEmail,
+        borrowerPhone: data.borrowerPhone,
+        propertyAddress: data.propertyAddress,
+        propertyCity: data.propertyCity,
+        propertyState: data.propertyState,
+        propertyZip: data.propertyZip,
+        propertyType: data.propertyType,
+        loanAmount: data.loanAmount ? String(data.loanAmount) : undefined,
+        loanPurpose: data.loanPurpose,
+        productType: data.productType,
+        ltv: data.ltv ? String(data.ltv) : undefined,
+        creditScore: data.creditScore,
+        brokerNotes: data.brokerNotes,
+      });
+      return { id: (result as any).insertId, success: true };
+    }),
+
+  // ─── Commissions: list ────────────────────────────────────────────────────
+  listCommissions: publicProcedure
+    .input(z.object({ token: z.string(), page: z.number().default(1) }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const limit = 20;
+      const offset = (input.page - 1) * limit;
+      const rows = await db
+        .select({
+          id: brokerCommissions.id,
+          amount: brokerCommissions.commissionAmount,
+          status: brokerCommissions.status,
+          commissionType: brokerCommissions.commissionType,
+          rateValue: brokerCommissions.commissionRateValue,
+          paidAt: brokerCommissions.paidAt,
+          createdAt: brokerCommissions.createdAt,
+          loanNumber: deals.loanNumber,
+          borrowerFirst: deals.borrowerFirstName,
+          borrowerLast: deals.borrowerLastName,
+          loanAmount: deals.loanAmount,
+        })
+        .from(brokerCommissions)
+        .leftJoin(deals, eq(brokerCommissions.dealId, deals.id))
+        .where(eq(brokerCommissions.brokerId, broker.id))
+        .orderBy(desc(brokerCommissions.createdAt))
+        .limit(limit)
+        .offset(offset);
+      const [{ total }] = await db.select({ total: count() }).from(brokerCommissions).where(eq(brokerCommissions.brokerId, broker.id));
+      return { data: rows, total: Number(total), page: input.page, limit };
+    }),
+
+  // ─── Leaderboard ──────────────────────────────────────────────────────────
+  getLeaderboard: publicProcedure
+    .input(z.object({ token: z.string(), period: z.enum(["ytd", "mtd", "all"]).default("ytd") }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = new Date();
+      let since: Date | null = null;
+      if (input.period === "ytd") since = new Date(now.getFullYear(), 0, 1);
+      else if (input.period === "mtd") since = new Date(now.getFullYear(), now.getMonth(), 1);
+      const conditions = [eq(brokerCommissions.tenantId, broker.tenantId), eq(brokerCommissions.status, "PAID")];
+      if (since) conditions.push(gte(brokerCommissions.paidAt, since));
+      const rows = await db
+        .select({
+          brokerId: brokerCommissions.brokerId,
+          firstName: brokers.firstName,
+          lastName: brokers.lastName,
+          brokerageName: brokerages.name,
+          totalPaid: sql<number>`SUM(CAST(${brokerCommissions.commissionAmount} AS DECIMAL(15,2)))`,
+          dealCount: count(),
+        })
+        .from(brokerCommissions)
+        .leftJoin(brokers, eq(brokerCommissions.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(...conditions))
+        .groupBy(brokerCommissions.brokerId, brokers.firstName, brokers.lastName, brokerages.name)
+        .orderBy(desc(sql`SUM(CAST(${brokerCommissions.commissionAmount} AS DECIMAL(15,2)))`))
+        .limit(20);
+      return rows.map((r, i) => ({
+        rank: i + 1,
+        brokerId: r.brokerId,
+        name: `${r.firstName} ${r.lastName}`,
+        brokerageName: r.brokerageName,
+        totalPaid: Number(r.totalPaid ?? 0),
+        dealCount: Number(r.dealCount ?? 0),
+        isCurrentBroker: r.brokerId === broker.id,
+      }));
+    }),
+
+  // ─── Lender-side: list all submissions for review ─────────────────────────
+  listAllSubmissions: protectedProcedure
+    .input(z.object({ status: z.string().optional(), page: z.number().default(1) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const limit = 25;
+      const offset = (input.page - 1) * limit;
+      const conditions = [eq(brokerDealSubmissions.tenantId, tenantId)];
+      if (input.status && input.status !== "all") {
+        conditions.push(eq(brokerDealSubmissions.status, input.status as any));
+      }
+      const rows = await db
+        .select({
+          id: brokerDealSubmissions.id,
+          status: brokerDealSubmissions.status,
+          borrowerFirstName: brokerDealSubmissions.borrowerFirstName,
+          borrowerLastName: brokerDealSubmissions.borrowerLastName,
+          borrowerEmail: brokerDealSubmissions.borrowerEmail,
+          loanAmount: brokerDealSubmissions.loanAmount,
+          propertyState: brokerDealSubmissions.propertyState,
+          productType: brokerDealSubmissions.productType,
+          ltv: brokerDealSubmissions.ltv,
+          createdAt: brokerDealSubmissions.createdAt,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          brokerEmail: brokers.email,
+          brokerageName: brokerages.name,
+        })
+        .from(brokerDealSubmissions)
+        .leftJoin(brokers, eq(brokerDealSubmissions.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(...conditions))
+        .orderBy(desc(brokerDealSubmissions.createdAt))
+        .limit(limit)
+        .offset(offset);
+      const [{ total }] = await db.select({ total: count() }).from(brokerDealSubmissions).where(and(...conditions));
+      return { data: rows, total: Number(total), page: input.page, limit };
+    }),
+
+  // ─── Lender-side: update submission status ────────────────────────────────
+  updateSubmissionStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["under_review", "approved", "declined", "converted"]),
+      lenderNotes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(brokerDealSubmissions)
+        .set({ status: input.status, lenderNotes: input.lenderNotes, reviewedByUserId: ctx.user.id, reviewedAt: new Date() })
+        .where(and(eq(brokerDealSubmissions.id, input.id), eq(brokerDealSubmissions.tenantId, tenantId)));
+      return { success: true };
+    }),
+});

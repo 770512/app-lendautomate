@@ -2377,3 +2377,52 @@ export const brokerCommissions = mysqlTable("broker_commissions", {
 ]);
 export type BrokerCommission = typeof brokerCommissions.$inferSelect;
 export type InsertBrokerCommission = typeof brokerCommissions.$inferInsert;
+
+// ─── Broker Portal Sessions ───────────────────────────────────────────────────
+export const brokerPortalSessions = mysqlTable("broker_portal_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  token: varchar("token", { length: 128 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  uniqueIndex("uq_bps_token").on(t.token),
+  index("idx_bps_brokerId").on(t.brokerId),
+]);
+export type BrokerPortalSession = typeof brokerPortalSessions.$inferSelect;
+
+// ─── Broker Deal Submissions ──────────────────────────────────────────────────
+export const brokerDealSubmissions = mysqlTable("broker_deal_submissions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  dealId: int("dealId").references(() => deals.id),
+  status: mysqlEnum("status", ["draft", "submitted", "under_review", "approved", "declined", "converted"]).default("draft").notNull(),
+  borrowerFirstName: varchar("borrowerFirstName", { length: 100 }).notNull(),
+  borrowerLastName: varchar("borrowerLastName", { length: 100 }).notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }),
+  borrowerPhone: varchar("borrowerPhone", { length: 30 }),
+  propertyAddress: varchar("propertyAddress", { length: 500 }),
+  propertyCity: varchar("propertyCity", { length: 100 }),
+  propertyState: varchar("propertyState", { length: 50 }),
+  propertyZip: varchar("propertyZip", { length: 20 }),
+  propertyType: varchar("propertyType", { length: 100 }),
+  loanAmount: decimal("loanAmount", { precision: 15, scale: 2 }),
+  loanPurpose: varchar("loanPurpose", { length: 100 }),
+  productType: varchar("productType", { length: 100 }),
+  ltv: decimal("ltv", { precision: 5, scale: 2 }),
+  creditScore: int("creditScore"),
+  brokerNotes: text("brokerNotes"),
+  lenderNotes: text("lenderNotes"),
+  reviewedByUserId: int("reviewedByUserId").references(() => users.id),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_bds_tenantId").on(t.tenantId),
+  index("idx_bds_brokerId").on(t.brokerId),
+  index("idx_bds_status").on(t.status),
+]);
+export type BrokerDealSubmission = typeof brokerDealSubmissions.$inferSelect;
+export type InsertBrokerDealSubmission = typeof brokerDealSubmissions.$inferInsert;

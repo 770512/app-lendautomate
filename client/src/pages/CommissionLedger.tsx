@@ -10,9 +10,10 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { DollarSign, Search, CheckCircle, Clock, XCircle, Download } from "lucide-react";
+import { DollarSign, Search, CheckCircle, Clock, XCircle, Download, BarChart3 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 
 const STATUS_COLORS: Record<string, string> = {
   PENDING: "bg-amber-100 text-amber-700",
@@ -53,6 +54,8 @@ export default function CommissionLedger() {
 
   const updateForm = useForm<{ status: string; paidAt?: string; notes?: string }>();
 
+  const { data: monthlyData = [] } = trpc.broker.getMonthlyCommissions.useQuery();
+
   // Summary stats
   const totalPending = data?.data?.filter((c: any) => c.status === "PENDING").reduce((s: number, c: any) => s + Number(c.amount), 0) ?? 0;
   const totalPaid = data?.data?.filter((c: any) => c.status === "PAID").reduce((s: number, c: any) => s + Number(c.amount), 0) ?? 0;
@@ -80,6 +83,27 @@ export default function CommissionLedger() {
             <p className={`text-2xl font-bold mt-1 ${s.color}`}>{fmt(s.value)}</p>
           </div>
         ))}
+      </div>
+
+      {/* Monthly Trend Chart */}
+      <div className="border rounded-lg p-4 bg-card">
+        <div className="flex items-center gap-2 mb-4">
+          <BarChart3 className="w-4 h-4 text-primary" />
+          <h2 className="text-sm font-semibold">Monthly Commission Trend (Last 12 Months)</h2>
+        </div>
+        <div style={{ height: 220 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={monthlyData} margin={{ top: 4, right: 16, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 11 }} />
+              <Tooltip formatter={(v: number) => fmt(v)} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar dataKey="paid" name="Paid" fill="#10b981" radius={[3, 3, 0, 0]} />
+              <Bar dataKey="pending" name="Pending" fill="#f59e0b" radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
       {/* Filters */}

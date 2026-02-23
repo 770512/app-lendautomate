@@ -92,6 +92,9 @@ export default function DealCreate() {
   const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
   const [assignedLO, setAssignedLO] = useState<number | undefined>(undefined);
   const [assignedUW, setAssignedUW] = useState<number | undefined>(undefined);
+  const [assignedBroker, setAssignedBroker] = useState<number | undefined>(undefined);
+  const { data: brokersData } = trpc.broker.listBrokers.useQuery({ page: 1, limit: 100, status: "active" });
+  const brokerList = (brokersData?.data ?? []) as any[];
   const createDeal = trpc.deals.create.useMutation({
     onSuccess: (data) => {
       toast.success(`Deal created! Loan #${data.loanNumber}`);
@@ -139,7 +142,7 @@ export default function DealCreate() {
 
   const onSubmit = (data: FormData) => {
     if (computedLtv) data.ltv = computedLtv;
-    createDeal.mutate({ ...data, assignedLO, assignedUW } as any);
+    createDeal.mutate({ ...data, assignedLO, assignedUW, assignedBroker } as any);
   };
 
   const nextStep = () => setStep(s => Math.min(s + 1, 4));
@@ -450,6 +453,24 @@ export default function DealCreate() {
                 </div>
               )}
 
+              {/* Broker Assignment */}
+              {brokerList.length > 0 && (
+                <div className="pt-1">
+                  <Label className="flex items-center gap-1.5"><Users className="w-3.5 h-3.5" /> Assign Broker <span className="text-xs text-muted-foreground font-normal">(optional)</span></Label>
+                  <Select value={assignedBroker ? String(assignedBroker) : "none"} onValueChange={v => setAssignedBroker(v === "none" ? undefined : Number(v))}>
+                    <SelectTrigger className="mt-1 max-w-xs"><SelectValue placeholder="No broker" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">— No broker —</SelectItem>
+                      {brokerList.map((b: any) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.firstName} {b.lastName}
+                          {b.brokerageName && <span className="ml-1 text-xs text-muted-foreground">({b.brokerageName})</span>}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="flex items-center gap-3 pt-2">
                 <Switch
                   checked={seedDefaults ?? true}

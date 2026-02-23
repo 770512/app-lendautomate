@@ -59,6 +59,8 @@ import Brokers from "@/pages/Brokers";
 import BrokerDetail from "@/pages/BrokerDetail";
 import Brokerages from "@/pages/Brokerages";
 import CommissionLedger from "@/pages/CommissionLedger";
+import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
+import BrokerPortalApp from "@/pages/BrokerPortalApp";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -185,6 +187,8 @@ function Router() {
       <Route path="/brokers" component={() => <ProtectedRoute component={Brokers} />} />
       <Route path="/brokerages" component={() => <ProtectedRoute component={Brokerages} />} />
       <Route path="/commissions" component={() => <ProtectedRoute component={CommissionLedger} />} />
+      <Route path="/broker-portal/login" component={BrokerPortalLogin} />
+      <Route path="/broker-portal" component={BrokerPortalApp} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

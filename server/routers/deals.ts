@@ -57,6 +57,9 @@ const createDealSchema = z.object({
   creditScore: z.number().int().min(300).max(850).optional(),
   targetCloseDate: z.string().optional(),
   seedDefaults: z.boolean().optional().default(true), // auto-seed conditions and documents
+  assignedLO: z.number().int().positive().optional(),
+  assignedUW: z.number().int().positive().optional(),
+  assignedBroker: z.number().int().positive().optional(),
 });
 
 const updateDealSchema = z.object({
@@ -136,7 +139,8 @@ export const dealsRouter = router({
         numberOfDraws: input.numberOfDraws ?? null,
         rehabBudget: input.rehabBudget ?? null,
         creditScore: input.creditScore ?? null,
-        assignedLO: (ctx.user as any).id,
+        assignedLO: input.assignedLO ?? (ctx.user as any).id,
+        assignedUW: input.assignedUW ?? null,
         targetCloseDate: input.targetCloseDate ? new Date(input.targetCloseDate) : null,
         stage: "application",
       });
@@ -200,6 +204,22 @@ export const dealsRouter = router({
         ipAddress: (ctx.req as any)?.socket?.remoteAddress ?? null,
       });
 
+      // Auto-assign broker if provided
+      if (input.assignedBroker) {
+        try {
+          const db2 = await getDb();
+          if (db2) {
+            const { dealBrokerAssignments } = await import("../../drizzle/schema");
+            await db2.insert(dealBrokerAssignments).values({
+              tenantId, dealId, brokerId: input.assignedBroker,
+              assignedBy: (ctx.user as any).id,
+              feeType: "PERCENT", feeValue: "1.00",
+            } as any);
+          }
+        } catch (e) {
+          console.error("[DealCreate] Broker assignment failed:", e);
+        }
+      }
       return { success: true, dealId, loanNumber };
     }),
 

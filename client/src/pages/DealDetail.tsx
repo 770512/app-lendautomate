@@ -119,6 +119,16 @@ export default function DealDetail() {
     onError: (e) => { toast.error(e.message); setGenDocPdfLoading(null); },
   });
   const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
+  const { data: brokerListData } = trpc.broker.listBrokers.useQuery({ limit: 200 });
+  const { data: dealBrokerAssignment, refetch: refetchBrokerAssignment } = trpc.broker.getDealBrokerAssignment.useQuery({ dealId });
+  const assignBroker = trpc.broker.assignBrokerToDeal.useMutation({
+    onSuccess: () => { toast.success("Broker assigned"); refetchBrokerAssignment(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const removeBroker = trpc.broker.removeBrokerFromDeal.useMutation({
+    onSuccess: () => { toast.success("Broker removed"); refetchBrokerAssignment(); },
+    onError: (e) => toast.error(e.message),
+  });
   const assignMember = trpc.deals.assign.useMutation({
     onSuccess: () => { toast.success("Assignment updated"); utils.deals.get.invalidate({ id: dealId }); },
     onError: (e) => toast.error(e.message),
@@ -573,10 +583,40 @@ export default function DealDetail() {
                       ))}
                     </SelectContent>
                   </Select>
+                 </div>
+                {/* Broker Assignment */}
+                <div>
+                  <Label className="text-xs text-muted-foreground">Broker</Label>
+                  <Select
+                    value={dealBrokerAssignment?.brokerId ? String(dealBrokerAssignment.brokerId) : ""}
+                    onValueChange={v => {
+                      if (v === "unassigned") {
+                        removeBroker.mutate({ dealId });
+                      } else {
+                        assignBroker.mutate({ dealId, brokerId: Number(v), feeType: "PERCENT", feeValue: 1.0 });
+                      }
+                    }}
+                  >
+                    <SelectTrigger className="mt-1 h-8 text-sm">
+                      <SelectValue placeholder="— No Broker —" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unassigned">— No Broker —</SelectItem>
+                      {(brokerListData?.data ?? []).map((b: any) => (
+                        <SelectItem key={b.id} value={String(b.id)}>
+                          {b.firstName} {b.lastName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {dealBrokerAssignment && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Fee: {dealBrokerAssignment.feeType} {dealBrokerAssignment.feeValue}
+                    </p>
+                  )}
                 </div>
               </CardContent>
             </Card>
-
             {/* Loan Terms */}
             <Card>
               <CardHeader className="pb-3">

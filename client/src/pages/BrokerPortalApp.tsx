@@ -1,0 +1,637 @@
+import { useState, useEffect } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
+  Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal
+} from "lucide-react";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+const STATUS_COLORS: Record<string, string> = {
+  draft: "bg-slate-100 text-slate-600",
+  submitted: "bg-blue-100 text-blue-700",
+  under_review: "bg-amber-100 text-amber-700",
+  approved: "bg-green-100 text-green-700",
+  declined: "bg-red-100 text-red-700",
+  converted: "bg-purple-100 text-purple-700",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
+  submitted: "Submitted",
+  under_review: "Under Review",
+  approved: "Approved",
+  declined: "Declined",
+  converted: "Converted to Loan",
+};
+
+const COMMISSION_STATUS_COLORS: Record<string, string> = {
+  PENDING: "bg-amber-100 text-amber-700",
+  PAID: "bg-green-100 text-green-700",
+  REVERSED: "bg-red-100 text-red-700",
+};
+
+function formatCurrency(val: number | string | null | undefined) {
+  const n = Number(val ?? 0);
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+}
+
+function formatDate(d: Date | string | null | undefined) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+// ─── Deal Submission Form ─────────────────────────────────────────────────────
+function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: () => void }) {
+  const [form, setForm] = useState({
+    borrowerFirstName: "", borrowerLastName: "", borrowerEmail: "",
+    borrowerPhone: "", propertyAddress: "", propertyCity: "",
+    propertyState: "", propertyZip: "", propertyType: "",
+    loanAmount: "", loanPurpose: "", productType: "",
+    ltv: "", creditScore: "", brokerNotes: "",
+  });
+  const [step, setStep] = useState(1);
+
+  const submit = trpc.brokerPortal.createSubmission.useMutation({
+    onSuccess: () => { toast.success("Deal submitted successfully!"); onSuccess(); },
+    onError: (err: any) => toast.error(err.message),
+  });
+  const saveDraft = trpc.brokerPortal.saveDraft.useMutation({
+    onSuccess: () => { toast.success("Draft saved."); onSuccess(); },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const handleChange = (key: string, val: string) => setForm((f) => ({ ...f, [key]: val }));
+
+  const buildPayload = () => ({
+    token,
+    borrowerFirstName: form.borrowerFirstName,
+    borrowerLastName: form.borrowerLastName,
+    borrowerEmail: form.borrowerEmail || undefined,
+    borrowerPhone: form.borrowerPhone || undefined,
+    propertyAddress: form.propertyAddress || undefined,
+    propertyCity: form.propertyCity || undefined,
+    propertyState: form.propertyState || undefined,
+    propertyZip: form.propertyZip || undefined,
+    propertyType: form.propertyType || undefined,
+    loanAmount: form.loanAmount ? Number(form.loanAmount) : undefined,
+    loanPurpose: form.loanPurpose || undefined,
+    productType: form.productType || undefined,
+    ltv: form.ltv ? Number(form.ltv) : undefined,
+    creditScore: form.creditScore ? Number(form.creditScore) : undefined,
+    brokerNotes: form.brokerNotes || undefined,
+  });
+
+  return (
+    <div className="space-y-6">
+      {/* Step indicator */}
+      <div className="flex items-center gap-2">
+        {[1, 2, 3].map((s) => (
+          <div key={s} className="flex items-center gap-2">
+            <div className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-semibold ${s <= step ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-400"}`}>{s}</div>
+            {s < 3 && <div className={`h-0.5 w-8 ${s < step ? "bg-slate-800" : "bg-slate-200"}`} />}
+          </div>
+        ))}
+        <span className="ml-2 text-sm text-slate-500">
+          {step === 1 ? "Borrower Info" : step === 2 ? "Property & Loan" : "Review & Submit"}
+        </span>
+      </div>
+
+      {step === 1 && (
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <Label>First Name *</Label>
+            <Input value={form.borrowerFirstName} onChange={(e) => handleChange("borrowerFirstName", e.target.value)} placeholder="John" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Last Name *</Label>
+            <Input value={form.borrowerLastName} onChange={(e) => handleChange("borrowerLastName", e.target.value)} placeholder="Smith" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Email</Label>
+            <Input type="email" value={form.borrowerEmail} onChange={(e) => handleChange("borrowerEmail", e.target.value)} placeholder="borrower@email.com" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Phone</Label>
+            <Input value={form.borrowerPhone} onChange={(e) => handleChange("borrowerPhone", e.target.value)} placeholder="(555) 123-4567" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Credit Score</Label>
+            <Input type="number" value={form.creditScore} onChange={(e) => handleChange("creditScore", e.target.value)} placeholder="720" min={300} max={850} />
+          </div>
+        </div>
+      )}
+
+      {step === 2 && (
+        <div className="grid grid-cols-2 gap-4">
+          <div className="col-span-2 space-y-1.5">
+            <Label>Property Address</Label>
+            <Input value={form.propertyAddress} onChange={(e) => handleChange("propertyAddress", e.target.value)} placeholder="123 Main St" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>City</Label>
+            <Input value={form.propertyCity} onChange={(e) => handleChange("propertyCity", e.target.value)} placeholder="Austin" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>State</Label>
+            <Input value={form.propertyState} onChange={(e) => handleChange("propertyState", e.target.value)} placeholder="TX" maxLength={2} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Zip</Label>
+            <Input value={form.propertyZip} onChange={(e) => handleChange("propertyZip", e.target.value)} placeholder="78701" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Property Type</Label>
+            <Select value={form.propertyType} onValueChange={(v) => handleChange("propertyType", v)}>
+              <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+              <SelectContent>
+                {["Single Family", "Multi-Family", "Commercial", "Mixed Use", "Land", "Condo", "Townhouse"].map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Loan Amount ($)</Label>
+            <Input type="number" value={form.loanAmount} onChange={(e) => handleChange("loanAmount", e.target.value)} placeholder="500000" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Loan Purpose</Label>
+            <Select value={form.loanPurpose} onValueChange={(v) => handleChange("loanPurpose", v)}>
+              <SelectTrigger><SelectValue placeholder="Select purpose" /></SelectTrigger>
+              <SelectContent>
+                {["Purchase", "Refinance", "Cash-Out Refinance", "Construction", "Rehab", "Bridge"].map((p) => (
+                  <SelectItem key={p} value={p}>{p}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Product Type</Label>
+            <Select value={form.productType} onValueChange={(v) => handleChange("productType", v)}>
+              <SelectTrigger><SelectValue placeholder="Select product" /></SelectTrigger>
+              <SelectContent>
+                {["bridge", "construction", "rehab", "commercial"].map((p) => (
+                  <SelectItem key={p} value={p} className="capitalize">{p.charAt(0).toUpperCase() + p.slice(1)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>LTV (%)</Label>
+            <Input type="number" value={form.ltv} onChange={(e) => handleChange("ltv", e.target.value)} placeholder="65" min={0} max={100} />
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="space-y-4">
+          <div className="rounded-lg border bg-slate-50 p-4 space-y-2 text-sm">
+            <p className="font-semibold text-slate-700 mb-3">Deal Summary</p>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+              <span className="text-slate-500">Borrower</span>
+              <span className="font-medium">{form.borrowerFirstName} {form.borrowerLastName}</span>
+              <span className="text-slate-500">Property</span>
+              <span className="font-medium">{form.propertyAddress || "—"}, {form.propertyCity || ""} {form.propertyState || ""}</span>
+              <span className="text-slate-500">Loan Amount</span>
+              <span className="font-medium">{form.loanAmount ? formatCurrency(Number(form.loanAmount)) : "—"}</span>
+              <span className="text-slate-500">Product</span>
+              <span className="font-medium capitalize">{form.productType || "—"}</span>
+              <span className="text-slate-500">LTV</span>
+              <span className="font-medium">{form.ltv ? `${form.ltv}%` : "—"}</span>
+              <span className="text-slate-500">Credit Score</span>
+              <span className="font-medium">{form.creditScore || "—"}</span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Notes for Lender</Label>
+            <Textarea
+              value={form.brokerNotes}
+              onChange={(e) => handleChange("brokerNotes", e.target.value)}
+              placeholder="Any additional context, exceptions, or deal highlights…"
+              rows={3}
+            />
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between pt-2">
+        <Button variant="outline" onClick={() => step > 1 ? setStep(s => s - 1) : undefined} disabled={step === 1}>
+          Back
+        </Button>
+        <div className="flex gap-2">
+          {step === 3 && (
+            <Button variant="outline" onClick={() => saveDraft.mutate(buildPayload())} disabled={saveDraft.isPending || !form.borrowerFirstName || !form.borrowerLastName}>
+              {saveDraft.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Draft"}
+            </Button>
+          )}
+          {step < 3 ? (
+            <Button onClick={() => setStep(s => s + 1)} disabled={step === 1 && (!form.borrowerFirstName || !form.borrowerLastName)}>
+              Next <ChevronRight className="h-4 w-4 ml-1" />
+            </Button>
+          ) : (
+            <Button onClick={() => submit.mutate(buildPayload())} disabled={submit.isPending || !form.borrowerFirstName || !form.borrowerLastName}>
+              {submit.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Submitting…</> : "Submit Deal"}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Portal App ──────────────────────────────────────────────────────────
+export default function BrokerPortalApp() {
+  const [, navigate] = useLocation();
+  const [token, setToken] = useState<string | null>(null);
+  const [submitOpen, setSubmitOpen] = useState(false);
+  const [submissionsPage, setSubmissionsPage] = useState(1);
+  const [commissionsPage, setCommissionsPage] = useState(1);
+  const [leaderboardPeriod, setLeaderboardPeriod] = useState<"ytd" | "mtd" | "all">("ytd");
+
+  useEffect(() => {
+    const t = localStorage.getItem("brokerPortalToken");
+    if (!t) { navigate("/broker-portal/login"); return; }
+    setToken(t);
+  }, [navigate]);
+
+  const session = trpc.brokerPortal.validateToken.useQuery(
+    { token: token! },
+    { enabled: !!token, retry: false }
+  );
+
+  useEffect(() => {
+    if (session.isError) {
+      localStorage.removeItem("brokerPortalToken");
+      navigate("/broker-portal/login");
+    }
+  }, [session.isError, navigate]);
+
+  const dashboard = trpc.brokerPortal.getDashboard.useQuery(
+    { token: token! },
+    { enabled: !!token }
+  );
+
+  const submissions = trpc.brokerPortal.listSubmissions.useQuery(
+    { token: token!, page: submissionsPage },
+    { enabled: !!token }
+  );
+
+  const commissions = trpc.brokerPortal.listCommissions.useQuery(
+    { token: token!, page: commissionsPage },
+    { enabled: !!token }
+  );
+
+  const leaderboard = trpc.brokerPortal.getLeaderboard.useQuery(
+    { token: token!, period: leaderboardPeriod },
+    { enabled: !!token }
+  );
+
+  const logout = trpc.brokerPortal.logout.useMutation({
+    onSuccess: () => { localStorage.removeItem("brokerPortalToken"); navigate("/broker-portal/login"); },
+  });
+
+  const utils = trpc.useUtils();
+
+  if (!token || session.isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+
+  const broker = session.data?.broker;
+  const tenant = session.data?.tenant;
+  const stats = dashboard.data;
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Header */}
+      <header className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            {tenant?.logoUrl ? (
+              <img src={tenant.logoUrl} alt={tenant.name ?? ""} className="h-7 object-contain" />
+            ) : (
+              <div className="h-8 w-8 rounded-lg flex items-center justify-center" style={{ background: tenant?.primaryColor ?? "#1e3a5f" }}>
+                <Briefcase className="h-4 w-4 text-white" />
+              </div>
+            )}
+            <span className="font-semibold text-slate-800">{tenant?.name ?? "Broker Portal"}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-slate-600 hidden sm:block">
+              {broker?.firstName} {broker?.lastName}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => logout.mutate({ token: token! })}>
+              <LogOut className="h-4 w-4 mr-1.5" />
+              Sign Out
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-4 py-6">
+        <Tabs defaultValue="dashboard">
+          <div className="flex items-center justify-between mb-6">
+            <TabsList>
+              <TabsTrigger value="dashboard"><TrendingUp className="h-4 w-4 mr-1.5" />Dashboard</TabsTrigger>
+              <TabsTrigger value="submissions"><FileText className="h-4 w-4 mr-1.5" />My Deals</TabsTrigger>
+              <TabsTrigger value="commissions"><DollarSign className="h-4 w-4 mr-1.5" />Commissions</TabsTrigger>
+              <TabsTrigger value="leaderboard"><Trophy className="h-4 w-4 mr-1.5" />Leaderboard</TabsTrigger>
+            </TabsList>
+            <Dialog open={submitOpen} onOpenChange={setSubmitOpen}>
+              <DialogTrigger asChild>
+                <Button>
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Submit Deal
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle>Submit New Deal</DialogTitle>
+                </DialogHeader>
+                <DealSubmissionForm
+                  token={token!}
+                  onSuccess={() => {
+                    setSubmitOpen(false);
+                    utils.brokerPortal.listSubmissions.invalidate();
+                    utils.brokerPortal.getDashboard.invalidate();
+                  }}
+                />
+              </DialogContent>
+            </Dialog>
+          </div>
+
+          {/* Dashboard Tab */}
+          <TabsContent value="dashboard">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+              {[
+                { label: "Total Submissions", value: stats?.submissions.total ?? 0, icon: FileText, color: "text-blue-600" },
+                { label: "Approved", value: stats?.submissions.approved ?? 0, icon: CheckCircle2, color: "text-green-600" },
+                { label: "Commissions Paid", value: formatCurrency(stats?.commissions.totalPaid ?? 0), icon: DollarSign, color: "text-emerald-600" },
+                { label: "Pending Commissions", value: formatCurrency(stats?.commissions.totalPending ?? 0), icon: Clock, color: "text-amber-600" },
+              ].map((s) => (
+                <Card key={s.label}>
+                  <CardContent className="pt-5 pb-4">
+                    <div className="flex items-center gap-2 mb-1">
+                      <s.icon className={`h-4 w-4 ${s.color}`} />
+                      <span className="text-xs text-slate-500">{s.label}</span>
+                    </div>
+                    <p className="text-2xl font-bold text-slate-800">{s.value}</p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            {/* Broker info card */}
+            <div className="grid md:grid-cols-2 gap-4">
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold text-slate-700">Your Profile</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  <div className="flex justify-between"><span className="text-slate-500">Name</span><span className="font-medium">{broker?.firstName} {broker?.lastName}</span></div>
+                  <div className="flex justify-between"><span className="text-slate-500">Email</span><span className="font-medium">{broker?.email}</span></div>
+                  {broker?.nmlsId && <div className="flex justify-between"><span className="text-slate-500">NMLS ID</span><span className="font-medium">{broker.nmlsId}</span></div>}
+                  {broker?.licenseNumber && <div className="flex justify-between"><span className="text-slate-500">License #</span><span className="font-medium">{broker.licenseNumber}</span></div>}
+                  {broker?.stateProvince && <div className="flex justify-between"><span className="text-slate-500">State</span><span className="font-medium">{broker.stateProvince}</span></div>}
+                  {(broker as any)?.brokerage && <div className="flex justify-between"><span className="text-slate-500">Brokerage</span><span className="font-medium">{(broker as any).brokerage.name}</span></div>}
+                  {broker?.licenseExpiryDate && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">License Expiry</span>
+                      <span className={`font-medium ${new Date(broker.licenseExpiryDate) < new Date() ? "text-red-600" : ""}`}>
+                        {formatDate(broker.licenseExpiryDate)}
+                      </span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold text-slate-700">Recent Submissions</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {!stats?.recentSubmissions?.length ? (
+                    <p className="text-sm text-slate-400 text-center py-4">No submissions yet</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {(stats.recentSubmissions as any[]).map((s: any) => (
+                        <div key={s.id} className="flex items-center justify-between text-sm">
+                          <span className="font-medium">{s.borrowerFirstName} {s.borrowerLastName}</span>
+                          <div className="flex items-center gap-2">
+                            {s.loanAmount && <span className="text-slate-500">{formatCurrency(s.loanAmount)}</span>}
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[s.status] ?? ""}`}>
+                              {STATUS_LABELS[s.status] ?? s.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* Submissions Tab */}
+          <TabsContent value="submissions">
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">My Deal Submissions</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {submissions.isLoading ? (
+                  <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+                ) : !(submissions.data as any)?.data?.length ? (
+                  <div className="text-center py-12">
+                    <FileText className="h-10 w-10 text-slate-200 mx-auto mb-3" />
+                    <p className="text-slate-500 font-medium">No deals submitted yet</p>
+                    <p className="text-slate-400 text-sm mt-1">Click "Submit Deal" to get started</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b text-left">
+                          <th className="pb-2 font-medium text-slate-500">Borrower</th>
+                          <th className="pb-2 font-medium text-slate-500">Property</th>
+                          <th className="pb-2 font-medium text-slate-500">Loan Amount</th>
+                          <th className="pb-2 font-medium text-slate-500">Product</th>
+                          <th className="pb-2 font-medium text-slate-500">Status</th>
+                          <th className="pb-2 font-medium text-slate-500">Submitted</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {((submissions.data as any).data as any[]).map((s: any) => (
+                          <tr key={s.id} className="hover:bg-slate-50">
+                            <td className="py-3 font-medium">{s.borrowerFirstName} {s.borrowerLastName}</td>
+                            <td className="py-3 text-slate-600">{s.propertyCity ? `${s.propertyCity}, ${s.propertyState}` : "—"}</td>
+                            <td className="py-3">{s.loanAmount ? formatCurrency(s.loanAmount) : "—"}</td>
+                            <td className="py-3 capitalize">{s.productType || "—"}</td>
+                            <td className="py-3">
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[s.status] ?? ""}`}>
+                                {STATUS_LABELS[s.status] ?? s.status}
+                              </span>
+                            </td>
+                            <td className="py-3 text-slate-500">{formatDate(s.createdAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {((submissions.data as any)?.total ?? 0) > 20 && (
+                      <div className="flex justify-center gap-2 mt-4">
+                        <Button variant="outline" size="sm" disabled={submissionsPage === 1} onClick={() => setSubmissionsPage(p => p - 1)}>Prev</Button>
+                        <span className="text-sm text-slate-500 self-center">Page {submissionsPage}</span>
+                        <Button variant="outline" size="sm" disabled={submissionsPage * 20 >= ((submissions.data as any)?.total ?? 0)} onClick={() => setSubmissionsPage(p => p + 1)}>Next</Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Commissions Tab */}
+          <TabsContent value="commissions">
+            <div className="grid md:grid-cols-2 gap-4 mb-4">
+              <Card>
+                <CardContent className="pt-5 pb-4">
+                  <p className="text-xs text-slate-500 mb-1">Total Paid</p>
+                  <p className="text-2xl font-bold text-emerald-600">{formatCurrency(stats?.commissions.totalPaid ?? 0)}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="pt-5 pb-4">
+                  <p className="text-xs text-slate-500 mb-1">Pending</p>
+                  <p className="text-2xl font-bold text-amber-600">{formatCurrency(stats?.commissions.totalPending ?? 0)}</p>
+                </CardContent>
+              </Card>
+            </div>
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Commission History</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {commissions.isLoading ? (
+                  <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+                ) : !(commissions.data as any)?.data?.length ? (
+                  <div className="text-center py-12">
+                    <DollarSign className="h-10 w-10 text-slate-200 mx-auto mb-3" />
+                    <p className="text-slate-500 font-medium">No commissions yet</p>
+                    <p className="text-slate-400 text-sm mt-1">Commissions are created automatically when a deal is funded</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b text-left">
+                          <th className="pb-2 font-medium text-slate-500">Loan #</th>
+                          <th className="pb-2 font-medium text-slate-500">Borrower</th>
+                          <th className="pb-2 font-medium text-slate-500">Amount</th>
+                          <th className="pb-2 font-medium text-slate-500">Type</th>
+                          <th className="pb-2 font-medium text-slate-500">Status</th>
+                          <th className="pb-2 font-medium text-slate-500">Paid Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {((commissions.data as any).data as any[]).map((c: any) => (
+                          <tr key={c.id} className="hover:bg-slate-50">
+                            <td className="py-3 font-mono text-xs">{c.loanNumber ?? "—"}</td>
+                            <td className="py-3">{c.borrowerFirst ? `${c.borrowerFirst} ${c.borrowerLast}` : "—"}</td>
+                            <td className="py-3 font-semibold">{formatCurrency(c.amount)}</td>
+                            <td className="py-3 capitalize text-slate-600">{c.commissionType?.replace(/_/g, " ") ?? "—"}</td>
+                            <td className="py-3">
+                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COMMISSION_STATUS_COLORS[c.status] ?? ""}`}>
+                                {c.status}
+                              </span>
+                            </td>
+                            <td className="py-3 text-slate-500">{c.paidAt ? formatDate(c.paidAt) : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {((commissions.data as any)?.total ?? 0) > 20 && (
+                      <div className="flex justify-center gap-2 mt-4">
+                        <Button variant="outline" size="sm" disabled={commissionsPage === 1} onClick={() => setCommissionsPage(p => p - 1)}>Prev</Button>
+                        <span className="text-sm text-slate-500 self-center">Page {commissionsPage}</span>
+                        <Button variant="outline" size="sm" disabled={commissionsPage * 20 >= ((commissions.data as any)?.total ?? 0)} onClick={() => setCommissionsPage(p => p + 1)}>Next</Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Leaderboard Tab */}
+          <TabsContent value="leaderboard">
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base">Commission Leaderboard</CardTitle>
+                  <Select value={leaderboardPeriod} onValueChange={(v) => setLeaderboardPeriod(v as any)}>
+                    <SelectTrigger className="w-32 h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="mtd">This Month</SelectItem>
+                      <SelectItem value="ytd">Year to Date</SelectItem>
+                      <SelectItem value="all">All Time</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {leaderboard.isLoading ? (
+                  <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+                ) : !(leaderboard.data as any)?.length ? (
+                  <div className="text-center py-12">
+                    <Trophy className="h-10 w-10 text-slate-200 mx-auto mb-3" />
+                    <p className="text-slate-500 font-medium">No data yet</p>
+                    <p className="text-slate-400 text-sm mt-1">Leaderboard populates once commissions are paid</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {(leaderboard.data as any[]).map((entry: any) => (
+                      <div
+                        key={entry.brokerId}
+                        className={`flex items-center gap-4 p-3 rounded-lg ${entry.isCurrentBroker ? "bg-amber-50 border border-amber-200" : "bg-slate-50"}`}
+                      >
+                        <div className="w-8 text-center">
+                          {entry.rank === 1 ? <Medal className="h-5 w-5 text-amber-500 mx-auto" /> :
+                           entry.rank === 2 ? <Medal className="h-5 w-5 text-slate-400 mx-auto" /> :
+                           entry.rank === 3 ? <Medal className="h-5 w-5 text-amber-700 mx-auto" /> :
+                           <span className="text-sm font-semibold text-slate-400">#{entry.rank}</span>}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm text-slate-800">
+                            {entry.name}
+                            {entry.isCurrentBroker && <span className="ml-2 text-xs text-amber-600 font-normal">(You)</span>}
+                          </p>
+                          {entry.brokerageName && <p className="text-xs text-slate-500">{entry.brokerageName}</p>}
+                        </div>
+                        <div className="text-right">
+                          <p className="font-bold text-slate-800">{formatCurrency(entry.totalPaid)}</p>
+                          <p className="text-xs text-slate-500">{entry.dealCount} deal{entry.dealCount !== 1 ? "s" : ""}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

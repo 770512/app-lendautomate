@@ -17,6 +17,7 @@ import { scheduledReportsRouter } from "./routers/scheduledReports";
 import { collectionsRouter } from "./routers/collections";
 import { creditDecisioningRouter } from "./routers/creditDecisioning";
 import { brokerRouter } from "./routers/broker";
+import { brokerPortalRouter } from "./routers/brokerPortal";
 import { achRouter } from "./routers/ach";
 import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
@@ -1517,6 +1518,7 @@ export const appRouter = router({
   syndication: syndicationRouter,
   superAdmin: superAdminRouter,
   broker: brokerRouter,
+  brokerPortal: brokerPortalRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
