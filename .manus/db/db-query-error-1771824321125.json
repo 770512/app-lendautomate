@@ -1,0 +1,13 @@
+{
+  "query": "SELECT id, loanNumber, stage, borrowerFirstName, borrowerLastName FROM deals ORDER BY id;\nSELECT id, name, type FROM funds ORDER BY id;\nSELECT id, firstName, lastName FROM leads ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, stage, borrowerFirstName, borrowerLastName FROM deals ORDER BY id;\nSELECT id, name, type FROM funds ORDER BY id;\nSELECT id, firstName, lastName FROM leads ORDER BY id;",
+  "returncode": 1,
+  "logs": [
+    "id\tloanNumber\tstage\tborrowerFirstName\tborrowerLastName",
+    "1\tLN-2026-1-205877\twithdrawn\tNitin\tNImbalkar",
+    "2\tLN-2026-1-460929\twithdrawn\tNitisha\tNimbalkar",
+    "30001\tLN-TEST-001\tapplication\tJames\tThornton",
+    "60001\tLN-2026-1-360058\tapproved\tNitin\tNimbalkar",
+    "ERROR 1054 (42S22) at line 2: Unknown column 'type' in 'field list'"
+  ]
+}

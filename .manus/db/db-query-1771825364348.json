@@ -1,0 +1,70 @@
+{
+  "query": "SELECT 'leads' as tbl, COUNT(*) as cnt FROM leads WHERE tenantId=1\nUNION ALL SELECT 'deals', COUNT(*) FROM deals WHERE tenantId=1\nUNION ALL SELECT 'loans', COUNT(*) FROM loans WHERE tenantId=1\nUNION ALL SELECT 'investors', COUNT(*) FROM investors WHERE tenantId=1\nUNION ALL SELECT 'investor_subscriptions', COUNT(*) FROM investor_subscriptions WHERE fundId IN (SELECT id FROM funds WHERE tenantId=1)\nUNION ALL SELECT 'capital_calls', COUNT(*) FROM capital_calls WHERE tenantId=1\nUNION ALL SELECT 'distributions', COUNT(*) FROM distributions WHERE fundId IN (SELECT id FROM funds WHERE tenantId=1)\nUNION ALL SELECT 'fund_loans', COUNT(*) FROM fund_loans WHERE fundId IN (SELECT id FROM funds WHERE tenantId=1)\nUNION ALL SELECT 'payment_transactions', COUNT(*) FROM payment_transactions WHERE tenantId=1\nUNION ALL SELECT 'esign_envelopes', COUNT(*) FROM esign_envelopes WHERE tenantId=1\nUNION ALL SELECT 'payoff_requests', COUNT(*) FROM payoff_requests WHERE tenantId=1\nUNION ALL SELECT 'scheduled_reports', COUNT(*) FROM scheduled_reports WHERE tenantId=1\nUNION ALL SELECT 'deal_conditions', COUNT(*) FROM deal_conditions WHERE dealId IN (SELECT id FROM deals WHERE tenantId=1)\nUNION ALL SELECT 'deal_documents', COUNT(*) FROM deal_documents WHERE dealId IN (SELECT id FROM deals WHERE tenantId=1)\nUNION ALL SELECT 'deal_notes', COUNT(*) FROM deal_notes WHERE dealId IN (SELECT id FROM deals WHERE tenantId=1);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT 'leads' as tbl, COUNT(*) as cnt FROM leads WHERE tenantId=1\nUNION ALL SELECT 'deals', COUNT(*) FROM deals WHERE tenantId=1\nUNION ALL SELECT 'loans', COUNT(*) FROM loans WHERE tenantId=1\nUNION ALL SELECT 'investors', COUNT(*) FROM investors WHERE tenantId=1\nUNION ALL SELECT 'investor_subscriptions', COUNT(*) FROM investor_subscriptions WHERE fundId IN (SELECT id FROM funds WHERE tenantId=1)\nUNION ALL SELECT 'capital_calls', COUNT(*) FROM capital_calls WHERE tenantId=1\nUNION ALL SELECT 'distributions', COUNT(*) FROM distributions WHERE fundId IN (SELECT id FROM funds WHERE tenantId=1)\nUNION ALL SELECT 'fund_loans', COUNT(*) FROM fund_loans WHERE fundId IN (SELECT id FROM funds WHERE tenantId=1)\nUNION ALL SELECT 'payment_transactions', COUNT(*) FROM payment_transactions WHERE tenantId=1\nUNION ALL SELECT 'esign_envelopes', COUNT(*) FROM esign_envelopes WHERE tenantId=1\nUNION ALL SELECT 'payoff_requests', COUNT(*) FROM payoff_requests WHERE tenantId=1\nUNION ALL SELECT 'scheduled_reports', COUNT(*) FROM scheduled_reports WHERE tenantId=1\nUNION ALL SELECT 'deal_conditions', COUNT(*) FROM deal_conditions WHERE dealId IN (SELECT id FROM deals WHERE tenantId=1)\nUNION ALL SELECT 'deal_documents', COUNT(*) FROM deal_documents WHERE dealId IN (SELECT id FROM deals WHERE tenantId=1)\nUNION ALL SELECT 'deal_notes', COUNT(*) FROM deal_notes WHERE dealId IN (SELECT id FROM deals WHERE tenantId=1);",
+  "rows": [
+    {
+      "tbl": "loans",
+      "cnt": "7"
+    },
+    {
+      "tbl": "deals",
+      "cnt": "18"
+    },
+    {
+      "tbl": "leads",
+      "cnt": "11"
+    },
+    {
+      "tbl": "investor_subscriptions",
+      "cnt": "11"
+    },
+    {
+      "tbl": "investors",
+      "cnt": "12"
+    },
+    {
+      "tbl": "capital_calls",
+      "cnt": "7"
+    },
+    {
+      "tbl": "distributions",
+      "cnt": "5"
+    },
+    {
+      "tbl": "fund_loans",
+      "cnt": "5"
+    },
+    {
+      "tbl": "esign_envelopes",
+      "cnt": "6"
+    },
+    {
+      "tbl": "payment_transactions",
+      "cnt": "22"
+    },
+    {
+      "tbl": "payoff_requests",
+      "cnt": "3"
+    },
+    {
+      "tbl": "scheduled_reports",
+      "cnt": "3"
+    },
+    {
+      "tbl": "deal_conditions",
+      "cnt": "59"
+    },
+    {
+      "tbl": "deal_documents",
+      "cnt": "48"
+    },
+    {
+      "tbl": "deal_notes",
+      "cnt": "9"
+    }
+  ],
+  "messages": [],
+  "stdout": "tbl\tcnt\nloans\t7\ndeals\t18\nleads\t11\ninvestor_subscriptions\t11\ninvestors\t12\ncapital_calls\t7\ndistributions\t5\nfund_loans\t5\nesign_envelopes\t6\npayment_transactions\t22\npayoff_requests\t3\nscheduled_reports\t3\ndeal_conditions\t59\ndeal_documents\t48\ndeal_notes\t9\n",
+  "stderr": "",
+  "execution_time_ms": 1530
+}

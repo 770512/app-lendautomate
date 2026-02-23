@@ -1,0 +1,64 @@
+{
+  "query": "SELECT id, loanNumber, stage, borrowerFirstName, borrowerLastName FROM deals ORDER BY id;\nDESCRIBE funds;\nSELECT id, firstName, lastName FROM leads ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, stage, borrowerFirstName, borrowerLastName FROM deals ORDER BY id;\nDESCRIBE funds;\nSELECT id, firstName, lastName FROM leads ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "loanNumber": "LN-2026-1-205877",
+      "stage": "withdrawn",
+      "borrowerFirstName": "Nitin",
+      "borrowerLastName": "NImbalkar"
+    },
+    {
+      "id": "2",
+      "loanNumber": "LN-2026-1-460929",
+      "stage": "withdrawn",
+      "borrowerFirstName": "Nitisha",
+      "borrowerLastName": "Nimbalkar"
+    },
+    {
+      "id": "30001",
+      "loanNumber": "LN-TEST-001",
+      "stage": "application",
+      "borrowerFirstName": "James",
+      "borrowerLastName": "Thornton"
+    },
+    {
+      "id": "60001",
+      "loanNumber": "LN-2026-1-360058",
+      "stage": "approved",
+      "borrowerFirstName": "Nitin",
+      "borrowerLastName": "Nimbalkar"
+    }
+  ],
+  "messages": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint(11)\tNO\tPRI\tNULL\tauto_increment",
+    "tenantId\tint(11)\tNO\tMUL\tNULL\t",
+    "name\tvarchar(255)\tNO\t\tNULL\t",
+    "description\ttext\tYES\t\tNULL\t",
+    "fundType\tenum('mortgage_fund','syndication','reit','private_credit','mortgage_investment_corporation')\tNO\t\tmortgage_fund\t",
+    "status\tenum('active','closed','winding_down','pending')\tNO\t\tpending\t",
+    "currency\tenum('USD','CAD')\tNO\t\tUSD\t",
+    "jurisdiction\tenum('US','CA')\tNO\t\tUS\t",
+    "targetSize\tdecimal(15,2)\tNO\t\tNULL\t",
+    "committedCapital\tdecimal(15,2)\tNO\t\t0.00\t",
+    "calledCapital\tdecimal(15,2)\tNO\t\t0.00\t",
+    "navPerUnit\tdecimal(15,6)\tNO\t\t1.000000\t",
+    "totalUnits\tdecimal(15,6)\tNO\t\t0.000000\t",
+    "totalNav\tdecimal(15,2)\tNO\t\t0.00\t",
+    "managementFeeRate\tdecimal(5,4)\tYES\t\t0.0200\t",
+    "performanceFeeRate\tdecimal(5,4)\tYES\t\t0.2000\t",
+    "hurdleRate\tdecimal(5,4)\tYES\t\t0.0800\t",
+    "inceptionDate\ttimestamp\tNO\t\tNULL\t",
+    "closingDate\ttimestamp\tYES\t\tNULL\t",
+    "managedBy\tint(11)\tYES\tMUL\tNULL\t",
+    "createdAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t",
+    "updatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "id\tfirstName\tlastName",
+    "1\tNitisha\tNimbalkar"
+  ],
+  "stdout": "id\tloanNumber\tstage\tborrowerFirstName\tborrowerLastName\n1\tLN-2026-1-205877\twithdrawn\tNitin\tNImbalkar\n2\tLN-2026-1-460929\twithdrawn\tNitisha\tNimbalkar\n30001\tLN-TEST-001\tapplication\tJames\tThornton\n60001\tLN-2026-1-360058\tapproved\tNitin\tNimbalkar\nField\tType\tNull\tKey\tDefault\tExtra\nid\tint(11)\tNO\tPRI\tNULL\tauto_increment\ntenantId\tint(11)\tNO\tMUL\tNULL\t\nname\tvarchar(255)\tNO\t\tNULL\t\ndescription\ttext\tYES\t\tNULL\t\nfundType\tenum('mortgage_fund','syndication','reit','private_credit','mortgage_investment_corporation')\tNO\t\tmortgage_fund\t\nstatus\tenum('active','closed','winding_down','pending')\tNO\t\tpending\t\ncurrency\tenum('USD','CAD')\tNO\t\tUSD\t\njurisdiction\tenum('US','CA')\tNO\t\tUS\t\ntargetSize\tdecimal(15,2)\tNO\t\tNULL\t\ncommittedCapital\tdecimal(15,2)\tNO\t\t0.00\t\ncalledCapital\tdecimal(15,2)\tNO\t\t0.00\t\nnavPerUnit\tdecimal(15,6)\tNO\t\t1.000000\t\ntotalUnits\tdecimal(15,6)\tNO\t\t0.000000\t\ntotalNav\tdecimal(15,2)\tNO\t\t0.00\t\nmanagementFeeRate\tdecimal(5,4)\tYES\t\t0.0200\t\nperformanceFeeRate\tdecimal(5,4)\tYES\t\t0.2000\t\nhurdleRate\tdecimal(5,4)\tYES\t\t0.0800\t\ninceptionDate\ttimestamp\tNO\t\tNULL\t\nclosingDate\ttimestamp\tYES\t\tNULL\t\nmanagedBy\tint(11)\tYES\tMUL\tNULL\t\ncreatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nupdatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP\nid\tfirstName\tlastName\n1\tNitisha\tNimbalkar\n",
+  "stderr": "",
+  "execution_time_ms": 2076
+}

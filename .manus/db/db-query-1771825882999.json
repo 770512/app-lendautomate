@@ -1,0 +1,9 @@
+{
+  "query": "\n-- Fix deals: update assignedLO and assignedUW from user 4 to user 30001\nUPDATE deals SET assignedLO = 30001 WHERE assignedLO = 4 AND tenantId = 30001;\nUPDATE deals SET assignedUW = 30001 WHERE assignedUW = 4 AND tenantId = 30001;\n\n-- Fix loans: update assignedSV from user 4 to user 30001\nUPDATE loans SET assignedSV = 30001 WHERE assignedSV = 4 AND tenantId = 30001;\n\n-- Update user 30001 display name to be more professional\nUPDATE users SET name = 'Vivek Ghai' WHERE id = 30001;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \n-- Fix deals: update assignedLO and assignedUW from user 4 to user 30001\nUPDATE deals SET assignedLO = 30001 WHERE assignedLO = 4 AND tenantId = 30001;\nUPDATE deals SET assignedUW = 30001 WHERE assignedUW = 4 AND tenantId = 30001;\n\n-- Fix loans: update assignedSV from user 4 to user 30001\nUPDATE loans SET assignedSV = 30001 WHERE assignedSV = 4 AND tenantId = 30001;\n\n-- Update user 30001 display name to be more professional\nUPDATE users SET name = 'Vivek Ghai' WHERE id = 30001;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2167
+}

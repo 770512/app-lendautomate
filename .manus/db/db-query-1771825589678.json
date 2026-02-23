@@ -1,0 +1,44 @@
+{
+  "query": "SELECT id, openId, tenantId, role FROM users LIMIT 10;\nSELECT id, loanNumber, tenantId, status, currentPrincipal FROM loans ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, openId, tenantId, role FROM users LIMIT 10;\nSELECT id, loanNumber, tenantId, status, currentPrincipal FROM loans ORDER BY id;",
+  "rows": [
+    {
+      "id": "4",
+      "openId": "local:vivghai@gmail.com",
+      "tenantId": "1",
+      "role": "admin"
+    },
+    {
+      "id": "30001",
+      "openId": "V9QXpZXrxb8zvuELKSzoyv",
+      "tenantId": "30001",
+      "role": "admin"
+    },
+    {
+      "id": "330109",
+      "openId": "local:nitin.nimbalkar7@gmail.com",
+      "tenantId": "1",
+      "role": "user"
+    },
+    {
+      "id": "330232",
+      "openId": "local:nitisha.nimbalkar7@gmail.com",
+      "tenantId": "60001",
+      "role": "admin"
+    }
+  ],
+  "messages": [
+    "id\tloanNumber\ttenantId\tstatus\tcurrentPrincipal",
+    "1\tLN-2025-0001\t30001\tactive\t342500.00",
+    "30001\tLN-2025-0006\t1\tactive\t617500.00",
+    "30002\tLN-2024-0101\t1\tactive\t1850000.00",
+    "30003\tLN-2024-0102\t1\tactive\t4200000.00",
+    "30004\tLN-2024-0103\t1\tdelinquent\t980000.00",
+    "30005\tLN-2024-0104\t1\tdelinquent\t2750000.00",
+    "30006\tLN-2023-0055\t1\tdefault\t525000.00",
+    "30007\tLN-2023-0022\t1\tpaid_off\t0.00"
+  ],
+  "stdout": "id\topenId\ttenantId\trole\n4\tlocal:vivghai@gmail.com\t1\tadmin\n30001\tV9QXpZXrxb8zvuELKSzoyv\t30001\tadmin\n330109\tlocal:nitin.nimbalkar7@gmail.com\t1\tuser\n330232\tlocal:nitisha.nimbalkar7@gmail.com\t60001\tadmin\nid\tloanNumber\ttenantId\tstatus\tcurrentPrincipal\n1\tLN-2025-0001\t30001\tactive\t342500.00\n30001\tLN-2025-0006\t1\tactive\t617500.00\n30002\tLN-2024-0101\t1\tactive\t1850000.00\n30003\tLN-2024-0102\t1\tactive\t4200000.00\n30004\tLN-2024-0103\t1\tdelinquent\t980000.00\n30005\tLN-2024-0104\t1\tdelinquent\t2750000.00\n30006\tLN-2023-0055\t1\tdefault\t525000.00\n30007\tLN-2023-0022\t1\tpaid_off\t0.00\n",
+  "stderr": "",
+  "execution_time_ms": 1754
+}

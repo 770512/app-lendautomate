@@ -1,0 +1,9 @@
+{
+  "query": "\n-- Rename the duplicate test LP investors to have distinct names\nUPDATE investors SET name = 'Vivek Ghai (Apex Fund LP)', email = 'vivghai+apex@gmail.com' WHERE id = 30001;\nUPDATE investors SET name = 'Vivek Ghai (Summit Fund LP)', email = 'vivghai+summit@gmail.com' WHERE id = 30002;\nUPDATE investors SET name = 'Vivek Ghai (Alpha Fund LP)', email = 'vivghai+alpha@gmail.com' WHERE id = 30003;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \n-- Rename the duplicate test LP investors to have distinct names\nUPDATE investors SET name = 'Vivek Ghai (Apex Fund LP)', email = 'vivghai+apex@gmail.com' WHERE id = 30001;\nUPDATE investors SET name = 'Vivek Ghai (Summit Fund LP)', email = 'vivghai+summit@gmail.com' WHERE id = 30002;\nUPDATE investors SET name = 'Vivek Ghai (Alpha Fund LP)', email = 'vivghai+alpha@gmail.com' WHERE id = 30003;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2144
+}

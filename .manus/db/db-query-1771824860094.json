@@ -1,0 +1,101 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "loanNumber": "LN-2026-1-205877",
+      "borrowerFirstName": "Nitin",
+      "borrowerLastName": "NImbalkar",
+      "stage": "withdrawn"
+    },
+    {
+      "id": "2",
+      "loanNumber": "LN-2026-1-460929",
+      "borrowerFirstName": "Nitisha",
+      "borrowerLastName": "Nimbalkar",
+      "stage": "withdrawn"
+    },
+    {
+      "id": "30001",
+      "loanNumber": "LN-TEST-001",
+      "borrowerFirstName": "James",
+      "borrowerLastName": "Thornton",
+      "stage": "application"
+    },
+    {
+      "id": "60001",
+      "loanNumber": "LN-2026-1-360058",
+      "borrowerFirstName": "Nitin",
+      "borrowerLastName": "Nimbalkar",
+      "stage": "approved"
+    },
+    {
+      "id": "60002",
+      "loanNumber": "LN-2025-0002",
+      "borrowerFirstName": "Priya",
+      "borrowerLastName": "Sharma",
+      "stage": "processing"
+    },
+    {
+      "id": "60003",
+      "loanNumber": "LN-2025-0003",
+      "borrowerFirstName": "Derek",
+      "borrowerLastName": "Fontaine",
+      "stage": "underwriting"
+    },
+    {
+      "id": "60004",
+      "loanNumber": "LN-2025-0004",
+      "borrowerFirstName": "Sandra",
+      "borrowerLastName": "Kowalski",
+      "stage": "approved"
+    },
+    {
+      "id": "60005",
+      "loanNumber": "LN-2025-0005",
+      "borrowerFirstName": "James",
+      "borrowerLastName": "Okafor",
+      "stage": "closing"
+    },
+    {
+      "id": "60006",
+      "loanNumber": "LN-2025-0006",
+      "borrowerFirstName": "Chloe",
+      "borrowerLastName": "Beaumont",
+      "stage": "funded"
+    },
+    {
+      "id": "60007",
+      "loanNumber": "LN-2025-0007",
+      "borrowerFirstName": "Raj",
+      "borrowerLastName": "Patel",
+      "stage": "underwriting"
+    },
+    {
+      "id": "60008",
+      "loanNumber": "LN-2025-0008",
+      "borrowerFirstName": "Marcus",
+      "borrowerLastName": "Wellington",
+      "stage": "application"
+    },
+    {
+      "id": "60009",
+      "loanNumber": "LN-2025-0009",
+      "borrowerFirstName": "Thomas",
+      "borrowerLastName": "Bergmann",
+      "stage": "conditional_approval"
+    },
+    {
+      "id": "60010",
+      "loanNumber": "LN-2025-0010",
+      "borrowerFirstName": "Natalie",
+      "borrowerLastName": "Cruz",
+      "stage": "declined"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\tstage\n1\tLN-2026-1-205877\tNitin\tNImbalkar\twithdrawn\n2\tLN-2026-1-460929\tNitisha\tNimbalkar\twithdrawn\n30001\tLN-TEST-001\tJames\tThornton\tapplication\n60001\tLN-2026-1-360058\tNitin\tNimbalkar\tapproved\n60002\tLN-2025-0002\tPriya\tSharma\tprocessing\n60003\tLN-2025-0003\tDerek\tFontaine\tunderwriting\n60004\tLN-2025-0004\tSandra\tKowalski\tapproved\n60005\tLN-2025-0005\tJames\tOkafor\tclosing\n60006\tLN-2025-0006\tChloe\tBeaumont\tfunded\n60007\tLN-2025-0007\tRaj\tPatel\tunderwriting\n60008\tLN-2025-0008\tMarcus\tWellington\tapplication\n60009\tLN-2025-0009\tThomas\tBergmann\tconditional_approval\n60010\tLN-2025-0010\tNatalie\tCruz\tdeclined\n",
+  "stderr": "",
+  "execution_time_ms": 1517
+}

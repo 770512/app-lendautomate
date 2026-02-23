@@ -1,0 +1,59 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals WHERE tenantId = 1 AND stage = 'funded' ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage FROM deals WHERE tenantId = 1 AND stage = 'funded' ORDER BY id;",
+  "rows": [
+    {
+      "id": "60006",
+      "loanNumber": "LN-2025-0006",
+      "borrowerFirstName": "Chloe",
+      "borrowerLastName": "Beaumont",
+      "stage": "funded"
+    },
+    {
+      "id": "60011",
+      "loanNumber": "LN-2024-0101",
+      "borrowerFirstName": "Robert",
+      "borrowerLastName": "Harrington",
+      "stage": "funded"
+    },
+    {
+      "id": "60012",
+      "loanNumber": "LN-2024-0102",
+      "borrowerFirstName": "Elena",
+      "borrowerLastName": "Vasquez",
+      "stage": "funded"
+    },
+    {
+      "id": "60013",
+      "loanNumber": "LN-2024-0103",
+      "borrowerFirstName": "Kevin",
+      "borrowerLastName": "Ostrowski",
+      "stage": "funded"
+    },
+    {
+      "id": "60014",
+      "loanNumber": "LN-2024-0104",
+      "borrowerFirstName": "Michelle",
+      "borrowerLastName": "Tran",
+      "stage": "funded"
+    },
+    {
+      "id": "60015",
+      "loanNumber": "LN-2023-0055",
+      "borrowerFirstName": "Anthony",
+      "borrowerLastName": "Deluca",
+      "stage": "funded"
+    },
+    {
+      "id": "60016",
+      "loanNumber": "LN-2023-0022",
+      "borrowerFirstName": "Grace",
+      "borrowerLastName": "Nakamura",
+      "stage": "funded"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\tstage\n60006\tLN-2025-0006\tChloe\tBeaumont\tfunded\n60011\tLN-2024-0101\tRobert\tHarrington\tfunded\n60012\tLN-2024-0102\tElena\tVasquez\tfunded\n60013\tLN-2024-0103\tKevin\tOstrowski\tfunded\n60014\tLN-2024-0104\tMichelle\tTran\tfunded\n60015\tLN-2023-0055\tAnthony\tDeluca\tfunded\n60016\tLN-2023-0022\tGrace\tNakamura\tfunded\n",
+  "stderr": "",
+  "execution_time_ms": 1616
+}

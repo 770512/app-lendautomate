@@ -819,3 +819,17 @@
 - [x] Update success toast to say "Lead archived and removed from pipeline"
 - [x] Verify active pipeline already filters archived leads (deletedAt IS NULL in listLeads)
 - [x] All 234 tests pass, TypeScript 0 errors
+
+## Sprint 20 — Seed Data Fixes & Data Verification (Feb 23 2026)
+- [x] Verify all seeded records have correct tenantId=30001 (leads, deals, loans, funds, investors, capital_calls, payment_transactions, esign_envelopes, deal_documents, payoff_requests, borrower_notifications)
+- [x] Fix syndication_participants and deal_syndications tenantId from 1 to 30001
+- [x] Fix deals assignedLO/assignedUW from user 4 to user 30001 (Vivek Ghai)
+- [x] Update user 30001 display name from "vivghai" to "Vivek Ghai"
+- [x] Rename duplicate "Vivek Ghai (Test LP)" investors to distinct names (Apex Fund LP, Summit Fund LP, Alpha Fund LP)
+- [x] Fix scheduled_reports recipients from plain email string to JSON array format
+- [x] Verify Dashboard shows correct data: $27M AUM, 8 loans, 19 deals, 12 investors, 4 funds
+- [x] Verify Reports page loads correctly with LO Performance showing "Vivek Ghai"
+- [x] Verify Loans page shows all 8 loans with correct statuses
+- [x] Verify Deals pipeline shows all 19 deals across all stages
+- [x] Verify Funds page shows 4 unique named funds
+- [x] Verify Investors page shows 12 investors with distinct names
