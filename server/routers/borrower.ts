@@ -60,8 +60,16 @@ export const borrowerRouter = router({
         logoUrl: tenants.logoUrl,
         primaryColor: tenants.primaryColor,
       }).from(tenants).limit(1);
-      return tenant ?? null;
+      if (!tenant) return null;
+      // Expose whether the portal is enabled so the login page can show a disabled notice
+      const [settings] = await db.select({ borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenant.id)).limit(1);
+      return { ...tenant, borrowerPortalEnabled: settings?.borrowerPortalEnabled ?? false };
     }),
+
+  // Helper: check portal enabled for a given tenantId (throws FORBIDDEN if disabled)
+  // Used internally by login, requestOtp, verifyOtp
+
 
   login: publicProcedure
     .input(z.object({
@@ -71,13 +79,35 @@ export const borrowerRouter = router({
       rememberMe: z.boolean().optional().default(false),
     }))
     .mutation(async ({ input }) => {
+      // Check portal enabled
+      const db = await getDb();
+      if (db) {
+        const tid = input.tenantId;
+        if (tid) {
+          const [s] = await db.select({ borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled })
+            .from(tenantSettings).where(eq(tenantSettings.tenantId, tid)).limit(1);
+          if (s && s.borrowerPortalEnabled === false) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "The borrower portal is currently disabled. Please contact your lender." });
+          }
+        } else {
+          // No tenantId provided — check the first (default) tenant
+          const [t] = await db.select({ id: tenants.id }).from(tenants).limit(1);
+          if (t) {
+            const [s] = await db.select({ borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled })
+              .from(tenantSettings).where(eq(tenantSettings.tenantId, t.id)).limit(1);
+            if (s && s.borrowerPortalEnabled === false) {
+              throw new TRPCError({ code: "FORBIDDEN", message: "The borrower portal is currently disabled. Please contact your lender." });
+            }
+          }
+        }
+      }
       const token = await borrowerLogin(input.loanNumber, input.lastName, input.tenantId, input.rememberMe);
       if (!token) throw new TRPCError({ code: "UNAUTHORIZED", message: "Loan number or last name not found. Please check your details and try again." });
       return { token };
     }),
 
   // ── OTP email login (Sprint B) ──────────────────────────────────────────────
-  requestOtp: publicProcedure
+   requestOtp: publicProcedure
     .input(z.object({
       loanNumber: z.string().min(1).max(50),
       email: z.string().email(),
@@ -86,7 +116,23 @@ export const borrowerRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-
+      // Check portal enabled before revealing any loan info
+      if (input.tenantId) {
+        const [s] = await db.select({ borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled })
+          .from(tenantSettings).where(eq(tenantSettings.tenantId, input.tenantId)).limit(1);
+        if (s && s.borrowerPortalEnabled === false) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "The borrower portal is currently disabled. Please contact your lender." });
+        }
+      } else {
+        const [t] = await db.select({ id: tenants.id }).from(tenants).limit(1);
+        if (t) {
+          const [s] = await db.select({ borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled })
+            .from(tenantSettings).where(eq(tenantSettings.tenantId, t.id)).limit(1);
+          if (s && s.borrowerPortalEnabled === false) {
+            throw new TRPCError({ code: "FORBIDDEN", message: "The borrower portal is currently disabled. Please contact your lender." });
+          }
+        }
+      }
       // Find loan by number + email
       const [loan] = await db
         .select({ id: loans.id, tenantId: loans.tenantId, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber })

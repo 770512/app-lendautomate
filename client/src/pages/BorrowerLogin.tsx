@@ -35,6 +35,8 @@ export default function BorrowerLogin() {
   }, [search]);
 
   const { data: tenant } = trpc.borrower.getDefaultTenant.useQuery();
+  // Default to true while loading so the form isn't flash-disabled on first render
+  const portalEnabled = tenant === undefined ? true : (tenant?.borrowerPortalEnabled ?? false);
 
   const loginMutation = trpc.borrower.login.useMutation({
     onSuccess: ({ token }) => {
@@ -95,7 +97,20 @@ export default function BorrowerLogin() {
           <p className="text-slate-400 text-sm">Access your loan information securely</p>
         </div>
 
-        <Card className="bg-slate-800/60 border-slate-700 backdrop-blur-sm">
+        {/* Portal disabled notice — shown when lender has turned off the portal */}
+        {tenant !== undefined && !portalEnabled && (
+          <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-center">
+            <div className="flex items-center justify-center gap-2 mb-1">
+              <svg className="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+              <span className="text-amber-400 font-semibold text-sm">Portal Temporarily Unavailable</span>
+            </div>
+            <p className="text-slate-300 text-sm">The borrower portal has been temporarily disabled by your lender. Please contact them directly for assistance.</p>
+          </div>
+        )}
+
+        <Card className={`bg-slate-800/60 border-slate-700 backdrop-blur-sm transition-opacity ${!portalEnabled ? "opacity-40 pointer-events-none select-none" : ""}`}>
           <CardHeader className="pb-2">
             <CardTitle className="text-white text-lg flex items-center gap-2">
               <Lock className="h-4 w-4 text-teal-400" /> Sign In
