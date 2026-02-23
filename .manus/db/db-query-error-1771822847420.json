@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, name, template_type, SUBSTRING(body_html, 1, 100) as body_preview FROM doc_templates LIMIT 10;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'leads' AND COLUMN_NAME IN ('archived_at', 'deleted_at', 'is_archived') LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, name, template_type, SUBSTRING(body_html, 1, 100) as body_preview FROM doc_templates LIMIT 10;\nSELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'leads' AND COLUMN_NAME IN ('archived_at', 'deleted_at', 'is_archived') LIMIT 5;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'template_type' in 'field list'"
+  ]
+}

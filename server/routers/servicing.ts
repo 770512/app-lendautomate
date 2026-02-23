@@ -10,7 +10,7 @@ import {
 } from "../loan-schedule.engine";
 import { notifyOwner } from "../_core/notification";
 import { getDb } from "../db";
-import { payoffRequests, loans, users, tenants, tenantSettings } from "../../drizzle/schema";
+import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications } from "../../drizzle/schema";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
   bulkInsertSchedule,
@@ -1078,10 +1078,25 @@ export const servicingRouter = router({
           completedAt: input.status === 'completed' ? new Date() : existing.completedAt,
         })
         .where(eq(payoffRequests.id, input.id));
+      // Notify borrower when payoff is quoted, accepted, or completed
+      if (["quoted", "accepted", "completed"].includes(input.status)) {
+        const statusMessages: Record<string, string> = {
+          quoted: "Your payoff request has been reviewed and a payoff quote is ready. Please contact your lender for details.",
+          accepted: "Your payoff request has been approved. Please proceed with the payoff payment as instructed.",
+          completed: "Your payoff has been received and your loan is now fully paid off. Congratulations!",
+        };
+        await db.insert(borrowerNotifications).values({
+          loanId: existing.loanId,
+          tenantId,
+          type: "loan_status_change",
+          title: `Payoff Request ${input.status.charAt(0).toUpperCase() + input.status.slice(1)}`,
+          body: statusMessages[input.status] ?? `Your payoff request status has been updated to: ${input.status}.`,
+          isRead: false,
+        }).catch(() => { /* non-fatal */ });
+      }
       return { success: true };
     }),
-
-  // ── Generate Payoff Letter Data ──────────────────────────────────────────
+  // ── Generate Payoff Letter Dataa ──────────────────────────────────────────
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

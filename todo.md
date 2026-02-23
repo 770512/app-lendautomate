@@ -793,3 +793,29 @@
 - [x] Pending Signatures badge (violet) on Deals sidebar nav link
 - [x] Document Status Tracker page (/documents) with cross-deal unified view
 - [x] All 219 tests passing
+
+## Sprint 19 — Payoff Letter, Email Notifications, Leads Archive (Feb 23 2026)
+
+- [ ] Seed default Payoff Letter doc template with merge fields (loanNumber, payoffAmount, perDiem, goodThroughDate, wireInstructions)
+- [ ] Add "Generate Payoff Letter" button on Payoff Requests tab in LoanDetail (one-click generate + download PDF)
+- [ ] Borrower email notification when e-sign envelope is created (via notifyOwner + borrower email field)
+- [ ] Borrower email notification when payoff request is approved
+- [ ] leads.archive procedure (soft delete — set archived_at timestamp)
+- [ ] Archive Lead button on Lead detail page with confirmation dialog
+- [ ] Filter archived leads from active pipeline/list view
+- [ ] Show archived leads in a separate "Archived" filter tab
+
+## Sprint 19 — Payoff Letter, Borrower Notifications, Leads Archive
+
+- [x] Seed default Payoff Letter doc template with merge fields (loanNumber, payoffAmount, perDiem, goodThroughDate, wireInstructions, borrowerName)
+- [x] Add seedDefaultTemplates procedure to docTemplates router
+- [x] Add Generate Payoff Letter button to Payoff Requests tab in LoanDetail
+- [x] Wire borrower notification on e-sign envelope creation (esign.ts)
+- [x] Wire borrower notification on payoff status update (quoted, accepted, completed) in servicing.ts
+- [x] Add Archive Lead button to LeadDetail header (replaces Delete button)
+- [x] Add amber archived banner to LeadDetail when lead.deletedAt is set
+- [x] Add Restore Lead button in archived banner and header
+- [x] Update archive confirm dialog text to say Archive instead of Delete
+- [x] Update success toast to say "Lead archived and removed from pipeline"
+- [x] Verify active pipeline already filters archived leads (deletedAt IS NULL in listLeads)
+- [x] All 234 tests pass, TypeScript 0 errors

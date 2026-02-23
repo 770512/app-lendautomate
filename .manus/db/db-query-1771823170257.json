@@ -1,0 +1,19 @@
+{
+  "query": "SHOW TABLES LIKE 'borrower_notifications'; SHOW TABLES LIKE 'leads';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'borrower_notifications'; SHOW TABLES LIKE 'leads';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_notifications)": "borrower_notifications"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_notifications)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (leads)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_notifications)": "leads"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_notifications)\nborrower_notifications\nTables_in_oG9uRagPPwPnvxmgfgDpwX (leads)\nleads\n",
+  "stderr": "",
+  "execution_time_ms": 1866
+}

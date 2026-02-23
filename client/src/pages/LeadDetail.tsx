@@ -11,7 +11,7 @@ import {
   ArrowLeft, Phone, Mail, Building2, DollarSign, MapPin,
   TrendingUp, Clock, User, MessageSquare, PhoneCall, Send,
   Calendar, CheckCircle2, XCircle, AlertCircle, Pin,
-  Loader2, ChevronDown, Edit2, Trash2
+  Loader2, ChevronDown, Edit2, Trash2, RotateCcw, Archive
 } from "lucide-react";
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
@@ -119,12 +119,20 @@ export default function LeadDetail() {
 
   const deleteLead = trpc.leads.delete.useMutation({
     onSuccess: () => {
-      toast.success("Lead deleted");
+      toast.success("Lead archived and removed from pipeline");
       navigate("/leads");
     },
     onError: (e) => toast.error(e.message),
   });
 
+  const restoreLead = trpc.leads.restore.useMutation({
+    onSuccess: () => {
+      toast.success("Lead restored to active pipeline");
+      utils.leads.get.invalidate({ id: parseInt(id!) });
+      utils.leads.pipeline.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const convertToDeal = trpc.leads.convertToDeal.useMutation({
     onSuccess: () => {
       toast.success("Lead converted to deal!");
@@ -161,6 +169,25 @@ export default function LeadDetail() {
 
   return (
     <div className="flex flex-col h-full">
+      {/* Archived Banner */}
+      {lead.deletedAt && (
+        <div className="bg-amber-50 border-b border-amber-200 px-6 py-2.5 flex items-center gap-3 flex-shrink-0">
+          <Archive className="w-4 h-4 text-amber-600 flex-shrink-0" />
+          <span className="text-sm text-amber-800 font-medium">
+            This lead was archived on {new Date(lead.deletedAt).toLocaleDateString()}. It is hidden from the active pipeline.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto text-amber-700 border-amber-300 hover:bg-amber-100 bg-transparent"
+            onClick={() => restoreLead.mutate({ id: lead.id })}
+            disabled={restoreLead.isPending}
+          >
+            {restoreLead.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
+            Restore Lead
+          </Button>
+        </div>
+      )}
       {/* Header */}
       <div className="border-b bg-card px-6 py-4 flex-shrink-0">
         <div className="flex items-center gap-4">
@@ -228,10 +255,22 @@ export default function LeadDetail() {
               <Button
                 size="sm"
                 variant="outline"
-                className="text-red-600 border-red-200 hover:bg-red-50 bg-transparent"
+                className="text-amber-600 border-amber-200 hover:bg-amber-50 bg-transparent"
                 onClick={() => setShowDeleteConfirm(true)}
               >
-                <Trash2 className="w-4 h-4 mr-1" /> Delete
+                <Archive className="w-4 h-4 mr-1" /> Archive
+              </Button>
+            )}
+            {lead.deletedAt && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-green-600 border-green-200 hover:bg-green-50 bg-transparent"
+                onClick={() => restoreLead.mutate({ id: lead.id })}
+                disabled={restoreLead.isPending}
+              >
+                {restoreLead.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <RotateCcw className="w-3.5 h-3.5 mr-1" />}
+                Restore
               </Button>
             )}
           </div>
@@ -523,33 +562,33 @@ export default function LeadDetail() {
         </div>
       </div>
 
-      {/* Delete Confirmation Dialog */}
+      {/* Archive Confirmation Dialog */}
       {showDeleteConfirm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-card rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
-                <Trash2 className="w-5 h-5 text-red-600" />
+              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
+                <Archive className="w-5 h-5 text-amber-600" />
               </div>
               <div>
-                <h3 className="font-semibold text-foreground">Delete Lead</h3>
-                <p className="text-sm text-muted-foreground">This will soft-delete the lead. It will no longer appear in the pipeline.</p>
+                <h3 className="font-semibold text-foreground">Archive Lead</h3>
+                <p className="text-sm text-muted-foreground">The lead will be hidden from the active pipeline. You can restore it at any time.</p>
               </div>
             </div>
             <p className="text-sm text-foreground">
-              Are you sure you want to delete <strong>{lead.firstName} {lead.lastName}</strong>?
+              Are you sure you want to archive <strong>{lead.firstName} {lead.lastName}</strong>?
             </p>
             <div className="flex gap-3 justify-end">
               <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} disabled={deleteLead.isPending}>
                 Cancel
               </Button>
               <Button
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="bg-amber-600 hover:bg-amber-700 text-white"
                 onClick={() => deleteLead.mutate({ id: lead.id })}
                 disabled={deleteLead.isPending}
               >
                 {deleteLead.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                Delete Lead
+                Archive Lead
               </Button>
             </div>
           </div>

@@ -431,4 +431,96 @@ export const docTemplatesRouter = router({
     }),
   /** Get the merge field catalogue (static, no DB needed) */
   getMergeFieldCatalogue: protectedProcedure.query(() => MERGE_FIELD_CATALOGUE),
+
+  /** Seed default templates for the current tenant (idempotent — skips if already exists) */
+  seedDefaultTemplates: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+    const DEFAULT_TEMPLATES: Array<{
+      name: string;
+      category: "commitment_letter" | "loan_agreement" | "promissory_note" | "deed_of_trust" | "closing_disclosure" | "payoff_letter" | "extension_agreement" | "modification_agreement" | "forbearance_agreement" | "other";
+      description: string;
+      mergeFields: string[];
+      bodyHtml: string;
+    }> = [
+      {
+        name: "Payoff Letter",
+        category: "payoff_letter",
+        description: "Standard payoff letter with per diem, good-through date, and wire instructions.",
+        mergeFields: ["loanNumber", "borrowerFullName", "propertyAddress", "payoffAmount", "perDiem", "goodThroughDate", "wireInstructions", "tenantName", "today"],
+        bodyHtml: `<div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; padding: 40px;">
+  <div style="text-align: center; margin-bottom: 32px;">
+    <h2 style="margin: 0; color: #1e3a5f;">{{lenderName}}</h2>
+    <p style="margin: 4px 0; color: #6b7280;">PAYOFF STATEMENT</p>
+  </div>
+  <p><strong>Date:</strong> {{today}}</p>
+  <p><strong>Loan Number:</strong> {{loanNumber}}</p>
+  <p><strong>Borrower:</strong> {{borrowerFullName}}</p>
+  <p>Dear {{borrowerFullName}},</p>
+  <p>This letter confirms the payoff amount for the loan secured by <strong>{{propertyFullAddress}}</strong>.</p>
+  <table style="width:100%;border-collapse:collapse;margin:24px 0;">
+    <tr style="background:#f3f4f6;"><td style="padding:10px 16px;font-weight:bold;">Total Payoff Amount</td><td style="padding:10px 16px;text-align:right;font-weight:bold;color:#1e3a5f;">{{payoffAmount}}</td></tr>
+    <tr><td style="padding:10px 16px;">Per Diem Interest</td><td style="padding:10px 16px;text-align:right;">{{perDiem}} / day</td></tr>
+    <tr style="background:#f3f4f6;"><td style="padding:10px 16px;">Good Through Date</td><td style="padding:10px 16px;text-align:right;">{{goodThroughDate}}</td></tr>
+  </table>
+  <p>This payoff amount is valid through <strong>{{goodThroughDate}}</strong>. After this date, an additional per diem of <strong>{{perDiem}}</strong> will accrue per day.</p>
+  <h3 style="margin-top:32px;color:#1e3a5f;">Wire Instructions</h3>
+  <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:16px;">{{wireInstructions}}</div>
+  <p style="margin-top:32px;">Upon receipt of the full payoff amount, we will release the lien within the timeframe required by applicable law.</p>
+  <p style="margin-top:40px;">Sincerely,<br/><strong>{{lenderName}} Servicing Team</strong></p>
+</div>`,
+      },
+      {
+        name: "Commitment Letter",
+        category: "commitment_letter",
+        description: "Standard loan commitment letter with terms and conditions.",
+        mergeFields: ["loanNumber", "borrowerFullName", "propertyFullAddress", "loanAmount", "interestRate", "termMonths", "originationFeePercent", "maturityDate", "lenderName", "today"],
+        bodyHtml: `<div style="font-family: Arial, sans-serif; max-width: 700px; margin: 0 auto; padding: 40px;">
+  <div style="text-align: center; margin-bottom: 32px;">
+    <h2 style="margin: 0; color: #1e3a5f;">{{lenderName}}</h2>
+    <p style="margin: 4px 0; color: #6b7280;">LOAN COMMITMENT LETTER</p>
+  </div>
+  <p><strong>Date:</strong> {{today}}</p>
+  <p><strong>Loan Number:</strong> {{loanNumber}}</p>
+  <p>Dear {{borrowerFullName}},</p>
+  <p>We are pleased to inform you that your loan application has been approved subject to the following terms:</p>
+  <table style="width:100%;border-collapse:collapse;margin:24px 0;">
+    <tr style="background:#f3f4f6;"><td style="padding:10px 16px;font-weight:bold;">Property Address</td><td style="padding:10px 16px;">{{propertyFullAddress}}</td></tr>
+    <tr><td style="padding:10px 16px;font-weight:bold;">Loan Amount</td><td style="padding:10px 16px;">{{loanAmount}}</td></tr>
+    <tr style="background:#f3f4f6;"><td style="padding:10px 16px;font-weight:bold;">Interest Rate</td><td style="padding:10px 16px;">{{interestRate}} per annum</td></tr>
+    <tr><td style="padding:10px 16px;font-weight:bold;">Term</td><td style="padding:10px 16px;">{{termMonths}} months</td></tr>
+    <tr style="background:#f3f4f6;"><td style="padding:10px 16px;font-weight:bold;">Origination Fee</td><td style="padding:10px 16px;">{{originationFeePercent}}</td></tr>
+    <tr><td style="padding:10px 16px;font-weight:bold;">Maturity Date</td><td style="padding:10px 16px;">{{maturityDate}}</td></tr>
+  </table>
+  <p>This commitment is subject to satisfactory completion of all pre-closing conditions.</p>
+  <p style="margin-top:40px;">Sincerely,<br/><strong>{{lenderName}} Lending Team</strong></p>
+</div>`,
+      },
+    ];
+
+    let seeded = 0;
+    for (const tpl of DEFAULT_TEMPLATES) {
+      const existing = await db.select({ id: docTemplates.id })
+        .from(docTemplates)
+        .where(and(eq(docTemplates.tenantId, tenantId), eq(docTemplates.name, tpl.name)))
+        .limit(1);
+      if (existing.length > 0) continue;
+      await db.insert(docTemplates).values({
+        tenantId,
+        name: tpl.name,
+        description: tpl.description,
+        category: tpl.category,
+        bodyHtml: tpl.bodyHtml,
+        mergeFields: tpl.mergeFields,
+        isActive: true,
+        isDefault: true,
+        createdBy: ctx.user.id ? Number(ctx.user.id) : null,
+      });
+      seeded++;
+    }
+    return { seeded, total: DEFAULT_TEMPLATES.length };
+  }),
 });

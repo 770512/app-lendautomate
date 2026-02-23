@@ -102,6 +102,7 @@ export default function LoanDetail() {
   });
   const [requestPayoffNotes, setRequestPayoffNotes] = useState("");
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
+  const [generatingPayoffLetter, setGeneratingPayoffLetter] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -116,6 +117,33 @@ export default function LoanDetail() {
     { loanId },
     { enabled: loanId > 0 }
   );
+  const seedTemplatesMutation = trpc.docTemplates.seedDefaultTemplates.useMutation();
+  const generateDocMutation = trpc.docTemplates.generate.useMutation();
+  const generatePdfMutation = trpc.docTemplates.generatePdf.useMutation();
+
+  const handleGeneratePayoffLetter = async () => {
+    if (!data?.loan) return;
+    setGeneratingPayoffLetter(true);
+    try {
+      await seedTemplatesMutation.mutateAsync();
+      const templates = await utils.docTemplates.list.fetch();
+      const payoffTpl = (templates as any[]).find((t: any) => t.category === "payoff_letter");
+      if (!payoffTpl) { toast.error("Payoff Letter template not found. Please create one in Doc Templates."); return; }
+      const generated = await generateDocMutation.mutateAsync({
+        templateId: payoffTpl.id,
+        loanId,
+        docName: `Payoff Letter — ${data.loan.loanNumber} — ${new Date().toLocaleDateString()}`,
+      });
+      const { url, fileName } = await generatePdfMutation.mutateAsync({ generatedDocId: generated.id });
+      const a = document.createElement("a"); a.href = url; a.download = fileName; a.click();
+      toast.success("Payoff Letter PDF downloaded successfully.");
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed to generate payoff letter");
+    } finally {
+      setGeneratingPayoffLetter(false);
+    }
+  };
+
   const requestPayoffMutation = trpc.servicing.requestPayoff.useMutation({
     onSuccess: (res) => {
       toast.success(`Payoff request submitted. Total payoff: $${res.payoffAmount.toLocaleString("en-US", { minimumFractionDigits: 2 })} (per diem: $${res.perDiem}/day)`);
@@ -973,10 +1001,19 @@ export default function LoanDetail() {
         {/* Payoff Requests Tab */}
         <TabsContent value="payoff-requests">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between">
               <CardTitle className="text-base flex items-center gap-2">
                 <ClipboardList className="h-4 w-4 text-violet-600" /> Payoff Requests
               </CardTitle>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleGeneratePayoffLetter}
+                disabled={generatingPayoffLetter || loan.status === "paid_off"}
+              >
+                <FileText className="h-4 w-4 mr-1" />
+                {generatingPayoffLetter ? "Generating..." : "Generate Payoff Letter"}
+              </Button>
             </CardHeader>
             <CardContent>
               {(payoffRequestsData ?? []).length === 0 ? (

@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, and, desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { eSignEnvelopes, integrationSettings } from "../../drizzle/schema";
+import { eSignEnvelopes, integrationSettings, borrowerNotifications } from "../../drizzle/schema";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -231,6 +231,19 @@ export const esignRouter = router({
         .where(eq(eSignEnvelopes.tenantId, tenantId))
         .orderBy(desc(eSignEnvelopes.createdAt))
         .limit(1);
+
+      // Insert borrower notification for e-sign envelope (if loanId is set)
+      if (input.loanId) {
+        const signerNames = input.signers.map((s) => s.name).join(", ");
+        await db.insert(borrowerNotifications).values({
+          loanId: input.loanId,
+          tenantId,
+          type: "general",
+          title: "Document Ready for Signature",
+          body: `A document has been sent to you for electronic signature: "${input.subject}". Signers: ${signerNames}. Please check your email and sign at your earliest convenience.`,
+          isRead: false,
+        }).catch(() => { /* non-fatal — do not block envelope creation */ });
+      }
 
       return {
         envelope: rows[0],
