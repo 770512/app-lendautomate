@@ -833,3 +833,23 @@
 - [x] Verify Deals pipeline shows all 19 deals across all stages
 - [x] Verify Funds page shows 4 unique named funds
 - [x] Verify Investors page shows 12 investors with distinct names
+
+## Sprint 21 — Super Admin Portal
+
+- [x] Add `super_admin` to users.role enum in schema
+- [x] Add `subscription_plans` table (name, price, features, limits)
+- [x] Add `platform_config` table (key/value global settings)
+- [x] Add `system_jobs_log` table (job name, status, last run, next run)
+- [x] Run migration SQL for new tables
+- [x] Build superAdmin tRPC router (tenant CRUD, user management, monitoring, config)
+- [x] Build Super Admin layout with sidebar navigation
+- [x] Build Super Admin Dashboard page (KPIs, health, activity)
+- [x] Build Tenant Management page (list, create, edit, suspend)
+- [x] Build Cross-Tenant User Management page
+- [x] Build Subscription & Billing page
+- [x] Build Platform Monitoring page (jobs, audit log, sessions)
+- [x] Build Global Configuration page (API keys, feature flags, email templates)
+- [x] Build Support Tools page (impersonate, data export, manual job trigger)
+- [x] Promote Vivek Ghai (user id=4) to super_admin role
+- [x] Protect /super-admin routes — only super_admin role can access
+- [x] Save checkpoint

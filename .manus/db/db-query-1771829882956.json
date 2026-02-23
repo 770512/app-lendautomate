@@ -1,0 +1,87 @@
+{
+  "query": "SELECT id, name, code, description, tenantId FROM roles ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, name, code, description, tenantId FROM roles ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "System Admin",
+      "code": "SA",
+      "description": "Full system access across all tenants",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "2",
+      "name": "Tenant Admin",
+      "code": "TA",
+      "description": "Full access within a tenant",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "3",
+      "name": "Loan Officer",
+      "code": "LO",
+      "description": "Create and manage loan applications",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "4",
+      "name": "Underwriter",
+      "code": "UW",
+      "description": "Review and underwrite loan applications",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "5",
+      "name": "Closer/Funder",
+      "code": "CL",
+      "description": "Close and fund approved loans",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "6",
+      "name": "Servicing Specialist",
+      "code": "SV",
+      "description": "Manage active loans and payments",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "7",
+      "name": "Fund Manager",
+      "code": "FM",
+      "description": "Manage funds and investor allocations",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "8",
+      "name": "Compliance/Auditor",
+      "code": "CO",
+      "description": "Read-only access for compliance and auditing",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "9",
+      "name": "Borrower",
+      "code": "BO",
+      "description": "Borrower portal access",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "10",
+      "name": "Investor",
+      "code": "IN",
+      "description": "Investor portal access",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "11",
+      "name": "Senior Loan Officer Test1",
+      "code": "SLO_TEST",
+      "description": "SLO TEST",
+      "tenantId": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tcode\tdescription\ttenantId\n1\tSystem Admin\tSA\tFull system access across all tenants\tNULL\n2\tTenant Admin\tTA\tFull access within a tenant\tNULL\n3\tLoan Officer\tLO\tCreate and manage loan applications\tNULL\n4\tUnderwriter\tUW\tReview and underwrite loan applications\tNULL\n5\tCloser/Funder\tCL\tClose and fund approved loans\tNULL\n6\tServicing Specialist\tSV\tManage active loans and payments\tNULL\n7\tFund Manager\tFM\tManage funds and investor allocations\tNULL\n8\tCompliance/Auditor\tCO\tRead-only access for compliance and auditing\tNULL\n9\tBorrower\tBO\tBorrower portal access\tNULL\n10\tInvestor\tIN\tInvestor portal access\tNULL\n11\tSenior Loan Officer Test1\tSLO_TEST\tSLO TEST\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1512
+}

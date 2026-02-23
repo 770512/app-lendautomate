@@ -1,0 +1,83 @@
+{
+  "query": "SELECT r.id, r.name, r.code, r.tenantId FROM roles r ORDER BY r.id LIMIT 20;\nSELECT u.id, u.name, u.email, u.role, ur.roleId FROM users u LEFT JOIN user_roles ur ON u.id = ur.userId ORDER BY u.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT r.id, r.name, r.code, r.tenantId FROM roles r ORDER BY r.id LIMIT 20;\nSELECT u.id, u.name, u.email, u.role, ur.roleId FROM users u LEFT JOIN user_roles ur ON u.id = ur.userId ORDER BY u.id;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "System Admin",
+      "code": "SA",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "2",
+      "name": "Tenant Admin",
+      "code": "TA",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "3",
+      "name": "Loan Officer",
+      "code": "LO",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "4",
+      "name": "Underwriter",
+      "code": "UW",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "5",
+      "name": "Closer/Funder",
+      "code": "CL",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "6",
+      "name": "Servicing Specialist",
+      "code": "SV",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "7",
+      "name": "Fund Manager",
+      "code": "FM",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "8",
+      "name": "Compliance/Auditor",
+      "code": "CO",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "9",
+      "name": "Borrower",
+      "code": "BO",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "10",
+      "name": "Investor",
+      "code": "IN",
+      "tenantId": "NULL"
+    },
+    {
+      "id": "11",
+      "name": "Senior Loan Officer Test1",
+      "code": "SLO_TEST",
+      "tenantId": "1"
+    }
+  ],
+  "messages": [
+    "id\tname\temail\trole\troleId",
+    "4\tVivek Ghai\tvivghai@gmail.com\tadmin\tNULL",
+    "30001\tVivek Ghai\tvivghai@gmail.com\tadmin\tNULL",
+    "330109\tNitin Nimbalkar\tnitin.nimbalkar7@gmail.com\tuser\t3",
+    "330109\tNitin Nimbalkar\tnitin.nimbalkar7@gmail.com\tuser\t10",
+    "330232\tNitisha Nimbalkar\tnitisha.nimbalkar7@gmail.com\tadmin\tNULL"
+  ],
+  "stdout": "id\tname\tcode\ttenantId\n1\tSystem Admin\tSA\tNULL\n2\tTenant Admin\tTA\tNULL\n3\tLoan Officer\tLO\tNULL\n4\tUnderwriter\tUW\tNULL\n5\tCloser/Funder\tCL\tNULL\n6\tServicing Specialist\tSV\tNULL\n7\tFund Manager\tFM\tNULL\n8\tCompliance/Auditor\tCO\tNULL\n9\tBorrower\tBO\tNULL\n10\tInvestor\tIN\tNULL\n11\tSenior Loan Officer Test1\tSLO_TEST\t1\nid\tname\temail\trole\troleId\n4\tVivek Ghai\tvivghai@gmail.com\tadmin\tNULL\n30001\tVivek Ghai\tvivghai@gmail.com\tadmin\tNULL\n330109\tNitin Nimbalkar\tnitin.nimbalkar7@gmail.com\tuser\t3\n330109\tNitin Nimbalkar\tnitin.nimbalkar7@gmail.com\tuser\t10\n330232\tNitisha Nimbalkar\tnitisha.nimbalkar7@gmail.com\tadmin\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1758
+}

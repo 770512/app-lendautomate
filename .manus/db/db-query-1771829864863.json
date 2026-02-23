@@ -1,0 +1,38 @@
+{
+  "query": "SELECT id, name, email, role, tenantId FROM users ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, name, email, role, tenantId FROM users ORDER BY id;",
+  "rows": [
+    {
+      "id": "4",
+      "name": "Vivek Ghai",
+      "email": "vivghai@gmail.com",
+      "role": "admin",
+      "tenantId": "1"
+    },
+    {
+      "id": "30001",
+      "name": "Vivek Ghai",
+      "email": "vivghai@gmail.com",
+      "role": "admin",
+      "tenantId": "30001"
+    },
+    {
+      "id": "330109",
+      "name": "Nitin Nimbalkar",
+      "email": "nitin.nimbalkar7@gmail.com",
+      "role": "user",
+      "tenantId": "1"
+    },
+    {
+      "id": "330232",
+      "name": "Nitisha Nimbalkar",
+      "email": "nitisha.nimbalkar7@gmail.com",
+      "role": "admin",
+      "tenantId": "60001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\trole\ttenantId\n4\tVivek Ghai\tvivghai@gmail.com\tadmin\t1\n30001\tVivek Ghai\tvivghai@gmail.com\tadmin\t30001\n330109\tNitin Nimbalkar\tnitin.nimbalkar7@gmail.com\tuser\t1\n330232\tNitisha Nimbalkar\tnitisha.nimbalkar7@gmail.com\tadmin\t60001\n",
+  "stderr": "",
+  "execution_time_ms": 1535
+}

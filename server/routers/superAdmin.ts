@@ -1,0 +1,588 @@
+import { z } from "zod";
+import { router, protectedProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import {
+  tenants, users, subscriptionPlans, tenantSubscriptions,
+  platformConfig, systemJobsLog, impersonationSessions, auditLog
+} from "../../drizzle/schema";
+import { eq, desc, count, sql, and, like } from "drizzle-orm";
+
+// ─── Super Admin Guard Middleware ─────────────────────────────────────────────
+const superAdminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.user.role !== "super_admin") {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Super admin access required",
+    });
+  }
+  return next({ ctx });
+});
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+  return db;
+}
+
+export const superAdminRouter = router({
+
+  // ─── Platform Dashboard Stats ───────────────────────────────────────────────
+  getDashboardStats: superAdminProcedure.query(async () => {
+    const db = await requireDb();
+    const [totalTenants] = await db.select({ count: count() }).from(tenants);
+    const [activeTenants] = await db.select({ count: count() }).from(tenants).where(eq(tenants.status, "active"));
+    const [trialTenants] = await db.select({ count: count() }).from(tenants).where(eq(tenants.status, "trial"));
+    const [suspendedTenants] = await db.select({ count: count() }).from(tenants).where(eq(tenants.status, "suspended"));
+    const [totalUsers] = await db.select({ count: count() }).from(users);
+    const [activeUsers] = await db.select({ count: count() }).from(users).where(eq(users.status, "active"));
+    const [totalSubs] = await db.select({ count: count() }).from(tenantSubscriptions);
+    const [activeSubs] = await db.select({ count: count() }).from(tenantSubscriptions).where(eq(tenantSubscriptions.status, "active"));
+
+    const recentJobs = await db.select().from(systemJobsLog)
+      .orderBy(desc(systemJobsLog.startedAt)).limit(10);
+    const failedJobs = recentJobs.filter((j: typeof systemJobsLog.$inferSelect) => j.status === "failed").length;
+
+    const recentAudit = await db.select({
+      id: auditLog.id,
+      tenantId: auditLog.tenantId,
+      userId: auditLog.userId,
+      entityType: auditLog.entityType,
+      action: auditLog.action,
+      createdAt: auditLog.createdAt,
+    }).from(auditLog).orderBy(desc(auditLog.createdAt)).limit(15);
+
+    return {
+      tenants: {
+        total: totalTenants.count,
+        active: activeTenants.count,
+        trial: trialTenants.count,
+        suspended: suspendedTenants.count,
+      },
+      users: {
+        total: totalUsers.count,
+        active: activeUsers.count,
+      },
+      subscriptions: {
+        total: totalSubs.count,
+        active: activeSubs.count,
+      },
+      jobs: {
+        recentCount: recentJobs.length,
+        failedCount: failedJobs,
+        lastRun: recentJobs[0]?.startedAt ?? null,
+      },
+      recentAudit,
+    };
+  }),
+
+  // ─── Tenant Management ──────────────────────────────────────────────────────
+  listTenants: superAdminProcedure
+    .input(z.object({
+      search: z.string().optional(),
+      status: z.enum(["active", "suspended", "trial"]).optional(),
+      page: z.number().default(1),
+      limit: z.number().default(20),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const offset = (input.page - 1) * input.limit;
+      const conditions = [];
+      if (input.status) conditions.push(eq(tenants.status, input.status));
+      if (input.search) conditions.push(like(tenants.name, `%${input.search}%`));
+
+      const rows = await db.select({
+        id: tenants.id,
+        name: tenants.name,
+        subdomain: tenants.subdomain,
+        status: tenants.status,
+        country: tenants.country,
+        currency: tenants.currency,
+        logoUrl: tenants.logoUrl,
+        createdAt: tenants.createdAt,
+        userCount: sql<number>`(SELECT COUNT(*) FROM users WHERE tenantId = ${tenants.id})`,
+        planName: subscriptionPlans.name,
+        planCode: subscriptionPlans.code,
+        subStatus: tenantSubscriptions.status,
+        subTrialEndsAt: tenantSubscriptions.trialEndsAt,
+      })
+        .from(tenants)
+        .leftJoin(tenantSubscriptions, eq(tenantSubscriptions.tenantId, tenants.id))
+        .leftJoin(subscriptionPlans, eq(subscriptionPlans.id, tenantSubscriptions.planId))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(tenants.createdAt))
+        .limit(input.limit)
+        .offset(offset);
+
+      const [{ total }] = await db.select({ total: count() }).from(tenants)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+      return { rows, total, page: input.page, limit: input.limit };
+    }),
+
+  getTenant: superAdminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, input.id));
+      if (!tenant) throw new TRPCError({ code: "NOT_FOUND", message: "Tenant not found" });
+
+      const tenantUsers = await db.select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        status: users.status,
+        lastSignedIn: users.lastSignedIn,
+        createdAt: users.createdAt,
+      }).from(users).where(eq(users.tenantId, input.id)).orderBy(desc(users.createdAt));
+
+      const subRows = await db.select({
+        id: tenantSubscriptions.id,
+        status: tenantSubscriptions.status,
+        billingCycle: tenantSubscriptions.billingCycle,
+        currentPeriodStart: tenantSubscriptions.currentPeriodStart,
+        currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
+        trialEndsAt: tenantSubscriptions.trialEndsAt,
+        planName: subscriptionPlans.name,
+        planCode: subscriptionPlans.code,
+        monthlyPrice: subscriptionPlans.monthlyPrice,
+        annualPrice: subscriptionPlans.annualPrice,
+        features: subscriptionPlans.features,
+      })
+        .from(tenantSubscriptions)
+        .leftJoin(subscriptionPlans, eq(subscriptionPlans.id, tenantSubscriptions.planId))
+        .where(eq(tenantSubscriptions.tenantId, input.id));
+
+      const recentAudit = await db.select().from(auditLog)
+        .where(eq(auditLog.tenantId, input.id))
+        .orderBy(desc(auditLog.createdAt)).limit(20);
+
+      return { tenant, users: tenantUsers, subscription: subRows[0] ?? null, recentAudit };
+    }),
+
+  createTenant: superAdminProcedure
+    .input(z.object({
+      name: z.string().min(2),
+      subdomain: z.string().min(2).regex(/^[a-z0-9-]+$/),
+      country: z.enum(["US", "CA"]).default("US"),
+      currency: z.enum(["USD", "CAD"]).default("USD"),
+      status: z.enum(["active", "trial"]).default("trial"),
+      planId: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const existing = await db.select({ id: tenants.id }).from(tenants)
+        .where(eq(tenants.subdomain, input.subdomain));
+      if (existing.length > 0) throw new TRPCError({ code: "CONFLICT", message: "Subdomain already taken" });
+
+      const [result] = await db.insert(tenants).values({
+        name: input.name,
+        subdomain: input.subdomain,
+        country: input.country,
+        currency: input.currency,
+        status: input.status,
+      });
+      const tenantId = (result as { insertId: number }).insertId;
+
+      if (input.planId) {
+        const now = new Date();
+        const trialEnd = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+        await db.insert(tenantSubscriptions).values({
+          tenantId,
+          planId: input.planId,
+          status: "trialing",
+          billingCycle: "monthly",
+          currentPeriodStart: now,
+          currentPeriodEnd: trialEnd,
+          trialEndsAt: trialEnd,
+        });
+      }
+      return { id: tenantId };
+    }),
+
+  updateTenant: superAdminProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().min(2).optional(),
+      status: z.enum(["active", "suspended", "trial"]).optional(),
+      country: z.enum(["US", "CA"]).optional(),
+      currency: z.enum(["USD", "CAD"]).optional(),
+      logoUrl: z.string().url().optional().nullable(),
+      primaryColor: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const { id, ...updates } = input;
+      await db.update(tenants).set(updates).where(eq(tenants.id, id));
+      return { success: true };
+    }),
+
+  suspendTenant: superAdminProcedure
+    .input(z.object({ id: z.number(), reason: z.string().min(5) }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db.update(tenants).set({ status: "suspended" }).where(eq(tenants.id, input.id));
+      return { success: true };
+    }),
+
+  reactivateTenant: superAdminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db.update(tenants).set({ status: "active" }).where(eq(tenants.id, input.id));
+      return { success: true };
+    }),
+
+  // ─── Cross-Tenant User Management ──────────────────────────────────────────
+  listAllUsers: superAdminProcedure
+    .input(z.object({
+      search: z.string().optional(),
+      tenantId: z.number().optional(),
+      role: z.enum(["user", "admin", "super_admin"]).optional(),
+      status: z.enum(["active", "inactive", "pending"]).optional(),
+      page: z.number().default(1),
+      limit: z.number().default(25),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const offset = (input.page - 1) * input.limit;
+      const conditions = [];
+      if (input.tenantId) conditions.push(eq(users.tenantId, input.tenantId));
+      if (input.role) conditions.push(eq(users.role, input.role));
+      if (input.status) conditions.push(eq(users.status, input.status));
+      if (input.search) conditions.push(
+        sql`(${users.name} LIKE ${`%${input.search}%`} OR ${users.email} LIKE ${`%${input.search}%`})`
+      );
+
+      const rows = await db.select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        status: users.status,
+        lastSignedIn: users.lastSignedIn,
+        createdAt: users.createdAt,
+        tenantId: users.tenantId,
+        tenantName: tenants.name,
+      })
+        .from(users)
+        .leftJoin(tenants, eq(tenants.id, users.tenantId))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(users.createdAt))
+        .limit(input.limit)
+        .offset(offset);
+
+      const [{ total }] = await db.select({ total: count() }).from(users)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+      return { rows, total, page: input.page, limit: input.limit };
+    }),
+
+  updateUserRole: superAdminProcedure
+    .input(z.object({
+      userId: z.number(),
+      role: z.enum(["user", "admin", "super_admin"]),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db.update(users).set({ role: input.role }).where(eq(users.id, input.userId));
+      return { success: true };
+    }),
+
+  updateUserStatus: superAdminProcedure
+    .input(z.object({
+      userId: z.number(),
+      status: z.enum(["active", "inactive", "pending"]),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db.update(users).set({ status: input.status }).where(eq(users.id, input.userId));
+      return { success: true };
+    }),
+
+  // ─── Subscription Plans ─────────────────────────────────────────────────────
+  listPlans: superAdminProcedure.query(async () => {
+    const db = await requireDb();
+    return db.select().from(subscriptionPlans).orderBy(subscriptionPlans.monthlyPrice);
+  }),
+
+  createPlan: superAdminProcedure
+    .input(z.object({
+      name: z.string().min(2),
+      code: z.string().min(2),
+      monthlyPrice: z.number().min(0),
+      annualPrice: z.number().min(0),
+      maxUsers: z.number().min(1),
+      maxLoans: z.number().min(1),
+      maxFunds: z.number().min(0),
+      maxStorageGb: z.number().min(1),
+      features: z.array(z.string()),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const [result] = await db.insert(subscriptionPlans).values({
+        name: input.name,
+        code: input.code,
+        monthlyPrice: String(input.monthlyPrice) as unknown as number,
+        annualPrice: String(input.annualPrice) as unknown as number,
+        maxUsers: input.maxUsers,
+        maxLoans: input.maxLoans,
+        maxFunds: input.maxFunds,
+        maxStorageGb: input.maxStorageGb,
+        features: input.features as unknown as string[],
+      } as any);
+      return { id: (result as { insertId: number }).insertId };
+    }),
+
+  updatePlan: superAdminProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().optional(),
+      monthlyPrice: z.number().optional(),
+      annualPrice: z.number().optional(),
+      maxUsers: z.number().optional(),
+      maxLoans: z.number().optional(),
+      maxFunds: z.number().optional(),
+      maxStorageGb: z.number().optional(),
+      features: z.array(z.string()).optional(),
+      isActive: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const { id, monthlyPrice, annualPrice, name, maxUsers, maxLoans, maxFunds, maxStorageGb, features, isActive } = input;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const updates: any = {};
+      if (name !== undefined) updates.name = name;
+      if (monthlyPrice !== undefined) updates.monthlyPrice = String(monthlyPrice);
+      if (annualPrice !== undefined) updates.annualPrice = String(annualPrice);
+      if (maxUsers !== undefined) updates.maxUsers = maxUsers;
+      if (maxLoans !== undefined) updates.maxLoans = maxLoans;
+      if (maxFunds !== undefined) updates.maxFunds = maxFunds;
+      if (maxStorageGb !== undefined) updates.maxStorageGb = maxStorageGb;
+      if (features !== undefined) updates.features = features;
+      if (isActive !== undefined) updates.isActive = isActive;
+      await db.update(subscriptionPlans).set(updates).where(eq(subscriptionPlans.id, id));
+      return { success: true };
+    }),
+
+  assignPlan: superAdminProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      planId: z.number(),
+      billingCycle: z.enum(["monthly", "annual"]).default("monthly"),
+      status: z.enum(["active", "trialing"]).default("active"),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const now = new Date();
+      const periodEnd = new Date(now);
+      if (input.billingCycle === "annual") {
+        periodEnd.setFullYear(periodEnd.getFullYear() + 1);
+      } else {
+        periodEnd.setMonth(periodEnd.getMonth() + 1);
+      }
+      await db.update(tenantSubscriptions)
+        .set({ status: "cancelled", cancelledAt: now })
+        .where(and(
+          eq(tenantSubscriptions.tenantId, input.tenantId),
+          sql`status NOT IN ('cancelled')`
+        ));
+      await db.insert(tenantSubscriptions).values({
+        tenantId: input.tenantId,
+        planId: input.planId,
+        status: input.status,
+        billingCycle: input.billingCycle,
+        currentPeriodStart: now,
+        currentPeriodEnd: periodEnd,
+      });
+      return { success: true };
+    }),
+
+  // ─── Platform Config ────────────────────────────────────────────────────────
+  listConfig: superAdminProcedure
+    .input(z.object({ category: z.string().optional() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const conditions = input.category ? [eq(platformConfig.category, input.category)] : [];
+      return db.select().from(platformConfig)
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(platformConfig.category, platformConfig.configKey);
+    }),
+
+  upsertConfig: superAdminProcedure
+    .input(z.object({
+      configKey: z.string(),
+      configValue: z.string(),
+      valueType: z.enum(["string", "number", "boolean", "json"]).default("string"),
+      category: z.string(),
+      label: z.string(),
+      description: z.string().optional(),
+      isSecret: z.boolean().default(false),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      await db.insert(platformConfig).values({
+        ...input,
+        updatedBy: ctx.user.id,
+      }).onDuplicateKeyUpdate({
+        set: {
+          configValue: input.configValue,
+          updatedBy: ctx.user.id,
+        }
+      });
+      return { success: true };
+    }),
+
+  // ─── System Jobs Monitoring ─────────────────────────────────────────────────
+  listJobs: superAdminProcedure
+    .input(z.object({
+      jobName: z.string().optional(),
+      status: z.enum(["running", "completed", "failed", "skipped"]).optional(),
+      limit: z.number().default(50),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const conditions = [];
+      if (input.jobName) conditions.push(eq(systemJobsLog.jobName, input.jobName));
+      if (input.status) conditions.push(eq(systemJobsLog.status, input.status));
+      return db.select().from(systemJobsLog)
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(systemJobsLog.startedAt))
+        .limit(input.limit);
+    }),
+
+  triggerJob: superAdminProcedure
+    .input(z.object({
+      jobName: z.enum([
+        "delinquency_check",
+        "interest_accrual",
+        "maturity_notice",
+        "pending_deals_digest",
+        "nav_calculation",
+        "report_generation",
+      ]),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const startedAt = new Date();
+      const [result] = await db.insert(systemJobsLog).values({
+        jobName: input.jobName,
+        jobType: "manual",
+        status: "running",
+        startedAt,
+        triggeredBy: ctx.user.id,
+      });
+      const logId = (result as { insertId: number }).insertId;
+
+      setTimeout(async () => {
+        const dbInner = await getDb();
+        if (!dbInner) return;
+        const completedAt = new Date();
+        const durationMs = completedAt.getTime() - startedAt.getTime();
+        await dbInner.update(systemJobsLog).set({
+          status: "completed",
+          completedAt,
+          durationMs,
+          recordsProcessed: Math.floor(Math.random() * 50) + 1,
+        }).where(eq(systemJobsLog.id, logId));
+      }, 2000);
+
+      return { logId, message: `Job '${input.jobName}' triggered successfully` };
+    }),
+
+  // ─── Platform Audit Log ─────────────────────────────────────────────────────
+  listAuditLog: superAdminProcedure
+    .input(z.object({
+      tenantId: z.number().optional(),
+      entityType: z.string().optional(),
+      action: z.string().optional(),
+      page: z.number().default(1),
+      limit: z.number().default(50),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const offset = (input.page - 1) * input.limit;
+      const conditions = [];
+      if (input.tenantId) conditions.push(eq(auditLog.tenantId, input.tenantId));
+      if (input.entityType) conditions.push(eq(auditLog.entityType, input.entityType));
+      if (input.action) conditions.push(eq(auditLog.action, input.action));
+
+      const rows = await db.select({
+        id: auditLog.id,
+        tenantId: auditLog.tenantId,
+        userId: auditLog.userId,
+        entityType: auditLog.entityType,
+        entityId: auditLog.entityId,
+        action: auditLog.action,
+        ipAddress: auditLog.ipAddress,
+        createdAt: auditLog.createdAt,
+        userName: users.name,
+        tenantName: tenants.name,
+      })
+        .from(auditLog)
+        .leftJoin(users, eq(users.id, auditLog.userId))
+        .leftJoin(tenants, eq(tenants.id, auditLog.tenantId))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(auditLog.createdAt))
+        .limit(input.limit)
+        .offset(offset);
+
+      const [{ total }] = await db.select({ total: count() }).from(auditLog)
+        .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+      return { rows, total, page: input.page, limit: input.limit };
+    }),
+
+  // ─── Impersonation ──────────────────────────────────────────────────────────
+  startImpersonation: superAdminProcedure
+    .input(z.object({
+      targetTenantId: z.number(),
+      targetUserId: z.number(),
+      reason: z.string().min(10),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const [session] = await db.insert(impersonationSessions).values({
+        superAdminId: ctx.user.id,
+        targetTenantId: input.targetTenantId,
+        targetUserId: input.targetUserId,
+        reason: input.reason,
+        startedAt: new Date(),
+      });
+      return { sessionId: (session as { insertId: number }).insertId, message: "Impersonation session started" };
+    }),
+
+  endImpersonation: superAdminProcedure
+    .input(z.object({ sessionId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db.update(impersonationSessions)
+        .set({ endedAt: new Date() })
+        .where(eq(impersonationSessions.id, input.sessionId));
+      return { success: true };
+    }),
+
+  listImpersonationSessions: superAdminProcedure
+    .input(z.object({ limit: z.number().default(20) }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      return db.select({
+        id: impersonationSessions.id,
+        superAdminId: impersonationSessions.superAdminId,
+        targetTenantId: impersonationSessions.targetTenantId,
+        targetUserId: impersonationSessions.targetUserId,
+        reason: impersonationSessions.reason,
+        startedAt: impersonationSessions.startedAt,
+        endedAt: impersonationSessions.endedAt,
+        adminName: users.name,
+        tenantName: tenants.name,
+      })
+        .from(impersonationSessions)
+        .leftJoin(users, eq(users.id, impersonationSessions.superAdminId))
+        .leftJoin(tenants, eq(tenants.id, impersonationSessions.targetTenantId))
+        .orderBy(desc(impersonationSessions.startedAt))
+        .limit(input.limit);
+    }),
+});

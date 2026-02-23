@@ -47,7 +47,7 @@ export const users = mysqlTable("users", {
   avatarUrl: text("avatarUrl"),
   loginMethod: varchar("loginMethod", { length: 64 }),
   passwordHash: varchar("passwordHash", { length: 255 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  role: mysqlEnum("role", ["user", "admin", "super_admin"]).default("user").notNull(),
   status: mysqlEnum("status", ["active", "inactive", "pending"]).default("active").notNull(),
   mfaEnabled: boolean("mfaEnabled").default(false).notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -2086,3 +2086,103 @@ export const scheduledReports = mysqlTable("scheduled_reports", {
 ]);
 export type ScheduledReport = typeof scheduledReports.$inferSelect;
 export type InsertScheduledReport = typeof scheduledReports.$inferInsert;
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SUPER ADMIN — PLATFORM-LEVEL TABLES
+// ─────────────────────────────────────────────────────────────────────────────
+
+// ─── Subscription Plans ──────────────────────────────────────────────────────
+export const subscriptionPlans = mysqlTable("subscription_plans", {
+  id: int("id").primaryKey().autoincrement(),
+  name: varchar("name", { length: 100 }).notNull(),          // Starter, Professional, Enterprise
+  code: varchar("code", { length: 50 }).notNull().unique(),  // starter, professional, enterprise
+  monthlyPrice: decimal("monthlyPrice", { precision: 10, scale: 2 }).notNull(),
+  annualPrice: decimal("annualPrice", { precision: 10, scale: 2 }).notNull(),
+  maxUsers: int("maxUsers").notNull(),
+  maxLoans: int("maxLoans").notNull(),
+  maxFunds: int("maxFunds").notNull(),
+  maxStorageGb: int("maxStorageGb").notNull(),
+  features: json("features").notNull(),   // JSON array of feature keys enabled
+  isActive: boolean("isActive").default(true).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type SubscriptionPlan = typeof subscriptionPlans.$inferSelect;
+export type InsertSubscriptionPlan = typeof subscriptionPlans.$inferInsert;
+
+// ─── Tenant Subscriptions ─────────────────────────────────────────────────────
+export const tenantSubscriptions = mysqlTable("tenant_subscriptions", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  planId: int("planId").notNull().references(() => subscriptionPlans.id),
+  status: mysqlEnum("status", ["active", "trialing", "past_due", "cancelled", "paused"]).default("trialing").notNull(),
+  billingCycle: mysqlEnum("billingCycle", ["monthly", "annual"]).default("monthly").notNull(),
+  currentPeriodStart: timestamp("currentPeriodStart").notNull(),
+  currentPeriodEnd: timestamp("currentPeriodEnd").notNull(),
+  trialEndsAt: timestamp("trialEndsAt"),
+  cancelledAt: timestamp("cancelledAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_tenant_subs_tenantId").on(t.tenantId),
+  index("idx_tenant_subs_status").on(t.status),
+]);
+export type TenantSubscription = typeof tenantSubscriptions.$inferSelect;
+export type InsertTenantSubscription = typeof tenantSubscriptions.$inferInsert;
+
+// ─── Platform Config ──────────────────────────────────────────────────────────
+export const platformConfig = mysqlTable("platform_config", {
+  id: int("id").primaryKey().autoincrement(),
+  configKey: varchar("configKey", { length: 100 }).notNull().unique(),
+  configValue: text("configValue").notNull(),
+  valueType: mysqlEnum("valueType", ["string", "number", "boolean", "json"]).default("string").notNull(),
+  category: varchar("category", { length: 50 }).notNull(),   // email, integrations, features, limits
+  label: varchar("label", { length: 200 }).notNull(),
+  description: text("description"),
+  isSecret: boolean("isSecret").default(false).notNull(),    // mask value in UI
+  updatedBy: int("updatedBy"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type PlatformConfig = typeof platformConfig.$inferSelect;
+export type InsertPlatformConfig = typeof platformConfig.$inferInsert;
+
+// ─── System Jobs Log ──────────────────────────────────────────────────────────
+export const systemJobsLog = mysqlTable("system_jobs_log", {
+  id: int("id").primaryKey().autoincrement(),
+  jobName: varchar("jobName", { length: 100 }).notNull(),
+  jobType: mysqlEnum("jobType", ["scheduled", "manual", "triggered"]).default("scheduled").notNull(),
+  status: mysqlEnum("status", ["running", "completed", "failed", "skipped"]).notNull(),
+  tenantId: int("tenantId"),   // null = platform-wide job
+  startedAt: timestamp("startedAt").notNull(),
+  completedAt: timestamp("completedAt"),
+  durationMs: int("durationMs"),
+  recordsProcessed: int("recordsProcessed").default(0),
+  errorMessage: text("errorMessage"),
+  triggeredBy: int("triggeredBy"),  // userId if manual
+  metadata: json("metadata"),
+}, (t) => [
+  index("idx_sys_jobs_jobName").on(t.jobName),
+  index("idx_sys_jobs_startedAt").on(t.startedAt),
+  index("idx_sys_jobs_status").on(t.status),
+]);
+export type SystemJobLog = typeof systemJobsLog.$inferSelect;
+export type InsertSystemJobLog = typeof systemJobsLog.$inferInsert;
+
+// ─── Impersonation Sessions ───────────────────────────────────────────────────
+export const impersonationSessions = mysqlTable("impersonation_sessions", {
+  id: int("id").primaryKey().autoincrement(),
+  superAdminId: int("superAdminId").notNull().references(() => users.id),
+  targetTenantId: int("targetTenantId").notNull().references(() => tenants.id),
+  targetUserId: int("targetUserId").notNull().references(() => users.id),
+  reason: text("reason").notNull(),
+  startedAt: timestamp("startedAt").defaultNow().notNull(),
+  endedAt: timestamp("endedAt"),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+}, (t) => [
+  index("idx_impersonate_superAdminId").on(t.superAdminId),
+  index("idx_impersonate_targetTenantId").on(t.targetTenantId),
+]);
+export type ImpersonationSession = typeof impersonationSessions.$inferSelect;
+export type InsertImpersonationSession = typeof impersonationSessions.$inferInsert;

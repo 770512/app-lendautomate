@@ -1,0 +1,259 @@
+import { useState } from "react";
+import { SuperAdminLayout } from "@/components/SuperAdminLayout";
+import { trpc } from "@/lib/trpc";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { Search, UserCog, Lock, Unlock } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+
+const roleColors: Record<string, string> = {
+  super_admin: "bg-violet-900/50 text-violet-400 border-violet-700",
+  admin: "bg-indigo-900/50 text-indigo-400 border-indigo-700",
+  user: "bg-slate-800 text-slate-400 border-slate-700",
+};
+
+const statusColors: Record<string, string> = {
+  active: "bg-emerald-900/50 text-emerald-400 border-emerald-700",
+  inactive: "bg-slate-800 text-slate-400 border-slate-700",
+  pending: "bg-amber-900/50 text-amber-400 border-amber-700",
+};
+
+export default function UserManagement() {
+  
+  const utils = trpc.useUtils();
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [editUser, setEditUser] = useState<{ id: number; name: string; role: string; status: string } | null>(null);
+
+  const { data, isLoading } = trpc.superAdmin.listAllUsers.useQuery({
+    search: search || undefined,
+    role: roleFilter !== "all" ? roleFilter as "user" | "admin" | "super_admin" : undefined,
+    status: statusFilter !== "all" ? statusFilter as "active" | "inactive" | "pending" : undefined,
+    page,
+    limit: 20,
+  });
+
+  const updateRoleMutation = trpc.superAdmin.updateUserRole.useMutation({
+    onSuccess: () => {
+      utils.superAdmin.listAllUsers.invalidate();
+      setEditUser(null);
+      toast.success("User role updated");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateStatusMutation = trpc.superAdmin.updateUserStatus.useMutation({
+    onSuccess: () => {
+      utils.superAdmin.listAllUsers.invalidate();
+      toast.success("User status updated");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <SuperAdminLayout>
+      <div className="p-8">
+        <div className="mb-8">
+          <h1 className="text-2xl font-bold text-white">User Management</h1>
+          <p className="text-slate-400 text-sm mt-1">
+            {data?.total ?? 0} users across all tenants
+          </p>
+        </div>
+
+        {/* Filters */}
+        <div className="flex gap-3 mb-6">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+            <Input
+              placeholder="Search by name or email..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              className="pl-9 bg-slate-900 border-slate-700 text-white placeholder:text-slate-500"
+            />
+          </div>
+          <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setPage(1); }}>
+            <SelectTrigger className="w-36 bg-slate-900 border-slate-700 text-white">
+              <SelectValue placeholder="Role" />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-900 border-slate-700">
+              <SelectItem value="all">All Roles</SelectItem>
+              <SelectItem value="super_admin">Super Admin</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+              <SelectItem value="user">User</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+            <SelectTrigger className="w-36 bg-slate-900 border-slate-700 text-white">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-900 border-slate-700">
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="inactive">Inactive</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <Card className="bg-slate-900 border-slate-800">
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="p-8 text-center text-slate-400">Loading users...</div>
+            ) : data?.rows.length === 0 ? (
+              <div className="p-8 text-center text-slate-400">No users found</div>
+            ) : (
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-slate-800">
+                    <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">User</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Tenant</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Role</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Last Login</th>
+                    <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data?.rows.map((row) => (
+                    <tr key={row.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-indigo-600/30 flex items-center justify-center text-xs font-bold text-indigo-300">
+                            {row.name?.charAt(0)?.toUpperCase() ?? "?"}
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-white">{row.name ?? "—"}</p>
+                            <p className="text-xs text-slate-500">{row.email ?? "—"}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="text-sm text-slate-300">{row.tenantName ?? `Tenant ${row.tenantId}`}</span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge className={`text-xs ${roleColors[row.role ?? "user"] ?? ""}`}>
+                          {row.role ?? "user"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <Badge className={`text-xs ${statusColors[row.status ?? "active"] ?? ""}`}>
+                          {row.status ?? "active"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="text-xs text-slate-400">
+                          {row.lastSignedIn
+                            ? formatDistanceToNow(new Date(row.lastSignedIn), { addSuffix: true })
+                            : "Never"}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-slate-400 hover:text-white h-7 px-2"
+                            onClick={() => setEditUser({ id: row.id, name: row.name ?? "", role: row.role ?? "user", status: row.status ?? "active" })}
+                          >
+                            <UserCog className="w-3.5 h-3.5 mr-1" /> Edit Role
+                          </Button>
+                          {row.status === "active" ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-amber-400 hover:text-amber-300 h-7 px-2"
+                              onClick={() => updateStatusMutation.mutate({ userId: row.id, status: "inactive" })}
+                            >
+                              <Lock className="w-3.5 h-3.5 mr-1" /> Deactivate
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-emerald-400 hover:text-emerald-300 h-7 px-2"
+                              onClick={() => updateStatusMutation.mutate({ userId: row.id, status: "active" })}
+                            >
+                              <Unlock className="w-3.5 h-3.5 mr-1" /> Activate
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pagination */}
+        {data && data.total > 20 && (
+          <div className="flex items-center justify-between mt-4">
+            <p className="text-xs text-slate-400">
+              Showing {(page - 1) * 20 + 1}–{Math.min(page * 20, data.total)} of {data.total}
+            </p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)}
+                className="border-slate-700 text-slate-300">Previous</Button>
+              <Button size="sm" variant="outline" disabled={page * 20 >= data.total} onClick={() => setPage(p => p + 1)}
+                className="border-slate-700 text-slate-300">Next</Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Edit Role Dialog */}
+      <Dialog open={!!editUser} onOpenChange={() => setEditUser(null)}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white">
+          <DialogHeader>
+            <DialogTitle>Edit Role: {editUser?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="py-2">
+            <Label className="text-slate-300 text-xs">System Role</Label>
+            <Select
+              value={editUser?.role ?? "user"}
+              onValueChange={(v) => setEditUser(u => u ? { ...u, role: v } : null)}
+            >
+              <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-800 border-slate-700">
+                <SelectItem value="user">User</SelectItem>
+                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="super_admin">Super Admin</SelectItem>
+              </SelectContent>
+            </Select>
+            {editUser?.role === "super_admin" && (
+              <p className="text-xs text-amber-400 mt-2">
+                Warning: Super Admin has full platform access across all tenants.
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setEditUser(null)} className="text-slate-400">Cancel</Button>
+            <Button
+              onClick={() => editUser && updateRoleMutation.mutate({
+                userId: editUser.id,
+                role: editUser.role as "user" | "admin" | "super_admin"
+              })}
+              disabled={updateRoleMutation.isPending}
+              className="bg-violet-600 hover:bg-violet-700"
+            >
+              Save Role
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </SuperAdminLayout>
+  );
+}

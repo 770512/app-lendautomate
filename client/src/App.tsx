@@ -43,6 +43,14 @@ import { useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { getLoginUrl } from "@/const";
 import { Loader2 } from "lucide-react";
+import SuperAdminDashboard from "@/pages/superadmin/SuperAdminDashboard";
+import TenantManagement from "@/pages/superadmin/TenantManagement";
+import TenantDetail from "@/pages/superadmin/TenantDetail";
+import UserManagement from "@/pages/superadmin/UserManagement";
+import SubscriptionManagement from "@/pages/superadmin/SubscriptionManagement";
+import PlatformMonitoring from "@/pages/superadmin/PlatformMonitoring";
+import PlatformConfig from "@/pages/superadmin/PlatformConfig";
+import SupportTools from "@/pages/superadmin/SupportTools";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -153,6 +161,14 @@ function Router() {
       <Route path="/reports" component={() => <ProtectedRoute component={Reports} />} />
       <Route path="/automation" component={() => <ProtectedRoute component={Automation} />} />
       <Route path="/workflow-builder" component={() => <ProtectedRoute component={WorkflowBuilder} />} />
+      <Route path="/super-admin/tenants/:id" component={() => <ProtectedRoute component={TenantDetail} />} />
+      <Route path="/super-admin/tenants" component={() => <ProtectedRoute component={TenantManagement} />} />
+      <Route path="/super-admin/users" component={() => <ProtectedRoute component={UserManagement} />} />
+      <Route path="/super-admin/subscriptions" component={() => <ProtectedRoute component={SubscriptionManagement} />} />
+      <Route path="/super-admin/monitoring" component={() => <ProtectedRoute component={PlatformMonitoring} />} />
+      <Route path="/super-admin/config" component={() => <ProtectedRoute component={PlatformConfig} />} />
+      <Route path="/super-admin/support" component={() => <ProtectedRoute component={SupportTools} />} />
+      <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} />} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

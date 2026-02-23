@@ -20,6 +20,7 @@ import { achRouter } from "./routers/ach";
 import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
+import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals } from "../drizzle/schema";
@@ -1488,6 +1489,7 @@ export const appRouter = router({
   kyc: kycRouter,
   plaid: plaidRouter,
   syndication: syndicationRouter,
+  superAdmin: superAdminRouter,
 });
 
 export type AppRouter = typeof appRouter;
