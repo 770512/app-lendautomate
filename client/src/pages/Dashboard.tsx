@@ -8,6 +8,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
+  PenLine, CheckCircle2, AlertCircle,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -100,6 +101,7 @@ export default function Dashboard() {
   const { data: portfolioBreakdown, isLoading: breakdownLoading } = trpc.servicing.portfolioBreakdown.useQuery();
   const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
+  const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
 
   const totalAUM = (stats?.loans.totalPortfolio ?? 0) + (stats?.funds.totalAUM ?? 0);
   const pipelineCount = stats?.deals.pipelineCount ?? 0;
@@ -719,6 +721,92 @@ export default function Dashboard() {
                           </span>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {new Date(loan.maturityDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Pending Signatures Widget */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-1.5">
+                    <PenLine className="w-4 h-4 text-violet-500" />
+                    Pending Signatures
+                    {!pendingSignaturesLoading && pendingSignatures && pendingSignatures.length > 0 && (
+                      <span className="ml-1 text-xs font-semibold bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full">
+                        {pendingSignatures.length}
+                      </span>
+                    )}
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-0.5">Envelopes awaiting borrower signature</CardDescription>
+                </div>
+                <Button variant="ghost" size="sm" className="text-xs" onClick={() => navigate("/deals")}>
+                  Deals <ArrowRight className="w-3 h-3 ml-1" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {pendingSignaturesLoading ? (
+                <div className="px-4 py-3 space-y-2.5">
+                  {Array.from({ length: 2 }).map((_, i) => (
+                    <div key={i} className="flex items-start gap-2">
+                      <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
+                      <div className="flex-1 space-y-1">
+                        <Skeleton className="w-40 h-3.5 rounded" />
+                        <Skeleton className="w-28 h-3 rounded" />
+                      </div>
+                      <Skeleton className="w-10 h-5 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !pendingSignatures || pendingSignatures.length === 0 ? (
+                <div className="px-4 py-5 text-center">
+                  <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
+                  <p className="text-xs text-muted-foreground">All signatures collected — nothing pending</p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {pendingSignatures.map((env) => {
+                    const urgency = env.daysSinceSent >= 7
+                      ? { badge: "bg-red-100 text-red-700", icon: AlertCircle, iconColor: "text-red-500" }
+                      : env.daysSinceSent >= 3
+                      ? { badge: "bg-amber-100 text-amber-700", icon: AlertCircle, iconColor: "text-amber-500" }
+                      : { badge: "bg-violet-100 text-violet-700", icon: PenLine, iconColor: "text-violet-500" };
+                    const UrgencyIcon = urgency.icon;
+                    return (
+                      <button
+                        key={env.id}
+                        onClick={() => env.dealId ? navigate(`/deals/${env.dealId}`) : env.loanId ? navigate(`/loans/${env.loanId}`) : undefined}
+                        className="w-full px-4 py-2.5 text-left hover:bg-muted/40 transition-colors group flex items-start gap-3"
+                      >
+                        <div className="w-8 h-8 rounded-full bg-violet-100 flex items-center justify-center flex-shrink-0 mt-0.5">
+                          <UrgencyIcon className={`w-4 h-4 ${urgency.iconColor}`} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-foreground truncate">{env.subject}</p>
+                          {env.borrowerName && (
+                            <p className="text-xs text-muted-foreground">{env.borrowerName}{env.loanNumber ? ` · ${env.loanNumber}` : ""}</p>
+                          )}
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {env.pendingSigners} of {env.totalSigners} signer{env.totalSigners !== 1 ? "s" : ""} pending
+                            {env.pendingSignerNames.length > 0 && (
+                              <span className="ml-1 text-muted-foreground/70">({env.pendingSignerNames.slice(0, 2).join(", ")})</span>
+                            )}
+                          </p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${urgency.badge}`}>
+                            {env.daysSinceSent === 0 ? "Today" : `${env.daysSinceSent}d`}
+                          </span>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {env.status === "delivered" ? "Delivered" : "Sent"}
                           </p>
                         </div>
                       </button>

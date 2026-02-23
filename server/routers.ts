@@ -21,8 +21,11 @@ import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
 import { getLoanStats } from "./servicing.db";
+import { getDb } from "./db";
+import { eSignEnvelopes, dealDocuments, deals } from "../drizzle/schema";
+import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
-import { countDealsByStage, listDeals } from "./deals.db";
+import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
 import { getRecentActivity } from "./dashboard.db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -1160,6 +1163,188 @@ const dashboardRouter = router({
     }
     return Object.values(uwMap).sort((a, b) => b.pipelineVolume - a.pipelineVolume);
   }),
+  getPendingSignatures: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+    const tenantId = ctx.user.tenantId;
+    const db = await getDb();
+    if (!db) return [];
+    // Get sent/delivered envelopes (awaiting signature)
+    const envelopes = await db
+      .select()
+      .from(eSignEnvelopes)
+      .where(
+        and(
+          eq(eSignEnvelopes.tenantId, tenantId),
+          drizzleInArray(eSignEnvelopes.status, ["sent", "delivered"])
+        )
+      )
+      .orderBy(asc(eSignEnvelopes.createdAt))
+      .limit(10);
+    // Enrich with deal borrower name
+    const dealIds = envelopes.map(e => e.dealId).filter((id): id is number => id != null);
+    const dealMap: Record<number, { borrowerFirstName: string; borrowerLastName: string; loanNumber: string }> = {};
+    if (dealIds.length > 0) {
+      const dealRows = await db
+        .select({ id: deals.id, borrowerFirstName: deals.borrowerFirstName, borrowerLastName: deals.borrowerLastName, loanNumber: deals.loanNumber })
+        .from(deals)
+        .where(drizzleInArray(deals.id, dealIds));
+      for (const d of dealRows) dealMap[d.id] = d;
+    }
+    const now = Date.now();
+    return envelopes.map(e => {
+      const deal = e.dealId ? dealMap[e.dealId] : null;
+      const signers: Array<{ name: string; email: string; role: string; order: number; status: string; signedAt?: string }> = (e.signers as any) ?? [];
+      const pendingSigners = signers.filter(s => s.status !== "signed" && s.status !== "completed");
+      const daysSinceSent = Math.floor((now - new Date(e.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+      return {
+        id: e.id,
+        subject: e.subject,
+        status: e.status,
+        dealId: e.dealId ?? null,
+        loanId: e.loanId ?? null,
+        loanNumber: deal?.loanNumber ?? null,
+        borrowerName: deal ? `${deal.borrowerFirstName} ${deal.borrowerLastName}`.trim() : null,
+        totalSigners: signers.length,
+        pendingSigners: pendingSigners.length,
+        pendingSignerNames: pendingSigners.map(s => s.name),
+        daysSinceSent,
+        createdAt: e.createdAt,
+      };
+    });
+  }),
+
+  listAllDocuments: protectedProcedure
+    .input(z.object({
+      status: z.enum(["required", "pending", "received", "approved", "rejected", "waived", "all"]).optional().default("all"),
+      category: z.string().optional(),
+      dealId: z.number().optional(),
+      search: z.string().optional(),
+      limit: z.number().int().min(1).max(200).optional().default(100),
+      offset: z.number().int().min(0).optional().default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) return { items: [], total: 0 };
+      const conditions: any[] = [eq(dealDocuments.tenantId, tenantId)];
+      if (input.status && input.status !== "all") {
+        conditions.push(eq(dealDocuments.status, input.status as any));
+      }
+      if (input.category) conditions.push(eq(dealDocuments.category, input.category));
+      if (input.dealId) conditions.push(eq(dealDocuments.dealId, input.dealId));
+      if (input.search) {
+        conditions.push(
+          or(
+            like(dealDocuments.name, `%${input.search}%`),
+            like(dealDocuments.documentType, `%${input.search}%`)
+          )
+        );
+      }
+      const whereClause = and(...conditions);
+      const [rows, countRows] = await Promise.all([
+        db.select({
+          id: dealDocuments.id,
+          dealId: dealDocuments.dealId,
+          name: dealDocuments.name,
+          documentType: dealDocuments.documentType,
+          category: dealDocuments.category,
+          status: dealDocuments.status,
+          isRequired: dealDocuments.isRequired,
+          fileUrl: dealDocuments.fileUrl,
+          fileName: dealDocuments.fileName,
+          uploadedAt: dealDocuments.uploadedAt,
+          reviewedAt: dealDocuments.reviewedAt,
+          rejectionReason: dealDocuments.rejectionReason,
+          expiresAt: dealDocuments.expiresAt,
+          notes: dealDocuments.notes,
+          createdAt: dealDocuments.createdAt,
+          updatedAt: dealDocuments.updatedAt,
+          // Deal fields
+          dealLoanNumber: deals.loanNumber,
+          dealBorrowerFirst: deals.borrowerFirstName,
+          dealBorrowerLast: deals.borrowerLastName,
+          dealStage: deals.stage,
+        })
+        .from(dealDocuments)
+        .leftJoin(deals, eq(dealDocuments.dealId, deals.id))
+        .where(whereClause)
+        .orderBy(desc(dealDocuments.updatedAt))
+        .limit(input.limit)
+        .offset(input.offset),
+        db.select({ total: drizzleSql<number>`count(*)` })
+        .from(dealDocuments)
+        .where(whereClause),
+      ]);
+      return {
+        items: rows.map(r => ({
+          ...r,
+          borrowerName: r.dealBorrowerFirst && r.dealBorrowerLast
+            ? `${r.dealBorrowerFirst} ${r.dealBorrowerLast}`.trim()
+            : null,
+        })),
+        total: Number(countRows[0]?.total ?? 0),
+      };
+    }),
+
+  updateDocumentStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["required", "pending", "received", "approved", "rejected", "waived"]),
+      rejectionReason: z.string().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [existing] = await db.select().from(dealDocuments)
+        .where(and(eq(dealDocuments.id, input.id), eq(dealDocuments.tenantId, tenantId)))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Document not found" });
+      const updateData: any = {
+        status: input.status,
+        updatedAt: new Date(),
+      };
+      if (input.rejectionReason !== undefined) updateData.rejectionReason = input.rejectionReason;
+      if (input.notes !== undefined) updateData.notes = input.notes;
+      if (input.status === "approved" || input.status === "rejected") {
+        updateData.reviewedBy = ctx.user.id;
+        updateData.reviewedAt = new Date();
+      }
+      await db.update(dealDocuments).set(updateData)
+        .where(and(eq(dealDocuments.id, input.id), eq(dealDocuments.tenantId, tenantId)));
+      return { success: true };
+    }),
+
+  getDocumentStats: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+    const tenantId = ctx.user.tenantId;
+    const db = await getDb();
+    if (!db) return { total: 0, required: 0, pending: 0, received: 0, approved: 0, rejected: 0, waived: 0 };
+    const rows = await db
+      .select({ status: dealDocuments.status, count: drizzleSql<number>`count(*)` })
+      .from(dealDocuments)
+      .where(eq(dealDocuments.tenantId, tenantId))
+      .groupBy(dealDocuments.status);
+    const stats: Record<string, number> = {};
+    let total = 0;
+    for (const r of rows) {
+      stats[r.status] = Number(r.count);
+      total += Number(r.count);
+    }
+    return {
+      total,
+      required: stats["required"] ?? 0,
+      pending: stats["pending"] ?? 0,
+      received: stats["received"] ?? 0,
+      approved: stats["approved"] ?? 0,
+      rejected: stats["rejected"] ?? 0,
+      waived: stats["waived"] ?? 0,
+    };
+  }),
+
   getStats: protectedProcedure.query(async ({ ctx }) => {
     if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
     const tenantId = ctx.user.tenantId;

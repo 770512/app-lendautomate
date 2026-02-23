@@ -743,3 +743,28 @@
 - [x] All 168 tests passing (7 test files)
 - [x] TypeScript: 0 errors
 - [x] Final checkpoint saved
+
+## Sprint 17 — Pending Signatures Widget & Document Status Tracker
+
+### Pending Signatures Widget (Dashboard)
+- [ ] Backend: dashboard.getPendingSignatures procedure (query sent/delivered esign_envelopes with deal/loan join)
+- [ ] Frontend: Pending Signatures card on Dashboard (envelope list with signer status, days since sent, link to deal/loan)
+
+### Document Status Tracker (New Page)
+- [ ] Backend: deals.listAllDocuments procedure (cross-deal document query with filters: status, category, dealId, search)
+- [ ] Frontend: Documents.tsx page (/documents) — KPI scorecards, filterable table, status update actions
+- [ ] Frontend: Add "Documents" nav item to sidebar (under Servicing or Admin)
+- [ ] Frontend: Register /documents route in App.tsx
+- [ ] Tests: getPendingSignatures and listAllDocuments unit tests
+
+## Sprint 17 — Pending Signatures & Document Tracker
+
+- [x] Add getPendingSignatures procedure to dashboardRouter (queries esign_envelopes for sent/delivered status)
+- [x] Add listAllDocuments procedure to dashboardRouter (paginated, filterable by status/category/search)
+- [x] Add getDocumentStats procedure to dashboardRouter (KPI counts by status)
+- [x] Add updateDocumentStatus procedure to dashboardRouter (approve/reject/waive with notes)
+- [x] Build Pending Signatures widget on Dashboard (violet card, urgency color coding, days-since-sent badge)
+- [x] Build Document Status Tracker page (/documents) with KPI scorecards, filters, paginated table
+- [x] Add Documents nav item to Servicing section in AppLayout sidebar
+- [x] Register /documents route in App.tsx
+- [x] Write 19 unit tests for new procedures (documents.test.ts) — all 187 tests pass

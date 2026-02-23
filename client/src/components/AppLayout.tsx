@@ -13,6 +13,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
+  FolderOpen,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -59,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Maturing Soon", href: "/loans/maturing", icon: CalendarClock },
       { label: "Payoff Requests", href: "/loans/payoff-requests", icon: FileText },
       { label: "Collections", href: "/collections", icon: Gavel },
+      { label: "Documents", href: "/documents", icon: FolderOpen },
     ],
   },
   {

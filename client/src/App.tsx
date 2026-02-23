@@ -35,6 +35,7 @@ import Automation from "@/pages/Automation";
 import WorkflowBuilder from "@/pages/WorkflowBuilder";
 import IntegrationSettings from "@/pages/IntegrationSettings";
 import DocTemplates from "@/pages/DocTemplates";
+import Documents from "@/pages/Documents";
 import TaxForms from "@/pages/TaxForms";
 import Collections from "@/pages/Collections";
 import CreditDecisioning from "@/pages/CreditDecisioning";
@@ -130,6 +131,7 @@ function Router() {
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
       <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} />} />
+      <Route path="/documents" component={() => <ProtectedRoute component={Documents} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />
       <Route path="/collections" component={() => <ProtectedRoute component={Collections} />} />
       <Route path="/credit-decisioning" component={() => <ProtectedRoute component={CreditDecisioning} />} />
