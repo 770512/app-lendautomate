@@ -1,5 +1,5 @@
 /**
- * Borrower Portal Router — Sprint 11
+ * Borrower Portal Router — Sprint 11 + Sprint A (Borrower Portal Production-Readiness)
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
@@ -11,14 +11,33 @@ import {
   getBorrowerLoanSummary,
   getBorrowerSchedule,
   getBorrowerTransactions,
+  createBorrowerOtp,
+  verifyBorrowerOtp,
 } from "../borrower.db";
 import { getDb } from "../db";
 import {
-  tenants, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
+  tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { notifyOwner } from "../_core/notification";
+import { sendEmail } from "../_core/email";
+import {
+  buildBorrowerPortalInviteEmail,
+  buildBorrowerMessageToLenderEmail,
+  buildLenderMessageToBorrowerEmail,
+} from "../_core/emailBorrower";
+
+// Allowed MIME types for borrower document uploads
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+]);
 
 async function requireBorrowerSession(token: string) {
   const session = await validateBorrowerToken(token);
@@ -35,15 +54,112 @@ export const borrowerRouter = router({
     .query(async () => {
       const db = await getDb();
       if (!db) return null;
-      const [tenant] = await db.select({ id: tenants.id, name: tenants.name }).from(tenants).limit(1);
+      const [tenant] = await db.select({
+        id: tenants.id,
+        name: tenants.name,
+        logoUrl: tenants.logoUrl,
+        primaryColor: tenants.primaryColor,
+      }).from(tenants).limit(1);
       return tenant ?? null;
     }),
 
   login: publicProcedure
-    .input(z.object({ loanNumber: z.string().min(1).max(50), lastName: z.string().min(1).max(100), tenantId: z.number().int().positive().optional() }))
+    .input(z.object({
+      loanNumber: z.string().min(1).max(50),
+      lastName: z.string().min(1).max(100),
+      tenantId: z.number().int().positive().optional(),
+      rememberMe: z.boolean().optional().default(false),
+    }))
     .mutation(async ({ input }) => {
-      const token = await borrowerLogin(input.loanNumber, input.lastName, input.tenantId);
+      const token = await borrowerLogin(input.loanNumber, input.lastName, input.tenantId, input.rememberMe);
       if (!token) throw new TRPCError({ code: "UNAUTHORIZED", message: "Loan number or last name not found. Please check your details and try again." });
+      return { token };
+    }),
+
+  // ── OTP email login (Sprint B) ──────────────────────────────────────────────
+  requestOtp: publicProcedure
+    .input(z.object({
+      loanNumber: z.string().min(1).max(50),
+      email: z.string().email(),
+      tenantId: z.number().int().positive().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // Find loan by number + email
+      const [loan] = await db
+        .select({ id: loans.id, tenantId: loans.tenantId, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber })
+        .from(loans)
+        .where(
+          and(
+            eq(loans.loanNumber, input.loanNumber.trim().toUpperCase()),
+            eq(loans.borrowerEmail, input.email.toLowerCase()),
+            ...(input.tenantId ? [eq(loans.tenantId, input.tenantId)] : [])
+          )
+        )
+        .limit(1);
+
+      // Always return success to prevent email enumeration
+      if (!loan) return { success: true };
+
+      const code = await createBorrowerOtp(loan.id, loan.tenantId, input.email);
+      if (!code) return { success: true }; // Rate limited — silently succeed
+
+      // Get tenant branding
+      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, loan.tenantId)).limit(1);
+
+      // Send OTP email
+      await sendEmail({
+        to: input.email,
+        subject: `Your login code — ${loan.loanNumber}`,
+        html: `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px">
+            <h2 style="color:#1e3a5f">Your Login Code</h2>
+            <p>Hi ${loan.borrowerFirstName},</p>
+            <p>Use the code below to access your loan portal. It expires in <strong>10 minutes</strong>.</p>
+            <div style="background:#f4f7fb;border-radius:8px;padding:24px;text-align:center;margin:24px 0">
+              <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#1e3a5f;font-family:monospace">${code}</span>
+            </div>
+            <p style="color:#666;font-size:14px">If you didn't request this code, you can safely ignore this email.</p>
+            <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+            <p style="color:#999;font-size:12px">${tenant?.name ?? "Your Lender"}</p>
+          </div>
+        `,
+      });
+
+      return { success: true };
+    }),
+
+  verifyOtp: publicProcedure
+    .input(z.object({
+      email: z.string().email(),
+      code: z.string().length(6),
+      rememberMe: z.boolean().optional().default(false),
+    }))
+    .mutation(async ({ input }) => {
+      const result = await verifyBorrowerOtp(input.email, input.code);
+      if (!result) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired code. Please request a new one." });
+
+      // Create session
+      const { borrowerSessions } = await import("../../drizzle/schema");
+      const { getDb: getDbInner } = await import("../db");
+      const crypto = await import("crypto");
+      const db = await getDbInner();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const token = crypto.randomBytes(48).toString("hex");
+      const ttlMs = input.rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+      const expiresAt = new Date(Date.now() + ttlMs);
+
+      const { eq: eqInner } = await import("drizzle-orm");
+      await db.insert(borrowerSessions).values({
+        loanId: result.loanId,
+        tenantId: result.tenantId,
+        token,
+        expiresAt,
+      });
+
       return { token };
     }),
 
@@ -92,9 +208,16 @@ export const borrowerRouter = router({
       fileName: z.string().min(1).max(300),
       mimeType: z.string().min(1).max(100),
       fileBase64: z.string().min(1),
-      fileSize: z.number().int().positive().max(16 * 1024 * 1024),
+      fileSize: z.number().int().positive().max(16 * 1024 * 1024, { message: "File must be 16 MB or smaller." }),
     }))
     .mutation(async ({ input }) => {
+      // Validate MIME type server-side
+      if (!ALLOWED_MIME_TYPES.has(input.mimeType.toLowerCase())) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `File type "${input.mimeType}" is not allowed. Please upload a PDF, JPEG, PNG, or WebP file.`,
+        });
+      }
       const session = await requireBorrowerSession(input.token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
@@ -130,9 +253,32 @@ export const borrowerRouter = router({
       const session = await requireBorrowerSession(input.token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      const [loan] = await db.select({ borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName }).from(loans).where(eq(loans.id, session.loanId)).limit(1);
+      const [loan] = await db.select({
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+        loanNumber: loans.loanNumber,
+      }).from(loans).where(eq(loans.id, session.loanId)).limit(1);
       const senderName = loan ? `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower" : "Borrower";
+      const loanNumber = loan?.loanNumber ?? `#${session.loanId}`;
       await db.insert(borrowerMessages).values({ loanId: session.loanId, tenantId: session.tenantId, senderType: "borrower", senderName, subject: input.subject ?? null, body: input.body, isRead: false });
+      // Notify lender via platform notification
+      await notifyOwner({
+        title: `New message from ${senderName}`,
+        content: `Borrower ${senderName} sent a message regarding loan ${loanNumber}${input.subject ? `: "${input.subject}"` : ""}.`,
+      }).catch(() => {/* non-critical */});
+      // Email notification to lender (tenant's emailFromAddress)
+      const [settingsRow] = await db.select({ emailFromAddress: tenantSettings.emailFromAddress })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, session.tenantId)).limit(1);
+      if (settingsRow?.emailFromAddress) {
+        const { subject: emailSubject, html } = buildBorrowerMessageToLenderEmail({
+          borrowerName: senderName,
+          loanNumber,
+          subject: input.subject,
+          bodyPreview: input.body.slice(0, 300) + (input.body.length > 300 ? "..." : ""),
+          loanDetailUrl: `https://lendautomate.com/loans/${session.loanId}?tab=borrower-portal`,
+        });
+        await sendEmail({ to: settingsRow.emailFromAddress, subject: emailSubject, html }).catch(() => {/* non-critical */});
+      }
       return { success: true };
     }),
 
@@ -167,7 +313,8 @@ export const borrowerRouter = router({
       return { success: true };
     }),
 
-  // LENDER-SIDE procedures
+  // ── LENDER-SIDE procedures ────────────────────────────────────────────────
+
   createDocRequest: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive(), dealId: z.number().int().positive().optional(), documentName: z.string().min(1).max(300), description: z.string().max(2000).optional(), dueDate: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
@@ -213,6 +360,26 @@ export const borrowerRouter = router({
       const senderName = ctx.user.name ?? ctx.user.email ?? "Lender";
       await db.insert(borrowerMessages).values({ loanId: input.loanId, tenantId, senderType: "lender", senderUserId: ctx.user.id, senderName, subject: input.subject ?? null, body: input.body, isRead: false });
       await db.insert(borrowerNotifications).values({ loanId: input.loanId, tenantId, type: "message_received", title: "New Message from Your Lender", body: input.subject ? `Subject: ${input.subject}` : "You have a new message from your lender.", isRead: false });
+      // Email notification to borrower
+      const [loanForEmail] = await db.select({
+        loanNumber: loans.loanNumber,
+        borrowerEmail: loans.borrowerEmail,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+      }).from(loans).where(eq(loans.id, input.loanId)).limit(1);
+      const [tenantForEmail] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      if (loanForEmail?.borrowerEmail) {
+        const borrowerName = `${loanForEmail.borrowerFirstName ?? ""} ${loanForEmail.borrowerLastName ?? ""}`.trim() || "Borrower";
+        const { subject: emailSubject, html } = buildLenderMessageToBorrowerEmail({
+          borrowerName,
+          lenderName: tenantForEmail?.name ?? senderName,
+          loanNumber: loanForEmail.loanNumber ?? `#${input.loanId}`,
+          subject: input.subject,
+          bodyPreview: input.body.slice(0, 300) + (input.body.length > 300 ? "..." : ""),
+          portalUrl: `/borrower/login?loan=${encodeURIComponent(loanForEmail.loanNumber ?? "")}`,
+        });
+        await sendEmail({ to: loanForEmail.borrowerEmail, subject: emailSubject, html }).catch(() => {/* non-critical */});
+      }
       return { success: true };
     }),
 
@@ -269,6 +436,125 @@ export const borrowerRouter = router({
         borrowerName: `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim(),
         borrowerEmail: loan.borrowerEmail,
         portalPath: `/borrower/login?loan=${encodeURIComponent(loan.loanNumber ?? "")}`,
+      };
+    }),
+
+  // ── Send Portal Access Link email to borrower ─────────────────────────────
+  sendPortalLink: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      origin: z.string().url(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      // Load loan
+      const [loan] = await db.select({
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+        borrowerEmail: loans.borrowerEmail,
+      }).from(loans).where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId))).limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found." });
+      if (!loan.borrowerEmail) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Borrower email address is not set on this loan. Please update the loan with a borrower email first.",
+        });
+      }
+      // Load tenant name and contact info
+      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      const [settings] = await db.select({
+        emailFromAddress: tenantSettings.emailFromAddress,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const lenderName = tenant?.name ?? "Your Lender";
+      const portalUrl = `${input.origin}/borrower/login?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
+      const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
+      const { subject, html } = buildBorrowerPortalInviteEmail({
+        borrowerName,
+        lenderName,
+        loanNumber: loan.loanNumber ?? "",
+        portalUrl,
+        lenderEmail: settings?.emailFromAddress ?? undefined,
+      });
+      const result = await sendEmail({ to: loan.borrowerEmail, subject, html });
+      if (!result.sent) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error ?? "Failed to send email." });
+      }
+      return { success: true, emailId: result.id };
+    }),
+
+  // ── Sprint E: Lender inbox — all borrower messages across all loans ─────────
+  listAllMessages: protectedProcedure
+    .input(z.object({
+      unreadOnly: z.boolean().optional().default(false),
+      limit: z.number().int().min(1).max(200).optional().default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const conditions = [eq(borrowerMessages.tenantId, tenantId)];
+      if (input.unreadOnly) {
+        const { eq: eqFn, sql: sqlFn } = await import("drizzle-orm");
+        conditions.push(eqFn(borrowerMessages.isRead, false) as any);
+      }
+      const rows = await db
+        .select({
+          id: borrowerMessages.id,
+          loanId: borrowerMessages.loanId,
+          senderType: borrowerMessages.senderType,
+          senderName: borrowerMessages.senderName,
+          subject: borrowerMessages.subject,
+          body: borrowerMessages.body,
+          isRead: borrowerMessages.isRead,
+          readAt: borrowerMessages.readAt,
+          createdAt: borrowerMessages.createdAt,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+        })
+        .from(borrowerMessages)
+        .innerJoin(loans, eq(loans.id, borrowerMessages.loanId))
+        .where(and(...conditions))
+        .orderBy(desc(borrowerMessages.createdAt))
+        .limit(input.limit);
+      return rows;
+    }),
+
+  markAllMessagesRead: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { success: false };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const conditions = [eq(borrowerMessages.tenantId, tenantId), eq(borrowerMessages.isRead, false)];
+      if (input.loanId) conditions.push(eq(borrowerMessages.loanId, input.loanId));
+      await db.update(borrowerMessages).set({ isRead: true, readAt: new Date() }).where(and(...conditions));
+      return { success: true };
+    }),
+
+  getPortalStats: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return { activePortals: 0, unreadMessages: 0, pendingDocRequests: 0, recentLogins: 0 };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const now = new Date();
+      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const { sql: sqlFn, count, gte: gteFn } = await import("drizzle-orm");
+      const { borrowerSessions } = await import("../../drizzle/schema");
+      const [[unreadRow], [pendingRow], [activeRow], [loginRow]] = await Promise.all([
+        db.select({ count: count() }).from(borrowerMessages).where(and(eq(borrowerMessages.tenantId, tenantId), eq(borrowerMessages.isRead, false), eq(borrowerMessages.senderType, "borrower"))),
+        db.select({ count: count() }).from(borrowerDocRequests).where(and(eq(borrowerDocRequests.tenantId, tenantId), eq(borrowerDocRequests.status, "pending"))),
+        db.select({ count: count() }).from(borrowerSessions).where(and(eq(borrowerSessions.tenantId, tenantId), gteFn(borrowerSessions.expiresAt, now))),
+        db.select({ count: count() }).from(borrowerSessions).where(and(eq(borrowerSessions.tenantId, tenantId), gteFn(borrowerSessions.createdAt, sevenDaysAgo))),
+      ]);
+      return {
+        unreadMessages: Number(unreadRow?.count ?? 0),
+        pendingDocRequests: Number(pendingRow?.count ?? 0),
+        activePortals: Number(activeRow?.count ?? 0),
+        recentLogins: Number(loginRow?.count ?? 0),
       };
     }),
 });

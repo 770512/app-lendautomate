@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -74,6 +74,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Investors", href: "/investors", icon: UserCheck, productKey: "investors" },
       { label: "Investor Portal", href: "/investor-portal", icon: Building2, productKey: "investorPortal" },
       { label: "Borrower Portal", href: "/borrower", icon: Home },
+      { label: "Borrower Messages", href: "/borrower-messages", icon: MessageSquare, productKey: "loans" },
     ],
   },
   {
@@ -133,6 +134,7 @@ function SidebarGroup({
   maturityCount,
   pendingDealsCount,
   pendingSignaturesCount,
+  unreadBorrowerMessages,
   collapsed,
   onToggle,
   products,
@@ -146,6 +148,7 @@ function SidebarGroup({
   maturityCount: number;
   pendingDealsCount: number;
   pendingSignaturesCount: number;
+  unreadBorrowerMessages: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -190,6 +193,7 @@ function SidebarGroup({
                 const isLoans = item.href === "/loans";
                 const isDeals = item.href === "/deals";
                 const isEsign = item.href === "/esign";
+                const isBorrowerMessages = item.href === "/borrower-messages";
 
                 return (
                   <button
@@ -228,7 +232,13 @@ function SidebarGroup({
                         {pendingSignaturesCount > 99 ? "99+" : pendingSignaturesCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Teal badge: unread borrower messages */}
+                    {isBorrowerMessages && unreadBorrowerMessages > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-teal-500 text-white leading-none">
+                        {unreadBorrowerMessages > 99 ? "99+" : unreadBorrowerMessages}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -302,7 +312,15 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   });
   const pendingSignaturesCount = pendingSignaturesData?.count ?? 0;
 
-  // Onboarding wizard — show for tenant users who haven't completed setup
+  // Unread borrower messages — teal badge on Borrower Messages link
+  const { data: portalStatsData } = trpc.borrower.getPortalStats.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+    enabled: !isSuperAdmin,
+  });
+  const unreadBorrowerMessages = portalStatsData?.unreadMessages ?? 0;
+
+  // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
     retry: false,
     refetchOnWindowFocus: false,
@@ -393,6 +411,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               maturityCount={maturityCount}
               pendingDealsCount={pendingDealsCount}
               pendingSignaturesCount={pendingSignaturesCount}
+              unreadBorrowerMessages={unreadBorrowerMessages}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

@@ -10,6 +10,7 @@ import {
   loans,
   loanSchedule,
   paymentTransactions,
+  tenants,
 } from "../drizzle/schema";
 import crypto from "crypto";
 
@@ -22,7 +23,8 @@ import crypto from "crypto";
 export async function borrowerLogin(
   loanNumber: string,
   lastName: string,
-  tenantId?: number
+  tenantId?: number,
+  rememberMe?: boolean
 ): Promise<string | null> {
   const db = await getDb();
   if (!db) return null;
@@ -43,7 +45,8 @@ export async function borrowerLogin(
   if (!loan) return null;
 
   const token = crypto.randomBytes(48).toString("hex");
-  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+  const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000; // 30 days or 24 hours
+  const expiresAt = new Date(Date.now() + ttlMs);
 
   await db.insert(borrowerSessions).values({
     loanId: loan.id,
@@ -114,9 +117,13 @@ export async function getBorrowerLoanSummary(loanId: number, tenantId: number) {
       nextPaymentDate: loans.nextPaymentDate,
       nextPaymentAmount: loans.nextPaymentAmount,
       termMonths: loans.termMonths,
-
+      // Tenant branding
+      tenantName: tenants.name,
+      tenantLogoUrl: tenants.logoUrl,
+      tenantPrimaryColor: tenants.primaryColor,
     })
     .from(loans)
+    .innerJoin(tenants, eq(tenants.id, loans.tenantId))
     .where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)))
     .limit(1);
 
@@ -179,4 +186,94 @@ export async function getBorrowerTransactions(loanId: number, tenantId: number) 
       )
     )
     .orderBy(sql`${paymentTransactions.paymentDate} DESC`);
+}
+
+// ─── OTP helpers (Sprint B) ───────────────────────────────────────────────────
+import { borrowerOtpCodes } from "../drizzle/schema";
+
+/**
+ * Generate a 6-digit OTP for email-based login.
+ * Rate-limited: max 3 codes per email per 10 minutes.
+ * Returns the code on success, null if rate-limited.
+ */
+export async function createBorrowerOtp(
+  loanId: number,
+  tenantId: number,
+  email: string
+): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  // Rate-limit: no more than 3 OTPs per email in the last 10 minutes
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+  const recentCodes = await db
+    .select({ id: borrowerOtpCodes.id })
+    .from(borrowerOtpCodes)
+    .where(
+      and(
+        eq(borrowerOtpCodes.email, email.toLowerCase()),
+        gte(borrowerOtpCodes.createdAt, tenMinutesAgo)
+      )
+    );
+  if (recentCodes.length >= 3) return null;
+
+  // Generate 6-digit code
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+  await db.insert(borrowerOtpCodes).values({
+    loanId,
+    tenantId,
+    email: email.toLowerCase(),
+    code,
+    expiresAt,
+  });
+
+  return code;
+}
+
+/**
+ * Verify an OTP code. Returns the loanId + tenantId on success, null on failure.
+ * Increments attempt counter; invalidates after 5 failed attempts.
+ */
+export async function verifyBorrowerOtp(
+  email: string,
+  code: string
+): Promise<{ loanId: number; tenantId: number } | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  const now = new Date();
+  const [otp] = await db
+    .select()
+    .from(borrowerOtpCodes)
+    .where(
+      and(
+        eq(borrowerOtpCodes.email, email.toLowerCase()),
+        gte(borrowerOtpCodes.expiresAt, now),
+        sql`${borrowerOtpCodes.usedAt} IS NULL`,
+        sql`${borrowerOtpCodes.attempts} < 5`
+      )
+    )
+    .orderBy(sql`${borrowerOtpCodes.createdAt} DESC`)
+    .limit(1);
+
+  if (!otp) return null;
+
+  if (otp.code !== code) {
+    // Increment attempt counter
+    await db
+      .update(borrowerOtpCodes)
+      .set({ attempts: otp.attempts + 1 })
+      .where(eq(borrowerOtpCodes.id, otp.id));
+    return null;
+  }
+
+  // Mark as used
+  await db
+    .update(borrowerOtpCodes)
+    .set({ usedAt: now })
+    .where(eq(borrowerOtpCodes.id, otp.id));
+
+  return { loanId: otp.loanId, tenantId: otp.tenantId };
 }

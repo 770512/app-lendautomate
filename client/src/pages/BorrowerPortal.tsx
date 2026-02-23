@@ -15,8 +15,9 @@ import {
 import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
-  Download, RefreshCw, Home, CreditCard, X,
+  Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap,
 } from "lucide-react";
+import { Bar, BarChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { toast } from "sonner";
 
 function fmtCurrency(val: string | number | null | undefined) {
@@ -57,7 +58,7 @@ const DOC_STATUS_COLORS: Record<string, string> = {
 
 export default function BorrowerPortal() {
   const [, navigate] = useLocation();
-  const token = sessionStorage.getItem("borrower_token") ?? "";
+  const token = sessionStorage.getItem("borrower_token") ?? localStorage.getItem("borrower_token") ?? "";
   const [activeTab, setActiveTab] = useState("overview");
   const [msgBody, setMsgBody] = useState("");
   const [msgSubject, setMsgSubject] = useState("");
@@ -65,6 +66,7 @@ export default function BorrowerPortal() {
   const [uploadingId, setUploadingId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingUploadReqId, setPendingUploadReqId] = useState<number | null>(null);
+  const [payoffRequested, setPayoffRequested] = useState(false);
 
   if (!token) {
     navigate("/borrower/login");
@@ -136,6 +138,18 @@ export default function BorrowerPortal() {
   const pendingDocs = docRequests.filter(d => d.status === "pending").length;
   const unreadMessages = messages.filter(m => !m.isRead && m.senderType === "lender").length;
 
+  // Next-payment banner
+  const nextDue = upcomingPayments.find(p => ["due", "upcoming", "late", "missed"].includes(p.status));
+  const daysUntilNext = nextDue?.dueDate
+    ? Math.ceil((new Date(nextDue.dueDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    : null;
+
+  // Chart data
+  const chartData = [
+    ...paidPeriods.slice(-9).map(p => ({ label: `#${p.periodNumber}`, paid: parseFloat(String(p.paidAmount ?? p.totalDue ?? 0)), upcoming: 0 })),
+    ...upcomingPayments.slice(0, 3).map(p => ({ label: `#${p.periodNumber}`, paid: 0, upcoming: parseFloat(String(p.totalDue ?? 0)) })),
+  ];
+
   if (loanLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
@@ -154,14 +168,34 @@ export default function BorrowerPortal() {
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
       <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.csv" />
 
+      {/* Next-Payment Banner */}
+      {nextDue && daysUntilNext !== null && (
+        <div className={`border-b px-4 py-2.5 flex items-center justify-between gap-3 ${
+          daysUntilNext < 0 ? "bg-red-900/40 border-red-700/50" : daysUntilNext <= 7 ? "bg-amber-900/40 border-amber-700/50" : "bg-teal-900/30 border-teal-700/40"
+        }`}>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Zap className={`h-4 w-4 shrink-0 ${daysUntilNext < 0 ? "text-red-400" : daysUntilNext <= 7 ? "text-amber-400" : "text-teal-400"}`} />
+            <span className={`text-sm font-medium ${daysUntilNext < 0 ? "text-red-300" : daysUntilNext <= 7 ? "text-amber-300" : "text-teal-300"}`}>
+              {daysUntilNext < 0 ? `Payment overdue by ${Math.abs(daysUntilNext)} day${Math.abs(daysUntilNext) !== 1 ? "s" : ""}` : daysUntilNext === 0 ? "Payment due today" : `Next payment due in ${daysUntilNext} day${daysUntilNext !== 1 ? "s" : ""}`}
+            </span>
+            <span className="text-slate-400 text-sm hidden sm:inline">— Period #{nextDue.periodNumber} ({fmtDate(nextDue.dueDate)})</span>
+          </div>
+          <span className={`font-bold text-sm shrink-0 ${daysUntilNext < 0 ? "text-red-300" : daysUntilNext <= 7 ? "text-amber-300" : "text-white"}`}>{fmtCurrency(nextDue.totalDue)}</span>
+        </div>
+      )}
+
       <header className="border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-teal-500/20 border border-teal-500/30 flex items-center justify-center">
-              <Building2 className="h-4 w-4 text-teal-400" />
-            </div>
+            {loan.tenantLogoUrl ? (
+              <img src={loan.tenantLogoUrl} alt={loan.tenantName ?? "Lender"} className="h-8 w-auto max-w-[120px] object-contain" />
+            ) : (
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: `${loan.tenantPrimaryColor ?? "#0d9488"}22`, border: `1px solid ${loan.tenantPrimaryColor ?? "#0d9488"}55` }}>
+                <Building2 className="h-4 w-4" style={{ color: loan.tenantPrimaryColor ?? "#0d9488" }} />
+              </div>
+            )}
             <div>
-              <p className="text-white font-semibold text-sm leading-tight">Borrower Portal</p>
+              <p className="text-white font-semibold text-sm leading-tight">{loan.tenantName ?? "Borrower Portal"}</p>
               <p className="text-slate-400 text-xs">{loan.loanNumber}</p>
             </div>
           </div>
@@ -264,9 +298,29 @@ export default function BorrowerPortal() {
               <MessageSquare className="h-3.5 w-3.5" /> Messages
               {unreadMessages > 0 && <span className="ml-1 bg-teal-500 text-white text-xs rounded-full px-1.5">{unreadMessages}</span>}
             </TabsTrigger>
+            <TabsTrigger value="faq" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
+              <HelpCircle className="h-3.5 w-3.5" /> FAQ
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4 mt-4">
+            {/* Payoff Quote Request */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-white font-medium text-sm">Request a Payoff Quote</p>
+                  <p className="text-slate-400 text-xs mt-0.5">Get the exact amount needed to pay off your loan as of today or a future date.</p>
+                </div>
+                <Button size="sm" className="shrink-0 bg-teal-600 hover:bg-teal-500 text-white" disabled={payoffRequested}
+                  onClick={() => {
+                    setPayoffRequested(true);
+                    sendMessageMutation.mutate({ token, subject: "Payoff Quote Request", body: `I would like to request a payoff quote for loan ${loan.loanNumber}. Please provide the payoff amount as of today and the per-diem interest rate.` });
+                    toast.success("Payoff quote request sent to your lender.");
+                  }}>
+                  {payoffRequested ? <><CheckCircle className="h-3.5 w-3.5 mr-1.5" />Requested</> : "Request Quote"}
+                </Button>
+              </CardContent>
+            </Card>
             <div className="grid md:grid-cols-2 gap-4">
               <Card className="bg-slate-800/60 border-slate-700">
                 <CardHeader className="pb-2"><CardTitle className="text-white text-base flex items-center gap-2"><CheckCircle className="h-4 w-4 text-teal-400" /> Loan Details</CardTitle></CardHeader>
@@ -313,6 +367,31 @@ export default function BorrowerPortal() {
           </TabsContent>
 
           <TabsContent value="payments" className="space-y-4 mt-4">
+            {/* Payment History Chart */}
+            {chartData.length > 0 && (
+              <Card className="bg-slate-800/60 border-slate-700">
+                <CardHeader className="pb-2"><CardTitle className="text-white text-base">Payment History</CardTitle></CardHeader>
+                <CardContent>
+                  <div style={{ height: 220 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={chartData} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                        <XAxis dataKey="label" tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                        <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={(v: number) => `$${(v/1000).toFixed(0)}k`} />
+                        <Tooltip
+                          contentStyle={{ background: "#1e293b", border: "1px solid #334155", borderRadius: 8 }}
+                          labelStyle={{ color: "#e2e8f0" }}
+                          formatter={(value: number, name: string) => [fmtCurrency(value), name === "paid" ? "Paid" : "Upcoming"]}
+                        />
+                        <Bar dataKey="paid" fill="#14b8a6" radius={[3, 3, 0, 0]} name="paid" />
+                        <Bar dataKey="upcoming" fill="#475569" radius={[3, 3, 0, 0]} name="upcoming" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="text-slate-500 text-xs mt-2 text-right">Teal = paid · Grey = upcoming</p>
+                </CardContent>
+              </Card>
+            )}
             <Card className="bg-slate-800/60 border-slate-700">
               <CardHeader className="pb-2"><CardTitle className="text-white text-base">Upcoming Schedule</CardTitle></CardHeader>
               <CardContent className="p-0">
@@ -503,8 +582,30 @@ export default function BorrowerPortal() {
               </CardContent>
             </Card>
           </TabsContent>
-        </Tabs>
 
+          {/* FAQ Tab */}
+          <TabsContent value="faq" className="mt-4">
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-2"><CardTitle className="text-white text-base flex items-center gap-2"><HelpCircle className="h-4 w-4 text-teal-400" /> Frequently Asked Questions</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                {[
+                  { q: "How do I make a payment?", a: "Payments are processed by your lender directly. Contact them via the Messages tab or using the contact information in your loan documents. This portal is read-only and does not process payments." },
+                  { q: "What does 'current principal' mean?", a: "Current principal is the outstanding balance of your loan — the original amount borrowed minus any principal payments you have made to date." },
+                  { q: "How do I request a payoff quote?", a: "Use the 'Request a Payoff Quote' button on the Overview tab. Your lender will respond with the exact amount needed to fully pay off your loan, including any accrued interest and fees." },
+                  { q: "What happens if I miss a payment?", a: "A missed payment may incur late fees as defined in your loan agreement. Your loan status will update to 'late' or 'missed'. Contact your lender immediately via the Messages tab to discuss your options." },
+                  { q: "How do I upload a document?", a: "Go to the Documents tab. Any pending document requests from your lender will appear there with an Upload button. Accepted formats are PDF, JPG, PNG, and WEBP (max 16MB)." },
+                  { q: "Why can't I see my full payment history?", a: "This portal shows payments recorded in the system. If you believe a payment is missing, contact your lender via the Messages tab with your payment confirmation details." },
+                  { q: "How do I update my contact information?", a: "Contact your lender directly via the Messages tab to request a contact information update. Changes to your loan file must be processed by your lender." },
+                ].map(({ q, a }) => (
+                  <div key={q} className="border-b border-slate-700/50 pb-4 last:border-0 last:pb-0">
+                    <p className="text-white font-medium text-sm mb-1.5">{q}</p>
+                    <p className="text-slate-400 text-sm leading-relaxed">{a}</p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
         <p className="text-center text-slate-600 text-xs pb-4">
           This portal provides secure access to your loan information. Contact your lender for payments or modifications.
         </p>

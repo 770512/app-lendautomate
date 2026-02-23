@@ -1142,6 +1142,24 @@ export const borrowerSessions = mysqlTable("borrower_sessions", {
 export type BorrowerSession = typeof borrowerSessions.$inferSelect;
 export type InsertBorrowerSession = typeof borrowerSessions.$inferInsert;
 
+// OTP codes for email-based borrower login (Sprint B)
+export const borrowerOtpCodes = mysqlTable("borrower_otp_codes", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  email: varchar("email", { length: 255 }).notNull(),
+  code: varchar("code", { length: 10 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+  attempts: int("attempts").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_borrower_otp_loanId").on(t.loanId),
+  index("idx_borrower_otp_email").on(t.email),
+]);
+export type BorrowerOtpCode = typeof borrowerOtpCodes.$inferSelect;
+export type InsertBorrowerOtpCode = typeof borrowerOtpCodes.$inferInsert;
+
 // ─────────────────────────────────────────────
 // AUTOMATION RULES
 // ─────────────────────────────────────────────

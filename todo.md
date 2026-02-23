@@ -983,3 +983,42 @@
 - [x] Auto-mark checklist steps complete on save (company name, modules)
 - [ ] Read-only plan summary on Tenant Config page
 - [ ] Fix Plan step deep link in checklist to /tenants
+
+## Borrower Portal — Full Implementation
+
+### Sprint A: Production-Readiness
+- [ ] Add buildBorrowerPortalInviteEmail() template to email.ts
+- [ ] Add sendPortalLink mutation to borrower router
+- [ ] Wire "Send Access Link" button in BorrowerPortalTab (LoanDetail)
+- [ ] Email notification to lender on new borrower message
+- [ ] Email notification to borrower when lender sends message
+- [ ] Per-tenant borrowerPortalEnabled toggle in TenantConfig UI
+- [ ] BorrowerLogin checks borrowerPortalEnabled flag and shows "not available" if disabled
+- [ ] File upload validation: MIME type allowlist + 16MB size limit
+
+### Sprint B: Login Improvements
+- [ ] Add otpCode + otpExpiresAt columns to borrower_sessions table
+- [ ] Add borrower.requestOtp procedure (generate + email 6-digit code)
+- [ ] Add borrower.verifyOtp procedure (validate + issue session token)
+- [ ] Add "Sign in with email" OTP tab to BorrowerLogin page
+- [ ] Add rememberMe flag to borrower.login (30-day token)
+- [ ] Update BorrowerLogin UI with "Remember me" checkbox
+
+### Sprint C: UX Enhancements
+- [ ] Next-payment due banner in Overview tab
+- [ ] Payment history bar chart (last 12 months) in Payments tab
+- [ ] borrower.requestPayoff procedure + "Request Payoff Quote" button
+- [ ] Mobile layout fix: TabsList grid on small screens
+- [ ] In-portal FAQ / Help section in Overview tab
+
+### Sprint D: White-Label Branding
+- [ ] Add logoUrl to getDefaultTenant query response
+- [ ] Apply tenant name, logo, and primaryColor in BorrowerLogin + BorrowerPortal
+- [ ] CSS custom property --portal-accent for brand colour
+
+### Sprint E: Lender Inbox & Analytics
+- [ ] New borrowerPortalActivity table + migration
+- [ ] Log borrower actions (login, upload, message, payoff request) to activity table
+- [ ] Borrower Messages sidebar nav item (unified inbox across all loans)
+- [ ] Portal activity timeline in BorrowerPortalTab (LoanDetail)
+- [ ] Dashboard metrics: active portal sessions + pending doc requests

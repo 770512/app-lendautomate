@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
-  ClipboardList, Receipt, CheckCircle2, Clock,
+  ClipboardList, Receipt, CheckCircle2, Clock, Mail,
 } from "lucide-react";
 import ESignTab from "@/components/ESignTab";
 import { AchTab } from "@/components/AchTab";
@@ -191,6 +191,11 @@ export default function LoanDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  const sendPortalLinkMutation = trpc.borrower.sendPortalLink.useMutation({
+    onSuccess: () => toast.success("Portal access email sent to borrower"),
+    onError: (err) => toast.error(err.message),
+  });
+
   const assessLateFee = trpc.servicing.assessLateFee.useMutation({
     onSuccess: () => {
       toast.success("Late fee assessed");
@@ -294,7 +299,7 @@ export default function LoanDetail() {
             variant="outline"
             size="sm"
             onClick={() => {
-              const url = `${window.location.origin}/borrower?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
+              const url = `${window.location.origin}/borrower/login?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
               navigator.clipboard.writeText(url).then(() => {
                 toast.success("Borrower portal link copied to clipboard");
               }).catch(() => {
@@ -303,6 +308,19 @@ export default function LoanDetail() {
             }}
           >
             <Link2 className="h-4 w-4 mr-1" /> Copy Portal Link
+          </Button>
+          {/* Email Portal Link to borrower */}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!loan.borrowerEmail || sendPortalLinkMutation.isPending}
+            title={!loan.borrowerEmail ? "Add a borrower email to the loan first" : `Send portal access email to ${loan.borrowerEmail}`}
+            onClick={() => sendPortalLinkMutation.mutate({ loanId: loan.id, origin: window.location.origin })}
+          >
+            {sendPortalLinkMutation.isPending
+              ? <><Clock className="h-4 w-4 mr-1 animate-spin" /> Sending...</>
+              : <><Mail className="h-4 w-4 mr-1" /> Email Portal Link</>
+            }
           </Button>
 
           {/* Request Payoff */}
