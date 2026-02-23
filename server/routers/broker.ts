@@ -1,0 +1,906 @@
+import { TRPCError } from "@trpc/server";
+import { and, asc, count, desc, eq, gte, like, or, sql, sum } from "drizzle-orm";
+import { z } from "zod";
+import {
+  brokerCommissions,
+  brokerages,
+  brokers,
+  dealBrokerAssignments,
+  deals,
+  users,
+  type InsertBroker,
+  type InsertBrokerage,
+} from "../../drizzle/schema";
+import { getDb } from "../db";
+import { createAuditLog } from "../db";
+import { protectedProcedure, router } from "../_core/trpc";
+
+// ─────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────
+
+function calcCommissionAmount(
+  feeType: "FLAT" | "PERCENT" | "POINTS",
+  feeValue: number,
+  fundedPrincipal: number
+): number {
+  switch (feeType) {
+    case "FLAT":
+      return feeValue;
+    case "PERCENT":
+      return (feeValue / 100) * fundedPrincipal;
+    case "POINTS":
+      // 1 point = 1% of principal
+      return (feeValue / 100) * fundedPrincipal;
+    default:
+      return 0;
+  }
+}
+
+// ─────────────────────────────────────────────
+// BROKER ROUTER
+// ─────────────────────────────────────────────
+
+export const brokerRouter = router({
+  // ── BROKERAGES ──────────────────────────────────────────────────────────────
+
+  listBrokerages: protectedProcedure
+    .input(z.object({
+      page: z.number().int().positive().default(1),
+      limit: z.number().int().positive().max(100).default(20),
+      search: z.string().optional(),
+      status: z.enum(["active", "inactive"]).optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const offset = (input.page - 1) * input.limit;
+      const conditions = [eq(brokerages.tenantId, tenantId)];
+      if (input.status) conditions.push(eq(brokerages.status, input.status));
+      if (input.search) {
+        conditions.push(or(
+          like(brokerages.name, `%${input.search}%`),
+          like(brokerages.email, `%${input.search}%`),
+          like(brokerages.city, `%${input.search}%`),
+        )!);
+      }
+
+      const data = await db
+        .select({
+          id: brokerages.id,
+          name: brokerages.name,
+          city: brokerages.city,
+          stateProvince: brokerages.stateProvince,
+          country: brokerages.country,
+          email: brokerages.email,
+          phone: brokerages.phone,
+          website: brokerages.website,
+          status: brokerages.status,
+          defaultFeeType: brokerages.defaultFeeType,
+          defaultFeeValue: brokerages.defaultFeeValue,
+          bdmUserId: brokerages.bdmUserId,
+          createdAt: brokerages.createdAt,
+          updatedAt: brokerages.updatedAt,
+        })
+        .from(brokerages)
+        .where(and(...conditions))
+        .limit(input.limit)
+        .offset(offset)
+        .orderBy(asc(brokerages.name));
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(brokerages)
+        .where(and(...conditions));
+
+      return { data, total: Number(total), page: input.page, limit: input.limit };
+    }),
+
+  getBrokerage: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [brokerage] = await db
+        .select()
+        .from(brokerages)
+        .where(and(eq(brokerages.id, input.id), eq(brokerages.tenantId, tenantId)))
+        .limit(1);
+
+      if (!brokerage) throw new TRPCError({ code: "NOT_FOUND", message: "Brokerage not found" });
+
+      // Get broker count for this brokerage
+      const [{ brokerCount }] = await db
+        .select({ brokerCount: count() })
+        .from(brokers)
+        .where(and(eq(brokers.brokerageId, input.id), eq(brokers.tenantId, tenantId)));
+
+      // Get total commissions for this brokerage
+      const [{ totalCommissions }] = await db
+        .select({ totalCommissions: sum(brokerCommissions.commissionAmount) })
+        .from(brokerCommissions)
+        .where(and(eq(brokerCommissions.brokerageId, input.id), eq(brokerCommissions.tenantId, tenantId)));
+
+      return { ...brokerage, brokerCount: Number(brokerCount), totalCommissions: Number(totalCommissions ?? 0) };
+    }),
+
+  createBrokerage: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1).max(200),
+      city: z.string().max(100).optional(),
+      stateProvince: z.string().max(50).optional(),
+      country: z.string().max(10).optional(),
+      address: z.string().optional(),
+      email: z.string().email().optional(),
+      phone: z.string().max(30).optional(),
+      website: z.string().url().optional().or(z.literal("")),
+      bdmUserId: z.number().int().positive().optional(),
+      defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional(),
+      defaultFeeValue: z.number().min(0).optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [result] = await db.insert(brokerages).values({
+        tenantId,
+        name: input.name,
+        city: input.city ?? null,
+        stateProvince: input.stateProvince ?? null,
+        country: input.country ?? "US",
+        address: input.address ?? null,
+        email: input.email ?? null,
+        phone: input.phone ?? null,
+        website: input.website || null,
+        bdmUserId: input.bdmUserId ?? null,
+        defaultFeeType: (input.defaultFeeType as InsertBrokerage["defaultFeeType"]) ?? "PERCENT",
+        defaultFeeValue: input.defaultFeeValue !== undefined ? String(input.defaultFeeValue) : null,
+        notes: input.notes ?? null,
+      } as InsertBrokerage);
+
+      const id = result.insertId as number;
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "brokerage", entityId: String(id), action: "create", after: { name: input.name } });
+      return { id };
+    }),
+
+  updateBrokerage: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      name: z.string().min(1).max(200).optional(),
+      city: z.string().max(100).optional(),
+      stateProvince: z.string().max(50).optional(),
+      country: z.string().max(10).optional(),
+      address: z.string().optional(),
+      email: z.string().email().optional(),
+      phone: z.string().max(30).optional(),
+      website: z.string().url().optional().or(z.literal("")),
+      bdmUserId: z.number().int().positive().nullable().optional(),
+      defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional(),
+      defaultFeeValue: z.number().min(0).optional(),
+      notes: z.string().optional(),
+      status: z.enum(["active", "inactive"]).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const { id, ...rest } = input;
+      const updateData: Record<string, unknown> = { updatedAt: new Date() };
+      if (rest.name !== undefined) updateData.name = rest.name;
+      if (rest.city !== undefined) updateData.city = rest.city;
+      if (rest.stateProvince !== undefined) updateData.stateProvince = rest.stateProvince;
+      if (rest.country !== undefined) updateData.country = rest.country;
+      if (rest.address !== undefined) updateData.address = rest.address;
+      if (rest.email !== undefined) updateData.email = rest.email;
+      if (rest.phone !== undefined) updateData.phone = rest.phone;
+      if (rest.website !== undefined) updateData.website = rest.website || null;
+      if (rest.bdmUserId !== undefined) updateData.bdmUserId = rest.bdmUserId;
+      if (rest.defaultFeeType !== undefined) updateData.defaultFeeType = rest.defaultFeeType;
+      if (rest.defaultFeeValue !== undefined) updateData.defaultFeeValue = String(rest.defaultFeeValue);
+      if (rest.notes !== undefined) updateData.notes = rest.notes;
+      if (rest.status !== undefined) updateData.status = rest.status;
+
+      await db.update(brokerages).set(updateData as any).where(and(eq(brokerages.id, id), eq(brokerages.tenantId, tenantId)));
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "brokerage", entityId: String(id), action: "update", after: rest as Record<string, unknown> });
+      return { success: true };
+    }),
+
+  // ── BROKERS ─────────────────────────────────────────────────────────────────
+
+  listBrokers: protectedProcedure
+    .input(z.object({
+      page: z.number().int().positive().default(1),
+      limit: z.number().int().positive().max(100).default(20),
+      search: z.string().optional(),
+      status: z.enum(["active", "inactive", "suspended"]).optional(),
+      brokerageId: z.number().int().positive().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const offset = (input.page - 1) * input.limit;
+      const conditions = [eq(brokers.tenantId, tenantId)];
+      if (input.status) conditions.push(eq(brokers.status, input.status));
+      if (input.brokerageId) conditions.push(eq(brokers.brokerageId, input.brokerageId));
+      if (input.search) {
+        conditions.push(or(
+          like(brokers.firstName, `%${input.search}%`),
+          like(brokers.lastName, `%${input.search}%`),
+          like(brokers.email, `%${input.search}%`),
+          like(brokers.nmlsId, `%${input.search}%`),
+        )!);
+      }
+
+      const data = await db
+        .select({
+          id: brokers.id,
+          firstName: brokers.firstName,
+          lastName: brokers.lastName,
+          email: brokers.email,
+          phone: brokers.phone,
+          stateProvince: brokers.stateProvince,
+          country: brokers.country,
+          nmlsId: brokers.nmlsId,
+          licenseNumber: brokers.licenseNumber,
+          licenseExpiryDate: brokers.licenseExpiryDate,
+          defaultFeeType: brokers.defaultFeeType,
+          defaultFeeValue: brokers.defaultFeeValue,
+          status: brokers.status,
+          brokerageId: brokers.brokerageId,
+          createdAt: brokers.createdAt,
+          updatedAt: brokers.updatedAt,
+          brokerageName: brokerages.name,
+        })
+        .from(brokers)
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(...conditions))
+        .limit(input.limit)
+        .offset(offset)
+        .orderBy(asc(brokers.lastName), asc(brokers.firstName));
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(brokers)
+        .where(and(...conditions));
+
+      return { data, total: Number(total), page: input.page, limit: input.limit };
+    }),
+
+  getBroker: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [broker] = await db
+        .select({
+          id: brokers.id,
+          firstName: brokers.firstName,
+          lastName: brokers.lastName,
+          email: brokers.email,
+          phone: brokers.phone,
+          stateProvince: brokers.stateProvince,
+          country: brokers.country,
+          nmlsId: brokers.nmlsId,
+          licenseNumber: brokers.licenseNumber,
+          licenseExpiryDate: brokers.licenseExpiryDate,
+          licenseDocumentUrl: brokers.licenseDocumentUrl,
+          defaultFeeType: brokers.defaultFeeType,
+          defaultFeeValue: brokers.defaultFeeValue,
+          notes: brokers.notes,
+          status: brokers.status,
+          brokerageId: brokers.brokerageId,
+          createdAt: brokers.createdAt,
+          updatedAt: brokers.updatedAt,
+          brokerageName: brokerages.name,
+        })
+        .from(brokers)
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(eq(brokers.id, input.id), eq(brokers.tenantId, tenantId)))
+        .limit(1);
+
+      if (!broker) throw new TRPCError({ code: "NOT_FOUND", message: "Broker not found" });
+
+      // Get deal count and total commissions for this broker
+      const [{ dealCount }] = await db
+        .select({ dealCount: count() })
+        .from(dealBrokerAssignments)
+        .where(and(eq(dealBrokerAssignments.brokerId, input.id), eq(dealBrokerAssignments.tenantId, tenantId)));
+
+      const [{ totalCommissions, paidCommissions }] = await db
+        .select({
+          totalCommissions: sum(brokerCommissions.commissionAmount),
+          paidCommissions: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+        })
+        .from(brokerCommissions)
+        .where(and(eq(brokerCommissions.brokerId, input.id), eq(brokerCommissions.tenantId, tenantId)));
+
+      return {
+        ...broker,
+        dealCount: Number(dealCount),
+        totalCommissions: Number(totalCommissions ?? 0),
+        paidCommissions: Number(paidCommissions ?? 0),
+      };
+    }),
+
+  createBroker: protectedProcedure
+    .input(z.object({
+      firstName: z.string().min(1).max(100),
+      lastName: z.string().min(1).max(100),
+      email: z.string().email(),
+      phone: z.string().max(30).optional(),
+      country: z.string().max(10).optional(),
+      stateProvince: z.string().max(50).optional(),
+      brokerageId: z.number().int().positive().optional(),
+      nmlsId: z.string().max(50).optional(),
+      licenseNumber: z.string().max(100).optional(),
+      licenseExpiryDate: z.string().optional(), // ISO date string
+      defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional(),
+      defaultFeeValue: z.number().min(0).optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      // Check for duplicate email within tenant
+      const [existing] = await db
+        .select({ id: brokers.id })
+        .from(brokers)
+        .where(and(eq(brokers.tenantId, tenantId), eq(brokers.email, input.email)))
+        .limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "A broker with this email already exists" });
+
+      const [result] = await db.insert(brokers).values({
+        tenantId,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email,
+        phone: input.phone ?? null,
+        country: input.country ?? "US",
+        stateProvince: input.stateProvince ?? null,
+        brokerageId: input.brokerageId ?? null,
+        nmlsId: input.nmlsId ?? null,
+        licenseNumber: input.licenseNumber ?? null,
+        licenseExpiryDate: input.licenseExpiryDate ? new Date(input.licenseExpiryDate) : null,
+        defaultFeeType: (input.defaultFeeType as InsertBroker["defaultFeeType"]) ?? null,
+        defaultFeeValue: input.defaultFeeValue !== undefined ? String(input.defaultFeeValue) : null,
+        notes: input.notes ?? null,
+      } as InsertBroker);
+
+      const id = result.insertId as number;
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "broker", entityId: String(id), action: "create", after: { name: `${input.firstName} ${input.lastName}`, email: input.email } });
+      return { id };
+    }),
+
+  updateBroker: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      firstName: z.string().min(1).max(100).optional(),
+      lastName: z.string().min(1).max(100).optional(),
+      email: z.string().email().optional(),
+      phone: z.string().max(30).optional(),
+      country: z.string().max(10).optional(),
+      stateProvince: z.string().max(50).optional(),
+      brokerageId: z.number().int().positive().nullable().optional(),
+      nmlsId: z.string().max(50).optional(),
+      licenseNumber: z.string().max(100).optional(),
+      licenseExpiryDate: z.string().nullable().optional(),
+      defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).nullable().optional(),
+      defaultFeeValue: z.number().min(0).nullable().optional(),
+      notes: z.string().optional(),
+      status: z.enum(["active", "inactive", "suspended"]).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const { id, ...rest } = input;
+      const updateData: Record<string, unknown> = { updatedAt: new Date() };
+      if (rest.firstName !== undefined) updateData.firstName = rest.firstName;
+      if (rest.lastName !== undefined) updateData.lastName = rest.lastName;
+      if (rest.email !== undefined) updateData.email = rest.email;
+      if (rest.phone !== undefined) updateData.phone = rest.phone;
+      if (rest.country !== undefined) updateData.country = rest.country;
+      if (rest.stateProvince !== undefined) updateData.stateProvince = rest.stateProvince;
+      if (rest.brokerageId !== undefined) updateData.brokerageId = rest.brokerageId;
+      if (rest.nmlsId !== undefined) updateData.nmlsId = rest.nmlsId;
+      if (rest.licenseNumber !== undefined) updateData.licenseNumber = rest.licenseNumber;
+      if (rest.licenseExpiryDate !== undefined) updateData.licenseExpiryDate = rest.licenseExpiryDate ? new Date(rest.licenseExpiryDate) : null;
+      if (rest.defaultFeeType !== undefined) updateData.defaultFeeType = rest.defaultFeeType;
+      if (rest.defaultFeeValue !== undefined) updateData.defaultFeeValue = rest.defaultFeeValue !== null ? String(rest.defaultFeeValue) : null;
+      if (rest.notes !== undefined) updateData.notes = rest.notes;
+      if (rest.status !== undefined) updateData.status = rest.status;
+
+      await db.update(brokers).set(updateData as any).where(and(eq(brokers.id, id), eq(brokers.tenantId, tenantId)));
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "broker", entityId: String(id), action: "update", after: rest as Record<string, unknown> });
+      return { success: true };
+    }),
+
+  // ── DEAL ASSIGNMENT ──────────────────────────────────────────────────────────
+
+  getDealBrokerAssignment: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [assignment] = await db
+        .select({
+          id: dealBrokerAssignments.id,
+          dealId: dealBrokerAssignments.dealId,
+          brokerId: dealBrokerAssignments.brokerId,
+          brokerageId: dealBrokerAssignments.brokerageId,
+          feeType: dealBrokerAssignments.feeType,
+          feeValue: dealBrokerAssignments.feeValue,
+          feeCurrency: dealBrokerAssignments.feeCurrency,
+          overrideFlag: dealBrokerAssignments.overrideFlag,
+          notes: dealBrokerAssignments.notes,
+          createdAt: dealBrokerAssignments.createdAt,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          brokerEmail: brokers.email,
+          brokerageName: brokerages.name,
+        })
+        .from(dealBrokerAssignments)
+        .leftJoin(brokers, eq(dealBrokerAssignments.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(dealBrokerAssignments.brokerageId, brokerages.id))
+        .where(and(eq(dealBrokerAssignments.dealId, input.dealId), eq(dealBrokerAssignments.tenantId, tenantId)))
+        .limit(1);
+
+      return assignment ?? null;
+    }),
+
+  assignBrokerToDeal: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      brokerId: z.number().int().positive(),
+      feeType: z.enum(["FLAT", "PERCENT", "POINTS"]),
+      feeValue: z.number().min(0),
+      overrideFlag: z.boolean().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      // Verify broker belongs to this tenant
+      const [broker] = await db
+        .select({ id: brokers.id, brokerageId: brokers.brokerageId })
+        .from(brokers)
+        .where(and(eq(brokers.id, input.brokerId), eq(brokers.tenantId, tenantId)))
+        .limit(1);
+      if (!broker) throw new TRPCError({ code: "NOT_FOUND", message: "Broker not found" });
+
+      // Upsert assignment
+      const existing = await db
+        .select({ id: dealBrokerAssignments.id })
+        .from(dealBrokerAssignments)
+        .where(and(eq(dealBrokerAssignments.dealId, input.dealId), eq(dealBrokerAssignments.tenantId, tenantId)))
+        .limit(1);
+
+      if (existing[0]) {
+        await db.update(dealBrokerAssignments).set({
+          brokerId: input.brokerId,
+          brokerageId: broker.brokerageId,
+          feeType: input.feeType,
+          feeValue: String(input.feeValue),
+          overrideFlag: input.overrideFlag ?? false,
+          notes: input.notes ?? null,
+          updatedAt: new Date(),
+        } as any).where(eq(dealBrokerAssignments.id, existing[0].id));
+      } else {
+        await db.insert(dealBrokerAssignments).values({
+          tenantId,
+          dealId: input.dealId,
+          brokerId: input.brokerId,
+          brokerageId: broker.brokerageId,
+          feeType: input.feeType,
+          feeValue: String(input.feeValue),
+          feeCurrency: "USD",
+          overrideFlag: input.overrideFlag ?? false,
+          notes: input.notes ?? null,
+          createdByUserId: (ctx.user as any).id,
+        } as any);
+      }
+
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "deal", entityId: String(input.dealId), action: "update", after: { brokerAssigned: input.brokerId, feeType: input.feeType, feeValue: input.feeValue } });
+      return { success: true };
+    }),
+
+  removeBrokerFromDeal: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      await db.delete(dealBrokerAssignments).where(and(eq(dealBrokerAssignments.dealId, input.dealId), eq(dealBrokerAssignments.tenantId, tenantId)));
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "deal", entityId: String(input.dealId), action: "update", after: { brokerRemoved: true } });
+      return { success: true };
+    }),
+
+  // ── COMMISSION ENGINE ────────────────────────────────────────────────────────
+
+  /**
+   * Called by the deals router when a deal transitions to "funded".
+   * Creates a PENDING commission record based on the deal's broker assignment.
+   */
+  createCommissionOnFunding: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      fundedPrincipal: z.number().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      // Check if commission already exists
+      const [existing] = await db
+        .select({ id: brokerCommissions.id })
+        .from(brokerCommissions)
+        .where(and(eq(brokerCommissions.dealId, input.dealId), eq(brokerCommissions.tenantId, tenantId)))
+        .limit(1);
+      if (existing) return { id: existing.id, alreadyExists: true };
+
+      // Get broker assignment
+      const [assignment] = await db
+        .select()
+        .from(dealBrokerAssignments)
+        .where(and(eq(dealBrokerAssignments.dealId, input.dealId), eq(dealBrokerAssignments.tenantId, tenantId)))
+        .limit(1);
+
+      if (!assignment) return { id: null, noBrokerAssigned: true };
+
+      const commissionAmount = calcCommissionAmount(
+        assignment.feeType as "FLAT" | "PERCENT" | "POINTS",
+        Number(assignment.feeValue),
+        input.fundedPrincipal
+      );
+
+      const [result] = await db.insert(brokerCommissions).values({
+        tenantId,
+        dealId: input.dealId,
+        brokerId: assignment.brokerId,
+        brokerageId: assignment.brokerageId,
+        commissionType: assignment.feeType,
+        commissionRateValue: assignment.feeValue,
+        commissionAmount: String(commissionAmount.toFixed(2)),
+        fundedPrincipalSnapshot: String(input.fundedPrincipal),
+        currency: "USD",
+        status: "PENDING",
+      } as any);
+
+      const id = result.insertId as number;
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "broker_commission", entityId: String(id), action: "create", after: { dealId: input.dealId, commissionAmount, status: "PENDING" } });
+      return { id, commissionAmount };
+    }),
+
+  listCommissions: protectedProcedure
+    .input(z.object({
+      page: z.number().int().positive().default(1),
+      limit: z.number().int().positive().max(100).default(20),
+      brokerId: z.number().int().positive().optional(),
+      brokerageId: z.number().int().positive().optional(),
+      status: z.enum(["PENDING", "PAID", "REVERSED"]).optional(),
+      dateFrom: z.string().optional(),
+      dateTo: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const offset = (input.page - 1) * input.limit;
+      const conditions = [eq(brokerCommissions.tenantId, tenantId)];
+      if (input.brokerId) conditions.push(eq(brokerCommissions.brokerId, input.brokerId));
+      if (input.brokerageId) conditions.push(eq(brokerCommissions.brokerageId, input.brokerageId));
+      if (input.status) conditions.push(eq(brokerCommissions.status, input.status));
+      if (input.dateFrom) conditions.push(gte(brokerCommissions.createdAt, new Date(input.dateFrom)));
+
+      const data = await db
+        .select({
+          id: brokerCommissions.id,
+          dealId: brokerCommissions.dealId,
+          brokerId: brokerCommissions.brokerId,
+          brokerageId: brokerCommissions.brokerageId,
+          commissionType: brokerCommissions.commissionType,
+          commissionRateValue: brokerCommissions.commissionRateValue,
+          commissionAmount: brokerCommissions.commissionAmount,
+          fundedPrincipalSnapshot: brokerCommissions.fundedPrincipalSnapshot,
+          currency: brokerCommissions.currency,
+          status: brokerCommissions.status,
+          paidAt: brokerCommissions.paidAt,
+          createdAt: brokerCommissions.createdAt,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          brokerEmail: brokers.email,
+          brokerageName: brokerages.name,
+          dealName: sql<string>`CONCAT(${deals.borrowerFirstName}, ' ', ${deals.borrowerLastName})`,
+          dealLoanAmount: deals.loanAmount,
+        })
+        .from(brokerCommissions)
+        .leftJoin(brokers, eq(brokerCommissions.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(brokerCommissions.brokerageId, brokerages.id))
+        .leftJoin(deals, eq(brokerCommissions.dealId, deals.id))
+        .where(and(...conditions))
+        .limit(input.limit)
+        .offset(offset)
+        .orderBy(desc(brokerCommissions.createdAt));
+
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(brokerCommissions)
+        .where(and(...conditions));
+
+      const [totals] = await db
+        .select({
+          totalPending: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PENDING' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+          totalPaid: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+          totalAll: sum(brokerCommissions.commissionAmount),
+        })
+        .from(brokerCommissions)
+        .where(and(...conditions));
+
+      return {
+        data,
+        total: Number(total),
+        page: input.page,
+        limit: input.limit,
+        totals: {
+          pending: Number(totals.totalPending ?? 0),
+          paid: Number(totals.totalPaid ?? 0),
+          all: Number(totals.totalAll ?? 0),
+        },
+      };
+    }),
+
+  markCommissionPaid: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if ((ctx.user as any).role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [commission] = await db
+        .select({ id: brokerCommissions.id, status: brokerCommissions.status })
+        .from(brokerCommissions)
+        .where(and(eq(brokerCommissions.id, input.id), eq(brokerCommissions.tenantId, tenantId)))
+        .limit(1);
+      if (!commission) throw new TRPCError({ code: "NOT_FOUND", message: "Commission not found" });
+      if (commission.status !== "PENDING") throw new TRPCError({ code: "BAD_REQUEST", message: "Only PENDING commissions can be marked as paid" });
+
+      await db.update(brokerCommissions).set({
+        status: "PAID",
+        paidAt: new Date(),
+        paidByUserId: (ctx.user as any).id,
+        notes: input.notes ?? null,
+        updatedAt: new Date(),
+      } as any).where(eq(brokerCommissions.id, input.id));
+
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "broker_commission", entityId: String(input.id), action: "update", after: { status: "PAID" } });
+      return { success: true };
+    }),
+
+  reverseCommission: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      reason: z.string().min(5, "Reason must be at least 5 characters"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      if ((ctx.user as any).role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [commission] = await db
+        .select({ id: brokerCommissions.id, status: brokerCommissions.status })
+        .from(brokerCommissions)
+        .where(and(eq(brokerCommissions.id, input.id), eq(brokerCommissions.tenantId, tenantId)))
+        .limit(1);
+      if (!commission) throw new TRPCError({ code: "NOT_FOUND", message: "Commission not found" });
+      if (commission.status === "REVERSED") throw new TRPCError({ code: "BAD_REQUEST", message: "Commission already reversed" });
+
+      await db.update(brokerCommissions).set({
+        status: "REVERSED",
+        reversedAt: new Date(),
+        reversedByUserId: (ctx.user as any).id,
+        reversalReason: input.reason,
+        updatedAt: new Date(),
+      } as any).where(eq(brokerCommissions.id, input.id));
+
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "broker_commission", entityId: String(input.id), action: "update", after: { status: "REVERSED", reason: input.reason } });
+      return { success: true };
+    }),
+
+  // ── ANALYTICS ───────────────────────────────────────────────────────────────
+
+  getCommissionStats: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [stats] = await db
+        .select({
+          totalPending: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PENDING' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+          totalPaid: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+          totalReversed: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'REVERSED' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+          countPending: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PENDING' THEN 1 ELSE 0 END)`,
+          countPaid: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN 1 ELSE 0 END)`,
+        })
+        .from(brokerCommissions)
+        .where(eq(brokerCommissions.tenantId, tenantId));
+
+      const [brokerCount] = await db
+        .select({ total: count() })
+        .from(brokers)
+        .where(and(eq(brokers.tenantId, tenantId), eq(brokers.status, "active")));
+
+      const [brokerageCount] = await db
+        .select({ total: count() })
+        .from(brokerages)
+        .where(and(eq(brokerages.tenantId, tenantId), eq(brokerages.status, "active")));
+
+      return {
+        totalPending: Number(stats.totalPending ?? 0),
+        totalPaid: Number(stats.totalPaid ?? 0),
+        totalReversed: Number(stats.totalReversed ?? 0),
+        countPending: Number(stats.countPending ?? 0),
+        countPaid: Number(stats.countPaid ?? 0),
+        activeBrokers: Number(brokerCount.total),
+        activeBrokerages: Number(brokerageCount.total),
+      };
+    }),
+
+  // Delete brokerage
+  deleteBrokerage: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db.delete(brokerages).where(and(eq(brokerages.id, input.id), eq(brokerages.tenantId, tenantId)));
+      return { success: true };
+    }),
+  // Delete broker
+  deleteBroker: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db.delete(brokers).where(and(eq(brokers.id, input.id), eq(brokers.tenantId, tenantId)));
+      return { success: true };
+    }),
+  // Get deals for a specific broker
+  getBrokerDeals: protectedProcedure
+    .input(z.object({ brokerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      return db
+        .select({
+          id: dealBrokerAssignments.id,
+          dealId: dealBrokerAssignments.dealId,
+          loanNumber: deals.loanNumber,
+          borrowerFirstName: deals.borrowerFirstName,
+          borrowerLastName: deals.borrowerLastName,
+          loanAmount: deals.loanAmount,
+          stage: deals.stage,
+          assignedAt: dealBrokerAssignments.createdAt,
+        })
+        .from(dealBrokerAssignments)
+        .leftJoin(deals, eq(dealBrokerAssignments.dealId, deals.id))
+        .where(and(eq(dealBrokerAssignments.brokerId, input.brokerId), eq(dealBrokerAssignments.tenantId, tenantId)));
+    }),
+  // Get commissions for a specific broker
+  getBrokerCommissions: protectedProcedure
+    .input(z.object({ brokerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      return db
+        .select({
+          id: brokerCommissions.id,
+          dealId: brokerCommissions.dealId,
+          loanNumber: deals.loanNumber,
+          amount: brokerCommissions.commissionAmount,
+          rate: brokerCommissions.commissionRateValue,
+          commissionType: brokerCommissions.commissionType,
+          status: brokerCommissions.status,
+          paidAt: brokerCommissions.paidAt,
+        })
+        .from(brokerCommissions)
+        .leftJoin(deals, eq(brokerCommissions.dealId, deals.id))
+        .where(and(eq(brokerCommissions.brokerId, input.brokerId), eq(brokerCommissions.tenantId, tenantId)));
+    }),
+  // Update commission status
+  updateCommissionStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      status: z.enum(["PENDING", "PAID", "REVERSED"]),
+      paidAt: z.string().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db.update(brokerCommissions)
+        .set({
+          status: input.status,
+          paidAt: input.status === "PAID" && input.paidAt ? new Date(input.paidAt) : undefined,
+          notes: input.notes ?? undefined,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(brokerCommissions.id, input.id), eq(brokerCommissions.tenantId, tenantId)));
+      return { success: true };
+    }),
+  // Top brokers by commission amount
+  getTopBrokers: protectedProcedure
+    .input(z.object({ limit: z.number().int().positive().max(20).default(10) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      return db
+        .select({
+          brokerId: brokerCommissions.brokerId,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          totalCommissions: sum(brokerCommissions.commissionAmount),
+          dealCount: count(),
+        })
+        .from(brokerCommissions)
+        .leftJoin(brokers, eq(brokerCommissions.brokerId, brokers.id))
+        .where(eq(brokerCommissions.tenantId, tenantId))
+        .groupBy(brokerCommissions.brokerId, brokers.firstName, brokers.lastName)
+        .orderBy(desc(sum(brokerCommissions.commissionAmount)))
+        .limit(input.limit);
+    }),
+});

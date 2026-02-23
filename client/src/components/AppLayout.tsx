@@ -78,6 +78,15 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: "brokers",
+    label: "Broker Management",
+    items: [
+      { label: "Brokerages", href: "/brokerages", icon: Building2, productKey: "deals" },
+      { label: "Brokers", href: "/brokers", icon: UserCheck, productKey: "deals" },
+      { label: "Commission Ledger", href: "/commissions", icon: DollarSign, productKey: "deals" },
+    ],
+  },
+  {
     id: "analytics",
     label: "Analytics",
     items: [

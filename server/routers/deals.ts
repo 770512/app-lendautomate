@@ -332,6 +332,26 @@ export const dealsRouter = router({
         updateData.approvalDate = new Date();
       } else if (input.stage === "funded") {
         updateData.fundedDate = new Date();
+        // ── Auto-create broker commission on funding ──────────────────────
+        (async () => {
+          try {
+            const db2 = await getDb();
+            if (!db2) return;
+            const { dealBrokerAssignments, brokerCommissions } = await import("../../drizzle/schema");
+            const { and: _and, eq: _eq } = await import("drizzle-orm");
+            const [assignment] = await db2.select().from(dealBrokerAssignments).where(_and(_eq(dealBrokerAssignments.dealId, input.id), _eq(dealBrokerAssignments.tenantId, tenantId))).limit(1);
+            if (!assignment) return;
+            const [existing] = await db2.select({ id: brokerCommissions.id }).from(brokerCommissions).where(_and(_eq(brokerCommissions.dealId, input.id), _eq(brokerCommissions.tenantId, tenantId))).limit(1);
+            if (existing) return;
+            const principal = deal.loanAmount ? Number(deal.loanAmount) : 0;
+            if (principal <= 0) return;
+            const feeType = assignment.feeType as "FLAT" | "PERCENT" | "POINTS";
+            const feeValue = Number(assignment.feeValue);
+            const commissionAmount = feeType === "FLAT" ? feeValue : (feeValue / 100) * principal;
+            await db2.insert(brokerCommissions).values({ tenantId, dealId: input.id, brokerId: assignment.brokerId, brokerageId: assignment.brokerageId, commissionType: feeType, commissionRateValue: assignment.feeValue, commissionAmount: String(commissionAmount.toFixed(2)), fundedPrincipalSnapshot: String(principal), currency: "USD", status: "PENDING" } as any);
+            console.log(`[BrokerCommission] Auto-created commission $${commissionAmount.toFixed(2)} for deal ${input.id}`);
+          } catch (e: any) { console.error("[BrokerCommission] Auto-create failed:", e?.message); }
+        })();
       } else if (input.stage === "withdrawn") {
         updateData.withdrawnDate = new Date();
       } else if (input.stage === "declined" && input.reason) {

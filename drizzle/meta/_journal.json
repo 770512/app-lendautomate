@@ -288,6 +288,13 @@
       "when": 1771861023035,
       "tag": "0040_gorgeous_synch",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1771867375698,
+      "tag": "0041_unknown_wendigo",
+      "breakpoints": true
     }
   ]
 }

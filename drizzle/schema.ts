@@ -2259,3 +2259,121 @@ export const tenantInvites = mysqlTable("tenant_invites", {
 });
 export type TenantInvite = typeof tenantInvites.$inferSelect;
 export type InsertTenantInvite = typeof tenantInvites.$inferInsert;
+
+// ─────────────────────────────────────────────
+// BROKER MODULE — Phase 1
+// ─────────────────────────────────────────────
+
+// ─── Brokerages ───────────────────────────────────────────────────────────────
+export const brokerages = mysqlTable("brokerages", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 200 }).notNull(),
+  parentBrokerageId: int("parentBrokerageId"),
+  country: varchar("country", { length: 10 }).default("US"),
+  stateProvince: varchar("stateProvince", { length: 50 }),
+  city: varchar("city", { length: 100 }),
+  address: text("address"),
+  phone: varchar("phone", { length: 30 }),
+  email: varchar("email", { length: 320 }),
+  website: varchar("website", { length: 500 }),
+  bdmUserId: int("bdmUserId").references(() => users.id),
+  defaultFeeType: mysqlEnum("defaultFeeType", ["FLAT", "PERCENT", "POINTS"]).default("PERCENT"),
+  defaultFeeValue: decimal("defaultFeeValue", { precision: 10, scale: 4 }),
+  notes: text("notes"),
+  status: mysqlEnum("status", ["active", "inactive"]).default("active").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_brokerages_tenantId").on(t.tenantId),
+  index("idx_brokerages_status").on(t.status),
+  index("idx_brokerages_parentBrokerageId").on(t.parentBrokerageId),
+  uniqueIndex("uq_brokerages_tenantId_name").on(t.tenantId, t.name),
+]);
+export type Brokerage = typeof brokerages.$inferSelect;
+export type InsertBrokerage = typeof brokerages.$inferInsert;
+
+// ─── Brokers ──────────────────────────────────────────────────────────────────
+export const brokers = mysqlTable("brokers", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  brokerageId: int("brokerageId").references(() => brokerages.id),
+  firstName: varchar("firstName", { length: 100 }).notNull(),
+  lastName: varchar("lastName", { length: 100 }).notNull(),
+  email: varchar("email", { length: 320 }).notNull(),
+  phone: varchar("phone", { length: 30 }),
+  country: varchar("country", { length: 10 }).default("US"),
+  stateProvince: varchar("stateProvince", { length: 50 }),
+  nmlsId: varchar("nmlsId", { length: 50 }),
+  licenseNumber: varchar("licenseNumber", { length: 100 }),
+  licenseExpiryDate: date("licenseExpiryDate"),
+  licenseDocumentUrl: varchar("licenseDocumentUrl", { length: 1000 }),
+  defaultFeeType: mysqlEnum("defaultFeeType", ["FLAT", "PERCENT", "POINTS"]),
+  defaultFeeValue: decimal("defaultFeeValue", { precision: 10, scale: 4 }),
+  notes: text("notes"),
+  status: mysqlEnum("status", ["active", "inactive", "suspended"]).default("active").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_brokers_tenantId").on(t.tenantId),
+  index("idx_brokers_brokerageId").on(t.brokerageId),
+  index("idx_brokers_status").on(t.status),
+  uniqueIndex("uq_brokers_tenantId_email").on(t.tenantId, t.email),
+]);
+export type Broker = typeof brokers.$inferSelect;
+export type InsertBroker = typeof brokers.$inferInsert;
+
+// ─── Deal Broker Assignments ──────────────────────────────────────────────────
+export const dealBrokerAssignments = mysqlTable("deal_broker_assignments", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  brokerageId: int("brokerageId").references(() => brokerages.id),
+  feeType: mysqlEnum("feeType", ["FLAT", "PERCENT", "POINTS"]).notNull().default("PERCENT"),
+  feeValue: decimal("feeValue", { precision: 10, scale: 4 }).notNull(),
+  feeCurrency: varchar("feeCurrency", { length: 3 }).default("USD"),
+  overrideFlag: boolean("overrideFlag").default(false).notNull(),
+  notes: text("notes"),
+  createdByUserId: int("createdByUserId").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_dba_tenantId").on(t.tenantId),
+  index("idx_dba_brokerId").on(t.brokerId),
+  index("idx_dba_brokerageId").on(t.brokerageId),
+  uniqueIndex("uq_dba_tenantId_dealId").on(t.tenantId, t.dealId),
+]);
+export type DealBrokerAssignment = typeof dealBrokerAssignments.$inferSelect;
+export type InsertDealBrokerAssignment = typeof dealBrokerAssignments.$inferInsert;
+
+// ─── Broker Commissions ───────────────────────────────────────────────────────
+export const brokerCommissions = mysqlTable("broker_commissions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  brokerageId: int("brokerageId").references(() => brokerages.id),
+  commissionType: mysqlEnum("commissionType", ["FLAT", "PERCENT", "POINTS"]).notNull(),
+  commissionRateValue: decimal("commissionRateValue", { precision: 10, scale: 4 }).notNull(),
+  commissionAmount: decimal("commissionAmount", { precision: 15, scale: 2 }).notNull(),
+  fundedPrincipalSnapshot: decimal("fundedPrincipalSnapshot", { precision: 15, scale: 2 }),
+  currency: varchar("currency", { length: 3 }).default("USD").notNull(),
+  status: mysqlEnum("status", ["PENDING", "PAID", "REVERSED"]).default("PENDING").notNull(),
+  paidAt: timestamp("paidAt"),
+  paidByUserId: int("paidByUserId").references(() => users.id),
+  reversedAt: timestamp("reversedAt"),
+  reversedByUserId: int("reversedByUserId").references(() => users.id),
+  reversalReason: text("reversalReason"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_bc_tenantId").on(t.tenantId),
+  index("idx_bc_brokerId").on(t.brokerId),
+  index("idx_bc_brokerageId").on(t.brokerageId),
+  index("idx_bc_status").on(t.status),
+  uniqueIndex("uq_bc_tenantId_dealId").on(t.tenantId, t.dealId),
+]);
+export type BrokerCommission = typeof brokerCommissions.$inferSelect;
+export type InsertBrokerCommission = typeof brokerCommissions.$inferInsert;

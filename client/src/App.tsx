@@ -55,6 +55,10 @@ import SupportTools from "@/pages/superadmin/SupportTools";
 import InviteAccept from "@/pages/InviteAccept";
 import SetPassword from "@/pages/SetPassword";
 import OnboardingChecklist from "@/pages/OnboardingChecklist";
+import Brokers from "@/pages/Brokers";
+import BrokerDetail from "@/pages/BrokerDetail";
+import Brokerages from "@/pages/Brokerages";
+import CommissionLedger from "@/pages/CommissionLedger";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -177,6 +181,10 @@ function Router() {
       <Route path="/invite/accept" component={InviteAccept} />
       <Route path="/set-password" component={SetPassword} />
       <Route path="/setup" component={() => <ProtectedRoute component={OnboardingChecklist} />} />
+      <Route path="/brokers/:id" component={() => <ProtectedRoute component={BrokerDetail} />} />
+      <Route path="/brokers" component={() => <ProtectedRoute component={Brokers} />} />
+      <Route path="/brokerages" component={() => <ProtectedRoute component={Brokerages} />} />
+      <Route path="/commissions" component={() => <ProtectedRoute component={CommissionLedger} />} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

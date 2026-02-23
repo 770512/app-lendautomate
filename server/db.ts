@@ -771,6 +771,18 @@ export async function seedSystemRolesAndPermissions() {
     { name: "Manage Funds", code: "fund:funds:execute", module: "fund", action: "execute" as const },
     { name: "View Investors", code: "fund:investors:read", module: "fund", action: "read" as const },
     { name: "Manage Investors", code: "fund:investors:execute", module: "fund", action: "execute" as const },
+    // Broker module
+    { name: "View Brokers", code: "origination:brokers:read", module: "origination", action: "read" as const },
+    { name: "Create Brokers", code: "origination:brokers:create", module: "origination", action: "create" as const },
+    { name: "Update Brokers", code: "origination:brokers:update", module: "origination", action: "update" as const },
+    { name: "Export Brokers", code: "origination:brokers:export", module: "origination", action: "execute" as const },
+    { name: "View Brokerages", code: "origination:brokerages:read", module: "origination", action: "read" as const },
+    { name: "Create Brokerages", code: "origination:brokerages:create", module: "origination", action: "create" as const },
+    { name: "Update Brokerages", code: "origination:brokerages:update", module: "origination", action: "update" as const },
+    { name: "View Commissions", code: "origination:commissions:read", module: "origination", action: "read" as const },
+    { name: "Mark Commissions Paid", code: "origination:commissions:mark_paid", module: "origination", action: "execute" as const },
+    { name: "Assign Broker to Deal", code: "origination:deals:assign_broker", module: "origination", action: "execute" as const },
+    { name: "Override Broker Fee", code: "origination:deals:override_broker_fee", module: "origination", action: "execute" as const },
   ];
 
   for (const perm of permissionList) {
