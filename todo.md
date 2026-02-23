@@ -872,3 +872,13 @@
 - [ ] Route /invite/accept registered in App.tsx
 - [ ] Manual Check button on Platform Monitoring page
 - [ ] Three-tier subscription expiry alerts (30d, 14d, 1d) in subscription-expiry-cron.ts
+
+## Sprint 24 — Invite Email, Subscription Renewal & Tenant Usage Dashboard
+
+- [ ] Wire sendTenantInvite to send branded email via Manus notification/email API
+- [ ] Add email preview in Send Invite dialog showing what the tenant will receive
+- [ ] Add renewSubscription procedure with audit log entry
+- [ ] Add Renew button on Subscription Management page with billing cycle extension
+- [ ] Add getTenantUsage procedure (loans, deals, investors, documents, API calls)
+- [ ] Build tenant usage dashboard section on Tenant Detail page
+- [ ] Add usage trend indicators (growth arrows) on usage metrics

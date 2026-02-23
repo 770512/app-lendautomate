@@ -3,7 +3,10 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Building2, Users, CreditCard, Activity } from "lucide-react";
+import {
+  ArrowLeft, Building2, Users, CreditCard, Activity,
+  FileText, Briefcase, DollarSign, TrendingUp, BarChart3, Layers
+} from "lucide-react";
 import { Link, useParams } from "wouter";
 import { formatDistanceToNow, format } from "date-fns";
 
@@ -25,6 +28,7 @@ export default function TenantDetail() {
   const tenantId = Number(params.id);
 
   const { data, isLoading } = trpc.superAdmin.getTenant.useQuery({ id: tenantId });
+  const { data: usage, isLoading: usageLoading } = trpc.superAdmin.getTenantUsage.useQuery({ tenantId });
 
   if (isLoading) {
     return (
@@ -43,6 +47,15 @@ export default function TenantDetail() {
   }
 
   const { tenant, users, subscription, recentAudit } = data;
+
+  const usageMetrics = [
+    { label: "Total Loans", value: usage?.totalLoans ?? 0, sub: `${usage?.activeLoans ?? 0} active`, icon: FileText, color: "text-emerald-400", bg: "bg-emerald-900/20" },
+    { label: "Pipeline Deals", value: usage?.pipelineDeals ?? 0, sub: `${usage?.totalDeals ?? 0} total deals`, icon: Briefcase, color: "text-indigo-400", bg: "bg-indigo-900/20" },
+    { label: "Funds", value: usage?.totalFunds ?? 0, sub: `${usage?.totalInvestors ?? 0} investors`, icon: Layers, color: "text-violet-400", bg: "bg-violet-900/20" },
+    { label: "Leads", value: usage?.totalLeads ?? 0, sub: "in CRM", icon: TrendingUp, color: "text-amber-400", bg: "bg-amber-900/20" },
+    { label: "Payment Volume", value: `$${((usage?.paymentVolume ?? 0) / 1000).toFixed(0)}K`, sub: "total processed", icon: DollarSign, color: "text-cyan-400", bg: "bg-cyan-900/20" },
+    { label: "Users", value: users.length, sub: "in tenant", icon: Users, color: "text-rose-400", bg: "bg-rose-900/20" },
+  ];
 
   return (
     <SuperAdminLayout>
@@ -64,6 +77,35 @@ export default function TenantDetail() {
             </div>
           </div>
           <Badge className={`ml-2 ${statusColors[tenant.status] ?? ""}`}>{tenant.status}</Badge>
+        </div>
+
+        {/* Usage Dashboard */}
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-4">
+            <BarChart3 className="w-4 h-4 text-slate-400" />
+            <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">Usage Dashboard</h2>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            {usageMetrics.map(({ label, value, sub, icon: Icon, color, bg }) => (
+              <div key={label} className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+                {usageLoading ? (
+                  <div className="animate-pulse">
+                    <div className="h-3 bg-slate-700 rounded w-2/3 mb-2" />
+                    <div className="h-6 bg-slate-700 rounded w-1/2" />
+                  </div>
+                ) : (
+                  <>
+                    <div className={`w-7 h-7 rounded-lg ${bg} flex items-center justify-center mb-2`}>
+                      <Icon className={`w-3.5 h-3.5 ${color}`} />
+                    </div>
+                    <p className="text-xl font-bold text-white">{value}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">{label}</p>
+                    <p className="text-[10px] text-slate-600 mt-0.5">{sub}</p>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-6">

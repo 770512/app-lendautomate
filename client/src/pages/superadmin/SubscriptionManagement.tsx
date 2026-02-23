@@ -7,15 +7,27 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check } from "lucide-react";
+import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar } from "lucide-react";
+import { formatDistanceToNow, format } from "date-fns";
+
+const subStatusColors: Record<string, string> = {
+  active: "bg-emerald-900/50 text-emerald-400 border-emerald-700",
+  expired: "bg-red-900/50 text-red-400 border-red-700",
+  cancelled: "bg-slate-700/50 text-slate-400 border-slate-600",
+  trial: "bg-amber-900/50 text-amber-400 border-amber-700",
+};
 
 export default function SubscriptionManagement() {
-  
   const utils = trpc.useUtils();
+
+  // Plan management state
   const [showCreate, setShowCreate] = useState(false);
   const [editPlan, setEditPlan] = useState<{
     id: number; name: string; monthlyPrice: number; annualPrice: number;
@@ -29,7 +41,13 @@ export default function SubscriptionManagement() {
   });
   const [createFeatureInput, setCreateFeatureInput] = useState("");
 
+  // Renewal state
+  const [renewTarget, setRenewTarget] = useState<{ id: number; tenantName: string | null; planName: string | null; billingCycle: string | null } | null>(null);
+  const [renewCycles, setRenewCycles] = useState("1");
+  const [renewNotes, setRenewNotes] = useState("");
+
   const { data: plans, isLoading } = trpc.superAdmin.listPlans.useQuery();
+  const { data: subscriptions, isLoading: subsLoading, refetch: refetchSubs } = trpc.superAdmin.listTenantSubscriptions.useQuery({ limit: 100 });
 
   const createMutation = trpc.superAdmin.createPlan.useMutation({
     onSuccess: () => {
@@ -49,10 +67,21 @@ export default function SubscriptionManagement() {
     onError: (e) => toast.error(e.message),
   });
 
+  const renewMutation = trpc.superAdmin.renewSubscription.useMutation({
+    onSuccess: (result) => {
+      refetchSubs();
+      setRenewTarget(null);
+      setRenewCycles("1");
+      setRenewNotes("");
+      toast.success(`Subscription renewed until ${format(new Date(result.newPeriodEnd), "MMM d, yyyy")}`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const planTiers = [
-    { code: "starter", color: "from-slate-700 to-slate-800", accent: "text-slate-300" },
-    { code: "professional", color: "from-indigo-800 to-indigo-900", accent: "text-indigo-300" },
-    { code: "enterprise", color: "from-violet-800 to-violet-900", accent: "text-violet-300" },
+    { code: "starter", color: "from-slate-700 to-slate-800" },
+    { code: "professional", color: "from-indigo-800 to-indigo-900" },
+    { code: "enterprise", color: "from-violet-800 to-violet-900" },
   ];
 
   return (
@@ -60,114 +89,267 @@ export default function SubscriptionManagement() {
       <div className="p-8">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-2xl font-bold text-white">Subscription Plans</h1>
-            <p className="text-slate-400 text-sm mt-1">Manage platform pricing tiers and feature access</p>
+            <h1 className="text-2xl font-bold text-white">Subscriptions & Billing</h1>
+            <p className="text-slate-400 text-sm mt-1">Manage pricing plans and tenant subscription renewals</p>
           </div>
           <Button onClick={() => setShowCreate(true)} className="bg-violet-600 hover:bg-violet-700">
             <Plus className="w-4 h-4 mr-2" /> New Plan
           </Button>
         </div>
 
-        {isLoading ? (
-          <div className="grid grid-cols-3 gap-6">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Card key={i} className="bg-slate-900 border-slate-800 h-64 animate-pulse" />
-            ))}
-          </div>
-        ) : plans?.length === 0 ? (
-          <div className="text-center py-16 text-slate-400">
-            <DollarSign className="w-12 h-12 mx-auto mb-4 opacity-30" />
-            <p>No subscription plans defined yet.</p>
-            <Button onClick={() => setShowCreate(true)} className="mt-4 bg-violet-600 hover:bg-violet-700">
-              Create First Plan
-            </Button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {plans?.map((plan) => {
-              const tier = planTiers.find(t => plan.code?.includes(t.code));
-              return (
-                <Card key={plan.id} className={`bg-gradient-to-br ${tier?.color ?? "from-slate-800 to-slate-900"} border-slate-700 relative overflow-hidden`}>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="text-white text-lg">{plan.name}</CardTitle>
-                        <p className="text-xs text-slate-400 mt-0.5">{plan.code}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {plan.isActive ? (
-                          <Badge className="bg-emerald-900/50 text-emerald-400 border-emerald-700 text-xs">Active</Badge>
-                        ) : (
-                          <Badge className="bg-slate-700 text-slate-400 border-slate-600 text-xs">Inactive</Badge>
-                        )}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 w-7 p-0 text-slate-400 hover:text-white"
-                          onClick={() => setEditPlan({
-                            id: plan.id,
-                            name: plan.name,
-                            monthlyPrice: Number(plan.monthlyPrice),
-                            annualPrice: Number(plan.annualPrice),
-                            maxUsers: plan.maxUsers,
-                            maxLoans: plan.maxLoans,
-                            maxFunds: plan.maxFunds ?? 0,
-                            maxStorageGb: plan.maxStorageGb,
-                            features: (plan.features as string[]) ?? [],
-                            isActive: plan.isActive ?? true,
-                          })}
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="mb-4">
-                      <span className="text-3xl font-bold text-white">${Number(plan.monthlyPrice).toLocaleString()}</span>
-                      <span className="text-slate-400 text-sm">/mo</span>
-                      <span className="text-slate-500 text-xs ml-2">${Number(plan.annualPrice).toLocaleString()}/yr</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 mb-4">
-                      <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                        <Users className="w-3.5 h-3.5 text-slate-500" />
-                        {plan.maxUsers} users
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                        <FileText className="w-3.5 h-3.5 text-slate-500" />
-                        {plan.maxLoans} loans
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                        <DollarSign className="w-3.5 h-3.5 text-slate-500" />
-                        {plan.maxFunds ?? 0} funds
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-300">
-                        <HardDrive className="w-3.5 h-3.5 text-slate-500" />
-                        {plan.maxStorageGb} GB
-                      </div>
-                    </div>
-                    {Array.isArray(plan.features) && plan.features.length > 0 && (
-                      <div className="space-y-1.5 border-t border-slate-700/50 pt-3">
-                        {(plan.features as string[]).slice(0, 4).map((f, i) => (
-                          <div key={i} className="flex items-center gap-2 text-xs text-slate-300">
-                            <Check className="w-3 h-3 text-emerald-400 flex-shrink-0" />
-                            {f}
+        <Tabs defaultValue="plans">
+          <TabsList className="bg-slate-800 border border-slate-700 mb-6">
+            <TabsTrigger value="plans" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              Plans ({plans?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger value="subscriptions" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              Tenant Subscriptions ({subscriptions?.length ?? 0})
+            </TabsTrigger>
+          </TabsList>
+
+          {/* ── Plans Tab ── */}
+          <TabsContent value="plans">
+            {isLoading ? (
+              <div className="grid grid-cols-3 gap-6">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Card key={i} className="bg-slate-900 border-slate-800 h-64 animate-pulse" />
+                ))}
+              </div>
+            ) : plans?.length === 0 ? (
+              <div className="text-center py-16 text-slate-400">
+                <DollarSign className="w-12 h-12 mx-auto mb-4 opacity-30" />
+                <p>No subscription plans defined yet.</p>
+                <Button onClick={() => setShowCreate(true)} className="mt-4 bg-violet-600 hover:bg-violet-700">
+                  Create First Plan
+                </Button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {plans?.map((plan) => {
+                  const tier = planTiers.find(t => plan.code?.includes(t.code));
+                  return (
+                    <Card key={plan.id} className={`bg-gradient-to-br ${tier?.color ?? "from-slate-800 to-slate-900"} border-slate-700 relative overflow-hidden`}>
+                      <CardHeader className="pb-3">
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <CardTitle className="text-white text-lg">{plan.name}</CardTitle>
+                            <p className="text-xs text-slate-400 mt-0.5">{plan.code}</p>
                           </div>
-                        ))}
-                        {(plan.features as string[]).length > 4 && (
-                          <p className="text-xs text-slate-500">+{(plan.features as string[]).length - 4} more features</p>
+                          <div className="flex items-center gap-2">
+                            {plan.isActive ? (
+                              <Badge className="bg-emerald-900/50 text-emerald-400 border-emerald-700 text-xs">Active</Badge>
+                            ) : (
+                              <Badge className="bg-slate-700 text-slate-400 border-slate-600 text-xs">Inactive</Badge>
+                            )}
+                            <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-slate-400 hover:text-white"
+                              onClick={() => setEditPlan({
+                                id: plan.id, name: plan.name,
+                                monthlyPrice: Number(plan.monthlyPrice), annualPrice: Number(plan.annualPrice),
+                                maxUsers: plan.maxUsers, maxLoans: plan.maxLoans,
+                                maxFunds: plan.maxFunds ?? 0, maxStorageGb: plan.maxStorageGb,
+                                features: (plan.features as string[]) ?? [], isActive: plan.isActive ?? true,
+                              })}>
+                              <Pencil className="w-3.5 h-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="mb-4">
+                          <span className="text-3xl font-bold text-white">${Number(plan.monthlyPrice).toLocaleString()}</span>
+                          <span className="text-slate-400 text-sm">/mo</span>
+                          <span className="text-slate-500 text-xs ml-2">${Number(plan.annualPrice).toLocaleString()}/yr</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 mb-4">
+                          <div className="flex items-center gap-1.5 text-xs text-slate-300">
+                            <Users className="w-3.5 h-3.5 text-slate-500" /> {plan.maxUsers} users
+                          </div>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-300">
+                            <FileText className="w-3.5 h-3.5 text-slate-500" /> {plan.maxLoans} loans
+                          </div>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-300">
+                            <DollarSign className="w-3.5 h-3.5 text-slate-500" /> {plan.maxFunds ?? 0} funds
+                          </div>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-300">
+                            <HardDrive className="w-3.5 h-3.5 text-slate-500" /> {plan.maxStorageGb} GB
+                          </div>
+                        </div>
+                        {Array.isArray(plan.features) && plan.features.length > 0 && (
+                          <div className="space-y-1.5 border-t border-slate-700/50 pt-3">
+                            {(plan.features as string[]).slice(0, 4).map((f, i) => (
+                              <div key={i} className="flex items-center gap-2 text-xs text-slate-300">
+                                <Check className="w-3 h-3 text-emerald-400 flex-shrink-0" /> {f}
+                              </div>
+                            ))}
+                            {(plan.features as string[]).length > 4 && (
+                              <p className="text-xs text-slate-500">+{(plan.features as string[]).length - 4} more features</p>
+                            )}
+                          </div>
                         )}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        )}
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </TabsContent>
+
+          {/* ── Tenant Subscriptions Tab ── */}
+          <TabsContent value="subscriptions">
+            <Card className="bg-slate-900 border-slate-800">
+              <CardContent className="p-0">
+                {subsLoading ? (
+                  <div className="p-8 text-center text-slate-400">Loading subscriptions...</div>
+                ) : !subscriptions || subscriptions.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400">
+                    <DollarSign className="w-10 h-10 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm">No tenant subscriptions yet.</p>
+                  </div>
+                ) : (
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-slate-800">
+                        <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Billing</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Period End</th>
+                        <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {subscriptions.map((sub) => {
+                        const isExpiringSoon = sub.currentPeriodEnd
+                          ? new Date(sub.currentPeriodEnd) <= new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+                          : false;
+                        const isExpired = sub.currentPeriodEnd
+                          ? new Date(sub.currentPeriodEnd) < new Date()
+                          : false;
+                        return (
+                          <tr key={sub.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
+                            <td className="px-5 py-4">
+                              <div className="flex items-center gap-2">
+                                <Building2 className="w-4 h-4 text-slate-500" />
+                                <span className="text-sm font-medium text-white">{sub.tenantName ?? `Tenant #${sub.tenantId}`}</span>
+                              </div>
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className="text-sm text-slate-300">{sub.planName ?? "—"}</span>
+                            </td>
+                            <td className="px-4 py-4">
+                              <Badge className={`text-xs ${subStatusColors[sub.status ?? ""] ?? "bg-slate-700 text-slate-400"}`}>
+                                {sub.status ?? "unknown"}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-4">
+                              <span className="text-xs text-slate-400 capitalize">{sub.billingCycle ?? "—"}</span>
+                            </td>
+                            <td className="px-4 py-4">
+                              {sub.currentPeriodEnd ? (
+                                <div>
+                                  <span className={`text-xs font-medium ${isExpired ? "text-red-400" : isExpiringSoon ? "text-amber-400" : "text-slate-300"}`}>
+                                    {format(new Date(sub.currentPeriodEnd), "MMM d, yyyy")}
+                                  </span>
+                                  <p className="text-xs text-slate-500">
+                                    {isExpired ? "Expired" : formatDistanceToNow(new Date(sub.currentPeriodEnd), { addSuffix: true })}
+                                  </p>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-slate-500">—</span>
+                              )}
+                            </td>
+                            <td className="px-5 py-4">
+                              <div className="flex items-center justify-end">
+                                <Button size="sm" variant="ghost"
+                                  className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-900/20 h-7 px-2"
+                                  onClick={() => {
+                                    setRenewTarget({ id: sub.id, tenantName: sub.tenantName, planName: sub.planName, billingCycle: sub.billingCycle });
+                                    setRenewCycles("1");
+                                    setRenewNotes("");
+                                  }}>
+                                  <RefreshCw className="w-3.5 h-3.5 mr-1" /> Renew
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
 
-      {/* Create Plan Dialog */}
+      {/* ── Renew Subscription Dialog ── */}
+      <Dialog open={!!renewTarget} onOpenChange={(o) => { if (!o) setRenewTarget(null); }}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-emerald-400" /> Renew Subscription
+            </DialogTitle>
+          </DialogHeader>
+          {renewTarget && (
+            <div className="space-y-4 py-2">
+              <div className="bg-slate-800 rounded-lg p-3">
+                <div className="flex items-center gap-2 mb-1">
+                  <Building2 className="w-4 h-4 text-slate-400" />
+                  <span className="text-sm font-medium text-white">{renewTarget.tenantName}</span>
+                </div>
+                <p className="text-xs text-slate-400">{renewTarget.planName} plan · {renewTarget.billingCycle ?? "monthly"} billing</p>
+              </div>
+              <div>
+                <Label className="text-slate-300 text-xs">Number of Cycles to Add</Label>
+                <Select value={renewCycles} onValueChange={setRenewCycles}>
+                  <SelectTrigger className="mt-1 bg-slate-800 border-slate-700 text-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-slate-900 border-slate-700">
+                    {[1, 2, 3, 6, 12].map(n => (
+                      <SelectItem key={n} value={String(n)}>
+                        {n} {renewTarget.billingCycle === "annual" ? `year${n > 1 ? "s" : ""}` : `month${n > 1 ? "s" : ""}`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-slate-300 text-xs">Notes (optional)</Label>
+                <Textarea value={renewNotes} onChange={e => setRenewNotes(e.target.value)}
+                  placeholder="e.g. Paid via bank transfer on Feb 23, 2026"
+                  className="mt-1 bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 text-sm resize-none"
+                  rows={2} />
+              </div>
+              <div className="bg-emerald-900/20 border border-emerald-800 rounded-lg p-3 flex items-start gap-2">
+                <Calendar className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                <p className="text-xs text-emerald-300">
+                  This will extend the subscription by {renewCycles} {renewTarget.billingCycle === "annual" ? `year${Number(renewCycles) > 1 ? "s" : ""}` : `month${Number(renewCycles) > 1 ? "s" : ""}`} from the current period end (or today if expired). The renewal will be logged in the audit trail.
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setRenewTarget(null)} className="text-slate-400">Cancel</Button>
+            <Button
+              className="bg-emerald-600 hover:bg-emerald-700"
+              disabled={renewMutation.isPending}
+              onClick={() => {
+                if (!renewTarget) return;
+                renewMutation.mutate({
+                  subscriptionId: renewTarget.id,
+                  cycles: Number(renewCycles),
+                  notes: renewNotes || undefined,
+                });
+              }}>
+              {renewMutation.isPending ? "Renewing..." : "Confirm Renewal"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Create Plan Dialog ── */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
           <DialogHeader>
@@ -226,17 +408,26 @@ export default function SubscriptionManagement() {
               <Label className="text-slate-300 text-xs">Features</Label>
               <div className="flex gap-2 mt-1">
                 <Input value={createFeatureInput} onChange={e => setCreateFeatureInput(e.target.value)}
-                  onKeyDown={e => { if (e.key === "Enter" && createFeatureInput.trim()) { setCreateForm(f => ({ ...f, features: [...f.features, createFeatureInput.trim()] })); setCreateFeatureInput(""); } }}
-                  placeholder="Type feature and press Enter" className="bg-slate-800 border-slate-700 text-white" />
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && createFeatureInput.trim()) {
+                      setCreateForm(f => ({ ...f, features: [...f.features, createFeatureInput.trim()] }));
+                      setCreateFeatureInput("");
+                    }
+                  }}
+                  placeholder="Type a feature and press Enter"
+                  className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 text-sm" />
                 <Button type="button" variant="outline" size="sm" className="border-slate-700 text-slate-300"
-                  onClick={() => { if (createFeatureInput.trim()) { setCreateForm(f => ({ ...f, features: [...f.features, createFeatureInput.trim()] })); setCreateFeatureInput(""); } }}>
-                  Add
-                </Button>
+                  onClick={() => {
+                    if (createFeatureInput.trim()) {
+                      setCreateForm(f => ({ ...f, features: [...f.features, createFeatureInput.trim()] }));
+                      setCreateFeatureInput("");
+                    }
+                  }}>Add</Button>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {createForm.features.map((f, i) => (
-                  <Badge key={i} variant="outline" className="border-slate-600 text-slate-300 text-xs cursor-pointer"
-                    onClick={() => setCreateForm(cf => ({ ...cf, features: cf.features.filter((_, fi) => fi !== i) }))}>
+                  <Badge key={i} className="bg-violet-900/50 text-violet-300 border-violet-700 text-xs cursor-pointer"
+                    onClick={() => setCreateForm(prev => ({ ...prev, features: prev.features.filter((_, idx) => idx !== i) }))}>
                     {f} ×
                   </Badge>
                 ))}
@@ -245,106 +436,113 @@ export default function SubscriptionManagement() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setShowCreate(false)} className="text-slate-400">Cancel</Button>
-            <Button
-              onClick={() => createMutation.mutate(createForm)}
-              disabled={!createForm.name || !createForm.code || createMutation.isPending}
-              className="bg-violet-600 hover:bg-violet-700"
-            >
-              Create Plan
+            <Button className="bg-violet-600 hover:bg-violet-700" disabled={createMutation.isPending || !createForm.name || !createForm.code}
+              onClick={() => createMutation.mutate({ ...createForm, billingCycle: "monthly" })}>
+              {createMutation.isPending ? "Creating..." : "Create Plan"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Edit Plan Dialog */}
-      <Dialog open={!!editPlan} onOpenChange={() => setEditPlan(null)}>
-        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit Plan: {editPlan?.name}</DialogTitle>
-          </DialogHeader>
-          {editPlan && (
+      {/* ── Edit Plan Dialog ── */}
+      {editPlan && (
+        <Dialog open={!!editPlan} onOpenChange={(o) => { if (!o) setEditPlan(null); }}>
+          <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Edit Plan: {editPlan.name}</DialogTitle>
+            </DialogHeader>
             <div className="space-y-3 py-2 max-h-[60vh] overflow-y-auto pr-1">
               <div>
                 <Label className="text-slate-300 text-xs">Plan Name</Label>
-                <Input value={editPlan.name} onChange={e => setEditPlan(p => p ? { ...p, name: e.target.value } : null)}
+                <Input value={editPlan.name} onChange={e => setEditPlan(p => p ? { ...p, name: e.target.value } : p)}
                   className="mt-1 bg-slate-800 border-slate-700 text-white" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-slate-300 text-xs">Monthly Price ($)</Label>
-                  <Input type="number" value={editPlan.monthlyPrice} onChange={e => setEditPlan(p => p ? { ...p, monthlyPrice: Number(e.target.value) } : null)}
+                  <Input type="number" value={editPlan.monthlyPrice} onChange={e => setEditPlan(p => p ? { ...p, monthlyPrice: Number(e.target.value) } : p)}
                     className="mt-1 bg-slate-800 border-slate-700 text-white" />
                 </div>
                 <div>
                   <Label className="text-slate-300 text-xs">Annual Price ($)</Label>
-                  <Input type="number" value={editPlan.annualPrice} onChange={e => setEditPlan(p => p ? { ...p, annualPrice: Number(e.target.value) } : null)}
+                  <Input type="number" value={editPlan.annualPrice} onChange={e => setEditPlan(p => p ? { ...p, annualPrice: Number(e.target.value) } : p)}
                     className="mt-1 bg-slate-800 border-slate-700 text-white" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-slate-300 text-xs">Max Users</Label>
-                  <Input type="number" value={editPlan.maxUsers} onChange={e => setEditPlan(p => p ? { ...p, maxUsers: Number(e.target.value) } : null)}
+                  <Input type="number" value={editPlan.maxUsers} onChange={e => setEditPlan(p => p ? { ...p, maxUsers: Number(e.target.value) } : p)}
                     className="mt-1 bg-slate-800 border-slate-700 text-white" />
                 </div>
                 <div>
                   <Label className="text-slate-300 text-xs">Max Loans</Label>
-                  <Input type="number" value={editPlan.maxLoans} onChange={e => setEditPlan(p => p ? { ...p, maxLoans: Number(e.target.value) } : null)}
+                  <Input type="number" value={editPlan.maxLoans} onChange={e => setEditPlan(p => p ? { ...p, maxLoans: Number(e.target.value) } : p)}
                     className="mt-1 bg-slate-800 border-slate-700 text-white" />
                 </div>
               </div>
-              <div className="flex items-center gap-3 pt-2">
-                <Switch
-                  checked={editPlan.isActive}
-                  onCheckedChange={v => setEditPlan(p => p ? { ...p, isActive: v } : null)}
-                />
-                <Label className="text-slate-300 text-sm">Plan is active (visible to tenants)</Label>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-slate-300 text-xs">Max Funds</Label>
+                  <Input type="number" value={editPlan.maxFunds} onChange={e => setEditPlan(p => p ? { ...p, maxFunds: Number(e.target.value) } : p)}
+                    className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                </div>
+                <div>
+                  <Label className="text-slate-300 text-xs">Storage (GB)</Label>
+                  <Input type="number" value={editPlan.maxStorageGb} onChange={e => setEditPlan(p => p ? { ...p, maxStorageGb: Number(e.target.value) } : p)}
+                    className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                </div>
               </div>
               <div>
                 <Label className="text-slate-300 text-xs">Features</Label>
                 <div className="flex gap-2 mt-1">
                   <Input value={newFeature} onChange={e => setNewFeature(e.target.value)}
-                    onKeyDown={e => { if (e.key === "Enter" && newFeature.trim()) { setEditPlan(p => p ? { ...p, features: [...p.features, newFeature.trim()] } : null); setNewFeature(""); } }}
-                    placeholder="Add feature and press Enter" className="bg-slate-800 border-slate-700 text-white" />
+                    onKeyDown={e => {
+                      if (e.key === "Enter" && newFeature.trim()) {
+                        setEditPlan(p => p ? { ...p, features: [...p.features, newFeature.trim()] } : p);
+                        setNewFeature("");
+                      }
+                    }}
+                    placeholder="Add feature and press Enter"
+                    className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 text-sm" />
                   <Button type="button" variant="outline" size="sm" className="border-slate-700 text-slate-300"
-                    onClick={() => { if (newFeature.trim()) { setEditPlan(p => p ? { ...p, features: [...p.features, newFeature.trim()] } : null); setNewFeature(""); } }}>
-                    Add
-                  </Button>
+                    onClick={() => {
+                      if (newFeature.trim()) {
+                        setEditPlan(p => p ? { ...p, features: [...p.features, newFeature.trim()] } : p);
+                        setNewFeature("");
+                      }
+                    }}>Add</Button>
                 </div>
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {editPlan.features.map((f, i) => (
-                    <Badge key={i} variant="outline" className="border-slate-600 text-slate-300 text-xs cursor-pointer"
-                      onClick={() => setEditPlan(p => p ? { ...p, features: p.features.filter((_, fi) => fi !== i) } : null)}>
+                    <Badge key={i} className="bg-violet-900/50 text-violet-300 border-violet-700 text-xs cursor-pointer"
+                      onClick={() => setEditPlan(p => p ? { ...p, features: p.features.filter((_, idx) => idx !== i) } : p)}>
                       {f} ×
                     </Badge>
                   ))}
                 </div>
               </div>
+              <div className="flex items-center gap-3">
+                <Switch checked={editPlan.isActive} onCheckedChange={v => setEditPlan(p => p ? { ...p, isActive: v } : p)} />
+                <Label className="text-slate-300 text-sm">Plan Active</Label>
+              </div>
             </div>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setEditPlan(null)} className="text-slate-400">Cancel</Button>
-            <Button
-              onClick={() => editPlan && updateMutation.mutate({
-                id: editPlan.id,
-                name: editPlan.name,
-                monthlyPrice: editPlan.monthlyPrice,
-                annualPrice: editPlan.annualPrice,
-                maxUsers: editPlan.maxUsers,
-                maxLoans: editPlan.maxLoans,
-                maxFunds: editPlan.maxFunds,
-                maxStorageGb: editPlan.maxStorageGb,
-                features: editPlan.features,
-                isActive: editPlan.isActive,
-              })}
-              disabled={updateMutation.isPending}
-              className="bg-violet-600 hover:bg-violet-700"
-            >
-              Save Changes
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setEditPlan(null)} className="text-slate-400">Cancel</Button>
+              <Button className="bg-violet-600 hover:bg-violet-700" disabled={updateMutation.isPending}
+                onClick={() => updateMutation.mutate({
+                  id: editPlan.id, name: editPlan.name,
+                  monthlyPrice: editPlan.monthlyPrice, annualPrice: editPlan.annualPrice,
+                  maxUsers: editPlan.maxUsers, maxLoans: editPlan.maxLoans,
+                  maxFunds: editPlan.maxFunds, maxStorageGb: editPlan.maxStorageGb,
+                  features: editPlan.features, isActive: editPlan.isActive,
+                })}>
+                {updateMutation.isPending ? "Saving..." : "Save Changes"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </SuperAdminLayout>
   );
 }

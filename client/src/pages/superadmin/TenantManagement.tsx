@@ -37,7 +37,7 @@ export default function TenantManagement() {
   const [suspendReason, setSuspendReason] = useState("");
   const [showInvite, setShowInvite] = useState(false);
   const [inviteForm, setInviteForm] = useState({ companyName: "", contactName: "", email: "", message: "", planId: "" });
-  const [inviteResult, setInviteResult] = useState<{ inviteUrl: string } | null>(null);
+  const [inviteResult, setInviteResult] = useState<{ inviteUrl: string; emailSent: boolean } | null>(null);
   const [createForm, setCreateForm] = useState({
     name: "", subdomain: "", country: "US" as "US" | "CA", currency: "USD" as "USD" | "CAD", status: "trial" as "active" | "trial",
   });
@@ -82,9 +82,9 @@ export default function TenantManagement() {
 
   const sendInviteMutation = trpc.superAdmin.sendTenantInvite.useMutation({
     onSuccess: (result) => {
-      setInviteResult({ inviteUrl: result.inviteUrl });
+      setInviteResult({ inviteUrl: result.inviteUrl, emailSent: result.emailSent ?? false });
       refetchInvites();
-      toast.success("Invitation sent successfully!");
+      toast.success(result.emailSent ? "Invitation emailed to tenant!" : "Invitation created — copy the link to share.");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -403,7 +403,11 @@ export default function TenantManagement() {
             <div className="py-4">
               <div className="bg-emerald-900/30 border border-emerald-700 rounded-lg p-4 mb-4">
                 <p className="text-emerald-400 font-medium text-sm mb-2">✓ Invitation created successfully!</p>
-                <p className="text-slate-300 text-xs mb-3">Share this link with the new tenant. It expires in 7 days.</p>
+                {inviteResult?.emailSent ? (
+                  <p className="text-emerald-300 text-xs mb-3">📧 Email delivered to the tenant's inbox. The link below is for your records.</p>
+                ) : (
+                  <p className="text-amber-300 text-xs mb-3">⚠️ Email not sent automatically. Share this link with the new tenant — it expires in 7 days.</p>
+                )}
                 <div className="flex items-center gap-2 bg-slate-800 rounded p-2">
                   <code className="text-xs text-violet-300 flex-1 break-all">{inviteResult.inviteUrl}</code>
                   <button onClick={() => { navigator.clipboard.writeText(inviteResult.inviteUrl); toast.success("Copied!"); }}

@@ -4,10 +4,12 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
-  platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites
+  platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
+  loans, deals, funds, investors, leads, paymentTransactions
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
+import { sendEmail, buildTenantInviteEmail } from "../_core/email";
 import { eq, desc, count, sql, and, like } from "drizzle-orm";
 
 // ─── Super Admin Guard Middleware ─────────────────────────────────────────────
@@ -616,11 +618,31 @@ export const superAdminRouter = router({
         status: "pending",
       });
       const inviteUrl = `${input.origin}/invite/accept?token=${token}`;
+
+      // Send branded email via Resend (graceful fallback if not configured)
+      const senderName = ctx.user.name ?? ctx.user.email ?? "LendAutomate Admin";
+      const emailHtml = buildTenantInviteEmail({
+        contactName: input.contactName,
+        companyName: input.companyName,
+        inviteUrl,
+        expiresAt,
+        personalMessage: input.message,
+        senderName,
+      });
+      const emailResult = await sendEmail({
+        to: input.email,
+        subject: `You're Invited to Join LendAutomate — ${input.companyName}`,
+        html: emailHtml,
+        replyTo: ctx.user.email ?? undefined,
+      });
+
+      // Always notify owner regardless of email status
       await notifyOwner({
         title: `Tenant Invite Sent: ${input.companyName}`,
-        content: `An invitation has been sent to ${input.contactName} (${input.email}) at ${input.companyName}.\nInvite URL: ${inviteUrl}\nExpires: ${expiresAt.toLocaleDateString()}`,
+        content: `An invitation has been sent to ${input.contactName} (${input.email}) at ${input.companyName}.\nInvite URL: ${inviteUrl}\nExpires: ${expiresAt.toLocaleDateString()}\nEmail delivery: ${emailResult.sent ? `✅ Delivered (id: ${emailResult.id})` : `⚠️ Not sent — ${emailResult.error ?? "unknown error"}`}`,
       });
-      return { success: true, inviteUrl, token, expiresAt };
+
+      return { success: true, inviteUrl, token, expiresAt, emailSent: emailResult.sent };
     }),
 
   listTenantInvites: superAdminProcedure
@@ -704,6 +726,104 @@ export const superAdminRouter = router({
       return { success: true, tenantId, subdomain: input.subdomain, loginUrl: `/` };
     }),
 
+  // ─── List Tenant Subscriptions ──────────────────────────────────────────────
+  listTenantSubscriptions: superAdminProcedure
+    .input(z.object({ limit: z.number().default(50) }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      return db.select({
+        id: tenantSubscriptions.id,
+        tenantId: tenantSubscriptions.tenantId,
+        tenantName: tenants.name,
+        planId: tenantSubscriptions.planId,
+        planName: subscriptionPlans.name,
+        billingCycle: subscriptionPlans.billingCycle,
+        monthlyPrice: subscriptionPlans.monthlyPrice,
+        annualPrice: subscriptionPlans.annualPrice,
+        status: tenantSubscriptions.status,
+        currentPeriodStart: tenantSubscriptions.currentPeriodStart,
+        currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
+        createdAt: tenantSubscriptions.createdAt,
+      })
+        .from(tenantSubscriptions)
+        .leftJoin(tenants, eq(tenants.id, tenantSubscriptions.tenantId))
+        .leftJoin(subscriptionPlans, eq(subscriptionPlans.id, tenantSubscriptions.planId))
+        .orderBy(desc(tenantSubscriptions.createdAt))
+        .limit(input.limit);
+    }),
+
+  // ─── Subscription Renewal ────────────────────────────────────────────────────
+  renewSubscription: superAdminProcedure
+    .input(z.object({
+      subscriptionId: z.number(),
+      cycles: z.number().min(1).max(24).default(1),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await requireDb();
+      // Fetch the subscription and its plan
+      const [sub] = await db.select({
+        id: tenantSubscriptions.id,
+        tenantId: tenantSubscriptions.tenantId,
+        planId: tenantSubscriptions.planId,
+        status: tenantSubscriptions.status,
+        currentPeriodEnd: tenantSubscriptions.currentPeriodEnd,
+        billingCycle: subscriptionPlans.billingCycle,
+        planName: subscriptionPlans.name,
+        tenantName: tenants.name,
+      })
+        .from(tenantSubscriptions)
+        .leftJoin(subscriptionPlans, eq(subscriptionPlans.id, tenantSubscriptions.planId))
+        .leftJoin(tenants, eq(tenants.id, tenantSubscriptions.tenantId))
+        .where(eq(tenantSubscriptions.id, input.subscriptionId))
+        .limit(1);
+
+      if (!sub) throw new TRPCError({ code: "NOT_FOUND", message: "Subscription not found" });
+
+      // Calculate new period end based on billing cycle
+      const baseDate = sub.currentPeriodEnd && new Date(sub.currentPeriodEnd) > new Date()
+        ? new Date(sub.currentPeriodEnd)
+        : new Date();
+      const monthsToAdd = (sub.billingCycle === "annual" ? 12 : 1) * input.cycles;
+      const newPeriodEnd = new Date(baseDate);
+      newPeriodEnd.setMonth(newPeriodEnd.getMonth() + monthsToAdd);
+
+      // Update the subscription
+      await db.update(tenantSubscriptions)
+        .set({
+          currentPeriodEnd: newPeriodEnd,
+          status: "active",
+          updatedAt: new Date(),
+        })
+        .where(eq(tenantSubscriptions.id, input.subscriptionId));
+
+      // Log to audit trail
+      await db.insert(auditLog).values({
+        tenantId: sub.tenantId ?? 0,
+        userId: ctx.user.id,
+        action: "subscription.renewed",
+        entityType: "tenant_subscription",
+        entityId: String(input.subscriptionId),
+        details: JSON.stringify({
+          previousEnd: sub.currentPeriodEnd,
+          newEnd: newPeriodEnd,
+          cycles: input.cycles,
+          billingCycle: sub.billingCycle,
+          notes: input.notes,
+          renewedBy: ctx.user.name ?? ctx.user.email,
+        }),
+        createdAt: new Date(),
+      });
+
+      // Notify owner
+      await notifyOwner({
+        title: `✅ Subscription Renewed: ${sub.tenantName}`,
+        content: `${sub.planName} plan for ${sub.tenantName} renewed for ${input.cycles} ${sub.billingCycle === "annual" ? "year(s)" : "month(s)"}. New expiry: ${newPeriodEnd.toLocaleDateString()}.${input.notes ? `\nNotes: ${input.notes}` : ""}`,
+      });
+
+      return { success: true, newPeriodEnd, monthsAdded: monthsToAdd };
+    }),
+
   // ─── Subscription Expiry Check ──────────────────────────────────────────────
 
   checkExpiringSubscriptions: superAdminProcedure
@@ -738,5 +858,56 @@ export const superAdminRouter = router({
         });
       }
       return { checked: true, expiringCount: expiring.length, expiring };
+    }),
+
+  // ─── Tenant Usage Dashboard ──────────────────────────────────────────────────
+  getTenantUsage: superAdminProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const { tenantId } = input;
+
+      const [[loanCount], [dealCount], [fundCount], [investorCount], [leadCount],
+        [activeLoans], [pipelineDeals], [paymentVolume]] = await Promise.all([
+        db.select({ count: count() }).from(loans).where(eq(loans.tenantId, tenantId)),
+        db.select({ count: count() }).from(deals).where(eq(deals.tenantId, tenantId)),
+        db.select({ count: count() }).from(funds).where(eq(funds.tenantId, tenantId)),
+        db.select({ count: count() }).from(investors).where(eq(investors.tenantId, tenantId)),
+        db.select({ count: count() }).from(leads).where(eq(leads.tenantId, tenantId)),
+        db.select({ count: count() }).from(loans).where(
+          and(eq(loans.tenantId, tenantId), eq(loans.status, "active"))
+        ),
+        db.select({ count: count() }).from(deals).where(
+          and(eq(deals.tenantId, tenantId), sql`${deals.stage} NOT IN ('funded','withdrawn','declined')`)
+        ),
+        db.select({ total: sql<number>`COALESCE(SUM(${paymentTransactions.amount}), 0)` })
+          .from(paymentTransactions).where(eq(paymentTransactions.tenantId, tenantId)),
+      ]);
+
+      // Recent activity: last 5 audit log entries
+      const recentActivity = await db.select({
+        id: auditLog.id,
+        action: auditLog.action,
+        entityType: auditLog.entityType,
+        entityId: auditLog.entityId,
+        createdAt: auditLog.createdAt,
+      })
+        .from(auditLog)
+        .where(eq(auditLog.tenantId, tenantId))
+        .orderBy(desc(auditLog.createdAt))
+        .limit(5);
+
+      return {
+        tenantId,
+        totalLoans: loanCount?.count ?? 0,
+        totalDeals: dealCount?.count ?? 0,
+        totalFunds: fundCount?.count ?? 0,
+        totalInvestors: investorCount?.count ?? 0,
+        totalLeads: leadCount?.count ?? 0,
+        activeLoans: activeLoans?.count ?? 0,
+        pipelineDeals: pipelineDeals?.count ?? 0,
+        paymentVolume: Number(paymentVolume?.total ?? 0),
+        recentActivity,
+      };
     }),
 });
