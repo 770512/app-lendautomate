@@ -61,6 +61,10 @@ export default function BrokerSubmissions() {
   const deleteReport = trpc.scheduledReports.delete.useMutation({
     onSuccess: () => { refetchReports(); setDigestOpen(false); toast.success("Digest removed"); }
   });
+  const sendTestDigest = trpc.scheduledReports.sendTestDigest.useMutation({
+    onSuccess: (data) => { toast.success(`Test email sent to ${data.sentTo.join(", ")}!`); },
+    onError: (e) => { toast.error(`Failed to send test: ${e.message}`); },
+  });
 
   const exportQuery = trpc.brokerPortal.exportSubmissions.useQuery(
     { status: statusFilter !== "all" ? statusFilter : undefined, search: debouncedSearch || undefined },
@@ -764,6 +768,18 @@ export default function BrokerSubmissions() {
             </div>
           </div>
           <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={sendTestDigest.isPending}
+              onClick={() => {
+                const emails = [...digestEmails];
+                if (digestEmail.includes("@") && !emails.includes(digestEmail)) emails.push(digestEmail);
+                if (emails.length === 0) { toast.error("Add at least one recipient email first."); return; }
+                sendTestDigest.mutate({ recipients: emails });
+              }}
+            >
+              {sendTestDigest.isPending ? "Sending…" : "Send Test Email"}
+            </Button>
             <Button variant="outline" onClick={() => setDigestOpen(false)}>Cancel</Button>
             <Button
               disabled={digestEmails.length === 0 || createReport.isPending}

@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { scheduledReports } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
+import { runBrokerReport } from "../scheduled-reports-cron";
 
 function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
   const now = new Date();
@@ -94,5 +95,36 @@ export const scheduledReportsRouter = router({
         .delete(scheduledReports)
         .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
       return { success: true };
+    }),
+
+  /**
+   * Send a one-off test email immediately using the current recipient list.
+   * Useful for verifying email format and delivery before the first scheduled run.
+   */
+  sendTestDigest: protectedProcedure
+    .input(z.object({
+      recipients: z.array(z.string().email()).min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      // Build a synthetic report object so we can reuse runBrokerReport
+      const syntheticReport: typeof scheduledReports.$inferSelect = {
+        id: 0,
+        tenantId: ctx.user.tenantId,
+        createdBy: ctx.user.id,
+        name: "Test Digest",
+        reportType: "broker_report",
+        frequency: "weekly",
+        dayOfWeek: null,
+        dayOfMonth: null,
+        recipients: JSON.stringify(input.recipients),
+        isActive: true,
+        lastRunAt: null,
+        nextRunAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      await runBrokerReport(syntheticReport);
+      return { success: true, sentTo: input.recipients };
     }),
 });

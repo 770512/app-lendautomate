@@ -1083,3 +1083,9 @@
 - [x] Leaderboard period toggle (This Month / This Quarter / All Time) on Top Brokers Dashboard widget
 - [x] Scheduled weekly CSV email report for Submissions Queue (admin config + cron)
 - [x] Filter chips in broker portal My Deals tab (status dropdown + search chip + clear all)
+
+## Sprint — Test Email, Leaderboard Drill-down, Empty States
+
+- [ ] Send test email button in weekly digest config dialog
+- [ ] Clickable broker rows in Top Brokers leaderboard linking to broker profile
+- [ ] Contextual empty states per status filter in broker portal My Deals tab

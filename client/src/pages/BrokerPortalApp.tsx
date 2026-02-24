@@ -838,8 +838,9 @@ export default function BrokerPortalApp() {
                         </tr>
                       </thead>
                       <tbody className="divide-y">
-                        {((submissions.data as any).data as any[])
-                          .filter((s: any) => {
+                        {(() => {
+                          const allRows = (submissions.data as any).data as any[];
+                          const filteredRows = allRows.filter((s: any) => {
                             const matchesStatus = dealsStatusFilter === "all" || s.status === dealsStatusFilter;
                             if (!matchesStatus) return false;
                             if (!dealsSearch) return true;
@@ -850,8 +851,42 @@ export default function BrokerPortalApp() {
                               (s.propertyCity ?? "").toLowerCase().includes(q) ||
                               (s.productType ?? "").toLowerCase().includes(q)
                             );
-                          })
-                          .map((s: any) => (
+                          });
+                          if (filteredRows.length === 0) {
+                            const statusMessages: Record<string, { icon: string; title: string; body: string; showCta?: boolean }> = {
+                              submitted:    { icon: "📤", title: "No submitted deals",    body: "Deals you submit will appear here once sent for review.", showCta: true },
+                              under_review: { icon: "🔍", title: "No deals under review",  body: "Deals move here once the lender starts reviewing them." },
+                              approved:     { icon: "✅", title: "No approved deals yet",   body: "Approved deals will appear here. Keep submitting quality deals!", showCta: true },
+                              declined:     { icon: "❌", title: "No declined deals",        body: "Declined deals will appear here if a lender passes on a submission." },
+                              converted:    { icon: "🏦", title: "No converted deals",     body: "Deals that have been funded and converted to loans appear here." },
+                            };
+                            const msg = dealsStatusFilter !== "all" ? statusMessages[dealsStatusFilter] : null;
+                            return (
+                              <tr><td colSpan={7}>
+                                <div className="text-center py-10">
+                                  {msg ? (
+                                    <>
+                                      <div className="text-4xl mb-3">{msg.icon}</div>
+                                      <p className="text-slate-600 font-medium">{msg.title}</p>
+                                      <p className="text-slate-400 text-sm mt-1 max-w-xs mx-auto">{msg.body}</p>
+                                      {msg.showCta && (
+                                        <Button size="sm" className="mt-4" onClick={() => setSubmitOpen(true)}>
+                                          Submit a Deal
+                                        </Button>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <FileText className="h-8 w-8 text-slate-200 mx-auto mb-2" />
+                                      <p className="text-slate-500 font-medium">No deals match your search</p>
+                                      <p className="text-slate-400 text-sm mt-1">Try clearing the search or changing the status filter.</p>
+                                    </>
+                                  )}
+                                </div>
+                              </td></tr>
+                            );
+                          }
+                          return filteredRows.map((s: any) => (
                           <tr key={s.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => setDealDetailDialog({ open: true, submission: s })}>
                             <td className="py-3 font-medium">{s.borrowerFirstName} {s.borrowerLastName}</td>
                             <td className="py-3 text-slate-600">{s.propertyCity ? `${s.propertyCity}, ${s.propertyState}` : "—"}</td>
@@ -869,7 +904,9 @@ export default function BrokerPortalApp() {
                               </Button>
                             </td>
                           </tr>
-                        ))}
+                        ));
+                        })()
+                        }
                       </tbody>
                     </table>
                     {((submissions.data as any)?.total ?? 0) > 20 && (

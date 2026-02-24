@@ -37,7 +37,7 @@ function buildSubmissionsHtmlTable(rows: Array<Record<string, unknown>>): string
   </table>`;
 }
 
-async function runBrokerReport(report: typeof scheduledReports.$inferSelect): Promise<void> {
+export async function runBrokerReport(report: typeof scheduledReports.$inferSelect): Promise<void> {
   const db = await getDb();
   if (!db) return;
 
