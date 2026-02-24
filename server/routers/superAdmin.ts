@@ -5,12 +5,12 @@ import { getDb } from "../db";
 import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
-  loans, deals, funds, investors, leads, paymentTransactions, tenantProducts
+  loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail, buildTenantInviteEmail } from "../_core/email";
-import { eq, desc, count, sql, and, like } from "drizzle-orm";
+import { eq, desc, count, sql, and, like, gte } from "drizzle-orm";
 
 // ─── Plan → Product Defaults ─────────────────────────────────────────────────
 // Defines which modules are enabled by default for each subscription plan code.
@@ -1111,5 +1111,45 @@ export const superAdminRouter = router({
         metadata: { updatedModules: Object.keys(input.products) } as Record<string, unknown>,
       });
       return { success: true };
+    }),
+
+  // ── Email Delivery Log ────────────────────────────────────────────────────
+  listEmailLog: superAdminProcedure
+    .input(z.object({
+      page: z.number().default(1),
+      status: z.enum(["sent", "failed", "skipped", "all"]).default("all"),
+      search: z.string().optional(),
+      days: z.number().default(30),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const limit = 50;
+      const offset = (input.page - 1) * limit;
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const conditions: any[] = [gte(emailLog.sentAt, since)];
+      if (input.status !== "all") conditions.push(eq(emailLog.status, input.status));
+      if (input.search) conditions.push(like(emailLog.toAddress, `%${input.search}%`));
+      const rows = await db.select().from(emailLog)
+        .where(and(...conditions))
+        .orderBy(desc(emailLog.sentAt))
+        .limit(limit)
+        .offset(offset);
+      const [{ total }] = await db.select({ total: count() }).from(emailLog).where(and(...conditions));
+      const [stats] = await db.select({
+        totalSent: sql<number>`SUM(CASE WHEN ${emailLog.status} = 'sent' THEN 1 ELSE 0 END)`,
+        totalFailed: sql<number>`SUM(CASE WHEN ${emailLog.status} = 'failed' THEN 1 ELSE 0 END)`,
+        totalSkipped: sql<number>`SUM(CASE WHEN ${emailLog.status} = 'skipped' THEN 1 ELSE 0 END)`,
+      }).from(emailLog).where(gte(emailLog.sentAt, since));
+      return {
+        data: rows,
+        total: Number(total),
+        page: input.page,
+        limit,
+        stats: {
+          sent: Number(stats?.totalSent ?? 0),
+          failed: Number(stats?.totalFailed ?? 0),
+          skipped: Number(stats?.totalSkipped ?? 0),
+        },
+      };
     }),
 });

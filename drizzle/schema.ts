@@ -2496,7 +2496,7 @@ export const brokerPortalNotifications = mysqlTable("broker_portal_notifications
   brokerId: int("brokerId").notNull().references(() => brokers.id),
   tenantId: int("tenantId").notNull().references(() => tenants.id),
   submissionId: int("submissionId").references(() => brokerDealSubmissions.id),
-  type: mysqlEnum("type", ["status_update", "lender_note", "general"]).default("status_update").notNull(),
+  type: mysqlEnum("type", ["status_update", "lender_note", "general", "document_viewed"]).default("status_update").notNull(),
   title: varchar("title", { length: 200 }).notNull(),
   body: text("body"),
   isRead: boolean("isRead").default(false).notNull(),
@@ -2529,3 +2529,23 @@ export const commissionDisputes = mysqlTable("commission_disputes", {
 ]);
 export type CommissionDispute = typeof commissionDisputes.$inferSelect;
 export type InsertCommissionDispute = typeof commissionDisputes.$inferInsert;
+
+// ── Email Delivery Log ──────────────────────────────────────────────────────
+export const emailLog = mysqlTable("email_log", {
+  id: int("id").autoincrement().primaryKey(),
+  toAddress: varchar("toAddress", { length: 255 }).notNull(),
+  subject: varchar("subject", { length: 500 }).notNull(),
+  provider: varchar("provider", { length: 50 }).notNull(),
+  status: mysqlEnum("status", ["sent", "failed", "skipped"]).notNull(),
+  messageId: varchar("messageId", { length: 255 }),
+  errorMessage: text("errorMessage"),
+  tenantId: int("tenantId"),
+  category: varchar("category", { length: 100 }),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_el_toAddress").on(t.toAddress),
+  index("idx_el_status").on(t.status),
+  index("idx_el_sentAt").on(t.sentAt),
+  index("idx_el_tenantId").on(t.tenantId),
+]);
+export type EmailLog = typeof emailLog.$inferSelect;

@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2 } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -383,6 +383,9 @@ function GeneralConfig() {
   });
 
   const categories = ["all", "general", "integrations", "features", "limits", "security"];
+  const siteUrlConfig = configs?.find(c => c.configKey === "site_url");
+  const [siteUrl, setSiteUrl] = useState(siteUrlConfig?.configValue ?? "");
+  useEffect(() => { if (siteUrlConfig) setSiteUrl(siteUrlConfig.configValue ?? ""); }, [siteUrlConfig?.configValue]);
   const filteredConfigs = configs?.filter(c => c.category !== "email");
   const groupedConfigs = filteredConfigs?.reduce((acc, c) => {
     const cat = c.category ?? "general";
@@ -417,6 +420,32 @@ function GeneralConfig() {
         </Button>
       </div>
 
+      {/* Site URL Quick Edit */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-white text-sm font-medium flex items-center gap-2">
+            <Globe className="h-4 w-4 text-blue-400" />
+            Site URL
+          </CardTitle>
+          <CardDescription className="text-slate-400 text-xs">
+            Public URL of this app — used in magic-link emails and portal links. Example: https://app.lendautomate.com
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex gap-2">
+            <Input value={siteUrl} onChange={e => setSiteUrl(e.target.value)}
+              placeholder="https://app.lendautomate.com"
+              className="bg-slate-800 border-slate-700 text-white font-mono text-sm" />
+            <Button
+              onClick={() => upsertMutation.mutate({ configKey: "site_url", configValue: siteUrl, valueType: "string", category: "general", label: "Site URL", description: "Public URL used in emails and portal links" })}
+              disabled={!siteUrl || upsertMutation.isPending}
+              className="bg-blue-600 hover:bg-blue-700 shrink-0"
+            >
+              {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
       {isLoading ? (
         <div className="flex items-center justify-center h-40">
           <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
@@ -566,6 +595,108 @@ function GeneralConfig() {
   );
 }
 
+// ─── Email Log Tab ────────────────────────────────────────────────────────────
+function EmailLogTab() {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "sent" | "failed" | "skipped">("all");
+  const [days, setDays] = useState(30);
+  const [page, setPage] = useState(1);
+  const { data, isLoading, refetch } = trpc.superAdmin.listEmailLog.useQuery({ page, status: statusFilter, search: search || undefined, days });
+  const stats = data?.stats;
+  return (
+    <div className="space-y-4">
+      <Card className="bg-slate-900 border-slate-800">
+        <CardContent className="pt-5">
+          <div className="grid grid-cols-3 gap-4 text-center">
+            <div>
+              <p className="text-2xl font-bold text-emerald-400">{stats?.sent ?? 0}</p>
+              <p className="text-xs text-slate-400 mt-1">Sent</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-red-400">{stats?.failed ?? 0}</p>
+              <p className="text-xs text-slate-400 mt-1">Failed</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-slate-400">{stats?.skipped ?? 0}</p>
+              <p className="text-xs text-slate-400 mt-1">Skipped</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <div className="flex gap-2 flex-wrap">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
+            placeholder="Search by recipient email..." className="pl-9 bg-slate-800 border-slate-700 text-white" />
+        </div>
+        {(["all","sent","failed","skipped"] as const).map(s => (
+          <Button key={s} size="sm" variant={statusFilter === s ? "default" : "outline"}
+            onClick={() => { setStatusFilter(s); setPage(1); }}
+            className={statusFilter === s ? "bg-violet-600 hover:bg-violet-700 text-white capitalize" : "border-slate-700 text-slate-400 hover:text-white capitalize"}>
+            {s}
+          </Button>
+        ))}
+        <Select value={String(days)} onValueChange={v => { setDays(Number(v)); setPage(1); }}>
+          <SelectTrigger className="w-28 bg-slate-800 border-slate-700 text-white"><SelectValue /></SelectTrigger>
+          <SelectContent className="bg-slate-800 border-slate-700">
+            <SelectItem value="7" className="text-white">Last 7d</SelectItem>
+            <SelectItem value="30" className="text-white">Last 30d</SelectItem>
+            <SelectItem value="90" className="text-white">Last 90d</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button size="sm" variant="outline" onClick={() => refetch()} className="border-slate-700 text-slate-400 hover:text-white">
+          <RefreshCw className="h-4 w-4" />
+        </Button>
+      </div>
+      <Card className="bg-slate-900 border-slate-800">
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex items-center justify-center h-32"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+          ) : !data?.data?.length ? (
+            <div className="text-center py-12 text-slate-500">No email records found for the selected filters.</div>
+          ) : (
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-800">
+                  <th className="text-left text-xs text-slate-400 font-medium px-5 py-2">To</th>
+                  <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Subject</th>
+                  <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Provider</th>
+                  <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Status</th>
+                  <th className="text-left text-xs text-slate-400 font-medium px-4 py-2">Sent At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.data.map(row => (
+                  <tr key={row.id} className="border-b border-slate-800/50 hover:bg-slate-800/30">
+                    <td className="px-5 py-2.5 text-sm text-slate-300 font-mono">{row.toAddress}</td>
+                    <td className="px-4 py-2.5 text-sm text-slate-300 max-w-[240px] truncate">{row.subject}</td>
+                    <td className="px-4 py-2.5 text-sm text-slate-400 capitalize">{row.provider}</td>
+                    <td className="px-4 py-2.5">
+                      <Badge className={row.status === "sent" ? "bg-emerald-900/50 text-emerald-400 border-emerald-700" : row.status === "failed" ? "bg-red-900/50 text-red-400 border-red-700" : "bg-slate-800 text-slate-400 border-slate-700"}>
+                        {row.status}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-400">{new Date(row.sentAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+      {data && data.total > data.limit && (
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-slate-400">{data.total} total records</p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)} className="border-slate-700 text-slate-400">Previous</Button>
+            <Button size="sm" variant="outline" disabled={page * data.limit >= data.total} onClick={() => setPage(p => p + 1)} className="border-slate-700 text-slate-400">Next</Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Page ───────────────────────────────────────────────────────────────
 export default function PlatformConfig() {
   return (
@@ -586,6 +717,10 @@ export default function PlatformConfig() {
               <Settings className="h-4 w-4 mr-2" />
               General Config
             </TabsTrigger>
+            <TabsTrigger value="emaillog" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <ClipboardList className="h-4 w-4 mr-2" />
+              Email Log
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="email">
@@ -594,6 +729,9 @@ export default function PlatformConfig() {
 
           <TabsContent value="general">
             <GeneralConfig />
+          </TabsContent>
+          <TabsContent value="emaillog">
+            <EmailLogTab />
           </TabsContent>
         </Tabs>
       </div>

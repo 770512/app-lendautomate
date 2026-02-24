@@ -12,6 +12,8 @@ export default function BrokerPortalLogin() {
   const [, navigate] = useLocation();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [resendEmail, setResendEmail] = useState("");
+  const [resendSent, setResendSent] = useState(false);
 
   // Check for token in URL (magic-link click)
   const urlParams = new URLSearchParams(window.location.search);
@@ -40,6 +42,11 @@ export default function BrokerPortalLogin() {
     onError: (err: any) => toast.error(err.message),
   });
 
+  const resendLogin = trpc.brokerPortal.requestLogin.useMutation({
+    onSuccess: () => setResendSent(true),
+    onError: (err: any) => toast.error(err.message),
+  });
+
   if (token) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
@@ -51,13 +58,39 @@ export default function BrokerPortalLogin() {
                 <p className="text-slate-600">Verifying your login link…</p>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-3">
+              <div className="flex flex-col items-center gap-4">
                 <div className="h-12 w-12 rounded-full bg-red-100 flex items-center justify-center">
                   <Mail className="h-6 w-6 text-red-600" />
                 </div>
                 <p className="font-semibold text-slate-800">Link expired or invalid</p>
-                <p className="text-sm text-slate-500">Please request a new login link below.</p>
-                <Button variant="outline" onClick={() => navigate("/broker-portal/login")} className="mt-2">
+                <p className="text-sm text-slate-500">
+                  Magic links expire after 24 hours. Enter your email to get a new one instantly.
+                </p>
+                {resendSent ? (
+                  <div className="flex flex-col items-center gap-2">
+                    <CheckCircle2 className="h-8 w-8 text-green-500" />
+                    <p className="text-sm text-slate-600">
+                      New link sent to <strong>{resendEmail}</strong>. Check your inbox.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex gap-2 w-full max-w-xs">
+                    <Input
+                      type="email"
+                      placeholder="your@email.com"
+                      value={resendEmail}
+                      onChange={e => setResendEmail(e.target.value)}
+                      className="flex-1"
+                    />
+                    <Button
+                      onClick={() => { if (resendEmail) resendLogin.mutate({ email: resendEmail }); }}
+                      disabled={!resendEmail || resendLogin.isPending}
+                    >
+                      {resendLogin.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Resend"}
+                    </Button>
+                  </div>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => navigate("/broker-portal/login")} className="text-slate-400">
                   Back to Login
                 </Button>
               </div>

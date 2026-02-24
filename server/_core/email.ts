@@ -6,6 +6,7 @@
  */
 
 import nodemailer from "nodemailer";
+import { eq } from "drizzle-orm";
 
 interface SendEmailOptions {
   to: string;
@@ -42,17 +43,14 @@ interface EmailConfig {
  */
 async function loadEmailConfig(): Promise<EmailConfig> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mysql = require("mysql2/promise");
-    const conn = await mysql.createConnection(process.env.DATABASE_URL!);
-    const [rows] = await conn.query(
-      "SELECT configKey, configValue FROM platform_config WHERE category = 'email'"
-    ) as [Array<{ configKey: string; configValue: string }>, unknown];
-    await conn.end();
-
+    const { getDb } = await import("../db");
+    const { platformConfig } = await import("../../drizzle/schema");
+    const db = await getDb();
+    if (!db) throw new Error("No DB");
+    const rows = await db.select().from(platformConfig).where(eq(platformConfig.category, "email"));
     const cfg: Record<string, string> = {};
     for (const row of rows) {
-      cfg[row.configKey] = row.configValue;
+      cfg[row.configKey] = row.configValue ?? "";
     }
 
     return {
@@ -187,13 +185,16 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
     }
     if (result.sent) {
       console.log(`[Email] Sent via ${cfg.provider} to ${options.to} — id: ${result.id}`);
+      void logEmail({ to: options.to, subject: options.subject, provider: cfg.provider, status: "sent", messageId: result.id });
     } else {
       console.warn(`[Email] Failed via ${cfg.provider}: ${result.error}`);
+      void logEmail({ to: options.to, subject: options.subject, provider: cfg.provider, status: "failed", errorMessage: result.error });
     }
     return result;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     console.warn(`[Email] Error sending via ${cfg.provider}: ${msg}`);
+    void logEmail({ to: options.to, subject: options.subject, provider: cfg.provider, status: "failed", errorMessage: msg });
     return { sent: false, error: msg };
   }
 }
@@ -317,13 +318,14 @@ export function buildInviteReminderEmail(opts: {
  */
 export async function getSiteUrl(): Promise<string> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mysql = require("mysql2/promise");
-    const conn = await mysql.createConnection(process.env.DATABASE_URL!);
-    const [rows] = await conn.query(
-      "SELECT configValue FROM platform_config WHERE configKey = 'site_url' LIMIT 1"
-    ) as [Array<{ configValue: string }>, unknown];
-    await conn.end();
+    const { getDb } = await import("../db");
+    const { platformConfig } = await import("../../drizzle/schema");
+    const db = await getDb();
+    if (!db) throw new Error("No DB");
+    const rows = await db.select({ configValue: platformConfig.configValue })
+      .from(platformConfig)
+      .where(eq(platformConfig.configKey, "site_url"))
+      .limit(1);
     if (rows.length > 0 && rows[0].configValue) {
       return rows[0].configValue.replace(/\/$/, "");
     }
@@ -331,6 +333,39 @@ export async function getSiteUrl(): Promise<string> {
     // fall through to env / hardcoded default
   }
   return (process.env.APP_URL || "https://app.lendautomate.com").replace(/\/$/, "");
+}
+
+/**
+ * Log an email send attempt to the email_log table. Non-blocking.
+ */
+export async function logEmail(opts: {
+  to: string;
+  subject: string;
+  provider: string;
+  status: "sent" | "failed" | "skipped";
+  messageId?: string;
+  errorMessage?: string;
+  tenantId?: number;
+  category?: string;
+}): Promise<void> {
+  try {
+    const { getDb } = await import("../db");
+    const { emailLog } = await import("../../drizzle/schema");
+    const db = await getDb();
+    if (!db) return;
+    await db.insert(emailLog).values({
+      toAddress: opts.to,
+      subject: opts.subject,
+      provider: opts.provider,
+      status: opts.status,
+      messageId: opts.messageId,
+      errorMessage: opts.errorMessage,
+      tenantId: opts.tenantId,
+      category: opts.category,
+    });
+  } catch {
+    // non-blocking
+  }
 }
 
 export function buildTenantInviteEmail(opts: {

@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS `email_log` (\n  `id` int AUTO_INCREMENT PRIMARY KEY NOT NULL,\n  `toAddress` varchar(255) NOT NULL,\n  `subject` varchar(500) NOT NULL,\n  `provider` varchar(50) NOT NULL,\n  `status` enum('sent','failed','skipped') NOT NULL,\n  `messageId` varchar(255),\n  `errorMessage` text,\n  `tenantId` int,\n  `category` varchar(100),\n  `sentAt` timestamp DEFAULT (now()) NOT NULL\n);\nCREATE INDEX IF NOT EXISTS `idx_el_toAddress` ON `email_log` (`toAddress`);\nCREATE INDEX IF NOT EXISTS `idx_el_status` ON `email_log` (`status`);\nCREATE INDEX IF NOT EXISTS `idx_el_sentAt` ON `email_log` (`sentAt`);\nCREATE INDEX IF NOT EXISTS `idx_el_tenantId` ON `email_log` (`tenantId`);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nCREATE TABLE IF NOT EXISTS `email_log` (\n  `id` int AUTO_INCREMENT PRIMARY KEY NOT NULL,\n  `toAddress` varchar(255) NOT NULL,\n  `subject` varchar(500) NOT NULL,\n  `provider` varchar(50) NOT NULL,\n  `status` enum('sent','failed','skipped') NOT NULL,\n  `messageId` varchar(255),\n  `errorMessage` text,\n  `tenantId` int,\n  `category` varchar(100),\n  `sentAt` timestamp DEFAULT (now()) NOT NULL\n);\nCREATE INDEX IF NOT EXISTS `idx_el_toAddress` ON `email_log` (`toAddress`);\nCREATE INDEX IF NOT EXISTS `idx_el_status` ON `email_log` (`status`);\nCREATE INDEX IF NOT EXISTS `idx_el_sentAt` ON `email_log` (`sentAt`);\nCREATE INDEX IF NOT EXISTS `idx_el_tenantId` ON `email_log` (`tenantId`);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 5661
+}

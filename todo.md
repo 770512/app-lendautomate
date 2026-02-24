@@ -1030,3 +1030,19 @@
 - [x] Admin UI: Commission Disputes tab on BrokerDetail page (list disputes, resolve/reject with notes)
 - [x] Admin UI: Download button + viewedAt badge on attachments in Review dialog (BrokerSubmissions)
 - [x] Broker Portal: Analytics section on Dashboard tab (conversion funnel + monthly trend chart)
+
+## Sprint: Email Log, Notifications & UX Polish
+- [ ] Expose site_url in Super Admin General tab (editable field)
+- [ ] Magic-link expiry resend button on expired-token screen
+- [ ] Email delivery log table (email_log) + Super Admin UI
+- [ ] Dispute resolution email notification to broker on resolve/reject
+- [ ] Attachment viewed portal notification to broker on first download
+- [ ] Broker analytics period filter (30d / 90d / 12m)
+
+## Sprint: Email Log, Notifications and UX Polish
+- [ ] Expose site_url in Super Admin General tab (editable field)
+- [ ] Magic-link expiry resend button on expired-token screen
+- [ ] Email delivery log table (email_log) + Super Admin UI
+- [ ] Dispute resolution email notification to broker on resolve/reject
+- [ ] Attachment viewed portal notification to broker on first download
+- [ ] Broker analytics period filter (30d / 90d / 12m)

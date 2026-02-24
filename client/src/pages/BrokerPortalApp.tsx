@@ -391,6 +391,7 @@ export default function BrokerPortalApp() {
   const [stmtToDate, setStmtToDate] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"ytd" | "mtd" | "all">("ytd");
+  const [trendMonths, setTrendMonths] = useState(6);
   const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
@@ -415,7 +416,7 @@ export default function BrokerPortalApp() {
     { enabled: !!token }
   );
   const submissionTrend = trpc.brokerPortal.getSubmissionTrend.useQuery(
-    { token: token! },
+    { token: token!, months: trendMonths },
     { enabled: !!token }
   );
 
@@ -684,7 +685,17 @@ export default function BrokerPortalApp() {
                 </Card>
                 <Card className="col-span-2">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Monthly Submissions vs Conversions</CardTitle>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Submissions vs Conversions</CardTitle>
+                      <div className="flex gap-1">
+                        {([3, 6, 12] as const).map(m => (
+                          <button key={m} onClick={() => setTrendMonths(m)}
+                            className={`text-xs px-2 py-0.5 rounded ${trendMonths === m ? "bg-blue-100 text-blue-600 font-semibold" : "text-slate-400 hover:text-slate-600"}`}>
+                            {m}mo
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </CardHeader>
                   <CardContent>
                     {submissionTrend.isLoading ? (

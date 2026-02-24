@@ -1072,6 +1072,12 @@ export const brokerPortalRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Fetch dispute + broker info before updating for email notification
+      const [dispute] = await db.select({
+        id: commissionDisputes.id,
+        brokerId: commissionDisputes.brokerId,
+        reason: commissionDisputes.reason,
+      }).from(commissionDisputes).where(eq(commissionDisputes.id, input.disputeId)).limit(1);
       await db.update(commissionDisputes)
         .set({
           status: input.status,
@@ -1082,6 +1088,30 @@ export const brokerPortalRouter = router({
           eq(commissionDisputes.id, input.disputeId),
           eq(commissionDisputes.tenantId, ctx.user.tenantId!),
         ));
+      // Send email notification to broker on resolve/reject
+      if (dispute && ['resolved', 'rejected'].includes(input.status)) {
+        try {
+          const [broker] = await db.select({ email: brokers.email, firstName: brokers.firstName, lastName: brokers.lastName })
+            .from(brokers).where(eq(brokers.id, dispute.brokerId)).limit(1);
+          const [tenant] = await db.select({ name: tenants.name })
+            .from(tenants).where(eq(tenants.id, ctx.user.tenantId!)).limit(1);
+          if (broker?.email) {
+            const statusLabel = input.status === 'resolved' ? 'Resolved ✅' : 'Rejected ❌';
+            const siteUrl = await getSiteUrl();
+            await sendEmail({
+              to: broker.email,
+              subject: `Commission Dispute ${statusLabel} — ${tenant?.name ?? 'LendAutomate'}`,
+              html: `<div style="font-family:sans-serif;max-width:560px;margin:40px auto;padding:32px;background:#f8fafc;border-radius:12px;border:1px solid #e2e8f0;">
+                <h2 style="color:#0f172a;margin:0 0 12px;">Commission Dispute ${statusLabel}</h2>
+                <p style="color:#475569;margin:0 0 8px;">Hi <strong>${broker.firstName}</strong>,</p>
+                <p style="color:#475569;margin:0 0 8px;">Your commission dispute has been <strong>${input.status}</strong> by ${tenant?.name ?? 'the lender'}.</p>
+                ${input.adminNotes ? `<div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:16px;margin:16px 0;"><p style="margin:0;color:#374151;font-size:14px;"><strong>Lender note:</strong> ${input.adminNotes}</p></div>` : ''}
+                <a href="${siteUrl}/broker-portal" style="display:inline-block;margin-top:16px;background:#1e3a5f;color:#fff;padding:12px 28px;border-radius:6px;text-decoration:none;font-weight:600;">View in Portal</a>
+              </div>`,
+            });
+          }
+        } catch { /* non-blocking */ }
+      }
       return { success: true };
     }),
 
@@ -1091,26 +1121,46 @@ export const brokerPortalRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      await db.update(brokerSubmissionAttachments)
-        .set({ viewedAt: new Date(), viewedByUserId: ctx.user.id })
+      // Only set viewedAt on first download
+      const [existing] = await db.select({ id: brokerSubmissionAttachments.id, viewedAt: brokerSubmissionAttachments.viewedAt, fileName: brokerSubmissionAttachments.fileName, brokerId: brokerSubmissionAttachments.brokerId, tenantId: brokerSubmissionAttachments.tenantId })
+        .from(brokerSubmissionAttachments)
         .where(and(
           eq(brokerSubmissionAttachments.id, input.attachmentId),
           eq(brokerSubmissionAttachments.tenantId, ctx.user.tenantId!),
-        ));
+        )).limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      const isFirstView = !existing.viewedAt;
+      await db.update(brokerSubmissionAttachments)
+        .set({ viewedAt: new Date(), viewedByUserId: ctx.user.id })
+        .where(eq(brokerSubmissionAttachments.id, input.attachmentId));
+      // Send portal notification to broker on first view
+      if (isFirstView) {
+        try {
+          await db.insert(brokerPortalNotifications).values({
+            brokerId: existing.brokerId,
+            tenantId: existing.tenantId,
+            type: "document_viewed",
+            title: "Document Reviewed",
+            body: `Your document "${existing.fileName}" was reviewed by the lender.`,
+            isRead: false,
+          });
+        } catch { /* non-blocking */ }
+      }
       return { success: true };
     }),
 
   // ── Broker portal: submission trend (last 6 months) ───────────────────────
   getSubmissionTrend: publicProcedure
-    .input(z.object({ token: z.string() }))
+    .input(z.object({ token: z.string(), months: z.number().default(6) }))
     .query(async ({ input }) => {
       const { broker } = await validateBrokerSession(input.token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      // Build last 6 months labels
+      const periodMonths = input.months;
+      // Build last N months labels
       const months: { year: number; month: number; label: string }[] = [];
       const now = new Date();
-      for (let i = 5; i >= 0; i--) {
+      for (let i = periodMonths - 1; i >= 0; i--) {
         const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
         months.push({
           year: d.getFullYear(),
@@ -1129,7 +1179,7 @@ export const brokerPortalRouter = router({
         .from(brokerDealSubmissions)
         .where(and(
           eq(brokerDealSubmissions.brokerId, broker.id),
-          gte(brokerDealSubmissions.createdAt, new Date(now.getFullYear(), now.getMonth() - 5, 1)),
+          gte(brokerDealSubmissions.createdAt, new Date(now.getFullYear(), now.getMonth() - (periodMonths - 1), 1)),
         ))
         .groupBy(sql`YEAR(${brokerDealSubmissions.createdAt})`, sql`MONTH(${brokerDealSubmissions.createdAt})`);
       const rowMapFixed: Map<string, typeof rows[0]> = new Map();
