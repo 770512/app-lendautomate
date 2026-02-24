@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
-  Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2
+  Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2, FileEdit, AlertCircle
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
@@ -52,7 +52,7 @@ function formatDate(d: Date | string | null | undefined) {
 }
 
 // ─── Deal Submission Form ─────────────────────────────────────────────────────
-function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: () => void }) {
+function DealSubmissionForm({ token, onSuccess, resumeDraft }: { token: string; onSuccess: () => void; resumeDraft?: { id: number; form: Record<string, string> } | null }) {
   const [form, setForm] = useState({
     borrowerFirstName: "", borrowerLastName: "", borrowerEmail: "",
     borrowerPhone: "", propertyAddress: "", propertyCity: "",
@@ -65,7 +65,14 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [attachments, setAttachments] = useState<Array<{ id?: number | null; name: string; url: string; size: number }>>([]);
   const [uploading, setUploading] = useState(false);
-  const [submissionId, setSubmissionId] = useState<number | null>(null);
+  const [submissionId, setSubmissionId] = useState<number | null>(resumeDraft?.id ?? null);
+  useEffect(() => {
+    if (resumeDraft) {
+      setForm(f => ({ ...f, ...resumeDraft.form }));
+      setSubmissionId(resumeDraft.id);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeDraft?.id]);
 
   const uploadAttachment = trpc.brokerPortal.uploadAttachment.useMutation({
     onSuccess: (res) => setAttachments(prev => [...prev, { id: res.attachmentId, name: res.fileName, url: res.url, size: 0 }]),
@@ -402,6 +409,8 @@ export default function BrokerPortalApp() {
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"ytd" | "mtd" | "all">("ytd");
   const [trendMonths, setTrendMonths] = useState(6);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [draftToDelete, setDraftToDelete] = useState<number | null>(null);
+  const [resumeDraft, setResumeDraft] = useState<{ id: number; form: Record<string, string> } | null>(null);
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -433,6 +442,14 @@ export default function BrokerPortalApp() {
     { token: token!, page: submissionsPage, status: "submitted" },
     { enabled: !!token }
   );
+  const drafts = trpc.brokerPortal.listDrafts.useQuery(
+    { token: token! },
+    { enabled: !!token }
+  );
+  const deleteDraftMutation = trpc.brokerPortal.deleteDraft.useMutation({
+    onSuccess: () => { toast.success("Draft deleted."); drafts.refetch(); setDraftToDelete(null); },
+    onError: (err: any) => toast.error(err.message),
+  });
 
   const flagDispute = trpc.brokerPortal.flagCommissionDispute.useMutation({
     onSuccess: () => {
@@ -562,6 +579,7 @@ export default function BrokerPortalApp() {
               <TabsTrigger value="submissions"><FileText className="h-4 w-4 mr-1.5" />My Deals</TabsTrigger>
               <TabsTrigger value="commissions"><DollarSign className="h-4 w-4 mr-1.5" />Commissions</TabsTrigger>
               <TabsTrigger value="leaderboard"><Trophy className="h-4 w-4 mr-1.5" />Leaderboard</TabsTrigger>
+              <TabsTrigger value="drafts" className="relative"><FileEdit className="h-4 w-4 mr-1.5" />Drafts{drafts.data && drafts.data.length > 0 && <span className="ml-1.5 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{drafts.data.length}</span>}</TabsTrigger>
             </TabsList>
             <Dialog open={submitOpen} onOpenChange={setSubmitOpen}>
               <DialogTrigger asChild>
@@ -576,10 +594,13 @@ export default function BrokerPortalApp() {
                 </DialogHeader>
                 <DealSubmissionForm
                   token={token!}
+                  resumeDraft={resumeDraft}
                   onSuccess={() => {
                     setSubmitOpen(false);
+                    setResumeDraft(null);
                     utils.brokerPortal.listSubmissions.invalidate();
                     utils.brokerPortal.getDashboard.invalidate();
+                    utils.brokerPortal.listDrafts.invalidate();
                   }}
                 />
               </DialogContent>
@@ -1006,6 +1027,105 @@ export default function BrokerPortalApp() {
                 )}
               </CardContent>
             </Card>
+
+          <TabsContent value="drafts">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-lg font-semibold text-slate-900">Saved Drafts</h2>
+                  <p className="text-sm text-slate-500">Resume or delete in-progress deal submissions</p>
+                </div>
+                <Button size="sm" onClick={() => setSubmitOpen(true)}>
+                  <Plus className="h-4 w-4 mr-1.5" />New Submission
+                </Button>
+              </div>
+              {drafts.isLoading ? (
+                <div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+              ) : !drafts.data || drafts.data.length === 0 ? (
+                <div className="text-center py-12 text-slate-400">
+                  <FileEdit className="h-10 w-10 mx-auto mb-3 opacity-40" />
+                  <p className="font-medium">No saved drafts</p>
+                  <p className="text-sm mt-1">Start a new submission and it will auto-save here</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {drafts.data.map((draft: any) => (
+                    <div key={draft.id} className="flex items-center justify-between bg-white border border-slate-200 rounded-lg px-4 py-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-slate-900 truncate">
+                          {draft.borrowerFirstName || draft.borrowerLastName
+                            ? `${draft.borrowerFirstName ?? ""} ${draft.borrowerLastName ?? ""}`.trim()
+                            : <span className="text-slate-400 italic">Unnamed draft</span>}
+                        </p>
+                        <p className="text-sm text-slate-500 mt-0.5">
+                          {draft.loanAmount ? `$${Number(draft.loanAmount).toLocaleString()}` : "No amount"} · Last saved {new Date(draft.updatedAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 ml-4">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setResumeDraft({
+                              id: draft.id,
+                              form: {
+                                borrowerFirstName: draft.borrowerFirstName ?? "",
+                                borrowerLastName: draft.borrowerLastName ?? "",
+                                borrowerEmail: draft.borrowerEmail ?? "",
+                                borrowerPhone: draft.borrowerPhone ?? "",
+                                loanAmount: draft.loanAmount ? String(draft.loanAmount) : "",
+                                loanPurpose: draft.loanPurpose ?? "",
+                                propertyAddress: draft.propertyAddress ?? "",
+                                propertyCity: draft.propertyCity ?? "",
+                                propertyState: draft.propertyState ?? "",
+                                propertyZip: draft.propertyZip ?? "",
+                                propertyType: draft.propertyType ?? "",
+                                productType: draft.productType ?? "",
+                                ltv: draft.ltv ? String(draft.ltv) : "",
+                                creditScore: draft.creditScore ? String(draft.creditScore) : "",
+                                brokerNotes: draft.notes ?? "",
+                              },
+                            });
+                            setSubmitOpen(true);
+                          }}
+                        >
+                          <FileEdit className="h-3.5 w-3.5 mr-1" />Resume
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          onClick={() => setDraftToDelete(draft.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* Delete draft confirm dialog */}
+            <Dialog open={draftToDelete !== null} onOpenChange={open => { if (!open) setDraftToDelete(null); }}>
+              <DialogContent className="max-w-sm">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2"><AlertCircle className="h-5 w-5 text-red-500" />Delete Draft?</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-slate-600">This draft will be permanently deleted and cannot be recovered.</p>
+                <div className="flex gap-2 justify-end mt-2">
+                  <Button variant="outline" size="sm" onClick={() => setDraftToDelete(null)}>Cancel</Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={deleteDraftMutation.isPending}
+                    onClick={() => draftToDelete && deleteDraftMutation.mutate({ token: token!, draftId: draftToDelete })}
+                  >
+                    {deleteDraftMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete"}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          </TabsContent>
           </TabsContent>
         </Tabs>
       </div>

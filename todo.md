@@ -1046,3 +1046,8 @@
 - [ ] Dispute resolution email notification to broker on resolve/reject
 - [ ] Attachment viewed portal notification to broker on first download
 - [ ] Broker analytics period filter (30d / 90d / 12m)
+
+## Sprint: Drafts Tab, Status Emails, CSV Import Errors
+- [ ] Broker portal Drafts tab with resume/delete actions
+- [ ] Submission status change email to broker on Under Review / Approved / Declined
+- [ ] Per-row duplicate/error messages in CSV brokerage import dialog

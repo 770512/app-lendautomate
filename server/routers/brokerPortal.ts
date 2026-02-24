@@ -1222,4 +1222,44 @@ export const brokerPortalRouter = router({
         };
       });
     }),
+  // ─── Broker Drafts: list ─────────────────────────────────────────────────
+  listDrafts: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select()
+        .from(brokerDealSubmissions)
+        .where(and(
+          eq(brokerDealSubmissions.brokerId, broker.id),
+          eq(brokerDealSubmissions.status, "draft")
+        ))
+        .orderBy(desc(brokerDealSubmissions.updatedAt));
+      return rows;
+    }),
+
+  // ─── Broker Drafts: delete ───────────────────────────────────────────────
+  deleteDraft: publicProcedure
+    .input(z.object({ token: z.string(), draftId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [draft] = await db
+        .select({ id: brokerDealSubmissions.id })
+        .from(brokerDealSubmissions)
+        .where(and(
+          eq(brokerDealSubmissions.id, input.draftId),
+          eq(brokerDealSubmissions.brokerId, broker.id),
+          eq(brokerDealSubmissions.status, "draft")
+        ))
+        .limit(1);
+      if (!draft) throw new TRPCError({ code: "NOT_FOUND", message: "Draft not found" });
+      await db.delete(brokerDealSubmissions).where(eq(brokerDealSubmissions.id, input.draftId));
+      return { success: true };
+    }),
+
+
 });
