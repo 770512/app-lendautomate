@@ -169,7 +169,7 @@ export default function BrokerSubmissions() {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-3 mb-5">
+      <div className="flex gap-3 mb-3">
         <div className="relative flex-1 max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -193,6 +193,38 @@ export default function BrokerSubmissions() {
           </SelectContent>
         </Select>
       </div>
+      {/* Active filter chips */}
+      {(search || statusFilter !== "all") && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <span className="text-xs text-muted-foreground">Filters:</span>
+          {search && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-medium">
+              Search: "{search}"
+              <button
+                onClick={() => setSearch("")}
+                className="ml-1 hover:text-primary/70 font-bold leading-none"
+                aria-label="Clear search"
+              >×</button>
+            </span>
+          )}
+          {statusFilter !== "all" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-medium capitalize">
+              Status: {statusFilter.replace("_", " ")}
+              <button
+                onClick={() => { setStatusFilter("all"); setPage(1); }}
+                className="ml-1 hover:text-primary/70 font-bold leading-none"
+                aria-label="Clear status filter"
+              >×</button>
+            </span>
+          )}
+          <button
+            onClick={() => { setSearch(""); setStatusFilter("all"); setPage(1); }}
+            className="text-xs text-muted-foreground hover:text-foreground underline ml-1"
+          >
+            Clear all
+          </button>
+        </div>
+      )}
 
       {/* Table */}
       <div className="border rounded-lg overflow-hidden bg-card">
@@ -259,10 +291,18 @@ export default function BrokerSubmissions() {
                     <td className="px-4 py-3 font-medium">
                       {sub.borrowerFirstName} {sub.borrowerLastName}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">
-                      {sub.brokerFirstName || sub.brokerLastName
-                        ? `${sub.brokerFirstName ?? ""} ${sub.brokerLastName ?? ""}`.trim()
-                        : "—"}
+                    <td className="px-4 py-3">
+                      {sub.brokerId && (sub.brokerFirstName || sub.brokerLastName) ? (
+                        <Link
+                          href={`/brokers/${sub.brokerId}`}
+                          className="text-primary hover:underline font-medium"
+                          onClick={e => e.stopPropagation()}
+                        >
+                          {`${sub.brokerFirstName ?? ""} ${sub.brokerLastName ?? ""}`.trim()}
+                        </Link>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">{fmt(sub.loanAmount)}</td>
                     <td className="px-4 py-3 text-muted-foreground capitalize">{sub.productType ?? "—"}</td>

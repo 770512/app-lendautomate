@@ -438,6 +438,7 @@ export const brokerPortalRouter = router({
           id: brokerDealSubmissions.id,
           status: brokerDealSubmissions.status,
           dealId: brokerDealSubmissions.dealId,
+          brokerId: brokerDealSubmissions.brokerId,
           borrowerFirstName: brokerDealSubmissions.borrowerFirstName,
           borrowerLastName: brokerDealSubmissions.borrowerLastName,
           borrowerEmail: brokerDealSubmissions.borrowerEmail,

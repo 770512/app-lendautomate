@@ -233,6 +233,34 @@ export default function BrokerDetail() {
         ))}
       </div>
 
+      {/* Submission Stats Badge Row */}
+      {broker.submissionStats && broker.submissionStats.total > 0 && (
+        <div className="flex flex-wrap items-center gap-2 px-1">
+          <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide mr-1">Submissions</span>
+          <span className="inline-flex items-center rounded-full bg-slate-100 text-slate-700 px-3 py-1 text-xs font-semibold">
+            {broker.submissionStats.total} Total
+          </span>
+          {broker.submissionStats.approved > 0 && (
+            <span className="inline-flex items-center rounded-full bg-green-100 text-green-700 px-3 py-1 text-xs font-semibold">
+              ✓ {broker.submissionStats.approved} Approved
+            </span>
+          )}
+          {broker.submissionStats.underReview > 0 && (
+            <span className="inline-flex items-center rounded-full bg-blue-100 text-blue-700 px-3 py-1 text-xs font-semibold">
+              ⏳ {broker.submissionStats.underReview} Under Review
+            </span>
+          )}
+          {broker.submissionStats.declined > 0 && (
+            <span className="inline-flex items-center rounded-full bg-red-100 text-red-700 px-3 py-1 text-xs font-semibold">
+              ✗ {broker.submissionStats.declined} Declined
+            </span>
+          )}
+          <span className="text-xs text-muted-foreground ml-1">
+            ({Math.round((broker.submissionStats.approved / broker.submissionStats.total) * 100)}% approval rate)
+          </span>
+        </div>
+      )}
+
       {/* Tabs */}
       <Tabs defaultValue="overview">
         <TabsList>

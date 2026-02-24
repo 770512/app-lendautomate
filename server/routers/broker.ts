@@ -336,11 +336,31 @@ export const brokerRouter = router({
         .from(brokerCommissions)
         .where(and(eq(brokerCommissions.brokerId, input.id), eq(brokerCommissions.tenantId, tenantId)));
 
+      // Get submission stats for this broker
+      const [submissionStats] = await db
+        .select({
+          total: count(),
+          approved: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} IN ('approved', 'converted') THEN 1 ELSE 0 END)`,
+          declined: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'declined' THEN 1 ELSE 0 END)`,
+          underReview: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'under_review' THEN 1 ELSE 0 END)`,
+        })
+        .from(brokerDealSubmissions)
+        .where(and(
+          eq(brokerDealSubmissions.brokerId, input.id),
+          eq(brokerDealSubmissions.tenantId, tenantId),
+          sql`${brokerDealSubmissions.status} != 'draft'`,
+        ));
       return {
         ...broker,
         dealCount: Number(dealCount),
         totalCommissions: Number(totalCommissions ?? 0),
         paidCommissions: Number(paidCommissions ?? 0),
+        submissionStats: {
+          total: Number(submissionStats?.total ?? 0),
+          approved: Number(submissionStats?.approved ?? 0),
+          declined: Number(submissionStats?.declined ?? 0),
+          underReview: Number(submissionStats?.underReview ?? 0),
+        },
       };
     }),
 

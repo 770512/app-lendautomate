@@ -1065,3 +1065,9 @@
 - [x] Merge duplicate vivghai@gmail.com user accounts (id=4 and id=30001) into one
 - [x] Backfill createdAt from updatedAt for broker_deal_submissions rows where createdAt is null
 - [x] Extend admin Submissions Queue search to include broker first/last name
+
+## Sprint — Broker Hyperlink, Filter Chips, Submission Stats Badge
+
+- [x] Broker name in admin Submissions Queue is a clickable link to broker profile page
+- [x] Filter chip/tag UI in Submissions Queue combining status filter and search
+- [x] Submission count badge (total/approved/declined) on broker profile cards
