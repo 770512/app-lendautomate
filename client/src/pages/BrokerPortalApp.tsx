@@ -88,7 +88,11 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
     onError: (err: any) => toast.error(err.message),
   });
   const autoSaveMutation = trpc.brokerPortal.saveDraft.useMutation({
-    onSuccess: () => setAutoSaveStatus("saved"),
+    onSuccess: (res: any) => {
+      setAutoSaveStatus("saved");
+      // Capture the draftId from the first auto-save so subsequent saves and uploads use it
+      if (res?.id && !submissionId) setSubmissionId(res.id);
+    },
     onError: () => setAutoSaveStatus("error"),
   });
 
@@ -122,7 +126,7 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
       const payload = buildPayloadWithOverride(key, val);
       if (!payload.borrowerFirstName || !payload.borrowerLastName) return;
       setAutoSaveStatus("saving");
-      autoSaveMutation.mutate(payload);
+      autoSaveMutation.mutate({ ...payload, draftId: submissionId ?? undefined });
     }, 2000);
   };
 
@@ -308,7 +312,12 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
                     const reader = new FileReader();
                     reader.onload = async (ev) => {
                       const base64 = (ev.target?.result as string).split(',')[1];
-                      await uploadAttachment.mutateAsync({ token, submissionId: submissionId ?? 0, fileName: file.name, fileDataBase64: base64, mimeType: file.type, fileSize: file.size });
+                      if (!submissionId) {
+                        toast.error("Please fill in borrower name first to enable file uploads.");
+                        setUploading(false);
+                        return;
+                      }
+                      await uploadAttachment.mutateAsync({ token, submissionId: submissionId, fileName: file.name, fileDataBase64: base64, mimeType: file.type, fileSize: file.size });
                       setUploading(false);
                     };
                     reader.readAsDataURL(file);
@@ -358,7 +367,7 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
         </Button>
         <div className="flex gap-2">
           {step === 3 && (
-            <Button variant="outline" onClick={() => saveDraft.mutate(buildPayload())} disabled={saveDraft.isPending || !form.borrowerFirstName || !form.borrowerLastName}>
+            <Button variant="outline" onClick={() => saveDraft.mutate({ ...buildPayload(), draftId: submissionId ?? undefined })} disabled={saveDraft.isPending || !form.borrowerFirstName || !form.borrowerLastName}>
               {saveDraft.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save Draft"}
             </Button>
           )}
@@ -367,7 +376,7 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
               Next <ChevronRight className="h-4 w-4 ml-1" />
             </Button>
           ) : (
-            <Button onClick={() => submit.mutate(buildPayload())} disabled={submit.isPending || !form.borrowerFirstName || !form.borrowerLastName}>
+            <Button onClick={() => submit.mutate({ ...buildPayload(), draftId: submissionId ?? undefined })} disabled={submit.isPending || !form.borrowerFirstName || !form.borrowerLastName}>
               {submit.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Submitting…</> : "Submit Deal"}
             </Button>
           )}
@@ -421,7 +430,7 @@ export default function BrokerPortalApp() {
   );
 
   const submissions = trpc.brokerPortal.listSubmissions.useQuery(
-    { token: token!, page: submissionsPage },
+    { token: token!, page: submissionsPage, status: "submitted" },
     { enabled: !!token }
   );
 

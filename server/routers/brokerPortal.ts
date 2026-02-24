@@ -209,6 +209,7 @@ export const brokerPortalRouter = router({
   createSubmission: publicProcedure
     .input(z.object({
       token: z.string(),
+      draftId: z.number().optional(),
       borrowerFirstName: z.string().min(1),
       borrowerLastName: z.string().min(1),
       borrowerEmail: z.string().email().optional(),
@@ -226,14 +227,14 @@ export const brokerPortalRouter = router({
       brokerNotes: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const { token, ...data } = input;
+      const { token, draftId, ...data } = input;
       const { broker } = await validateBrokerSession(token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const [result] = await db.insert(brokerDealSubmissions).values({
+      const values = {
         tenantId: broker.tenantId,
         brokerId: broker.id,
-        status: "submitted",
+        status: "submitted" as const,
         borrowerFirstName: data.borrowerFirstName,
         borrowerLastName: data.borrowerLastName,
         borrowerEmail: data.borrowerEmail,
@@ -249,7 +250,18 @@ export const brokerPortalRouter = router({
         ltv: data.ltv ? String(data.ltv) : undefined,
         creditScore: data.creditScore,
         brokerNotes: data.brokerNotes,
-      });
+      };
+      // If we have a draftId, update that record instead of inserting a new one
+      if (draftId) {
+        const [existing] = await db.select({ id: brokerDealSubmissions.id })
+          .from(brokerDealSubmissions)
+          .where(and(eq(brokerDealSubmissions.id, draftId), eq(brokerDealSubmissions.brokerId, broker.id)));
+        if (existing) {
+          await db.update(brokerDealSubmissions).set(values).where(eq(brokerDealSubmissions.id, draftId));
+          return { id: draftId, success: true };
+        }
+      }
+      const [result] = await db.insert(brokerDealSubmissions).values(values);
       return { id: (result as any).insertId, success: true };
     }),
 
@@ -257,6 +269,7 @@ export const brokerPortalRouter = router({
   saveDraft: publicProcedure
     .input(z.object({
       token: z.string(),
+      draftId: z.number().optional(),
       borrowerFirstName: z.string().min(1),
       borrowerLastName: z.string().min(1),
       borrowerEmail: z.string().email().optional(),
@@ -274,14 +287,14 @@ export const brokerPortalRouter = router({
       brokerNotes: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
-      const { token, ...data } = input;
+      const { token, draftId, ...data } = input;
       const { broker } = await validateBrokerSession(token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const [result] = await db.insert(brokerDealSubmissions).values({
+      const values = {
         tenantId: broker.tenantId,
         brokerId: broker.id,
-        status: "draft",
+        status: "draft" as const,
         borrowerFirstName: data.borrowerFirstName,
         borrowerLastName: data.borrowerLastName,
         borrowerEmail: data.borrowerEmail,
@@ -297,7 +310,18 @@ export const brokerPortalRouter = router({
         ltv: data.ltv ? String(data.ltv) : undefined,
         creditScore: data.creditScore,
         brokerNotes: data.brokerNotes,
-      });
+      };
+      // If we have a draftId, update that record instead of inserting a new one
+      if (draftId) {
+        const [existing] = await db.select({ id: brokerDealSubmissions.id })
+          .from(brokerDealSubmissions)
+          .where(and(eq(brokerDealSubmissions.id, draftId), eq(brokerDealSubmissions.brokerId, broker.id), eq(brokerDealSubmissions.status, "draft")));
+        if (existing) {
+          await db.update(brokerDealSubmissions).set(values).where(eq(brokerDealSubmissions.id, draftId));
+          return { id: draftId, success: true };
+        }
+      }
+      const [result] = await db.insert(brokerDealSubmissions).values(values);
       return { id: (result as any).insertId, success: true };
     }),
 
@@ -384,7 +408,11 @@ export const brokerPortalRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const limit = 25;
       const offset = (input.page - 1) * limit;
-      const conditions = [eq(brokerDealSubmissions.tenantId, tenantId)];
+      const conditions = [
+        eq(brokerDealSubmissions.tenantId, tenantId),
+        // Never show broker drafts to admins — only submitted/reviewed/etc.
+        sql`${brokerDealSubmissions.status} != 'draft'`,
+      ];
       if (input.status && input.status !== "all") {
         conditions.push(eq(brokerDealSubmissions.status, input.status as any));
       }

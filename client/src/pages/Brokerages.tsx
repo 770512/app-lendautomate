@@ -269,9 +269,8 @@ export default function Brokerages() {
                 />
               </th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
-              <th className="text-left px-4 py-3 font-medium text-muted-foreground">License #</th>
-              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Contact</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Location</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Contact</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Brokers</th>
               <th className="w-10 px-4 py-3" />
@@ -279,10 +278,10 @@ export default function Brokerages() {
           </thead>
           <tbody className="divide-y">
             {isLoading ? (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
             ) : !data?.data?.length ? (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center">
+                <td colSpan={7} className="px-4 py-12 text-center">
                   <Building2 className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
                   <p className="text-muted-foreground">No brokerages yet. Add your first brokerage to get started.</p>
                 </td>
@@ -302,13 +301,13 @@ export default function Brokerages() {
                   />
                 </td>
                 <td className="px-4 py-3 font-medium">{b.name}</td>
-                <td className="px-4 py-3 text-muted-foreground">{b.city ? `${b.city}${b.stateProvince ? ", " + b.stateProvince : ""}` : "—"}</td>
+                <td className="px-4 py-3 text-muted-foreground">
+                  {[b.city, b.stateProvince].filter(Boolean).join(", ") || "—"}
+                </td>
                 <td className="px-4 py-3">
                   {b.email ? <div className="text-xs text-muted-foreground">{b.email}</div> : <div>—</div>}
                   {b.phone && <div className="text-xs text-muted-foreground">{b.phone}</div>}
-                </td>
-                <td className="px-4 py-3 text-muted-foreground">
-                  {[b.city, b.stateProvince].filter(Boolean).join(", ") || "—"}
+                  {!b.email && !b.phone && <span className="text-muted-foreground">—</span>}
                 </td>
                 <td className="px-4 py-3">
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${statusColor(b.status)}`}>

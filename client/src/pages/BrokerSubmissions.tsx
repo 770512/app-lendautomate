@@ -191,7 +191,6 @@ export default function BrokerSubmissions() {
             <SelectItem value="approved">Approved</SelectItem>
             <SelectItem value="declined">Declined</SelectItem>
             <SelectItem value="converted">Converted</SelectItem>
-            <SelectItem value="draft">Draft</SelectItem>
           </SelectContent>
         </Select>
       </div>
