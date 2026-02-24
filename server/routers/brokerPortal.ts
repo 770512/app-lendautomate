@@ -564,6 +564,27 @@ export const brokerPortalRouter = router({
           console.error("[BrokerPortal] Failed to send status update email:", e);
         }
       }
+      // Log activity
+      try {
+        const statusDescriptions: Record<string, string> = {
+          under_review: "Submission moved to Under Review",
+          approved: "Submission approved by lender",
+          declined: "Submission declined by lender",
+          converted: "Submission converted to a Deal",
+        };
+        await logBrokerActivity({
+          tenantId,
+          brokerId: submission.brokerId,
+          eventType: "status_changed",
+          description: `${statusDescriptions[input.status] ?? `Status changed to ${input.status}`} — ${submission.borrowerFirstName} ${submission.borrowerLastName}${input.lenderNotes ? ` (Note: ${input.lenderNotes})` : ""}`,
+          actorType: "lender",
+          actorId: ctx.user.id,
+          actorName: (ctx.user as any).name ?? (ctx.user as any).email,
+          metadata: { submissionId: input.id, newStatus: input.status },
+        });
+      } catch (e) {
+        console.error("[BrokerPortal] Failed to log activity:", e);
+      }
       return { success: true };
     }),
   // ─── Broker portal: commission statement data for PDF export ─────────────

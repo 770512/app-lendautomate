@@ -35,6 +35,8 @@ export default function BrokerSubmissions() {
   const [lenderNotes, setLenderNotes] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [bulkDeclineOpen, setBulkDeclineOpen] = useState(false);
+  const [bulkDeclineReason, setBulkDeclineReason] = useState("");
 
   const limit = 20;
   const { data, isLoading, refetch } = trpc.brokerPortal.listAllSubmissions.useQuery({
@@ -105,6 +107,14 @@ export default function BrokerSubmissions() {
           <span className="text-sm font-medium">{selectedIds.size} submission{selectedIds.size !== 1 ? 's' : ''} selected</span>
           <div className="flex gap-2 ml-auto">
             <Button size="sm" variant="outline" onClick={() => setSelectedIds(new Set())}>Clear</Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={bulkUpdating}
+              onClick={() => { setBulkDeclineReason(""); setBulkDeclineOpen(true); }}
+            >
+              Decline Selected
+            </Button>
             <Button
               size="sm"
               disabled={bulkUpdating}
@@ -372,6 +382,48 @@ export default function BrokerSubmissions() {
               disabled={updateStatus.isPending}
             >
               {updateStatus.isPending ? "Saving…" : "Save & Notify Broker"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Decline Dialog */}
+      <Dialog open={bulkDeclineOpen} onOpenChange={setBulkDeclineOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Decline {selectedIds.size} Submission{selectedIds.size !== 1 ? 's' : ''}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              All selected submissions will be marked as <strong>Declined</strong> and each broker will receive an email notification with your reason.
+            </p>
+            <div>
+              <Label>Decline Reason <span className="text-muted-foreground text-xs">(sent to brokers)</span></Label>
+              <Textarea
+                className="mt-1.5"
+                placeholder="e.g. Does not meet current LTV requirements, property type not eligible…"
+                value={bulkDeclineReason}
+                onChange={e => setBulkDeclineReason(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkDeclineOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={bulkUpdating}
+              onClick={() => {
+                setBulkUpdating(true);
+                setBulkDeclineOpen(false);
+                bulkUpdateStatus.mutate({
+                  ids: Array.from(selectedIds),
+                  status: "declined",
+                  lenderNotes: bulkDeclineReason || undefined,
+                });
+              }}
+            >
+              {bulkUpdating ? "Declining…" : "Confirm Decline"}
             </Button>
           </DialogFooter>
         </DialogContent>

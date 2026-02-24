@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,6 +59,8 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
     ltv: "", creditScore: "", brokerNotes: "",
   });
   const [step, setStep] = useState(1);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const submit = trpc.brokerPortal.createSubmission.useMutation({
     onSuccess: () => { toast.success("Deal submitted successfully!"); onSuccess(); },
@@ -68,8 +70,46 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
     onSuccess: () => { toast.success("Draft saved."); onSuccess(); },
     onError: (err: any) => toast.error(err.message),
   });
+  const autoSaveMutation = trpc.brokerPortal.saveDraft.useMutation({
+    onSuccess: () => setAutoSaveStatus("saved"),
+    onError: () => setAutoSaveStatus("error"),
+  });
 
-  const handleChange = (key: string, val: string) => setForm((f) => ({ ...f, [key]: val }));
+  const buildPayloadWithOverride = useCallback((key: string, val: string) => {
+    const numericKeys = ["loanAmount", "ltv", "creditScore"];
+    return {
+      token,
+      borrowerFirstName: key === "borrowerFirstName" ? val : form.borrowerFirstName,
+      borrowerLastName: key === "borrowerLastName" ? val : form.borrowerLastName,
+      borrowerEmail: (key === "borrowerEmail" ? val : form.borrowerEmail) || undefined,
+      borrowerPhone: (key === "borrowerPhone" ? val : form.borrowerPhone) || undefined,
+      propertyAddress: (key === "propertyAddress" ? val : form.propertyAddress) || undefined,
+      propertyCity: (key === "propertyCity" ? val : form.propertyCity) || undefined,
+      propertyState: (key === "propertyState" ? val : form.propertyState) || undefined,
+      propertyZip: (key === "propertyZip" ? val : form.propertyZip) || undefined,
+      propertyType: (key === "propertyType" ? val : form.propertyType) || undefined,
+      loanAmount: numericKeys.includes(key) && key === "loanAmount" ? (val ? Number(val) : undefined) : (form.loanAmount ? Number(form.loanAmount) : undefined),
+      loanPurpose: (key === "loanPurpose" ? val : form.loanPurpose) || undefined,
+      productType: (key === "productType" ? val : form.productType) || undefined,
+      ltv: numericKeys.includes(key) && key === "ltv" ? (val ? Number(val) : undefined) : (form.ltv ? Number(form.ltv) : undefined),
+      creditScore: numericKeys.includes(key) && key === "creditScore" ? (val ? Number(val) : undefined) : (form.creditScore ? Number(form.creditScore) : undefined),
+      brokerNotes: (key === "brokerNotes" ? val : form.brokerNotes) || undefined,
+    };
+  }, [form, token]);
+
+  const handleChange = (key: string, val: string) => {
+    setForm((f) => ({ ...f, [key]: val }));
+    setAutoSaveStatus("idle");
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = setTimeout(() => {
+      const payload = buildPayloadWithOverride(key, val);
+      if (!payload.borrowerFirstName || !payload.borrowerLastName) return;
+      setAutoSaveStatus("saving");
+      autoSaveMutation.mutate(payload);
+    }, 2000);
+  };
+
+  useEffect(() => () => { if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current); }, []);
 
   const buildPayload = () => ({
     token,
@@ -103,6 +143,19 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
         <span className="ml-2 text-sm text-slate-500">
           {step === 1 ? "Borrower Info" : step === 2 ? "Property & Loan" : "Review & Submit"}
         </span>
+        {autoSaveStatus === "saving" && (
+          <span className="ml-auto flex items-center gap-1 text-xs text-slate-400">
+            <Loader2 className="h-3 w-3 animate-spin" /> Saving draft…
+          </span>
+        )}
+        {autoSaveStatus === "saved" && (
+          <span className="ml-auto flex items-center gap-1 text-xs text-green-600">
+            <CheckCircle2 className="h-3 w-3" /> Draft saved
+          </span>
+        )}
+        {autoSaveStatus === "error" && (
+          <span className="ml-auto text-xs text-red-500">Auto-save failed</span>
+        )}
       </div>
 
       {step === 1 && (
