@@ -215,6 +215,32 @@ function BrokerReportTab() {
   const currentYear = new Date().getFullYear();
   const [dateFrom, setDateFrom] = useState(`${currentYear}-01-01`);
   const [dateTo, setDateTo] = useState(`${currentYear}-12-31`);
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [schedName, setSchedName] = useState("Broker Performance Report");
+  const [schedFreq, setSchedFreq] = useState("monthly");
+  const [schedDay, setSchedDay] = useState("1");
+  const [schedRecipients, setSchedRecipients] = useState("");
+  const utils = trpc.useUtils();
+  const createSchedule = trpc.scheduledReports.create.useMutation({
+    onSuccess: () => {
+      utils.scheduledReports.list.invalidate();
+      setShowSchedule(false);
+      toast.success("Broker report scheduled — recipients will receive it automatically");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  function handleScheduleSave() {
+    const emails = schedRecipients.split(/[,\n]+/).map(e => e.trim()).filter(Boolean);
+    if (!emails.length) { toast.error("Enter at least one recipient email"); return; }
+    createSchedule.mutate({
+      name: schedName || "Broker Performance Report",
+      reportType: "broker_report",
+      frequency: schedFreq as "daily" | "weekly" | "monthly" | "quarterly",
+      dayOfMonth: (schedFreq === "monthly" || schedFreq === "quarterly") ? (Number(schedDay) || 1) : undefined,
+      dayOfWeek: schedFreq === "weekly" ? (Number(schedDay) || 1) : undefined,
+      recipients: emails,
+    });
+  }
   const { data, isLoading } = trpc.broker.getBrokerReport.useQuery({ dateFrom, dateTo });
 
   function exportBrokerCsv() {
@@ -255,6 +281,9 @@ function BrokerReportTab() {
           </div>
           <Button size="sm" variant="outline" onClick={exportBrokerCsv} disabled={!data?.rows.length}>
             <Download className="w-3.5 h-3.5 mr-1.5" /> Export CSV
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setShowSchedule(true)}>
+            <CalendarClock className="w-3.5 h-3.5 mr-1.5" /> Schedule
           </Button>
         </div>
       </div>
@@ -319,6 +348,67 @@ function BrokerReportTab() {
           </table>
         </div>
       )}
+      {/* Schedule Report Dialog */}
+      <Dialog open={showSchedule} onOpenChange={setShowSchedule}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Schedule Broker Report</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label>Report Name</Label>
+              <Input className="mt-1.5" value={schedName} onChange={e => setSchedName(e.target.value)} placeholder="Broker Performance Report" />
+            </div>
+            <div>
+              <Label>Frequency</Label>
+              <Select value={schedFreq} onValueChange={setSchedFreq}>
+                <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="daily">Daily</SelectItem>
+                  <SelectItem value="weekly">Weekly</SelectItem>
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                  <SelectItem value="quarterly">Quarterly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {schedFreq === "weekly" && (
+              <div>
+                <Label>Day of Week</Label>
+                <Select value={schedDay} onValueChange={setSchedDay}>
+                  <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((d, i) => (
+                      <SelectItem key={i} value={String(i)}>{d}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {(schedFreq === "monthly" || schedFreq === "quarterly") && (
+              <div>
+                <Label>Day of Month</Label>
+                <Input type="number" min={1} max={28} className="mt-1.5" value={schedDay} onChange={e => setSchedDay(e.target.value)} placeholder="1" />
+              </div>
+            )}
+            <div>
+              <Label>Recipients (comma-separated emails)</Label>
+              <textarea
+                className="mt-1.5 w-full border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+                rows={3}
+                placeholder="alice@company.com, bob@company.com"
+                value={schedRecipients}
+                onChange={e => setSchedRecipients(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSchedule(false)}>Cancel</Button>
+            <Button onClick={handleScheduleSave} disabled={createSchedule.isPending}>
+              {createSchedule.isPending ? "Saving…" : "Save Schedule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

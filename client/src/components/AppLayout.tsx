@@ -146,6 +146,7 @@ function SidebarGroup({
   pendingDealsCount,
   pendingSignaturesCount,
   unreadBorrowerMessages,
+  pendingSubmissionsCount,
   collapsed,
   onToggle,
   products,
@@ -160,6 +161,7 @@ function SidebarGroup({
   pendingDealsCount: number;
   pendingSignaturesCount: number;
   unreadBorrowerMessages: number;
+  pendingSubmissionsCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -205,6 +207,7 @@ function SidebarGroup({
                 const isDeals = item.href === "/deals";
                 const isEsign = item.href === "/esign";
                 const isBorrowerMessages = item.href === "/borrower-messages";
+                const isSubmissionsQueue = item.href === "/broker-submissions";
 
                 return (
                   <button
@@ -249,7 +252,13 @@ function SidebarGroup({
                         {unreadBorrowerMessages > 99 ? "99+" : unreadBorrowerMessages}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Orange badge: pending broker submissions awaiting review */}
+                    {isSubmissionsQueue && pendingSubmissionsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-orange-500 text-white leading-none">
+                        {pendingSubmissionsCount > 99 ? "99+" : pendingSubmissionsCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -322,6 +331,14 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     retry: false,
   });
   const pendingSignaturesCount = pendingSignaturesData?.count ?? 0;
+
+  // Pending broker submissions (submitted + under_review) — orange badge on Submissions Queue link
+  const { data: pendingSubsData } = trpc.dashboard.getPendingSubmissions.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+    enabled: !isSuperAdmin,
+  });
+  const pendingSubmissionsCount = pendingSubsData?.count ?? 0;
 
   // Unread borrower messages — teal badge on Borrower Messages link
   const { data: portalStatsData } = trpc.borrower.getPortalStats.useQuery(undefined, {
@@ -423,6 +440,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pendingDealsCount={pendingDealsCount}
               pendingSignaturesCount={pendingSignaturesCount}
               unreadBorrowerMessages={unreadBorrowerMessages}
+              pendingSubmissionsCount={pendingSubmissionsCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}
