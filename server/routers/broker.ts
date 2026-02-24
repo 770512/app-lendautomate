@@ -448,20 +448,20 @@ export const brokerRouter = router({
   updateBroker: protectedProcedure
     .input(z.object({
       id: z.number().int().positive(),
-      firstName: z.string().min(1).max(100).optional(),
-      lastName: z.string().min(1).max(100).optional(),
-      email: z.string().email().optional(),
-      phone: z.string().max(30).optional(),
-      country: z.string().max(10).optional(),
-      stateProvince: z.string().max(50).optional(),
+      firstName: z.string().min(1).max(100).optional().nullable(),
+      lastName: z.string().min(1).max(100).optional().nullable(),
+      email: z.string().email().optional().nullable(),
+      phone: z.string().max(30).optional().nullable(),
+      country: z.string().max(10).optional().nullable(),
+      stateProvince: z.string().max(50).optional().nullable(),
       brokerageId: z.number().int().positive().nullable().optional(),
-      nmlsId: z.string().max(50).optional(),
-      licenseNumber: z.string().max(100).optional(),
+      nmlsId: z.string().max(50).optional().nullable(),
+      licenseNumber: z.string().max(100).optional().nullable(),
       licenseExpiryDate: z.string().nullable().optional(),
       defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).nullable().optional(),
       defaultFeeValue: z.number().min(0).nullable().optional(),
-      notes: z.string().optional(),
-      status: z.enum(["active", "inactive", "suspended"]).optional(),
+      notes: z.string().optional().nullable(),
+      status: z.enum(["active", "inactive", "suspended"]).optional().nullable(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -471,15 +471,15 @@ export const brokerRouter = router({
 
       const { id, ...rest } = input;
       const updateData: Record<string, unknown> = { updatedAt: new Date() };
-      if (rest.firstName !== undefined) updateData.firstName = rest.firstName;
-      if (rest.lastName !== undefined) updateData.lastName = rest.lastName;
-      if (rest.email !== undefined) updateData.email = rest.email;
-      if (rest.phone !== undefined) updateData.phone = rest.phone;
-      if (rest.country !== undefined) updateData.country = rest.country;
-      if (rest.stateProvince !== undefined) updateData.stateProvince = rest.stateProvince;
+      if (rest.firstName != null) updateData.firstName = rest.firstName;
+      if (rest.lastName != null) updateData.lastName = rest.lastName;
+      if (rest.email !== undefined) updateData.email = rest.email ?? null;
+      if (rest.phone !== undefined) updateData.phone = rest.phone ?? null;
+      if (rest.country !== undefined) updateData.country = rest.country ?? null;
+      if (rest.stateProvince !== undefined) updateData.stateProvince = rest.stateProvince ?? null;
       if (rest.brokerageId !== undefined) updateData.brokerageId = rest.brokerageId;
-      if (rest.nmlsId !== undefined) updateData.nmlsId = rest.nmlsId;
-      if (rest.licenseNumber !== undefined) updateData.licenseNumber = rest.licenseNumber;
+      if (rest.nmlsId !== undefined) updateData.nmlsId = rest.nmlsId ?? null;
+      if (rest.licenseNumber !== undefined) updateData.licenseNumber = rest.licenseNumber ?? null;
       if (rest.licenseExpiryDate !== undefined) updateData.licenseExpiryDate = rest.licenseExpiryDate ? new Date(rest.licenseExpiryDate) : null;
       if (rest.defaultFeeType !== undefined) updateData.defaultFeeType = rest.defaultFeeType;
       if (rest.defaultFeeValue !== undefined) updateData.defaultFeeValue = rest.defaultFeeValue !== null ? String(rest.defaultFeeValue) : null;
@@ -1156,4 +1156,77 @@ export const brokerRouter = router({
       await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "tenant_settings", entityId: String(tenantId), action: "update", after: input as Record<string, unknown> });
       return { success: true };
     }),
+  // ── BULK IMPORT ──────────────────────────────────────────────────────────────
+  importBrokerages: protectedProcedure
+    .input(z.object({
+      rows: z.array(z.object({
+        name: z.string().min(1).max(200),
+        city: z.string().max(100).optional().nullable(),
+        stateProvince: z.string().max(50).optional().nullable(),
+        country: z.string().max(10).optional().nullable(),
+        email: z.string().email().optional().nullable(),
+        phone: z.string().max(30).optional().nullable(),
+        website: z.string().optional().nullable(),
+        licenseNumber: z.string().max(100).optional().nullable(),
+        defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional().nullable(),
+        defaultFeeValue: z.number().min(0).optional().nullable(),
+        notes: z.string().optional().nullable(),
+      })).min(1).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      let created = 0;
+      let skipped = 0;
+      const errors: { row: number; name: string; reason: string }[] = [];
+
+      for (let i = 0; i < input.rows.length; i++) {
+        const row = input.rows[i];
+        try {
+          // Check for duplicate name within tenant
+          const [existing] = await db
+            .select({ id: brokerages.id })
+            .from(brokerages)
+            .where(and(eq(brokerages.tenantId, tenantId), eq(brokerages.name, row.name)))
+            .limit(1);
+          if (existing) {
+            skipped++;
+            errors.push({ row: i + 2, name: row.name, reason: "Duplicate name — already exists" });
+            continue;
+          }
+          await db.insert(brokerages).values({
+            tenantId,
+            name: row.name,
+            city: row.city ?? null,
+            stateProvince: row.stateProvince ?? null,
+            country: row.country ?? "US",
+            email: row.email ?? null,
+            phone: row.phone ?? null,
+            website: row.website || null,
+            licenseNumber: row.licenseNumber ?? null,
+            defaultFeeType: (row.defaultFeeType as any) ?? "PERCENT",
+            defaultFeeValue: row.defaultFeeValue != null ? String(row.defaultFeeValue) : null,
+            notes: row.notes ?? null,
+          } as any);
+          created++;
+        } catch (e: any) {
+          errors.push({ row: i + 2, name: row.name, reason: e?.message ?? "Unknown error" });
+        }
+      }
+
+      await createAuditLog({
+        tenantId,
+        userId: (ctx.user as any).id,
+        entityType: "brokerage",
+        entityId: "bulk_import",
+        action: "create",
+        after: { created, skipped, total: input.rows.length },
+      });
+
+      return { created, skipped, errors };
+    }),
+
 });
