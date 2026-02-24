@@ -5,11 +5,13 @@ import { getDb } from "../db";
 import {
   brokers, brokerages, brokerPortalSessions, brokerDealSubmissions,
   brokerCommissions, dealBrokerAssignments, deals, tenants, tenantSettings,
+  brokerActivityLog,
 } from "../../drizzle/schema";
-import { eq, and, desc, count, sum, sql, gte, lte } from "drizzle-orm";
+import { eq, and, desc, count, sum, sql, gte, lte, inArray } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { sendEmail } from "../_core/email";
 import { createDeal, generateLoanNumber } from "../deals.db";
+import { logBrokerActivity } from "../broker-activity";
 
 const SESSION_TTL_HOURS = 24;
 
@@ -669,5 +671,87 @@ export const brokerPortalRouter = router({
           )
         );
       return { count: Number(total) };
+    }),
+
+  // ─── Admin: get activity log for a broker ─────────────────────────────────
+  getActivityLog: protectedProcedure
+    .input(z.object({
+      brokerId: z.number().int().positive(),
+      page: z.number().int().min(1).default(1),
+      limit: z.number().int().min(1).max(100).default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const offset = (input.page - 1) * input.limit;
+      const [rows, [{ total }]] = await Promise.all([
+        db.select()
+          .from(brokerActivityLog)
+          .where(and(
+            eq(brokerActivityLog.tenantId, tenantId),
+            eq(brokerActivityLog.brokerId, input.brokerId),
+          ))
+          .orderBy(desc(brokerActivityLog.createdAt))
+          .limit(input.limit)
+          .offset(offset),
+        db.select({ total: count() })
+          .from(brokerActivityLog)
+          .where(and(
+            eq(brokerActivityLog.tenantId, tenantId),
+            eq(brokerActivityLog.brokerId, input.brokerId),
+          )),
+      ]);
+      return { data: rows, total: Number(total), page: input.page, limit: input.limit };
+    }),
+
+  // ─── Admin: bulk update submission statuses ──────────────────────────────
+  bulkUpdateSubmissionStatus: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.number().int().positive()).min(1).max(100),
+      status: z.enum(["under_review", "approved", "declined"]),
+      lenderNotes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const user = ctx.user as any;
+      const tenantId = user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const existing = await db.select({
+        id: brokerDealSubmissions.id,
+        brokerId: brokerDealSubmissions.brokerId,
+      })
+        .from(brokerDealSubmissions)
+        .where(and(
+          eq(brokerDealSubmissions.tenantId, tenantId),
+          inArray(brokerDealSubmissions.id, input.ids),
+        ));
+      if (existing.length === 0) throw new TRPCError({ code: "NOT_FOUND" });
+      const validIds = existing.map((r) => r.id);
+      await db.update(brokerDealSubmissions)
+        .set({
+          status: input.status,
+          lenderNotes: input.lenderNotes ?? null,
+          reviewedByUserId: user.id,
+          reviewedAt: new Date(),
+        })
+        .where(inArray(brokerDealSubmissions.id, validIds));
+      const uniqueBrokerIds = Array.from(new Set(existing.map((r) => r.brokerId)));
+      await Promise.all(uniqueBrokerIds.map((brokerId) => {
+        const affected = existing.filter((r) => r.brokerId === brokerId).length;
+        return logBrokerActivity({
+          tenantId,
+          brokerId,
+          eventType: "status_changed",
+          description: `Bulk status update: ${affected} submission${affected !== 1 ? 's' : ''} → ${input.status.replace('_', ' ')}`,
+          metadata: { ids: validIds, newStatus: input.status, actorId: user.id },
+          actorType: "lender",
+          actorId: user.id,
+          actorName: user.name ?? user.email,
+        });
+      }));
+      return { updated: validIds.length };
     }),
 });

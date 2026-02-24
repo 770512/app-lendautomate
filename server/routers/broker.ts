@@ -16,6 +16,9 @@ import {
 import { getDb } from "../db";
 import { createAuditLog } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
+import { sendEmail } from "../_core/email";
+import { logBrokerActivity } from "../broker-activity";
+import { tenants } from "../../drizzle/schema";
 
 // ─────────────────────────────────────────────
 // HELPERS
@@ -388,11 +391,59 @@ export const brokerRouter = router({
         notes: input.notes ?? null,
       } as InsertBroker);
 
-      const id = result.insertId as number;
+       const id = result.insertId as number;
       await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "broker", entityId: String(id), action: "create", after: { name: `${input.firstName} ${input.lastName}`, email: input.email } });
+      // Log activity
+      await logBrokerActivity({
+        tenantId,
+        brokerId: id,
+        eventType: "broker_created",
+        description: `Broker account created by ${(ctx.user as any).name ?? (ctx.user as any).email ?? 'system'}`,
+        actorType: "lender",
+        actorId: (ctx.user as any).id,
+        actorName: (ctx.user as any).name ?? (ctx.user as any).email,
+      });
+      // Send onboarding welcome email with portal login link
+      try {
+        const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+        const portalUrl = `${process.env.VITE_OAUTH_PORTAL_URL || 'https://app.lendautomate.com'}/broker-portal/login`;
+        await sendEmail({
+          to: input.email,
+          subject: `Welcome to ${tenant?.name ?? 'LendAutomate'} \u2014 Your Broker Portal Access`,
+          html: `
+            <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:32px 24px">
+              <div style="text-align:center;margin-bottom:28px">
+                ${tenant?.logoUrl ? `<img src="${tenant.logoUrl}" alt="${tenant.name}" style="height:44px;object-fit:contain" />` : `<h2 style="color:${tenant?.primaryColor ?? '#1e3a5f'};margin:0">${tenant?.name ?? 'LendAutomate'}</h2>`}
+              </div>
+              <h1 style="font-size:22px;font-weight:700;color:#111;margin-bottom:8px">Welcome, ${input.firstName}!</h1>
+              <p style="color:#555;margin-bottom:16px">You've been added as a broker on <strong>${tenant?.name ?? 'LendAutomate'}</strong>. You can now submit deals, track commissions, and monitor your pipeline through the Broker Portal.</p>
+              <h3 style="font-size:15px;font-weight:600;color:#111;margin-bottom:8px">How to get started:</h3>
+              <ol style="color:#555;padding-left:20px;margin-bottom:24px">
+                <li style="margin-bottom:8px">Visit the Broker Portal and enter your email address.</li>
+                <li style="margin-bottom:8px">You'll receive a magic login link \u2014 click it to access your dashboard.</li>
+                <li style="margin-bottom:8px">Use the <strong>Submit Deal</strong> button to submit new loan opportunities.</li>
+                <li>Track your commissions and leaderboard position in real time.</li>
+              </ol>
+              <div style="text-align:center;margin-bottom:24px">
+                <a href="${portalUrl}" style="background:${tenant?.primaryColor ?? '#1e3a5f'};color:#fff;padding:13px 32px;border-radius:6px;text-decoration:none;font-weight:600;font-size:15px">Access Broker Portal</a>
+              </div>
+              <p style="color:#888;font-size:12px">If you have questions, reply to this email or contact your lender directly.</p>
+              <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+              <p style="color:#aaa;font-size:11px;text-align:center">${tenant?.name ?? 'LendAutomate'} \u00b7 Broker Portal</p>
+            </div>`,
+        });
+        await logBrokerActivity({
+          tenantId,
+          brokerId: id,
+          eventType: "onboarding_email_sent",
+          description: `Onboarding welcome email sent to ${input.email}`,
+          actorType: "system",
+        });
+      } catch (e) {
+        console.error("[Broker] Failed to send onboarding email:", e);
+      }
       return { id };
     }),
-
   updateBroker: protectedProcedure
     .input(z.object({
       id: z.number().int().positive(),

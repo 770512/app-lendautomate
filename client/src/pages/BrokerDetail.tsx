@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, UserCheck, Building2, Phone, Mail,
   FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown, ShieldOff,
+  Activity, LogIn, LogOut, Send, RefreshCw, UserPlus, Settings, ShieldX, Link2, Mail as MailIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -55,6 +56,7 @@ export default function BrokerDetail() {
   const [reviewNotes, setReviewNotes] = useState("");
   const [submissionsPage, setSubmissionsPage] = useState(1);
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
+  const [activityPage, setActivityPage] = useState(1);
   const utils = trpc.useUtils();
 
   const { data: broker, isLoading } = trpc.broker.getBroker.useQuery({ id }, { enabled: !!id });
@@ -70,6 +72,10 @@ export default function BrokerDetail() {
   });
   const { data: commissionsData } = trpc.broker.getBrokerCommissions.useQuery({ brokerId: id }, { enabled: !!id });
   const { data: brokeragesData } = trpc.broker.listBrokerages.useQuery({ page: 1, limit: 100 });
+  const { data: activityData } = trpc.brokerPortal.getActivityLog.useQuery(
+    { brokerId: id, page: activityPage, limit: 30 },
+    { enabled: !!id },
+  );
   const { data: submissionsData, refetch: refetchSubmissions } = trpc.brokerPortal.listAllSubmissions.useQuery(
     { page: submissionsPage },
     { enabled: !!id },
@@ -217,6 +223,7 @@ export default function BrokerDetail() {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="deals">Deals ({deals.length})</TabsTrigger>
           <TabsTrigger value="commissions">Commissions ({commissions.length})</TabsTrigger>
+          <TabsTrigger value="activity" className="gap-1.5"><Activity className="w-3.5 h-3.5" />Activity</TabsTrigger>
           <TabsTrigger value="submissions" className="gap-1.5">
             <ClipboardList className="w-3.5 h-3.5" />
             Submissions {brokerSubmissions.length > 0 ? `(${brokerSubmissions.length})` : ""}
@@ -428,8 +435,59 @@ export default function BrokerDetail() {
             </div>
           )}
         </TabsContent>
-      </Tabs>
 
+        {/* Activity Log Tab */}
+        <TabsContent value="activity" className="mt-4">
+          <div className="space-y-0.5">
+            {!activityData || activityData.data.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <Activity className="h-8 w-8 mx-auto mb-2 opacity-40" />
+                <p className="text-sm">No activity recorded yet.</p>
+              </div>
+            ) : (
+              <>
+                {activityData.data.map((entry: any) => {
+                  const iconMap: Record<string, React.ReactNode> = {
+                    portal_login: <LogIn className="h-4 w-4 text-emerald-500" />,
+                    portal_logout: <LogOut className="h-4 w-4 text-slate-400" />,
+                    submission_created: <Send className="h-4 w-4 text-blue-500" />,
+                    submission_updated: <RefreshCw className="h-4 w-4 text-amber-500" />,
+                    status_changed: <RefreshCw className="h-4 w-4 text-purple-500" />,
+                    broker_created: <UserPlus className="h-4 w-4 text-emerald-500" />,
+                    broker_updated: <Settings className="h-4 w-4 text-slate-500" />,
+                    portal_access_revoked: <ShieldX className="h-4 w-4 text-red-500" />,
+                    magic_link_sent: <Link2 className="h-4 w-4 text-blue-400" />,
+                    onboarding_email_sent: <MailIcon className="h-4 w-4 text-indigo-500" />,
+                  };
+                  return (
+                    <div key={entry.id} className="flex items-start gap-3 py-3 border-b last:border-0">
+                      <div className="mt-0.5 shrink-0">{iconMap[entry.eventType] ?? <Activity className="h-4 w-4 text-muted-foreground" />}</div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm">{entry.description}</p>
+                        {entry.actorName && (
+                          <p className="text-xs text-muted-foreground mt-0.5">by {entry.actorName} ({entry.actorType})</p>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted-foreground shrink-0">
+                        {new Date(entry.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  );
+                })}
+                {activityData.total > 30 && (
+                  <div className="flex justify-between items-center pt-3">
+                    <span className="text-xs text-muted-foreground">{activityData.total} total events</span>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" disabled={activityPage === 1} onClick={() => setActivityPage(p => p - 1)}>Previous</Button>
+                      <Button variant="outline" size="sm" disabled={activityPage * 30 >= activityData.total} onClick={() => setActivityPage(p => p + 1)}>Next</Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
       {/* Review Submission Dialog */}
       <Dialog open={!!reviewSubmission} onOpenChange={(o) => !o && setReviewSubmission(null)}>
         <DialogContent className="max-w-md">

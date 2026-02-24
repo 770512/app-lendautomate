@@ -8,8 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare } from "lucide-react";
 import { Link } from "wouter";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   draft:        { label: "Draft",        color: "bg-gray-100 text-gray-700" },
@@ -32,6 +33,8 @@ export default function BrokerSubmissions() {
   const [reviewDialog, setReviewDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [newStatus, setNewStatus] = useState<string>("");
   const [lenderNotes, setLenderNotes] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkUpdating, setBulkUpdating] = useState(false);
 
   const limit = 20;
   const { data, isLoading, refetch } = trpc.brokerPortal.listAllSubmissions.useQuery({
@@ -39,6 +42,19 @@ export default function BrokerSubmissions() {
     status: statusFilter !== "all" ? statusFilter as any : undefined,
   });
 
+  const bulkUpdateStatus = trpc.brokerPortal.bulkUpdateSubmissionStatus.useMutation({
+    onSuccess: (res) => {
+      toast.success(`${res.updated} submission${res.updated !== 1 ? 's' : ''} moved to Under Review.`);
+      utils.brokerPortal.listAllSubmissions.invalidate();
+      utils.dashboard.getPendingSubmissions.invalidate();
+      setSelectedIds(new Set());
+      setBulkUpdating(false);
+    },
+    onError: (err) => {
+      toast.error(err.message);
+      setBulkUpdating(false);
+    },
+  });
   const updateStatus = trpc.brokerPortal.updateSubmissionStatus.useMutation({
     onSuccess: () => {
       toast.success("Status updated — broker has been notified by email.");
@@ -82,6 +98,26 @@ export default function BrokerSubmissions() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
+      {/* Bulk action bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 mb-4 px-4 py-2.5 bg-primary/5 border border-primary/20 rounded-lg">
+          <CheckSquare className="h-4 w-4 text-primary" />
+          <span className="text-sm font-medium">{selectedIds.size} submission{selectedIds.size !== 1 ? 's' : ''} selected</span>
+          <div className="flex gap-2 ml-auto">
+            <Button size="sm" variant="outline" onClick={() => setSelectedIds(new Set())}>Clear</Button>
+            <Button
+              size="sm"
+              disabled={bulkUpdating}
+              onClick={() => {
+                setBulkUpdating(true);
+                bulkUpdateStatus.mutate({ ids: Array.from(selectedIds), status: "under_review" });
+              }}
+            >
+              {bulkUpdating ? "Updating…" : "Mark as Under Review"}
+            </Button>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
@@ -128,6 +164,16 @@ export default function BrokerSubmissions() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40">
+              <th className="px-4 py-3 w-10">
+                <Checkbox
+                  checked={filtered.length > 0 && filtered.every((s: any) => selectedIds.has(s.id))}
+                  onCheckedChange={(checked) => {
+                    if (checked) setSelectedIds(new Set(filtered.map((s: any) => s.id)));
+                    else setSelectedIds(new Set());
+                  }}
+                  aria-label="Select all"
+                />
+              </th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Borrower</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Broker</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Amount</th>
@@ -142,7 +188,7 @@ export default function BrokerSubmissions() {
             {isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b">
-                  {Array.from({ length: 8 }).map((_, j) => (
+                  {Array.from({ length: 9 }).map((_, j) => (
                     <td key={j} className="px-4 py-3">
                       <div className="h-4 bg-muted animate-pulse rounded w-24" />
                     </td>
@@ -161,7 +207,20 @@ export default function BrokerSubmissions() {
               filtered.map((sub: Record<string, any>) => {
                 const st = STATUS_LABELS[sub.status] ?? { label: sub.status, color: "bg-gray-100 text-gray-700" };
                 return (
-                  <tr key={sub.id} className="border-b hover:bg-muted/20 transition-colors">
+                  <tr key={sub.id} className={`border-b hover:bg-muted/20 transition-colors ${selectedIds.has(sub.id) ? 'bg-primary/5' : ''}`}>
+                    <td className="px-4 py-3 w-10">
+                      <Checkbox
+                        checked={selectedIds.has(sub.id)}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds(prev => {
+                            const next = new Set(prev);
+                            if (checked) next.add(sub.id); else next.delete(sub.id);
+                            return next;
+                          });
+                        }}
+                        aria-label={`Select submission ${sub.id}`}
+                      />
+                    </td>
                     <td className="px-4 py-3 font-medium">
                       {sub.borrowerFirstName} {sub.borrowerLastName}
                     </td>

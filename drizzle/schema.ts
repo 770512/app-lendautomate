@@ -2436,3 +2436,35 @@ export const brokerDealSubmissions = mysqlTable("broker_deal_submissions", {
 ]);
 export type BrokerDealSubmission = typeof brokerDealSubmissions.$inferSelect;
 export type InsertBrokerDealSubmission = typeof brokerDealSubmissions.$inferInsert;
+
+// ── Broker Activity Log ──────────────────────────────────────────────────────
+export const brokerActivityLog = mysqlTable("broker_activity_log", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  eventType: mysqlEnum("eventType", [
+    "portal_login",
+    "portal_logout",
+    "submission_created",
+    "submission_updated",
+    "status_changed",
+    "broker_created",
+    "broker_updated",
+    "portal_access_revoked",
+    "magic_link_sent",
+    "onboarding_email_sent",
+  ]).notNull(),
+  description: varchar("description", { length: 500 }).notNull(),
+  metadata: json("metadata"),
+  actorType: mysqlEnum("actorType", ["broker", "lender", "system"]).default("system").notNull(),
+  actorId: int("actorId"),
+  actorName: varchar("actorName", { length: 200 }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_bal_tenantId").on(t.tenantId),
+  index("idx_bal_brokerId").on(t.brokerId),
+  index("idx_bal_eventType").on(t.eventType),
+  index("idx_bal_createdAt").on(t.createdAt),
+]);
+export type BrokerActivityLog = typeof brokerActivityLog.$inferSelect;
+export type InsertBrokerActivityLog = typeof brokerActivityLog.$inferInsert;
