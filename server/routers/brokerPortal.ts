@@ -428,6 +428,8 @@ export const brokerPortalRouter = router({
           borrowerLastName: brokerDealSubmissions.borrowerLastName,
           borrowerEmail: brokerDealSubmissions.borrowerEmail,
           loanAmount: brokerDealSubmissions.loanAmount,
+          propertyAddress: brokerDealSubmissions.propertyAddress,
+          propertyCity: brokerDealSubmissions.propertyCity,
           propertyState: brokerDealSubmissions.propertyState,
           productType: brokerDealSubmissions.productType,
           ltv: brokerDealSubmissions.ltv,

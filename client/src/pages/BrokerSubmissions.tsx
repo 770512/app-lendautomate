@@ -102,7 +102,7 @@ export default function BrokerSubmissions() {
     return (
       s.borrowerFirstName?.toLowerCase().includes(q) ||
       s.borrowerLastName?.toLowerCase().includes(q) ||
-      s.brokerName?.toLowerCase().includes(q) ||
+      `${s.brokerFirstName ?? ""} ${s.brokerLastName ?? ""}`.toLowerCase().includes(q) ||
       s.propertyAddress?.toLowerCase().includes(q)
     );
   });
@@ -261,9 +261,9 @@ export default function BrokerSubmissions() {
                       {sub.borrowerFirstName} {sub.borrowerLastName}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      <Link href={`/brokers/${sub.brokerId}`} className="hover:text-primary hover:underline">
-                        {sub.brokerName ?? "—"}
-                      </Link>
+                      {sub.brokerFirstName || sub.brokerLastName
+                        ? `${sub.brokerFirstName ?? ""} ${sub.brokerLastName ?? ""}`.trim()
+                        : "—"}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">{fmt(sub.loanAmount)}</td>
                     <td className="px-4 py-3 text-muted-foreground capitalize">{sub.productType ?? "—"}</td>
@@ -271,7 +271,7 @@ export default function BrokerSubmissions() {
                       {sub.propertyAddress ? `${sub.propertyAddress}, ${sub.propertyCity ?? ""}` : "—"}
                     </td>
                     <td className="px-4 py-3 text-muted-foreground text-xs">
-                      {sub.submittedAt ? new Date(sub.submittedAt).toLocaleDateString() : "—"}
+                      {sub.createdAt ? new Date(sub.createdAt).toLocaleDateString() : "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${st.color}`}>
@@ -346,7 +346,7 @@ export default function BrokerSubmissions() {
                 </div>
                 <div>
                   <p className="text-muted-foreground text-xs mb-0.5">Broker</p>
-                  <p className="font-medium">{reviewDialog.submission.brokerName ?? "—"}</p>
+                  <p className="font-medium">{reviewDialog.submission.brokerFirstName || reviewDialog.submission.brokerLastName ? `${reviewDialog.submission.brokerFirstName ?? ""} ${reviewDialog.submission.brokerLastName ?? ""}`.trim() : "—"}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground text-xs mb-0.5">Loan Amount</p>
@@ -516,7 +516,7 @@ export default function BrokerSubmissions() {
             {reopenDialog.submission && (
               <div className="bg-muted/40 rounded p-3 text-sm">
                 <p className="font-medium">{reopenDialog.submission.borrowerFirstName} {reopenDialog.submission.borrowerLastName}</p>
-                <p className="text-muted-foreground text-xs mt-0.5">{fmt(reopenDialog.submission.loanAmount)} · {reopenDialog.submission.brokerName}</p>
+                <p className="text-muted-foreground text-xs mt-0.5">{fmt(reopenDialog.submission.loanAmount)} · {reopenDialog.submission.brokerFirstName || reopenDialog.submission.brokerLastName ? `${reopenDialog.submission.brokerFirstName ?? ""} ${reopenDialog.submission.brokerLastName ?? ""}`.trim() : "—"}</p>
               </div>
             )}
             <div>
