@@ -180,19 +180,19 @@ export const brokerRouter = router({
   updateBrokerage: protectedProcedure
     .input(z.object({
       id: z.number().int().positive(),
-      name: z.string().min(1).max(200).optional(),
-      city: z.string().max(100).optional(),
-      stateProvince: z.string().max(50).optional(),
-      country: z.string().max(10).optional(),
-      address: z.string().optional(),
-      email: z.string().email().optional(),
-      phone: z.string().max(30).optional(),
-      website: z.string().url().optional().or(z.literal("")),
+      name: z.string().min(1).max(200).optional().nullable(),
+      city: z.string().max(100).optional().nullable(),
+      stateProvince: z.string().max(50).optional().nullable(),
+      country: z.string().max(10).optional().nullable(),
+      address: z.string().optional().nullable(),
+      email: z.string().email().optional().nullable(),
+      phone: z.string().max(30).optional().nullable(),
+      website: z.union([z.string().url(), z.literal(""), z.null()]).optional(),
       bdmUserId: z.number().int().positive().nullable().optional(),
-      defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional(),
-      defaultFeeValue: z.number().min(0).optional(),
-      notes: z.string().optional(),
-      status: z.enum(["active", "inactive"]).optional(),
+      defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional().nullable(),
+      defaultFeeValue: z.number().min(0).optional().nullable(),
+      notes: z.string().optional().nullable(),
+      status: z.enum(["active", "inactive"]).optional().nullable(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -202,19 +202,19 @@ export const brokerRouter = router({
 
       const { id, ...rest } = input;
       const updateData: Record<string, unknown> = { updatedAt: new Date() };
-      if (rest.name !== undefined) updateData.name = rest.name;
-      if (rest.city !== undefined) updateData.city = rest.city;
-      if (rest.stateProvince !== undefined) updateData.stateProvince = rest.stateProvince;
-      if (rest.country !== undefined) updateData.country = rest.country;
-      if (rest.address !== undefined) updateData.address = rest.address;
-      if (rest.email !== undefined) updateData.email = rest.email;
-      if (rest.phone !== undefined) updateData.phone = rest.phone;
+      if (rest.name != null) updateData.name = rest.name;
+      if (rest.city !== undefined) updateData.city = rest.city ?? null;
+      if (rest.stateProvince !== undefined) updateData.stateProvince = rest.stateProvince ?? null;
+      if (rest.country !== undefined) updateData.country = rest.country ?? null;
+      if (rest.address !== undefined) updateData.address = rest.address ?? null;
+      if (rest.email !== undefined) updateData.email = rest.email ?? null;
+      if (rest.phone !== undefined) updateData.phone = rest.phone ?? null;
       if (rest.website !== undefined) updateData.website = rest.website || null;
       if (rest.bdmUserId !== undefined) updateData.bdmUserId = rest.bdmUserId;
-      if (rest.defaultFeeType !== undefined) updateData.defaultFeeType = rest.defaultFeeType;
-      if (rest.defaultFeeValue !== undefined) updateData.defaultFeeValue = String(rest.defaultFeeValue);
-      if (rest.notes !== undefined) updateData.notes = rest.notes;
-      if (rest.status !== undefined) updateData.status = rest.status;
+      if (rest.defaultFeeType !== undefined) updateData.defaultFeeType = rest.defaultFeeType ?? null;
+      if (rest.defaultFeeValue !== undefined) updateData.defaultFeeValue = rest.defaultFeeValue != null ? String(rest.defaultFeeValue) : null;
+      if (rest.notes !== undefined) updateData.notes = rest.notes ?? null;
+      if (rest.status !== undefined) updateData.status = rest.status ?? null;
 
       await db.update(brokerages).set(updateData as any).where(and(eq(brokerages.id, id), eq(brokerages.tenantId, tenantId)));
       await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "brokerage", entityId: String(id), action: "update", after: rest as Record<string, unknown> });
