@@ -1059,3 +1059,9 @@
 - [x] Bulk deal status update — already implemented: checkboxes + Mark as Under Review in admin Submissions Queue
 - [x] listSubmissions backend now excludes drafts by default (no status filter = non-draft only)
 - [x] My Deals table rows are now clickable, opening the deal detail dialog with timeline
+
+## Sprint — Account Merge, Data Backfill, Search Improvement
+
+- [x] Merge duplicate vivghai@gmail.com user accounts (id=4 and id=30001) into one
+- [x] Backfill createdAt from updatedAt for broker_deal_submissions rows where createdAt is null
+- [x] Extend admin Submissions Queue search to include broker first/last name

@@ -1,0 +1,9 @@
+{
+  "query": "-- Reassign all FK references from duplicate user (id=30001) to primary user (id=4)\nUPDATE deal_timeline SET userId = 4 WHERE userId = 30001;\nUPDATE funds SET managedBy = 4 WHERE managedBy = 30001;\nUPDATE investors SET userId = 4 WHERE userId = 30001;\nUPDATE investors SET createdBy = 4 WHERE createdBy = 30001;\nUPDATE capital_calls SET issuedBy = 4 WHERE issuedBy = 30001;\nUPDATE automation_rules SET createdBy = 4 WHERE createdBy = 30001;\nUPDATE tax_forms SET generatedBy = 4 WHERE generatedBy = 30001;\nUPDATE credit_scorecards SET createdBy = 4 WHERE createdBy = 30001;\nUPDATE scorecard_decisions SET runBy = 4 WHERE runBy = 30001;\nUPDATE audit_log SET userId = 4 WHERE userId = 30001;\n\n-- Now delete the duplicate user record\nDELETE FROM users WHERE id = 30001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Reassign all FK references from duplicate user (id=30001) to primary user (id=4)\nUPDATE deal_timeline SET userId = 4 WHERE userId = 30001;\nUPDATE funds SET managedBy = 4 WHERE managedBy = 30001;\nUPDATE investors SET userId = 4 WHERE userId = 30001;\nUPDATE investors SET createdBy = 4 WHERE createdBy = 30001;\nUPDATE capital_calls SET issuedBy = 4 WHERE issuedBy = 30001;\nUPDATE automation_rules SET createdBy = 4 WHERE createdBy = 30001;\nUPDATE tax_forms SET generatedBy = 4 WHERE generatedBy = 30001;\nUPDATE credit_scorecards SET createdBy = 4 WHERE createdBy = 30001;\nUPDATE scorecard_decisions SET runBy = 4 WHERE runBy = 30001;\nUPDATE audit_log SET userId = 4 WHERE userId = 30001;\n\n-- Now delete the duplicate user record\nDELETE FROM users WHERE id = 30001;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3852
+}

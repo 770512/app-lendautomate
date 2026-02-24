@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,12 @@ export default function BrokerSubmissions() {
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Debounce search to avoid firing a query on every keystroke
+  useEffect(() => {
+    const t = setTimeout(() => { setDebouncedSearch(search); setPage(1); }, 350);
+    return () => clearTimeout(t);
+  }, [search]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [reviewDialog, setReviewDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [newStatus, setNewStatus] = useState<string>("");
@@ -59,6 +65,7 @@ export default function BrokerSubmissions() {
   const { data, isLoading, refetch } = trpc.brokerPortal.listAllSubmissions.useQuery({
     page,
     status: statusFilter !== "all" ? statusFilter as any : undefined,
+    search: debouncedSearch || undefined,
   });
 
   const bulkUpdateStatus = trpc.brokerPortal.bulkUpdateSubmissionStatus.useMutation({
@@ -96,16 +103,8 @@ export default function BrokerSubmissions() {
     },
   });
 
-  const filtered = (data?.data ?? []).filter((s: any) => {
-    if (!search) return true;
-    const q = search.toLowerCase();
-    return (
-      s.borrowerFirstName?.toLowerCase().includes(q) ||
-      s.borrowerLastName?.toLowerCase().includes(q) ||
-      `${s.brokerFirstName ?? ""} ${s.brokerLastName ?? ""}`.toLowerCase().includes(q) ||
-      s.propertyAddress?.toLowerCase().includes(q)
-    );
-  });
+  // Search is now server-side — no client-side filtering needed
+  const filtered = data?.data ?? [];
 
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / limit);

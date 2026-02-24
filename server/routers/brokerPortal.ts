@@ -9,7 +9,7 @@ import {
   commissionDisputes,
 } from "../../drizzle/schema";
 import { storagePut } from "../storage";
-import { eq, and, desc, count, sum, sql, gte, lte, inArray, ne } from "drizzle-orm";
+import { eq, and, or, desc, count, sum, sql, gte, lte, inArray, ne } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { sendEmail, getSiteUrl } from "../_core/email";
 import { createDeal, generateLoanNumber } from "../deals.db";
@@ -403,7 +403,7 @@ export const brokerPortalRouter = router({
 
   // ─── Lender-side: list all submissions for review ─────────────────────────
   listAllSubmissions: protectedProcedure
-    .input(z.object({ status: z.string().optional(), page: z.number().default(1) }))
+    .input(z.object({ status: z.string().optional(), page: z.number().default(1), search: z.string().optional() }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
@@ -418,6 +418,20 @@ export const brokerPortalRouter = router({
       ];
       if (input.status && input.status !== "all") {
         conditions.push(eq(brokerDealSubmissions.status, input.status as any));
+      }
+      if (input.search && input.search.trim()) {
+        const term = `%${input.search.trim()}%`;
+        conditions.push(
+          or(
+            sql`${brokerDealSubmissions.borrowerFirstName} LIKE ${term}`,
+            sql`${brokerDealSubmissions.borrowerLastName} LIKE ${term}`,
+            sql`CONCAT(${brokerDealSubmissions.borrowerFirstName}, ' ', ${brokerDealSubmissions.borrowerLastName}) LIKE ${term}`,
+            sql`${brokerDealSubmissions.propertyAddress} LIKE ${term}`,
+            sql`${brokers.firstName} LIKE ${term}`,
+            sql`${brokers.lastName} LIKE ${term}`,
+            sql`CONCAT(${brokers.firstName}, ' ', ${brokers.lastName}) LIKE ${term}`,
+          )!
+        );
       }
       const rows = await db
         .select({

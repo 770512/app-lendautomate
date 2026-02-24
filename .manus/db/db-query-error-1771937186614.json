@@ -1,0 +1,8 @@
+{
+  "query": "-- Step 1: Reassign audit_log rows from id=30001 to id=4\nUPDATE audit_log SET userId = 4 WHERE userId = 30001;\n\n-- Step 2: Clear the local openId on id=4 (it was a placeholder) and set the real OAuth openId\nUPDATE users SET openId = 'V9QXpZXrxb8zvuELKSzoyv' WHERE id = 4;\n\n-- Step 3: Delete the now-redundant OAuth duplicate user (id=30001)\nDELETE FROM users WHERE id = 30001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Step 1: Reassign audit_log rows from id=30001 to id=4\nUPDATE audit_log SET userId = 4 WHERE userId = 30001;\n\n-- Step 2: Clear the local openId on id=4 (it was a placeholder) and set the real OAuth openId\nUPDATE users SET openId = 'V9QXpZXrxb8zvuELKSzoyv' WHERE id = 4;\n\n-- Step 3: Delete the now-redundant OAuth duplicate user (id=30001)\nDELETE FROM users WHERE id = 30001;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1062 (23000) at line 5: Duplicate entry '?' for key 'users.users_openId_unique'"
+  ]
+}

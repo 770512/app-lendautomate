@@ -1,0 +1,8 @@
+{
+  "query": "-- Step 1: Clear the local placeholder openId on id=4 so the unique constraint won't block the update\nUPDATE users SET openId = NULL WHERE id = 4;\n\n-- Step 2: Set the real OAuth openId on id=4\nUPDATE users SET openId = 'V9QXpZXrxb8zvuELKSzoyv' WHERE id = 4;\n\n-- Step 3: Reassign audit_log from id=30001 to id=4\nUPDATE audit_log SET userId = 4 WHERE userId = 30001;\n\n-- Step 4: Delete the duplicate OAuth user record\nDELETE FROM users WHERE id = 30001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Step 1: Clear the local placeholder openId on id=4 so the unique constraint won't block the update\nUPDATE users SET openId = NULL WHERE id = 4;\n\n-- Step 2: Set the real OAuth openId on id=4\nUPDATE users SET openId = 'V9QXpZXrxb8zvuELKSzoyv' WHERE id = 4;\n\n-- Step 3: Reassign audit_log from id=30001 to id=4\nUPDATE audit_log SET userId = 4 WHERE userId = 30001;\n\n-- Step 4: Delete the duplicate OAuth user record\nDELETE FROM users WHERE id = 30001;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1048 (23000) at line 2: Column 'openId' cannot be null"
+  ]
+}

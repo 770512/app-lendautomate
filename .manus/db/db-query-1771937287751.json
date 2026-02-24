@@ -1,0 +1,13 @@
+{
+  "query": "-- Check how many rows need backfilling\nSELECT COUNT(*) as null_createdAt FROM broker_deal_submissions WHERE createdAt IS NULL;\n\n-- Backfill createdAt from updatedAt for all rows where createdAt is null\nUPDATE broker_deal_submissions SET createdAt = updatedAt WHERE createdAt IS NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Check how many rows need backfilling\nSELECT COUNT(*) as null_createdAt FROM broker_deal_submissions WHERE createdAt IS NULL;\n\n-- Backfill createdAt from updatedAt for all rows where createdAt is null\nUPDATE broker_deal_submissions SET createdAt = updatedAt WHERE createdAt IS NULL;",
+  "rows": [
+    {
+      "null_createdAt": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "null_createdAt\n0\n",
+  "stderr": "",
+  "execution_time_ms": 1797
+}
