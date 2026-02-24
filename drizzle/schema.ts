@@ -2317,6 +2317,7 @@ export const brokers = mysqlTable("brokers", {
   licenseNumber: varchar("licenseNumber", { length: 100 }),
   licenseExpiryDate: date("licenseExpiryDate"),
   licenseDocumentUrl: varchar("licenseDocumentUrl", { length: 1000 }),
+  profilePictureUrl: varchar("profilePictureUrl", { length: 1000 }),
   defaultFeeType: mysqlEnum("defaultFeeType", ["FLAT", "PERCENT", "POINTS"]),
   defaultFeeValue: decimal("defaultFeeValue", { precision: 10, scale: 4 }),
   notes: text("notes"),

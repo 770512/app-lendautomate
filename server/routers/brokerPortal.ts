@@ -1363,11 +1363,11 @@ export const brokerPortalRouter = router({
         stateProvince: broker.stateProvince ?? null,
         nmlsId: broker.nmlsId ?? null,
         licenseNumber: broker.licenseNumber ?? null,
-        licenseExpiryDate: broker.licenseExpiryDate ?? null,
+         licenseExpiryDate: broker.licenseExpiryDate ?? null,
+        profilePictureUrl: broker.profilePictureUrl ?? null,
         brokerage: brokerage ?? null,
       };
     }),
-
   updateProfile: publicProcedure
     .input(z.object({
       token: z.string(),
@@ -1395,5 +1395,28 @@ export const brokerPortalRouter = router({
         licenseExpiryDate: input.licenseExpiryDate ? new Date(input.licenseExpiryDate) : null,
       }).where(eq(brokers.id, broker.id));
       return { success: true };
+    }),
+
+  uploadProfilePicture: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      fileName: z.string(),
+      mimeType: z.string().refine(v => v.startsWith("image/"), { message: "Only image files are allowed" }),
+      fileSize: z.number().max(5 * 1024 * 1024, { message: "File must be under 5MB" }),
+      fileDataBase64: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const ext = input.fileName.split(".").pop()?.toLowerCase() ?? "jpg";
+      const suffix = Math.random().toString(36).slice(2, 10);
+      const fileKey = `broker-profiles/${broker.tenantId}/${broker.id}/avatar-${suffix}.${ext}`;
+      const fileBuffer = Buffer.from(input.fileDataBase64, "base64");
+      const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      await db.update(brokers)
+        .set({ profilePictureUrl: url })
+        .where(eq(brokers.id, broker.id));
+      return { url };
     }),
 });

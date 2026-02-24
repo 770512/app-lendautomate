@@ -514,6 +514,7 @@ export default function BrokerPortalApp() {
   const [dealDetailDialog, setDealDetailDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [profileForm, setProfileForm] = useState({ firstName: "", lastName: "", phone: "", stateProvince: "", country: "US", nmlsId: "", licenseNumber: "", licenseExpiryDate: "" });
+  const [avatarUploading, setAvatarUploading] = useState(false);
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -606,7 +607,17 @@ export default function BrokerPortalApp() {
     },
     onError: (err: any) => toast.error(err.message ?? "Failed to update profile"),
   });
-
+  const uploadProfilePicture = trpc.brokerPortal.uploadProfilePicture.useMutation({
+    onSuccess: () => {
+      toast.success("Profile picture updated!");
+      setAvatarUploading(false);
+      utils.brokerPortal.getProfile.invalidate();
+    },
+    onError: (err: any) => {
+      toast.error(err.message ?? "Failed to upload picture");
+      setAvatarUploading(false);
+    },
+  });
   if (!token || session.isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -1351,36 +1362,98 @@ export default function BrokerPortalApp() {
           <TabsContent value="profile">
             <div className="max-w-2xl mx-auto space-y-6">
               <Card>
-                <CardHeader className="flex flex-row items-center justify-between pb-4">
-                  <div>
-                    <CardTitle className="text-lg">My Profile</CardTitle>
-                    <p className="text-sm text-slate-500 mt-0.5">Manage your broker details and licensing information</p>
+                <CardHeader className="pb-4">
+                  {/* Avatar row */}
+                  <div className="flex items-center gap-5 mb-4">
+                    <div className="relative group">
+                      {/* Hidden file input */}
+                      <input
+                        type="file"
+                        id="avatar-upload-input"
+                        className="hidden"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 5 * 1024 * 1024) { toast.error("Image must be under 5MB"); return; }
+                          setAvatarUploading(true);
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            const base64 = (reader.result as string).split(",")[1];
+                            uploadProfilePicture.mutate({
+                              token: token!,
+                              fileName: file.name,
+                              mimeType: file.type,
+                              fileSize: file.size,
+                              fileDataBase64: base64,
+                            });
+                          };
+                          reader.readAsDataURL(file);
+                          // Reset input so same file can be re-selected
+                          e.target.value = "";
+                        }}
+                      />
+                      {/* Avatar circle */}
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById("avatar-upload-input")?.click()}
+                        className="h-20 w-20 rounded-full overflow-hidden border-2 border-slate-200 bg-slate-100 flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2"
+                        title="Click to change profile picture"
+                      >
+                        {avatarUploading ? (
+                          <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                        ) : getProfile.data?.profilePictureUrl ? (
+                          <img
+                            src={getProfile.data.profilePictureUrl}
+                            alt="Profile"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-2xl font-bold text-slate-400 select-none">
+                            {(getProfile.data?.firstName ?? broker?.firstName ?? "?")[0]?.toUpperCase()}
+                          </span>
+                        )}
+                      </button>
+                      {/* Camera overlay on hover */}
+                      <div
+                        className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                      >
+                        <Pencil className="h-5 w-5 text-white" />
+                      </div>
+                    </div>
+                    <div className="flex-1">
+                      <CardTitle className="text-lg">
+                        {getProfile.data?.firstName ?? broker?.firstName ?? ""} {getProfile.data?.lastName ?? broker?.lastName ?? ""}
+                      </CardTitle>
+                      <p className="text-sm text-slate-500">{getProfile.data?.email ?? broker?.email ?? ""}</p>
+                      <p className="text-xs text-slate-400 mt-1">Click the photo to upload a new profile picture (max 5MB)</p>
+                    </div>
+                    {!profileEditMode && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const p = getProfile.data;
+                          setProfileForm({
+                            firstName: p?.firstName ?? broker?.firstName ?? "",
+                            lastName: p?.lastName ?? broker?.lastName ?? "",
+                            phone: p?.phone ?? "",
+                            stateProvince: p?.stateProvince ?? "",
+                            country: (p?.country ?? "US") as "US" | "CA",
+                            nmlsId: p?.nmlsId ?? "",
+                            licenseNumber: p?.licenseNumber ?? "",
+                            licenseExpiryDate: p?.licenseExpiryDate
+                              ? new Date(p.licenseExpiryDate).toISOString().split("T")[0]
+                              : "",
+                          });
+                          setProfileEditMode(true);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                        Edit Profile
+                      </Button>
+                    )}
                   </div>
-                  {!profileEditMode && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        const p = getProfile.data;
-                        setProfileForm({
-                          firstName: p?.firstName ?? broker?.firstName ?? "",
-                          lastName: p?.lastName ?? broker?.lastName ?? "",
-                          phone: p?.phone ?? "",
-                          stateProvince: p?.stateProvince ?? "",
-                          country: (p?.country ?? "US") as "US" | "CA",
-                          nmlsId: p?.nmlsId ?? "",
-                          licenseNumber: p?.licenseNumber ?? "",
-                          licenseExpiryDate: p?.licenseExpiryDate
-                            ? new Date(p.licenseExpiryDate).toISOString().split("T")[0]
-                            : "",
-                        });
-                        setProfileEditMode(true);
-                      }}
-                    >
-                      <Pencil className="h-3.5 w-3.5 mr-1.5" />
-                      Edit Profile
-                    </Button>
-                  )}
                 </CardHeader>
                 <CardContent>
                   {getProfile.isLoading ? (

@@ -1,0 +1,2 @@
+ALTER TABLE `broker_portal_notifications` MODIFY COLUMN `type` enum('status_update','lender_note','general','document_viewed') NOT NULL DEFAULT 'status_update';--> statement-breakpoint
+ALTER TABLE `brokers` ADD `profilePictureUrl` varchar(1000);
