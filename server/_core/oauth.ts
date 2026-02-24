@@ -61,6 +61,13 @@ export function registerOAuthRoutes(app: Express) {
       // Auto-provision a tenant on first OAuth login (when tenantId is still null)
       const existingUser = await db.getUserByOpenId(userInfo.openId);
       if (existingUser && !existingUser.tenantId) {
+        // First check if another user with the same email already has a tenant (e.g. email/password account)
+        const emailMatch = userInfo.email ? await db.getUserByEmail(userInfo.email) : null;
+        const existingTenantId = emailMatch && emailMatch.openId !== userInfo.openId ? emailMatch.tenantId : null;
+        if (existingTenantId) {
+          // Reuse the existing tenant instead of creating a duplicate
+          await db.upsertUser({ openId: userInfo.openId, tenantId: existingTenantId, role: emailMatch!.role as any, status: "active" });
+        } else {
         // Ensure system roles/permissions are seeded
         await db.seedSystemRolesAndPermissions();
 
@@ -96,15 +103,15 @@ export function registerOAuthRoutes(app: Express) {
           });
         }
 
-        // Assign tenant and promote to admin
+         // Assign tenant and promote to admin
         await db.upsertUser({
           openId: userInfo.openId,
           tenantId,
           role: "admin",
           status: "active",
         });
-      }
-
+        } // end else (new tenant)
+      } // end if (!existingUser.tenantId)
       const sessionToken = await sdk.createSessionToken(userInfo.openId, {
         name: userInfo.name || "",
         expiresInMs: ONE_YEAR_MS,
