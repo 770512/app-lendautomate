@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink } from "lucide-react";
 import { Link } from "wouter";
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
@@ -184,10 +184,20 @@ export default function BrokerSubmissions() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <Button size="sm" variant="outline" onClick={() => openReview(sub)}>
-                        <Eye className="h-3.5 w-3.5 mr-1" />
-                        Review
-                      </Button>
+                      <div className="flex items-center justify-end gap-2">
+                        {sub.status === "converted" && sub.dealId && (
+                          <Link href={`/deals/${sub.dealId}`}>
+                            <Button size="sm" variant="outline" className="text-purple-700 border-purple-200 hover:bg-purple-50 dark:text-purple-400 dark:border-purple-800 dark:hover:bg-purple-950">
+                              <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                              View Deal
+                            </Button>
+                          </Link>
+                        )}
+                        <Button size="sm" variant="outline" onClick={() => openReview(sub)}>
+                          <Eye className="h-3.5 w-3.5 mr-1" />
+                          Review
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );

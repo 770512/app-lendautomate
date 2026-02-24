@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, UserCheck, Building2, Phone, Mail,
-  FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown,
+  FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown, ShieldOff,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -54,10 +54,20 @@ export default function BrokerDetail() {
   const [reviewStatus, setReviewStatus] = useState("under_review");
   const [reviewNotes, setReviewNotes] = useState("");
   const [submissionsPage, setSubmissionsPage] = useState(1);
+  const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
   const utils = trpc.useUtils();
 
   const { data: broker, isLoading } = trpc.broker.getBroker.useQuery({ id }, { enabled: !!id });
   const { data: dealsData } = trpc.broker.getBrokerDeals.useQuery({ brokerId: id }, { enabled: !!id });
+  const { data: sessionData } = trpc.brokerPortal.getActiveSessionCount.useQuery({ brokerId: id }, { enabled: !!id });
+  const revokeAccess = trpc.brokerPortal.revokePortalAccess.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Portal access revoked — ${res.sessionsRevoked} session${res.sessionsRevoked !== 1 ? 's' : ''} invalidated. Broker notified by email.`);
+      utils.brokerPortal.getActiveSessionCount.invalidate({ brokerId: id });
+      setRevokeConfirmOpen(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const { data: commissionsData } = trpc.broker.getBrokerCommissions.useQuery({ brokerId: id }, { enabled: !!id });
   const { data: brokeragesData } = trpc.broker.listBrokerages.useQuery({ page: 1, limit: 100 });
   const { data: submissionsData, refetch: refetchSubmissions } = trpc.brokerPortal.listAllSubmissions.useQuery(
@@ -148,16 +158,32 @@ export default function BrokerDetail() {
             </span>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => {
-          editForm.reset({
-            ...broker,
-            licenseExpiryDate: broker.licenseExpiryDate ? new Date(broker.licenseExpiryDate).toISOString().split("T")[0] : undefined,
-            brokerageId: broker.brokerageId ?? undefined,
-          });
-          setEditOpen(true);
-        }}>
-          <Pencil className="w-4 h-4 mr-2" /> Edit
-        </Button>
+        <div className="flex items-center gap-2">
+          {(sessionData?.count ?? 0) > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-800 dark:hover:bg-red-950"
+              onClick={() => setRevokeConfirmOpen(true)}
+            >
+              <ShieldOff className="w-4 h-4 mr-2" />
+              Revoke Portal Access
+              <span className="ml-1.5 bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300 text-xs px-1.5 py-0.5 rounded-full">
+                {sessionData?.count ?? 0}
+              </span>
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => {
+            editForm.reset({
+              ...broker,
+              licenseExpiryDate: broker.licenseExpiryDate ? new Date(broker.licenseExpiryDate).toISOString().split("T")[0] : undefined,
+              brokerageId: broker.brokerageId ?? undefined,
+            });
+            setEditOpen(true);
+          }}>
+            <Pencil className="w-4 h-4 mr-2" /> Edit
+          </Button>
+        </div>
       </div>
 
       {/* License expiry alert */}
@@ -529,6 +555,36 @@ export default function BrokerDetail() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+      {/* Revoke Portal Access Confirmation Dialog */}
+      <Dialog open={revokeConfirmOpen} onOpenChange={setRevokeConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <ShieldOff className="w-5 h-5" />
+              Revoke Portal Access
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            <p>
+              This will immediately invalidate all <strong>{sessionData?.count ?? 0} active portal session{(sessionData?.count ?? 0) !== 1 ? 's' : ''}</strong> for{" "}
+              <strong>{broker.firstName} {broker.lastName}</strong>.
+            </p>
+            <p className="text-muted-foreground">
+              The broker will be logged out and will need to request a new magic-link to regain access. They will be notified by email.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRevokeConfirmOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={() => revokeAccess.mutate({ brokerId: id })}
+              disabled={revokeAccess.isPending}
+            >
+              {revokeAccess.isPending ? "Revoking…" : "Revoke Access"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

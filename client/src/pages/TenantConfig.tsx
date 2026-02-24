@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -1527,6 +1527,82 @@ export default function TenantConfig() {
 }
 
 // ── Broker Portal Branding Tab ────────────────────────────────────────────
+// ── DNS Guide component ──────────────────────────────────────────────────────
+function DnsGuide({ customDomain }: { customDomain: string }) {
+  const [open, setOpen] = useState(false);
+  const platformCname = `${window.location.hostname}`;
+  const exampleHost = customDomain || "brokers.yourcompany.com";
+  function copyText(text: string) {
+    navigator.clipboard.writeText(text).then(() => toast.success("Copied to clipboard"));
+  }
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className="flex items-center gap-1.5 text-xs text-primary hover:underline focus:outline-none"
+      >
+        {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        {open ? "Hide DNS setup guide" : "How to configure DNS (step-by-step)"}
+      </button>
+      {open && (
+        <div className="mt-3 rounded-lg border border-border bg-muted/30 p-4 space-y-4 text-sm">
+          <p className="text-muted-foreground text-xs">Follow these steps with your DNS provider (Cloudflare, GoDaddy, Route 53, etc.):</p>
+          {/* Step 1 */}
+          <div>
+            <p className="font-medium text-xs mb-1.5">Step 1 — Create a CNAME record</p>
+            <div className="rounded-md bg-background border border-border overflow-hidden">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b bg-muted/50">
+                    <th className="text-left px-3 py-2 font-medium text-muted-foreground">Type</th>
+                    <th className="text-left px-3 py-2 font-medium text-muted-foreground">Name / Host</th>
+                    <th className="text-left px-3 py-2 font-medium text-muted-foreground">Value / Points to</th>
+                    <th className="text-left px-3 py-2 font-medium text-muted-foreground">TTL</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td className="px-3 py-2 font-mono font-semibold">CNAME</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono">{exampleHost.split(".")[0]}</span>
+                        <button onClick={() => copyText(exampleHost.split(".")[0])} className="text-muted-foreground hover:text-foreground"><Copy className="w-3 h-3" /></button>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-primary">{platformCname}</span>
+                        <button onClick={() => copyText(platformCname)} className="text-muted-foreground hover:text-foreground"><Copy className="w-3 h-3" /></button>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">Auto / 3600</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-muted-foreground mt-1.5">If your DNS provider asks for a full hostname, use <span className="font-mono">{exampleHost}</span> as the Name field.</p>
+          </div>
+          {/* Step 2 */}
+          <div>
+            <p className="font-medium text-xs mb-1">Step 2 — Enter the hostname above</p>
+            <p className="text-xs text-muted-foreground">Type <span className="font-mono">{exampleHost}</span> into the Custom Domain field and click Save Branding.</p>
+          </div>
+          {/* Step 3 */}
+          <div>
+            <p className="font-medium text-xs mb-1">Step 3 — Wait for DNS propagation</p>
+            <p className="text-xs text-muted-foreground">DNS changes can take 5 minutes to 48 hours to propagate globally. You can check propagation at <a href="https://dnschecker.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">dnschecker.org</a>.</p>
+          </div>
+          {/* Cloudflare note */}
+          <div className="rounded-md bg-amber-500/10 border border-amber-500/20 px-3 py-2">
+            <p className="text-xs text-amber-700 dark:text-amber-400"><span className="font-semibold">Cloudflare users:</span> Set the proxy status to <span className="font-mono">DNS only</span> (grey cloud) for the CNAME record, not proxied (orange cloud), to avoid SSL conflicts.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function BrokerPortalBrandingTab() {
   const { data: branding, isLoading } = trpc.broker.getPortalBranding.useQuery();
   const utils = trpc.useUtils();
@@ -1716,7 +1792,7 @@ function BrokerPortalBrandingTab() {
             value={form.brokerPortalCustomDomain}
             onChange={e => update("brokerPortalCustomDomain", e.target.value)}
           />
-          <p className="text-xs text-muted-foreground mt-2">Point a CNAME record to the platform domain, then enter the hostname here.</p>
+          <DnsGuide customDomain={form.brokerPortalCustomDomain} />
         </CardContent>
       </Card>
 

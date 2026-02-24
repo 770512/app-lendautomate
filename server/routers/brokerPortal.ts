@@ -387,6 +387,7 @@ export const brokerPortalRouter = router({
         .select({
           id: brokerDealSubmissions.id,
           status: brokerDealSubmissions.status,
+          dealId: brokerDealSubmissions.dealId,
           borrowerFirstName: brokerDealSubmissions.borrowerFirstName,
           borrowerLastName: brokerDealSubmissions.borrowerLastName,
           borrowerEmail: brokerDealSubmissions.borrowerEmail,
@@ -610,5 +611,63 @@ export const brokerPortalRouter = router({
         fromDate: input.fromDate,
         toDate: input.toDate,
       };
+    }),
+
+  // ─── Admin: revoke all portal sessions for a broker ──────────────────────────────────
+  revokePortalAccess: protectedProcedure
+    .input(z.object({ brokerId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Verify broker belongs to this tenant
+      const [broker] = await db
+        .select({ id: brokers.id, email: brokers.email, firstName: brokers.firstName, lastName: brokers.lastName })
+        .from(brokers)
+        .where(and(eq(brokers.id, input.brokerId), eq(brokers.tenantId, tenantId)))
+        .limit(1);
+      if (!broker) throw new TRPCError({ code: "NOT_FOUND", message: "Broker not found" });
+      // Delete all active sessions for this broker
+      const result = await db
+        .delete(brokerPortalSessions)
+        .where(eq(brokerPortalSessions.brokerId, input.brokerId));
+      const deletedCount = (result as any).affectedRows ?? 0;
+      // Notify broker by email
+      try {
+        await sendEmail({
+          to: broker.email,
+          subject: "Your broker portal access has been revoked",
+          html: `
+            <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+              <h1 style="font-size:18px;font-weight:700;color:#111;margin-bottom:8px">Portal Access Revoked</h1>
+              <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, your access to the broker portal has been revoked by your lender. All active sessions have been invalidated.</p>
+              <p style="color:#555">If you believe this is an error, please contact your lender directly.</p>
+            </div>`,
+        });
+      } catch (e) {
+        console.error("[BrokerPortal] Failed to send revocation email:", e);
+      }
+      return { success: true, sessionsRevoked: deletedCount };
+    }),
+
+  // ─── Admin: get active session count for a broker ─────────────────────────────────────
+  getActiveSessionCount: protectedProcedure
+    .input(z.object({ brokerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(brokerPortalSessions)
+        .where(
+          and(
+            eq(brokerPortalSessions.brokerId, input.brokerId),
+            sql`${brokerPortalSessions.expiresAt} > NOW()`
+          )
+        );
+      return { count: Number(total) };
     }),
 });
