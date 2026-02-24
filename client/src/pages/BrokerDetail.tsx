@@ -57,6 +57,8 @@ export default function BrokerDetail() {
   const [submissionsPage, setSubmissionsPage] = useState(1);
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
   const [activityPage, setActivityPage] = useState(1);
+  const [disputeResolveDialog, setDisputeResolveDialog] = useState<{ open: boolean; dispute: any | null; action: 'under_review' | 'resolved' | 'rejected' }>({ open: false, dispute: null, action: 'resolved' });
+  const [disputeAdminNotes, setDisputeAdminNotes] = useState("");
   const utils = trpc.useUtils();
 
   const { data: broker, isLoading } = trpc.broker.getBroker.useQuery({ id }, { enabled: !!id });
@@ -80,6 +82,20 @@ export default function BrokerDetail() {
     { page: submissionsPage },
     { enabled: !!id },
   );
+  const { data: disputesData, refetch: refetchDisputes } = trpc.brokerPortal.listCommissionDisputes.useQuery(
+    { status: 'all' },
+    { enabled: !!id },
+  );
+  const brokerDisputes = (disputesData ?? []).filter((d: any) => d.dispute.brokerId === id);
+  const updateDisputeStatus = trpc.brokerPortal.updateDisputeStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Dispute status updated");
+      refetchDisputes();
+      setDisputeResolveDialog({ open: false, dispute: null, action: 'resolved' });
+      setDisputeAdminNotes("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const brokerages = brokeragesData?.data ?? [];
 
   // Filter submissions to this broker by matching email or name
@@ -227,6 +243,15 @@ export default function BrokerDetail() {
           <TabsTrigger value="submissions" className="gap-1.5">
             <ClipboardList className="w-3.5 h-3.5" />
             Submissions {brokerSubmissions.length > 0 ? `(${brokerSubmissions.length})` : ""}
+          </TabsTrigger>
+          <TabsTrigger value="disputes" className="gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5" />
+            Disputes
+            {brokerDisputes.filter((d: any) => d.dispute.status === 'open' || d.dispute.status === 'under_review').length > 0 && (
+              <span className="ml-1 bg-red-100 text-red-700 text-xs font-semibold px-1.5 py-0.5 rounded-full">
+                {brokerDisputes.filter((d: any) => d.dispute.status === 'open' || d.dispute.status === 'under_review').length}
+              </span>
+            )}
           </TabsTrigger>
         </TabsList>
 
@@ -487,7 +512,131 @@ export default function BrokerDetail() {
             )}
           </div>
         </TabsContent>
+
+        {/* Disputes Tab */}
+        <TabsContent value="disputes" className="mt-4">
+          {brokerDisputes.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground border rounded-lg">
+              <AlertTriangle className="h-8 w-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm font-medium">No commission disputes filed</p>
+              <p className="text-xs mt-1">Disputes appear here when a broker flags a commission for review</p>
+            </div>
+          ) : (
+            <div className="border rounded-lg overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 border-b">
+                  <tr>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Commission</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Reason</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Filed</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
+                    <th className="text-left px-4 py-3 font-medium text-muted-foreground">Admin Notes</th>
+                    <th className="text-right px-4 py-3 font-medium text-muted-foreground">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {brokerDisputes.map((d: any) => {
+                    const DISPUTE_COLORS: Record<string, string> = {
+                      open: 'bg-red-100 text-red-700',
+                      under_review: 'bg-amber-100 text-amber-700',
+                      resolved: 'bg-emerald-100 text-emerald-700',
+                      rejected: 'bg-gray-100 text-gray-600',
+                    };
+                    return (
+                      <tr key={d.dispute.id} className="hover:bg-muted/20">
+                        <td className="px-4 py-3">
+                          <p className="font-medium">${Number(d.commissionAmount).toLocaleString()}</p>
+                          <p className="text-xs text-muted-foreground">#{d.dispute.commissionId}</p>
+                        </td>
+                        <td className="px-4 py-3 max-w-[200px]">
+                          <p className="text-sm truncate" title={d.dispute.reason}>{d.dispute.reason}</p>
+                        </td>
+                        <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                          {new Date(d.dispute.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${DISPUTE_COLORS[d.dispute.status] ?? 'bg-gray-100 text-gray-600'}`}>
+                            {d.dispute.status.replace('_', ' ')}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 max-w-[160px]">
+                          <p className="text-xs text-muted-foreground truncate">{d.dispute.adminNotes ?? '—'}</p>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {(d.dispute.status === 'open' || d.dispute.status === 'under_review') && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="outline" size="sm" className="h-7 text-xs">
+                                  Action <ChevronDown className="h-3 w-3 ml-1" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {d.dispute.status === 'open' && (
+                                  <DropdownMenuItem onClick={() => { setDisputeResolveDialog({ open: true, dispute: d, action: 'under_review' }); setDisputeAdminNotes(d.dispute.adminNotes ?? ''); }}>
+                                    Mark Under Review
+                                  </DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem onClick={() => { setDisputeResolveDialog({ open: true, dispute: d, action: 'resolved' }); setDisputeAdminNotes(d.dispute.adminNotes ?? ''); }}>
+                                  <span className="text-emerald-600">Resolve — Accept</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => { setDisputeResolveDialog({ open: true, dispute: d, action: 'rejected' }); setDisputeAdminNotes(d.dispute.adminNotes ?? ''); }}>
+                                  <span className="text-red-600">Reject Dispute</span>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                          {d.dispute.status === 'resolved' && <span className="text-xs text-emerald-600 font-medium">Resolved</span>}
+                          {d.dispute.status === 'rejected' && <span className="text-xs text-muted-foreground">Rejected</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
       </Tabs>
+
+      {/* Dispute Resolve Dialog */}
+      <Dialog open={disputeResolveDialog.open} onOpenChange={open => setDisputeResolveDialog(s => ({ ...s, open }))}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {disputeResolveDialog.action === 'under_review' ? 'Mark Dispute Under Review' :
+               disputeResolveDialog.action === 'resolved' ? 'Resolve Dispute' : 'Reject Dispute'}
+            </DialogTitle>
+          </DialogHeader>
+          {disputeResolveDialog.dispute && (
+            <div className="space-y-4">
+              <div className="bg-muted/40 rounded-lg p-3 text-sm">
+                <p className="font-medium">Commission #{disputeResolveDialog.dispute.dispute.commissionId} — ${Number(disputeResolveDialog.dispute.commissionAmount).toLocaleString()}</p>
+                <p className="text-muted-foreground mt-1">{disputeResolveDialog.dispute.dispute.reason}</p>
+              </div>
+              <div>
+                <Label>Internal Notes {disputeResolveDialog.action !== 'under_review' ? '*' : '(optional)'}</Label>
+                <Textarea
+                  value={disputeAdminNotes}
+                  onChange={e => setDisputeAdminNotes(e.target.value)}
+                  placeholder={disputeResolveDialog.action === 'resolved' ? 'Describe the resolution (e.g. commission adjusted, payment issued)…' : disputeResolveDialog.action === 'rejected' ? 'Explain why the dispute is being rejected…' : 'Notes for internal tracking…'}
+                  rows={3}
+                  className="mt-1.5"
+                />
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDisputeResolveDialog(s => ({ ...s, open: false }))}>Cancel</Button>
+                <Button
+                  variant={disputeResolveDialog.action === 'rejected' ? 'destructive' : 'default'}
+                  disabled={updateDisputeStatus.isPending || (disputeResolveDialog.action !== 'under_review' && !disputeAdminNotes.trim())}
+                  onClick={() => updateDisputeStatus.mutate({ disputeId: disputeResolveDialog.dispute.dispute.id, status: disputeResolveDialog.action, adminNotes: disputeAdminNotes || undefined })}
+                >
+                  {updateDisputeStatus.isPending ? 'Saving…' : disputeResolveDialog.action === 'under_review' ? 'Mark Under Review' : disputeResolveDialog.action === 'resolved' ? 'Confirm Resolution' : 'Reject Dispute'}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
       {/* Review Submission Dialog */}
       <Dialog open={!!reviewSubmission} onOpenChange={(o) => !o && setReviewSubmission(null)}>
         <DialogContent className="max-w-md">

@@ -2482,6 +2482,8 @@ export const brokerSubmissionAttachments = mysqlTable("broker_submission_attachm
   mimeType: varchar("mimeType", { length: 100 }).notNull(),
   fileSize: int("fileSize").notNull(),
   uploadedAt: timestamp("uploadedAt").defaultNow().notNull(),
+  viewedAt: timestamp("viewedAt"),
+  viewedByUserId: int("viewedByUserId"),
 }, (t) => [
   index("idx_bsa_submissionId").on(t.submissionId),
   index("idx_bsa_tenantId").on(t.tenantId),

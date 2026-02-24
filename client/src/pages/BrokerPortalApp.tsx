@@ -11,9 +11,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
-  Bell, X, Paperclip, Trash2, Search, AlertTriangle
+  Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2
 } from "lucide-react";
 import { useLocation } from "wouter";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
 import { toast } from "sonner";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -409,8 +410,11 @@ export default function BrokerPortalApp() {
       navigate("/broker-portal/login");
     }
   }, [session.isError, navigate]);
-
   const dashboard = trpc.brokerPortal.getDashboard.useQuery(
+    { token: token! },
+    { enabled: !!token }
+  );
+  const submissionTrend = trpc.brokerPortal.getSubmissionTrend.useQuery(
     { token: token! },
     { enabled: !!token }
   );
@@ -641,6 +645,72 @@ export default function BrokerPortalApp() {
                   )}
                 </CardContent>
               </Card>
+            </div>
+
+            {/* Analytics Section */}
+            <div className="mt-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <BarChart2 className="h-4 w-4 text-slate-500" />
+                <h3 className="text-sm font-semibold text-slate-700">Pipeline Analytics — Last 6 Months</h3>
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <Card className="col-span-1">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Conversion Funnel</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    {[
+                      { label: 'Total Submitted', value: stats?.submissions.total ?? 0, color: 'bg-blue-500' },
+                      { label: 'Approved', value: stats?.submissions.approved ?? 0, color: 'bg-emerald-500' },
+                      { label: 'Converted to Loan', value: stats?.submissions.converted ?? 0, color: 'bg-violet-500' },
+                    ].map((row, i, arr) => {
+                      const pct = arr[0].value > 0 ? Math.round((row.value / arr[0].value) * 100) : 0;
+                      return (
+                        <div key={row.label}>
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className="text-slate-600">{row.label}</span>
+                            <span className="font-semibold">{row.value}{i > 0 && arr[0].value > 0 ? <span className="text-slate-400 ml-1">({pct}%)</span> : null}</span>
+                          </div>
+                          <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div className={`h-full ${row.color} rounded-full`} style={{ width: `${arr[0].value > 0 ? Math.max(4, Math.round((row.value / arr[0].value) * 100)) : 0}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {(stats?.submissions.total ?? 0) === 0 && (
+                      <p className="text-xs text-slate-400 text-center pt-2">No submissions yet</p>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="col-span-2">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Monthly Submissions vs Conversions</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {submissionTrend.isLoading ? (
+                      <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-slate-300" /></div>
+                    ) : (
+                      <div style={{ height: 160 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={submissionTrend.data ?? []} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                            <XAxis dataKey="label" tick={{ fill: '#94a3b8', fontSize: 10 }} />
+                            <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} allowDecimals={false} />
+                            <Tooltip
+                              contentStyle={{ fontSize: 12, borderRadius: 6, border: '1px solid #e2e8f0' }}
+                              formatter={(value: number, name: string) => [value, name === 'total' ? 'Submitted' : name === 'converted' ? 'Converted' : 'Approved']}
+                            />
+                            <Legend formatter={(v: string) => v === 'total' ? 'Submitted' : v === 'converted' ? 'Converted' : 'Approved'} wrapperStyle={{ fontSize: 11 }} />
+                            <Bar dataKey="total" fill="#3b82f6" radius={[3, 3, 0, 0]} name="total" />
+                            <Bar dataKey="approved" fill="#10b981" radius={[3, 3, 0, 0]} name="approved" />
+                            <Bar dataKey="converted" fill="#8b5cf6" radius={[3, 3, 0, 0]} name="converted" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </div>
           </TabsContent>
 

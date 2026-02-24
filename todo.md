@@ -1022,3 +1022,11 @@
 - [ ] Borrower Messages sidebar nav item (unified inbox across all loans)
 - [ ] Portal activity timeline in BorrowerPortalTab (LoanDetail)
 - [ ] Dashboard metrics: active portal sessions + pending doc requests
+
+## Sprint: Dispute Resolution UI, Attachment Download Tracking, Broker Analytics
+- [x] Backend: Add `viewedAt` column to broker_submission_attachments table
+- [x] Backend: Add `trackAttachmentDownload` procedure (set viewedAt on attachment)
+- [x] Backend: Add `getSubmissionTrend` procedure (monthly submissions + conversions for last 6 months)
+- [x] Admin UI: Commission Disputes tab on BrokerDetail page (list disputes, resolve/reject with notes)
+- [x] Admin UI: Download button + viewedAt badge on attachments in Review dialog (BrokerSubmissions)
+- [x] Broker Portal: Analytics section on Dashboard tab (conversion funnel + monthly trend chart)

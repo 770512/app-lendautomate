@@ -1083,4 +1083,64 @@ export const brokerPortalRouter = router({
         ));
       return { success: true };
     }),
+
+  // ── Track attachment download (admin marks as viewed) ─────────────────────
+  trackAttachmentDownload: protectedProcedure
+    .input(z.object({ attachmentId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(brokerSubmissionAttachments)
+        .set({ viewedAt: new Date(), viewedByUserId: ctx.user.id })
+        .where(and(
+          eq(brokerSubmissionAttachments.id, input.attachmentId),
+          eq(brokerSubmissionAttachments.tenantId, ctx.user.tenantId!),
+        ));
+      return { success: true };
+    }),
+
+  // ── Broker portal: submission trend (last 6 months) ───────────────────────
+  getSubmissionTrend: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Build last 6 months labels
+      const months: { year: number; month: number; label: string }[] = [];
+      const now = new Date();
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        months.push({
+          year: d.getFullYear(),
+          month: d.getMonth() + 1,
+          label: d.toLocaleString('en-US', { month: 'short', year: '2-digit' }),
+        });
+      }
+      const rows = await db
+        .select({
+          yr: sql<number>`YEAR(${brokerDealSubmissions.createdAt})`,
+          mo: sql<number>`MONTH(${brokerDealSubmissions.createdAt})`,
+          total: count(),
+          converted: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'converted' THEN 1 ELSE 0 END)`,
+          approved: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'approved' THEN 1 ELSE 0 END)`,
+        })
+        .from(brokerDealSubmissions)
+        .where(and(
+          eq(brokerDealSubmissions.brokerId, broker.id),
+          gte(brokerDealSubmissions.createdAt, new Date(now.getFullYear(), now.getMonth() - 5, 1)),
+        ))
+        .groupBy(sql`YEAR(${brokerDealSubmissions.createdAt})`, sql`MONTH(${brokerDealSubmissions.createdAt})`);
+      const rowMapFixed: Map<string, typeof rows[0]> = new Map();
+      for (const r of rows) rowMapFixed.set(`${r.yr}-${r.mo}`, r);
+      return months.map(m => {
+        const r = rowMapFixed.get(`${m.year}-${m.month}`);
+        return {
+          label: m.label,
+          total: Number(r?.total ?? 0),
+          converted: Number(r?.converted ?? 0),
+          approved: Number(r?.approved ?? 0),
+        };
+      });
+    }),
 });
