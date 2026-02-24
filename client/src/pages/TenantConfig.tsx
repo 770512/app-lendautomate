@@ -436,11 +436,12 @@ export default function TenantConfig() {
 
       <PlanTab />
       <Tabs defaultValue="branding">
-        <TabsList className="grid grid-cols-4 w-full max-w-lg">
+        <TabsList className="grid grid-cols-5 w-full max-w-2xl">
           <TabsTrigger value="branding"><Palette className="w-3.5 h-3.5 mr-1.5" />Branding</TabsTrigger>
           <TabsTrigger value="products"><Package className="w-3.5 h-3.5 mr-1.5" />Products</TabsTrigger>
           <TabsTrigger value="fees"><DollarSign className="w-3.5 h-3.5 mr-1.5" />Fees</TabsTrigger>
           <TabsTrigger value="settings"><Settings className="w-3.5 h-3.5 mr-1.5" />Settings</TabsTrigger>
+          <TabsTrigger value="broker-portal"><Building2 className="w-3.5 h-3.5 mr-1.5" />Broker Portal</TabsTrigger>
         </TabsList>
 
         {/* BRANDING TAB */}
@@ -1516,7 +1517,215 @@ export default function TenantConfig() {
             </Card>
           </div>
         </TabsContent>
+        {/* ── Broker Portal Branding Tab ──────────────────────────────────────────── */}
+        <TabsContent value="broker-portal" className="mt-6">
+          <BrokerPortalBrandingTab />
+        </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+// ── Broker Portal Branding Tab ────────────────────────────────────────────
+function BrokerPortalBrandingTab() {
+  const { data: branding, isLoading } = trpc.broker.getPortalBranding.useQuery();
+  const utils = trpc.useUtils();
+
+  const [form, setForm] = useState({
+    brokerPortalEnabled: true,
+    brokerPortalCompanyName: "",
+    brokerPortalWelcomeMessage: "",
+    brokerPortalSupportEmail: "",
+    brokerPortalPrimaryColor: "#1e3a5f",
+    brokerPortalAccentColor: "#3b82f6",
+    brokerPortalLogoUrl: "",
+    brokerPortalCustomDomain: "",
+  });
+  const [dirty, setDirty] = useState(false);
+
+  useEffect(() => {
+    if (branding) {
+      setForm({
+        brokerPortalEnabled: branding.brokerPortalEnabled ?? true,
+        brokerPortalCompanyName: branding.brokerPortalCompanyName ?? "",
+        brokerPortalWelcomeMessage: branding.brokerPortalWelcomeMessage ?? "",
+        brokerPortalSupportEmail: branding.brokerPortalSupportEmail ?? "",
+        brokerPortalPrimaryColor: branding.brokerPortalPrimaryColor ?? "#1e3a5f",
+        brokerPortalAccentColor: branding.brokerPortalAccentColor ?? "#3b82f6",
+        brokerPortalLogoUrl: branding.brokerPortalLogoUrl ?? "",
+        brokerPortalCustomDomain: branding.brokerPortalCustomDomain ?? "",
+      });
+      setDirty(false);
+    }
+  }, [branding]);
+
+  function update(key: string, value: string | boolean) {
+    setForm(f => ({ ...f, [key]: value }));
+    setDirty(true);
+  }
+
+  const saveMutation = trpc.broker.updatePortalBranding.useMutation({
+    onSuccess: () => {
+      toast.success("Broker portal branding saved");
+      utils.broker.getPortalBranding.invalidate();
+      setDirty(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  function handleSave() {
+    saveMutation.mutate({
+      brokerPortalEnabled: form.brokerPortalEnabled,
+      brokerPortalCompanyName: form.brokerPortalCompanyName || null,
+      brokerPortalWelcomeMessage: form.brokerPortalWelcomeMessage || null,
+      brokerPortalSupportEmail: form.brokerPortalSupportEmail || null,
+      brokerPortalPrimaryColor: /^#[0-9A-Fa-f]{6}$/.test(form.brokerPortalPrimaryColor) ? form.brokerPortalPrimaryColor : null,
+      brokerPortalAccentColor: /^#[0-9A-Fa-f]{6}$/.test(form.brokerPortalAccentColor) ? form.brokerPortalAccentColor : null,
+      brokerPortalLogoUrl: form.brokerPortalLogoUrl || null,
+      brokerPortalCustomDomain: form.brokerPortalCustomDomain || null,
+    });
+  }
+
+  if (isLoading) return <div className="space-y-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-16 bg-muted animate-pulse rounded-lg" />)}</div>;
+
+  return (
+    <div className="space-y-6 max-w-2xl">
+      {/* Enable / Disable */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Portal Access</CardTitle>
+          <CardDescription>Control whether brokers can access the self-service portal.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">Broker Portal Enabled</p>
+              <p className="text-xs text-muted-foreground mt-0.5">When disabled, brokers cannot log in to the portal.</p>
+            </div>
+            <Switch
+              checked={form.brokerPortalEnabled}
+              onCheckedChange={v => update("brokerPortalEnabled", v)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Identity */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Identity &amp; Messaging</CardTitle>
+          <CardDescription>Customise how your brand appears to brokers in the portal.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label>Company Name (shown in portal header)</Label>
+            <Input className="mt-1.5" placeholder="e.g. Acme Capital" value={form.brokerPortalCompanyName} onChange={e => update("brokerPortalCompanyName", e.target.value)} />
+          </div>
+          <div>
+            <Label>Logo URL</Label>
+            <Input className="mt-1.5" placeholder="https://cdn.example.com/logo.png" value={form.brokerPortalLogoUrl} onChange={e => update("brokerPortalLogoUrl", e.target.value)} />
+            <p className="text-xs text-muted-foreground mt-1">Direct URL to your logo image (PNG or SVG recommended, max 200px height).</p>
+          </div>
+          <div>
+            <Label>Welcome Message</Label>
+            <textarea
+              className="mt-1.5 w-full border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+              rows={3}
+              placeholder="Welcome to our broker portal. Submit deals, track commissions, and view your performance."
+              value={form.brokerPortalWelcomeMessage}
+              onChange={e => update("brokerPortalWelcomeMessage", e.target.value)}
+            />
+          </div>
+          <div>
+            <Label>Support Email</Label>
+            <Input className="mt-1.5" type="email" placeholder="support@yourcompany.com" value={form.brokerPortalSupportEmail} onChange={e => update("brokerPortalSupportEmail", e.target.value)} />
+            <p className="text-xs text-muted-foreground mt-1">Shown in the portal footer and in notification emails.</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Colours */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Colour Scheme</CardTitle>
+          <CardDescription>Set the primary and accent colours for the broker portal.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Primary Colour</Label>
+              <div className="flex items-center gap-2 mt-1.5">
+                <input
+                  type="color"
+                  value={form.brokerPortalPrimaryColor}
+                  onChange={e => update("brokerPortalPrimaryColor", e.target.value)}
+                  className="w-10 h-9 rounded border cursor-pointer"
+                />
+                <Input
+                  value={form.brokerPortalPrimaryColor}
+                  onChange={e => update("brokerPortalPrimaryColor", e.target.value)}
+                  placeholder="#1e3a5f"
+                  className="font-mono text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Accent Colour</Label>
+              <div className="flex items-center gap-2 mt-1.5">
+                <input
+                  type="color"
+                  value={form.brokerPortalAccentColor}
+                  onChange={e => update("brokerPortalAccentColor", e.target.value)}
+                  className="w-10 h-9 rounded border cursor-pointer"
+                />
+                <Input
+                  value={form.brokerPortalAccentColor}
+                  onChange={e => update("brokerPortalAccentColor", e.target.value)}
+                  placeholder="#3b82f6"
+                  className="font-mono text-sm"
+                />
+              </div>
+            </div>
+          </div>
+          {/* Live preview */}
+          <div
+            className="rounded-lg p-4 mt-2"
+            style={{ background: form.brokerPortalPrimaryColor || "#1e3a5f" }}
+          >
+            <p className="text-white text-sm font-semibold">{form.brokerPortalCompanyName || "Your Company"} — Broker Portal</p>
+            <p className="text-white/70 text-xs mt-1">{form.brokerPortalWelcomeMessage || "Welcome to the broker portal."}</p>
+            <div
+              className="mt-3 inline-flex items-center px-3 py-1.5 rounded text-white text-xs font-medium"
+              style={{ background: form.brokerPortalAccentColor || "#3b82f6" }}
+            >
+              Submit a Deal
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Custom Domain */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Custom Domain</CardTitle>
+          <CardDescription>Optionally serve the broker portal from your own domain (requires DNS configuration).</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Input
+            placeholder="brokers.yourcompany.com"
+            value={form.brokerPortalCustomDomain}
+            onChange={e => update("brokerPortalCustomDomain", e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground mt-2">Point a CNAME record to the platform domain, then enter the hostname here.</p>
+        </CardContent>
+      </Card>
+
+      {/* Save */}
+      <div className="flex justify-end">
+        <Button onClick={handleSave} disabled={!dirty || saveMutation.isPending}>
+          {saveMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</> : <><Save className="w-4 h-4 mr-2" />Save Branding</>}
+        </Button>
+      </div>
     </div>
   );
 }

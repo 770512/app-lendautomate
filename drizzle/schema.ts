@@ -233,6 +233,15 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Portal
   borrowerPortalEnabled: boolean("borrowerPortalEnabled").default(false).notNull(),
   investorPortalEnabled: boolean("investorPortalEnabled").default(false).notNull(),
+  // Broker Portal Branding
+  brokerPortalEnabled: boolean("brokerPortalEnabled").default(true).notNull(),
+  brokerPortalLogoUrl: text("brokerPortalLogoUrl"),
+  brokerPortalPrimaryColor: varchar("brokerPortalPrimaryColor", { length: 7 }),
+  brokerPortalAccentColor: varchar("brokerPortalAccentColor", { length: 7 }),
+  brokerPortalCompanyName: varchar("brokerPortalCompanyName", { length: 200 }),
+  brokerPortalWelcomeMessage: text("brokerPortalWelcomeMessage"),
+  brokerPortalSupportEmail: varchar("brokerPortalSupportEmail", { length: 320 }),
+  brokerPortalCustomDomain: varchar("brokerPortalCustomDomain", { length: 255 }),
   // Digest schedule
   digestEnabled: boolean("digestEnabled").default(true).notNull(),
   digestHour: int("digestHour").default(8).notNull(), // 0-23 in server timezone

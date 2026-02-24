@@ -8,6 +8,8 @@ import {
   dealBrokerAssignments,
   deals,
   users,
+  tenantSettings,
+  brokerDealSubmissions,
   type InsertBroker,
   type InsertBrokerage,
 } from "../../drizzle/schema";
@@ -910,7 +912,7 @@ export const brokerRouter = router({
         .where(and(eq(brokerCommissions.id, input.id), eq(brokerCommissions.tenantId, tenantId)));
       return { success: true };
     }),
-  // Top brokers by commission amount
+   // Top brokers by commission amount
   getTopBrokers: protectedProcedure
     .input(z.object({ limit: z.number().int().positive().max(20).default(10) }))
     .query(async ({ ctx, input }) => {
@@ -918,7 +920,6 @@ export const brokerRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-
       return db
         .select({
           brokerId: brokerCommissions.brokerId,
@@ -933,5 +934,174 @@ export const brokerRouter = router({
         .groupBy(brokerCommissions.brokerId, brokers.firstName, brokers.lastName)
         .orderBy(desc(sum(brokerCommissions.commissionAmount)))
         .limit(input.limit);
+    }),
+
+  // ── BROKER PERFORMANCE REPORT ────────────────────────────────────────────────
+  getBrokerReport: protectedProcedure
+    .input(z.object({
+      dateFrom: z.string().optional(), // ISO date
+      dateTo: z.string().optional(),   // ISO date
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const dateFrom = input.dateFrom ? new Date(input.dateFrom) : null;
+      const dateTo = input.dateTo ? new Date(input.dateTo + "T23:59:59") : null;
+
+      // Build date conditions for deals
+      const dealConditions = [eq(dealBrokerAssignments.tenantId, tenantId)];
+      if (dateFrom) dealConditions.push(gte(dealBrokerAssignments.createdAt, dateFrom));
+      if (dateTo) dealConditions.push(sql`${dealBrokerAssignments.createdAt} <= ${dateTo}`);
+
+      // Get deal volume per broker
+      const dealStats = await db
+        .select({
+          brokerId: dealBrokerAssignments.brokerId,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          brokerEmail: brokers.email,
+          brokerageName: brokerages.name,
+          totalDeals: count(dealBrokerAssignments.id),
+          totalLoanVolume: sum(deals.loanAmount),
+          avgLoanSize: sql<number>`AVG(${deals.loanAmount})`,
+          fundedDeals: sql<number>`SUM(CASE WHEN ${deals.stage} = 'funded' THEN 1 ELSE 0 END)`,
+        })
+        .from(dealBrokerAssignments)
+        .leftJoin(brokers, eq(dealBrokerAssignments.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .leftJoin(deals, eq(dealBrokerAssignments.dealId, deals.id))
+        .where(and(...dealConditions))
+        .groupBy(dealBrokerAssignments.brokerId, brokers.firstName, brokers.lastName, brokers.email, brokerages.name);
+
+      // Build date conditions for commissions
+      const commConditions = [eq(brokerCommissions.tenantId, tenantId)];
+      if (dateFrom) commConditions.push(gte(brokerCommissions.createdAt, dateFrom));
+      if (dateTo) commConditions.push(sql`${brokerCommissions.createdAt} <= ${dateTo}`);
+
+      // Get commission totals per broker
+      const commStats = await db
+        .select({
+          brokerId: brokerCommissions.brokerId,
+          totalCommissions: sum(brokerCommissions.commissionAmount),
+          paidCommissions: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PAID' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+          pendingCommissions: sql<number>`SUM(CASE WHEN ${brokerCommissions.status} = 'PENDING' THEN ${brokerCommissions.commissionAmount} ELSE 0 END)`,
+        })
+        .from(brokerCommissions)
+        .where(and(...commConditions))
+        .groupBy(brokerCommissions.brokerId);
+
+      // Get submission stats per broker
+      const subConditions = [eq(brokerDealSubmissions.tenantId, tenantId)];
+      if (dateFrom) subConditions.push(gte(brokerDealSubmissions.createdAt, dateFrom));
+      if (dateTo) subConditions.push(sql`${brokerDealSubmissions.createdAt} <= ${dateTo}`);
+
+      const subStats = await db
+        .select({
+          brokerId: brokerDealSubmissions.brokerId,
+          totalSubmissions: count(brokerDealSubmissions.id),
+          convertedSubmissions: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'converted' THEN 1 ELSE 0 END)`,
+        })
+        .from(brokerDealSubmissions)
+        .where(and(...subConditions))
+        .groupBy(brokerDealSubmissions.brokerId);
+
+      // Merge all stats by brokerId
+      const commMap = new Map(commStats.map(r => [r.brokerId, r]));
+      const subMap = new Map(subStats.map(r => [r.brokerId, r]));
+
+      const rows = dealStats.map(d => {
+        const comm = commMap.get(d.brokerId!) ?? { totalCommissions: "0", paidCommissions: 0, pendingCommissions: 0 };
+        const sub = subMap.get(d.brokerId!) ?? { totalSubmissions: 0, convertedSubmissions: 0 };
+        const totalDeals = Number(d.totalDeals);
+        const fundedDeals = Number(d.fundedDeals);
+        const conversionRate = totalDeals > 0 ? Math.round((fundedDeals / totalDeals) * 100) : 0;
+        const totalSubs = Number(sub.totalSubmissions);
+        const convertedSubs = Number(sub.convertedSubmissions);
+        const subConversionRate = totalSubs > 0 ? Math.round((convertedSubs / totalSubs) * 100) : 0;
+        return {
+          brokerId: d.brokerId,
+          brokerName: `${d.brokerFirstName ?? ""} ${d.brokerLastName ?? ""}`.trim(),
+          brokerEmail: d.brokerEmail,
+          brokerageName: d.brokerageName,
+          totalDeals,
+          fundedDeals,
+          conversionRate,
+          totalLoanVolume: Number(d.totalLoanVolume ?? 0),
+          avgLoanSize: Number(d.avgLoanSize ?? 0),
+          totalCommissions: Number(comm.totalCommissions ?? 0),
+          paidCommissions: Number(comm.paidCommissions ?? 0),
+          pendingCommissions: Number(comm.pendingCommissions ?? 0),
+          totalSubmissions: totalSubs,
+          convertedSubmissions: convertedSubs,
+          subConversionRate,
+        };
+      });
+
+      // Sort by total loan volume desc
+      rows.sort((a, b) => b.totalLoanVolume - a.totalLoanVolume);
+      return { rows, dateFrom: input.dateFrom, dateTo: input.dateTo };
+    }),
+
+  // ── BROKER PORTAL BRANDING ────────────────────────────────────────────────────
+  getPortalBranding: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [settings] = await db
+        .select({
+          brokerPortalEnabled: tenantSettings.brokerPortalEnabled,
+          brokerPortalLogoUrl: tenantSettings.brokerPortalLogoUrl,
+          brokerPortalPrimaryColor: tenantSettings.brokerPortalPrimaryColor,
+          brokerPortalAccentColor: tenantSettings.brokerPortalAccentColor,
+          brokerPortalCompanyName: tenantSettings.brokerPortalCompanyName,
+          brokerPortalWelcomeMessage: tenantSettings.brokerPortalWelcomeMessage,
+          brokerPortalSupportEmail: tenantSettings.brokerPortalSupportEmail,
+          brokerPortalCustomDomain: tenantSettings.brokerPortalCustomDomain,
+        })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      return settings ?? {
+        brokerPortalEnabled: true,
+        brokerPortalLogoUrl: null,
+        brokerPortalPrimaryColor: null,
+        brokerPortalAccentColor: null,
+        brokerPortalCompanyName: null,
+        brokerPortalWelcomeMessage: null,
+        brokerPortalSupportEmail: null,
+        brokerPortalCustomDomain: null,
+      };
+    }),
+
+  updatePortalBranding: protectedProcedure
+    .input(z.object({
+      brokerPortalEnabled: z.boolean().optional(),
+      brokerPortalLogoUrl: z.string().url().optional().nullable(),
+      brokerPortalPrimaryColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().nullable(),
+      brokerPortalAccentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional().nullable(),
+      brokerPortalCompanyName: z.string().max(200).optional().nullable(),
+      brokerPortalWelcomeMessage: z.string().max(1000).optional().nullable(),
+      brokerPortalSupportEmail: z.string().email().optional().nullable(),
+      brokerPortalCustomDomain: z.string().max(255).optional().nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      // Upsert tenant settings
+      const [existing] = await db.select({ id: tenantSettings.id }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      if (existing) {
+        await db.update(tenantSettings).set({ ...input, updatedAt: new Date() } as any).where(eq(tenantSettings.tenantId, tenantId));
+      } else {
+        await db.insert(tenantSettings).values({ tenantId, ...input } as any);
+      }
+      await createAuditLog({ tenantId, userId: (ctx.user as any).id, entityType: "tenant_settings", entityId: String(tenantId), action: "update", after: input as Record<string, unknown> });
+      return { success: true };
     }),
 });

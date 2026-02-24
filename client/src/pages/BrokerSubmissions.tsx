@@ -1,0 +1,312 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText } from "lucide-react";
+import { Link } from "wouter";
+
+const STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  draft:        { label: "Draft",        color: "bg-gray-100 text-gray-700" },
+  submitted:    { label: "Submitted",    color: "bg-blue-100 text-blue-700" },
+  under_review: { label: "Under Review", color: "bg-amber-100 text-amber-700" },
+  approved:     { label: "Approved",     color: "bg-green-100 text-green-700" },
+  declined:     { label: "Declined",     color: "bg-red-100 text-red-700" },
+  converted:    { label: "Converted",    color: "bg-purple-100 text-purple-700" },
+};
+
+const fmt = (n: number | null | undefined) =>
+  n != null ? `$${Number(n).toLocaleString()}` : "—";
+
+export default function BrokerSubmissions() {
+  const utils = trpc.useUtils();
+
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [reviewDialog, setReviewDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
+  const [newStatus, setNewStatus] = useState<string>("");
+  const [lenderNotes, setLenderNotes] = useState("");
+
+  const limit = 20;
+  const { data, isLoading, refetch } = trpc.brokerPortal.listAllSubmissions.useQuery({
+    page,
+    status: statusFilter !== "all" ? statusFilter as any : undefined,
+  });
+
+  const updateStatus = trpc.brokerPortal.updateSubmissionStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Status updated — broker has been notified by email.");
+      utils.brokerPortal.listAllSubmissions.invalidate();
+      utils.dashboard.getPendingSubmissions.invalidate();
+      setReviewDialog({ open: false, submission: null });
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  const filtered = (data?.data ?? []).filter((s: any) => {
+    if (!search) return true;
+    const q = search.toLowerCase();
+    return (
+      s.borrowerFirstName?.toLowerCase().includes(q) ||
+      s.borrowerLastName?.toLowerCase().includes(q) ||
+      s.brokerName?.toLowerCase().includes(q) ||
+      s.propertyAddress?.toLowerCase().includes(q)
+    );
+  });
+
+  const total = data?.total ?? 0;
+  const totalPages = Math.ceil(total / limit);
+
+  function openReview(sub: Record<string, any>) {
+    setReviewDialog({ open: true, submission: sub });
+    setNewStatus(sub.status);
+    setLenderNotes(sub.lenderNotes ?? "");
+  }
+
+  function handleUpdateStatus() {
+    if (!reviewDialog.submission) return;
+    updateStatus.mutate({
+      id: reviewDialog.submission.id,
+      status: newStatus as any,
+      lenderNotes: lenderNotes || undefined,
+    });
+  }
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Broker Submissions</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Review and process deal submissions from the broker portal
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => refetch()}>
+          <RefreshCw className="h-4 w-4 mr-1.5" />
+          Refresh
+        </Button>
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-3 mb-5">
+        <div className="relative flex-1 max-w-xs">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search borrower, broker, address…"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={v => { setStatusFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="All statuses" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Statuses</SelectItem>
+            <SelectItem value="submitted">Submitted</SelectItem>
+            <SelectItem value="under_review">Under Review</SelectItem>
+            <SelectItem value="approved">Approved</SelectItem>
+            <SelectItem value="declined">Declined</SelectItem>
+            <SelectItem value="converted">Converted</SelectItem>
+            <SelectItem value="draft">Draft</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Table */}
+      <div className="border rounded-lg overflow-hidden bg-card">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b bg-muted/40">
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Borrower</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Broker</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Amount</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Product</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Property</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Submitted</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
+              <th className="text-right px-4 py-3 font-medium text-muted-foreground">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <tr key={i} className="border-b">
+                  {Array.from({ length: 8 }).map((_, j) => (
+                    <td key={j} className="px-4 py-3">
+                      <div className="h-4 bg-muted animate-pulse rounded w-24" />
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                  <FileText className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                  <p className="font-medium">No submissions found</p>
+                  <p className="text-xs mt-1">Broker portal submissions will appear here once brokers start submitting deals.</p>
+                </td>
+              </tr>
+            ) : (
+              filtered.map((sub: Record<string, any>) => {
+                const st = STATUS_LABELS[sub.status] ?? { label: sub.status, color: "bg-gray-100 text-gray-700" };
+                return (
+                  <tr key={sub.id} className="border-b hover:bg-muted/20 transition-colors">
+                    <td className="px-4 py-3 font-medium">
+                      {sub.borrowerFirstName} {sub.borrowerLastName}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">
+                      <Link href={`/brokers/${sub.brokerId}`} className="hover:text-primary hover:underline">
+                        {sub.brokerName ?? "—"}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs">{fmt(sub.loanAmount)}</td>
+                    <td className="px-4 py-3 text-muted-foreground capitalize">{sub.productType ?? "—"}</td>
+                    <td className="px-4 py-3 text-muted-foreground max-w-[160px] truncate">
+                      {sub.propertyAddress ? `${sub.propertyAddress}, ${sub.propertyCity ?? ""}` : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs">
+                      {sub.submittedAt ? new Date(sub.submittedAt).toLocaleDateString() : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${st.color}`}>
+                        {st.label}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button size="sm" variant="outline" onClick={() => openReview(sub)}>
+                        <Eye className="h-3.5 w-3.5 mr-1" />
+                        Review
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between mt-4">
+          <p className="text-sm text-muted-foreground">
+            Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total} submissions
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Review Dialog */}
+      <Dialog open={reviewDialog.open} onOpenChange={open => setReviewDialog(s => ({ ...s, open }))}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Review Submission</DialogTitle>
+          </DialogHeader>
+          {reviewDialog.submission && (
+            <div className="space-y-4">
+              {/* Submission summary */}
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-muted-foreground text-xs mb-0.5">Borrower</p>
+                  <p className="font-medium">{reviewDialog.submission.borrowerFirstName} {reviewDialog.submission.borrowerLastName}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs mb-0.5">Broker</p>
+                  <p className="font-medium">{reviewDialog.submission.brokerName ?? "—"}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs mb-0.5">Loan Amount</p>
+                  <p className="font-medium">{fmt(reviewDialog.submission.loanAmount)}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs mb-0.5">Product Type</p>
+                  <p className="font-medium capitalize">{reviewDialog.submission.productType ?? "—"}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs mb-0.5">LTV</p>
+                  <p className="font-medium">{reviewDialog.submission.ltv != null ? `${reviewDialog.submission.ltv}%` : "—"}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs mb-0.5">Credit Score</p>
+                  <p className="font-medium">{reviewDialog.submission.creditScore ?? "—"}</p>
+                </div>
+                {reviewDialog.submission.propertyAddress && (
+                  <div className="col-span-2">
+                    <p className="text-muted-foreground text-xs mb-0.5">Property</p>
+                    <p className="font-medium">{reviewDialog.submission.propertyAddress}, {reviewDialog.submission.propertyCity}</p>
+                  </div>
+                )}
+                {reviewDialog.submission.brokerNotes && (
+                  <div className="col-span-2">
+                    <p className="text-muted-foreground text-xs mb-0.5">Broker Notes</p>
+                    <p className="text-sm bg-muted/40 rounded p-2">{reviewDialog.submission.brokerNotes}</p>
+                  </div>
+                )}
+              </div>
+
+              <hr />
+
+              {/* Status update */}
+              <div className="space-y-3">
+                <div>
+                  <Label>Update Status</Label>
+                  <Select value={newStatus} onValueChange={setNewStatus}>
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="submitted">Submitted</SelectItem>
+                      <SelectItem value="under_review">Under Review</SelectItem>
+                      <SelectItem value="approved">Approved</SelectItem>
+                      <SelectItem value="declined">Declined</SelectItem>
+                      <SelectItem value="converted">Converted (creates Deal)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label>Lender Notes (sent to broker)</Label>
+                  <Textarea
+                    className="mt-1.5"
+                    placeholder="Optional notes to include in the broker notification email…"
+                    value={lenderNotes}
+                    onChange={e => setLenderNotes(e.target.value)}
+                    rows={3}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReviewDialog({ open: false, submission: null })}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpdateStatus}
+              disabled={updateStatus.isPending}
+            >
+              {updateStatus.isPending ? "Saving…" : "Save & Notify Broker"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

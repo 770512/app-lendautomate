@@ -61,6 +61,7 @@ import Brokerages from "@/pages/Brokerages";
 import CommissionLedger from "@/pages/CommissionLedger";
 import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
 import BrokerPortalApp from "@/pages/BrokerPortalApp";
+import BrokerSubmissions from "@/pages/BrokerSubmissions";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -185,6 +186,7 @@ function Router() {
       <Route path="/setup" component={() => <ProtectedRoute component={OnboardingChecklist} />} />
       <Route path="/brokers/:id" component={() => <ProtectedRoute component={BrokerDetail} />} />
       <Route path="/brokers" component={() => <ProtectedRoute component={Brokers} />} />
+      <Route path="/broker-submissions" component={() => <ProtectedRoute component={BrokerSubmissions} />} />
       <Route path="/brokerages" component={() => <ProtectedRoute component={Brokerages} />} />
       <Route path="/commissions" component={() => <ProtectedRoute component={CommissionLedger} />} />
       <Route path="/broker-portal/login" component={BrokerPortalLogin} />

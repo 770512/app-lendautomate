@@ -210,6 +210,119 @@ function buildPresets(): Preset[] {
   return [mtdPreset, qtdPreset, ytdPreset, l30Preset];
 }
 
+// ── Broker Report Tab component ─────────────────────────────────────────────
+function BrokerReportTab() {
+  const currentYear = new Date().getFullYear();
+  const [dateFrom, setDateFrom] = useState(`${currentYear}-01-01`);
+  const [dateTo, setDateTo] = useState(`${currentYear}-12-31`);
+  const { data, isLoading } = trpc.broker.getBrokerReport.useQuery({ dateFrom, dateTo });
+
+  function exportBrokerCsv() {
+    if (!data?.rows.length) return;
+    exportCsv(data.rows.map(r => ({
+      Broker: r.brokerName,
+      Email: r.brokerEmail ?? "",
+      Brokerage: r.brokerageName ?? "",
+      "Total Deals": r.totalDeals,
+      "Funded Deals": r.fundedDeals,
+      "Conversion Rate %": r.conversionRate,
+      "Loan Volume": r.totalLoanVolume,
+      "Avg Loan Size": r.avgLoanSize,
+      "Total Commissions": r.totalCommissions,
+      "Paid Commissions": r.paidCommissions,
+      "Pending Commissions": r.pendingCommissions,
+      "Portal Submissions": r.totalSubmissions,
+      "Converted Submissions": r.convertedSubmissions,
+      "Submission Conversion %": r.subConversionRate,
+    })), `broker-report-${dateFrom}-${dateTo}.csv`);
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="text-base font-semibold">Broker Performance Report</h2>
+          <p className="text-xs text-muted-foreground mt-0.5">Volume, conversion rate, commissions, and portal activity per broker</p>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Label className="text-xs whitespace-nowrap">From</Label>
+            <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-36 h-8 text-sm" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Label className="text-xs whitespace-nowrap">To</Label>
+            <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-36 h-8 text-sm" />
+          </div>
+          <Button size="sm" variant="outline" onClick={exportBrokerCsv} disabled={!data?.rows.length}>
+            <Download className="w-3.5 h-3.5 mr-1.5" /> Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+      ) : !data?.rows.length ? (
+        <Card>
+          <CardContent className="py-12 text-center">
+            <Users className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+            <p className="text-sm font-medium text-muted-foreground">No broker data for this period</p>
+            <p className="text-xs text-muted-foreground mt-1">Assign brokers to deals or log commissions to see data here.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="border rounded-lg overflow-hidden">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/40">
+                <th className="text-left px-4 py-3 font-medium text-muted-foreground">Broker</th>
+                <th className="text-left px-4 py-3 font-medium text-muted-foreground">Brokerage</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Deals</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Funded</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Conv %</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Loan Volume</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Avg Size</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Total Comm.</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Paid</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Pending</th>
+                <th className="text-right px-4 py-3 font-medium text-muted-foreground">Submissions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r, i) => (
+                <tr key={r.brokerId ?? i} className="border-b hover:bg-muted/20 transition-colors">
+                  <td className="px-4 py-3">
+                    <p className="font-medium">{r.brokerName}</p>
+                    <p className="text-xs text-muted-foreground">{r.brokerEmail}</p>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs">{r.brokerageName ?? "—"}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs">{r.totalDeals}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs text-emerald-600">{r.fundedDeals}</td>
+                  <td className="px-4 py-3 text-right">
+                    <span className={`text-xs font-medium ${r.conversionRate >= 50 ? "text-emerald-600" : r.conversionRate >= 25 ? "text-amber-600" : "text-red-500"}`}>
+                      {r.conversionRate}%
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right font-mono text-xs">{fmt(r.totalLoanVolume)}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs">{fmt(r.avgLoanSize)}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs">{fmt(r.totalCommissions)}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs text-emerald-600">{fmt(r.paidCommissions)}</td>
+                  <td className="px-4 py-3 text-right font-mono text-xs text-amber-600">{fmt(r.pendingCommissions)}</td>
+                  <td className="px-4 py-3 text-right">
+                    <span className="text-xs">{r.totalSubmissions}</span>
+                    {r.totalSubmissions > 0 && (
+                      <span className="text-xs text-muted-foreground ml-1">({r.subConversionRate}% conv)</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export default function Reports() {
   const currentYear = new Date().getFullYear();
@@ -411,6 +524,10 @@ export default function Reports() {
           <TabsTrigger value="scheduled" className="gap-1.5">
             <CalendarClock className="w-3.5 h-3.5" />
             Scheduled
+          </TabsTrigger>
+          <TabsTrigger value="brokers" className="gap-1.5">
+            <Users className="w-3.5 h-3.5" />
+            Broker Report
           </TabsTrigger>
         </TabsList>
 
@@ -1397,9 +1514,12 @@ export default function Reports() {
             </div>
           )}
         </TabsContent>
+        {/* ── Broker Report Tab ──────────────────────────────────────────── */}
+        <TabsContent value="brokers" className="space-y-6 mt-4">
+          <BrokerReportTab />
+        </TabsContent>
       </Tabs>
-
-      {/* ── Create Schedule Dialog ─────────────────────────────────────────── */}
+      {/* ── Create Schedule Dialogg ─────────────────────────────────────────── */}
       <Dialog open={showScheduleDialog} onOpenChange={setShowScheduleDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>

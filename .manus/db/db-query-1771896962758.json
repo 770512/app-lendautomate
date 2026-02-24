@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE tenant_settings \n  ADD COLUMN brokerPortalEnabled BOOLEAN NOT NULL DEFAULT TRUE,\n  ADD COLUMN brokerPortalLogoUrl TEXT,\n  ADD COLUMN brokerPortalPrimaryColor VARCHAR(7),\n  ADD COLUMN brokerPortalAccentColor VARCHAR(7),\n  ADD COLUMN brokerPortalCompanyName VARCHAR(200),\n  ADD COLUMN brokerPortalWelcomeMessage TEXT,\n  ADD COLUMN brokerPortalSupportEmail VARCHAR(320),\n  ADD COLUMN brokerPortalCustomDomain VARCHAR(255);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE tenant_settings \n  ADD COLUMN brokerPortalEnabled BOOLEAN NOT NULL DEFAULT TRUE,\n  ADD COLUMN brokerPortalLogoUrl TEXT,\n  ADD COLUMN brokerPortalPrimaryColor VARCHAR(7),\n  ADD COLUMN brokerPortalAccentColor VARCHAR(7),\n  ADD COLUMN brokerPortalCompanyName VARCHAR(200),\n  ADD COLUMN brokerPortalWelcomeMessage TEXT,\n  ADD COLUMN brokerPortalSupportEmail VARCHAR(320),\n  ADD COLUMN brokerPortalCustomDomain VARCHAR(255);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 5710
+}
