@@ -401,6 +401,7 @@ export default function BrokerPortalApp() {
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submissionsPage, setSubmissionsPage] = useState(1);
   const [dealsSearch, setDealsSearch] = useState("");
+  const [dealsStatusFilter, setDealsStatusFilter] = useState<string>("all");
   const [commissionsPage, setCommissionsPage] = useState(1);
   const [disputeDialog, setDisputeDialog] = useState<{ open: boolean; commission: any | null }>({ open: false, commission: null });
   const [disputeReason, setDisputeReason] = useState("");
@@ -773,10 +774,47 @@ export default function BrokerPortalApp() {
                         className="pl-8 h-8 text-sm"
                       />
                     </div>
+                    <Select value={dealsStatusFilter} onValueChange={v => { setDealsStatusFilter(v); setSubmissionsPage(1); }}>
+                      <SelectTrigger className="h-8 w-36 text-sm">
+                        <SelectValue placeholder="All statuses" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Statuses</SelectItem>
+                        <SelectItem value="submitted">Submitted</SelectItem>
+                        <SelectItem value="under_review">Under Review</SelectItem>
+                        <SelectItem value="approved">Approved</SelectItem>
+                        <SelectItem value="declined">Declined</SelectItem>
+                        <SelectItem value="converted">Converted</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               </CardHeader>
               <CardContent>
+                {/* Active filter chips */}
+                {(dealsSearch || dealsStatusFilter !== "all") && (
+                  <div className="flex flex-wrap items-center gap-2 mb-3 pb-3 border-b">
+                    <span className="text-xs text-slate-400">Filters:</span>
+                    {dealsSearch && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 text-xs font-medium">
+                        Search: "{dealsSearch}"
+                        <button onClick={() => setDealsSearch("")} className="ml-0.5 hover:text-blue-500 font-bold leading-none">×</button>
+                      </span>
+                    )}
+                    {dealsStatusFilter !== "all" && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-2.5 py-0.5 text-xs font-medium capitalize">
+                        Status: {dealsStatusFilter.replace("_", " ")}
+                        <button onClick={() => { setDealsStatusFilter("all"); setSubmissionsPage(1); }} className="ml-0.5 hover:text-blue-500 font-bold leading-none">×</button>
+                      </span>
+                    )}
+                    <button
+                      onClick={() => { setDealsSearch(""); setDealsStatusFilter("all"); setSubmissionsPage(1); }}
+                      className="text-xs text-slate-400 hover:text-slate-600 underline ml-1"
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                )}
                 {submissions.isLoading ? (
                   <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
                 ) : !(submissions.data as any)?.data?.length ? (
@@ -802,6 +840,8 @@ export default function BrokerPortalApp() {
                       <tbody className="divide-y">
                         {((submissions.data as any).data as any[])
                           .filter((s: any) => {
+                            const matchesStatus = dealsStatusFilter === "all" || s.status === dealsStatusFilter;
+                            if (!matchesStatus) return false;
                             if (!dealsSearch) return true;
                             const q = dealsSearch.toLowerCase();
                             return (

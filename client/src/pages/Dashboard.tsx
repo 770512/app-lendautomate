@@ -105,7 +105,8 @@ export default function Dashboard() {
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
-  const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5 });
+  const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
+  const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5, period: leaderboardPeriod });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
     undefined,
     { enabled: !!localUser && localUser.role === "admin" }
@@ -514,14 +515,31 @@ export default function Dashboard() {
           </Card>
           {/* Top Brokers Leaderboard */}
           <Card className="border shadow-sm">
-            <CardHeader className="pb-2 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-base">Top Brokers</CardTitle>
-                <CardDescription className="text-xs">Ranked by approved submissions</CardDescription>
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base">Top Brokers</CardTitle>
+                  <CardDescription className="text-xs">Ranked by approved submissions</CardDescription>
+                </div>
+                <Button size="sm" variant="ghost" className="text-xs h-7 px-2" onClick={() => navigate("/brokers")}>
+                  View All
+                </Button>
               </div>
-              <Button size="sm" variant="ghost" className="text-xs h-7 px-2" onClick={() => navigate("/brokers")}>
-                View All
-              </Button>
+              <div className="flex gap-1 mt-2">
+                {(["month", "quarter", "all"] as const).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setLeaderboardPeriod(p)}
+                    className={`px-2.5 py-0.5 rounded text-xs font-medium transition-colors ${
+                      leaderboardPeriod === p
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground hover:bg-muted/80"
+                    }`}
+                  >
+                    {p === "month" ? "This Month" : p === "quarter" ? "This Quarter" : "All Time"}
+                  </button>
+                ))}
+              </div>
             </CardHeader>
             <CardContent className="p-0">
               {topBrokersLoading ? (

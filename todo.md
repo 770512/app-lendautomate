@@ -1077,3 +1077,9 @@
 - [x] Top Brokers leaderboard widget on admin Dashboard (top 5 by approval rate this month)
 - [x] CSV export button on Submissions Queue (respects current search + status filters)
 - [x] Unread notification badge on broker portal header
+
+## Sprint — Period Toggle, Scheduled Report, Filter Chips
+
+- [x] Leaderboard period toggle (This Month / This Quarter / All Time) on Top Brokers Dashboard widget
+- [x] Scheduled weekly CSV email report for Submissions Queue (admin config + cron)
+- [x] Filter chips in broker portal My Deals tab (status dropdown + search chip + clear all)

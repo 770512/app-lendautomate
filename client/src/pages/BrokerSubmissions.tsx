@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown, Mail, X } from "lucide-react";
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -46,6 +46,21 @@ export default function BrokerSubmissions() {
   const [reopenDialog, setReopenDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [reopenNote, setReopenNote] = useState("");
   const [isExporting, setIsExporting] = useState(false);
+  const [digestOpen, setDigestOpen] = useState(false);
+  const [digestEmail, setDigestEmail] = useState("");
+  const [digestEmails, setDigestEmails] = useState<string[]>([]);
+  const [digestDay, setDigestDay] = useState<string>("1");
+  const { data: existingReports, refetch: refetchReports } = trpc.scheduledReports.list.useQuery();
+  const brokerReport = existingReports?.find(r => r.reportType === "broker_report");
+  const createReport = trpc.scheduledReports.create.useMutation({
+    onSuccess: () => { refetchReports(); setDigestOpen(false); toast.success("Weekly digest configured!"); }
+  });
+  const toggleReport = trpc.scheduledReports.toggle.useMutation({
+    onSuccess: () => { refetchReports(); toast.success("Report updated"); }
+  });
+  const deleteReport = trpc.scheduledReports.delete.useMutation({
+    onSuccess: () => { refetchReports(); setDigestOpen(false); toast.success("Digest removed"); }
+  });
 
   const exportQuery = trpc.brokerPortal.exportSubmissions.useQuery(
     { status: statusFilter !== "all" ? statusFilter : undefined, search: debouncedSearch || undefined },
@@ -208,6 +223,25 @@ export default function BrokerSubmissions() {
           <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={isExporting}>
             <FileDown className="h-4 w-4 mr-1.5" />
             {isExporting ? "Exporting…" : "Export CSV"}
+          </Button>
+          <Button
+            variant={brokerReport?.isActive ? "default" : "outline"}
+            size="sm"
+            onClick={() => {
+              if (brokerReport) {
+                // Pre-fill with existing config
+                try { setDigestEmails(JSON.parse(brokerReport.recipients)); } catch { setDigestEmails([]); }
+                setDigestDay(String(brokerReport.dayOfWeek ?? 1));
+              } else {
+                setDigestEmails([]);
+                setDigestDay("1");
+              }
+              setDigestEmail("");
+              setDigestOpen(true);
+            }}
+          >
+            <Mail className="h-4 w-4 mr-1.5" />
+            {brokerReport ? (brokerReport.isActive ? "Digest On" : "Digest Off") : "Weekly Digest"}
           </Button>
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="h-4 w-4 mr-1.5" />
@@ -628,6 +662,122 @@ export default function BrokerSubmissions() {
               }}
             >
               {reopenSubmission.isPending ? "Re-opening…" : "Re-open Submission"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Weekly Digest Config Dialog */}
+      <Dialog open={digestOpen} onOpenChange={setDigestOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Weekly Submissions Digest</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Send a weekly email digest of all broker submissions to the specified recipients.
+              The email includes a summary table and is sent every Monday at 8 AM.
+            </p>
+            {brokerReport && (
+              <div className={`flex items-center justify-between px-3 py-2 rounded-lg border ${
+                brokerReport.isActive ? "bg-green-50 border-green-200" : "bg-muted border-muted"
+              }`}>
+                <div>
+                  <p className="text-sm font-medium">{brokerReport.isActive ? "Active" : "Paused"}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Sends every {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][brokerReport.dayOfWeek ?? 1]} at 8 AM
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => toggleReport.mutate({ id: brokerReport.id, isActive: !brokerReport.isActive })}
+                  >
+                    {brokerReport.isActive ? "Pause" : "Resume"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => deleteReport.mutate({ id: brokerReport.id })}
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label>Recipient Emails</Label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="admin@example.com"
+                  value={digestEmail}
+                  onChange={e => setDigestEmail(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && digestEmail.includes("@")) {
+                      e.preventDefault();
+                      if (!digestEmails.includes(digestEmail)) setDigestEmails(prev => [...prev, digestEmail]);
+                      setDigestEmail("");
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    if (digestEmail.includes("@") && !digestEmails.includes(digestEmail)) {
+                      setDigestEmails(prev => [...prev, digestEmail]);
+                      setDigestEmail("");
+                    }
+                  }}
+                >
+                  Add
+                </Button>
+              </div>
+              {digestEmails.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mt-1">
+                  {digestEmails.map(email => (
+                    <span key={email} className="inline-flex items-center gap-1 bg-primary/10 text-primary rounded-full px-2.5 py-0.5 text-xs">
+                      {email}
+                      <button onClick={() => setDigestEmails(prev => prev.filter(e => e !== email))} className="hover:text-primary/60">
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label>Send Day</Label>
+              <Select value={digestDay} onValueChange={setDigestDay}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Monday</SelectItem>
+                  <SelectItem value="2">Tuesday</SelectItem>
+                  <SelectItem value="3">Wednesday</SelectItem>
+                  <SelectItem value="4">Thursday</SelectItem>
+                  <SelectItem value="5">Friday</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDigestOpen(false)}>Cancel</Button>
+            <Button
+              disabled={digestEmails.length === 0 || createReport.isPending}
+              onClick={() => {
+                createReport.mutate({
+                  name: "Broker Submissions Weekly Digest",
+                  reportType: "broker_report",
+                  frequency: "weekly",
+                  dayOfWeek: parseInt(digestDay),
+                  recipients: digestEmails,
+                });
+              }}
+            >
+              {createReport.isPending ? "Saving…" : brokerReport ? "Update Digest" : "Enable Digest"}
             </Button>
           </DialogFooter>
         </DialogContent>

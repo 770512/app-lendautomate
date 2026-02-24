@@ -986,12 +986,29 @@ export const brokerRouter = router({
     }),
    // Top brokers by commission amount
   getTopBrokers: protectedProcedure
-    .input(z.object({ limit: z.number().int().positive().max(20).default(5) }))
+    .input(z.object({
+      limit: z.number().int().positive().max(20).default(5),
+      period: z.enum(["month", "quarter", "all"]).default("month"),
+    }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      // Compute period start date
+      const now = new Date();
+      let periodStart: Date | null = null;
+      if (input.period === "month") {
+        periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      } else if (input.period === "quarter") {
+        const qMonth = Math.floor(now.getMonth() / 3) * 3;
+        periodStart = new Date(now.getFullYear(), qMonth, 1);
+      }
+      const conditions: ReturnType<typeof and>[] = [
+        eq(brokerDealSubmissions.tenantId, tenantId),
+        sql`${brokerDealSubmissions.status} != 'draft'`,
+      ];
+      if (periodStart) conditions.push(gte(brokerDealSubmissions.createdAt, periodStart));
       // Rank brokers by approved+converted submissions (approval rate)
       const rows = await db
         .select({
@@ -1007,10 +1024,7 @@ export const brokerRouter = router({
         .from(brokerDealSubmissions)
         .leftJoin(brokers, eq(brokerDealSubmissions.brokerId, brokers.id))
         .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
-        .where(and(
-          eq(brokerDealSubmissions.tenantId, tenantId),
-          sql`${brokerDealSubmissions.status} != 'draft'`,
-        ))
+        .where(and(...conditions))
         .groupBy(brokerDealSubmissions.brokerId, brokers.firstName, brokers.lastName, brokerages.name)
         .orderBy(desc(sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} IN ('approved','converted') THEN 1 ELSE 0 END)`))
         .limit(input.limit);
