@@ -9,7 +9,7 @@ import {
   commissionDisputes,
 } from "../../drizzle/schema";
 import { storagePut } from "../storage";
-import { eq, and, desc, count, sum, sql, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, desc, count, sum, sql, gte, lte, inArray, ne } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { sendEmail, getSiteUrl } from "../_core/email";
 import { createDeal, generateLoanNumber } from "../deals.db";
@@ -193,6 +193,9 @@ export const brokerPortalRouter = router({
       const conditions = [eq(brokerDealSubmissions.brokerId, broker.id)];
       if (input.status && input.status !== "all") {
         conditions.push(eq(brokerDealSubmissions.status, input.status as any));
+      } else if (!input.status) {
+        // By default, exclude drafts (they have their own tab)
+        conditions.push(ne(brokerDealSubmissions.status, "draft"));
       }
       const rows = await db
         .select()

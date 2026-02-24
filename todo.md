@@ -1051,3 +1051,11 @@
 - [ ] Broker portal Drafts tab with resume/delete actions
 - [ ] Submission status change email to broker on Under Review / Approved / Declined
 - [ ] Per-row duplicate/error messages in CSV brokerage import dialog
+
+## Sprint — Draft Expiry, Status Timeline, Bulk Status Update
+
+- [x] Draft expiry cron — 3-day warning email to broker + auto-delete drafts at 30 days (draft-expiry-cron.ts)
+- [x] Submission status timeline — visual pipeline timeline in broker portal deal detail dialog (click any row in My Deals)
+- [x] Bulk deal status update — already implemented: checkboxes + Mark as Under Review in admin Submissions Queue
+- [x] listSubmissions backend now excludes drafts by default (no status filter = non-draft only)
+- [x] My Deals table rows are now clickable, opening the deal detail dialog with timeline

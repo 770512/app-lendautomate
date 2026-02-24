@@ -11,7 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
-  Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2, FileEdit, AlertCircle
+  Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2, FileEdit, AlertCircle,
+  Eye, CheckCheck, XCircle, ArrowRightLeft, Send
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
@@ -411,6 +412,7 @@ export default function BrokerPortalApp() {
   const [notifOpen, setNotifOpen] = useState(false);
   const [draftToDelete, setDraftToDelete] = useState<number | null>(null);
   const [resumeDraft, setResumeDraft] = useState<{ id: number; form: Record<string, string> } | null>(null);
+  const [dealDetailDialog, setDealDetailDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -439,7 +441,7 @@ export default function BrokerPortalApp() {
   );
 
   const submissions = trpc.brokerPortal.listSubmissions.useQuery(
-    { token: token!, page: submissionsPage, status: "submitted" },
+    { token: token!, page: submissionsPage },
     { enabled: !!token }
   );
   const drafts = trpc.brokerPortal.listDrafts.useQuery(
@@ -759,16 +761,18 @@ export default function BrokerPortalApp() {
           <TabsContent value="submissions">
             <Card>
               <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <CardTitle className="text-base">My Deal Submissions</CardTitle>
-                  <div className="relative w-56">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                    <Input
-                      placeholder="Search borrower, amount…"
-                      value={dealsSearch}
-                      onChange={e => setDealsSearch(e.target.value)}
-                      className="pl-8 h-8 text-sm"
-                    />
+                  <div className="flex items-center gap-2">
+                    <div className="relative w-48">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                      <Input
+                        placeholder="Search borrower, amount…"
+                        value={dealsSearch}
+                        onChange={e => setDealsSearch(e.target.value)}
+                        className="pl-8 h-8 text-sm"
+                      />
+                    </div>
                   </div>
                 </div>
               </CardHeader>
@@ -792,6 +796,7 @@ export default function BrokerPortalApp() {
                           <th className="pb-2 font-medium text-slate-500">Product</th>
                           <th className="pb-2 font-medium text-slate-500">Status</th>
                           <th className="pb-2 font-medium text-slate-500">Submitted</th>
+                          <th className="pb-2 font-medium text-slate-500"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -807,7 +812,7 @@ export default function BrokerPortalApp() {
                             );
                           })
                           .map((s: any) => (
-                          <tr key={s.id} className="hover:bg-slate-50">
+                          <tr key={s.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => setDealDetailDialog({ open: true, submission: s })}>
                             <td className="py-3 font-medium">{s.borrowerFirstName} {s.borrowerLastName}</td>
                             <td className="py-3 text-slate-600">{s.propertyCity ? `${s.propertyCity}, ${s.propertyState}` : "—"}</td>
                             <td className="py-3">{s.loanAmount ? formatCurrency(s.loanAmount) : "—"}</td>
@@ -818,6 +823,11 @@ export default function BrokerPortalApp() {
                               </span>
                             </td>
                             <td className="py-3 text-slate-500">{formatDate(s.createdAt)}</td>
+                            <td className="py-3 text-right">
+                              <Button size="sm" variant="ghost" className="h-7 px-2 text-slate-400 hover:text-slate-700" onClick={e => { e.stopPropagation(); setDealDetailDialog({ open: true, submission: s }); }}>
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1129,6 +1139,106 @@ export default function BrokerPortalApp() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Deal Detail Dialog with Status Timeline */}
+      <Dialog open={dealDetailDialog.open} onOpenChange={open => setDealDetailDialog(s => ({ ...s, open }))}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-slate-500" />
+              Deal Details
+            </DialogTitle>
+          </DialogHeader>
+          {dealDetailDialog.submission && (() => {
+            const s = dealDetailDialog.submission;
+            // Timeline steps definition
+            type StepStatus = "completed" | "active" | "pending" | "declined";
+            const timelineSteps: Array<{ key: string; label: string; icon: React.ReactNode; completedStatuses: string[] }> = [
+              { key: "submitted", label: "Submitted", icon: <Send className="h-4 w-4" />, completedStatuses: ["submitted", "under_review", "approved", "declined", "converted"] },
+              { key: "under_review", label: "Under Review", icon: <Eye className="h-4 w-4" />, completedStatuses: ["under_review", "approved", "declined", "converted"] },
+              { key: "approved", label: s.status === "declined" ? "Declined" : "Approved", icon: s.status === "declined" ? <XCircle className="h-4 w-4" /> : <CheckCheck className="h-4 w-4" />, completedStatuses: ["approved", "declined", "converted"] },
+              { key: "converted", label: "Converted to Loan", icon: <ArrowRightLeft className="h-4 w-4" />, completedStatuses: ["converted"] },
+            ];
+            const getStepStatus = (step: typeof timelineSteps[0]): StepStatus => {
+              if (s.status === "declined" && step.key === "approved") return "declined";
+              if (step.completedStatuses.includes(s.status)) return "completed";
+              if (step.key === s.status) return "active";
+              // Check if this is the current active step
+              const statusOrder = ["submitted", "under_review", "approved", "converted"];
+              const currentIdx = statusOrder.indexOf(s.status);
+              const stepIdx = statusOrder.indexOf(step.key);
+              if (stepIdx === currentIdx) return "active";
+              return "pending";
+            };
+            return (
+              <div className="space-y-5">
+                {/* Status Timeline */}
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Pipeline Status</p>
+                  <div className="relative">
+                    {/* Connector line */}
+                    <div className="absolute left-4 top-4 bottom-4 w-0.5 bg-slate-200" />
+                    <div className="space-y-0">
+                      {timelineSteps.map((step, idx) => {
+                        const stepStatus = getStepStatus(step);
+                        const isLast = idx === timelineSteps.length - 1;
+                        const dotColor = stepStatus === "completed" ? "bg-green-500 border-green-500"
+                          : stepStatus === "active" ? "bg-blue-500 border-blue-500"
+                          : stepStatus === "declined" ? "bg-red-500 border-red-500"
+                          : "bg-white border-slate-300";
+                        const textColor = stepStatus === "completed" ? "text-green-700"
+                          : stepStatus === "active" ? "text-blue-700 font-semibold"
+                          : stepStatus === "declined" ? "text-red-700"
+                          : "text-slate-400";
+                        const iconColor = stepStatus === "completed" || stepStatus === "active" || stepStatus === "declined" ? "text-white" : "text-slate-300";
+                        return (
+                          <div key={step.key} className={`relative flex items-start gap-3 ${isLast ? "" : "pb-5"}`}>
+                            <div className={`relative z-10 flex items-center justify-center w-8 h-8 rounded-full border-2 ${dotColor} flex-shrink-0`}>
+                              <span className={iconColor}>{step.icon}</span>
+                            </div>
+                            <div className="pt-1">
+                              <p className={`text-sm ${textColor}`}>{step.label}</p>
+                              {stepStatus === "active" && <p className="text-xs text-slate-400 mt-0.5">Current stage</p>}
+                              {stepStatus === "completed" && step.key === "submitted" && <p className="text-xs text-slate-400 mt-0.5">{formatDate(s.createdAt)}</p>}
+                              {stepStatus === "declined" && s.lenderNotes && <p className="text-xs text-red-500 mt-0.5">Note: {s.lenderNotes}</p>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+                {/* Deal Details */}
+                <div className="border-t pt-4">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Deal Details</p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                    <div><span className="text-slate-500">Borrower</span><p className="font-medium">{s.borrowerFirstName} {s.borrowerLastName}</p></div>
+                    <div><span className="text-slate-500">Loan Amount</span><p className="font-medium">{s.loanAmount ? formatCurrency(s.loanAmount) : "—"}</p></div>
+                    {s.propertyAddress && <div className="col-span-2"><span className="text-slate-500">Property</span><p className="font-medium">{s.propertyAddress}{s.propertyCity ? `, ${s.propertyCity}` : ""}{s.propertyState ? `, ${s.propertyState}` : ""}</p></div>}
+                    {s.productType && <div><span className="text-slate-500">Product</span><p className="font-medium capitalize">{s.productType}</p></div>}
+                    {s.ltv && <div><span className="text-slate-500">LTV</span><p className="font-medium">{s.ltv}%</p></div>}
+                    {s.creditScore && <div><span className="text-slate-500">Credit Score</span><p className="font-medium">{s.creditScore}</p></div>}
+                  </div>
+                </div>
+                {/* Lender Notes */}
+                {s.lenderNotes && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                    <p className="text-xs font-semibold text-amber-700 mb-1">Lender Notes</p>
+                    <p className="text-sm text-amber-800">{s.lenderNotes}</p>
+                  </div>
+                )}
+                {/* Broker Notes */}
+                {s.brokerNotes && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                    <p className="text-xs font-semibold text-slate-600 mb-1">Your Notes</p>
+                    <p className="text-sm text-slate-700">{s.brokerNotes}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       {/* Commission Dispute Dialog */}
       <Dialog open={disputeDialog.open} onOpenChange={open => setDisputeDialog(s => ({ ...s, open }))}>
