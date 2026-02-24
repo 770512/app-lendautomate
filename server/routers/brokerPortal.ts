@@ -6,6 +6,7 @@ import {
   brokers, brokerages, brokerPortalSessions, brokerDealSubmissions,
   brokerCommissions, dealBrokerAssignments, deals, tenants, tenantSettings,
   brokerActivityLog, brokerSubmissionAttachments, brokerPortalNotifications,
+  commissionDisputes,
 } from "../../drizzle/schema";
 import { storagePut } from "../storage";
 import { eq, and, desc, count, sum, sql, gte, lte, inArray } from "drizzle-orm";
@@ -851,7 +852,11 @@ export const brokerPortalRouter = router({
         fileName: input.fileName, fileKey, fileUrl: url,
         mimeType: input.mimeType, fileSize: input.fileSize,
       });
-      return { url, fileKey, fileName: input.fileName };
+      const [inserted] = await db.select({ id: brokerSubmissionAttachments.id })
+        .from(brokerSubmissionAttachments)
+        .where(eq(brokerSubmissionAttachments.fileKey, fileKey))
+        .limit(1);
+      return { url, fileKey, fileName: input.fileName, attachmentId: inserted?.id ?? null };
     }),
 
   // ── Get attachments for a submission (lender view) ────────────────────────
@@ -908,6 +913,174 @@ export const brokerPortalRouter = router({
           .set({ isRead: true })
           .where(eq(brokerPortalNotifications.brokerId, broker.id));
       }
+      return { success: true };
+    }),
+
+  // ── Attachment deletion (broker-side, pre-review only) ────────────────────
+  deleteAttachment: publicProcedure
+    .input(z.object({ token: z.string(), attachmentId: z.number() }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [attachment] = await db
+        .select()
+        .from(brokerSubmissionAttachments)
+        .where(and(
+          eq(brokerSubmissionAttachments.id, input.attachmentId),
+          eq(brokerSubmissionAttachments.brokerId, broker.id),
+        ))
+        .limit(1);
+      if (!attachment) throw new TRPCError({ code: "NOT_FOUND", message: "Attachment not found" });
+      const [submission] = await db
+        .select({ status: brokerDealSubmissions.status })
+        .from(brokerDealSubmissions)
+        .where(eq(brokerDealSubmissions.id, attachment.submissionId))
+        .limit(1);
+      if (submission && !['draft', 'submitted'].includes(submission.status)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Cannot delete attachments after review has started" });
+      }
+      await db.delete(brokerSubmissionAttachments)
+        .where(eq(brokerSubmissionAttachments.id, input.attachmentId));
+      return { success: true };
+    }),
+
+  // ── Admin: delete attachment ──────────────────────────────────────────────
+  adminDeleteAttachment: protectedProcedure
+    .input(z.object({ attachmentId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [attachment] = await db
+        .select()
+        .from(brokerSubmissionAttachments)
+        .where(and(
+          eq(brokerSubmissionAttachments.id, input.attachmentId),
+          eq(brokerSubmissionAttachments.tenantId, ctx.user.tenantId!),
+        ))
+        .limit(1);
+      if (!attachment) throw new TRPCError({ code: "NOT_FOUND" });
+      await db.delete(brokerSubmissionAttachments)
+        .where(eq(brokerSubmissionAttachments.id, input.attachmentId));
+      return { success: true };
+    }),
+
+  // ── Commission dispute: flag ──────────────────────────────────────────────
+  flagCommissionDispute: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      commissionId: z.number(),
+      reason: z.string().min(10, "Please provide a reason of at least 10 characters"),
+      brokerNotes: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const { broker, session } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [commission] = await db
+        .select()
+        .from(brokerCommissions)
+        .where(and(
+          eq(brokerCommissions.id, input.commissionId),
+          eq(brokerCommissions.brokerId, broker.id),
+        ))
+        .limit(1);
+      if (!commission) throw new TRPCError({ code: "NOT_FOUND", message: "Commission not found" });
+      const [existing] = await db
+        .select({ id: commissionDisputes.id })
+        .from(commissionDisputes)
+        .where(and(
+          eq(commissionDisputes.commissionId, input.commissionId),
+          inArray(commissionDisputes.status, ['open', 'under_review']),
+        ))
+        .limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "A dispute is already open for this commission" });
+      await db.insert(commissionDisputes).values({
+        commissionId: input.commissionId,
+        brokerId: broker.id,
+        tenantId: session.tenantId,
+        reason: input.reason,
+        brokerNotes: input.brokerNotes ?? null,
+        status: 'open',
+      });
+      try {
+        const { notifyOwner } = await import('../_core/notification');
+        await notifyOwner({
+          title: `Commission Dispute Filed — ${broker.firstName} ${broker.lastName}`,
+          content: `Broker ${broker.firstName} ${broker.lastName} has filed a dispute on commission #${input.commissionId}.\n\nReason: ${input.reason}${input.brokerNotes ? `\n\nNotes: ${input.brokerNotes}` : ''}`,
+        });
+      } catch { /* non-blocking */ }
+      await logBrokerActivity({ brokerId: broker.id, tenantId: session.tenantId, eventType: 'commission_dispute', description: `Filed dispute on commission #${input.commissionId}: ${input.reason}`, actorType: 'broker', actorId: broker.id, actorName: `${broker.firstName} ${broker.lastName}` });
+      return { success: true };
+    }),
+
+  // ── Commission dispute: get status ────────────────────────────────────────
+  getCommissionDispute: publicProcedure
+    .input(z.object({ token: z.string(), commissionId: z.number() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [dispute] = await db
+        .select()
+        .from(commissionDisputes)
+        .where(and(
+          eq(commissionDisputes.commissionId, input.commissionId),
+          eq(commissionDisputes.brokerId, broker.id),
+        ))
+        .orderBy(desc(commissionDisputes.createdAt))
+        .limit(1);
+      return dispute ?? null;
+    }),
+
+  // ── Admin: list all disputes ──────────────────────────────────────────────
+  listCommissionDisputes: protectedProcedure
+    .input(z.object({ status: z.enum(['open', 'under_review', 'resolved', 'rejected', 'all']).optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({
+          dispute: commissionDisputes,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          brokerEmail: brokers.email,
+          commissionAmount: brokerCommissions.commissionAmount,
+          commissionStatus: brokerCommissions.status,
+        })
+        .from(commissionDisputes)
+        .innerJoin(brokers, eq(commissionDisputes.brokerId, brokers.id))
+        .innerJoin(brokerCommissions, eq(commissionDisputes.commissionId, brokerCommissions.id))
+        .where(and(
+          eq(commissionDisputes.tenantId, ctx.user.tenantId!),
+          input.status && input.status !== 'all'
+            ? eq(commissionDisputes.status, input.status as 'open' | 'under_review' | 'resolved' | 'rejected')
+            : undefined,
+        ))
+        .orderBy(desc(commissionDisputes.createdAt));
+      return rows;
+    }),
+
+  // ── Admin: update dispute status ──────────────────────────────────────────
+  updateDisputeStatus: protectedProcedure
+    .input(z.object({
+      disputeId: z.number(),
+      status: z.enum(['under_review', 'resolved', 'rejected']),
+      adminNotes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(commissionDisputes)
+        .set({
+          status: input.status,
+          adminNotes: input.adminNotes ?? null,
+          resolvedAt: ['resolved', 'rejected'].includes(input.status) ? new Date() : null,
+        })
+        .where(and(
+          eq(commissionDisputes.id, input.disputeId),
+          eq(commissionDisputes.tenantId, ctx.user.tenantId!),
+        ));
       return { success: true };
     }),
 });

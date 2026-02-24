@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -40,6 +40,13 @@ export default function BrokerSubmissions() {
   const [reopenDialog, setReopenDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [reopenNote, setReopenNote] = useState("");
   const reviewSubId = reviewDialog.submission?.id ?? null;
+  const adminDeleteAttachment = trpc.brokerPortal.adminDeleteAttachment.useMutation({
+    onSuccess: () => {
+      attachments.refetch();
+      toast.success("Attachment deleted");
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
   const attachments = trpc.brokerPortal.getSubmissionAttachments.useQuery(
     { submissionId: reviewSubId! },
     { enabled: !!reviewSubId }
@@ -374,11 +381,18 @@ export default function BrokerSubmissions() {
                   <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><Paperclip className="h-3.5 w-3.5" /> Supporting Documents</p>
                   <div className="space-y-1">
                     {attachments.data!.map((a: any) => (
-                      <a key={a.id} href={a.fileUrl} target="_blank" rel="noreferrer"
-                        className="flex items-center gap-2 text-sm text-blue-600 hover:underline bg-slate-50 rounded px-2.5 py-1.5">
-                        <Paperclip className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{a.fileName}</span>
-                      </a>
+                      <div key={a.id} className="flex items-center gap-2 text-sm bg-slate-50 rounded px-2.5 py-1.5">
+                        <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <a href={a.fileUrl} target="_blank" rel="noreferrer" className="flex-1 truncate text-blue-600 hover:underline">{a.fileName}</a>
+                        <Button
+                          variant="ghost" size="icon" className="h-6 w-6 shrink-0"
+                          onClick={() => adminDeleteAttachment.mutate({ attachmentId: a.id })}
+                          disabled={adminDeleteAttachment.isPending}
+                          title="Delete attachment"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-red-400" />
+                        </Button>
+                      </div>
                     ))}
                   </div>
                 </div>

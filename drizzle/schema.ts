@@ -2453,6 +2453,7 @@ export const brokerActivityLog = mysqlTable("broker_activity_log", {
     "portal_access_revoked",
     "magic_link_sent",
     "onboarding_email_sent",
+    "commission_dispute",
   ]).notNull(),
   description: varchar("description", { length: 500 }).notNull(),
   metadata: json("metadata"),
@@ -2504,3 +2505,25 @@ export const brokerPortalNotifications = mysqlTable("broker_portal_notifications
   index("idx_bpn_isRead").on(t.isRead),
 ]);
 export type BrokerPortalNotification = typeof brokerPortalNotifications.$inferSelect;
+
+// ── Commission Disputes ──────────────────────────────────────────────────────
+export const commissionDisputes = mysqlTable("commission_disputes", {
+  id: int("id").autoincrement().primaryKey(),
+  commissionId: int("commissionId").notNull().references(() => brokerCommissions.id),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  reason: text("reason").notNull(),
+  status: mysqlEnum("status", ["open", "under_review", "resolved", "rejected"]).default("open").notNull(),
+  brokerNotes: text("brokerNotes"),
+  adminNotes: text("adminNotes"),
+  resolvedAt: timestamp("resolvedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_cd_commissionId").on(t.commissionId),
+  index("idx_cd_brokerId").on(t.brokerId),
+  index("idx_cd_tenantId").on(t.tenantId),
+  index("idx_cd_status").on(t.status),
+]);
+export type CommissionDispute = typeof commissionDisputes.$inferSelect;
+export type InsertCommissionDispute = typeof commissionDisputes.$inferInsert;

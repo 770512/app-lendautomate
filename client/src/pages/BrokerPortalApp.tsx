@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
-  Bell, X, Paperclip, Trash2
+  Bell, X, Paperclip, Trash2, Search, AlertTriangle
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -62,12 +62,16 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
   const [step, setStep] = useState(1);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [attachments, setAttachments] = useState<Array<{ name: string; url: string; size: number }>>([]);
+  const [attachments, setAttachments] = useState<Array<{ id?: number | null; name: string; url: string; size: number }>>([]);
   const [uploading, setUploading] = useState(false);
   const [submissionId, setSubmissionId] = useState<number | null>(null);
 
   const uploadAttachment = trpc.brokerPortal.uploadAttachment.useMutation({
-    onSuccess: (res) => setAttachments(prev => [...prev, { name: res.fileName, url: res.url, size: 0 }]),
+    onSuccess: (res) => setAttachments(prev => [...prev, { id: res.attachmentId, name: res.fileName, url: res.url, size: 0 }]),
+    onError: (err: any) => toast.error(err.message),
+  });
+  const deleteAttachmentMut = trpc.brokerPortal.deleteAttachment.useMutation({
+    onSuccess: (_, vars) => setAttachments(prev => prev.filter(a => a.id !== vars.attachmentId)),
     onError: (err: any) => toast.error(err.message),
   });
   const submit = trpc.brokerPortal.createSubmission.useMutation({
@@ -326,7 +330,17 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
                   <div key={i} className="flex items-center gap-2 text-sm bg-slate-50 rounded-lg px-3 py-2">
                     <Paperclip className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                     <a href={a.url} target="_blank" rel="noreferrer" className="flex-1 truncate text-blue-600 hover:underline">{a.name}</a>
-                    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}>
+                    <Button
+                      variant="ghost" size="icon" className="h-6 w-6 shrink-0"
+                      onClick={() => {
+                        if (a.id) {
+                          deleteAttachmentMut.mutate({ token, attachmentId: a.id });
+                        } else {
+                          setAttachments(prev => prev.filter((_, j) => j !== i));
+                        }
+                      }}
+                      disabled={deleteAttachmentMut.isPending}
+                    >
                       <Trash2 className="h-3.5 w-3.5 text-red-400" />
                     </Button>
                   </div>
@@ -368,7 +382,10 @@ export default function BrokerPortalApp() {
   const [token, setToken] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);
   const [submissionsPage, setSubmissionsPage] = useState(1);
+  const [dealsSearch, setDealsSearch] = useState("");
   const [commissionsPage, setCommissionsPage] = useState(1);
+  const [disputeDialog, setDisputeDialog] = useState<{ open: boolean; commission: any | null }>({ open: false, commission: null });
+  const [disputeReason, setDisputeReason] = useState("");
   const [stmtFromDate, setStmtFromDate] = useState("");
   const [stmtToDate, setStmtToDate] = useState("");
   const [isExporting, setIsExporting] = useState(false);
@@ -403,6 +420,15 @@ export default function BrokerPortalApp() {
     { enabled: !!token }
   );
 
+  const flagDispute = trpc.brokerPortal.flagCommissionDispute.useMutation({
+    onSuccess: () => {
+      toast.success("Dispute flagged — the lender will review your commission.");
+      setDisputeDialog({ open: false, commission: null });
+      setDisputeReason("");
+      commissions.refetch();
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
   const commissions = trpc.brokerPortal.listCommissions.useQuery(
     { token: token!, page: commissionsPage },
     { enabled: !!token }
@@ -622,7 +648,18 @@ export default function BrokerPortalApp() {
           <TabsContent value="submissions">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base">My Deal Submissions</CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base">My Deal Submissions</CardTitle>
+                  <div className="relative w-56">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <Input
+                      placeholder="Search borrower, amount…"
+                      value={dealsSearch}
+                      onChange={e => setDealsSearch(e.target.value)}
+                      className="pl-8 h-8 text-sm"
+                    />
+                  </div>
+                </div>
               </CardHeader>
               <CardContent>
                 {submissions.isLoading ? (
@@ -647,7 +684,18 @@ export default function BrokerPortalApp() {
                         </tr>
                       </thead>
                       <tbody className="divide-y">
-                        {((submissions.data as any).data as any[]).map((s: any) => (
+                        {((submissions.data as any).data as any[])
+                          .filter((s: any) => {
+                            if (!dealsSearch) return true;
+                            const q = dealsSearch.toLowerCase();
+                            return (
+                              `${s.borrowerFirstName} ${s.borrowerLastName}`.toLowerCase().includes(q) ||
+                              String(s.loanAmount ?? "").includes(q) ||
+                              (s.propertyCity ?? "").toLowerCase().includes(q) ||
+                              (s.productType ?? "").toLowerCase().includes(q)
+                            );
+                          })
+                          .map((s: any) => (
                           <tr key={s.id} className="hover:bg-slate-50">
                             <td className="py-3 font-medium">{s.borrowerFirstName} {s.borrowerLastName}</td>
                             <td className="py-3 text-slate-600">{s.propertyCity ? `${s.propertyCity}, ${s.propertyState}` : "—"}</td>
@@ -767,6 +815,7 @@ export default function BrokerPortalApp() {
                           <th className="pb-2 font-medium text-slate-500">Type</th>
                           <th className="pb-2 font-medium text-slate-500">Status</th>
                           <th className="pb-2 font-medium text-slate-500">Paid Date</th>
+                          <th className="pb-2 font-medium text-slate-500"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -782,6 +831,19 @@ export default function BrokerPortalApp() {
                               </span>
                             </td>
                             <td className="py-3 text-slate-500">{c.paidAt ? formatDate(c.paidAt) : "—"}</td>
+                            <td className="py-3 text-right">
+                              {c.status !== "paid" ? null : (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-7 text-xs text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                                  onClick={() => { setDisputeDialog({ open: true, commission: c }); setDisputeReason(""); }}
+                                >
+                                  <AlertTriangle className="h-3.5 w-3.5 mr-1" />
+                                  Dispute
+                                </Button>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -857,6 +919,45 @@ export default function BrokerPortalApp() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Commission Dispute Dialog */}
+      <Dialog open={disputeDialog.open} onOpenChange={open => setDisputeDialog(s => ({ ...s, open }))}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Flag Commission for Review</DialogTitle>
+          </DialogHeader>
+          {disputeDialog.commission && (
+            <div className="space-y-4">
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
+                <p className="font-medium text-amber-800">Commission #{disputeDialog.commission.id}</p>
+                <p className="text-amber-700 mt-0.5">{formatCurrency(disputeDialog.commission.amount)} — {disputeDialog.commission.loanNumber ?? "—"}</p>
+              </div>
+              <div>
+                <Label htmlFor="dispute-reason">Reason for Dispute</Label>
+                <Textarea
+                  id="dispute-reason"
+                  placeholder="Describe the issue with this commission (e.g. incorrect amount, wrong rate, missing payment)…"
+                  value={disputeReason}
+                  onChange={e => setDisputeReason(e.target.value)}
+                  className="mt-1.5 resize-none"
+                  rows={4}
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setDisputeDialog({ open: false, commission: null })}>Cancel</Button>
+                <Button
+                  variant="destructive"
+                  disabled={!disputeReason.trim() || flagDispute.isPending}
+                  onClick={() => flagDispute.mutate({ token: token!, commissionId: disputeDialog.commission.id, reason: disputeReason })}
+                >
+                  {flagDispute.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <AlertTriangle className="h-4 w-4 mr-1.5" />}
+                  Submit Dispute
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

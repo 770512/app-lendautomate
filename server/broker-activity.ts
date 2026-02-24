@@ -11,7 +11,8 @@ type EventType =
   | "broker_updated"
   | "portal_access_revoked"
   | "magic_link_sent"
-  | "onboarding_email_sent";
+  | "onboarding_email_sent"
+  | "commission_dispute";
 
 type ActorType = "broker" | "lender" | "system";
 
