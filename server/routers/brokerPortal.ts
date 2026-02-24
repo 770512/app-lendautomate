@@ -11,7 +11,7 @@ import {
 import { storagePut } from "../storage";
 import { eq, and, desc, count, sum, sql, gte, lte, inArray } from "drizzle-orm";
 import { randomBytes } from "crypto";
-import { sendEmail } from "../_core/email";
+import { sendEmail, getSiteUrl } from "../_core/email";
 import { createDeal, generateLoanNumber } from "../deals.db";
 import { logBrokerActivity } from "../broker-activity";
 
@@ -68,7 +68,8 @@ export const brokerPortalRouter = router({
       });
       // Get tenant branding
       const [tenant] = await db.select().from(tenants).where(eq(tenants.id, broker.tenantId)).limit(1);
-      const loginUrl = `${process.env.VITE_OAUTH_PORTAL_URL || "https://app.lendautomate.com"}/broker-portal/login?token=${token}`;
+      const siteUrl = await getSiteUrl();
+      const loginUrl = `${siteUrl}/broker-portal/login?token=${token}`;
       // Send magic-link email
       try {
         await sendEmail({

@@ -1,0 +1,62 @@
+{
+  "query": "SELECT configKey, CASE WHEN configKey LIKE '%key%' OR configKey LIKE '%password%' THEN CONCAT(LEFT(configValue, 8), '***') ELSE configValue END AS configValue FROM platform_config WHERE category = 'email' ORDER BY configKey;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT configKey, CASE WHEN configKey LIKE '%key%' OR configKey LIKE '%password%' THEN CONCAT(LEFT(configValue, 8), '***') ELSE configValue END AS configValue FROM platform_config WHERE category = 'email' ORDER BY configKey;",
+  "rows": [
+    {
+      "configKey": "email_from_address",
+      "configValue": "noreply@lendautomate.com"
+    },
+    {
+      "configKey": "email_from_name",
+      "configValue": "LendAutomate"
+    },
+    {
+      "configKey": "email_provider",
+      "configValue": "resend"
+    },
+    {
+      "configKey": "mailgun_api_key",
+      "configValue": "***"
+    },
+    {
+      "configKey": "mailgun_domain",
+      "configValue": ""
+    },
+    {
+      "configKey": "mailgun_region",
+      "configValue": "us"
+    },
+    {
+      "configKey": "resend_api_key",
+      "configValue": "re_JURGK***"
+    },
+    {
+      "configKey": "sendgrid_api_key",
+      "configValue": "***"
+    },
+    {
+      "configKey": "smtp_host",
+      "configValue": ""
+    },
+    {
+      "configKey": "smtp_password",
+      "configValue": "***"
+    },
+    {
+      "configKey": "smtp_port",
+      "configValue": "587"
+    },
+    {
+      "configKey": "smtp_secure",
+      "configValue": "true"
+    },
+    {
+      "configKey": "smtp_username",
+      "configValue": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "configKey\tconfigValue\nemail_from_address\tnoreply@lendautomate.com\nemail_from_name\tLendAutomate\nemail_provider\tresend\nmailgun_api_key\t***\nmailgun_domain\t\nmailgun_region\tus\nresend_api_key\tre_JURGK***\nsendgrid_api_key\t***\nsmtp_host\t\nsmtp_password\t***\nsmtp_port\t587\nsmtp_secure\ttrue\nsmtp_username\t\n",
+  "stderr": "",
+  "execution_time_ms": 1556
+}

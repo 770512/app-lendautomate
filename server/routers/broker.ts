@@ -16,7 +16,7 @@ import {
 import { getDb } from "../db";
 import { createAuditLog } from "../db";
 import { protectedProcedure, router } from "../_core/trpc";
-import { sendEmail } from "../_core/email";
+import { sendEmail, getSiteUrl } from "../_core/email";
 import { logBrokerActivity } from "../broker-activity";
 import { tenants } from "../../drizzle/schema";
 
@@ -406,7 +406,8 @@ export const brokerRouter = router({
       // Send onboarding welcome email with portal login link
       try {
         const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-        const portalUrl = `${process.env.VITE_OAUTH_PORTAL_URL || 'https://app.lendautomate.com'}/broker-portal/login`;
+        const siteUrl = await getSiteUrl();
+        const portalUrl = `${siteUrl}/broker-portal/login`;
         await sendEmail({
           to: input.email,
           subject: `Welcome to ${tenant?.name ?? 'LendAutomate'} \u2014 Your Broker Portal Access`,

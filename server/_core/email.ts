@@ -311,8 +311,28 @@ export function buildInviteReminderEmail(opts: {
 }
 
 /**
- * Build the branded HTML email for a tenant invite.
+ * Get the public site URL from platform_config (category='general', key='site_url').
+ * Falls back to APP_URL env var, then https://app.lendautomate.com.
+ * Use this instead of VITE_OAUTH_PORTAL_URL when constructing portal magic-link URLs.
  */
+export async function getSiteUrl(): Promise<string> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mysql = require("mysql2/promise");
+    const conn = await mysql.createConnection(process.env.DATABASE_URL!);
+    const [rows] = await conn.query(
+      "SELECT configValue FROM platform_config WHERE configKey = 'site_url' LIMIT 1"
+    ) as [Array<{ configValue: string }>, unknown];
+    await conn.end();
+    if (rows.length > 0 && rows[0].configValue) {
+      return rows[0].configValue.replace(/\/$/, "");
+    }
+  } catch {
+    // fall through to env / hardcoded default
+  }
+  return (process.env.APP_URL || "https://app.lendautomate.com").replace(/\/$/, "");
+}
+
 export function buildTenantInviteEmail(opts: {
   contactName: string;
   companyName: string;
