@@ -1089,3 +1089,9 @@
 - [ ] Send test email button in weekly digest config dialog
 - [ ] Clickable broker rows in Top Brokers leaderboard linking to broker profile
 - [ ] Contextual empty states per status filter in broker portal My Deals tab
+
+## Sprint — Email Template, Pagination Fix, Onboarding Checklist
+
+- [ ] Branded HTML email template for weekly digest (status pills, CTA button, header)
+- [ ] Fix My Deals pagination to pass status filter to backend total count
+- [ ] Broker portal onboarding checklist card (dismissible, tracks profile/deal/status steps)

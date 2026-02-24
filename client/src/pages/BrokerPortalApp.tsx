@@ -394,6 +394,104 @@ function DealSubmissionForm({ token, onSuccess, resumeDraft }: { token: string; 
   );
 }
 
+// ─── Onboarding Checklist Component ─────────────────────────────────────────
+function OnboardingChecklist({
+  broker,
+  hasSubmissions,
+  onDismiss,
+}: {
+  broker: any;
+  hasSubmissions: boolean;
+  onDismiss: () => void;
+}) {
+  const [dismissed, setDismissed] = useState(false);
+  if (dismissed) return null;
+
+  const profileComplete = !!(broker?.firstName && broker?.lastName && broker?.email);
+  const hasLicense = !!(broker?.licenseNumber || broker?.nmlsId);
+
+  const steps = [
+    {
+      id: "profile",
+      label: "Complete your broker profile",
+      description: "Add your license number, NMLS ID, and contact details.",
+      done: profileComplete,
+    },
+    {
+      id: "license",
+      label: "Add your license or NMLS ID",
+      description: "Required for deal submissions to be processed.",
+      done: hasLicense,
+    },
+    {
+      id: "submit",
+      label: "Submit your first deal",
+      description: "Click \"New Deal\" above to submit your first borrower deal.",
+      done: hasSubmissions,
+    },
+    {
+      id: "track",
+      label: "Track your deal status",
+      description: "Visit the My Deals tab to see where your deals are in the pipeline.",
+      done: hasSubmissions,
+    },
+  ];
+
+  const completedCount = steps.filter(s => s.done).length;
+  const allDone = completedCount === steps.length;
+
+  return (
+    <div className="mb-6 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex-1">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-lg">🚀</span>
+            <h3 className="font-semibold text-slate-800 text-sm">
+              {allDone ? "You're all set!" : "Get started with LendAutomate"}
+            </h3>
+            <span className="ml-1 text-xs font-medium text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full">
+              {completedCount}/{steps.length} complete
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mb-4">
+            {allDone
+              ? "Your profile is complete and your first deal is submitted. Keep it up!"
+              : "Complete these steps to start submitting deals and earning commissions."}
+          </p>
+          <div className="space-y-2">
+            {steps.map((step) => (
+              <div key={step.id} className="flex items-start gap-3">
+                <div className={`mt-0.5 h-5 w-5 rounded-full flex items-center justify-center flex-shrink-0 ${
+                  step.done ? "bg-green-500" : "bg-white border-2 border-slate-300"
+                }`}>
+                  {step.done && (
+                    <svg className="h-3 w-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </div>
+                <div>
+                  <p className={`text-sm font-medium ${
+                    step.done ? "text-slate-400 line-through" : "text-slate-700"
+                  }`}>{step.label}</p>
+                  {!step.done && <p className="text-xs text-slate-500">{step.description}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <button
+          onClick={() => { setDismissed(true); onDismiss(); }}
+          className="text-slate-400 hover:text-slate-600 transition-colors flex-shrink-0"
+          title="Dismiss"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Portal App ──────────────────────────────────────────────────────────
 export default function BrokerPortalApp() {
   const [, navigate] = useLocation();
@@ -441,8 +539,17 @@ export default function BrokerPortalApp() {
     { enabled: !!token }
   );
 
+  const [debouncedDealsSearch, setDebouncedDealsSearch] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedDealsSearch(dealsSearch), 350);
+    return () => clearTimeout(t);
+  }, [dealsSearch]);
   const submissions = trpc.brokerPortal.listSubmissions.useQuery(
-    { token: token!, page: submissionsPage },
+    {
+      token: token!,
+      page: submissionsPage,
+      status: dealsStatusFilter !== "all" ? dealsStatusFilter : undefined,
+    },
     { enabled: !!token }
   );
   const drafts = trpc.brokerPortal.listDrafts.useQuery(
@@ -612,6 +719,18 @@ export default function BrokerPortalApp() {
 
           {/* Dashboard Tab */}
           <TabsContent value="dashboard">
+            {/* Onboarding checklist — shown to new brokers until dismissed */}
+            {stats && stats.submissions.total === 0 && !localStorage.getItem("onboardingDismissed_" + broker?.id) && (
+              <OnboardingChecklist
+                broker={broker}
+                hasSubmissions={(stats?.submissions.total ?? 0) > 0}
+                onDismiss={() => {
+                  if (broker?.id) localStorage.setItem("onboardingDismissed_" + broker.id, "1");
+                  // Force re-render
+                  setSubmissionsPage(p => p);
+                }}
+              />
+            )}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               {[
                 { label: "Total Submissions", value: stats?.submissions.total ?? 0, icon: FileText, color: "text-blue-600" },
@@ -840,18 +959,17 @@ export default function BrokerPortalApp() {
                       <tbody className="divide-y">
                         {(() => {
                           const allRows = (submissions.data as any).data as any[];
-                          const filteredRows = allRows.filter((s: any) => {
-                            const matchesStatus = dealsStatusFilter === "all" || s.status === dealsStatusFilter;
-                            if (!matchesStatus) return false;
-                            if (!dealsSearch) return true;
-                            const q = dealsSearch.toLowerCase();
-                            return (
-                              `${s.borrowerFirstName} ${s.borrowerLastName}`.toLowerCase().includes(q) ||
-                              String(s.loanAmount ?? "").includes(q) ||
-                              (s.propertyCity ?? "").toLowerCase().includes(q) ||
-                              (s.productType ?? "").toLowerCase().includes(q)
-                            );
-                          });
+                          const filteredRows = dealsSearch
+                            ? allRows.filter((s: any) => {
+                                const q = dealsSearch.toLowerCase();
+                                return (
+                                  `${s.borrowerFirstName} ${s.borrowerLastName}`.toLowerCase().includes(q) ||
+                                  String(s.loanAmount ?? "").includes(q) ||
+                                  (s.propertyCity ?? "").toLowerCase().includes(q) ||
+                                  (s.productType ?? "").toLowerCase().includes(q)
+                                );
+                              })
+                            : allRows;
                           if (filteredRows.length === 0) {
                             const statusMessages: Record<string, { icon: string; title: string; body: string; showCta?: boolean }> = {
                               submitted:    { icon: "📤", title: "No submitted deals",    body: "Deals you submit will appear here once sent for review.", showCta: true },
@@ -904,7 +1022,7 @@ export default function BrokerPortalApp() {
                               </Button>
                             </td>
                           </tr>
-                        ));
+                        ))
                         })()
                         }
                       </tbody>
