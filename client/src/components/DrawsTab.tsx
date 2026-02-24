@@ -1,0 +1,588 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "sonner";
+import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle } from "lucide-react";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+interface Draw {
+  id: number;
+  drawNumber: number;
+  requestedAmount: string | null;
+  approvedAmount: string | null;
+  disbursedAmount: string | null;
+  status: "draft" | "submitted" | "under_review" | "approved" | "disbursed" | "rejected";
+  requestedDate: Date | string;
+  inspectionDate?: Date | string | null;
+  inspectorName?: string | null;
+  inspectorReport?: string | null;
+  approvedDate?: Date | string | null;
+  disbursedDate?: Date | string | null;
+  disbursementMethod?: string | null;
+  referenceNumber?: string | null;
+  notes?: string | null;
+  rejectionReason?: string | null;
+}
+
+interface DrawStats {
+  totalBudget: number;
+  holdbackBalance: number;
+  totalDisbursed: number;
+  totalApproved: number;
+  drawCount: number;
+  disbursedCount: number;
+  maxDraws: number | null;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function fmt(val: string | number | null | undefined): string {
+  const n = parseFloat(String(val ?? "0"));
+  return isNaN(n) ? "$0" : `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function fmtDate(val: Date | string | null | undefined): string {
+  if (!val) return "—";
+  return new Date(val).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+const STATUS_BADGE: Record<Draw["status"], { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+  draft:        { label: "Draft",        variant: "outline" },
+  submitted:    { label: "Submitted",    variant: "secondary" },
+  under_review: { label: "Under Review", variant: "secondary" },
+  approved:     { label: "Approved",     variant: "default" },
+  disbursed:    { label: "Disbursed",    variant: "default" },
+  rejected:     { label: "Rejected",     variant: "destructive" },
+};
+
+// ─── Sub-dialogs ──────────────────────────────────────────────────────────────
+
+// 1. Request Draw Dialog
+function RequestDrawDialog({
+  loanId,
+  stats,
+  open,
+  onClose,
+}: {
+  loanId: number;
+  stats: DrawStats;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState("");
+
+  const create = trpc.draws.create.useMutation({
+    onSuccess: () => {
+      toast.success("Draw request submitted");
+      utils.draws.list.invalidate({ loanId });
+      onClose();
+      setAmount(""); setDate(new Date().toISOString().slice(0, 10)); setNotes("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const remaining = stats.holdbackBalance;
+  const requested = parseFloat(amount) || 0;
+  const overBudget = requested > remaining;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Request Construction Draw</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="rounded-lg bg-muted px-4 py-3 text-sm">
+            <div className="flex justify-between"><span className="text-muted-foreground">Total Budget</span><span className="font-medium">{fmt(stats.totalBudget)}</span></div>
+            <div className="flex justify-between mt-1"><span className="text-muted-foreground">Remaining Holdback</span><span className="font-medium text-green-600">{fmt(remaining)}</span></div>
+            {stats.maxDraws && <div className="flex justify-between mt-1"><span className="text-muted-foreground">Draws Used</span><span className="font-medium">{stats.drawCount} / {stats.maxDraws}</span></div>}
+          </div>
+          <div className="space-y-1">
+            <Label>Requested Amount *</Label>
+            <Input type="number" min="1" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            {overBudget && <p className="text-xs text-destructive flex items-center gap-1"><AlertTriangle className="h-3 w-3" />Exceeds remaining holdback ({fmt(remaining)})</p>}
+          </div>
+          <div className="space-y-1">
+            <Label>Notes</Label>
+            <Textarea placeholder="Describe the work completed and draw purpose…" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            disabled={!amount || overBudget || create.isPending}
+            onClick={() => create.mutate({ loanId, requestedAmount: parseFloat(amount), notes: notes || undefined })}
+          >
+            {create.isPending ? "Submitting…" : "Submit Request"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 2. Review / Inspect Dialog
+function ReviewDrawDialog({
+  loanId,
+  draw,
+  open,
+  onClose,
+}: {
+  loanId: number;
+  draw: Draw | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const [inspectionDate, setInspectionDate] = useState("");
+  const [inspectorName, setInspectorName] = useState("");
+  const [inspectorReport, setInspectorReport] = useState("");
+
+  // For draft draws: submit for review first
+  const submitForReview = trpc.draws.submitForReview.useMutation({
+    onSuccess: () => {
+      toast.success("Draw submitted for review");
+      utils.draws.list.invalidate({ loanId });
+      onClose();
+    },
+    onError: (e: { message: string }) => toast.error(e.message),
+  });
+
+  // For submitted/under_review draws: update inspection details
+  const updateInspection = trpc.draws.updateInspection.useMutation({
+    onSuccess: () => {
+      toast.success("Inspection recorded — draw marked under review");
+      utils.draws.list.invalidate({ loanId });
+      onClose();
+    },
+    onError: (e: { message: string }) => toast.error(e.message),
+  });
+
+  if (!draw) return null;
+
+  const isDraft = draw.status === "draft";
+  const isPending = submitForReview.isPending || updateInspection.isPending;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{isDraft ? "Submit Draw for Review" : "Record Inspection"}</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="text-sm text-muted-foreground">Requested: <span className="font-semibold text-foreground">{fmt(draw.requestedAmount)}</span></div>
+          {!isDraft && (
+            <>
+              <div className="space-y-1">
+                <Label>Inspection Date *</Label>
+                <Input type="date" value={inspectionDate} onChange={(e) => setInspectionDate(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Inspector Name *</Label>
+                <Input placeholder="Inspector full name" value={inspectorName} onChange={(e) => setInspectorName(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Inspector Report / Notes</Label>
+                <Textarea placeholder="Inspection findings…" value={inspectorReport} onChange={(e) => setInspectorReport(e.target.value)} rows={3} />
+              </div>
+            </>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            disabled={isPending || (!isDraft && (!inspectionDate || !inspectorName))}
+            onClick={() => {
+              if (isDraft) {
+                submitForReview.mutate({ drawId: draw.id });
+              } else {
+                updateInspection.mutate({
+                  drawId: draw.id,
+                  inspectionDate: new Date(inspectionDate).toISOString(),
+                  inspectorName,
+                  inspectorReport: inspectorReport || undefined,
+                });
+              }
+            }}
+          >
+            {isPending ? "Saving…" : isDraft ? "Submit for Review" : "Save Inspection"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 3. Approve Dialog
+function ApproveDrawDialog({
+  loanId,
+  draw,
+  open,
+  onClose,
+}: {
+  loanId: number;
+  draw: Draw | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const [approvedAmount, setApprovedAmount] = useState("");
+
+  const approve = trpc.draws.approve.useMutation({
+    onSuccess: () => {
+      toast.success("Draw approved");
+      utils.draws.list.invalidate({ loanId });
+      onClose();
+      setApprovedAmount("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (!draw) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Approve Draw #{draw.drawNumber}</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="text-sm text-muted-foreground">Requested: <span className="font-semibold text-foreground">{fmt(draw.requestedAmount)}</span></div>
+          <div className="space-y-1">
+            <Label>Approved Amount *</Label>
+            <Input
+              type="number" min="0.01" step="0.01"
+              placeholder={draw.requestedAmount ?? "0.00"}
+              value={approvedAmount}
+              onChange={(e) => setApprovedAmount(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">Leave blank to approve the full requested amount.</p>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            className="bg-green-600 hover:bg-green-700"
+            disabled={approve.isPending}
+            onClick={() => approve.mutate({
+              drawId: draw.id,
+              approvedAmount: approvedAmount ? parseFloat(approvedAmount) : parseFloat(draw.requestedAmount ?? "0"),
+            })}
+          >
+            {approve.isPending ? "Approving…" : "Approve Draw"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 4. Disburse Dialog
+function DisburseDrawDialog({
+  loanId,
+  draw,
+  open,
+  onClose,
+}: {
+  loanId: number;
+  draw: Draw | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const [disbursedAmount, setDisbursedAmount] = useState("");
+  const [disbursedDate, setDisbursedDate] = useState(new Date().toISOString().slice(0, 10));
+  const [method, setMethod] = useState<"wire" | "check" | "ach" | "internal">("wire");
+  const [reference, setReference] = useState("");
+
+  const disburse = trpc.draws.disburse.useMutation({
+    onSuccess: () => {
+      toast.success("Draw disbursed and advance transaction posted");
+      utils.draws.list.invalidate({ loanId });
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (!draw) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Disburse Draw #{draw.drawNumber}</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="text-sm text-muted-foreground">Approved: <span className="font-semibold text-foreground">{fmt(draw.approvedAmount)}</span></div>
+          <div className="space-y-1">
+            <Label>Disbursed Amount *</Label>
+            <Input
+              type="number" min="0.01" step="0.01"
+              placeholder={draw.approvedAmount ?? "0.00"}
+              value={disbursedAmount}
+              onChange={(e) => setDisbursedAmount(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>Disbursement Date *</Label>
+            <Input type="date" value={disbursedDate} onChange={(e) => setDisbursedDate(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label>Disbursement Method *</Label>
+            <Select value={method} onValueChange={(v) => setMethod(v as typeof method)}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="wire">Wire Transfer</SelectItem>
+                <SelectItem value="ach">ACH</SelectItem>
+                <SelectItem value="check">Check</SelectItem>
+                <SelectItem value="internal">Internal Transfer</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label>Reference Number</Label>
+            <Input placeholder="Wire / ACH reference" value={reference} onChange={(e) => setReference(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            disabled={!disbursedAmount || !disbursedDate || disburse.isPending}
+            onClick={() => disburse.mutate({
+              drawId: draw.id,
+              disbursedAmount: parseFloat(disbursedAmount),
+              disbursedDate: new Date(disbursedDate).toISOString(),
+              disbursementMethod: method,
+              referenceNumber: reference || undefined,
+            })}
+          >
+            {disburse.isPending ? "Disbursing…" : "Confirm Disbursement"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 5. Reject Dialog
+function RejectDrawDialog({
+  loanId,
+  draw,
+  open,
+  onClose,
+}: {
+  loanId: number;
+  draw: Draw | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const [reason, setReason] = useState("");
+
+  const reject = trpc.draws.reject.useMutation({
+    onSuccess: () => {
+      toast.success("Draw rejected");
+      utils.draws.list.invalidate({ loanId });
+      onClose();
+      setReason("");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (!draw) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>Reject Draw #{draw.drawNumber}</DialogTitle></DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="text-sm text-muted-foreground">Requested: <span className="font-semibold text-foreground">{fmt(draw.requestedAmount)}</span></div>
+          <div className="space-y-1">
+            <Label>Rejection Reason *</Label>
+            <Textarea placeholder="Explain why this draw is being rejected…" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            variant="destructive"
+            disabled={!reason.trim() || reject.isPending}
+            onClick={() => reject.mutate({ drawId: draw.id, rejectionReason: reason })}
+          >
+            {reject.isPending ? "Rejecting…" : "Reject Draw"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 6. View Detail Dialog
+function ViewDrawDialog({ draw, open, onClose }: { draw: Draw | null; open: boolean; onClose: () => void }) {
+  if (!draw) return null;
+  const badge = STATUS_BADGE[draw.status];
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            Draw #{draw.drawNumber}
+            <Badge variant={badge.variant}>{badge.label}</Badge>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3 py-2 text-sm">
+          <div><span className="text-muted-foreground">Requested</span><div className="font-medium">{fmt(draw.requestedAmount)}</div></div>
+          <div><span className="text-muted-foreground">Request Date</span><div className="font-medium">{fmtDate(draw.requestedDate)}</div></div>
+          {draw.approvedAmount && <><div><span className="text-muted-foreground">Approved</span><div className="font-medium text-green-600">{fmt(draw.approvedAmount)}</div></div><div><span className="text-muted-foreground">Approved Date</span><div className="font-medium">{fmtDate(draw.approvedDate)}</div></div></>}
+          {draw.disbursedAmount && <><div><span className="text-muted-foreground">Disbursed</span><div className="font-medium">{fmt(draw.disbursedAmount)}</div></div><div><span className="text-muted-foreground">Disbursed Date</span><div className="font-medium">{fmtDate(draw.disbursedDate)}</div></div></>}
+          {draw.disbursementMethod && <div><span className="text-muted-foreground">Method</span><div className="font-medium capitalize">{draw.disbursementMethod}</div></div>}
+          {draw.referenceNumber && <div><span className="text-muted-foreground">Reference</span><div className="font-medium">{draw.referenceNumber}</div></div>}
+          {draw.inspectorName && <div className="col-span-2"><span className="text-muted-foreground">Inspector</span><div className="font-medium">{draw.inspectorName} {draw.inspectionDate ? `— ${fmtDate(draw.inspectionDate)}` : ""}</div></div>}
+          {draw.inspectorReport && <div className="col-span-2"><span className="text-muted-foreground">Inspection Report</span><div className="mt-1 rounded bg-muted p-2 text-xs">{draw.inspectorReport}</div></div>}
+          {draw.notes && <div className="col-span-2"><span className="text-muted-foreground">Notes</span><div className="mt-1 rounded bg-muted p-2 text-xs">{draw.notes}</div></div>}
+          {draw.rejectionReason && <div className="col-span-2"><span className="text-muted-foreground text-destructive">Rejection Reason</span><div className="mt-1 rounded bg-destructive/10 p-2 text-xs text-destructive">{draw.rejectionReason}</div></div>}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Main DrawsTab ────────────────────────────────────────────────────────────
+export function DrawsTab({ loanId }: { loanId: number }) {
+  const { data, isLoading } = trpc.draws.list.useQuery({ loanId });
+
+  const [showRequest, setShowRequest] = useState(false);
+  const [reviewDraw, setReviewDraw] = useState<Draw | null>(null);
+  const [approveDraw, setApproveDraw] = useState<Draw | null>(null);
+  const [disburseDraw, setDisburseDraw] = useState<Draw | null>(null);
+  const [rejectDraw, setRejectDraw] = useState<Draw | null>(null);
+  const [viewDraw, setViewDraw] = useState<Draw | null>(null);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4 p-4">
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    );
+  }
+
+  if (!data?.isConstructionLoan) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
+        <Banknote className="h-10 w-10 mb-3 opacity-30" />
+        <p className="text-sm">Construction draws are only available for construction, rehab, and fix-and-flip loans.</p>
+      </div>
+    );
+  }
+
+  const { draws, stats } = data;
+  const budgetPct = stats.totalBudget > 0 ? Math.min(100, (stats.totalDisbursed / stats.totalBudget) * 100) : 0;
+  const approvedPct = stats.totalBudget > 0 ? Math.min(100, ((stats.totalDisbursed + stats.totalApproved) / stats.totalBudget) * 100) : 0;
+
+  const canRequestMore = stats.maxDraws === null || stats.drawCount < stats.maxDraws;
+
+  return (
+    <div className="space-y-6 p-1">
+      {/* Budget Summary Bar */}
+      <div className="rounded-lg border bg-card p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold text-base">Construction Budget</h3>
+          <Button size="sm" onClick={() => setShowRequest(true)} disabled={!canRequestMore || stats.holdbackBalance <= 0}>
+            <PlusCircle className="h-4 w-4 mr-1" />
+            Request Draw
+          </Button>
+        </div>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 text-sm">
+          <div><div className="text-muted-foreground text-xs">Total Budget</div><div className="font-semibold text-base">{fmt(stats.totalBudget)}</div></div>
+          <div><div className="text-muted-foreground text-xs">Disbursed</div><div className="font-semibold text-base text-green-600">{fmt(stats.totalDisbursed)}</div></div>
+          <div><div className="text-muted-foreground text-xs">Approved (Pending)</div><div className="font-semibold text-base text-amber-600">{fmt(stats.totalApproved)}</div></div>
+          <div><div className="text-muted-foreground text-xs">Remaining Holdback</div><div className="font-semibold text-base">{fmt(stats.holdbackBalance)}</div></div>
+        </div>
+        {/* Stacked progress bar */}
+        <div className="relative h-3 rounded-full bg-muted overflow-hidden">
+          {/* Approved layer (amber) */}
+          <div className="absolute inset-y-0 left-0 bg-amber-400 rounded-full transition-all" style={{ width: `${approvedPct}%` }} />
+          {/* Disbursed layer (green) */}
+          <div className="absolute inset-y-0 left-0 bg-green-500 rounded-full transition-all" style={{ width: `${budgetPct}%` }} />
+        </div>
+        <div className="flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-green-500" />Disbursed {budgetPct.toFixed(0)}%</span>
+          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-amber-400" />Approved</span>
+          {stats.maxDraws && <span className="ml-auto">{stats.drawCount} / {stats.maxDraws} draws used</span>}
+        </div>
+      </div>
+
+      {/* Draw List */}
+      {draws.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-12 text-center text-muted-foreground border rounded-lg">
+          <Banknote className="h-8 w-8 mb-2 opacity-30" />
+          <p className="text-sm">No draws requested yet.</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => setShowRequest(true)} disabled={!canRequestMore}>
+            <PlusCircle className="h-4 w-4 mr-1" />Request First Draw
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {draws.map((draw) => {
+            const badge = STATUS_BADGE[draw.status as Draw["status"]];
+            return (
+              <div key={draw.id} className="rounded-lg border bg-card px-5 py-4 flex items-center gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-sm">Draw #{draw.drawNumber}</span>
+                    <Badge variant={badge.variant} className="text-xs">{badge.label}</Badge>
+                  </div>
+                  <div className="flex gap-4 mt-1 text-xs text-muted-foreground flex-wrap">
+                    <span>Requested: <span className="text-foreground font-medium">{fmt(draw.requestedAmount)}</span></span>
+                    {draw.approvedAmount && <span>Approved: <span className="text-green-600 font-medium">{fmt(draw.approvedAmount)}</span></span>}
+                    {draw.disbursedAmount && <span>Disbursed: <span className="text-green-700 font-medium">{fmt(draw.disbursedAmount)}</span></span>}
+                    <span>{fmtDate(draw.requestedDate)}</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button variant="ghost" size="icon" title="View Details" onClick={() => setViewDraw(draw as Draw)}>
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                  {(draw.status === "submitted" || draw.status === "draft") && (
+                    <Button variant="ghost" size="icon" title="Mark Under Review" onClick={() => setReviewDraw(draw as Draw)}>
+                      <Eye className="h-4 w-4 text-blue-500" />
+                    </Button>
+                  )}
+                  {(draw.status === "submitted" || draw.status === "under_review") && (
+                    <>
+                      <Button variant="ghost" size="icon" title="Approve" onClick={() => setApproveDraw(draw as Draw)}>
+                        <CheckCircle2 className="h-4 w-4 text-green-600" />
+                      </Button>
+                      <Button variant="ghost" size="icon" title="Reject" onClick={() => setRejectDraw(draw as Draw)}>
+                        <XCircle className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </>
+                  )}
+                  {draw.status === "approved" && (
+                    <Button size="sm" onClick={() => setDisburseDraw(draw as Draw)}>
+                      <Banknote className="h-4 w-4 mr-1" />Disburse
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Dialogs */}
+      <RequestDrawDialog loanId={loanId} stats={stats} open={showRequest} onClose={() => setShowRequest(false)} />
+      <ReviewDrawDialog loanId={loanId} draw={reviewDraw} open={!!reviewDraw} onClose={() => setReviewDraw(null)} />
+      <ApproveDrawDialog loanId={loanId} draw={approveDraw} open={!!approveDraw} onClose={() => setApproveDraw(null)} />
+      <DisburseDrawDialog loanId={loanId} draw={disburseDraw} open={!!disburseDraw} onClose={() => setDisburseDraw(null)} />
+      <RejectDrawDialog loanId={loanId} draw={rejectDraw} open={!!rejectDraw} onClose={() => setRejectDraw(null)} />
+      <ViewDrawDialog draw={viewDraw} open={!!viewDraw} onClose={() => setViewDraw(null)} />
+    </div>
+  );
+}

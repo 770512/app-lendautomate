@@ -697,10 +697,13 @@ export const loans = mysqlTable("loans", {
   nextPaymentDate: timestamp("nextPaymentDate"),
   nextPaymentAmount: decimal("nextPaymentAmount", { precision: 15, scale: 2 }),
 
-  // Prepayment
+   // Prepayment
   prepaymentPenalty: boolean("prepaymentPenalty").default(false).notNull(),
   prepaymentMonths: int("prepaymentMonths"),
-
+  // Construction / Rehab (copied from deal at activation)
+  constructionBudget: decimal("constructionBudget", { precision: 15, scale: 2 }),
+  numberOfDraws: int("numberOfDraws"),
+  holdbackBalance: decimal("holdbackBalance", { precision: 15, scale: 2 }),
   // Assignment
   assignedSV: int("assignedSV").references(() => users.id), // Servicing Specialist
 
@@ -2550,3 +2553,46 @@ export const emailLog = mysqlTable("email_log", {
   index("idx_el_tenantId").on(t.tenantId),
 ]);
 export type EmailLog = typeof emailLog.$inferSelect;
+
+// ─────────────────────────────────────────────
+// CONSTRUCTION DRAWS
+// ─────────────────────────────────────────────
+export const constructionDraws = mysqlTable("construction_draws", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  drawNumber: int("drawNumber").notNull(), // 1-based
+  requestedAmount: decimal("requestedAmount", { precision: 15, scale: 2 }).notNull(),
+  approvedAmount: decimal("approvedAmount", { precision: 15, scale: 2 }),
+  disbursedAmount: decimal("disbursedAmount", { precision: 15, scale: 2 }),
+  status: mysqlEnum("status", [
+    "draft",
+    "submitted",
+    "under_review",
+    "approved",
+    "disbursed",
+    "rejected",
+  ]).default("draft").notNull(),
+  requestedDate: timestamp("requestedDate").notNull(),
+  inspectionDate: timestamp("inspectionDate"),
+  inspectorName: varchar("inspectorName", { length: 200 }),
+  inspectorReport: text("inspectorReport"),
+  approvedBy: int("approvedBy").references(() => users.id),
+  approvedDate: timestamp("approvedDate"),
+  disbursedDate: timestamp("disbursedDate"),
+  disbursementMethod: mysqlEnum("disbursementMethod", ["wire", "check", "ach", "internal"]),
+  referenceNumber: varchar("referenceNumber", { length: 100 }),
+  notes: text("notes"),
+  rejectionReason: text("rejectionReason"),
+  transactionId: int("transactionId"), // FK to paymentTransactions after disbursement
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_cd_loanId").on(t.loanId),
+  index("idx_cd_dealId").on(t.dealId),
+  index("idx_cd_tenantId").on(t.tenantId),
+  index("idx_cd_status").on(t.status),
+]);
+export type ConstructionDraw = typeof constructionDraws.$inferSelect;
+export type InsertConstructionDraw = typeof constructionDraws.$inferInsert;

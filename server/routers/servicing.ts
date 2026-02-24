@@ -136,6 +136,10 @@ export const servicingRouter = router({
         prepaymentPenalty: deal.prepaymentPenalty ?? false,
         prepaymentMonths: deal.prepaymentMonths ?? undefined,
         assignedSV: input.assignedSV,
+        // Construction fields — seed from deal
+        constructionBudget: deal.constructionBudget ?? undefined,
+        numberOfDraws: deal.numberOfDraws ?? undefined,
+        holdbackBalance: deal.constructionBudget ?? undefined, // starts equal to total budget
       });
 
       // Bulk insert schedule

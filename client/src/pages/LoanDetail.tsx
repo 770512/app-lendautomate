@@ -26,6 +26,7 @@ import {
   ClipboardList, Receipt, CheckCircle2, Clock, Mail,
 } from "lucide-react";
 import ESignTab from "@/components/ESignTab";
+import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 
@@ -634,6 +635,9 @@ export default function LoanDetail() {
           <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
           <TabsTrigger value="tax">Tax Summary</TabsTrigger>
           <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
+          {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
+            <TabsTrigger value="draws">Construction Draws</TabsTrigger>
+          )}
         </TabsList>
 
         {/* Amortization Schedule */}
@@ -1017,6 +1021,11 @@ export default function LoanDetail() {
         </TabsContent>
 
         {/* Payoff Requests Tab */}
+        {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
+          <TabsContent value="draws">
+            <DrawsTab loanId={loan.id} />
+          </TabsContent>
+        )}
         <TabsContent value="payoff-requests">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">

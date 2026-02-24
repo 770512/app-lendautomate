@@ -1101,3 +1101,13 @@
 - [ ] Welcome email with onboarding checklist sent on broker registration
 - [ ] Digest frequency options (Daily / Weekly / Monthly) in config dialog
 - [ ] Broker portal profile edit page (editable license, NMLS ID, phone, etc.)
+
+## Construction Draw Management
+- [x] Phase 1: Schema — constructionDraws table, constructionBudget/numberOfDraws/holdbackBalance on loans, migration applied
+- [x] Phase 2: DB helpers — constructionDraws.db.ts with createDraw, getDrawById, listDrawsByLoan, updateDraw, getDrawStats, getNextDrawNumber
+- [x] Phase 3: tRPC router — draws router with list, getStats, create, submitForReview, updateInspection, approve, disburse, reject; activateLoan seeding
+- [x] Phase 4: DrawsTab component — budget progress bar, draw list, 6 dialogs (Request, Submit, Inspect, Approve, Disburse, Reject)
+- [x] Phase 5: LoanDetail integration — Draws tab with conditional visibility for construction/rehab/fix_and_flip/bridge_construction
+- [x] Phase 6: DealDetail integration — DrawSummaryCard on Overview tab for funded construction deals
+- [x] Phase 7: Notifications — notifyOwner on create/submit/disburse/reject; broker email on approve/reject; borrower email on disburse
+- [x] Phase 8: Tests — 18 draws.test.ts tests covering full lifecycle, holdback guards, concurrent overage, status transitions

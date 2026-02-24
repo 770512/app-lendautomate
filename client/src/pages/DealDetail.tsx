@@ -29,6 +29,7 @@ import { DecisionPanel } from "@/components/DecisionPanel";
 import { KycTab } from "@/components/KycTab";
 import { OpenBankingTab } from "@/components/OpenBankingTab";
 import { SyndicationTab } from "@/components/SyndicationTab";
+import DrawSummaryCard from "@/components/DrawSummaryCard";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -675,9 +676,14 @@ export default function DealDetail() {
                 )}
               </CardContent>
             </Card>
-          </div>
-        </TabsContent>
+           </div>
 
+          {/* Construction Draw Summary — only for funded construction deals */}
+          {existingLoanData?.loan &&
+            ["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(deal.productType ?? "") && (
+              <DrawSummaryCard loanId={existingLoanData.loan.id} />
+            )}
+        </TabsContent>
         {/* Conditions Tab */}
         <TabsContent value="conditions">
           <div className="flex items-center justify-between mb-4">

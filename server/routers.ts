@@ -22,6 +22,7 @@ import { achRouter } from "./routers/ach";
 import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
+import { drawsRouter } from "./routers/draws";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
@@ -1532,6 +1533,7 @@ export const appRouter = router({
   kyc: kycRouter,
   plaid: plaidRouter,
   syndication: syndicationRouter,
+  draws: drawsRouter,
   superAdmin: superAdminRouter,
   broker: brokerRouter,
   brokerPortal: brokerPortalRouter,
