@@ -50,6 +50,8 @@ export default function BrokerSubmissions() {
   const [digestEmail, setDigestEmail] = useState("");
   const [digestEmails, setDigestEmails] = useState<string[]>([]);
   const [digestDay, setDigestDay] = useState<string>("1");
+  const [digestFrequency, setDigestFrequency] = useState<"daily" | "weekly" | "monthly">("weekly");
+  const [digestDayOfMonth, setDigestDayOfMonth] = useState<string>("1");
   const { data: existingReports, refetch: refetchReports } = trpc.scheduledReports.list.useQuery();
   const brokerReport = existingReports?.find(r => r.reportType === "broker_report");
   const createReport = trpc.scheduledReports.create.useMutation({
@@ -236,9 +238,13 @@ export default function BrokerSubmissions() {
                 // Pre-fill with existing config
                 try { setDigestEmails(JSON.parse(brokerReport.recipients)); } catch { setDigestEmails([]); }
                 setDigestDay(String(brokerReport.dayOfWeek ?? 1));
+                setDigestFrequency((brokerReport.frequency as "daily" | "weekly" | "monthly") ?? "weekly");
+                setDigestDayOfMonth(String(brokerReport.dayOfMonth ?? 1));
               } else {
                 setDigestEmails([]);
                 setDigestDay("1");
+                setDigestFrequency("weekly");
+                setDigestDayOfMonth("1");
               }
               setDigestEmail("");
               setDigestOpen(true);
@@ -675,12 +681,11 @@ export default function BrokerSubmissions() {
       <Dialog open={digestOpen} onOpenChange={setDigestOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Weekly Submissions Digest</DialogTitle>
+            <DialogTitle>Submissions Digest Schedule</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <p className="text-sm text-muted-foreground">
-              Send a weekly email digest of all broker submissions to the specified recipients.
-              The email includes a summary table and is sent every Monday at 8 AM.
+              Configure an automated email digest of broker submissions sent to your recipients on your chosen schedule.
             </p>
             {brokerReport && (
               <div className={`flex items-center justify-between px-3 py-2 rounded-lg border ${
@@ -689,7 +694,9 @@ export default function BrokerSubmissions() {
                 <div>
                   <p className="text-sm font-medium">{brokerReport.isActive ? "Active" : "Paused"}</p>
                   <p className="text-xs text-muted-foreground">
-                    Sends every {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][brokerReport.dayOfWeek ?? 1]} at 8 AM
+                    {brokerReport.frequency === "daily" ? "Sends daily at 8 AM" :
+                     brokerReport.frequency === "weekly" ? `Sends every ${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][brokerReport.dayOfWeek ?? 1]} at 8 AM` :
+                     `Sends on day ${brokerReport.dayOfMonth ?? 1} of each month at 8 AM`}
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -752,20 +759,46 @@ export default function BrokerSubmissions() {
               )}
             </div>
             <div className="space-y-2">
-              <Label>Send Day</Label>
-              <Select value={digestDay} onValueChange={setDigestDay}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+              <Label>Frequency</Label>
+              <Select value={digestFrequency} onValueChange={v => setDigestFrequency(v as "daily" | "weekly" | "monthly")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1">Monday</SelectItem>
-                  <SelectItem value="2">Tuesday</SelectItem>
-                  <SelectItem value="3">Wednesday</SelectItem>
-                  <SelectItem value="4">Thursday</SelectItem>
-                  <SelectItem value="5">Friday</SelectItem>
+                  <SelectItem value="daily">Daily (every day at 8 AM)</SelectItem>
+                  <SelectItem value="weekly">Weekly (choose day)</SelectItem>
+                  <SelectItem value="monthly">Monthly (choose day of month)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+            {digestFrequency === "weekly" && (
+              <div className="space-y-2">
+                <Label>Day of Week</Label>
+                <Select value={digestDay} onValueChange={setDigestDay}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">Monday</SelectItem>
+                    <SelectItem value="2">Tuesday</SelectItem>
+                    <SelectItem value="3">Wednesday</SelectItem>
+                    <SelectItem value="4">Thursday</SelectItem>
+                    <SelectItem value="5">Friday</SelectItem>
+                    <SelectItem value="6">Saturday</SelectItem>
+                    <SelectItem value="0">Sunday</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {digestFrequency === "monthly" && (
+              <div className="space-y-2">
+                <Label>Day of Month</Label>
+                <Select value={digestDayOfMonth} onValueChange={setDigestDayOfMonth}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: 28 }, (_, i) => i + 1).map(d => (
+                      <SelectItem key={d} value={String(d)}>{d === 1 ? "1st" : d === 2 ? "2nd" : d === 3 ? "3rd" : `${d}th`}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button
@@ -785,10 +818,11 @@ export default function BrokerSubmissions() {
               disabled={digestEmails.length === 0 || createReport.isPending}
               onClick={() => {
                 createReport.mutate({
-                  name: "Broker Submissions Weekly Digest",
+                  name: `Broker Submissions ${digestFrequency.charAt(0).toUpperCase() + digestFrequency.slice(1)} Digest`,
                   reportType: "broker_report",
-                  frequency: "weekly",
-                  dayOfWeek: parseInt(digestDay),
+                  frequency: digestFrequency,
+                  ...(digestFrequency === "weekly" ? { dayOfWeek: parseInt(digestDay) } : {}),
+                  ...(digestFrequency === "monthly" ? { dayOfMonth: parseInt(digestDayOfMonth) } : {}),
                   recipients: digestEmails,
                 });
               }}

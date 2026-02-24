@@ -12,7 +12,7 @@ import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
   Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2, FileEdit, AlertCircle,
-  Eye, CheckCheck, XCircle, ArrowRightLeft, Send
+  Eye, CheckCheck, XCircle, ArrowRightLeft, Send, User, Pencil, Save
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
@@ -512,6 +512,8 @@ export default function BrokerPortalApp() {
   const [draftToDelete, setDraftToDelete] = useState<number | null>(null);
   const [resumeDraft, setResumeDraft] = useState<{ id: number; form: Record<string, string> } | null>(null);
   const [dealDetailDialog, setDealDetailDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
+  const [profileEditMode, setProfileEditMode] = useState(false);
+  const [profileForm, setProfileForm] = useState({ firstName: "", lastName: "", phone: "", stateProvince: "", country: "US", nmlsId: "", licenseNumber: "", licenseExpiryDate: "" });
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -584,14 +586,26 @@ export default function BrokerPortalApp() {
     { token: token! },
     { enabled: !!token, refetchInterval: 60_000 }
   );
+  const utils = trpc.useUtils();
   const markRead = trpc.brokerPortal.markNotificationsRead.useMutation({
     onSuccess: () => utils.brokerPortal.getNotifications.invalidate(),
   });
   const logout = trpc.brokerPortal.logout.useMutation({
     onSuccess: () => { localStorage.removeItem("brokerPortalToken"); navigate("/broker-portal/login"); },
   });
-
-  const utils = trpc.useUtils();
+  const getProfile = trpc.brokerPortal.getProfile.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token }
+  );
+  const updateProfile = trpc.brokerPortal.updateProfile.useMutation({
+    onSuccess: () => {
+      toast.success("Profile updated successfully!");
+      setProfileEditMode(false);
+      utils.brokerPortal.getProfile.invalidate();
+      utils.brokerPortal.validateToken.invalidate();
+    },
+    onError: (err: any) => toast.error(err.message ?? "Failed to update profile"),
+  });
 
   if (!token || session.isLoading) {
     return (
@@ -690,6 +704,7 @@ export default function BrokerPortalApp() {
               <TabsTrigger value="commissions"><DollarSign className="h-4 w-4 mr-1.5" />Commissions</TabsTrigger>
               <TabsTrigger value="leaderboard"><Trophy className="h-4 w-4 mr-1.5" />Leaderboard</TabsTrigger>
               <TabsTrigger value="drafts" className="relative"><FileEdit className="h-4 w-4 mr-1.5" />Drafts{drafts.data && drafts.data.length > 0 && <span className="ml-1.5 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{drafts.data.length}</span>}</TabsTrigger>
+              <TabsTrigger value="profile"><User className="h-4 w-4 mr-1.5" />Profile</TabsTrigger>
             </TabsList>
             <Dialog open={submitOpen} onOpenChange={setSubmitOpen}>
               <DialogTrigger asChild>
@@ -1232,7 +1247,7 @@ export default function BrokerPortalApp() {
                 )}
               </CardContent>
             </Card>
-
+          </TabsContent>
           <TabsContent value="drafts">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -1331,6 +1346,276 @@ export default function BrokerPortalApp() {
               </DialogContent>
             </Dialog>
           </TabsContent>
+
+          {/* ─── Profile Tab ─────────────────────────────────────────────────── */}
+          <TabsContent value="profile">
+            <div className="max-w-2xl mx-auto space-y-6">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between pb-4">
+                  <div>
+                    <CardTitle className="text-lg">My Profile</CardTitle>
+                    <p className="text-sm text-slate-500 mt-0.5">Manage your broker details and licensing information</p>
+                  </div>
+                  {!profileEditMode && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const p = getProfile.data;
+                        setProfileForm({
+                          firstName: p?.firstName ?? broker?.firstName ?? "",
+                          lastName: p?.lastName ?? broker?.lastName ?? "",
+                          phone: p?.phone ?? "",
+                          stateProvince: p?.stateProvince ?? "",
+                          country: (p?.country ?? "US") as "US" | "CA",
+                          nmlsId: p?.nmlsId ?? "",
+                          licenseNumber: p?.licenseNumber ?? "",
+                          licenseExpiryDate: p?.licenseExpiryDate
+                            ? new Date(p.licenseExpiryDate).toISOString().split("T")[0]
+                            : "",
+                        });
+                        setProfileEditMode(true);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5 mr-1.5" />
+                      Edit Profile
+                    </Button>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  {getProfile.isLoading ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                    </div>
+                  ) : profileEditMode ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        updateProfile.mutate({
+                          token: token!,
+                          firstName: profileForm.firstName,
+                          lastName: profileForm.lastName,
+                          phone: profileForm.phone || undefined,
+                          stateProvince: profileForm.stateProvince || undefined,
+                          country: (profileForm.country || "US") as "US" | "CA",
+                          nmlsId: profileForm.nmlsId || undefined,
+                          licenseNumber: profileForm.licenseNumber || undefined,
+                          licenseExpiryDate: profileForm.licenseExpiryDate || undefined,
+                        });
+                      }}
+                      className="space-y-5"
+                    >
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <Label>First Name *</Label>
+                          <Input
+                            value={profileForm.firstName}
+                            onChange={(e) => setProfileForm(f => ({ ...f, firstName: e.target.value }))}
+                            placeholder="John"
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Last Name *</Label>
+                          <Input
+                            value={profileForm.lastName}
+                            onChange={(e) => setProfileForm(f => ({ ...f, lastName: e.target.value }))}
+                            placeholder="Smith"
+                            required
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Phone</Label>
+                          <Input
+                            value={profileForm.phone}
+                            onChange={(e) => setProfileForm(f => ({ ...f, phone: e.target.value }))}
+                            placeholder="(555) 123-4567"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Country</Label>
+                          <Select
+                            value={profileForm.country}
+                            onValueChange={(v) => setProfileForm(f => ({ ...f, country: v as "US" | "CA" }))}
+                          >
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="US">United States</SelectItem>
+                              <SelectItem value="CA">Canada</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>State / Province</Label>
+                          <Input
+                            value={profileForm.stateProvince}
+                            onChange={(e) => setProfileForm(f => ({ ...f, stateProvince: e.target.value }))}
+                            placeholder="TX"
+                            maxLength={50}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="border-t pt-4">
+                        <p className="text-sm font-semibold text-slate-700 mb-3">Licensing Information</p>
+                        <div className="grid grid-cols-2 gap-4">
+                          <div className="space-y-1.5">
+                            <Label>License Number</Label>
+                            <Input
+                              value={profileForm.licenseNumber}
+                              onChange={(e) => setProfileForm(f => ({ ...f, licenseNumber: e.target.value }))}
+                              placeholder="e.g. LIC-123456"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label>NMLS ID</Label>
+                            <Input
+                              value={profileForm.nmlsId}
+                              onChange={(e) => setProfileForm(f => ({ ...f, nmlsId: e.target.value }))}
+                              placeholder="e.g. 123456"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label>License Expiry Date</Label>
+                            <Input
+                              type="date"
+                              value={profileForm.licenseExpiryDate}
+                              onChange={(e) => setProfileForm(f => ({ ...f, licenseExpiryDate: e.target.value }))}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2 pt-2">
+                        <Button type="submit" disabled={updateProfile.isPending}>
+                          {updateProfile.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Save className="h-4 w-4 mr-1.5" />}
+                          Save Changes
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setProfileEditMode(false)}
+                          disabled={updateProfile.isPending}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="space-y-5">
+                      {/* Personal Info */}
+                      <div>
+                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Personal Information</p>
+                        <div className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">Full Name</p>
+                            <p className="font-medium">{getProfile.data?.firstName} {getProfile.data?.lastName}</p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">Email</p>
+                            <p className="font-medium">{getProfile.data?.email ?? broker?.email ?? "—"}</p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">Phone</p>
+                            <p className="font-medium">{getProfile.data?.phone ?? "—"}</p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">Location</p>
+                            <p className="font-medium">
+                              {[getProfile.data?.stateProvince, getProfile.data?.country].filter(Boolean).join(", ") || "—"}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">Brokerage</p>
+                            <p className="font-medium">{getProfile.data?.brokerage?.name ?? "—"}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Licensing */}
+                      <div className="border-t pt-4">
+                        <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Licensing</p>
+                        <div className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm">
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">License Number</p>
+                            <p className="font-medium">
+                              {getProfile.data?.licenseNumber ? (
+                                <span className="flex items-center gap-1.5">
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                                  {getProfile.data.licenseNumber}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 italic">Not set</span>
+                              )}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">NMLS ID</p>
+                            <p className="font-medium">
+                              {getProfile.data?.nmlsId ? (
+                                <span className="flex items-center gap-1.5">
+                                  <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                                  {getProfile.data.nmlsId}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 italic">Not set</span>
+                              )}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs mb-0.5">License Expiry</p>
+                            <p className="font-medium">
+                              {getProfile.data?.licenseExpiryDate ? (
+                                <span className={new Date(getProfile.data.licenseExpiryDate) < new Date() ? "text-red-600 font-semibold" : ""}>
+                                  {formatDate(getProfile.data.licenseExpiryDate)}
+                                  {new Date(getProfile.data.licenseExpiryDate) < new Date() && " (Expired)"}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400 italic">Not set</span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Onboarding nudge if license missing */}
+                      {!getProfile.data?.licenseNumber && !getProfile.data?.nmlsId && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 flex items-start gap-3">
+                          <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                          <div className="text-sm">
+                            <p className="font-semibold text-amber-800">License information missing</p>
+                            <p className="text-amber-700 mt-0.5">Add your license number or NMLS ID to complete your profile and speed up deal processing.</p>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-2 border-amber-300 text-amber-800 hover:bg-amber-100"
+                              onClick={() => {
+                                const p = getProfile.data;
+                                setProfileForm({
+                                  firstName: p?.firstName ?? broker?.firstName ?? "",
+                                  lastName: p?.lastName ?? broker?.lastName ?? "",
+                                  phone: p?.phone ?? "",
+                                  stateProvince: p?.stateProvince ?? "",
+                                  country: (p?.country ?? "US") as "US" | "CA",
+                                  nmlsId: p?.nmlsId ?? "",
+                                  licenseNumber: p?.licenseNumber ?? "",
+                                  licenseExpiryDate: p?.licenseExpiryDate
+                                    ? new Date(p.licenseExpiryDate).toISOString().split("T")[0]
+                                    : "",
+                                });
+                                setProfileEditMode(true);
+                              }}
+                            >
+                              Add License Info
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
         </Tabs>
       </div>

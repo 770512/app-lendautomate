@@ -1339,9 +1339,61 @@ export const brokerPortalRouter = router({
         ))
         .limit(1);
       if (!draft) throw new TRPCError({ code: "NOT_FOUND", message: "Draft not found" });
-      await db.delete(brokerDealSubmissions).where(eq(brokerDealSubmissions.id, input.draftId));
+        await db.delete(brokerDealSubmissions).where(eq(brokerDealSubmissions.id, input.draftId));
       return { success: true };
     }),
 
+  // ─── Broker self-service profile update ───────────────────────────────────
+  getProfile: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [brokerage] = broker.brokerageId
+        ? await db.select({ id: brokerages.id, name: brokerages.name }).from(brokerages).where(eq(brokerages.id, broker.brokerageId)).limit(1)
+        : [null];
+      return {
+        id: broker.id,
+        firstName: broker.firstName,
+        lastName: broker.lastName,
+        email: broker.email,
+        phone: broker.phone ?? null,
+        country: broker.country ?? "US",
+        stateProvince: broker.stateProvince ?? null,
+        nmlsId: broker.nmlsId ?? null,
+        licenseNumber: broker.licenseNumber ?? null,
+        licenseExpiryDate: broker.licenseExpiryDate ?? null,
+        brokerage: brokerage ?? null,
+      };
+    }),
 
+  updateProfile: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      firstName: z.string().min(1).max(100),
+      lastName: z.string().min(1).max(100),
+      phone: z.string().max(30).optional(),
+      stateProvince: z.string().max(50).optional(),
+      country: z.enum(["US", "CA"]).optional(),
+      nmlsId: z.string().max(50).optional(),
+      licenseNumber: z.string().max(100).optional(),
+      licenseExpiryDate: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(brokers).set({
+        firstName: input.firstName,
+        lastName: input.lastName,
+        phone: input.phone ?? null,
+        stateProvince: input.stateProvince ?? null,
+        country: (input.country ?? broker.country ?? "US") as "US" | "CA",
+        nmlsId: input.nmlsId ?? null,
+        licenseNumber: input.licenseNumber ?? null,
+        licenseExpiryDate: input.licenseExpiryDate ? new Date(input.licenseExpiryDate) : null,
+      }).where(eq(brokers.id, broker.id));
+      return { success: true };
+    }),
 });

@@ -1095,3 +1095,9 @@
 - [ ] Branded HTML email template for weekly digest (status pills, CTA button, header)
 - [ ] Fix My Deals pagination to pass status filter to backend total count
 - [ ] Broker portal onboarding checklist card (dismissible, tracks profile/deal/status steps)
+
+## Sprint — Welcome Email, Digest Frequency, Profile Edit
+
+- [ ] Welcome email with onboarding checklist sent on broker registration
+- [ ] Digest frequency options (Daily / Weekly / Monthly) in config dialog
+- [ ] Broker portal profile edit page (editable license, NMLS ID, phone, etc.)
