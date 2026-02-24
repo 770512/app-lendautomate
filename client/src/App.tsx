@@ -58,7 +58,6 @@ import OnboardingChecklist from "@/pages/OnboardingChecklist";
 import Brokers from "@/pages/Brokers";
 import BrokerDetail from "@/pages/BrokerDetail";
 import Brokerages from "@/pages/Brokerages";
-import BrokerageDetail from "@/pages/BrokerageDetail";
 import CommissionLedger from "@/pages/CommissionLedger";
 import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
 import BrokerPortalApp from "@/pages/BrokerPortalApp";
@@ -188,7 +187,6 @@ function Router() {
       <Route path="/brokers/:id" component={() => <ProtectedRoute component={BrokerDetail} />} />
       <Route path="/brokers" component={() => <ProtectedRoute component={Brokers} />} />
       <Route path="/broker-submissions" component={() => <ProtectedRoute component={BrokerSubmissions} />} />
-      <Route path="/brokerages/:id" component={() => <ProtectedRoute component={BrokerageDetail} />} />
       <Route path="/brokerages" component={() => <ProtectedRoute component={Brokerages} />} />
       <Route path="/commissions" component={() => <ProtectedRoute component={CommissionLedger} />} />
       <Route path="/broker-portal/login" component={BrokerPortalLogin} />

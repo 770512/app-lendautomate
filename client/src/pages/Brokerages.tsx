@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Building2, Plus, Search, MoreVertical, Pencil, Trash2, Users, Upload, Download, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Building2, Plus, Search, MoreVertical, Pencil, Trash2, Users, Upload, Download, AlertCircle, CheckCircle2, XCircle } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 
@@ -101,6 +102,7 @@ export default function Brokerages() {
   const [importFileName, setImportFileName] = useState("");
   const [importParseError, setImportParseError] = useState("");
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
 
@@ -143,6 +145,14 @@ export default function Brokerages() {
     onError: (e) => toast.error(e.message),
   });
 
+  const bulkStatusMutation = trpc.broker.bulkUpdateBrokerageStatus.useMutation({
+    onSuccess: (r) => {
+      toast.success(`${r.updated} brokerage${r.updated > 1 ? "s" : ""} marked inactive`);
+      setSelectedIds(new Set());
+      utils.broker.listBrokerages.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const createForm = useForm<BrokerageForm>();
   const editForm = useForm<BrokerageForm>();
 
@@ -225,11 +235,39 @@ export default function Brokerages() {
         />
       </div>
 
+      {/* Bulk action bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 px-4 py-2.5 bg-primary/5 border border-primary/20 rounded-lg">
+          <span className="text-sm font-medium">{selectedIds.size} selected</span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/5"
+            disabled={bulkStatusMutation.isPending}
+            onClick={() => bulkStatusMutation.mutate({ ids: Array.from(selectedIds), status: "inactive" })}
+          >
+            <XCircle className="w-3.5 h-3.5" />
+            {bulkStatusMutation.isPending ? "Updating..." : "Mark Inactive"}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())} className="ml-auto text-muted-foreground">
+            Clear selection
+          </Button>
+        </div>
+      )}
       {/* Table */}
       <div className="border rounded-lg overflow-hidden">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b">
             <tr>
+              <th className="w-10 px-4 py-3">
+                <Checkbox
+                  checked={(data?.data?.length ?? 0) > 0 && (data?.data ?? []).every((b: any) => selectedIds.has(b.id))}
+                  onCheckedChange={(checked) => {
+                    if (checked) setSelectedIds(new Set((data?.data ?? []).map((b: any) => b.id)));
+                    else setSelectedIds(new Set());
+                  }}
+                />
+              </th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">License #</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Contact</th>
@@ -241,16 +279,28 @@ export default function Brokerages() {
           </thead>
           <tbody className="divide-y">
             {isLoading ? (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
+              <tr><td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
             ) : !data?.data?.length ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center">
+                <td colSpan={8} className="px-4 py-12 text-center">
                   <Building2 className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
                   <p className="text-muted-foreground">No brokerages yet. Add your first brokerage to get started.</p>
                 </td>
               </tr>
             ) : data.data.map((b: any) => (
               <tr key={b.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => navigate(`/brokerages/${b.id}`)}>
+                <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <Checkbox
+                    checked={selectedIds.has(b.id)}
+                    onCheckedChange={(checked) => {
+                      setSelectedIds(prev => {
+                        const next = new Set(prev);
+                        if (checked) next.add(b.id); else next.delete(b.id);
+                        return next;
+                      });
+                    }}
+                  />
+                </td>
                 <td className="px-4 py-3 font-medium">{b.name}</td>
                 <td className="px-4 py-3 text-muted-foreground">{b.city ? `${b.city}${b.stateProvince ? ", " + b.stateProvince : ""}` : "—"}</td>
                 <td className="px-4 py-3">

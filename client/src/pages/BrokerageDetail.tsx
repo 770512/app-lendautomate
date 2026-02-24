@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/select";
 import {
   ArrowLeft, Building2, Mail, Phone, Globe, MapPin, DollarSign,
-  Users, Pencil, AlertCircle, ExternalLink,
+  Users, Pencil, AlertCircle, ExternalLink, UserPlus, FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -27,6 +27,16 @@ const STATUS_COLORS: Record<string, string> = {
   active: "bg-emerald-100 text-emerald-700",
   inactive: "bg-gray-100 text-gray-600",
   suspended: "bg-red-100 text-red-700",
+  application: "bg-blue-100 text-blue-700",
+  processing: "bg-amber-100 text-amber-700",
+  underwriting: "bg-violet-100 text-violet-700",
+  approved: "bg-emerald-100 text-emerald-700",
+  conditional_approval: "bg-amber-100 text-amber-700",
+  clear_to_close: "bg-teal-100 text-teal-700",
+  closing: "bg-indigo-100 text-indigo-700",
+  funded: "bg-green-100 text-green-700",
+  withdrawn: "bg-gray-100 text-gray-500",
+  declined: "bg-red-100 text-red-700",
 };
 
 type EditForm = {
@@ -44,17 +54,33 @@ type EditForm = {
   status?: "active" | "inactive";
 };
 
+type NewBrokerForm = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone?: string;
+  stateProvince?: string;
+  nmlsId?: string;
+  licenseNumber?: string;
+};
+
 export default function BrokerageDetail() {
   const [, navigate] = useLocation();
   const [, params] = useRoute("/brokerages/:id");
   const id = Number(params?.id);
   const [editOpen, setEditOpen] = useState(false);
+  const [newBrokerOpen, setNewBrokerOpen] = useState(false);
   const [brokerSearch, setBrokerSearch] = useState("");
+  const [dealSearch, setDealSearch] = useState("");
   const utils = trpc.useUtils();
 
   const { data: brokerage, isLoading } = trpc.broker.getBrokerage.useQuery({ id }, { enabled: !!id });
   const { data: brokersData } = trpc.broker.listBrokers.useQuery(
-    { page: 1, limit: 50, brokerageId: id },
+    { page: 1, limit: 100, brokerageId: id },
+    { enabled: !!id },
+  );
+  const { data: dealsData } = trpc.broker.getBrokerageDeals.useQuery(
+    { brokerageId: id },
     { enabled: !!id },
   );
 
@@ -67,7 +93,19 @@ export default function BrokerageDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  const createBrokerMutation = trpc.broker.createBroker.useMutation({
+    onSuccess: () => {
+      toast.success("Broker created and linked to this brokerage");
+      utils.broker.listBrokers.invalidate({ brokerageId: id });
+      utils.broker.getBrokerage.invalidate({ id });
+      setNewBrokerOpen(false);
+      newBrokerForm.reset();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const editForm = useForm<EditForm>();
+  const newBrokerForm = useForm<NewBrokerForm>();
 
   function openEdit() {
     if (!brokerage) return;
@@ -95,6 +133,16 @@ export default function BrokerageDetail() {
       `${b.firstName} ${b.lastName}`.toLowerCase().includes(q) ||
       b.email?.toLowerCase().includes(q) ||
       b.nmlsId?.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredDeals = (dealsData ?? []).filter((d: any) => {
+    if (!dealSearch) return true;
+    const q = dealSearch.toLowerCase();
+    return (
+      `${d.borrowerFirstName} ${d.borrowerLastName}`.toLowerCase().includes(q) ||
+      d.loanNumber?.toLowerCase().includes(q) ||
+      `${d.brokerFirstName} ${d.brokerLastName}`.toLowerCase().includes(q)
     );
   });
 
@@ -162,13 +210,9 @@ export default function BrokerageDetail() {
         </div>
         <div className="border rounded-lg px-4 py-3">
           <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
-            <DollarSign className="w-3.5 h-3.5" /> Default Fee
+            <FileText className="w-3.5 h-3.5" /> Deals
           </div>
-          <p className="text-2xl font-bold">
-            {brokerage.defaultFeeValue
-              ? `${brokerage.defaultFeeValue}${brokerage.defaultFeeType === "PERCENT" ? "%" : brokerage.defaultFeeType === "POINTS" ? " pts" : ""}`
-              : "—"}
-          </p>
+          <p className="text-2xl font-bold">{dealsData?.length ?? 0}</p>
         </div>
       </div>
 
@@ -214,8 +258,12 @@ export default function BrokerageDetail() {
           <TabsTrigger value="brokers">
             Brokers <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{brokerage.brokerCount ?? 0}</span>
           </TabsTrigger>
+          <TabsTrigger value="deals">
+            Deals <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{dealsData?.length ?? 0}</span>
+          </TabsTrigger>
         </TabsList>
 
+        {/* Brokers Tab */}
         <TabsContent value="brokers" className="mt-4">
           <div className="flex items-center gap-3 mb-4">
             <Input
@@ -224,6 +272,9 @@ export default function BrokerageDetail() {
               onChange={(e) => setBrokerSearch(e.target.value)}
               className="max-w-xs"
             />
+            <Button onClick={() => { newBrokerForm.reset(); setNewBrokerOpen(true); }} className="gap-2 ml-auto">
+              <UserPlus className="w-4 h-4" /> New Broker
+            </Button>
           </div>
           <div className="border rounded-lg overflow-hidden">
             <table className="w-full text-sm">
@@ -241,7 +292,14 @@ export default function BrokerageDetail() {
                 {filteredBrokers.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
-                      {brokerSearch ? "No brokers match your search." : "No brokers associated with this brokerage yet."}
+                      {brokerSearch ? "No brokers match your search." : (
+                        <div>
+                          <p className="mb-2">No brokers associated with this brokerage yet.</p>
+                          <Button size="sm" variant="outline" onClick={() => setNewBrokerOpen(true)} className="gap-1">
+                            <UserPlus className="w-3.5 h-3.5" /> Add First Broker
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : filteredBrokers.map((b: any) => (
@@ -268,9 +326,67 @@ export default function BrokerageDetail() {
             </table>
           </div>
         </TabsContent>
+
+        {/* Deals Tab */}
+        <TabsContent value="deals" className="mt-4">
+          <div className="flex items-center gap-3 mb-4">
+            <Input
+              placeholder="Search by borrower, loan #, or broker..."
+              value={dealSearch}
+              onChange={(e) => setDealSearch(e.target.value)}
+              className="max-w-sm"
+            />
+          </div>
+          <div className="border rounded-lg overflow-hidden">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 border-b">
+                <tr>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan #</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Borrower</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Broker</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Amount</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Stage</th>
+                  <th className="text-left px-4 py-3 font-medium text-muted-foreground">Date</th>
+                  <th className="w-10 px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {filteredDeals.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">
+                      {dealSearch ? "No deals match your search." : "No deals associated with this brokerage yet."}
+                    </td>
+                  </tr>
+                ) : filteredDeals.map((d: any) => (
+                  <tr
+                    key={d.id}
+                    className="hover:bg-muted/30 cursor-pointer"
+                    onClick={() => navigate(`/deals/${d.dealId}`)}
+                  >
+                    <td className="px-4 py-3 font-mono text-xs font-medium">{d.loanNumber}</td>
+                    <td className="px-4 py-3 font-medium">{d.borrowerFirstName} {d.borrowerLastName}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{d.brokerFirstName} {d.brokerLastName}</td>
+                    <td className="px-4 py-3">{d.loanAmount ? fmt(parseFloat(d.loanAmount)) : "—"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_COLORS[d.stage] ?? "bg-gray-100 text-gray-600"}`}>
+                        {d.stage?.replace(/_/g, " ")}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs">
+                      {d.applicationDate ? new Date(d.applicationDate).toLocaleDateString() : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <ExternalLink className="w-4 h-4 text-muted-foreground" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </TabsContent>
       </Tabs>
 
-      {/* Edit Dialog */}
+      {/* Edit Brokerage Dialog */}
       <Dialog open={editOpen} onOpenChange={(o) => !o && setEditOpen(false)}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Edit Brokerage</DialogTitle></DialogHeader>
@@ -346,6 +462,77 @@ export default function BrokerageDetail() {
               <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={updateMutation.isPending}>
                 {updateMutation.isPending ? "Saving..." : "Save Changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* New Broker Dialog */}
+      <Dialog open={newBrokerOpen} onOpenChange={(o) => !o && setNewBrokerOpen(false)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Broker to {brokerage.name}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={newBrokerForm.handleSubmit((d) => createBrokerMutation.mutate({
+            firstName: d.firstName,
+            lastName: d.lastName,
+            email: d.email,
+            phone: d.phone || undefined,
+            stateProvince: d.stateProvince || undefined,
+            nmlsId: d.nmlsId || undefined,
+            licenseNumber: d.licenseNumber || undefined,
+            brokerageId: id,
+          }))} className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label>First Name *</Label>
+                <Input {...newBrokerForm.register("firstName", { required: "Required" })} />
+                {newBrokerForm.formState.errors.firstName && (
+                  <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{newBrokerForm.formState.errors.firstName.message}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <Label>Last Name *</Label>
+                <Input {...newBrokerForm.register("lastName", { required: "Required" })} />
+                {newBrokerForm.formState.errors.lastName && (
+                  <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{newBrokerForm.formState.errors.lastName.message}</p>
+                )}
+              </div>
+              <div className="col-span-2 space-y-1">
+                <Label>Email *</Label>
+                <Input {...newBrokerForm.register("email", {
+                  required: "Required",
+                  pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: "Invalid email" }
+                })} type="email" />
+                {newBrokerForm.formState.errors.email && (
+                  <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{newBrokerForm.formState.errors.email.message}</p>
+                )}
+              </div>
+              <div className="space-y-1">
+                <Label>Phone</Label>
+                <Input {...newBrokerForm.register("phone")} />
+              </div>
+              <div className="space-y-1">
+                <Label>State / Province</Label>
+                <Input {...newBrokerForm.register("stateProvince")} />
+              </div>
+              <div className="space-y-1">
+                <Label>NMLS ID</Label>
+                <Input {...newBrokerForm.register("nmlsId")} />
+              </div>
+              <div className="space-y-1">
+                <Label>License Number</Label>
+                <Input {...newBrokerForm.register("licenseNumber")} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              This broker will be automatically linked to <strong>{brokerage.name}</strong>.
+            </p>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setNewBrokerOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={createBrokerMutation.isPending}>
+                {createBrokerMutation.isPending ? "Creating..." : "Create Broker"}
               </Button>
             </DialogFooter>
           </form>

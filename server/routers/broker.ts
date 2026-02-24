@@ -1229,4 +1229,67 @@ export const brokerRouter = router({
       return { created, skipped, errors };
     }),
 
+
+  // Get all deals associated with brokers in a brokerage
+  getBrokerageDeals: protectedProcedure
+    .input(z.object({ brokerageId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      return db
+        .select({
+          id: dealBrokerAssignments.id,
+          dealId: dealBrokerAssignments.dealId,
+          loanNumber: deals.loanNumber,
+          borrowerFirstName: deals.borrowerFirstName,
+          borrowerLastName: deals.borrowerLastName,
+          loanAmount: deals.loanAmount,
+          stage: deals.stage,
+          propertyAddress: deals.propertyAddress,
+          propertyCity: deals.propertyCity,
+          propertyState: deals.propertyState,
+          applicationDate: deals.applicationDate,
+          fundedDate: deals.fundedDate,
+          brokerId: dealBrokerAssignments.brokerId,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          assignedAt: dealBrokerAssignments.createdAt,
+        })
+        .from(dealBrokerAssignments)
+        .leftJoin(deals, eq(dealBrokerAssignments.dealId, deals.id))
+        .leftJoin(brokers, eq(dealBrokerAssignments.brokerId, brokers.id))
+        .where(and(
+          eq(dealBrokerAssignments.brokerageId, input.brokerageId),
+          eq(dealBrokerAssignments.tenantId, tenantId),
+        ))
+        .orderBy(desc(dealBrokerAssignments.createdAt));
+    }),
+  // Bulk update brokerage status
+  bulkUpdateBrokerageStatus: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.number().int().positive()).min(1),
+      status: z.enum(["active", "inactive"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { inArray } = await import("drizzle-orm");
+      await db
+        .update(brokerages)
+        .set({ status: input.status, updatedAt: new Date() })
+        .where(and(inArray(brokerages.id, input.ids), eq(brokerages.tenantId, tenantId)));
+      await createAuditLog({
+        tenantId,
+        userId: (ctx.user as any).id,
+        entityType: "brokerage",
+        entityId: "bulk_status",
+        action: "update",
+        after: { ids: input.ids, status: input.status },
+      });
+      return { updated: input.ids.length };
+    }),
 });
