@@ -465,7 +465,69 @@ export const brokerPortalRouter = router({
       return { data: rows, total: Number(total), page: input.page, limit };
     }),
 
-  // ─── Lender-side: get single submission detail ───────────────────────────
+    // ─── Lender-side: export all matching submissions as CSV data ──────────────
+  exportSubmissions: protectedProcedure
+    .input(z.object({
+      status: z.string().optional(),
+      search: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [
+        eq(brokerDealSubmissions.tenantId, tenantId),
+        sql`${brokerDealSubmissions.status} != 'draft'`,
+      ];
+      if (input.status && input.status !== "all") {
+        conditions.push(eq(brokerDealSubmissions.status, input.status as any));
+      }
+      if (input.search && input.search.trim()) {
+        const term = `%${input.search.trim()}%`;
+        conditions.push(
+          or(
+            sql`${brokerDealSubmissions.borrowerFirstName} LIKE ${term}`,
+            sql`${brokerDealSubmissions.borrowerLastName} LIKE ${term}`,
+            sql`CONCAT(${brokerDealSubmissions.borrowerFirstName}, ' ', ${brokerDealSubmissions.borrowerLastName}) LIKE ${term}`,
+            sql`${brokerDealSubmissions.propertyAddress} LIKE ${term}`,
+            sql`${brokers.firstName} LIKE ${term}`,
+            sql`${brokers.lastName} LIKE ${term}`,
+            sql`CONCAT(${brokers.firstName}, ' ', ${brokers.lastName}) LIKE ${term}`,
+          )!
+        );
+      }
+      const rows = await db
+        .select({
+          id: brokerDealSubmissions.id,
+          status: brokerDealSubmissions.status,
+          borrowerFirstName: brokerDealSubmissions.borrowerFirstName,
+          borrowerLastName: brokerDealSubmissions.borrowerLastName,
+          borrowerEmail: brokerDealSubmissions.borrowerEmail,
+          borrowerPhone: brokerDealSubmissions.borrowerPhone,
+          loanAmount: brokerDealSubmissions.loanAmount,
+          productType: brokerDealSubmissions.productType,
+          propertyAddress: brokerDealSubmissions.propertyAddress,
+          propertyCity: brokerDealSubmissions.propertyCity,
+          propertyState: brokerDealSubmissions.propertyState,
+          ltv: brokerDealSubmissions.ltv,
+          lenderNotes: brokerDealSubmissions.lenderNotes,
+          createdAt: brokerDealSubmissions.createdAt,
+          reviewedAt: brokerDealSubmissions.reviewedAt,
+          brokerFirstName: brokers.firstName,
+          brokerLastName: brokers.lastName,
+          brokerEmail: brokers.email,
+          brokerageName: brokerages.name,
+        })
+        .from(brokerDealSubmissions)
+        .leftJoin(brokers, eq(brokerDealSubmissions.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(...conditions))
+        .orderBy(desc(brokerDealSubmissions.createdAt))
+        .limit(5000);
+      return rows;
+    }),
+  // ─── Lender-side: get single submission detail ───────────────────────
   getSubmissionDetail: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

@@ -105,6 +105,7 @@ export default function Dashboard() {
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
+  const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5 });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
     undefined,
     { enabled: !!localUser && localUser.role === "admin" }
@@ -505,6 +506,64 @@ export default function Dashboard() {
                         </div>
                         <span className="text-sm font-semibold text-teal-700 flex-shrink-0">{vol}</span>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          {/* Top Brokers Leaderboard */}
+          <Card className="border shadow-sm">
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-base">Top Brokers</CardTitle>
+                <CardDescription className="text-xs">Ranked by approved submissions</CardDescription>
+              </div>
+              <Button size="sm" variant="ghost" className="text-xs h-7 px-2" onClick={() => navigate("/brokers")}>
+                View All
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              {topBrokersLoading ? (
+                <div className="px-4 py-3 space-y-2.5">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
+                      <div className="flex-1 space-y-1">
+                        <Skeleton className="w-28 h-3.5 rounded" />
+                        <Skeleton className="w-20 h-3 rounded" />
+                      </div>
+                      <Skeleton className="w-12 h-5 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : !topBrokers || topBrokers.length === 0 ? (
+                <div className="px-4 py-5 text-center">
+                  <p className="text-xs text-muted-foreground">No broker submissions yet</p>
+                </div>
+              ) : (
+                <div className="divide-y">
+                  {topBrokers.map((b, idx) => {
+                    const medals = ["\uD83E\uDD47", "\uD83E\uDD48", "\uD83E\uDD49"];
+                    const rateColor = b.approvalRate >= 70 ? "text-emerald-600" : b.approvalRate >= 40 ? "text-amber-600" : "text-red-500";
+                    return (
+                      <button
+                        key={b.brokerId}
+                        onClick={() => navigate(`/brokers/${b.brokerId}`)}
+                        className="w-full px-4 py-2.5 flex items-center gap-3 hover:bg-muted/40 transition-colors text-left"
+                      >
+                        <div className="w-8 h-8 rounded-full bg-amber-50 flex items-center justify-center flex-shrink-0">
+                          <span className="text-sm">{idx < 3 ? medals[idx] : `#${idx + 1}`}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{b.brokerFirstName} {b.brokerLastName}</p>
+                          <p className="text-xs text-muted-foreground truncate">{b.brokerageName ?? "Independent"} · {b.total} submission{b.total !== 1 ? "s" : ""}</p>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <p className={`text-sm font-semibold ${rateColor}`}>{b.approvalRate}%</p>
+                          <p className="text-xs text-muted-foreground">{b.approved} approved</p>
+                        </div>
+                      </button>
                     );
                   })}
                 </div>

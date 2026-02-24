@@ -986,26 +986,45 @@ export const brokerRouter = router({
     }),
    // Top brokers by commission amount
   getTopBrokers: protectedProcedure
-    .input(z.object({ limit: z.number().int().positive().max(20).default(10) }))
+    .input(z.object({ limit: z.number().int().positive().max(20).default(5) }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
-      return db
+      // Rank brokers by approved+converted submissions (approval rate)
+      const rows = await db
         .select({
-          brokerId: brokerCommissions.brokerId,
+          brokerId: brokerDealSubmissions.brokerId,
           brokerFirstName: brokers.firstName,
           brokerLastName: brokers.lastName,
-          totalCommissions: sum(brokerCommissions.commissionAmount),
-          dealCount: count(),
+          brokerageName: brokerages.name,
+          total: sql<number>`COUNT(*)`,
+          approved: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} IN ('approved','converted') THEN 1 ELSE 0 END)`,
+          declined: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'declined' THEN 1 ELSE 0 END)`,
+          underReview: sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} = 'under_review' THEN 1 ELSE 0 END)`,
         })
-        .from(brokerCommissions)
-        .leftJoin(brokers, eq(brokerCommissions.brokerId, brokers.id))
-        .where(eq(brokerCommissions.tenantId, tenantId))
-        .groupBy(brokerCommissions.brokerId, brokers.firstName, brokers.lastName)
-        .orderBy(desc(sum(brokerCommissions.commissionAmount)))
+        .from(brokerDealSubmissions)
+        .leftJoin(brokers, eq(brokerDealSubmissions.brokerId, brokers.id))
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(
+          eq(brokerDealSubmissions.tenantId, tenantId),
+          sql`${brokerDealSubmissions.status} != 'draft'`,
+        ))
+        .groupBy(brokerDealSubmissions.brokerId, brokers.firstName, brokers.lastName, brokerages.name)
+        .orderBy(desc(sql<number>`SUM(CASE WHEN ${brokerDealSubmissions.status} IN ('approved','converted') THEN 1 ELSE 0 END)`))
         .limit(input.limit);
+      return rows.map(r => ({
+        brokerId: r.brokerId,
+        brokerFirstName: r.brokerFirstName,
+        brokerLastName: r.brokerLastName,
+        brokerageName: r.brokerageName,
+        total: Number(r.total),
+        approved: Number(r.approved),
+        declined: Number(r.declined),
+        underReview: Number(r.underReview),
+        approvalRate: Number(r.total) > 0 ? Math.round((Number(r.approved) / Number(r.total)) * 100) : 0,
+      }));
     }),
 
   // ── BROKER PERFORMANCE REPORT ────────────────────────────────────────────────

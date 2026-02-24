@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2 } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown } from "lucide-react";
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -45,6 +45,48 @@ export default function BrokerSubmissions() {
   const [bulkDeclineReason, setBulkDeclineReason] = useState("");
   const [reopenDialog, setReopenDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [reopenNote, setReopenNote] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
+
+  const exportQuery = trpc.brokerPortal.exportSubmissions.useQuery(
+    { status: statusFilter !== "all" ? statusFilter : undefined, search: debouncedSearch || undefined },
+    { enabled: false }
+  );
+
+  async function handleExportCSV() {
+    setIsExporting(true);
+    try {
+      const result = await exportQuery.refetch();
+      const rows = result.data ?? [];
+      if (rows.length === 0) { toast.info("No submissions to export."); return; }
+      const headers = ["ID","Status","Borrower","Borrower Email","Borrower Phone","Broker","Brokerage","Broker Email","Loan Amount","Product","Property Address","City","State","LTV","Lender Notes","Submitted","Reviewed"];
+      const escape = (v: any) => v == null ? "" : `"${String(v).replace(/"/g, '""')}"`;
+      const csvRows = rows.map((r: any) => [
+        r.id, r.status,
+        escape(`${r.borrowerFirstName ?? ""} ${r.borrowerLastName ?? ""}`.trim()),
+        escape(r.borrowerEmail), escape(r.borrowerPhone),
+        escape(`${r.brokerFirstName ?? ""} ${r.brokerLastName ?? ""}`.trim()),
+        escape(r.brokerageName), escape(r.brokerEmail),
+        r.loanAmount ?? "", escape(r.productType),
+        escape(r.propertyAddress), escape(r.propertyCity), escape(r.propertyState),
+        r.ltv ?? "", escape(r.lenderNotes),
+        r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "",
+        r.reviewedAt ? new Date(r.reviewedAt).toLocaleDateString() : "",
+      ].join(","));
+      const csv = [headers.join(","), ...csvRows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `broker-submissions-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${rows.length} submission${rows.length !== 1 ? "s" : ""} to CSV.`);
+    } catch (e: any) {
+      toast.error("Export failed: " + (e?.message ?? "Unknown error"));
+    } finally {
+      setIsExporting(false);
+    }
+  }
   const reviewSubId = reviewDialog.submission?.id ?? null;
   const adminDeleteAttachment = trpc.brokerPortal.adminDeleteAttachment.useMutation({
     onSuccess: () => {
@@ -162,10 +204,16 @@ export default function BrokerSubmissions() {
             Review and process deal submissions from the broker portal
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()}>
-          <RefreshCw className="h-4 w-4 mr-1.5" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleExportCSV} disabled={isExporting}>
+            <FileDown className="h-4 w-4 mr-1.5" />
+            {isExporting ? "Exporting…" : "Export CSV"}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <RefreshCw className="h-4 w-4 mr-1.5" />
+            Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}

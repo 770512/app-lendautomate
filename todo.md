@@ -1071,3 +1071,9 @@
 - [x] Broker name in admin Submissions Queue is a clickable link to broker profile page
 - [x] Filter chip/tag UI in Submissions Queue combining status filter and search
 - [x] Submission count badge (total/approved/declined) on broker profile cards
+
+## Sprint — Leaderboard, CSV Export, Notification Badge
+
+- [x] Top Brokers leaderboard widget on admin Dashboard (top 5 by approval rate this month)
+- [x] CSV export button on Submissions Queue (respects current search + status filters)
+- [x] Unread notification badge on broker portal header
