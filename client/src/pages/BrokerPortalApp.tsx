@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import ReactCrop, { type Crop, type PixelCrop, centerCrop, makeAspectCrop } from "react-image-crop";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
@@ -516,6 +518,15 @@ export default function BrokerPortalApp() {
   const [profileForm, setProfileForm] = useState({ firstName: "", lastName: "", phone: "", stateProvince: "", country: "US", nmlsId: "", licenseNumber: "", licenseExpiryDate: "" });
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarRemoving, setAvatarRemoving] = useState(false);
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
+  // Crop modal state
+  const [cropModalOpen, setCropModalOpen] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropFileName, setCropFileName] = useState("");
+  const [cropMimeType, setCropMimeType] = useState("image/jpeg");
+  const [crop, setCrop] = useState<Crop>();
+  const [completedCrop, setCompletedCrop] = useState<PixelCrop>();
+  const imgRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -1384,21 +1395,18 @@ export default function BrokerPortalApp() {
                         id="avatar-upload-input"
                         className="hidden"
                         accept="image/jpeg,image/png,image/webp,image/gif"
-                        onChange={async (e) => {
+                        onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
                           if (file.size > 5 * 1024 * 1024) { toast.error("Image must be under 5MB"); return; }
-                          setAvatarUploading(true);
                           const reader = new FileReader();
                           reader.onload = () => {
-                            const base64 = (reader.result as string).split(",")[1];
-                            uploadProfilePicture.mutate({
-                              token: token!,
-                              fileName: file.name,
-                              mimeType: file.type,
-                              fileSize: file.size,
-                              fileDataBase64: base64,
-                            });
+                            setCropSrc(reader.result as string);
+                            setCropFileName(file.name);
+                            setCropMimeType(file.type);
+                            setCrop(undefined);
+                            setCompletedCrop(undefined);
+                            setCropModalOpen(true);
                           };
                           reader.readAsDataURL(file);
                           // Reset input so same file can be re-selected
@@ -1432,20 +1440,46 @@ export default function BrokerPortalApp() {
                       >
                         <Pencil className="h-5 w-5 text-white" />
                       </div>
-                      {/* Remove button — only shown when a photo exists */}
+                      {/* Remove button with confirmation popover */}
                       {getProfile.data?.profilePictureUrl && !avatarUploading && !avatarRemoving && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAvatarRemoving(true);
-                            removeProfilePicture.mutate({ token: token! });
-                          }}
-                          className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center shadow focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-1 z-10"
-                          title="Remove profile picture"
-                        >
-                          <span className="text-xs font-bold leading-none">×</span>
-                        </button>
+                        <Popover open={removeConfirmOpen} onOpenChange={setRemoveConfirmOpen}>
+                          <PopoverTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); setRemoveConfirmOpen(true); }}
+                              className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center shadow focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-1 z-10"
+                              title="Remove profile picture"
+                            >
+                              <span className="text-xs font-bold leading-none">×</span>
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-56 p-3" side="top" align="center">
+                            <p className="text-sm font-medium text-slate-800 mb-1">Remove photo?</p>
+                            <p className="text-xs text-slate-500 mb-3">This will delete your profile picture permanently.</p>
+                            <div className="flex gap-2">
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                className="flex-1 h-7 text-xs"
+                                onClick={() => {
+                                  setRemoveConfirmOpen(false);
+                                  setAvatarRemoving(true);
+                                  removeProfilePicture.mutate({ token: token! });
+                                }}
+                              >
+                                Remove
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="flex-1 h-7 text-xs"
+                                onClick={() => setRemoveConfirmOpen(false)}
+                              >
+                                Cancel
+                              </Button>
+                            </div>
+                          </PopoverContent>
+                        </Popover>
                       )}
                       {/* Spinner overlay while removing */}
                       {avatarRemoving && (
@@ -1866,6 +1900,93 @@ export default function BrokerPortalApp() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Profile Picture Crop Modal ─────────────────────────────────────── */}
+      <Dialog open={cropModalOpen} onOpenChange={(open) => { if (!open) { setCropModalOpen(false); setCropSrc(null); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Crop Profile Picture</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-4">
+            {cropSrc && (
+              <ReactCrop
+                crop={crop}
+                onChange={(c) => setCrop(c)}
+                onComplete={(c) => setCompletedCrop(c)}
+                aspect={1}
+                circularCrop
+                className="max-h-72 w-full"
+              >
+                <img
+                  ref={imgRef}
+                  src={cropSrc}
+                  alt="Crop preview"
+                  style={{ maxHeight: "288px", width: "100%", objectFit: "contain" }}
+                  onLoad={(e) => {
+                    const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
+                    const initialCrop = centerCrop(
+                      makeAspectCrop({ unit: "%", width: 80 }, 1, width, height),
+                      width,
+                      height
+                    );
+                    setCrop(initialCrop);
+                  }}
+                />
+              </ReactCrop>
+            )}
+            <p className="text-xs text-slate-500">Drag to reposition. Resize the circle to adjust the crop area.</p>
+            <div className="flex gap-3 w-full">
+              <Button
+                className="flex-1"
+                disabled={!completedCrop || avatarUploading}
+                onClick={() => {
+                  if (!completedCrop || !imgRef.current || !cropSrc) return;
+                  const canvas = document.createElement("canvas");
+                  const scaleX = imgRef.current.naturalWidth / imgRef.current.width;
+                  const scaleY = imgRef.current.naturalHeight / imgRef.current.height;
+                  const size = Math.min(completedCrop.width * scaleX, completedCrop.height * scaleY);
+                  canvas.width = size;
+                  canvas.height = size;
+                  const ctx = canvas.getContext("2d")!;
+                  ctx.drawImage(
+                    imgRef.current,
+                    completedCrop.x * scaleX,
+                    completedCrop.y * scaleY,
+                    completedCrop.width * scaleX,
+                    completedCrop.height * scaleY,
+                    0, 0, size, size
+                  );
+                  const outputMime = cropMimeType === "image/png" ? "image/png" : "image/jpeg";
+                  const dataUrl = canvas.toDataURL(outputMime, 0.92);
+                  const base64 = dataUrl.split(",")[1];
+                  const byteLen = Math.ceil((base64.length * 3) / 4);
+                  if (byteLen > 5 * 1024 * 1024) { toast.error("Cropped image exceeds 5MB. Try a smaller crop."); return; }
+                  setCropModalOpen(false);
+                  setCropSrc(null);
+                  setAvatarUploading(true);
+                  uploadProfilePicture.mutate({
+                    token: token!,
+                    fileName: cropFileName,
+                    mimeType: outputMime,
+                    fileSize: byteLen,
+                    fileDataBase64: base64,
+                  });
+                }}
+              >
+                {avatarUploading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+                Save Photo
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => { setCropModalOpen(false); setCropSrc(null); }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
