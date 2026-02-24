@@ -1419,4 +1419,16 @@ export const brokerPortalRouter = router({
         .where(eq(brokers.id, broker.id));
       return { url };
     }),
+
+  removeProfilePicture: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(brokers)
+        .set({ profilePictureUrl: null })
+        .where(eq(brokers.id, broker.id));
+      return { success: true };
+    }),
 });

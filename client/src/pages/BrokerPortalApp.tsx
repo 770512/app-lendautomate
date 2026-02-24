@@ -515,6 +515,7 @@ export default function BrokerPortalApp() {
   const [profileEditMode, setProfileEditMode] = useState(false);
   const [profileForm, setProfileForm] = useState({ firstName: "", lastName: "", phone: "", stateProvince: "", country: "US", nmlsId: "", licenseNumber: "", licenseExpiryDate: "" });
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarRemoving, setAvatarRemoving] = useState(false);
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -616,6 +617,17 @@ export default function BrokerPortalApp() {
     onError: (err: any) => {
       toast.error(err.message ?? "Failed to upload picture");
       setAvatarUploading(false);
+    },
+  });
+  const removeProfilePicture = trpc.brokerPortal.removeProfilePicture.useMutation({
+    onSuccess: () => {
+      toast.success("Profile picture removed.");
+      setAvatarRemoving(false);
+      utils.brokerPortal.getProfile.invalidate();
+    },
+    onError: (err: any) => {
+      toast.error(err.message ?? "Failed to remove picture");
+      setAvatarRemoving(false);
     },
   });
   if (!token || session.isLoading) {
@@ -1420,13 +1432,38 @@ export default function BrokerPortalApp() {
                       >
                         <Pencil className="h-5 w-5 text-white" />
                       </div>
+                      {/* Remove button — only shown when a photo exists */}
+                      {getProfile.data?.profilePictureUrl && !avatarUploading && !avatarRemoving && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setAvatarRemoving(true);
+                            removeProfilePicture.mutate({ token: token! });
+                          }}
+                          className="absolute -top-1 -right-1 h-5 w-5 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center shadow focus:outline-none focus:ring-2 focus:ring-red-400 focus:ring-offset-1 z-10"
+                          title="Remove profile picture"
+                        >
+                          <span className="text-xs font-bold leading-none">×</span>
+                        </button>
+                      )}
+                      {/* Spinner overlay while removing */}
+                      {avatarRemoving && (
+                        <div className="absolute inset-0 rounded-full bg-white/70 flex items-center justify-center">
+                          <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                        </div>
+                      )}
                     </div>
                     <div className="flex-1">
                       <CardTitle className="text-lg">
                         {getProfile.data?.firstName ?? broker?.firstName ?? ""} {getProfile.data?.lastName ?? broker?.lastName ?? ""}
                       </CardTitle>
                       <p className="text-sm text-slate-500">{getProfile.data?.email ?? broker?.email ?? ""}</p>
-                      <p className="text-xs text-slate-400 mt-1">Click the photo to upload a new profile picture (max 5MB)</p>
+                      <p className="text-xs text-slate-400 mt-1">
+                        {getProfile.data?.profilePictureUrl
+                          ? "Click the photo to change it, or × to remove"
+                          : "Click the photo to upload a profile picture (max 5MB)"}
+                      </p>
                     </div>
                     {!profileEditMode && (
                       <Button
