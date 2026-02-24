@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip } from "lucide-react";
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -37,6 +37,13 @@ export default function BrokerSubmissions() {
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [bulkDeclineOpen, setBulkDeclineOpen] = useState(false);
   const [bulkDeclineReason, setBulkDeclineReason] = useState("");
+  const [reopenDialog, setReopenDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
+  const [reopenNote, setReopenNote] = useState("");
+  const reviewSubId = reviewDialog.submission?.id ?? null;
+  const attachments = trpc.brokerPortal.getSubmissionAttachments.useQuery(
+    { submissionId: reviewSubId! },
+    { enabled: !!reviewSubId }
+  );
 
   const limit = 20;
   const { data, isLoading, refetch } = trpc.brokerPortal.listAllSubmissions.useQuery({
@@ -56,6 +63,16 @@ export default function BrokerSubmissions() {
       toast.error(err.message);
       setBulkUpdating(false);
     },
+  });
+  const reopenSubmission = trpc.brokerPortal.reopenSubmission.useMutation({
+    onSuccess: () => {
+      toast.success("Submission re-opened and moved to Under Review.");
+      setReopenDialog({ open: false, submission: null });
+      setReopenNote("");
+      utils.brokerPortal.listAllSubmissions.invalidate();
+      utils.dashboard.getPendingSubmissions.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
   });
   const updateStatus = trpc.brokerPortal.updateSubmissionStatus.useMutation({
     onSuccess: () => {
@@ -262,6 +279,17 @@ export default function BrokerSubmissions() {
                             </Button>
                           </Link>
                         )}
+                        {sub.status === "declined" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-800 dark:hover:bg-amber-950"
+                            onClick={() => { setReopenDialog({ open: true, submission: sub }); setReopenNote(""); }}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                            Re-open
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" onClick={() => openReview(sub)}>
                           <Eye className="h-3.5 w-3.5 mr-1" />
                           Review
@@ -333,16 +361,29 @@ export default function BrokerSubmissions() {
                     <p className="font-medium">{reviewDialog.submission.propertyAddress}, {reviewDialog.submission.propertyCity}</p>
                   </div>
                 )}
-                {reviewDialog.submission.brokerNotes && (
+                 {reviewDialog.submission.brokerNotes && (
                   <div className="col-span-2">
                     <p className="text-muted-foreground text-xs mb-0.5">Broker Notes</p>
                     <p className="text-sm bg-muted/40 rounded p-2">{reviewDialog.submission.brokerNotes}</p>
                   </div>
                 )}
               </div>
-
+              {/* Attachments */}
+              {(attachments.data?.length ?? 0) > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground flex items-center gap-1"><Paperclip className="h-3.5 w-3.5" /> Supporting Documents</p>
+                  <div className="space-y-1">
+                    {attachments.data!.map((a: any) => (
+                      <a key={a.id} href={a.fileUrl} target="_blank" rel="noreferrer"
+                        className="flex items-center gap-2 text-sm text-blue-600 hover:underline bg-slate-50 rounded px-2.5 py-1.5">
+                        <Paperclip className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{a.fileName}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
               <hr />
-
               {/* Status update */}
               <div className="space-y-3">
                 <div>
@@ -424,6 +465,48 @@ export default function BrokerSubmissions() {
               }}
             >
               {bulkUpdating ? "Declining…" : "Confirm Decline"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Re-open Dialog */}
+      <Dialog open={reopenDialog.open} onOpenChange={open => setReopenDialog(s => ({ ...s, open }))}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Re-open Submission</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              This will move the submission back to <strong>Under Review</strong> and notify the broker that their submission is being reconsidered.
+            </p>
+            {reopenDialog.submission && (
+              <div className="bg-muted/40 rounded p-3 text-sm">
+                <p className="font-medium">{reopenDialog.submission.borrowerFirstName} {reopenDialog.submission.borrowerLastName}</p>
+                <p className="text-muted-foreground text-xs mt-0.5">{fmt(reopenDialog.submission.loanAmount)} · {reopenDialog.submission.brokerName}</p>
+              </div>
+            )}
+            <div>
+              <Label>Note to Broker <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <Textarea
+                className="mt-1.5"
+                placeholder="e.g. Please provide updated appraisal and we will reconsider…"
+                value={reopenNote}
+                onChange={e => setReopenNote(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReopenDialog({ open: false, submission: null })}>Cancel</Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              disabled={reopenSubmission.isPending}
+              onClick={() => {
+                if (!reopenDialog.submission) return;
+                reopenSubmission.mutate({ submissionId: reopenDialog.submission.id, note: reopenNote || undefined });
+              }}
+            >
+              {reopenSubmission.isPending ? "Re-opening…" : "Re-open Submission"}
             </Button>
           </DialogFooter>
         </DialogContent>

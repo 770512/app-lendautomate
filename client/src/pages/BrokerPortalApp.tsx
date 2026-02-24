@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   Briefcase, TrendingUp, FileText, DollarSign, Trophy, LogOut,
-  Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download
+  Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
+  Bell, X, Paperclip, Trash2
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -61,9 +62,20 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
   const [step, setStep] = useState(1);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [attachments, setAttachments] = useState<Array<{ name: string; url: string; size: number }>>([]);
+  const [uploading, setUploading] = useState(false);
+  const [submissionId, setSubmissionId] = useState<number | null>(null);
 
+  const uploadAttachment = trpc.brokerPortal.uploadAttachment.useMutation({
+    onSuccess: (res) => setAttachments(prev => [...prev, { name: res.fileName, url: res.url, size: 0 }]),
+    onError: (err: any) => toast.error(err.message),
+  });
   const submit = trpc.brokerPortal.createSubmission.useMutation({
-    onSuccess: () => { toast.success("Deal submitted successfully!"); onSuccess(); },
+    onSuccess: (res: any) => {
+      setSubmissionId(res?.id ?? null);
+      toast.success("Deal submitted successfully!");
+      onSuccess();
+    },
     onError: (err: any) => toast.error(err.message),
   });
   const saveDraft = trpc.brokerPortal.saveDraft.useMutation({
@@ -273,6 +285,55 @@ function DealSubmissionForm({ token, onSuccess }: { token: string; onSuccess: ()
               rows={3}
             />
           </div>
+          {/* File Attachments */}
+          <div className="space-y-2">
+            <Label>Supporting Documents (optional)</Label>
+            <div className="border-2 border-dashed border-slate-200 rounded-lg p-4">
+              <input
+                type="file"
+                id="attachment-upload"
+                className="hidden"
+                multiple
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.xls"
+                onChange={async (e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  for (const file of files) {
+                    if (file.size > 16 * 1024 * 1024) { toast.error(`${file.name} exceeds 16MB limit`); continue; }
+                    setUploading(true);
+                    const reader = new FileReader();
+                    reader.onload = async (ev) => {
+                      const base64 = (ev.target?.result as string).split(',')[1];
+                      await uploadAttachment.mutateAsync({ token, submissionId: submissionId ?? 0, fileName: file.name, fileDataBase64: base64, mimeType: file.type, fileSize: file.size });
+                      setUploading(false);
+                    };
+                    reader.readAsDataURL(file);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <label htmlFor="attachment-upload" className="flex flex-col items-center gap-2 cursor-pointer">
+                {uploading ? (
+                  <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                ) : (
+                  <Paperclip className="h-6 w-6 text-slate-400" />
+                )}
+                <span className="text-sm text-slate-500">{uploading ? 'Uploading…' : 'Click to attach files (PDF, Word, images, up to 16MB each)'}</span>
+              </label>
+            </div>
+            {attachments.length > 0 && (
+              <div className="space-y-1.5">
+                {attachments.map((a, i) => (
+                  <div key={i} className="flex items-center gap-2 text-sm bg-slate-50 rounded-lg px-3 py-2">
+                    <Paperclip className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <a href={a.url} target="_blank" rel="noreferrer" className="flex-1 truncate text-blue-600 hover:underline">{a.name}</a>
+                    <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={() => setAttachments(prev => prev.filter((_, j) => j !== i))}>
+                      <Trash2 className="h-3.5 w-3.5 text-red-400" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -312,6 +373,7 @@ export default function BrokerPortalApp() {
   const [stmtToDate, setStmtToDate] = useState("");
   const [isExporting, setIsExporting] = useState(false);
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"ytd" | "mtd" | "all">("ytd");
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     const t = localStorage.getItem("brokerPortalToken");
@@ -351,6 +413,13 @@ export default function BrokerPortalApp() {
     { enabled: !!token }
   );
 
+  const notifications = trpc.brokerPortal.getNotifications.useQuery(
+    { token: token! },
+    { enabled: !!token, refetchInterval: 60_000 }
+  );
+  const markRead = trpc.brokerPortal.markNotificationsRead.useMutation({
+    onSuccess: () => utils.brokerPortal.getNotifications.invalidate(),
+  });
   const logout = trpc.brokerPortal.logout.useMutation({
     onSuccess: () => { localStorage.removeItem("brokerPortalToken"); navigate("/broker-portal/login"); },
   });
@@ -388,6 +457,55 @@ export default function BrokerPortalApp() {
             <span className="text-sm text-slate-600 hidden sm:block">
               {broker?.firstName} {broker?.lastName}
             </span>
+            {/* Notification Bell */}
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="relative"
+                onClick={() => {
+                  const willOpen = !notifOpen;
+                  setNotifOpen(willOpen);
+                  if (willOpen && (notifications.data?.unreadCount ?? 0) > 0) {
+                    const unreadIds = (notifications.data?.notifications ?? []).filter((n: any) => !n.isRead).map((n: any) => n.id);
+                    if (unreadIds.length > 0) markRead.mutate({ token: token!, ids: unreadIds });
+                  }
+                }}
+              >
+                <Bell className="h-4 w-4" />
+                {(notifications.data?.unreadCount ?? 0) > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 h-4 w-4 rounded-full bg-red-500 text-white text-[10px] flex items-center justify-center font-bold">
+                    {(notifications.data!.unreadCount ?? 0) > 9 ? "9+" : notifications.data!.unreadCount}
+                  </span>
+                )}
+              </Button>
+              {notifOpen && (
+                <div className="absolute right-0 top-10 w-80 bg-white border rounded-xl shadow-xl z-50">
+                  <div className="flex items-center justify-between px-4 py-3 border-b">
+                    <span className="font-semibold text-sm text-slate-800">Notifications</span>
+                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setNotifOpen(false)}>
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto">
+                    {(notifications.data?.notifications ?? []).length === 0 ? (
+                      <div className="px-4 py-8 text-center text-sm text-slate-400">
+                        <Bell className="h-6 w-6 mx-auto mb-2 opacity-30" />
+                        <p>No notifications yet</p>
+                      </div>
+                    ) : (
+                      (notifications.data?.notifications ?? []).map((n: any) => (
+                        <div key={n.id} className={`px-4 py-3 border-b last:border-0 ${!n.isRead ? 'bg-blue-50' : ''}`}>
+                          <p className="text-sm font-medium text-slate-800">{n.title}</p>
+                          <p className="text-xs text-slate-500 mt-0.5">{n.body}</p>
+                          <p className="text-[10px] text-slate-400 mt-1">{formatDate(n.createdAt)}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <Button variant="ghost" size="sm" onClick={() => logout.mutate({ token: token! })}>
               <LogOut className="h-4 w-4 mr-1.5" />
               Sign Out

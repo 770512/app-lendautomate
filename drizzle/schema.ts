@@ -2468,3 +2468,39 @@ export const brokerActivityLog = mysqlTable("broker_activity_log", {
 ]);
 export type BrokerActivityLog = typeof brokerActivityLog.$inferSelect;
 export type InsertBrokerActivityLog = typeof brokerActivityLog.$inferInsert;
+
+// ── Broker Submission Attachments ────────────────────────────────────────────
+export const brokerSubmissionAttachments = mysqlTable("broker_submission_attachments", {
+  id: int("id").autoincrement().primaryKey(),
+  submissionId: int("submissionId").notNull().references(() => brokerDealSubmissions.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  fileName: varchar("fileName", { length: 255 }).notNull(),
+  fileKey: varchar("fileKey", { length: 500 }).notNull(),
+  fileUrl: varchar("fileUrl", { length: 1000 }).notNull(),
+  mimeType: varchar("mimeType", { length: 100 }).notNull(),
+  fileSize: int("fileSize").notNull(),
+  uploadedAt: timestamp("uploadedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_bsa_submissionId").on(t.submissionId),
+  index("idx_bsa_tenantId").on(t.tenantId),
+]);
+export type BrokerSubmissionAttachment = typeof brokerSubmissionAttachments.$inferSelect;
+
+// ── Broker Portal Notifications ──────────────────────────────────────────────
+export const brokerPortalNotifications = mysqlTable("broker_portal_notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  brokerId: int("brokerId").notNull().references(() => brokers.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  submissionId: int("submissionId").references(() => brokerDealSubmissions.id),
+  type: mysqlEnum("type", ["status_update", "lender_note", "general"]).default("status_update").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  body: text("body"),
+  isRead: boolean("isRead").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_bpn_brokerId").on(t.brokerId),
+  index("idx_bpn_tenantId").on(t.tenantId),
+  index("idx_bpn_isRead").on(t.isRead),
+]);
+export type BrokerPortalNotification = typeof brokerPortalNotifications.$inferSelect;

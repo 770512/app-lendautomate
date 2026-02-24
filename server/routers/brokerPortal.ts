@@ -5,8 +5,9 @@ import { getDb } from "../db";
 import {
   brokers, brokerages, brokerPortalSessions, brokerDealSubmissions,
   brokerCommissions, dealBrokerAssignments, deals, tenants, tenantSettings,
-  brokerActivityLog,
+  brokerActivityLog, brokerSubmissionAttachments, brokerPortalNotifications,
 } from "../../drizzle/schema";
+import { storagePut } from "../storage";
 import { eq, and, desc, count, sum, sql, gte, lte, inArray } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { sendEmail } from "../_core/email";
@@ -585,6 +586,25 @@ export const brokerPortalRouter = router({
       } catch (e) {
         console.error("[BrokerPortal] Failed to log activity:", e);
       }
+      // Create in-app notification for broker
+      try {
+        const notifTitles: Record<string, string> = {
+          under_review: "Your submission is under review",
+          approved: "Your submission has been approved!",
+          declined: "Your submission has been declined",
+          converted: "Your submission has been converted to a deal!",
+        };
+        await db.insert(brokerPortalNotifications).values({
+          brokerId: submission.brokerId,
+          tenantId,
+          submissionId: input.id,
+          type: "status_update",
+          title: notifTitles[input.status] ?? `Status updated to ${input.status}`,
+          body: `Your deal submission for ${submission.borrowerFirstName} ${submission.borrowerLastName} has been updated.${input.lenderNotes ? ` Lender note: ${input.lenderNotes}` : ""}`,
+        });
+      } catch (e) {
+        console.error("[BrokerPortal] Failed to create notification:", e);
+      }
       return { success: true };
     }),
   // ─── Broker portal: commission statement data for PDF export ─────────────
@@ -774,5 +794,120 @@ export const brokerPortalRouter = router({
         });
       }));
       return { updated: validIds.length };
+    }),
+
+  // ── Re-open a declined submission ─────────────────────────────────────────
+  reopenSubmission: protectedProcedure
+    .input(z.object({ submissionId: z.number(), note: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId!;
+      const [sub] = await db.select().from(brokerDealSubmissions)
+        .where(and(eq(brokerDealSubmissions.id, input.submissionId), eq(brokerDealSubmissions.tenantId, tenantId)));
+      if (!sub) throw new TRPCError({ code: "NOT_FOUND" });
+      if (sub.status !== "declined") throw new TRPCError({ code: "BAD_REQUEST", message: "Only declined submissions can be re-opened." });
+      await db.update(brokerDealSubmissions)
+        .set({ status: "under_review", lenderNotes: input.note ?? sub.lenderNotes ?? undefined, reviewedByUserId: ctx.user.id, reviewedAt: new Date() })
+        .where(eq(brokerDealSubmissions.id, input.submissionId));
+      await db.insert(brokerPortalNotifications).values({
+        brokerId: sub.brokerId, tenantId, submissionId: sub.id,
+        type: "status_update",
+        title: "Your submission has been re-opened",
+        body: `Your deal submission for ${sub.borrowerFirstName} ${sub.borrowerLastName} has been re-opened and is now under review.${input.note ? ` Note: ${input.note}` : ""}`,
+      });
+      await logBrokerActivity({
+        tenantId, brokerId: sub.brokerId, eventType: "status_changed",
+        description: `Submission #${sub.id} re-opened → under_review${input.note ? `: ${input.note}` : ""}`,
+        metadata: { submissionId: sub.id, newStatus: "under_review", actorId: ctx.user.id },
+        actorType: "lender", actorId: ctx.user.id, actorName: (ctx.user as any).name ?? ctx.user.email,
+      });
+      return { success: true };
+    }),
+  // ── Upload attachmentt (broker portal) ─────────────────────────────────────
+  uploadAttachment: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      submissionId: z.number(),
+      fileName: z.string(),
+      mimeType: z.string(),
+      fileSize: z.number(),
+      fileDataBase64: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [sub] = await db.select().from(brokerDealSubmissions)
+        .where(and(eq(brokerDealSubmissions.id, input.submissionId), eq(brokerDealSubmissions.brokerId, broker.id)));
+      if (!sub) throw new TRPCError({ code: "NOT_FOUND" });
+      const ext = input.fileName.split(".").pop() ?? "bin";
+      const suffix = Math.random().toString(36).slice(2, 8);
+      const fileKey = `broker-submissions/${sub.tenantId}/${sub.id}/${suffix}.${ext}`;
+      const fileBuffer = Buffer.from(input.fileDataBase64, "base64");
+      const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      await db.insert(brokerSubmissionAttachments).values({
+        submissionId: sub.id, tenantId: sub.tenantId, brokerId: broker.id,
+        fileName: input.fileName, fileKey, fileUrl: url,
+        mimeType: input.mimeType, fileSize: input.fileSize,
+      });
+      return { url, fileKey, fileName: input.fileName };
+    }),
+
+  // ── Get attachments for a submission (lender view) ────────────────────────
+  getSubmissionAttachments: protectedProcedure
+    .input(z.object({ submissionId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId!;
+      return db.select().from(brokerSubmissionAttachments)
+        .where(and(eq(brokerSubmissionAttachments.submissionId, input.submissionId), eq(brokerSubmissionAttachments.tenantId, tenantId)))
+        .orderBy(desc(brokerSubmissionAttachments.uploadedAt));
+    }),
+
+  // ── Get attachments for a submission (broker portal view) ─────────────────
+  getMyAttachments: publicProcedure
+    .input(z.object({ token: z.string(), submissionId: z.number() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      return db.select().from(brokerSubmissionAttachments)
+        .where(and(eq(brokerSubmissionAttachments.submissionId, input.submissionId), eq(brokerSubmissionAttachments.brokerId, broker.id)))
+        .orderBy(desc(brokerSubmissionAttachments.uploadedAt));
+    }),
+
+  // ── Broker portal notifications ───────────────────────────────────────────
+  getNotifications: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const notifications = await db.select().from(brokerPortalNotifications)
+        .where(eq(brokerPortalNotifications.brokerId, broker.id))
+        .orderBy(desc(brokerPortalNotifications.createdAt))
+        .limit(30);
+      const unreadCount = notifications.filter(n => !n.isRead).length;
+      return { notifications, unreadCount };
+    }),
+
+  markNotificationsRead: publicProcedure
+    .input(z.object({ token: z.string(), ids: z.array(z.number()).optional() }))
+    .mutation(async ({ input }) => {
+      const { broker } = await validateBrokerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      if (input.ids && input.ids.length > 0) {
+        await db.update(brokerPortalNotifications)
+          .set({ isRead: true })
+          .where(and(eq(brokerPortalNotifications.brokerId, broker.id), inArray(brokerPortalNotifications.id, input.ids)));
+      } else {
+        await db.update(brokerPortalNotifications)
+          .set({ isRead: true })
+          .where(eq(brokerPortalNotifications.brokerId, broker.id));
+      }
+      return { success: true };
     }),
 });
