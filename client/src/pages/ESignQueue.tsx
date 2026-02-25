@@ -1,0 +1,412 @@
+import { useState, useMemo } from "react";
+import { useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import {
+  FileSignature,
+  Search,
+  RefreshCw,
+  MoreHorizontal,
+  ExternalLink,
+  XCircle,
+  RotateCcw,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Users,
+} from "lucide-react";
+
+type StatusFilter = "all" | "sent" | "delivered" | "completed" | "declined" | "voided";
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "sent", label: "Sent" },
+  { value: "delivered", label: "Delivered" },
+  { value: "completed", label: "Completed" },
+  { value: "declined", label: "Declined" },
+  { value: "voided", label: "Voided" },
+];
+
+function statusBadge(status: string, isOverdue: boolean) {
+  if (isOverdue && (status === "sent" || status === "delivered")) {
+    return (
+      <Badge className="bg-red-100 text-red-700 border-red-200 gap-1">
+        <AlertTriangle className="w-3 h-3" />
+        Overdue
+      </Badge>
+    );
+  }
+  switch (status) {
+    case "sent":
+      return <Badge className="bg-blue-100 text-blue-700 border-blue-200">Sent</Badge>;
+    case "delivered":
+      return <Badge className="bg-violet-100 text-violet-700 border-violet-200">Delivered</Badge>;
+    case "completed":
+      return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1"><CheckCircle2 className="w-3 h-3" />Completed</Badge>;
+    case "declined":
+      return <Badge className="bg-red-100 text-red-700 border-red-200">Declined</Badge>;
+    case "voided":
+      return <Badge className="bg-gray-100 text-gray-600 border-gray-200">Voided</Badge>;
+    default:
+      return <Badge variant="outline">{status}</Badge>;
+  }
+}
+
+function signerProgress(pending: number, total: number) {
+  if (total === 0) return null;
+  const signed = total - pending;
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="flex gap-0.5">
+        {Array.from({ length: total }).map((_, i) => (
+          <div
+            key={i}
+            className={`w-2 h-2 rounded-full ${i < signed ? "bg-emerald-500" : "bg-gray-300"}`}
+          />
+        ))}
+      </div>
+      <span className="text-xs text-muted-foreground">{signed}/{total}</span>
+    </div>
+  );
+}
+
+export default function ESignQueue() {
+  const [, navigate] = useLocation();
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [voidDialogOpen, setVoidDialogOpen] = useState(false);
+  const [voidTarget, setVoidTarget] = useState<{ id: number; subject: string } | null>(null);
+  const [voidReason, setVoidReason] = useState("");
+
+  // Debounce search
+  const handleSearchChange = (val: string) => {
+    setSearch(val);
+    clearTimeout((window as any).__esignSearchTimer);
+    (window as any).__esignSearchTimer = setTimeout(() => {
+      setDebouncedSearch(val);
+      setPage(1);
+    }, 350);
+  };
+
+  const utils = trpc.useUtils();
+
+  const { data, isLoading, refetch } = trpc.dashboard.getESignQueue.useQuery(
+    { status: statusFilter, search: debouncedSearch, page, pageSize: 50 },
+    { refetchOnWindowFocus: false }
+  );
+
+  const syncMutation = trpc.esign.sync.useMutation({
+    onSuccess: () => {
+      toast.success("Envelope synced");
+      utils.dashboard.getESignQueue.invalidate();
+      utils.dashboard.getPendingSignaturesCount.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const voidMutation = trpc.esign.void.useMutation({
+    onSuccess: () => {
+      toast.success("Envelope voided");
+      setVoidDialogOpen(false);
+      setVoidTarget(null);
+      setVoidReason("");
+      utils.dashboard.getESignQueue.invalidate();
+      utils.dashboard.getPendingSignaturesCount.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const items = data?.items ?? [];
+  const total = data?.total ?? 0;
+  const pageSize = 50;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  // Summary stats
+  const pendingCount = useMemo(() => items.filter(i => i.status === "sent" || i.status === "delivered").length, [items]);
+  const overdueCount = useMemo(() => items.filter(i => i.isOverdue).length, [items]);
+
+  return (
+    <TooltipProvider>
+      <div className="space-y-6 p-6">
+        {/* Header */}
+        <div className="flex items-start justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-violet-100 flex items-center justify-center">
+              <FileSignature className="w-5 h-5 text-violet-600" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">E-Sign Queue</h1>
+              <p className="text-sm text-muted-foreground">All signature envelopes across deals</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => refetch()} className="gap-2">
+            <RefreshCw className="w-3.5 h-3.5" />
+            Refresh
+          </Button>
+        </div>
+
+        {/* Summary cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="rounded-lg border bg-card p-4">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Total</p>
+            <p className="text-2xl font-bold mt-1">{total}</p>
+          </div>
+          <div className="rounded-lg border bg-card p-4">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Pending</p>
+            <p className="text-2xl font-bold mt-1 text-blue-600">{pendingCount}</p>
+          </div>
+          <div className="rounded-lg border bg-card p-4">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Overdue (&gt;7d)</p>
+            <p className="text-2xl font-bold mt-1 text-red-600">{overdueCount}</p>
+          </div>
+          <div className="rounded-lg border bg-card p-4">
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Page</p>
+            <p className="text-2xl font-bold mt-1">{page} / {totalPages}</p>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="Search by subject…"
+              value={search}
+              onChange={e => handleSearchChange(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {STATUS_FILTERS.map(f => (
+              <button
+                key={f.value}
+                onClick={() => { setStatusFilter(f.value); setPage(1); }}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                  statusFilter === f.value
+                    ? "bg-violet-600 text-white border-violet-600"
+                    : "bg-background text-muted-foreground border-border hover:border-violet-400 hover:text-violet-600"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="rounded-lg border overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/40">
+                <TableHead className="w-[260px]">Subject</TableHead>
+                <TableHead>Deal / Borrower</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Signers</TableHead>
+                <TableHead>Age</TableHead>
+                <TableHead className="w-[80px]"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i}>
+                    {Array.from({ length: 6 }).map((_, j) => (
+                      <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              ) : items.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-16 text-muted-foreground">
+                    <FileSignature className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                    <p className="text-sm">No envelopes found</p>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                items.map(item => (
+                  <TableRow key={item.id} className="hover:bg-muted/30">
+                    <TableCell>
+                      <div className="font-medium text-sm leading-snug line-clamp-2">{item.subject}</div>
+                      {item.loanNumber && (
+                        <div className="text-xs text-muted-foreground mt-0.5">#{item.loanNumber}</div>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {item.borrowerName ? (
+                        <div>
+                          <div className="text-sm font-medium">{item.borrowerName}</div>
+                          {item.dealStage && (
+                            <div className="text-xs text-muted-foreground capitalize">{item.dealStage.replace(/_/g, " ")}</div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground text-sm">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>{statusBadge(item.status, item.isOverdue)}</TableCell>
+                    <TableCell>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div className="cursor-default">
+                            {signerProgress(item.pendingSigners, item.totalSigners)}
+                            {item.pendingSignerNames.length > 0 && (
+                              <div className="flex items-center gap-1 mt-1">
+                                <Users className="w-3 h-3 text-muted-foreground" />
+                                <span className="text-xs text-muted-foreground truncate max-w-[120px]">
+                                  {item.pendingSignerNames.slice(0, 2).join(", ")}
+                                  {item.pendingSignerNames.length > 2 && ` +${item.pendingSignerNames.length - 2}`}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="max-w-[220px]">
+                          <div className="space-y-1">
+                            {item.allSignerNames.map((s, i) => (
+                              <div key={i} className="flex items-center gap-2 text-xs">
+                                {s.status === "signed" || s.status === "completed"
+                                  ? <CheckCircle2 className="w-3 h-3 text-emerald-500 flex-shrink-0" />
+                                  : <Clock className="w-3 h-3 text-amber-500 flex-shrink-0" />
+                                }
+                                <span>{s.name}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1 text-sm">
+                        <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span className={item.isOverdue ? "text-red-600 font-medium" : "text-muted-foreground"}>
+                          {item.daysSinceSent === 0 ? "Today" : `${item.daysSinceSent}d`}
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" size="icon" className="h-7 w-7">
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {item.dealId && (
+                            <DropdownMenuItem onClick={() => navigate(`/deals/${item.dealId}`)}>
+                              <ExternalLink className="w-4 h-4 mr-2" />
+                              View Deal
+                            </DropdownMenuItem>
+                          )}
+                          {(item.status === "sent" || item.status === "delivered") && (
+                            <DropdownMenuItem
+                              onClick={() => syncMutation.mutate({ envelopeId: item.id })}
+                              disabled={syncMutation.isPending}
+                            >
+                              <RotateCcw className="w-4 h-4 mr-2" />
+                              Sync Status
+                            </DropdownMenuItem>
+                          )}
+                          {(item.status === "sent" || item.status === "delivered") && (
+                            <DropdownMenuItem
+                              className="text-red-600 focus:text-red-600"
+                              onClick={() => { setVoidTarget({ id: item.id, subject: item.subject }); setVoidDialogOpen(true); }}
+                            >
+                              <XCircle className="w-4 h-4 mr-2" />
+                              Void Envelope
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Void confirmation dialog */}
+      <Dialog open={voidDialogOpen} onOpenChange={setVoidDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Void Envelope</DialogTitle>
+            <DialogDescription>
+              This will cancel the envelope <strong>"{voidTarget?.subject}"</strong> and notify all signers. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label className="text-sm font-medium">Reason (optional)</label>
+            <Input
+              placeholder="e.g. Document updated, please re-sign"
+              value={voidReason}
+              onChange={e => setVoidReason(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setVoidDialogOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={() => voidTarget && voidMutation.mutate({ envelopeId: voidTarget.id, reason: voidReason || "Voided by lender" })}
+              disabled={voidMutation.isPending}
+            >
+              {voidMutation.isPending ? "Voiding…" : "Void Envelope"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </TooltipProvider>
+  );
+}

@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare, MessageSquare,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -52,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Leads", href: "/leads", icon: UserPlus, productKey: "leads" },
       { label: "Deals", href: "/deals", icon: Briefcase, productKey: "deals" },
+      { label: "E-Sign Queue", href: "/esign-queue", icon: FileSignature, productKey: "deals" },
     ],
   },
   {
@@ -206,6 +207,7 @@ function SidebarGroup({
                 const isLoans = item.href === "/loans";
                 const isDeals = item.href === "/deals";
                 const isEsign = item.href === "/esign";
+                const isEsignQueue = item.href === "/esign-queue";
                 const isBorrowerMessages = item.href === "/borrower-messages";
                 const isSubmissionsQueue = item.href === "/broker-submissions";
 
@@ -240,8 +242,8 @@ function SidebarGroup({
                         {pendingDealsCount > 99 ? "99+" : pendingDealsCount}
                       </span>
                     )}
-                    {/* Violet badge: pending e-signatures awaiting action — shown on Deals link */}
-                    {isDeals && pendingSignaturesCount > 0 && (
+                    {/* Violet badge: pending e-signatures awaiting action — shown on E-Sign Queue link */}
+                    {isEsignQueue && pendingSignaturesCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-violet-500 text-white leading-none">
                         {pendingSignaturesCount > 99 ? "99+" : pendingSignaturesCount}
                       </span>

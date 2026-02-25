@@ -1272,7 +1272,85 @@ const dashboardRouter = router({
       );
     return { count: rows.length };
   }),
-  listAllDocuments: protectedProcedure
+  getESignQueue: protectedProcedure
+    .input(z.object({
+      status: z.enum(["sent", "delivered", "completed", "declined", "voided", "all"]).optional().default("all"),
+      search: z.string().optional(),
+      minDaysOld: z.number().optional(),
+      page: z.number().default(1),
+      pageSize: z.number().default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) return { items: [], total: 0 };
+      const conditions: any[] = [eq(eSignEnvelopes.tenantId, tenantId)];
+      if (input.status && input.status !== "all") {
+        conditions.push(eq(eSignEnvelopes.status, input.status as any));
+      }
+      if (input.search && input.search.trim()) {
+        const term = `%${input.search.trim()}%`;
+        conditions.push(drizzleSql`${eSignEnvelopes.subject} LIKE ${term}`);
+      }
+      if (input.minDaysOld && input.minDaysOld > 0) {
+        const cutoff = new Date(Date.now() - input.minDaysOld * 24 * 60 * 60 * 1000);
+        conditions.push(drizzleSql`${eSignEnvelopes.createdAt} <= ${cutoff}`);
+      }
+      const offset = (input.page - 1) * input.pageSize;
+      const [rows, countRows] = await Promise.all([
+        db.select()
+          .from(eSignEnvelopes)
+          .where(and(...conditions))
+          .orderBy(desc(eSignEnvelopes.createdAt))
+          .limit(input.pageSize)
+          .offset(offset),
+        db.select({ cnt: drizzleSql<number>`COUNT(*)` })
+          .from(eSignEnvelopes)
+          .where(and(...conditions)),
+      ]);
+      const dealIds = rows.map(e => e.dealId).filter((id): id is number => id != null);
+      const dealMap: Record<number, { borrowerFirstName: string; borrowerLastName: string; loanNumber: string; stage: string }> = {};
+      if (dealIds.length > 0) {
+        const dealRows = await db
+          .select({ id: deals.id, borrowerFirstName: deals.borrowerFirstName, borrowerLastName: deals.borrowerLastName, loanNumber: deals.loanNumber, stage: deals.stage })
+          .from(deals)
+          .where(drizzleInArray(deals.id, dealIds));
+        for (const d of dealRows) dealMap[d.id] = d;
+      }
+      const now = Date.now();
+      const items = rows.map(e => {
+        const deal = e.dealId ? dealMap[e.dealId] : null;
+        const signers: Array<{ name: string; email: string; role: string; order: number; status: string; signedAt?: string }> = (e.signers as any) ?? [];
+        const pendingSigners = signers.filter(s => s.status !== "signed" && s.status !== "completed");
+        const signedSigners = signers.filter(s => s.status === "signed" || s.status === "completed");
+        const daysSinceSent = Math.floor((now - new Date(e.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+        return {
+          id: e.id,
+          subject: e.subject,
+          status: e.status,
+          provider: e.provider,
+          dealId: e.dealId ?? null,
+          loanId: e.loanId ?? null,
+          loanNumber: deal?.loanNumber ?? null,
+          borrowerName: deal ? `${deal.borrowerFirstName} ${deal.borrowerLastName}`.trim() : null,
+          dealStage: deal?.stage ?? null,
+          totalSigners: signers.length,
+          pendingSigners: pendingSigners.length,
+          signedSigners: signedSigners.length,
+          pendingSignerNames: pendingSigners.map(s => s.name),
+          allSignerNames: signers.map(s => ({ name: s.name, email: s.email, status: s.status, signedAt: s.signedAt ?? null })),
+          daysSinceSent,
+          isOverdue: daysSinceSent >= 7 && (e.status === "sent" || e.status === "delivered"),
+          completedAt: e.completedAt ? e.completedAt.toISOString() : null,
+          voidedAt: e.voidedAt ? e.voidedAt.toISOString() : null,
+          voidReason: e.voidReason ?? null,
+          createdAt: e.createdAt,
+        };
+      });
+      return { items, total: Number((countRows[0] as any)?.cnt ?? 0) };
+    }),
+    listAllDocuments: protectedProcedure
     .input(z.object({
       status: z.enum(["required", "pending", "received", "approved", "rejected", "waived", "all"]).optional().default("all"),
       category: z.string().optional(),

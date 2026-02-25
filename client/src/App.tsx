@@ -62,6 +62,7 @@ import CommissionLedger from "@/pages/CommissionLedger";
 import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
 import BrokerPortalApp from "@/pages/BrokerPortalApp";
 import BrokerSubmissions from "@/pages/BrokerSubmissions";
+import ESignQueue from "@/pages/ESignQueue";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -161,6 +162,7 @@ function Router() {
       <Route path="/deals/new" component={() => <ProtectedRoute component={DealCreate} />} />
       <Route path="/deals/:id" component={() => <ProtectedRoute component={DealDetail} />} />
       <Route path="/deals" component={() => <ProtectedRoute component={Deals} />} />
+      <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />

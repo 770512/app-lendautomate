@@ -1232,3 +1232,12 @@
 - [x] emailOptOut filter added to listAllSubmissions procedure
 - [x] Email preference filter chips (All / Emails On / Emails Off) on Broker Submissions list page
 - [x] Sprint 14 vitest tests (411 passing)
+
+## Global E-Sign Queue Page
+- [x] getESignQueue procedure in routers.ts (status/search/minDaysOld/page filters, deal join, signer progress, isOverdue flag)
+- [x] ESignQueue page with summary cards, filter chips, paginated table, signer progress dots, tooltip with signer details
+- [x] Sync status and void envelope actions from row action menu
+- [x] E-Sign Queue nav item in Origination section of sidebar
+- [x] Violet badge on E-Sign Queue link (moved from Deals link)
+- [x] Route /esign-queue registered in App.tsx
+- [x] 11 vitest tests for getESignQueue logic
