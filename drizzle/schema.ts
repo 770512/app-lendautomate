@@ -275,6 +275,7 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   esignOverdueDays: int("esignOverdueDays").default(7).notNull(),
   esignAutoReminderEnabled: boolean("esignAutoReminderEnabled").default(false).notNull(),
   esignAutoReminderHour: int("esignAutoReminderHour").default(9).notNull(), // 0-23 UTC
+  esignMinReminderIntervalHours: int("esignMinReminderIntervalHours").default(24).notNull(), // min hours between reminders per envelope
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Extra settings as JSON
@@ -1449,6 +1450,7 @@ export const eSignEnvelopes = mysqlTable("esign_envelopes", {
   voidedAt: timestamp("voidedAt"),
   voidReason: text("voidReason"),
   snoozedUntil: timestamp("snoozedUntil"),
+  snoozeReason: text("snoozeReason"),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

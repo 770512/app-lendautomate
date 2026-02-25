@@ -675,9 +675,10 @@ const tenantsRouter = router({
       esignOverdueDays: z.number().int().min(1).max(365).optional(),
       esignAutoReminderEnabled: z.boolean().optional(),
       esignAutoReminderHour: z.number().int().min(0).max(23).optional(),
+      esignMinReminderIntervalHours: z.number().int().min(0).max(168).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -690,6 +691,7 @@ const tenantsRouter = router({
         ...(esignOverdueDays !== undefined ? { esignOverdueDays } : {}),
         ...(esignAutoReminderEnabled !== undefined ? { esignAutoReminderEnabled } : {}),
         ...(esignAutoReminderHour !== undefined ? { esignAutoReminderHour } : {}),
+        ...(esignMinReminderIntervalHours !== undefined ? { esignMinReminderIntervalHours } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

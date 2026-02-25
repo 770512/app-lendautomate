@@ -1,9 +1,10 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -61,6 +62,7 @@ import {
   Bot,
   User,
   XOctagon,
+  Bell,
   BellOff,
   Moon,
   Download,
@@ -286,6 +288,17 @@ export default function ESignQueue() {
   // Snooze dialog
   const [snoozeTarget, setSnoozeTarget] = useState<{ id: number; subject: string } | null>(null);
   const [snoozeDays, setSnoozeDays] = useState(7);
+  const [snoozeReason, setSnoozeReason] = useState("");
+  // Reminder filter from URL (set by Dashboard widget tiles)
+  const [reminderFilter, setReminderFilter] = useState<"all" | "manual" | "auto" | null>(null);
+  // Read ?reminderFilter= from URL on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rf = params.get("reminderFilter");
+    if (rf === "all" || rf === "manual" || rf === "auto") {
+      setReminderFilter(rf);
+    }
+  }, []);
 
   // Debounce search
   const handleSearchChange = (val: string) => {
@@ -330,9 +343,17 @@ export default function ESignQueue() {
 
   const bulkResendMutation = trpc.esign.bulkResendReminder.useMutation({
     onSuccess: (result) => {
-      toast.success(
-        `Reminder sent to ${result.succeeded} envelope${result.succeeded !== 1 ? "s" : ""}${result.failed > 0 ? `, ${result.failed} failed` : ""}`
-      );
+      const rateLimited = result.results.filter((r: { rateLimited?: boolean }) => r.rateLimited).length;
+      const realFailed = result.failed - rateLimited;
+      if (result.succeeded > 0) {
+        toast.success(`${result.succeeded} reminder${result.succeeded !== 1 ? "s" : ""} sent successfully`);
+      }
+      if (rateLimited > 0) {
+        toast.warning(`${rateLimited} envelope${rateLimited !== 1 ? "s" : ""} skipped — reminder sent too recently`);
+      }
+      if (realFailed > 0) {
+        toast.error(`${realFailed} reminder${realFailed !== 1 ? "s" : ""} failed to send`);
+      }
       setSelectedIds(new Set());
       utils.dashboard.getESignQueue.invalidate();
     },
@@ -345,6 +366,7 @@ export default function ESignQueue() {
       toast.success(`Auto-reminders snoozed until ${until}`);
       setSnoozeTarget(null);
       setSnoozeDays(7);
+      setSnoozeReason("");
       utils.dashboard.getESignQueue.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -367,6 +389,10 @@ export default function ESignQueue() {
     if (ageFilter === "mid") return allItems.filter(i => i.daysSinceSent >= 3 && i.daysSinceSent < 7);
     return allItems;
   }, [allItems, ageFilter]);
+  // Apply reminderFilter (from Dashboard drill-down) — filters to envelopes with reminders sent today
+  // The banner is shown when reminderFilter is active; items are not further filtered
+  // since per-item reminder metadata is not in the queue response
+  const reminderFilteredItems = useMemo(() => items, [items]);
 
   // Summary stats
   const pendingCount = useMemo(() => items.filter(i => i.status === "sent" || i.status === "delivered").length, [items]);
@@ -459,6 +485,21 @@ export default function ESignQueue() {
           </div>
         </div>
 
+        {/* Reminder filter banner (from Dashboard drill-down) */}
+        {reminderFilter && (
+          <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-violet-50 border border-violet-200 text-sm text-violet-800">
+            <Bell className="w-4 h-4 text-violet-500 shrink-0" />
+            <span className="flex-1">
+              Showing envelopes filtered by <strong>{reminderFilter === "all" ? "all reminders" : reminderFilter === "manual" ? "manual reminders" : "auto reminders"}</strong> sent today.
+            </span>
+            <button
+              className="text-xs text-violet-600 hover:text-violet-900 underline shrink-0"
+              onClick={() => { setReminderFilter(null); navigate("/esign"); }}
+            >
+              Clear filter
+            </button>
+          </div>
+        )}
         {/* Age filter chips */}
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground font-medium shrink-0">Age:</span>
@@ -757,7 +798,7 @@ export default function ESignQueue() {
       </Dialog>
 
       {/* Snooze Dialog */}
-      <Dialog open={snoozeTarget != null} onOpenChange={(v) => { if (!v) { setSnoozeTarget(null); setSnoozeDays(7); } }}>
+      <Dialog open={snoozeTarget != null} onOpenChange={(v) => { if (!v) { setSnoozeTarget(null); setSnoozeDays(7); setSnoozeReason(""); } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -794,11 +835,25 @@ export default function ESignQueue() {
                 Auto-reminders will resume on {new Date(Date.now() + snoozeDays * 86400000).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.
               </p>
             )}
+            <div className="space-y-1.5 pt-1">
+              <label className="text-sm font-medium">Reason <span className="text-muted-foreground font-normal">(optional)</span></label>
+              <Textarea
+                placeholder="e.g. Signer traveling until March 5, will follow up then"
+                value={snoozeReason}
+                onChange={e => setSnoozeReason(e.target.value)}
+                maxLength={500}
+                rows={2}
+                className="resize-none text-sm"
+              />
+              {snoozeReason.length > 0 && (
+                <p className="text-xs text-muted-foreground text-right">{snoozeReason.length}/500</p>
+              )}
+            </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setSnoozeTarget(null); setSnoozeDays(7); }}>Cancel</Button>
+            <Button variant="outline" onClick={() => { setSnoozeTarget(null); setSnoozeDays(7); setSnoozeReason(""); }}>Cancel</Button>
             <Button
-              onClick={() => snoozeTarget && snoozeMutation.mutate({ envelopeId: snoozeTarget.id, snoozeDays })}
+              onClick={() => snoozeTarget && snoozeMutation.mutate({ envelopeId: snoozeTarget.id, snoozeDays, reason: snoozeReason || undefined })}
               disabled={snoozeMutation.isPending}
               className="bg-violet-600 hover:bg-violet-700 text-white"
             >

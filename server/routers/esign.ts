@@ -529,7 +529,14 @@ export const esignRouter = router({
       const apiKey = await getDropboxSignKey(tenantId);
       const actorId = ctx.user.id;
       const actorName = ctx.user.name ?? ctx.user.email ?? "Lender";
-      const results: { id: number; success: boolean; error?: string }[] = [];
+      // Fetch tenant rate-limit setting
+      const [tsRow] = await db
+        .select({ esignMinReminderIntervalHours: tenantSettings.esignMinReminderIntervalHours })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      const minIntervalHours = tsRow?.esignMinReminderIntervalHours ?? 24;
+      const results: { id: number; success: boolean; error?: string; rateLimited?: boolean }[] = [];
 
       for (const envelope of envelopes) {
         // Only resend for non-terminal statuses
@@ -545,6 +552,30 @@ export const esignRouter = router({
         }
 
         try {
+          // Rate-limit check: skip if a reminder was sent within minIntervalHours
+          if (minIntervalHours > 0) {
+            const cutoff = new Date(Date.now() - minIntervalHours * 3600000);
+            const [recentLog] = await db
+              .select({ id: esignReminderLog.id })
+              .from(esignReminderLog)
+              .where(and(
+                eq(esignReminderLog.envelopeId, envelope.id),
+                eq(esignReminderLog.tenantId, tenantId),
+                gte(esignReminderLog.createdAt, cutoff),
+                sql`${esignReminderLog.success} = 1`,
+              ))
+              .limit(1);
+            if (recentLog) {
+              const errMsg = `Rate limited — a reminder was sent within the last ${minIntervalHours}h`;
+              results.push({ id: envelope.id, success: false, error: errMsg, rateLimited: true });
+              await db.insert(esignReminderLog).values({
+                tenantId, envelopeId: envelope.id, triggeredBy: "manual",
+                actorId, actorName, success: false, errorMessage: errMsg,
+                envelopeSubject: envelope.subject, recipientCount: 0,
+              }).catch(() => {});
+              continue;
+            }
+          }
           const signers = (envelope.signers as Array<{ name: string; email: string; status: string }>) ?? [];
           const pendingSigners = signers.filter(s => s.status !== "signed" && s.status !== "completed");
           if (apiKey && envelope.externalEnvelopeId && !envelope.externalEnvelopeId.startsWith("sim_")) {
@@ -617,6 +648,7 @@ export const esignRouter = router({
     .input(z.object({
       envelopeId: z.number().int().positive(),
       snoozeDays: z.number().int().min(1).max(90),
+      reason: z.string().max(500).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
@@ -624,7 +656,7 @@ export const esignRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const [envelope] = await db
-        .select({ id: eSignEnvelopes.id, status: eSignEnvelopes.status })
+        .select({ id: eSignEnvelopes.id, status: eSignEnvelopes.status, subject: eSignEnvelopes.subject })
         .from(eSignEnvelopes)
         .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
         .limit(1);
@@ -632,8 +664,15 @@ export const esignRouter = router({
       const snoozedUntil = new Date(Date.now() + input.snoozeDays * 86400000);
       await db
         .update(eSignEnvelopes)
-        .set({ snoozedUntil, updatedAt: new Date() })
+        .set({ snoozedUntil, snoozeReason: input.reason ?? null, updatedAt: new Date() })
         .where(eq(eSignEnvelopes.id, input.envelopeId));
+      // Log the snooze event in reminder log for audit trail
+      await db.insert(esignReminderLog).values({
+        tenantId, envelopeId: input.envelopeId, triggeredBy: "manual",
+        actorId: ctx.user.id, actorName: ctx.user.name ?? ctx.user.email ?? "Lender",
+        success: true, envelopeSubject: envelope.subject, recipientCount: 0,
+        errorMessage: input.reason ? `[SNOOZED] ${input.snoozeDays}d — ${input.reason}` : `[SNOOZED] ${input.snoozeDays}d`,
+      }).catch(() => {});
       return { success: true, snoozedUntil };
     }),
 
@@ -688,6 +727,38 @@ export const esignRouter = router({
       return { csv: [header, ...lines].join("\n") };
     }),
 
+  // ─── Check rate-limit status for a single envelope ────────────────────────
+  checkReminderRateLimit: protectedProcedure
+    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { rateLimited: false, lastSentAt: null, nextAllowedAt: null, minIntervalHours: 24 };
+      const [tsRow] = await db
+        .select({ esignMinReminderIntervalHours: tenantSettings.esignMinReminderIntervalHours })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      const minIntervalHours = tsRow?.esignMinReminderIntervalHours ?? 24;
+      if (minIntervalHours === 0) return { rateLimited: false, lastSentAt: null, nextAllowedAt: null, minIntervalHours };
+      const cutoff = new Date(Date.now() - minIntervalHours * 3600000);
+      const [recentLog] = await db
+        .select({ createdAt: esignReminderLog.createdAt })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.envelopeId, input.envelopeId),
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, cutoff),
+          sql`${esignReminderLog.success} = 1`,
+        ))
+        .orderBy(desc(esignReminderLog.createdAt))
+        .limit(1);
+      if (!recentLog) return { rateLimited: false, lastSentAt: null, nextAllowedAt: null, minIntervalHours };
+      const lastSentAt = recentLog.createdAt.toISOString();
+      const nextAllowedAt = new Date(recentLog.createdAt.getTime() + minIntervalHours * 3600000).toISOString();
+      return { rateLimited: true, lastSentAt, nextAllowedAt, minIntervalHours };
+    }),
   // ─── Count reminders sent today (for dashboard widget) ─────────────────────
   getRemindersSentToday: protectedProcedure
     .query(async ({ ctx }) => {

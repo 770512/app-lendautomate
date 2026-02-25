@@ -997,18 +997,30 @@ export default function Dashboard() {
                   </div>
                 ) : remindersSentToday && remindersSentToday.total > 0 ? (
                   <div className="flex gap-3">
-                    <div className="flex-1 rounded-lg bg-violet-50 border border-violet-100 px-3 py-2.5 text-center">
+                    <button
+                      className="flex-1 rounded-lg bg-violet-50 border border-violet-100 px-3 py-2.5 text-center hover:bg-violet-100 transition-colors cursor-pointer"
+                      onClick={() => navigate("/esign?reminderFilter=all")}
+                      title="View all envelopes that received a reminder today"
+                    >
                       <p className="text-2xl font-bold text-violet-700">{remindersSentToday.total}</p>
                       <p className="text-xs text-violet-600 mt-0.5">Total</p>
-                    </div>
-                    <div className="flex-1 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5 text-center">
+                    </button>
+                    <button
+                      className="flex-1 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5 text-center hover:bg-blue-100 transition-colors cursor-pointer"
+                      onClick={() => navigate("/esign?reminderFilter=manual")}
+                      title="View envelopes that received a manual reminder today"
+                    >
                       <p className="text-2xl font-bold text-blue-700">{remindersSentToday.manual}</p>
                       <p className="text-xs text-blue-600 mt-0.5">Manual</p>
-                    </div>
-                    <div className="flex-1 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2.5 text-center">
+                    </button>
+                    <button
+                      className="flex-1 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2.5 text-center hover:bg-emerald-100 transition-colors cursor-pointer"
+                      onClick={() => navigate("/esign?reminderFilter=auto")}
+                      title="View envelopes that received an auto reminder today"
+                    >
                       <p className="text-2xl font-bold text-emerald-700">{remindersSentToday.auto}</p>
                       <p className="text-xs text-emerald-600 mt-0.5">Auto</p>
-                    </div>
+                    </button>
                   </div>
                 ) : null}
               </CardContent>

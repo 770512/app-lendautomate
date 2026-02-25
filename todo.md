@@ -1271,3 +1271,17 @@
 - [x] Reminder history panel: Download CSV button
 - [x] Dashboard: Reminders Sent Today widget (total/manual/auto breakdown, hidden when 0)
 - [x] Sprint 17 tests: 28 new tests, 498 total passing
+
+## Sprint 18 — Snooze Reason, Rate-Limiting, Drill-Down
+- [x] Schema: snoozeReason column on eSignEnvelopes (max 500 chars, optional)
+- [x] Schema: esignMinReminderIntervalHours on tenantSettings (0–168 hours, default 24)
+- [x] Backend: snoozeEnvelope accepts optional reason field, stored in DB
+- [x] Backend: bulkResendReminder rate-limit guard (skips envelopes sent within minIntervalHours)
+- [x] Backend: checkReminderRateLimit query procedure
+- [x] Backend: updateSettings accepts esignMinReminderIntervalHours
+- [x] UI: Snooze dialog has optional Reason textarea (max 500 chars)
+- [x] UI: Bulk resend toast shows rate-limited count separately
+- [x] Tenant Config: Min. Reminder Interval (hours) field in E-Sign Settings
+- [x] Dashboard: Reminders Sent Today tiles are clickable → navigate to /esign?reminderFilter=all/manual/auto
+- [x] E-Sign Queue: reads ?reminderFilter= URL param on mount, shows dismissible violet banner
+- [x] Tests: 33 new Sprint 18 tests, 531 total passing

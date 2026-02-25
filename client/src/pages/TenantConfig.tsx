@@ -359,7 +359,7 @@ export default function TenantConfig() {
     drawAgingThresholdDays: "5",
     drawBudgetVarianceThreshold: "90",
   });
-  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7", esignAutoReminderEnabled: false, esignAutoReminderHour: 9 });
+  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7", esignAutoReminderEnabled: false, esignAutoReminderHour: 9, esignMinReminderIntervalHours: 24 });
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
 
@@ -397,6 +397,7 @@ export default function TenantConfig() {
         esignOverdueDays: settings.esignOverdueDays != null ? String(settings.esignOverdueDays) : "7",
         esignAutoReminderEnabled: settings.esignAutoReminderEnabled ?? false,
         esignAutoReminderHour: settings.esignAutoReminderHour ?? 9,
+        esignMinReminderIntervalHours: settings.esignMinReminderIntervalHours ?? 24,
       });
     }
   }, [settings]);
@@ -485,6 +486,7 @@ export default function TenantConfig() {
       esignOverdueDays: esignForm.esignOverdueDays !== "" ? Number(esignForm.esignOverdueDays) : undefined,
       esignAutoReminderEnabled: esignForm.esignAutoReminderEnabled,
       esignAutoReminderHour: esignForm.esignAutoReminderHour,
+      esignMinReminderIntervalHours: esignForm.esignMinReminderIntervalHours,
     });
   };
   return (
@@ -1687,6 +1689,15 @@ export default function TenantConfig() {
                       />
                     </div>
                   )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Min. Reminder Interval (hours)</Label>
+                  <p className="text-xs text-muted-foreground">Block duplicate reminders for the same envelope within this many hours. Set to 0 to disable rate-limiting.</p>
+                  <Input
+                    type="number" min={0} max={168} step={1} placeholder="24" className="max-w-[120px]"
+                    value={esignForm.esignMinReminderIntervalHours}
+                    onChange={e => setEsignForm(f => ({ ...f, esignMinReminderIntervalHours: Math.max(0, Math.min(168, Number(e.target.value) || 0)) }))}
+                  />
                 </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveEsignSettings} disabled={updateSettings.isPending} size="sm">
