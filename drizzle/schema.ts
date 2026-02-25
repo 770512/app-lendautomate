@@ -2468,6 +2468,7 @@ export const brokerActivityLog = mysqlTable("broker_activity_log", {
     "onboarding_email_sent",
     "commission_dispute",
     "email_pref_changed",
+    "esign_completed_cc",
   ]).notNull(),
   description: varchar("description", { length: 500 }).notNull(),
   metadata: json("metadata"),
