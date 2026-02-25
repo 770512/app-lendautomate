@@ -5,7 +5,7 @@ import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { getDb } from "../db";
 import { storagePut } from "../storage";
-import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users, drawStatusHistory, tenantSettings, drawComments } from "../../drizzle/schema";
+import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users, drawStatusHistory, tenantSettings, drawComments, drawCommentReactions } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import {
   createDraw,
@@ -1118,4 +1118,71 @@ export const drawsRouter = router({
         .where(eq(users.id, ctx.user.id));
       return { success: true };
     }),
+  // ── Add emoji reaction to a comment ────────────────────────────────────────
+  addReaction: protectedProcedure
+    .input(z.object({ commentId: z.number().int().positive(), drawId: z.number().int().positive(), emoji: z.string().max(10) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Upsert: remove existing reaction with same emoji from same user, then insert
+      await db.delete(drawCommentReactions).where(
+        and(
+          eq(drawCommentReactions.commentId, input.commentId),
+          eq(drawCommentReactions.userId, ctx.user.id),
+          eq(drawCommentReactions.emoji, input.emoji),
+        )
+      );
+      await db.insert(drawCommentReactions).values({
+        commentId: input.commentId,
+        drawId: input.drawId,
+        tenantId,
+        userId: ctx.user.id,
+        emoji: input.emoji,
+      });
+      return { success: true };
+    }),
+
+  // ── Remove emoji reaction from a comment ────────────────────────────────────
+  removeReaction: protectedProcedure
+    .input(z.object({ commentId: z.number().int().positive(), emoji: z.string().max(10) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(drawCommentReactions).where(
+        and(
+          eq(drawCommentReactions.commentId, input.commentId),
+          eq(drawCommentReactions.userId, ctx.user.id),
+          eq(drawCommentReactions.emoji, input.emoji),
+        )
+      );
+      return { success: true };
+    }),
+
+  // ── List reactions for a draw's comments ────────────────────────────────────
+  listReactions: protectedProcedure
+    .input(z.object({ drawId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({
+          id: drawCommentReactions.id,
+          commentId: drawCommentReactions.commentId,
+          userId: drawCommentReactions.userId,
+          emoji: drawCommentReactions.emoji,
+          userName: users.name,
+        })
+        .from(drawCommentReactions)
+        .leftJoin(users, eq(drawCommentReactions.userId, users.id))
+        .where(and(eq(drawCommentReactions.drawId, input.drawId), eq(drawCommentReactions.tenantId, tenantId)));
+      return rows;
+    }),
+
+
 });

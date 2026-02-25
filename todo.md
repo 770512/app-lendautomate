@@ -1150,3 +1150,15 @@
 - [ ] Feature 2: draws.disbursementReportWithHistory updated to include comments per draw
 - [ ] Feature 3: draws.disbursementTrend tRPC procedure (monthly cumulative disbursements per loan)
 - [ ] Feature 3: Cumulative disbursement trend LineChart in ConstructionDrawsReportTab
+
+## Construction Draw Sprint 7
+- [x] Feature 1: draw_comment_reactions table + addReaction/removeReaction/listReactions tRPC procedures
+- [x] Feature 1: Emoji reaction bar UI in CommentsPanel (👍 ✅ 🔍 + count badges)
+- [x] Feature 2: Comment search/filter input above CommentsPanel list
+- [x] Feature 3: Date-range toggle (6m / 12m / All) on cumulative trend chart in Reports
+
+## Construction Draw Sprint 7
+- [x] Feature 1: draw_comment_reactions table + addReaction/removeReaction/listReactions tRPC procedures
+- [x] Feature 1: Emoji reaction bar UI in CommentsPanel (👍 ✅ 🔍 + count badges)
+- [x] Feature 2: Comment search/filter input above CommentsPanel list
+- [x] Feature 3: Date-range toggle (6m / 12m / All) on cumulative trend chart in Reports

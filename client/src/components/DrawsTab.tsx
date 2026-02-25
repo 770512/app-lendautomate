@@ -662,9 +662,15 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
 // ─── Status History Timeline ─────────────────────────────────────────────────
 
 // ─── Comments Panel ───────────────────────────────────────────────────────────
+const REACTION_EMOJIS = ["👍", "✅", "🔍", "❓", "⚠️"];
+
 function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
+  const [search, setSearch] = useState("");
   const utils = trpc.useUtils();
   const { data: comments, isLoading } = trpc.draws.listComments.useQuery({ drawId });
+  const { data: reactions } = trpc.draws.listReactions.useQuery({ drawId });
+  const addReaction = trpc.draws.addReaction.useMutation({ onSuccess: () => utils.draws.listReactions.invalidate({ drawId }) });
+  const removeReaction = trpc.draws.removeReaction.useMutation({ onSuccess: () => utils.draws.listReactions.invalidate({ drawId }) });
   const { data: mentionableUsers } = trpc.draws.getMentionableUsers.useQuery();
   const [body, setBody] = useState("");
   // @mention autocomplete state
@@ -746,31 +752,98 @@ function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
       p.startsWith("@") ? <span key={i} className="text-primary font-medium">{p}</span> : <React.Fragment key={i}>{p}</React.Fragment>
     );
   }
+  const filteredComments = comments?.filter(c =>
+    !search || c.body.toLowerCase().includes(search.toLowerCase()) || (c.userName ?? "").toLowerCase().includes(search.toLowerCase())
+  ) ?? [];
+
+  function getReactionsForComment(commentId: number) {
+    if (!reactions) return {};
+    const map: Record<string, { count: number; myReaction: boolean }> = {};
+    for (const r of reactions.filter(r => r.commentId === commentId)) {
+      if (!map[r.emoji]) map[r.emoji] = { count: 0, myReaction: false };
+      map[r.emoji].count++;
+    }
+    return map;
+  }
+
   return (
     <div className="space-y-3">
+      {/* Search filter */}
+      <div className="relative">
+        <Input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder="Search comments…"
+          className="h-7 text-xs pl-7"
+        />
+        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground text-xs">🔎</span>
+        {search && (
+          <button className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground" onClick={() => setSearch("")}>
+            <XIcon className="w-3 h-3" />
+          </button>
+        )}
+      </div>
       {isLoading ? (
         <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
       ) : comments && comments.length > 0 ? (
         <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-          {comments.map(c => (
-            <div key={c.id} className="rounded-md bg-muted/50 border px-3 py-2 text-sm">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="font-medium text-xs">{c.userName ?? "Unknown"}</span>
-                <div className="flex items-center gap-1">
-                  <span className="text-xs text-muted-foreground">{fmtTime(c.createdAt)}</span>
-                  <button
-                    className="text-muted-foreground hover:text-destructive transition-colors p-0.5 rounded"
-                    onClick={() => deleteComment.mutate({ commentId: c.id })}
-                    disabled={deleteComment.isPending}
-                    title="Delete comment"
-                  >
-                    <Trash className="w-3 h-3" />
-                  </button>
+          {filteredComments.length === 0 && search ? (
+            <p className="text-xs text-muted-foreground py-1">No comments match "{search}"</p>
+          ) : filteredComments.map(c => {
+            const reactionMap = getReactionsForComment(c.id);
+            return (
+              <div key={c.id} className="rounded-md bg-muted/50 border px-3 py-2 text-sm">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="font-medium text-xs">{c.userName ?? "Unknown"}</span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-xs text-muted-foreground">{fmtTime(c.createdAt)}</span>
+                    <button
+                      className="text-muted-foreground hover:text-destructive transition-colors p-0.5 rounded"
+                      onClick={() => deleteComment.mutate({ commentId: c.id })}
+                      disabled={deleteComment.isPending}
+                      title="Delete comment"
+                    >
+                      <Trash className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-sm whitespace-pre-wrap">{renderBody(c.body)}</p>
+                {/* Reaction bar */}
+                <div className="flex flex-wrap gap-1 mt-1.5 items-center">
+                  {Object.entries(reactionMap).map(([emoji, { count, myReaction }]) => (
+                    <button
+                      key={emoji}
+                      onClick={() => myReaction
+                        ? removeReaction.mutate({ commentId: c.id, emoji })
+                        : addReaction.mutate({ commentId: c.id, drawId, emoji })
+                      }
+                      className={`text-xs px-1.5 py-0.5 rounded-full border transition-colors ${myReaction ? "bg-primary/10 border-primary/30 text-primary" : "bg-muted border-border hover:bg-accent"}`}
+                      title={myReaction ? "Remove reaction" : "Add reaction"}
+                    >
+                      {emoji} {count}
+                    </button>
+                  ))}
+                  {/* Add reaction picker */}
+                  <div className="relative group">
+                    <button className="text-xs px-1.5 py-0.5 rounded-full border border-dashed border-muted-foreground/40 text-muted-foreground hover:border-primary hover:text-primary transition-colors">
+                      +
+                    </button>
+                    <div className="absolute left-0 bottom-full mb-1 hidden group-hover:flex gap-0.5 bg-popover border rounded-md shadow-md p-1 z-50">
+                      {REACTION_EMOJIS.map(emoji => (
+                        <button
+                          key={emoji}
+                          className="text-sm hover:scale-125 transition-transform px-0.5"
+                          onMouseDown={e => { e.preventDefault(); addReaction.mutate({ commentId: c.id, drawId, emoji }); }}
+                        >
+                          {emoji}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
-              <p className="text-sm whitespace-pre-wrap">{renderBody(c.body)}</p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <p className="text-xs text-muted-foreground py-2">No comments yet. Be the first to add a note.</p>

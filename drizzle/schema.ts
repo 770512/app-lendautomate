@@ -2680,3 +2680,19 @@ export const drawComments = mysqlTable("draw_comments", {
 ]);
 export type DrawComment = typeof drawComments.$inferSelect;
 export type InsertDrawComment = typeof drawComments.$inferInsert;
+
+// ─── Draw Comment Reactions ───────────────────────────────────────────────────
+export const drawCommentReactions = mysqlTable("draw_comment_reactions", {
+  id: int("id").primaryKey().autoincrement(),
+  commentId: int("commentId").notNull().references(() => drawComments.id, { onDelete: "cascade" }),
+  drawId: int("drawId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  userId: int("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  emoji: varchar("emoji", { length: 10 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_dcr_commentId").on(t.commentId),
+  index("idx_dcr_tenantId").on(t.tenantId),
+]);
+export type DrawCommentReaction = typeof drawCommentReactions.$inferSelect;
+export type InsertDrawCommentReaction = typeof drawCommentReactions.$inferInsert;

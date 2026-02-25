@@ -419,6 +419,7 @@ function ConstructionDrawsReportTab() {
   const { data: historyData } = trpc.draws.disbursementReportWithHistory.useQuery();
   const { data: trendData } = trpc.draws.disbursementTrend.useQuery();
   const [search, setSearch] = useState("");
+  const [trendRange, setTrendRange] = useState<"6m" | "12m" | "all">("12m");
 
   const summary = data?.summary;
   const loans = data?.loans ?? [];
@@ -590,7 +591,13 @@ function ConstructionDrawsReportTab() {
 
       {/* Cumulative Disbursement Trend Chart */}
       {trendData && trendData.length > 0 && (() => {
-        const allMonths = Array.from(new Set(trendData.flatMap(l => l.points.map(p => p.month)))).sort();
+        const now = new Date();
+        const cutoff = trendRange === "6m"
+          ? `${now.getFullYear()}-${String(now.getMonth() - 5 < 0 ? 12 + now.getMonth() - 5 : now.getMonth() - 5 + 1).padStart(2, "0")}`
+          : trendRange === "12m"
+          ? `${now.getFullYear() - 1}-${String(now.getMonth() + 1).padStart(2, "0")}`
+          : "0000-00";
+        const allMonths = Array.from(new Set(trendData.flatMap(l => l.points.map(p => p.month)))).sort().filter(m => m >= cutoff);
         const TREND_COLORS = ["#3b82f6","#10b981","#f59e0b","#ef4444","#8b5cf6","#06b6d4","#f97316","#84cc16"];
         const chartData = allMonths.map(month => {
           const entry: Record<string, any> = { month };
@@ -603,8 +610,23 @@ function ConstructionDrawsReportTab() {
         return (
           <Card>
             <CardHeader className="pb-2 pt-4">
-              <CardTitle className="text-sm font-semibold">Cumulative Disbursements Over Time</CardTitle>
-              <p className="text-xs text-muted-foreground">Monthly cumulative disbursed amounts per construction loan</p>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm font-semibold">Cumulative Disbursements Over Time</CardTitle>
+                  <p className="text-xs text-muted-foreground">Monthly cumulative disbursed amounts per construction loan</p>
+                </div>
+                <div className="flex gap-1">
+                  {(["6m", "12m", "all"] as const).map(r => (
+                    <button
+                      key={r}
+                      onClick={() => setTrendRange(r)}
+                      className={`text-xs px-2.5 py-1 rounded border transition-colors ${trendRange === r ? "bg-primary text-primary-foreground border-primary" : "bg-transparent border-border hover:bg-accent"}`}
+                    >
+                      {r === "6m" ? "6 Months" : r === "12m" ? "12 Months" : "All Time"}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
               <div style={{ height: 280 }}>

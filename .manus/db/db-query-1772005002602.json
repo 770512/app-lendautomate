@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE `draw_comment_reactions` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `commentId` int NOT NULL,\n  `drawId` int NOT NULL,\n  `tenantId` int NOT NULL,\n  `userId` int NOT NULL,\n  `emoji` varchar(10) NOT NULL,\n  `createdAt` timestamp NOT NULL DEFAULT (now()),\n  CONSTRAINT `draw_comment_reactions_id` PRIMARY KEY(`id`),\n  INDEX `idx_dcr_commentId`(`commentId`),\n  INDEX `idx_dcr_tenantId`(`tenantId`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE `draw_comment_reactions` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `commentId` int NOT NULL,\n  `drawId` int NOT NULL,\n  `tenantId` int NOT NULL,\n  `userId` int NOT NULL,\n  `emoji` varchar(10) NOT NULL,\n  `createdAt` timestamp NOT NULL DEFAULT (now()),\n  CONSTRAINT `draw_comment_reactions_id` PRIMARY KEY(`id`),\n  INDEX `idx_dcr_commentId`(`commentId`),\n  INDEX `idx_dcr_tenantId`(`tenantId`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1837
+}
