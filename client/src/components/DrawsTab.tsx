@@ -501,6 +501,7 @@ function PhotoLightbox({ photos, initialIndex, onClose }: {
 function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
   const utils = trpc.useUtils();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [category, setCategory] = useState<"inspection_report" | "draw_request" | "invoice" | "photo" | "other">("other");
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
@@ -568,7 +569,11 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
           <Button size="sm" variant="outline" className="h-7 text-xs" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
             <Upload className="h-3.5 w-3.5 mr-1" />{uploading ? "Uploading…" : "Upload"}
           </Button>
+          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={uploading} title="Take photo with camera" onClick={() => { setCategory("photo"); cameraInputRef.current?.click(); }}>
+            <ImageIcon className="h-3.5 w-3.5 mr-1" />Photo
+          </Button>
           <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx" onChange={handleFileChange} />
+          <input ref={cameraInputRef} type="file" className="hidden" accept="image/*" capture="environment" onChange={handleFileChange} />
         </div>
       </div>
 

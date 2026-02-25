@@ -106,6 +106,7 @@ export default function Dashboard() {
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
   const { data: agingDraws, isLoading: agingDrawsLoading } = trpc.draws.getAgingDraws.useQuery({ thresholdDays: 5 });
+  const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
   const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5, period: leaderboardPeriod });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
@@ -1026,6 +1027,37 @@ export default function Dashboard() {
                     })}
                   </div>
                 )}
+              </CardContent>
+            </Card>
+          )}
+          {/* Budget Variance Alert */}
+          {budgetAlerts && budgetAlerts.length > 0 && (
+            <Card className="border border-amber-200 shadow-sm bg-amber-50">
+              <CardHeader className="p-4 pb-2">
+                <CardTitle className="text-sm font-semibold text-amber-800 flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                  Budget Variance — {budgetAlerts.length} Loan{budgetAlerts.length !== 1 ? "s" : ""} Near Limit
+                </CardTitle>
+                <CardDescription className="text-xs text-amber-700">Construction loans with ≥90% of budget disbursed</CardDescription>
+              </CardHeader>
+              <CardContent className="p-4 pt-0 space-y-2">
+                {budgetAlerts.slice(0, 5).map(alert => (
+                  <div key={alert.loanId} className="flex items-center justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-semibold text-amber-900 truncate">{alert.borrowerName}</p>
+                      <p className="text-xs text-amber-700">{alert.loanNumber}</p>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <span className="text-xs font-bold text-amber-800">{alert.pct}%</span>
+                      <p className="text-xs text-amber-600">${alert.holdback.toLocaleString()} left</p>
+                    </div>
+                    <div className="w-16">
+                      <div className="h-1.5 rounded-full bg-amber-200">
+                        <div className="h-1.5 rounded-full bg-amber-500" style={{ width: `${Math.min(alert.pct, 100)}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </CardContent>
             </Card>
           )}

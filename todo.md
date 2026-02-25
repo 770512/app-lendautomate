@@ -1127,3 +1127,10 @@
 - [x] Feature B: Draw aging alerts cron — flag draws stuck in submitted/under_review for >N days, dashboard widget, daily email digest
 - [x] Feature B: getAgingDraws tRPC procedure for dashboard widget
 - [x] Feature C: Construction Draws report type in scheduledReports schema enum + router + cron runner + email template
+
+## Construction Draw Sprint 3
+- [x] Feature 1: Draw status-change notifications — email assigned LO/UW on every status transition (submitted, under_review, approved, disbursed, rejected)
+- [x] Feature 1: Helper sendDrawStatusNotification in draws router to look up deal assignedLO/assignedUW emails and send
+- [x] Feature 2: getBudgetVarianceAlerts tRPC procedure — loans where disbursed >= threshold% of budget
+- [x] Feature 2: Budget Variance dashboard warning card in Dashboard.tsx
+- [x] Feature 3: Camera-capture file input for photo category in AttachmentsPanel (mobile-friendly)

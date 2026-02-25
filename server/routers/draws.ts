@@ -5,7 +5,7 @@ import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { getDb } from "../db";
 import { storagePut } from "../storage";
-import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws } from "../../drizzle/schema";
+import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import {
   createDraw,
@@ -27,6 +27,81 @@ const CONSTRUCTION_PRODUCT_TYPES = ["construction", "rehab", "fix_and_flip", "br
 
 function parseDecimal(val: string | null | undefined): number {
   return parseFloat(val ?? "0") || 0;
+}
+
+// ─── Draw status notification helper ────────────────────────────────────────
+async function sendDrawStatusNotification(opts: {
+  loanId: number;
+  tenantId: number;
+  drawNumber: number;
+  requestedAmount: string | null;
+  newStatus: string;
+  borrowerName: string;
+  loanNumber: string;
+  notes?: string | null;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  // Look up deal for this loan to get assignedLO and assignedUW
+  const loanRows = await db
+    .select({ dealId: loans.dealId })
+    .from(loans)
+    .where(eq(loans.id, opts.loanId))
+    .limit(1);
+  const dealId = loanRows[0]?.dealId;
+  if (!dealId) return;
+  const dealRows = await db
+    .select({ assignedLO: deals.assignedLO, assignedUW: deals.assignedUW })
+    .from(deals)
+    .where(eq(deals.id, dealId))
+    .limit(1);
+  const deal = dealRows[0];
+  if (!deal) return;
+  const assigneeIds = [deal.assignedLO, deal.assignedUW].filter((id): id is number => !!id);
+  if (!assigneeIds.length) return;
+  const assignees = await db
+    .select({ id: users.id, name: users.name, email: users.email })
+    .from(users)
+    .where(inArray(users.id, assigneeIds));
+  const STATUS_LABELS: Record<string, string> = {
+    submitted: "Submitted for Review",
+    under_review: "Under Review",
+    approved: "Approved",
+    disbursed: "Disbursed",
+    rejected: "Rejected",
+  };
+  const statusLabel = STATUS_LABELS[opts.newStatus] ?? opts.newStatus;
+  const amount = parseDecimal(opts.requestedAmount);
+  const amountStr = amount.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  const subject = `Draw #${opts.drawNumber} — ${statusLabel} | Loan ${opts.loanNumber}`;
+  const notesHtml = opts.notes ? `<p style="color:#374151;margin:12px 0 0;"><strong>Notes:</strong> ${opts.notes}</p>` : "";
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+<body style="font-family:Inter,Arial,sans-serif;background:#f9fafb;margin:0;padding:0;">
+  <div style="max-width:600px;margin:32px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+    <div style="background:#1e3a5f;padding:20px 28px;">
+      <h1 style="color:#fff;margin:0;font-size:18px;">🏗️ Construction Draw Update</h1>
+    </div>
+    <div style="padding:24px 28px;">
+      <p style="color:#374151;margin:0 0 16px;">A construction draw has been updated:</p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px;">
+        <tr><td style="padding:7px 12px;background:#f3f4f6;font-weight:600;width:40%;">Draw</td><td style="padding:7px 12px;border-bottom:1px solid #e5e7eb;">#${opts.drawNumber}</td></tr>
+        <tr><td style="padding:7px 12px;background:#f3f4f6;font-weight:600;">Loan</td><td style="padding:7px 12px;border-bottom:1px solid #e5e7eb;">${opts.loanNumber}</td></tr>
+        <tr><td style="padding:7px 12px;background:#f3f4f6;font-weight:600;">Borrower</td><td style="padding:7px 12px;border-bottom:1px solid #e5e7eb;">${opts.borrowerName}</td></tr>
+        <tr><td style="padding:7px 12px;background:#f3f4f6;font-weight:600;">Amount</td><td style="padding:7px 12px;border-bottom:1px solid #e5e7eb;">${amountStr}</td></tr>
+        <tr><td style="padding:7px 12px;background:#f3f4f6;font-weight:600;">New Status</td><td style="padding:7px 12px;"><strong style="color:#1e3a5f;">${statusLabel}</strong></td></tr>
+      </table>
+      ${notesHtml}
+    </div>
+    <div style="background:#f9fafb;padding:14px 28px;border-top:1px solid #e5e7eb;">
+      <p style="color:#9ca3af;font-size:12px;margin:0;">LendAutomate — Private Lending Platform. Log in to review the draw.</p>
+    </div>
+  </div>
+</body></html>`;
+  for (const assignee of assignees) {
+    if (assignee.email) {
+      await sendEmail({ to: assignee.email, subject, html });
+    }
+  }
 }
 
 function isConstructionLoan(productType: string | null | undefined): boolean {
@@ -131,18 +206,25 @@ export const drawsRouter = router({
       if (draw.status !== "draft") {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Cannot submit a draw in '${draw.status}' status` });
       }
-      await updateDraw(input.drawId, tenantId, { status: "submitted" });
-
+       await updateDraw(input.drawId, tenantId, { status: "submitted" });
       // Notify lender/admin
       await notifyOwner({
         title: "Draw Submitted for Review",
         content: `Draw #${draw.drawNumber} ($${parseDecimal(draw.requestedAmount).toLocaleString()}) has been submitted for review.`,
       });
-
+      // Notify assigned LO/UW
+      const submitLoan = await getLoanById(draw.loanId, tenantId);
+      if (submitLoan) {
+        await sendDrawStatusNotification({
+          loanId: draw.loanId, tenantId, drawNumber: draw.drawNumber,
+          requestedAmount: draw.requestedAmount, newStatus: "submitted",
+          borrowerName: `${submitLoan.borrowerFirstName} ${submitLoan.borrowerLastName}`,
+          loanNumber: submitLoan.loanNumber,
+        });
+      }
       return { success: true };
     }),
-
-  // ── Record inspection ───────────────────────────────────────────────────────
+  // ── Record inspectionon ───────────────────────────────────────────────────────
   updateInspection: protectedProcedure
     .input(z.object({
       drawId: z.number().int().positive(),
@@ -158,15 +240,25 @@ export const drawsRouter = router({
       if (!["submitted", "under_review"].includes(draw.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Cannot record inspection on a draw in '${draw.status}' status` });
       }
-      await updateDraw(input.drawId, tenantId, {
+       await updateDraw(input.drawId, tenantId, {
         inspectionDate: new Date(input.inspectionDate),
         inspectorName: input.inspectorName,
         inspectorReport: input.inspectorReport ?? null,
         status: "under_review",
       });
+      // Notify assigned LO/UW
+      const inspLoan = await getLoanById(draw.loanId, tenantId);
+      if (inspLoan) {
+        await sendDrawStatusNotification({
+          loanId: draw.loanId, tenantId, drawNumber: draw.drawNumber,
+          requestedAmount: draw.requestedAmount, newStatus: "under_review",
+          borrowerName: `${inspLoan.borrowerFirstName} ${inspLoan.borrowerLastName}`,
+          loanNumber: inspLoan.loanNumber,
+          notes: input.inspectorReport,
+        });
+      }
       return { success: true };
     }),
-
   // ── Approve draw ────────────────────────────────────────────────────────────
   approve: protectedProcedure
     .input(z.object({
@@ -220,11 +312,20 @@ export const drawsRouter = router({
             }
           }
         }
+        }
+      // Notify assigned LO/UW on approval
+      const approveLoan = await getLoanById(draw.loanId, tenantId);
+      if (approveLoan) {
+        await sendDrawStatusNotification({
+          loanId: draw.loanId, tenantId, drawNumber: draw.drawNumber,
+          requestedAmount: String(input.approvedAmount), newStatus: "approved",
+          borrowerName: `${approveLoan.borrowerFirstName} ${approveLoan.borrowerLastName}`,
+          loanNumber: approveLoan.loanNumber,
+          notes: input.notes,
+        });
       }
-
       return { success: true };
     }),
-
   // ── Disburse draw ───────────────────────────────────────────────────────────
   disburse: protectedProcedure
     .input(z.object({
@@ -321,6 +422,13 @@ export const drawsRouter = router({
       await notifyOwner({
         title: "Draw Disbursed",
         content: `Draw #${draw.drawNumber} ($${input.disbursedAmount.toLocaleString()}) disbursed on loan ${loan.loanNumber}.`,
+      });
+      // Notify assigned LO/UW on disbursement
+      await sendDrawStatusNotification({
+        loanId: draw.loanId, tenantId, drawNumber: draw.drawNumber,
+        requestedAmount: String(input.disbursedAmount), newStatus: "disbursed",
+        borrowerName: `${loan.borrowerFirstName} ${loan.borrowerLastName}`,
+        loanNumber: loan.loanNumber,
       });
 
       return { success: true, transactionId: txId };
@@ -522,15 +630,24 @@ export const drawsRouter = router({
         }
       }
 
-      await notifyOwner({
+       await notifyOwner({
         title: "Draw Rejected",
         content: `Draw #${draw.drawNumber} has been rejected. Reason: ${input.rejectionReason}`,
       });
-
+      // Notify assigned LO/UW on rejection
+      const rejectLoan = await getLoanById(draw.loanId, tenantId);
+      if (rejectLoan) {
+        await sendDrawStatusNotification({
+          loanId: draw.loanId, tenantId, drawNumber: draw.drawNumber,
+          requestedAmount: draw.requestedAmount, newStatus: "rejected",
+          borrowerName: `${rejectLoan.borrowerFirstName} ${rejectLoan.borrowerLastName}`,
+          loanNumber: rejectLoan.loanNumber,
+          notes: input.rejectionReason,
+        });
+      }
       return { success: true };
     }),
-
-  // ── Portfolio Disbursement Report ───────────────────────────────────────────
+  // ── Portfolio Disbursement Reportt ───────────────────────────────────────────
   disbursementReport: protectedProcedure
     .query(async ({ ctx }) => {
       const tenantId = ctx.user.tenantId;
@@ -669,5 +786,48 @@ export const drawsRouter = router({
           borrowerName: `${r.borrowerFirstName} ${r.borrowerLastName}`,
         };
       });
+    }),
+
+  // ── Budget variance alerts ──────────────────────────────────────────────────
+  getBudgetVarianceAlerts: protectedProcedure
+    .input(z.object({ thresholdPct: z.number().min(1).max(100).default(90) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      const CONSTRUCTION_TYPES = ["construction", "rehab", "fix_and_flip", "bridge_construction"];
+      const rows = await db
+        .select({
+          loanId: loans.id,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          constructionBudget: loans.constructionBudget,
+          holdbackBalance: loans.holdbackBalance,
+        })
+        .from(loans)
+        .where(and(
+          eq(loans.tenantId, tenantId),
+          inArray(loans.productType, CONSTRUCTION_TYPES),
+          eq(loans.status, "active")
+        ));
+      return rows
+        .filter(r => {
+          const budget = parseDecimal(r.constructionBudget);
+          const holdback = parseDecimal(r.holdbackBalance);
+          if (budget <= 0) return false;
+          const disbursed = budget - holdback;
+          return (disbursed / budget) * 100 >= input.thresholdPct;
+        })
+        .map(r => {
+          const budget = parseDecimal(r.constructionBudget);
+          const holdback = parseDecimal(r.holdbackBalance);
+          const disbursed = budget - holdback;
+          const pct = Math.round((disbursed / budget) * 100);
+          return { loanId: r.loanId, loanNumber: r.loanNumber, borrowerName: `${r.borrowerFirstName} ${r.borrowerLastName}`, budget, disbursed, holdback, pct };
+        })
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 20);
     }),
 });
