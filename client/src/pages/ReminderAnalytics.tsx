@@ -18,6 +18,9 @@ import {
   User,
   Clock,
   TrendingUp,
+  TrendingDown,
+  ArrowUp,
+  ArrowDown,
   ArrowLeft,
   Trophy,
   BarChart2,
@@ -56,6 +59,30 @@ function daysAgoIso(n: number) {
   return d.toISOString().slice(0, 10);
 }
 
+// ─── Delta Badge Helper ──────────────────────────────────────────────────────
+function DeltaBadge({ current, prior }: { current: number; prior: number }) {
+  if (prior === 0 && current === 0) return null;
+  if (prior === 0) {
+    return (
+      <span className="inline-flex items-center gap-0.5 text-xs font-medium text-emerald-600 bg-emerald-50 border border-emerald-100 rounded-full px-1.5 py-0.5">
+        <ArrowUp className="w-3 h-3" />
+        New
+      </span>
+    );
+  }
+  const pct = Math.round(((current - prior) / prior) * 100);
+  const isUp = pct >= 0;
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-xs font-medium rounded-full px-1.5 py-0.5 border ${
+      isUp
+        ? "text-emerald-600 bg-emerald-50 border-emerald-100"
+        : "text-red-600 bg-red-50 border-red-100"
+    }`}>
+      {isUp ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+      {isUp ? "+" : ""}{pct}%
+    </span>
+  );
+}
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function ReminderAnalytics() {
   const [preset, setPreset] = useState<PresetKey>("30");
@@ -249,9 +276,14 @@ export default function ReminderAnalytics() {
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Total Reminders</p>
                 <p className="text-3xl font-bold text-foreground mt-1">{totalAll}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  in the last {preset === "custom" ? `${numDays} days` : preset + "d"}
-                </p>
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="text-xs text-muted-foreground">
+                    in the last {preset === "custom" ? `${numDays} days` : preset + "d"}
+                  </p>
+                  {data?.priorTotals !== undefined && (
+                    <DeltaBadge current={totalAll} prior={data.priorTotals.total} />
+                  )}
+                </div>
               </div>
               <Bell className="w-8 h-8 text-violet-400 opacity-60" />
             </div>
@@ -263,9 +295,14 @@ export default function ReminderAnalytics() {
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Manual</p>
                 <p className="text-3xl font-bold text-blue-600 mt-1">{totalManual}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {totalAll > 0 ? `${Math.round((totalManual / totalAll) * 100)}% of total` : "—"}
-                </p>
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="text-xs text-muted-foreground">
+                    {totalAll > 0 ? `${Math.round((totalManual / totalAll) * 100)}% of total` : "—"}
+                  </p>
+                  {data?.priorTotals !== undefined && (
+                    <DeltaBadge current={totalManual} prior={data.priorTotals.manual} />
+                  )}
+                </div>
               </div>
               <User className="w-8 h-8 text-blue-400 opacity-60" />
             </div>
@@ -277,9 +314,14 @@ export default function ReminderAnalytics() {
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Auto-Scheduled</p>
                 <p className="text-3xl font-bold text-violet-600 mt-1">{totalAuto}</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {totalAll > 0 ? `${Math.round((totalAuto / totalAll) * 100)}% of total` : "—"}
-                </p>
+                <div className="flex items-center gap-2 mt-1">
+                  <p className="text-xs text-muted-foreground">
+                    {totalAll > 0 ? `${Math.round((totalAuto / totalAll) * 100)}% of total` : "—"}
+                  </p>
+                  {data?.priorTotals !== undefined && (
+                    <DeltaBadge current={totalAuto} prior={data.priorTotals.auto} />
+                  )}
+                </div>
               </div>
               <Bot className="w-8 h-8 text-violet-400 opacity-60" />
             </div>

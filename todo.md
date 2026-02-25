@@ -1345,3 +1345,19 @@
 - [x] Reminder log panel: horizontal timeline view tab (List / Timeline toggle)
 - [x] E-Sign Queue: bulk snooze button + dialog in bulk action bar
 - [x] Sprint 22 tests: 12 new tests, 578 total passing
+
+## Sprint 23 — Delta Badges, Bulk Clear-Snooze, Log Search
+- [ ] Backend: bulkClearSnooze procedure
+- [ ] Backend: prior-period totals in getReminderAnalytics for delta calculation
+- [ ] Reminder Analytics: delta percentage badges on stat tiles
+- [ ] E-Sign Queue: bulk clear-snooze button in bulk action bar
+- [ ] Reminder log panel: search/filter by actor name and date range
+- [ ] Sprint 23 tests
+
+## Sprint 23 — Delta Badges, Bulk Clear-Snooze, Log Search
+- [x] Backend: bulkClearSnooze procedure (max 50 IDs, positive int validation)
+- [x] Backend: getReminderAnalytics returns priorTotals for delta calculation
+- [x] Reminder Analytics: delta % badges on stat tiles (green up / red down / neutral)
+- [x] E-Sign Queue: Bulk Clear Snooze button in bulk action bar (amber, BellOff icon)
+- [x] Reminder log panel: search by actor name + date range filter with result count
+- [x] Sprint 23 tests: 23 new tests, 601 total passing

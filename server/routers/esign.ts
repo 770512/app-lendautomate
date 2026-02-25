@@ -931,7 +931,30 @@ export const esignRouter = router({
         const rollingAvg = Math.round((windowSum / window.length) * 10) / 10;
         return { ...day, rollingAvg };
       });
-      return { dailyVolume: dailyVolumeWithAvg, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10) };
+      // 5. Compute prior-period totals for delta badges
+      const priorRangeEnd = new Date(rangeStart.getTime() - 1);
+      const priorRangeStart = new Date(rangeStart.getTime() - (rangeEnd.getTime() - rangeStart.getTime()));
+      let priorTotalManual = 0;
+      let priorTotalAuto = 0;
+      const priorRows = await db
+        .select({
+          triggeredBy: esignReminderLog.triggeredBy,
+          count: sql<number>`count(*)`.as("count"),
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          eq(esignReminderLog.success, true),
+          gte(esignReminderLog.createdAt, priorRangeStart),
+          lte(esignReminderLog.createdAt, priorRangeEnd)
+        ))
+        .groupBy(esignReminderLog.triggeredBy);
+      for (const row of priorRows) {
+        if (row.triggeredBy === "manual") priorTotalManual += Number(row.count);
+        else if (row.triggeredBy === "auto") priorTotalAuto += Number(row.count);
+      }
+      const priorTotals = { manual: priorTotalManual, auto: priorTotalAuto, total: priorTotalManual + priorTotalAuto };
+      return { dailyVolume: dailyVolumeWithAvg, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10), priorTotals };
     }),
 
   // ─── Analytics CSV Export ─────────────────────────────────────────────────
@@ -1099,5 +1122,37 @@ export const esignRouter = router({
         }
       }
       return { succeeded, failed, snoozedUntil };
+    }),
+  // ── bulkClearSnooze ───────────────────────────────────────────────────────
+  bulkClearSnooze: protectedProcedure
+    .input(z.object({
+      envelopeIds: z.array(z.number().int().positive()).min(1).max(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { envelopeIds } = input;
+      let succeeded = 0;
+      let failed = 0;
+      for (const envelopeId of envelopeIds) {
+        try {
+          const [env] = await db
+            .select({ id: eSignEnvelopes.id, snoozedUntil: eSignEnvelopes.snoozedUntil })
+            .from(eSignEnvelopes)
+            .where(and(eq(eSignEnvelopes.id, envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+            .limit(1);
+          if (!env || !env.snoozedUntil) { failed++; continue; }
+          await db
+            .update(eSignEnvelopes)
+            .set({ snoozedUntil: null, snoozeReason: null })
+            .where(eq(eSignEnvelopes.id, envelopeId));
+          succeeded++;
+        } catch {
+          failed++;
+        }
+      }
+      return { succeeded, failed };
     }),
 });

@@ -170,11 +170,31 @@ function ReminderLogPanel({
     { envelopeId: envelopeId! },
     { enabled: open && envelopeId != null }
   );
+  const filteredLogs = (logs ?? []).filter((log) => {
+    const searchLower = logSearch.toLowerCase();
+    if (searchLower) {
+      const actorMatch = (log.actorName ?? "").toLowerCase().includes(searchLower);
+      const subjectMatch = (log.errorMessage ?? "").toLowerCase().includes(searchLower);
+      if (!actorMatch && !subjectMatch) return false;
+    }
+    if (logDateFrom) {
+      const logDate = new Date(log.createdAt).toISOString().slice(0, 10);
+      if (logDate < logDateFrom) return false;
+    }
+    if (logDateTo) {
+      const logDate = new Date(log.createdAt).toISOString().slice(0, 10);
+      if (logDate > logDateTo) return false;
+    }
+    return true;
+  });
   const { refetch: fetchCsv, isFetching: csvFetching } = trpc.esign.getESignReminderLogCsv.useQuery(
     { envelopeId: envelopeId! },
     { enabled: false }
   );
   const [viewMode, setViewMode] = useState<"list" | "timeline">("list");
+  const [logSearch, setLogSearch] = useState("");
+  const [logDateFrom, setLogDateFrom] = useState("");
+  const [logDateTo, setLogDateTo] = useState("");
   const handleDownloadCsv = async () => {
     const result = await fetchCsv();
     const csv = result.data?.csv;
@@ -245,8 +265,14 @@ function ReminderLogPanel({
               <p className="text-sm">No reminders sent yet</p>
               <p className="text-xs mt-1">Reminders will appear here after you send them.</p>
             </div>
+          ) : filteredLogs.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <Search className="w-6 h-6 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">No matching entries</p>
+              <p className="text-xs mt-1">Try adjusting your search or date filter.</p>
+            </div>
           ) : (
-            logs.map((log) => {
+            filteredLogs.map((log) => {
               const ts = new Date(log.createdAt);
               const dateStr = ts.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
               const timeStr = ts.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -488,6 +514,14 @@ export default function ESignQueue() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const bulkClearSnoozeMutation = trpc.esign.bulkClearSnooze.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Cleared snooze for ${result.succeeded} envelope${result.succeeded !== 1 ? "s" : ""}`);
+      utils.dashboard.getESignQueue.invalidate();
+      setSelectedIds(new Set());
+    },
+    onError: () => toast.error("Failed to clear snooze"),
+  });
   const snoozeMutation = trpc.esign.snoozeEnvelope.useMutation({
     onSuccess: (result) => {
       const until = new Date(result.snoozedUntil).toLocaleDateString();
@@ -677,6 +711,16 @@ export default function ESignQueue() {
             >
               <Moon className="w-3.5 h-3.5" />
               Snooze
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-amber-300 text-amber-700 hover:bg-amber-50 gap-1.5"
+              onClick={() => bulkClearSnoozeMutation.mutate({ envelopeIds: Array.from(selectedIds) })}
+              disabled={bulkClearSnoozeMutation.isPending}
+            >
+              <BellOff className="w-3.5 h-3.5" />
+              {bulkClearSnoozeMutation.isPending ? "Clearing…" : "Clear Snooze"}
             </Button>
             <button
               className="text-xs text-violet-500 hover:text-violet-700 ml-auto"
