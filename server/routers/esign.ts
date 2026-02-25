@@ -1008,22 +1008,23 @@ export const esignRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       const db = await getDb();
       // Compute the current range, then shift back by the same duration
-      let rangeEnd: number;
-      let rangeStart: number;
+      let rangeEnd: Date;
+      let rangeStart: Date;
       if (input.startDate && input.endDate) {
         const end = new Date(input.endDate + "T23:59:59Z").getTime();
         const start = new Date(input.startDate + "T00:00:00Z").getTime();
         const duration = end - start;
-        rangeEnd = start - 1;
-        rangeStart = rangeEnd - duration;
+        rangeEnd = new Date(start - 1);
+        rangeStart = new Date(rangeEnd.getTime() - duration);
       } else {
         const days = input.days ?? 30;
-        rangeEnd = Date.now() - days * 24 * 60 * 60 * 1000;
-        rangeStart = rangeEnd - days * 24 * 60 * 60 * 1000;
+        const nowMs = Date.now();
+        rangeEnd = new Date(nowMs - days * 24 * 60 * 60 * 1000);
+        rangeStart = new Date(nowMs - 2 * days * 24 * 60 * 60 * 1000);
       }
       const dailyRows = await db
         .select({
-          date: sql<string>`DATE(FROM_UNIXTIME(${esignReminderLog.createdAt} / 1000))`,
+          date: sql<string>`DATE(${esignReminderLog.createdAt})`,
           triggeredBy: esignReminderLog.triggeredBy,
           count: sql<number>`COUNT(*)`,
         })
@@ -1034,8 +1035,8 @@ export const esignRouter = router({
           lte(esignReminderLog.createdAt, rangeEnd),
           sql`${esignReminderLog.success} = 1`,
         ))
-        .groupBy(sql`DATE(FROM_UNIXTIME(${esignReminderLog.createdAt} / 1000))`, esignReminderLog.triggeredBy)
-        .orderBy(sql`DATE(FROM_UNIXTIME(${esignReminderLog.createdAt} / 1000))`);
+        .groupBy(sql`DATE(${esignReminderLog.createdAt})`, esignReminderLog.triggeredBy)
+        .orderBy(sql`DATE(${esignReminderLog.createdAt})`);
       const dayMap = new Map<string, { date: string; manual: number; auto: number; total: number }>();
       for (const r of dailyRows) {
         const key = r.date;
