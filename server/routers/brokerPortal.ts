@@ -512,6 +512,7 @@ export const brokerPortalRouter = router({
           brokerLastName: brokers.lastName,
           brokerEmail: brokers.email,
           brokerageName: brokerages.name,
+          brokerStatusEmailsOptOut: brokers.statusEmailsOptOut,
         })
         .from(brokerDealSubmissions)
         .leftJoin(brokers, eq(brokerDealSubmissions.brokerId, brokers.id))
@@ -882,6 +883,32 @@ export const brokerPortalRouter = router({
     }),
 
   // ─── Admin: bulk update submission statuses ──────────────────────────────
+
+  // ─── Activity log counts per event type ──────────────────────────────────
+  getActivityLogCounts: protectedProcedure
+    .input(z.object({ brokerId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({ eventType: brokerActivityLog.eventType, cnt: count() })
+        .from(brokerActivityLog)
+        .where(and(
+          eq(brokerActivityLog.tenantId, tenantId),
+          eq(brokerActivityLog.brokerId, input.brokerId),
+        ))
+        .groupBy(brokerActivityLog.eventType);
+      const counts: Record<string, number> = {};
+      let total = 0;
+      for (const r of rows) {
+        counts[r.eventType] = Number(r.cnt);
+        total += Number(r.cnt);
+      }
+      return { counts, total };
+    }),
+
   bulkUpdateSubmissionStatus: protectedProcedure
     .input(z.object({
       ids: z.array(z.number().int().positive()).min(1).max(100),

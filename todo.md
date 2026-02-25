@@ -1208,3 +1208,19 @@
 - [x] BrokerEmailToggle in TenantConfig — Per-Broker Opt-out Summary row shows "X of Y disabled" badge
 - [x] Activity tab filter chips — added Portal Logins, Submissions, Status Changes, Email Pref chips
 - [x] getActivityLog procedure — accepts eventType filter parameter for chip-driven filtering
+
+## Sprint 13 — CSV Import UI, Activity Count Badges, Emails Column on Submissions
+- [x] CSV import dialog with template download on Brokers page (importBrokers procedure)
+- [x] Import results summary (imported / skipped / errors) shown after upload
+- [x] getActivityLogCounts procedure for per-event-type counts
+- [x] Activity tab filter chips show live count badges (e.g., "Portal Logins · 4")
+- [x] brokerStatusEmailsOptOut added to listAllSubmissions select clause
+- [x] Emails column (On/Off badge) added to Broker Submissions list table
+
+## Sprint 13 — CSV Import UI, Activity Count Badges, Emails Column on Submissions
+- [x] CSV import dialog with template download on Brokers page (importBrokers procedure)
+- [x] Import results summary (imported / skipped / errors) shown after upload
+- [x] getActivityLogCounts procedure for per-event-type counts
+- [x] Activity tab filter chips show live count badges (e.g., Portal Logins 4)
+- [x] brokerStatusEmailsOptOut added to listAllSubmissions select clause
+- [x] Emails column (On/Off badge) added to Broker Submissions list table

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown, Mail, X } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown, Mail, MailX, X } from "lucide-react";
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -335,6 +335,7 @@ export default function BrokerSubmissions() {
               </th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Borrower</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Broker</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Emails</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Loan Amount</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Product</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Property</th>
@@ -347,7 +348,7 @@ export default function BrokerSubmissions() {
             {isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b">
-                  {Array.from({ length: 9 }).map((_, j) => (
+                  {Array.from({ length: 10 }).map((_, j) => (
                     <td key={j} className="px-4 py-3">
                       <div className="h-4 bg-muted animate-pulse rounded w-24" />
                     </td>
@@ -356,7 +357,7 @@ export default function BrokerSubmissions() {
               ))
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-12 text-center text-muted-foreground">
+                <td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
                   <FileText className="h-8 w-8 mx-auto mb-2 opacity-30" />
                   <p className="font-medium">No submissions found</p>
                   <p className="text-xs mt-1">Broker portal submissions will appear here once brokers start submitting deals.</p>
@@ -394,6 +395,21 @@ export default function BrokerSubmissions() {
                         </Link>
                       ) : (
                         <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      {sub.brokerId ? (
+                        sub.brokerStatusEmailsOptOut ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400">
+                            <MailX className="w-3 h-3" /> Off
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400">
+                            <Mail className="w-3 h-3" /> On
+                          </span>
+                        )
+                      ) : (
+                        <span className="text-muted-foreground text-xs">—</span>
                       )}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs">{fmt(sub.loanAmount)}</td>

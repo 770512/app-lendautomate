@@ -90,6 +90,10 @@ export default function BrokerDetail() {
     { brokerId: id, page: activityPage, limit: 30, eventType: activityEventFilter },
     { enabled: !!id },
   );
+  const { data: activityCounts } = trpc.brokerPortal.getActivityLogCounts.useQuery(
+    { brokerId: id },
+    { enabled: !!id },
+  );
   const { data: submissionsData, refetch: refetchSubmissions } = trpc.brokerPortal.listAllSubmissions.useQuery(
     { page: submissionsPage },
     { enabled: !!id },
@@ -558,20 +562,30 @@ export default function BrokerDetail() {
               { label: "Submissions", value: "submission_created", icon: <Send className="w-3 h-3" /> },
               { label: "Status Changes", value: "status_changed", icon: <RefreshCw className="w-3 h-3" /> },
               { label: "Email Pref", value: "email_pref_changed", icon: <MailX className="w-3 h-3" /> },
-            ] as { label: string; value: string | undefined; icon: React.ReactNode }[]).map((opt) => (
-              <button
-                key={opt.label}
-                onClick={() => { setActivityEventFilter(opt.value); setActivityPage(1); }}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
-                  activityEventFilter === opt.value
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "bg-background text-muted-foreground border-border hover:text-foreground"
-                }`}
-              >
-                {opt.icon}
-                {opt.label}
-              </button>
-            ))}
+            ] as { label: string; value: string | undefined; icon: React.ReactNode }[]).map((opt) => {
+              const cnt = opt.value === undefined
+                ? (activityCounts?.total ?? 0)
+                : (activityCounts?.counts?.[opt.value] ?? 0);
+              return (
+                <button
+                  key={opt.label}
+                  onClick={() => { setActivityEventFilter(opt.value); setActivityPage(1); }}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                    activityEventFilter === opt.value
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background text-muted-foreground border-border hover:text-foreground"
+                  }`}
+                >
+                  {opt.icon}
+                  {opt.label}
+                  {cnt > 0 && (
+                    <span className={`ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold leading-none ${
+                      activityEventFilter === opt.value ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground"
+                    }`}>{cnt}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
           <div className="space-y-0.5">
             {!activityData || activityData.data.length === 0 ? (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { UserCheck, Plus, Search, MoreVertical, Pencil, Trash2, ExternalLink, Mail, MailX, ChevronDown } from "lucide-react";
+import { UserCheck, Plus, Search, MoreVertical, Pencil, Trash2, ExternalLink, Mail, MailX, ChevronDown, Upload, Download, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 
@@ -43,6 +43,9 @@ export default function Brokers() {
   const [showCreate, setShowCreate] = useState(false);
   const [editBroker, setEditBroker] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
+  const [showImport, setShowImport] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importResults, setImportResults] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const utils = trpc.useUtils();
@@ -97,6 +100,51 @@ export default function Brokers() {
     onError: (e) => toast.error(e.message),
   });
 
+  const importMutation = trpc.broker.importBrokers.useMutation({
+    onSuccess: (res) => {
+      setImportResults(res);
+      utils.broker.listBrokers.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const parseCSV = (text: string) => {
+    const lines = text.trim().split("\n").filter(Boolean);
+    if (lines.length < 2) return [];
+    const headers = lines[0].split(",").map((h) => h.trim().replace(/^"|"$/g, "").toLowerCase());
+    return lines.slice(1).map((line) => {
+      const vals = line.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+      const row: Record<string, string> = {};
+      headers.forEach((h, i) => { row[h] = vals[i] ?? ""; });
+      return row;
+    });
+  };
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) { setImportFile(file); setImportResults(null); }
+  };
+  const handleImportSubmit = async () => {
+    if (!importFile) return;
+    const text = await importFile.text();
+    const rows = parseCSV(text);
+    if (rows.length === 0) { toast.error("No valid rows found in CSV"); return; }
+    importMutation.mutate({ rows: rows.map((r) => ({
+      firstName: r["firstname"] || r["first_name"] || r["first name"] || "",
+      lastName: r["lastname"] || r["last_name"] || r["last name"] || "",
+      email: r["email"] || undefined,
+      phone: r["phone"] || undefined,
+      licenseNumber: r["licensenumber"] || r["license_number"] || r["license number"] || undefined,
+      licenseState: r["licensestate"] || r["license_state"] || r["license state"] || undefined,
+      brokerageName: r["brokeragename"] || r["brokerage_name"] || r["brokerage"] || undefined,
+      statusEmailsOptOut: ["false","0","no","off"].includes((r["emailnotifications"] || r["email_notifications"] || "true").toLowerCase()) ? true : false,
+    })) });
+  };
+  const downloadTemplate = () => {
+    const csv = "FirstName,LastName,Email,Phone,LicenseNumber,LicenseState,BrokerageName,EmailNotifications\nJohn,Smith,john@broker.com,555-0100,MLO-12345,NY,ABC Brokerage,true";
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a"); a.href = url; a.download = "broker-import-template.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
   const createForm = useForm<BrokerForm>();
   const editForm = useForm<BrokerForm>();
 
@@ -215,9 +263,14 @@ export default function Brokers() {
           <h1 className="text-2xl font-bold text-foreground">Brokers</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Manage individual brokers and their license information</p>
         </div>
-        <Button onClick={() => setShowCreate(true)} className="gap-2">
-          <Plus className="w-4 h-4" /> New Broker
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => { setShowImport(true); setImportFile(null); setImportResults(null); }} className="gap-2">
+            <Upload className="w-4 h-4" /> Import CSV
+          </Button>
+          <Button onClick={() => setShowCreate(true)} className="gap-2">
+            <Plus className="w-4 h-4" /> New Broker
+          </Button>
+        </div>
       </div>
 
       {/* Filters + Bulk Actions */}
@@ -439,6 +492,56 @@ export default function Brokers() {
               {deleteMutation.isPending ? "Deleting…" : "Delete"}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Import CSV Dialog */}
+      <Dialog open={showImport} onOpenChange={(o) => { if (!o) { setShowImport(false); setImportFile(null); setImportResults(null); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><Upload className="w-4 h-4" /> Import Brokers from CSV</DialogTitle></DialogHeader>
+          {!importResults ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">Upload a CSV file with broker data. Download the template to see the required format.</p>
+              <Button variant="outline" size="sm" onClick={downloadTemplate} className="gap-2 w-full">
+                <Download className="w-4 h-4" /> Download Template CSV
+              </Button>
+              <div className="space-y-2">
+                <Label>CSV File</Label>
+                <Input type="file" accept=".csv,text/csv" onChange={handleImportFile} />
+                {importFile && <p className="text-xs text-muted-foreground">{importFile.name}</p>}
+              </div>
+              <p className="text-xs text-muted-foreground">Columns: FirstName, LastName, Email, Phone, LicenseNumber, LicenseState, BrokerageName, EmailNotifications (true/false). Duplicate emails are skipped. Max 500 rows.</p>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setShowImport(false)}>Cancel</Button>
+                <Button onClick={handleImportSubmit} disabled={!importFile || importMutation.isPending} className="gap-2">
+                  {importMutation.isPending ? "Importing…" : <><FileText className="w-4 h-4" /> Import</>}
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-lg border p-4 space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Imported</span>
+                  <span className="font-semibold text-emerald-600">{importResults.imported}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Skipped (duplicates)</span>
+                  <span className="font-semibold text-amber-600">{importResults.skipped}</span>
+                </div>
+                {importResults.errors.length > 0 && (
+                  <div className="mt-2 space-y-1">
+                    <p className="text-xs font-medium text-destructive">Errors ({importResults.errors.length})</p>
+                    <div className="max-h-32 overflow-y-auto space-y-0.5">
+                      {importResults.errors.map((e, i) => <p key={i} className="text-xs text-muted-foreground">{e}</p>)}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <DialogFooter>
+                <Button onClick={() => { setShowImport(false); setImportFile(null); setImportResults(null); }}>Done</Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
