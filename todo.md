@@ -1191,3 +1191,6 @@
 - [x] Email opt-out filter chip on Brokers list — "All Emails / Emails On / Emails Off" segmented control added; listBrokers procedure extended with emailOptOut filter
 - [x] Broker CC on e-sign completion — sync procedure fires CC email + logs esign_completed_cc activity when envelope transitions to completed
 - [x] esign_completed_cc added to broker_activity_log DB enum and broker-activity.ts EventType union
+
+## Sprint 10.1 — Broker Detail Email Badge
+- [x] Read-only email notification status badge added to Contact card in Broker Detail overview tab — shows emerald "On" or red "Off" badge with MailIcon/MailX icon

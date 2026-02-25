@@ -306,6 +306,22 @@ export default function BrokerDetail() {
                   {broker.brokerageName}
                 </div>
               )}
+              {/* Email notification status badge */}
+              <div className="flex items-center gap-2 text-sm pt-3 border-t">
+                {broker.statusEmailsOptOut ? (
+                  <>
+                    <MailX className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                    <span className="text-muted-foreground">Email notifications</span>
+                    <span className="inline-flex items-center rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-xs font-semibold">Off</span>
+                  </>
+                ) : (
+                  <>
+                    <MailIcon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                    <span className="text-muted-foreground">Email notifications</span>
+                    <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-xs font-semibold">On</span>
+                  </>
+                )}
+              </div>
             </div>
             <div className="border rounded-lg p-5 space-y-4">
               <h3 className="font-semibold text-sm uppercase tracking-wide text-muted-foreground">License</h3>
