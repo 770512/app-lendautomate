@@ -318,6 +318,7 @@ export const brokerRouter = router({
           createdAt: brokers.createdAt,
           updatedAt: brokers.updatedAt,
           brokerageName: brokerages.name,
+          statusEmailsOptOut: brokers.statusEmailsOptOut,
         })
         .from(brokers)
         .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
