@@ -854,6 +854,7 @@ export const brokerPortalRouter = router({
       brokerId: z.number().int().positive(),
       page: z.number().int().min(1).default(1),
       limit: z.number().int().min(1).max(100).default(50),
+      eventType: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -861,22 +862,21 @@ export const brokerPortalRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const offset = (input.page - 1) * input.limit;
+      const baseConditions = [
+        eq(brokerActivityLog.tenantId, tenantId),
+        eq(brokerActivityLog.brokerId, input.brokerId),
+        ...(input.eventType ? [eq(brokerActivityLog.eventType, input.eventType as any)] : []),
+      ];
       const [rows, [{ total }]] = await Promise.all([
         db.select()
           .from(brokerActivityLog)
-          .where(and(
-            eq(brokerActivityLog.tenantId, tenantId),
-            eq(brokerActivityLog.brokerId, input.brokerId),
-          ))
+          .where(and(...baseConditions))
           .orderBy(desc(brokerActivityLog.createdAt))
           .limit(input.limit)
           .offset(offset),
         db.select({ total: count() })
           .from(brokerActivityLog)
-          .where(and(
-            eq(brokerActivityLog.tenantId, tenantId),
-            eq(brokerActivityLog.brokerId, input.brokerId),
-          )),
+          .where(and(...baseConditions)),
       ]);
       return { data: rows, total: Number(total), page: input.page, limit: input.limit };
     }),

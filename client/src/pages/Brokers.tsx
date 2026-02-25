@@ -31,6 +31,7 @@ type BrokerForm = {
   licenseExpiresAt?: string;
   brokerageId?: number;
   notes?: string;
+  statusEmailsOptOut?: boolean;
 };
 
 export default function Brokers() {
@@ -186,6 +187,16 @@ export default function Brokers() {
         <div className="col-span-2 space-y-1">
           <Label>Notes</Label>
           <Textarea {...form.register("notes")} placeholder="Internal notes…" rows={2} />
+        </div>
+        <div className="col-span-2 flex items-center justify-between rounded-lg border p-3 bg-muted/30">
+          <div>
+            <p className="text-sm font-medium">Email notifications</p>
+            <p className="text-xs text-muted-foreground">Send status update emails to this broker</p>
+          </div>
+          <Switch
+            checked={!form.watch("statusEmailsOptOut")}
+            onCheckedChange={(v) => form.setValue("statusEmailsOptOut", !v)}
+          />
         </div>
       </div>
       <DialogFooter>

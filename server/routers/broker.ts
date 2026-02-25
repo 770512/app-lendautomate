@@ -384,6 +384,7 @@ export const brokerRouter = router({
       defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional(),
       defaultFeeValue: z.number().min(0).optional(),
       notes: z.string().optional(),
+      statusEmailsOptOut: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -414,6 +415,7 @@ export const brokerRouter = router({
         defaultFeeType: (input.defaultFeeType as InsertBroker["defaultFeeType"]) ?? null,
         defaultFeeValue: input.defaultFeeValue !== undefined ? String(input.defaultFeeValue) : null,
         notes: input.notes ?? null,
+        statusEmailsOptOut: input.statusEmailsOptOut ?? false,
       } as InsertBroker);
 
        const id = result.insertId as number;

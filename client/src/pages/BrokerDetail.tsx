@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   ArrowLeft, UserCheck, Building2, Phone, Mail,
   FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown, ShieldOff,
@@ -57,9 +58,20 @@ export default function BrokerDetail() {
   const [submissionsPage, setSubmissionsPage] = useState(1);
   const [revokeConfirmOpen, setRevokeConfirmOpen] = useState(false);
   const [activityPage, setActivityPage] = useState(1);
+  const [activityEventFilter, setActivityEventFilter] = useState<string | undefined>(undefined);
   const [disputeResolveDialog, setDisputeResolveDialog] = useState<{ open: boolean; dispute: any | null; action: 'under_review' | 'resolved' | 'rejected' }>({ open: false, dispute: null, action: 'resolved' });
   const [disputeAdminNotes, setDisputeAdminNotes] = useState("");
+  const [emailToggleOpen, setEmailToggleOpen] = useState(false);
   const utils = trpc.useUtils();
+
+  const setEmailOptOut = trpc.broker.setBrokerEmailOptOut.useMutation({
+    onSuccess: () => {
+      toast.success("Email notification preference updated");
+      utils.broker.getBroker.invalidate({ id });
+      setEmailToggleOpen(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: broker, isLoading } = trpc.broker.getBroker.useQuery({ id }, { enabled: !!id });
   const { data: dealsData } = trpc.broker.getBrokerDeals.useQuery({ brokerId: id }, { enabled: !!id });
@@ -75,7 +87,7 @@ export default function BrokerDetail() {
   const { data: commissionsData } = trpc.broker.getBrokerCommissions.useQuery({ brokerId: id }, { enabled: !!id });
   const { data: brokeragesData } = trpc.broker.listBrokerages.useQuery({ page: 1, limit: 100 });
   const { data: activityData } = trpc.brokerPortal.getActivityLog.useQuery(
-    { brokerId: id, page: activityPage, limit: 30 },
+    { brokerId: id, page: activityPage, limit: 30, eventType: activityEventFilter },
     { enabled: !!id },
   );
   const { data: submissionsData, refetch: refetchSubmissions } = trpc.brokerPortal.listAllSubmissions.useQuery(
@@ -306,21 +318,52 @@ export default function BrokerDetail() {
                   {broker.brokerageName}
                 </div>
               )}
-              {/* Email notification status badge */}
+              {/* Email notification status badge with quick-toggle */}
               <div className="flex items-center gap-2 text-sm pt-3 border-t">
                 {broker.statusEmailsOptOut ? (
-                  <>
-                    <MailX className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                    <span className="text-muted-foreground">Email notifications</span>
-                    <span className="inline-flex items-center rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-xs font-semibold">Off</span>
-                  </>
+                  <MailX className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                 ) : (
-                  <>
-                    <MailIcon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                    <span className="text-muted-foreground">Email notifications</span>
-                    <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-xs font-semibold">On</span>
-                  </>
+                  <MailIcon className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                 )}
+                <span className="text-muted-foreground">Email notifications</span>
+                {broker.statusEmailsOptOut ? (
+                  <span className="inline-flex items-center rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-xs font-semibold">Off</span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-xs font-semibold">On</span>
+                )}
+                <Popover open={emailToggleOpen} onOpenChange={setEmailToggleOpen}>
+                  <PopoverTrigger asChild>
+                    <button className="ml-auto text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground transition-colors">Change</button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-64 p-4" align="end">
+                    <p className="text-sm font-medium mb-1">Email notifications</p>
+                    <p className="text-xs text-muted-foreground mb-3">
+                      {broker.statusEmailsOptOut
+                        ? "This broker has opted out of status emails. Re-enable to resume notifications."
+                        : "This broker currently receives status emails. Disable to stop all notifications."}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant={broker.statusEmailsOptOut ? "default" : "outline"}
+                        className="flex-1"
+                        disabled={setEmailOptOut.isPending}
+                        onClick={() => setEmailOptOut.mutate({ brokerIds: [id], optOut: false })}
+                      >
+                        Enable
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={!broker.statusEmailsOptOut ? "destructive" : "outline"}
+                        className="flex-1"
+                        disabled={setEmailOptOut.isPending}
+                        onClick={() => setEmailOptOut.mutate({ brokerIds: [id], optOut: true })}
+                      >
+                        Disable
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
               </div>
             </div>
             <div className="border rounded-lg p-5 space-y-4">
@@ -507,6 +550,26 @@ export default function BrokerDetail() {
 
         {/* Activity Log Tab */}
         <TabsContent value="activity" className="mt-4">
+          {/* Filter chips */}
+          <div className="flex items-center gap-1.5 mb-3">
+            {[
+              { label: "All Events", value: undefined },
+              { label: "Email Pref Changes", value: "email_pref_changed" },
+            ].map((opt) => (
+              <button
+                key={opt.label}
+                onClick={() => { setActivityEventFilter(opt.value); setActivityPage(1); }}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
+                  activityEventFilter === opt.value
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-muted-foreground border-border hover:text-foreground"
+                }`}
+              >
+                {opt.value === "email_pref_changed" && <MailX className="w-3 h-3" />}
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div className="space-y-0.5">
             {!activityData || activityData.data.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">

@@ -1194,3 +1194,10 @@
 
 ## Sprint 10.1 — Broker Detail Email Badge
 - [x] Read-only email notification status badge added to Contact card in Broker Detail overview tab — shows emerald "On" or red "Off" badge with MailIcon/MailX icon
+
+## Sprint 11 — Broker Detail UX Improvements
+- [x] Quick-toggle popover on email notification badge in Broker Detail overview card
+- [x] Email pref changes filter chip on Broker Detail activity tab (filters to email_pref_changed events)
+- [x] getActivityLog procedure: added eventType filter parameter
+- [x] statusEmailsOptOut toggle in Create Broker dialog (BrokerForm)
+- [x] createBroker procedure: accepts and persists statusEmailsOptOut on creation
