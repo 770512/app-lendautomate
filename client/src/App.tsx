@@ -64,6 +64,7 @@ import BrokerPortalApp from "@/pages/BrokerPortalApp";
 import BrokerSubmissions from "@/pages/BrokerSubmissions";
 import ESignQueue from "@/pages/ESignQueue";
 import ReminderAnalytics from "@/pages/ReminderAnalytics";
+import FeeAnalytics from "@/pages/FeeAnalytics";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -165,6 +166,7 @@ function Router() {
       <Route path="/deals" component={() => <ProtectedRoute component={Deals} />} />
       <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
+      <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />

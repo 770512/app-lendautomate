@@ -151,6 +151,10 @@ export default function DealDetail() {
     onSuccess: () => { utils.deals.get.invalidate({ id: dealId }); },
     onError: (e) => toast.error(e.message),
   });
+  const markAllFeesCollected = trpc.productFeeDefaults.markAllFeesCollected.useMutation({
+    onSuccess: () => { toast.success("All pending fees marked as collected"); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
   const updateStage = trpc.deals.updateStage.useMutation({
     onSuccess: () => { toast.success("Stage updated"); utils.deals.get.invalidate({ id: dealId }); },
     onError: (e) => toast.error(e.message),
@@ -1229,6 +1233,31 @@ export default function DealDetail() {
         {/* ── FEES TAB ──────────────────────────────────────────────────────── */}
         <TabsContent value="fees" className="mt-6">
           <div className="space-y-4">
+            {(deal.otherFees ?? []).length > 0 && (
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  {(() => {
+                    const statuses: Array<{ feeName: string; status: string; collectedAt?: string }> = (deal as any).dealFeeStatuses ?? [];
+                    const pending = (deal.otherFees ?? []).filter(f => (statuses.find(s => s.feeName === f.name)?.status ?? "pending") === "pending").length;
+                    return pending > 0 ? `${pending} fee${pending !== 1 ? "s" : ""} pending collection` : "All fees collected or waived";
+                  })()}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-700 dark:hover:bg-emerald-950"
+                  onClick={() => markAllFeesCollected.mutate({ dealId })}
+                  disabled={markAllFeesCollected.isPending || (deal.otherFees ?? []).every(f => {
+                    const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
+                    const s = statuses.find(st => st.feeName === f.name)?.status ?? "pending";
+                    return s !== "pending";
+                  })}
+                >
+                  {markAllFeesCollected.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Check className="w-3 h-3 mr-1" />}
+                  Mark All Collected
+                </Button>
+              </div>
+            )}
             {(deal.otherFees ?? []).length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center border border-dashed rounded-lg">
                 <DollarSign className="w-8 h-8 text-muted-foreground mb-2" />
@@ -1247,8 +1276,10 @@ export default function DealDetail() {
                   </thead>
                   <tbody className="divide-y">
                     {(deal.otherFees ?? []).map((fee, idx) => {
-                      const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
-                      const feeStatus = statuses.find(s => s.feeName === fee.name)?.status ?? "pending";
+                      const statuses: Array<{ feeName: string; status: string; collectedAt?: string }> = (deal as any).dealFeeStatuses ?? [];
+                      const feeEntry = statuses.find(s => s.feeName === fee.name);
+                      const feeStatus = feeEntry?.status ?? "pending";
+                      const collectedAt = feeEntry?.collectedAt;
                       const statusColors: Record<string, string> = {
                         pending: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
                         collected: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
@@ -1259,6 +1290,11 @@ export default function DealDetail() {
                           <td className="px-4 py-3">
                             <p className="font-medium">{fee.name}</p>
                             {fee.isPercent && <p className="text-xs text-muted-foreground">Percent-based</p>}
+                            {feeStatus === "collected" && collectedAt && (
+                              <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
+                                Collected {new Date(collectedAt).toLocaleDateString()}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right font-mono">
                             ${Number(fee.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

@@ -67,7 +67,7 @@ function SortableCondRow({ cond, onDelete }: { cond: CondTemplate; onDelete: () 
   );
 }
 
-type FeeDefaultItem = { id: number; feeName: string; feeType: string; feeValue: string | number; feeCategory: string; isRequired: boolean; notes?: string | null };
+type FeeDefaultItem = { id: number; feeName: string; feeType: string; feeValue: string | number; feeCategory: string; isRequired: boolean; notes?: string | null; updatedAt?: Date | string | null; updatedByName?: string | null };
 function FeeDefaultRow({ fd, idx, total, onEdit, onDelete, onMoveUp, onMoveDown }: { fd: FeeDefaultItem; idx: number; total: number; onEdit: () => void; onDelete: () => void; onMoveUp: () => void; onMoveDown: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: fd.id });
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
@@ -82,6 +82,12 @@ function FeeDefaultRow({ fd, idx, total, onEdit, onDelete, onMoveUp, onMoveDown 
           <p className="text-xs text-muted-foreground capitalize">
             {fd.feeCategory.replace(/_/g, " ")} · {fd.feeType === "percent" ? `${fd.feeValue}%` : `$${Number(fd.feeValue).toLocaleString()}`} · {fd.isRequired ? "Required" : "Optional"}
           </p>
+          {(fd.updatedAt || fd.updatedByName) && (
+            <p className="text-xs text-muted-foreground/70 mt-0.5">
+              {fd.updatedByName ? `Updated by ${fd.updatedByName}` : "Updated"}
+              {fd.updatedAt ? ` · ${new Date(fd.updatedAt).toLocaleDateString()}` : ""}
+            </p>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-1">

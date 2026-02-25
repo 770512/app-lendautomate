@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `product_fee_defaults` ADD `updatedByUserId` int;\nALTER TABLE `product_fee_defaults` ADD CONSTRAINT `product_fee_defaults_updatedByUserId_users_id_fk` FOREIGN KEY (`updatedByUserId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `product_fee_defaults` ADD `updatedByUserId` int;\nALTER TABLE `product_fee_defaults` ADD CONSTRAINT `product_fee_defaults_updatedByUserId_users_id_fk` FOREIGN KEY (`updatedByUserId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3433
+}

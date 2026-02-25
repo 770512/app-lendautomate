@@ -665,8 +665,25 @@ export async function getProductUsageStats(tenantId: number) {
 export async function listProductFeeDefaults(tenantId: number, productCode: string) {
   const db = await getDb();
   if (!db) return [];
-  const { productFeeDefaults } = await import("../drizzle/schema");
-  return db.select().from(productFeeDefaults)
+  const { productFeeDefaults, users: usersTable } = await import("../drizzle/schema");
+  return db.select({
+    id: productFeeDefaults.id,
+    tenantId: productFeeDefaults.tenantId,
+    productCode: productFeeDefaults.productCode,
+    feeName: productFeeDefaults.feeName,
+    feeType: productFeeDefaults.feeType,
+    feeValue: productFeeDefaults.feeValue,
+    feeCategory: productFeeDefaults.feeCategory,
+    isRequired: productFeeDefaults.isRequired,
+    sortOrder: productFeeDefaults.sortOrder,
+    notes: productFeeDefaults.notes,
+    updatedByUserId: productFeeDefaults.updatedByUserId,
+    createdAt: productFeeDefaults.createdAt,
+    updatedAt: productFeeDefaults.updatedAt,
+    updatedByName: usersTable.name,
+  })
+    .from(productFeeDefaults)
+    .leftJoin(usersTable, eq(productFeeDefaults.updatedByUserId, usersTable.id))
     .where(and(eq(productFeeDefaults.tenantId, tenantId), eq(productFeeDefaults.productCode, productCode)))
     .orderBy(productFeeDefaults.sortOrder);
 }
@@ -677,7 +694,7 @@ export async function createProductFeeDefault(data: { tenantId: number; productC
   const [result] = await db.insert(productFeeDefaults).values(data);
   return result;
 }
-export async function updateProductFeeDefault(id: number, tenantId: number, data: Partial<{ feeName: string; feeType: "percent" | "flat"; feeValue: string; feeCategory: "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other"; isRequired: boolean; sortOrder: number; notes: string }>) {
+export async function updateProductFeeDefault(id: number, tenantId: number, data: Partial<{ feeName: string; feeType: "percent" | "flat"; feeValue: string; feeCategory: "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other"; isRequired: boolean; sortOrder: number; notes: string; updatedByUserId: number }>) {
   const db = await getDb();
   if (!db) throw new Error("DB unavailable");
   const { productFeeDefaults } = await import("../drizzle/schema");

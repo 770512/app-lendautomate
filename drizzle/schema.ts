@@ -476,7 +476,7 @@ export const deals = mysqlTable("deals", {
   originationFeePercent: decimal("originationFeePercent", { precision: 5, scale: 3 }),
   processingFee: decimal("processingFee", { precision: 10, scale: 2 }),
   otherFees: json("otherFees").$type<Array<{ name: string; amount: number; isPercent: boolean }>>(),
-  dealFeeStatuses: json("dealFeeStatuses").$type<Array<{ feeName: string; status: string }>>(),
+  dealFeeStatuses: json("dealFeeStatuses").$type<Array<{ feeName: string; status: string; collectedAt?: number }>>(),
   paymentType: mysqlEnum("paymentType", ["interest_only", "amortizing", "balloon"]).default("interest_only"),
   prepaymentPenalty: boolean("prepaymentPenalty").default(false),
   prepaymentMonths: int("prepaymentMonths"),
@@ -1417,6 +1417,7 @@ export const productFeeDefaults = mysqlTable("product_fee_defaults", {
   isRequired: boolean("isRequired").default(true).notNull(),
   sortOrder: int("sortOrder").default(0).notNull(),
   notes: text("notes"),
+  updatedByUserId: int("updatedByUserId").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

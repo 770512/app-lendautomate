@@ -1,0 +1,2 @@
+ALTER TABLE `product_fee_defaults` ADD `updatedByUserId` int;--> statement-breakpoint
+ALTER TABLE `product_fee_defaults` ADD CONSTRAINT `product_fee_defaults_updatedByUserId_users_id_fk` FOREIGN KEY (`updatedByUserId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;

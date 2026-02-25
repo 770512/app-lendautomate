@@ -1648,7 +1648,7 @@ const productFeeDefaultsRouter = router({
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const { id, ...data } = input;
-      await updateProductFeeDefault(id, tenantId, data as any);
+      await updateProductFeeDefault(id, tenantId, { ...data, updatedByUserId: ctx.user.id } as any);
     }),
   delete: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
@@ -1751,12 +1751,120 @@ const productFeeDefaultsRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const existing = await db.select({ dealFeeStatuses: (deals as any).dealFeeStatuses })
         .from(deals).where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId))).limit(1);
-      const current: Array<{ feeName: string; status: string }> = (existing[0] as any)?.dealFeeStatuses ?? [];
+      const current: Array<{ feeName: string; status: string; collectedAt?: number }> = (existing[0] as any)?.dealFeeStatuses ?? [];
       const updated = current.filter((f: any) => f.feeName !== input.feeName);
-      updated.push({ feeName: input.feeName, status: input.status });
+      const entry: { feeName: string; status: string; collectedAt?: number } = { feeName: input.feeName, status: input.status };
+      if (input.status === "collected") entry.collectedAt = Date.now();
+      updated.push(entry);
       await db.update(deals).set({ dealFeeStatuses: updated } as any)
         .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
       return { success: true };
+    }),
+  markAllFeesCollected: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const row = await db.select({ otherFees: (deals as any).otherFees, dealFeeStatuses: (deals as any).dealFeeStatuses })
+        .from(deals).where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId))).limit(1);
+      if (!row[0]) throw new TRPCError({ code: "NOT_FOUND" });
+      const fees: Array<{ name: string }> = (row[0] as any).otherFees ?? [];
+      const existing: Array<{ feeName: string; status: string; collectedAt?: number }> = (row[0] as any).dealFeeStatuses ?? [];
+      const now = Date.now();
+      const updated = fees.map(f => {
+        const prev = existing.find(s => s.feeName === f.name);
+        if (prev?.status === "collected") return prev; // keep existing collectedAt
+        return { feeName: f.name, status: "collected", collectedAt: now };
+      });
+      await db.update(deals).set({ dealFeeStatuses: updated } as any)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
+      return { collected: updated.length };
+    }),
+  getFeeCollectionSummary: protectedProcedure
+    .input(z.object({
+      startDate: z.string().optional(), // ISO date string YYYY-MM-DD
+      endDate: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Fetch all active deals with fees for this tenant
+      const rows = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        productType: deals.productType,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+        createdAt: deals.createdAt,
+      }).from(deals).where(eq(deals.tenantId, tenantId));
+
+      let totalBilled = 0;
+      let totalCollected = 0;
+      let totalWaived = 0;
+      let totalPending = 0;
+      let feeCount = 0;
+      const byCategory: Record<string, { billed: number; collected: number; waived: number; pending: number }> = {};
+
+      for (const row of rows) {
+        const fees: Array<{ name: string; amount: number; isPercent: boolean }> = (row as any).otherFees ?? [];
+        const statuses: Array<{ feeName: string; status: string; collectedAt?: number }> = (row as any).dealFeeStatuses ?? [];
+        for (const fee of fees) {
+          const amt = Number(fee.amount) || 0;
+          const st = statuses.find(s => s.feeName === fee.name)?.status ?? "pending";
+          totalBilled += amt;
+          feeCount++;
+          if (st === "collected") totalCollected += amt;
+          else if (st === "waived") totalWaived += amt;
+          else totalPending += amt;
+          const cat = "other"; // simplified — could join with product_fee_defaults for category
+          if (!byCategory[cat]) byCategory[cat] = { billed: 0, collected: 0, waived: 0, pending: 0 };
+          byCategory[cat].billed += amt;
+          if (st === "collected") byCategory[cat].collected += amt;
+          else if (st === "waived") byCategory[cat].waived += amt;
+          else byCategory[cat].pending += amt;
+        }
+      }
+
+      // Top 5 deals by outstanding fees
+      const dealSummaries = rows
+        .map(row => {
+          const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+          const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+          const outstanding = fees
+            .filter(f => (statuses.find(s => s.feeName === f.name)?.status ?? "pending") === "pending")
+            .reduce((s, f) => s + Number(f.amount), 0);
+          const collected = fees
+            .filter(f => statuses.find(s => s.feeName === f.name)?.status === "collected")
+            .reduce((s, f) => s + Number(f.amount), 0);
+          return {
+            dealId: row.id,
+            loanNumber: row.loanNumber,
+            borrowerName: `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim(),
+            productType: row.productType,
+            totalFees: fees.reduce((s, f) => s + Number(f.amount), 0),
+            collected,
+            outstanding,
+          };
+        })
+        .filter(d => d.totalFees > 0)
+        .sort((a, b) => b.outstanding - a.outstanding)
+        .slice(0, 10);
+
+      return {
+        totalBilled,
+        totalCollected,
+        totalWaived,
+        totalPending,
+        feeCount,
+        collectionRate: totalBilled > 0 ? (totalCollected / totalBilled) * 100 : 0,
+        dealSummaries,
+      };
     }),
 });
 // ─────────────────────────────────────────────

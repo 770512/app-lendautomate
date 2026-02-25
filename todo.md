@@ -1407,3 +1407,29 @@
 - [ ] Frontend: Dashboard — High Resistance widget
 - [ ] Frontend: Reminder Analytics — snooze leaderboard table below snooze summary cards
 - [x] Sprint 27 tests: 737+ passing, zero TS errors
+
+## Sprint 29 — Fee Collection Receipt, Fee Analytics, Fee Defaults Versioning
+- [ ] Schema: add collectedAt timestamps to dealFeeStatuses (JSON field upgrade)
+- [ ] Schema: add updatedAt + updatedByUserId to product_fee_defaults table
+- [ ] Migration: apply schema changes to DB
+- [ ] Backend: markAllFeesCollected procedure (sets all pending → collected with timestamp)
+- [ ] Backend: updateDealFeeStatus extended to store collectedAt timestamp
+- [ ] Backend: getFeeCollectionSummary procedure (billed vs collected vs waived by date range)
+- [ ] Backend: fee defaults list/update procedures return updatedAt + updatedByName
+- [ ] Frontend: "Mark all as collected" button + collectedAt timestamp display on Fees tab
+- [ ] Frontend: Fee Analytics page with Fee Collection Summary section
+- [ ] Frontend: Last updated + Updated by in fee defaults dialog
+- [ ] Sprint 29 tests: 835+ passing, zero TS errors
+
+## Sprint 29 - Fee Collection Receipt, Fee Analytics, Fee Defaults Versioning
+- [ ] Schema: add collectedAt timestamps to dealFeeStatuses (JSON field upgrade)
+- [ ] Schema: add updatedAt + updatedByUserId to product_fee_defaults table
+- [ ] Migration: apply schema changes to DB
+- [ ] Backend: markAllFeesCollected procedure
+- [ ] Backend: updateDealFeeStatus extended to store collectedAt timestamp
+- [ ] Backend: getFeeCollectionSummary procedure (billed vs collected vs waived)
+- [ ] Backend: fee defaults list/update procedures return updatedAt + updatedByName
+- [ ] Frontend: Mark all collected button + collectedAt timestamp on Fees tab
+- [ ] Frontend: Fee Analytics page with Fee Collection Summary section
+- [ ] Frontend: Last updated + Updated by in fee defaults dialog
+- [ ] Sprint 29 tests: 835+ passing, zero TS errors
