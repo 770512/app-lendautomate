@@ -106,6 +106,11 @@ export default function DealCreate() {
   const productType = watch("productType");
   const loanAmount = watch("loanAmount");
   const propertyValue = watch("propertyValue");
+  const { data: feeDefaultsList } = trpc.productFeeDefaults.list.useQuery(
+    { productCode: productType },
+    { enabled: !!productType }
+  );
+  const feeDefaultCount = (feeDefaultsList ?? []).length;
   const interestRate = watch("interestRate");
   const termMonths = watch("termMonths");
   const paymentType = watch("paymentType");
@@ -547,6 +552,26 @@ export default function DealCreate() {
                   <span className="text-muted-foreground">Document checklist and conditions will not be auto-created</span>
                 )}
               </div>
+              {seedDefaults && feeDefaultCount > 0 && (
+                <div className="flex items-center gap-2 text-sm">
+                  <Calculator className="w-4 h-4 text-blue-500" />
+                  <span className="text-blue-700">
+                    <strong>{feeDefaultCount} fee default{feeDefaultCount !== 1 ? "s" : ""}</strong> will be seeded from the <span className="capitalize">{productType}</span> product template
+                    {loanAmount ? (
+                      <> — estimated total: <strong>${(feeDefaultsList ?? []).reduce((sum, fd) => {
+                        const loan = parseFloat(loanAmount) || 0;
+                        return sum + (fd.feeType === "percent" ? (loan * parseFloat(String(fd.feeValue))) / 100 : parseFloat(String(fd.feeValue)));
+                      }, 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></>
+                    ) : null}
+                  </span>
+                </div>
+              )}
+              {seedDefaults && feeDefaultCount === 0 && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Calculator className="w-4 h-4" />
+                  No fee defaults configured for the <span className="capitalize ml-1">{productType}</span> product — fees can be added manually after creation.
+                </div>
+              )}
             </CardContent>
           </Card>
         )}

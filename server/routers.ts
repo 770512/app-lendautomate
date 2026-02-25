@@ -1657,6 +1657,20 @@ const productFeeDefaultsRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       await deleteProductFeeDefault(input.id, tenantId);
     }),
+  reorder: protectedProcedure
+    .input(z.object({
+      productCode: z.string(),
+      orderedIds: z.array(z.number().int().positive()),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      await Promise.all(
+        input.orderedIds.map((id, idx) =>
+          updateProductFeeDefault(id, tenantId, { sortOrder: idx })
+        )
+      );
+    }),
 });
 // ─────────────────────────────────────────────
 // APP ROUTER

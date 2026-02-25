@@ -67,6 +67,40 @@ function SortableCondRow({ cond, onDelete }: { cond: CondTemplate; onDelete: () 
   );
 }
 
+type FeeDefaultItem = { id: number; feeName: string; feeType: string; feeValue: string | number; feeCategory: string; isRequired: boolean; notes?: string | null };
+function FeeDefaultRow({ fd, idx, total, onEdit, onDelete, onMoveUp, onMoveDown }: { fd: FeeDefaultItem; idx: number; total: number; onEdit: () => void; onDelete: () => void; onMoveUp: () => void; onMoveDown: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: fd.id });
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  return (
+    <div ref={setNodeRef} style={style} className="flex items-center justify-between p-2 rounded-md border bg-muted/20 group">
+      <div className="flex items-center gap-2">
+        <button {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing text-muted-foreground hover:text-foreground p-0.5 rounded" tabIndex={-1}>
+          <GripVertical className="w-4 h-4" />
+        </button>
+        <div>
+          <p className="text-sm font-medium">{fd.feeName}</p>
+          <p className="text-xs text-muted-foreground capitalize">
+            {fd.feeCategory.replace(/_/g, " ")} · {fd.feeType === "percent" ? `${fd.feeValue}%` : `$${Number(fd.feeValue).toLocaleString()}`} · {fd.isRequired ? "Required" : "Optional"}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-1">
+        <button className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={idx === 0} onClick={onMoveUp}>
+          <ChevronUp className="w-3.5 h-3.5" />
+        </button>
+        <button className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={idx === total - 1} onClick={onMoveDown}>
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+        <button className="h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-primary" onClick={onEdit}>
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+        <button className="h-6 w-6 flex items-center justify-center rounded text-destructive hover:bg-destructive/10" onClick={onDelete}>
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
 const PRODUCT_LABELS: Record<string, { label: string; color: string }> = {
   bridge: { label: "Bridge Loan", color: "bg-blue-100 text-blue-800" },
   construction: { label: "Construction Loan", color: "bg-green-100 text-green-800" },
@@ -328,6 +362,17 @@ export default function TenantConfig() {
     onSuccess: () => refetchProductFeeDefaults(),
     onError: (e) => toast.error(e.message),
   });
+  const updateFeeDefault = trpc.productFeeDefaults.update.useMutation({
+    onSuccess: () => { toast.success("Fee default updated"); setEditingFeeId(null); refetchProductFeeDefaults(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const reorderFeeDefaults = trpc.productFeeDefaults.reorder.useMutation({
+    onSuccess: () => refetchProductFeeDefaults(),
+    onError: (e) => toast.error(e.message),
+  });
+  const [editingFeeId, setEditingFeeId] = useState<number | null>(null);
+  const [editingFeeData, setEditingFeeData] = useState<{ feeName: string; feeType: "percent" | "flat"; feeValue: string; feeCategory: "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other"; isRequired: boolean; notes: string } | null>(null);
+  const [previewLoanAmount, setPreviewLoanAmount] = useState("500000");
   // Draw schedule template dialog state
   const [drawScheduleDialogOpen, setDrawScheduleDialogOpen] = useState(false);
   const [drawScheduleProductId, setDrawScheduleProductId] = useState<number | null>(null);
