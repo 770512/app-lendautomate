@@ -1354,6 +1354,8 @@ const dashboardRouter = router({
           completedAt: e.completedAt ? e.completedAt.toISOString() : null,
           voidedAt: e.voidedAt ? e.voidedAt.toISOString() : null,
           voidReason: e.voidReason ?? null,
+          snoozedUntil: e.snoozedUntil ? e.snoozedUntil.toISOString() : null,
+          isSnoozed: e.snoozedUntil != null && new Date(e.snoozedUntil) > new Date(),
           createdAt: e.createdAt,
         };
       });

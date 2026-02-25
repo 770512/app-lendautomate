@@ -1256,3 +1256,18 @@
 - [x] E-Sign Queue age filter chips: Any Age / Overdue / 3-7 days / < 3 days — color-coded pill buttons with correct server-side minDaysOld mapping and client-side fresh/mid filtering
 - [x] Sprint 16 tests: 32 new tests covering reminder log schema, getESignReminderLog, bulkResendReminder log shape, auto-reminder cron exports/logic, age filter chip values/logic
 - [x] Total test suite: 470 tests passing (28 test files)
+
+## Sprint 17 — Reminder Log CSV, Per-Envelope Snooze, Reminders-Sent-Today Widget
+- [x] Schema migration: add snoozedUntil to esign_envelopes table
+- [x] snoozeEnvelope procedure (1–90 days, sets snoozedUntil)
+- [x] clearSnooze procedure (clears snoozedUntil)
+- [x] getESignReminderLogCsv procedure (returns CSV string for download)
+- [x] getRemindersSentToday procedure (returns total/manual/auto counts)
+- [x] getESignQueue returns snoozedUntil and isSnoozed fields
+- [x] Auto-reminder cron skips envelopes where snoozedUntil > now
+- [x] E-Sign Queue: Snooze Reminders menu item + dialog with 1–90d input and quick presets
+- [x] E-Sign Queue: Clear Snooze menu item for already-snoozed envelopes
+- [x] E-Sign Queue: Snoozed badge on status cell
+- [x] Reminder history panel: Download CSV button
+- [x] Dashboard: Reminders Sent Today widget (total/manual/auto breakdown, hidden when 0)
+- [x] Sprint 17 tests: 28 new tests, 498 total passing

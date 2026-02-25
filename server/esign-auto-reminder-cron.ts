@@ -9,7 +9,7 @@
  * are recorded in `esign_reminder_log` with triggeredBy = "auto".
  */
 import cron from "node-cron";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, sql, or, isNull, lt } from "drizzle-orm";
 import crypto from "crypto";
 import { getDb } from "./db";
 import {
@@ -109,6 +109,7 @@ export async function runESignAutoReminders(): Promise<void> {
     // Find all pending envelopes that are overdue for this tenant
     const cutoffDate = new Date(Date.now() - overdueDays * 86400000);
 
+    const now = new Date();
     const overdueEnvelopes = await db
       .select()
       .from(eSignEnvelopes)
@@ -116,7 +117,12 @@ export async function runESignAutoReminders(): Promise<void> {
         and(
           eq(eSignEnvelopes.tenantId, tenantId),
           inArray(eSignEnvelopes.status, ["sent", "delivered"]),
-          sql`${eSignEnvelopes.createdAt} <= ${cutoffDate.toISOString().slice(0, 19).replace("T", " ")}`
+          sql`${eSignEnvelopes.createdAt} <= ${cutoffDate.toISOString().slice(0, 19).replace("T", " ")}`,
+          // Skip envelopes that are currently snoozed
+          or(
+            isNull(eSignEnvelopes.snoozedUntil),
+            lt(eSignEnvelopes.snoozedUntil, now)
+          )
         )
       )
       .limit(100);

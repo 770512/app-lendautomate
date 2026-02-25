@@ -1448,6 +1448,7 @@ export const eSignEnvelopes = mysqlTable("esign_envelopes", {
   completedAt: timestamp("completedAt"),
   voidedAt: timestamp("voidedAt"),
   voidReason: text("voidReason"),
+  snoozedUntil: timestamp("snoozedUntil"),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

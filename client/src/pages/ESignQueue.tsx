@@ -61,6 +61,9 @@ import {
   Bot,
   User,
   XOctagon,
+  BellOff,
+  Moon,
+  Download,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -164,16 +167,45 @@ function ReminderLogPanel({
     { envelopeId: envelopeId! },
     { enabled: open && envelopeId != null }
   );
-
+  const { refetch: fetchCsv, isFetching: csvFetching } = trpc.esign.getESignReminderLogCsv.useQuery(
+    { envelopeId: envelopeId! },
+    { enabled: false }
+  );
+  const handleDownloadCsv = async () => {
+    const result = await fetchCsv();
+    const csv = result.data?.csv;
+    if (!csv) return;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `reminder-log-${envelopeId}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   return (
     <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       <SheetContent side="right" className="w-[400px] sm:w-[480px] overflow-y-auto">
         <SheetHeader className="pb-4 border-b">
-          <SheetTitle className="flex items-center gap-2 text-base">
-            <History className="w-4 h-4 text-violet-600" />
-            Reminder History
-          </SheetTitle>
-          <SheetDescription className="text-xs truncate">{subject}</SheetDescription>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <SheetTitle className="flex items-center gap-2 text-base">
+                <History className="w-4 h-4 text-violet-600" />
+                Reminder History
+              </SheetTitle>
+              <SheetDescription className="text-xs truncate mt-1">{subject}</SheetDescription>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadCsv}
+              disabled={csvFetching || isLoading || !logs || logs.length === 0}
+              className="flex-shrink-0 gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {csvFetching ? "Exporting…" : "CSV"}
+            </Button>
+          </div>
         </SheetHeader>
 
         <div className="pt-4 space-y-3">
@@ -251,6 +283,9 @@ export default function ESignQueue() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   // Reminder log panel
   const [logPanelEnvelope, setLogPanelEnvelope] = useState<{ id: number; subject: string } | null>(null);
+  // Snooze dialog
+  const [snoozeTarget, setSnoozeTarget] = useState<{ id: number; subject: string } | null>(null);
+  const [snoozeDays, setSnoozeDays] = useState(7);
 
   // Debounce search
   const handleSearchChange = (val: string) => {
@@ -304,6 +339,23 @@ export default function ESignQueue() {
     onError: (e) => toast.error(e.message),
   });
 
+  const snoozeMutation = trpc.esign.snoozeEnvelope.useMutation({
+    onSuccess: (result) => {
+      const until = new Date(result.snoozedUntil).toLocaleDateString();
+      toast.success(`Auto-reminders snoozed until ${until}`);
+      setSnoozeTarget(null);
+      setSnoozeDays(7);
+      utils.dashboard.getESignQueue.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const clearSnoozeMutation = trpc.esign.clearSnooze.useMutation({
+    onSuccess: () => {
+      toast.success("Snooze cleared — auto-reminders resumed");
+      utils.dashboard.getESignQueue.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const allItems = data?.items ?? [];
   const total = data?.total ?? 0;
   const pageSize = 50;
@@ -516,7 +568,17 @@ export default function ESignQueue() {
                         <span className="text-muted-foreground text-sm">—</span>
                       )}
                     </TableCell>
-                    <TableCell>{statusBadge(item.status, item.isOverdue)}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-col gap-1">
+                        {statusBadge(item.status, item.isOverdue)}
+                        {item.isSnoozed && (
+                          <Badge className="bg-violet-50 text-violet-700 border-violet-200 gap-1 text-[10px] px-1.5 py-0">
+                            <Moon className="w-2.5 h-2.5" />
+                            Snoozed
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -602,6 +664,26 @@ export default function ESignQueue() {
                               Void Envelope
                             </DropdownMenuItem>
                           )}
+                          {(item.status === "sent" || item.status === "delivered") && !item.isSnoozed && (
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setSnoozeTarget({ id: item.id, subject: item.subject });
+                                setSnoozeDays(7);
+                              }}
+                            >
+                              <Moon className="w-4 h-4 mr-2 text-violet-500" />
+                              Snooze Reminders
+                            </DropdownMenuItem>
+                          )}
+                          {(item.status === "sent" || item.status === "delivered") && item.isSnoozed && (
+                            <DropdownMenuItem
+                              onClick={() => clearSnoozeMutation.mutate({ envelopeId: item.id })}
+                              disabled={clearSnoozeMutation.isPending}
+                            >
+                              <BellOff className="w-4 h-4 mr-2 text-amber-500" />
+                              Clear Snooze
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </TableCell>
@@ -674,6 +756,57 @@ export default function ESignQueue() {
         </DialogContent>
       </Dialog>
 
+      {/* Snooze Dialog */}
+      <Dialog open={snoozeTarget != null} onOpenChange={(v) => { if (!v) { setSnoozeTarget(null); setSnoozeDays(7); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Moon className="w-4 h-4 text-violet-500" />
+              Snooze Auto-Reminders
+            </DialogTitle>
+            <DialogDescription>
+              Suppress automated reminders for <strong>"{snoozeTarget?.subject}"</strong> for the specified number of days.
+              Manual reminders can still be sent at any time.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="text-sm font-medium">Snooze duration</label>
+            <div className="flex items-center gap-3">
+              <Input
+                type="number"
+                min={1}
+                max={90}
+                value={snoozeDays}
+                onChange={e => setSnoozeDays(Math.max(1, Math.min(90, parseInt(e.target.value) || 1)))}
+                className="w-24"
+              />
+              <span className="text-sm text-muted-foreground">days</span>
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              {[3, 7, 14, 30].map(d => (
+                <Button key={d} variant={snoozeDays === d ? "default" : "outline"} size="sm" onClick={() => setSnoozeDays(d)}>
+                  {d}d
+                </Button>
+              ))}
+            </div>
+            {snoozeDays > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Auto-reminders will resume on {new Date(Date.now() + snoozeDays * 86400000).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setSnoozeTarget(null); setSnoozeDays(7); }}>Cancel</Button>
+            <Button
+              onClick={() => snoozeTarget && snoozeMutation.mutate({ envelopeId: snoozeTarget.id, snoozeDays })}
+              disabled={snoozeMutation.isPending}
+              className="bg-violet-600 hover:bg-violet-700 text-white"
+            >
+              {snoozeMutation.isPending ? "Snoozing…" : `Snooze for ${snoozeDays} day${snoozeDays !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* Reminder History Side Panel */}
       <ReminderLogPanel
         envelopeId={logPanelEnvelope?.id ?? null}

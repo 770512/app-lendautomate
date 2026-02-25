@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, gte, sql } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog } from "../../drizzle/schema";
@@ -610,5 +610,109 @@ export const esignRouter = router({
         ))
         .orderBy(desc(esignReminderLog.createdAt))
         .limit(50);
+    }),
+
+  // ─── Snooze envelope auto-reminders ────────────────────────────────────────
+  snoozeEnvelope: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      snoozeDays: z.number().int().min(1).max(90),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [envelope] = await db
+        .select({ id: eSignEnvelopes.id, status: eSignEnvelopes.status })
+        .from(eSignEnvelopes)
+        .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      const snoozedUntil = new Date(Date.now() + input.snoozeDays * 86400000);
+      await db
+        .update(eSignEnvelopes)
+        .set({ snoozedUntil, updatedAt: new Date() })
+        .where(eq(eSignEnvelopes.id, input.envelopeId));
+      return { success: true, snoozedUntil };
+    }),
+
+  // ─── Clear envelope snooze ─────────────────────────────────────────────────
+  clearSnooze: protectedProcedure
+    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [envelope] = await db
+        .select({ id: eSignEnvelopes.id })
+        .from(eSignEnvelopes)
+        .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      await db
+        .update(eSignEnvelopes)
+        .set({ snoozedUntil: null, updatedAt: new Date() })
+        .where(eq(eSignEnvelopes.id, input.envelopeId));
+      return { success: true };
+    }),
+
+  // ─── Export reminder log as CSV rows ───────────────────────────────────────
+  getESignReminderLogCsv: protectedProcedure
+    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { csv: "" };
+      const rows = await db
+        .select()
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.envelopeId, input.envelopeId),
+          eq(esignReminderLog.tenantId, tenantId),
+        ))
+        .orderBy(desc(esignReminderLog.createdAt))
+        .limit(500);
+      const header = "Timestamp (UTC),Triggered By,Actor,Envelope Subject,Recipients,Success,Error";
+      const lines = rows.map(r => [
+        r.createdAt ? new Date(r.createdAt).toISOString() : "",
+        r.triggeredBy ?? "",
+        r.actorName ?? "System",
+        `"${(r.envelopeSubject ?? "").replace(/"/g, '""')}"`,
+        r.recipientCount ?? 0,
+        r.success ? "Yes" : "No",
+        `"${(r.errorMessage ?? "").replace(/"/g, '""')}"`,
+      ].join(","));
+      return { csv: [header, ...lines].join("\n") };
+    }),
+
+  // ─── Count reminders sent today (for dashboard widget) ─────────────────────
+  getRemindersSentToday: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { total: 0, manual: 0, auto: 0 };
+      const startOfDay = new Date();
+      startOfDay.setUTCHours(0, 0, 0, 0);
+      const rows = await db
+        .select({
+          triggeredBy: esignReminderLog.triggeredBy,
+          count: sql<number>`COUNT(*)`
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, startOfDay),
+        ))
+        .groupBy(esignReminderLog.triggeredBy);
+      let manual = 0, auto = 0;
+      for (const r of rows) {
+        if (r.triggeredBy === "manual") manual = Number(r.count);
+        else if (r.triggeredBy === "auto") auto = Number(r.count);
+      }
+      return { total: manual + auto, manual, auto };
     }),
 });

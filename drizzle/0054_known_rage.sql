@@ -1,0 +1,1 @@
+ALTER TABLE `esign_envelopes` ADD `snoozedUntil` timestamp;

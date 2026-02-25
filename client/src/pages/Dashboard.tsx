@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  PenLine, CheckCircle2, AlertCircle, Settings, Timer,
+  PenLine, CheckCircle2, AlertCircle, Settings, Timer, Bell,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -104,6 +104,7 @@ export default function Dashboard() {
   const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
+  const { data: remindersSentToday, isLoading: remindersLoading } = trpc.esign.getRemindersSentToday.useQuery();
   const { data: tenantSettingsData } = trpc.tenants.getSettings.useQuery(
     { tenantId: localUser?.tenantId ?? 0 },
     { enabled: !!localUser?.tenantId }
@@ -966,6 +967,53 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
+          {/* Reminders Sent Today Widget */}
+          {(remindersLoading || (remindersSentToday && remindersSentToday.total > 0)) && (
+            <Card className="border shadow-sm">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-base flex items-center gap-1.5">
+                      <Bell className="w-4 h-4 text-violet-500" />
+                      Reminders Sent Today
+                      {!remindersLoading && remindersSentToday && remindersSentToday.total > 0 && (
+                        <span className="ml-1 text-xs font-semibold bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded-full">
+                          {remindersSentToday.total}
+                        </span>
+                      )}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">Auto and manual reminders fired since midnight UTC</CardDescription>
+                  </div>
+                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => navigate("/esign")}>
+                    View Queue <ArrowRight className="w-3 h-3 ml-1" />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="pt-0 pb-4">
+                {remindersLoading ? (
+                  <div className="flex gap-4">
+                    <Skeleton className="w-24 h-14 rounded-lg" />
+                    <Skeleton className="w-24 h-14 rounded-lg" />
+                  </div>
+                ) : remindersSentToday && remindersSentToday.total > 0 ? (
+                  <div className="flex gap-3">
+                    <div className="flex-1 rounded-lg bg-violet-50 border border-violet-100 px-3 py-2.5 text-center">
+                      <p className="text-2xl font-bold text-violet-700">{remindersSentToday.total}</p>
+                      <p className="text-xs text-violet-600 mt-0.5">Total</p>
+                    </div>
+                    <div className="flex-1 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5 text-center">
+                      <p className="text-2xl font-bold text-blue-700">{remindersSentToday.manual}</p>
+                      <p className="text-xs text-blue-600 mt-0.5">Manual</p>
+                    </div>
+                    <div className="flex-1 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2.5 text-center">
+                      <p className="text-2xl font-bold text-emerald-700">{remindersSentToday.auto}</p>
+                      <p className="text-xs text-emerald-600 mt-0.5">Auto</p>
+                    </div>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          )}
           {/* Aging Draws Widget */}
           {(agingDrawsLoading || (agingDraws && agingDraws.length > 0)) && (
             <Card className="border shadow-sm">
