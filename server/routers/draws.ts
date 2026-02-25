@@ -4,8 +4,9 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { getDb } from "../db";
-import { loans, brokers, brokerDealSubmissions } from "../../drizzle/schema";
-import { eq, and } from "drizzle-orm";
+import { storagePut } from "../storage";
+import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws } from "../../drizzle/schema";
+import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import {
   createDraw,
   getDrawById,
@@ -325,6 +326,158 @@ export const drawsRouter = router({
       return { success: true, transactionId: txId };
     }),
 
+  // ── Upload attachment to a draw ────────────────────────────────────────────
+  uploadAttachment: protectedProcedure
+    .input(z.object({
+      drawId: z.number().int().positive(),
+      loanId: z.number().int().positive(),
+      fileName: z.string().max(255),
+      mimeType: z.string().max(100),
+      fileSize: z.number().int().positive().max(20 * 1024 * 1024), // 20 MB cap
+      fileDataBase64: z.string(),
+      category: z.enum(["inspection_report", "draw_request", "invoice", "photo", "other"]).default("other"),
+      notes: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const draw = await getDrawById(input.drawId, tenantId);
+      if (!draw) throw new TRPCError({ code: "NOT_FOUND", message: "Draw not found" });
+      const ext = input.fileName.split(".").pop() ?? "bin";
+      const suffix = Math.random().toString(36).slice(2, 8);
+      const fileKey = `draw-attachments/${tenantId}/${input.drawId}/${suffix}.${ext}`;
+      const fileBuffer = Buffer.from(input.fileDataBase64, "base64");
+      const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.insert(drawAttachments).values({
+        drawId: input.drawId,
+        loanId: input.loanId,
+        tenantId,
+        uploadedBy: ctx.user.id,
+        fileName: input.fileName,
+        fileKey,
+        fileUrl: url,
+        mimeType: input.mimeType,
+        fileSize: input.fileSize,
+        category: input.category,
+        notes: input.notes ?? null,
+      });
+      return { url, fileKey, fileName: input.fileName };
+    }),
+
+  // ── List attachments for a draw ─────────────────────────────────────────────
+  listAttachments: protectedProcedure
+    .input(z.object({ drawId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      return db.select().from(drawAttachments)
+        .where(and(eq(drawAttachments.drawId, input.drawId), eq(drawAttachments.tenantId, tenantId)))
+        .orderBy(desc(drawAttachments.uploadedAt));
+    }),
+
+  // ── Delete attachment ───────────────────────────────────────────────────────
+  deleteAttachment: protectedProcedure
+    .input(z.object({ attachmentId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(drawAttachments)
+        .where(and(eq(drawAttachments.id, input.attachmentId), eq(drawAttachments.tenantId, tenantId)));
+      return { success: true };
+    }),
+
+  // ── Draw Schedule Templates ─────────────────────────────────────────────────
+  listScheduleTemplates: protectedProcedure
+    .input(z.object({ loanProductId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      return db.select().from(drawScheduleTemplates)
+        .where(and(eq(drawScheduleTemplates.loanProductId, input.loanProductId), eq(drawScheduleTemplates.tenantId, tenantId)))
+        .orderBy(asc(drawScheduleTemplates.drawNumber));
+    }),
+
+  saveScheduleTemplates: protectedProcedure
+    .input(z.object({
+      loanProductId: z.number().int().positive(),
+      templates: z.array(z.object({
+        drawNumber: z.number().int().positive(),
+        label: z.string().max(100).optional(),
+        percentageOfBudget: z.number().min(0.01).max(100),
+        notes: z.string().max(500).optional(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Validate total <= 100%
+      const total = input.templates.reduce((s, t) => s + t.percentageOfBudget, 0);
+      if (total > 100.01) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `Total percentage (${total.toFixed(2)}%) exceeds 100%` });
+      }
+      // Replace all templates for this product
+      await db.delete(drawScheduleTemplates)
+        .where(and(eq(drawScheduleTemplates.loanProductId, input.loanProductId), eq(drawScheduleTemplates.tenantId, tenantId)));
+      if (input.templates.length > 0) {
+        await db.insert(drawScheduleTemplates).values(
+          input.templates.map(t => ({
+            tenantId,
+            loanProductId: input.loanProductId,
+            drawNumber: t.drawNumber,
+            label: t.label ?? null,
+            percentageOfBudget: String(t.percentageOfBudget),
+            notes: t.notes ?? null,
+          }))
+        );
+      }
+      return { success: true };
+    }),
+
+  // ── Get suggested draw amount from schedule template ─────────────────────────
+  getSuggestedDrawAmount: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { suggestedAmount: null, templateLabel: null, drawNumber: null };
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+      // Find loan product by productType code
+      const { loanProducts: loanProductsTable } = await import("../../drizzle/schema");
+      const productRows = await db.select({ id: loanProductsTable.id })
+        .from(loanProductsTable)
+        .where(and(eq(loanProductsTable.tenantId, tenantId), eq(loanProductsTable.code, loan.productType ?? "")))
+        .limit(1);
+      const product = productRows[0];
+      if (!product) return { suggestedAmount: null, templateLabel: null, drawNumber: null };
+      const stats = await getDrawStats(input.loanId, tenantId);
+      const nextDrawNumber = stats.drawCount + 1;
+      const templateRows = await db.select().from(drawScheduleTemplates)
+        .where(and(
+          eq(drawScheduleTemplates.loanProductId, product.id),
+          eq(drawScheduleTemplates.tenantId, tenantId),
+          eq(drawScheduleTemplates.drawNumber, nextDrawNumber)
+        ))
+        .limit(1);
+      const template = templateRows[0];
+      if (!template) return { suggestedAmount: null, templateLabel: null, drawNumber: nextDrawNumber };
+      const budget = parseDecimal(loan.constructionBudget);
+      const pct = parseDecimal(template.percentageOfBudget);
+      const suggestedAmount = budget > 0 ? Math.round(budget * pct / 100 * 100) / 100 : null;
+      return { suggestedAmount, templateLabel: template.label ?? null, drawNumber: nextDrawNumber, percentageOfBudget: pct };
+    }),
+
   // ── Reject draw ─────────────────────────────────────────────────────────────
   reject: protectedProcedure
     .input(z.object({
@@ -375,5 +528,95 @@ export const drawsRouter = router({
       });
 
       return { success: true };
+    }),
+
+  // ── Portfolio Disbursement Report ───────────────────────────────────────────
+  disbursementReport: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      const empty = { loans: [], summary: { totalBudget: 0, totalDisbursed: 0, totalHoldback: 0, totalApproved: 0, activeLoanCount: 0, disbursedCount: 0 } };
+      if (!db) return empty;
+
+      const CONSTRUCTION_TYPES = ["construction", "rehab", "fix_and_flip", "bridge_construction"];
+      const loanRows = await db
+        .select({
+          id: loans.id,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          productType: loans.productType,
+          constructionBudget: loans.constructionBudget,
+          holdbackBalance: loans.holdbackBalance,
+          numberOfDraws: loans.numberOfDraws,
+          status: loans.status,
+        })
+        .from(loans)
+        .where(and(
+          eq(loans.tenantId, tenantId),
+          inArray(loans.productType, CONSTRUCTION_TYPES)
+        ))
+        .orderBy(desc(loans.id));
+
+      if (!loanRows.length) return empty;
+
+      const loanIds = loanRows.map(l => l.id);
+
+      const drawAgg = await db
+        .select({
+          loanId: constructionDraws.loanId,
+          totalDisbursed: sql<string>`COALESCE(SUM(CASE WHEN ${constructionDraws.status} = 'disbursed' THEN ${constructionDraws.disbursedAmount} ELSE 0 END), 0)`,
+          totalApproved: sql<string>`COALESCE(SUM(CASE WHEN ${constructionDraws.status} = 'approved' THEN ${constructionDraws.approvedAmount} ELSE 0 END), 0)`,
+          drawCount: sql<number>`COUNT(*)`,
+          disbursedCount: sql<number>`SUM(CASE WHEN ${constructionDraws.status} = 'disbursed' THEN 1 ELSE 0 END)`,
+          pendingCount: sql<number>`SUM(CASE WHEN ${constructionDraws.status} IN ('submitted', 'under_review', 'approved') THEN 1 ELSE 0 END)`,
+          lastDisbursedDate: sql<string | null>`MAX(CASE WHEN ${constructionDraws.status} = 'disbursed' THEN ${constructionDraws.disbursedDate} END)`,
+        })
+        .from(constructionDraws)
+        .where(and(
+          eq(constructionDraws.tenantId, tenantId),
+          inArray(constructionDraws.loanId, loanIds)
+        ))
+        .groupBy(constructionDraws.loanId);
+
+      const aggByLoan = new Map(drawAgg.map(a => [a.loanId, a]));
+
+      const loanData = loanRows.map(l => {
+        const agg = aggByLoan.get(l.id);
+        const budget = parseFloat(l.constructionBudget ?? "0");
+        const holdback = parseFloat(l.holdbackBalance ?? "0");
+        const disbursed = parseFloat(agg?.totalDisbursed ?? "0");
+        const approved = parseFloat(agg?.totalApproved ?? "0");
+        const pctDisbursed = budget > 0 ? Math.round((disbursed / budget) * 100) : 0;
+        return {
+          loanId: l.id,
+          loanNumber: l.loanNumber,
+          borrowerName: `${l.borrowerFirstName} ${l.borrowerLastName}`,
+          productType: l.productType,
+          loanStatus: l.status,
+          constructionBudget: budget,
+          holdbackBalance: holdback,
+          totalDisbursed: disbursed,
+          totalApproved: approved,
+          pctDisbursed,
+          drawCount: Number(agg?.drawCount ?? 0),
+          disbursedCount: Number(agg?.disbursedCount ?? 0),
+          pendingCount: Number(agg?.pendingCount ?? 0),
+          maxDraws: l.numberOfDraws ?? null,
+          lastDisbursedDate: agg?.lastDisbursedDate ?? null,
+        };
+      });
+
+      const summary = {
+        totalBudget: loanData.reduce((s, l) => s + l.constructionBudget, 0),
+        totalDisbursed: loanData.reduce((s, l) => s + l.totalDisbursed, 0),
+        totalHoldback: loanData.reduce((s, l) => s + l.holdbackBalance, 0),
+        totalApproved: loanData.reduce((s, l) => s + l.totalApproved, 0),
+        activeLoanCount: loanData.length,
+        disbursedCount: loanData.reduce((s, l) => s + l.disbursedCount, 0),
+      };
+
+      return { loans: loanData, summary };
     }),
 });

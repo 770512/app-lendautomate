@@ -2596,3 +2596,45 @@ export const constructionDraws = mysqlTable("construction_draws", {
 ]);
 export type ConstructionDraw = typeof constructionDraws.$inferSelect;
 export type InsertConstructionDraw = typeof constructionDraws.$inferInsert;
+
+// ─── Draw Attachments ─────────────────────────────────────────────────────────
+export const drawAttachments = mysqlTable("draw_attachments", {
+  id: int("id").autoincrement().primaryKey(),
+  drawId: int("drawId").notNull().references(() => constructionDraws.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  uploadedBy: int("uploadedBy").references(() => users.id),
+  fileName: varchar("fileName", { length: 255 }).notNull(),
+  fileKey: varchar("fileKey", { length: 500 }).notNull(),
+  fileUrl: varchar("fileUrl", { length: 1000 }).notNull(),
+  mimeType: varchar("mimeType", { length: 100 }).notNull(),
+  fileSize: int("fileSize").notNull(),
+  category: mysqlEnum("category", ["inspection_report", "draw_request", "invoice", "photo", "other"]).default("other").notNull(),
+  notes: text("notes"),
+  uploadedAt: timestamp("uploadedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_da_drawId").on(t.drawId),
+  index("idx_da_loanId").on(t.loanId),
+  index("idx_da_tenantId").on(t.tenantId),
+]);
+export type DrawAttachment = typeof drawAttachments.$inferSelect;
+export type InsertDrawAttachment = typeof drawAttachments.$inferInsert;
+
+// ─── Draw Schedule Templates ──────────────────────────────────────────────────
+// Per-product pre-defined draw schedule (e.g. 5 draws at 20% each)
+export const drawScheduleTemplates = mysqlTable("draw_schedule_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanProductId: int("loanProductId").notNull().references(() => loanProducts.id),
+  drawNumber: int("drawNumber").notNull(),           // 1-based position
+  label: varchar("label", { length: 100 }),          // e.g. "Foundation"
+  percentageOfBudget: decimal("percentageOfBudget", { precision: 5, scale: 2 }).notNull(), // e.g. 20.00
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_dst_tenantId").on(t.tenantId),
+  index("idx_dst_productId").on(t.loanProductId),
+]);
+export type DrawScheduleTemplate = typeof drawScheduleTemplates.$inferSelect;
+export type InsertDrawScheduleTemplate = typeof drawScheduleTemplates.$inferInsert;

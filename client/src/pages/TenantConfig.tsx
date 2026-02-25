@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -304,6 +304,31 @@ export default function TenantConfig() {
   });
   const deleteFeeDefault = trpc.productFeeDefaults.delete.useMutation({
     onSuccess: () => refetchProductFeeDefaults(),
+    onError: (e) => toast.error(e.message),
+  });
+  // Draw schedule template dialog state
+  const [drawScheduleDialogOpen, setDrawScheduleDialogOpen] = useState(false);
+  const [drawScheduleProductId, setDrawScheduleProductId] = useState<number | null>(null);
+  const [drawScheduleProductName, setDrawScheduleProductName] = useState("");
+  const [drawScheduleRows, setDrawScheduleRows] = useState<{ drawNumber: number; label: string; percentageOfBudget: string; notes: string }[]>([]);
+  const { data: existingScheduleTemplates, refetch: refetchScheduleTemplates } = trpc.draws.listScheduleTemplates.useQuery(
+    { loanProductId: drawScheduleProductId! },
+    { enabled: !!drawScheduleProductId }
+  );
+  useEffect(() => {
+    if (existingScheduleTemplates) {
+      setDrawScheduleRows(existingScheduleTemplates.map(t => ({
+        drawNumber: t.drawNumber,
+        label: t.label ?? "",
+        percentageOfBudget: t.percentageOfBudget ?? "",
+        notes: t.notes ?? "",
+      })));
+    } else if (drawScheduleProductId && drawScheduleDialogOpen) {
+      setDrawScheduleRows([{ drawNumber: 1, label: "", percentageOfBudget: "", notes: "" }]);
+    }
+  }, [existingScheduleTemplates, drawScheduleProductId, drawScheduleDialogOpen]);
+  const saveScheduleTemplates = trpc.draws.saveScheduleTemplates.useMutation({
+    onSuccess: () => { toast.success("Draw schedule saved"); setDrawScheduleDialogOpen(false); refetchScheduleTemplates(); },
     onError: (e) => toast.error(e.message),
   });
   const blankProduct = { name: "", code: "", category: "other", description: "", isEnabled: true, defaultRate: "", minRate: "", maxRate: "", defaultTermMonths: "", minTermMonths: "", maxTermMonths: "", maxLtv: "", minLoanAmount: "", maxLoanAmount: "", paymentType: "interest_only", originationFeeDefault: "", notes: "", sortOrder: 0 };
@@ -598,6 +623,11 @@ export default function TenantConfig() {
                               setProductDialogOpen(true);
                             }}
                           ><Pencil className="w-3.5 h-3.5" /></Button>
+                          {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(lp.category) && (
+                            <Button size="icon" variant="ghost" className="h-7 w-7" title="Draw schedule template"
+                              onClick={() => { setDrawScheduleProductId(lp.id); setDrawScheduleProductName(lp.name); setDrawScheduleDialogOpen(true); }}
+                            ><CalendarDays className="w-3.5 h-3.5 text-blue-600" /></Button>
+                          )}
                           <Button size="icon" variant="ghost" className="h-7 w-7" title={lp.isEnabled ? "Disable product" : "Enable product"}
                             onClick={() => toggleLoanProduct.mutate({ id: lp.id, tenantId, isEnabled: !lp.isEnabled })}
                           >{lp.isEnabled ? <ToggleRight className="w-4 h-4 text-green-600" /> : <ToggleLeft className="w-4 h-4 text-muted-foreground" />}</Button>
@@ -1050,6 +1080,68 @@ export default function TenantConfig() {
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setFeeDefaultsDialogOpen(false)}>Close</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          {/* DRAW SCHEDULE TEMPLATE DIALOG */}
+          <Dialog open={drawScheduleDialogOpen} onOpenChange={(open) => { setDrawScheduleDialogOpen(open); if (!open) { setDrawScheduleProductId(null); setDrawScheduleProductName(""); setDrawScheduleRows([]); } }}>
+            <DialogContent className="sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Draw Schedule Template — {drawScheduleProductName}</DialogTitle>
+                <DialogDescription>Define expected draw amounts as a percentage of the construction budget. These will auto-populate when a broker requests a draw on this product type.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3 py-2 max-h-[400px] overflow-y-auto pr-1">
+                <div className="grid grid-cols-12 gap-2 text-xs font-medium text-muted-foreground px-1">
+                  <span className="col-span-1">#</span>
+                  <span className="col-span-4">Label</span>
+                  <span className="col-span-3">% of Budget</span>
+                  <span className="col-span-3">Notes</span>
+                  <span className="col-span-1"></span>
+                </div>
+                {drawScheduleRows.map((row, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                    <span className="col-span-1 text-sm text-muted-foreground text-center">{row.drawNumber}</span>
+                    <Input className="col-span-4 h-8 text-sm" placeholder={`Draw ${row.drawNumber}`} value={row.label}
+                      onChange={e => setDrawScheduleRows(rows => rows.map((r, i) => i === idx ? { ...r, label: e.target.value } : r))} />
+                    <Input className="col-span-3 h-8 text-sm" type="number" min="0" max="100" step="0.1" placeholder="e.g. 20"
+                      value={row.percentageOfBudget}
+                      onChange={e => setDrawScheduleRows(rows => rows.map((r, i) => i === idx ? { ...r, percentageOfBudget: e.target.value } : r))} />
+                    <Input className="col-span-3 h-8 text-sm" placeholder="Optional note" value={row.notes}
+                      onChange={e => setDrawScheduleRows(rows => rows.map((r, i) => i === idx ? { ...r, notes: e.target.value } : r))} />
+                    <Button size="icon" variant="ghost" className="col-span-1 h-7 w-7 text-destructive hover:text-destructive"
+                      onClick={() => setDrawScheduleRows(rows => rows.filter((_, i) => i !== idx).map((r, i) => ({ ...r, drawNumber: i + 1 })))}>
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                ))}
+                <Button variant="outline" size="sm" className="w-full mt-1"
+                  onClick={() => setDrawScheduleRows(rows => [...rows, { drawNumber: rows.length + 1, label: "", percentageOfBudget: "", notes: "" }])}>
+                  <Plus className="w-3.5 h-3.5 mr-1" />Add Draw
+                </Button>
+                {drawScheduleRows.length > 0 && (() => {
+                  const total = drawScheduleRows.reduce((s, r) => s + (parseFloat(r.percentageOfBudget) || 0), 0);
+                  return (
+                    <p className={`text-xs text-right pr-1 ${Math.abs(total - 100) < 0.01 ? 'text-emerald-600' : 'text-amber-600'}`}>
+                      Total: {total.toFixed(1)}% {Math.abs(total - 100) < 0.01 ? '✓' : '(should equal 100%)'}
+                    </p>
+                  );
+                })()}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDrawScheduleDialogOpen(false)}>Cancel</Button>
+                <Button
+                  disabled={saveScheduleTemplates.isPending || drawScheduleRows.length === 0}
+                  onClick={() => drawScheduleProductId && saveScheduleTemplates.mutate({
+                    loanProductId: drawScheduleProductId,
+                    templates: drawScheduleRows.map(r => ({
+                      drawNumber: r.drawNumber,
+                      label: r.label || undefined,
+                      percentageOfBudget: parseFloat(String(r.percentageOfBudget)) || 0,
+                      notes: r.notes || undefined,
+                    }))
+                  })}>
+                  {saveScheduleTemplates.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : "Save Schedule"}
+                </Button>
               </DialogFooter>
             </DialogContent>
           </Dialog>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle } from "lucide-react";
+import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Draw {
@@ -80,6 +80,17 @@ function RequestDrawDialog({
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState("");
+
+  // Auto-populate from draw schedule template
+  const { data: suggested } = trpc.draws.getSuggestedDrawAmount.useQuery(
+    { loanId },
+    { enabled: open }
+  );
+  useEffect(() => {
+    if (open && suggested?.suggestedAmount != null && !amount) {
+      setAmount(String(suggested.suggestedAmount));
+    }
+  }, [open, suggested]);
 
   const create = trpc.draws.create.useMutation({
     onSuccess: () => {
@@ -419,13 +430,95 @@ function RejectDrawDialog({
   );
 }
 
+// ─── Attachments Panel ────────────────────────────────────────────────────────
+const CATEGORY_LABELS: Record<string, string> = {
+  inspection_report: "Inspection Report",
+  draw_request: "Draw Request",
+  invoice: "Invoice",
+  photo: "Photo",
+  other: "Other",
+};
+
+function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
+  const utils = trpc.useUtils();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [category, setCategory] = useState<"inspection_report" | "draw_request" | "invoice" | "photo" | "other">("other");
+
+  const { data: attachments, isLoading } = trpc.draws.listAttachments.useQuery({ drawId });
+  const deleteAttachment = trpc.draws.deleteAttachment.useMutation({
+    onSuccess: () => { utils.draws.listAttachments.invalidate({ drawId }); toast.success("Attachment removed"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const uploadAttachment = trpc.draws.uploadAttachment.useMutation({
+    onSuccess: () => { utils.draws.listAttachments.invalidate({ drawId }); toast.success("File uploaded"); setUploading(false); },
+    onError: (e) => { toast.error(e.message); setUploading(false); },
+  });
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast.error("File must be under 20 MB"); return; }
+    setUploading(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = (reader.result as string).split(",")[1];
+      uploadAttachment.mutate({ drawId, loanId, fileName: file.name, mimeType: file.type, fileSize: file.size, fileDataBase64: base64, category });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  function getFileIcon(mimeType: string) {
+    if (mimeType.startsWith("image/")) return <ImageIcon className="h-4 w-4 text-blue-500" />;
+    if (mimeType === "application/pdf") return <FileText className="h-4 w-4 text-red-500" />;
+    return <File className="h-4 w-4 text-muted-foreground" />;
+  }
+
+  return (
+    <div className="pt-3 border-t mt-3">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-sm font-medium flex items-center gap-1.5"><Paperclip className="h-4 w-4" /> Attachments</span>
+        <div className="flex items-center gap-2">
+          <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
+            <SelectTrigger className="h-7 text-xs w-36"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Object.entries(CATEGORY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" className="h-7 text-xs" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
+            <Upload className="h-3.5 w-3.5 mr-1" />{uploading ? "Uploading…" : "Upload"}
+          </Button>
+          <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx" onChange={handleFileChange} />
+        </div>
+      </div>
+      {isLoading ? <Skeleton className="h-10 w-full" /> : !attachments?.length ? (
+        <p className="text-xs text-muted-foreground py-2">No attachments yet. Upload inspection reports, draw requests, or invoices.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {attachments.map((a) => (
+            <li key={a.id} className="flex items-center gap-2 rounded bg-muted/50 px-2 py-1.5 text-xs">
+              {getFileIcon(a.mimeType)}
+              <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" className="flex-1 truncate hover:underline text-foreground">{a.fileName}</a>
+              <span className="text-muted-foreground shrink-0">{CATEGORY_LABELS[a.category] ?? a.category}</span>
+              <Button variant="ghost" size="icon" className="h-5 w-5 shrink-0" onClick={() => deleteAttachment.mutate({ attachmentId: a.id })}>
+                <Trash2 className="h-3 w-3 text-destructive" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 // 6. View Detail Dialog
-function ViewDrawDialog({ draw, open, onClose }: { draw: Draw | null; open: boolean; onClose: () => void }) {
+function ViewDrawDialog({ draw, open, onClose, loanId }: { draw: Draw | null; open: boolean; onClose: () => void; loanId: number }) {
   if (!draw) return null;
   const badge = STATUS_BADGE[draw.status];
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             Draw #{draw.drawNumber}
@@ -444,7 +537,8 @@ function ViewDrawDialog({ draw, open, onClose }: { draw: Draw | null; open: bool
           {draw.notes && <div className="col-span-2"><span className="text-muted-foreground">Notes</span><div className="mt-1 rounded bg-muted p-2 text-xs">{draw.notes}</div></div>}
           {draw.rejectionReason && <div className="col-span-2"><span className="text-muted-foreground text-destructive">Rejection Reason</span><div className="mt-1 rounded bg-destructive/10 p-2 text-xs text-destructive">{draw.rejectionReason}</div></div>}
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>
+        <AttachmentsPanel drawId={draw.id} loanId={loanId} />
+        <DialogFooter className="pt-2"><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -582,7 +676,7 @@ export function DrawsTab({ loanId }: { loanId: number }) {
       <ApproveDrawDialog loanId={loanId} draw={approveDraw} open={!!approveDraw} onClose={() => setApproveDraw(null)} />
       <DisburseDrawDialog loanId={loanId} draw={disburseDraw} open={!!disburseDraw} onClose={() => setDisburseDraw(null)} />
       <RejectDrawDialog loanId={loanId} draw={rejectDraw} open={!!rejectDraw} onClose={() => setRejectDraw(null)} />
-      <ViewDrawDialog draw={viewDraw} open={!!viewDraw} onClose={() => setViewDraw(null)} />
+      <ViewDrawDialog draw={viewDraw} open={!!viewDraw} onClose={() => setViewDraw(null)} loanId={loanId} />
     </div>
   );
 }

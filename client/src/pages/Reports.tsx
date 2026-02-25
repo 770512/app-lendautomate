@@ -413,6 +413,200 @@ function BrokerReportTab() {
   );
 }
 
+// ── Construction Draws Report Tab ───────────────────────────────────────────
+function ConstructionDrawsReportTab() {
+  const { data, isLoading } = trpc.draws.disbursementReport.useQuery();
+  const [search, setSearch] = useState("");
+
+  const summary = data?.summary;
+  const loans = data?.loans ?? [];
+
+  const filtered = loans.filter(l =>
+    !search ||
+    l.loanNumber.toLowerCase().includes(search.toLowerCase()) ||
+    l.borrowerName.toLowerCase().includes(search.toLowerCase())
+  );
+
+  function fmtMoney(n: number) {
+    if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(2)}M`;
+    if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
+    return `$${n.toFixed(2)}`;
+  }
+
+  function exportDrawsCsv() {
+    if (!filtered.length) return;
+    exportCsv(filtered.map(l => ({
+      "Loan #": l.loanNumber,
+      "Borrower": l.borrowerName,
+      "Product Type": l.productType,
+      "Loan Status": l.loanStatus,
+      "Construction Budget": l.constructionBudget,
+      "Total Disbursed": l.totalDisbursed,
+      "Holdback Remaining": l.holdbackBalance,
+      "Pending Approval": l.totalApproved,
+      "% Disbursed": l.pctDisbursed,
+      "Total Draws": l.drawCount,
+      "Disbursed Draws": l.disbursedCount,
+      "Pending Draws": l.pendingCount,
+      "Max Draws": l.maxDraws ?? "Unlimited",
+      "Last Disbursed": l.lastDisbursedDate ? new Date(l.lastDisbursedDate).toLocaleDateString() : "",
+    })), `construction-draws-report-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
+
+  const PRODUCT_LABELS: Record<string, string> = {
+    construction: "Construction",
+    rehab: "Rehab",
+    fix_and_flip: "Fix & Flip",
+    bridge_construction: "Bridge Construction",
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="text-base font-semibold">Construction Draw Disbursement Report</h2>
+          <p className="text-sm text-muted-foreground mt-0.5">Portfolio-level view of all construction loans — budget vs. disbursed vs. holdback</p>
+        </div>
+        <Button variant="outline" size="sm" onClick={exportDrawsCsv} disabled={!filtered.length}>
+          <Download className="w-4 h-4 mr-1.5" /> Export CSV
+        </Button>
+      </div>
+
+      {/* Summary KPI cards */}
+      {isLoading ? (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <Card><CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Active Construction Loans</p>
+            <p className="text-2xl font-bold mt-1">{summary?.activeLoanCount ?? 0}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Total Budget</p>
+            <p className="text-2xl font-bold mt-1 text-indigo-500">{fmtMoney(summary?.totalBudget ?? 0)}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Total Disbursed</p>
+            <p className="text-2xl font-bold mt-1 text-green-600">{fmtMoney(summary?.totalDisbursed ?? 0)}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Holdback Remaining</p>
+            <p className="text-2xl font-bold mt-1 text-amber-500">{fmtMoney(summary?.totalHoldback ?? 0)}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Pending Approval</p>
+            <p className="text-2xl font-bold mt-1 text-blue-500">{fmtMoney(summary?.totalApproved ?? 0)}</p>
+          </CardContent></Card>
+          <Card><CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground">Disbursements Made</p>
+            <p className="text-2xl font-bold mt-1">{summary?.disbursedCount ?? 0}</p>
+          </CardContent></Card>
+        </div>
+      )}
+
+      {/* Budget utilization bar chart */}
+      {!isLoading && loans.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm font-semibold">Budget Utilization by Loan</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={Math.max(120, loans.length * 36)}>
+              <BarChart data={loans.slice(0, 15).map(l => ({ name: l.loanNumber, disbursed: l.totalDisbursed, holdback: l.holdbackBalance, approved: l.totalApproved }))} layout="vertical" margin={{ left: 16, right: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" tickFormatter={v => fmtMoney(v)} tick={{ fontSize: 11 }} />
+                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={70} />
+                <Tooltip formatter={(v: number) => fmtMoney(v)} />
+                <Legend />
+                <Bar dataKey="disbursed" name="Disbursed" fill="#22c55e" stackId="a" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="approved" name="Approved (Pending)" fill="#3b82f6" stackId="a" />
+                <Bar dataKey="holdback" name="Holdback Remaining" fill="#f59e0b" stackId="a" radius={[0, 4, 4, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Drill-down table */}
+      <Card>
+        <CardHeader className="pb-2 pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle className="text-sm font-semibold">Per-Loan Breakdown</CardTitle>
+            <Input
+              className="w-52 h-8 text-sm"
+              placeholder="Search loan # or borrower…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-4 space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
+          ) : filtered.length === 0 ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              {loans.length === 0 ? "No construction loans found in the portfolio." : "No loans match your search."}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/30">
+                    <th className="text-left px-4 py-2.5 font-medium text-xs text-muted-foreground">Loan #</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-xs text-muted-foreground">Borrower</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-xs text-muted-foreground">Product</th>
+                    <th className="text-right px-4 py-2.5 font-medium text-xs text-muted-foreground">Budget</th>
+                    <th className="text-right px-4 py-2.5 font-medium text-xs text-muted-foreground">Disbursed</th>
+                    <th className="text-right px-4 py-2.5 font-medium text-xs text-muted-foreground">Holdback</th>
+                    <th className="text-right px-4 py-2.5 font-medium text-xs text-muted-foreground">% Done</th>
+                    <th className="text-center px-4 py-2.5 font-medium text-xs text-muted-foreground">Draws</th>
+                    <th className="text-center px-4 py-2.5 font-medium text-xs text-muted-foreground">Pending</th>
+                    <th className="text-left px-4 py-2.5 font-medium text-xs text-muted-foreground">Last Disbursed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((l, i) => (
+                    <tr key={l.loanId} className={`border-b border-border/50 ${i % 2 === 0 ? "" : "bg-muted/20"}`}>
+                      <td className="px-4 py-2.5 font-mono text-xs font-semibold">{l.loanNumber}</td>
+                      <td className="px-4 py-2.5">{l.borrowerName}</td>
+                      <td className="px-4 py-2.5">
+                        <Badge variant="outline" className="text-xs">{PRODUCT_LABELS[l.productType] ?? l.productType}</Badge>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-medium">{fmtMoney(l.constructionBudget)}</td>
+                      <td className="px-4 py-2.5 text-right text-green-600 font-medium">{fmtMoney(l.totalDisbursed)}</td>
+                      <td className="px-4 py-2.5 text-right text-amber-500 font-medium">{fmtMoney(l.holdbackBalance)}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <div className="w-16 h-1.5 rounded-full bg-muted overflow-hidden">
+                            <div className="h-full bg-green-500 rounded-full" style={{ width: `${Math.min(100, l.pctDisbursed)}%` }} />
+                          </div>
+                          <span className="text-xs font-medium w-8 text-right">{l.pctDisbursed}%</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 text-center text-xs">
+                        {l.disbursedCount}/{l.maxDraws ?? l.drawCount} <span className="text-muted-foreground">({l.drawCount} total)</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-center">
+                        {l.pendingCount > 0 ? <Badge variant="secondary" className="text-xs">{l.pendingCount}</Badge> : <span className="text-muted-foreground text-xs">—</span>}
+                      </td>
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                        {l.lastDisbursedDate ? new Date(l.lastDisbursedDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export default function Reports() {
   const currentYear = new Date().getFullYear();
@@ -618,6 +812,10 @@ export default function Reports() {
           <TabsTrigger value="brokers" className="gap-1.5">
             <Users className="w-3.5 h-3.5" />
             Broker Report
+          </TabsTrigger>
+          <TabsTrigger value="construction_draws" className="gap-1.5">
+            <BarChart2 className="w-3.5 h-3.5" />
+            Construction Draws
           </TabsTrigger>
         </TabsList>
 
@@ -1604,9 +1802,13 @@ export default function Reports() {
             </div>
           )}
         </TabsContent>
-        {/* ── Broker Report Tab ──────────────────────────────────────────── */}
+         {/* ── Broker Report Tab ────────────────────────────────────────── */}
         <TabsContent value="brokers" className="space-y-6 mt-4">
           <BrokerReportTab />
+        </TabsContent>
+        {/* ── Construction Draws Report Tab ──────────────────────────────── */}
+        <TabsContent value="construction_draws" className="space-y-6 mt-4">
+          <ConstructionDrawsReportTab />
         </TabsContent>
       </Tabs>
       {/* ── Create Schedule Dialogg ─────────────────────────────────────────── */}

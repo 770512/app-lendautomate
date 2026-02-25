@@ -1111,3 +1111,14 @@
 - [x] Phase 6: DealDetail integration — DrawSummaryCard on Overview tab for funded construction deals
 - [x] Phase 7: Notifications — notifyOwner on create/submit/disburse/reject; broker email on approve/reject; borrower email on disburse
 - [x] Phase 8: Tests — 18 draws.test.ts tests covering full lifecycle, holdback guards, concurrent overage, status transitions
+
+## Construction Draw Extensions
+- [ ] Feature 1: draw_attachments table + migration
+- [ ] Feature 1: draws.uploadAttachment, draws.listAttachments, draws.deleteAttachment tRPC procedures
+- [ ] Feature 1: Attachments panel in DrawsTab draw detail dialog
+- [ ] Feature 2: draw_schedule_templates table + migration
+- [ ] Feature 2: loanProducts.setDrawSchedule, loanProducts.getDrawSchedule tRPC procedures
+- [ ] Feature 2: Draw schedule editor on Loan Products page
+- [ ] Feature 2: Auto-populate requested amount in draw request dialog from schedule template
+- [ ] Feature 3: draws.getPortfolioReport tRPC procedure (portfolio-level + per-loan stats)
+- [ ] Feature 3: Construction Draws tab on Reports page with per-loan drill-down table

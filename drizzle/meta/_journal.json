@@ -323,6 +323,13 @@
       "when": 1771955927188,
       "tag": "0045_nasty_next_avengers",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "5",
+      "when": 1771986674877,
+      "tag": "0046_smart_thor_girl",
+      "breakpoints": true
     }
   ]
 }
