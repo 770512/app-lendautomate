@@ -1,0 +1,1 @@
+ALTER TABLE `scheduled_reports` MODIFY COLUMN `reportType` enum('portfolio_summary','origination_trend','pipeline_funnel','lo_performance','fund_performance','delinquency_report','broker_report','construction_draws') NOT NULL;

@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { scheduledReports } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
-import { runBrokerReport } from "../scheduled-reports-cron";
+import { runBrokerReport, runConstructionDrawsReport } from "../scheduled-reports-cron";
 
 function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
   const now = new Date();
@@ -46,7 +46,7 @@ export const scheduledReportsRouter = router({
   create: protectedProcedure
     .input(z.object({
       name: z.string().min(1).max(200),
-      reportType: z.enum(["portfolio_summary", "origination_trend", "pipeline_funnel", "lo_performance", "fund_performance", "delinquency_report", "broker_report"]),
+      reportType: z.enum(["portfolio_summary", "origination_trend", "pipeline_funnel", "lo_performance", "fund_performance", "delinquency_report", "broker_report", "construction_draws"]),
       frequency: z.enum(["daily", "weekly", "monthly", "quarterly"]),
       dayOfWeek: z.number().min(0).max(6).optional(),
       dayOfMonth: z.number().min(1).max(31).optional(),

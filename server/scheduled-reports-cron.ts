@@ -6,7 +6,7 @@
 
 import { and, eq, lte, or, isNull } from "drizzle-orm";
 import { getDb } from "./db";
-import { scheduledReports, brokerDealSubmissions, brokers, brokerages } from "../drizzle/schema";
+import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 // ─── Status pill styles ──────────────────────────────────────────────────────
@@ -242,6 +242,148 @@ export async function runBrokerReport(report: typeof scheduledReports.$inferSele
   }
 }
 
+// ─── Construction Draws Report ───────────────────────────────────────────────
+function buildConstructionDrawsEmail(opts: {
+  reportName: string;
+  periodLabel: string;
+  summary: { totalBudget: number; totalDisbursed: number; totalHoldback: number; activeLoanCount: number };
+  loanRows: Array<{ loanNumber: string; borrowerName: string; budget: number; disbursed: number; pctDisbursed: number; pendingCount: number }>;
+}): string {
+  const fmt = (n: number) =>
+    n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}M` : n >= 1_000 ? `$${(n / 1_000).toFixed(1)}K` : `$${n.toFixed(2)}`;
+  const rows = opts.loanRows.map(r => `
+    <tr style="border-bottom:1px solid #e5e7eb;">
+      <td style="padding:9px 12px;font-weight:600;">${r.loanNumber}</td>
+      <td style="padding:9px 12px;">${r.borrowerName}</td>
+      <td style="padding:9px 12px;text-align:right;">${fmt(r.budget)}</td>
+      <td style="padding:9px 12px;text-align:right;">${fmt(r.disbursed)}</td>
+      <td style="padding:9px 12px;text-align:center;">${r.pctDisbursed.toFixed(1)}%</td>
+      <td style="padding:9px 12px;text-align:center;">${r.pendingCount}</td>
+    </tr>`).join("");
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>${opts.reportName}</title></head>
+<body style="font-family:Inter,Arial,sans-serif;background:#f9fafb;margin:0;padding:0;">
+  <div style="max-width:720px;margin:32px auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
+    <div style="background:#1e3a5f;padding:24px 32px;">
+      <h1 style="color:#fff;margin:0;font-size:20px;">🏗️ ${opts.reportName}</h1>
+      <p style="color:#93c5fd;margin:6px 0 0;font-size:14px;">${opts.periodLabel}</p>
+    </div>
+    <div style="padding:24px 32px;">
+      <div style="display:flex;gap:16px;margin-bottom:24px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:140px;background:#f0fdf4;border-radius:6px;padding:14px 16px;">
+          <p style="color:#166534;font-size:11px;font-weight:600;margin:0 0 4px;text-transform:uppercase;">Total Budget</p>
+          <p style="color:#14532d;font-size:20px;font-weight:700;margin:0;">${fmt(opts.summary.totalBudget)}</p>
+        </div>
+        <div style="flex:1;min-width:140px;background:#eff6ff;border-radius:6px;padding:14px 16px;">
+          <p style="color:#1d4ed8;font-size:11px;font-weight:600;margin:0 0 4px;text-transform:uppercase;">Disbursed</p>
+          <p style="color:#1e3a8a;font-size:20px;font-weight:700;margin:0;">${fmt(opts.summary.totalDisbursed)}</p>
+        </div>
+        <div style="flex:1;min-width:140px;background:#fffbeb;border-radius:6px;padding:14px 16px;">
+          <p style="color:#92400e;font-size:11px;font-weight:600;margin:0 0 4px;text-transform:uppercase;">Holdback</p>
+          <p style="color:#78350f;font-size:20px;font-weight:700;margin:0;">${fmt(opts.summary.totalHoldback)}</p>
+        </div>
+        <div style="flex:1;min-width:140px;background:#f5f3ff;border-radius:6px;padding:14px 16px;">
+          <p style="color:#5b21b6;font-size:11px;font-weight:600;margin:0 0 4px;text-transform:uppercase;">Active Loans</p>
+          <p style="color:#4c1d95;font-size:20px;font-weight:700;margin:0;">${opts.summary.activeLoanCount}</p>
+        </div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <thead>
+          <tr style="background:#f3f4f6;text-align:left;">
+            <th style="padding:9px 12px;color:#6b7280;font-weight:600;">Loan #</th>
+            <th style="padding:9px 12px;color:#6b7280;font-weight:600;">Borrower</th>
+            <th style="padding:9px 12px;color:#6b7280;font-weight:600;text-align:right;">Budget</th>
+            <th style="padding:9px 12px;color:#6b7280;font-weight:600;text-align:right;">Disbursed</th>
+            <th style="padding:9px 12px;color:#6b7280;font-weight:600;text-align:center;">% Done</th>
+            <th style="padding:9px 12px;color:#6b7280;font-weight:600;text-align:center;">Pending</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div style="background:#f9fafb;padding:16px 32px;border-top:1px solid #e5e7eb;">
+      <p style="color:#9ca3af;font-size:12px;margin:0;">Automated report from LendAutomate. Log in to view the full Construction Draws report.</p>
+    </div>
+  </div>
+</body></html>`;
+}
+
+export async function runConstructionDrawsReport(report: typeof scheduledReports.$inferSelect): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const { sql: drizzleSql, inArray, asc } = await import("drizzle-orm");
+
+  // Get all construction/bridge-construction loans for this tenant
+  const loanRows = await db
+    .select({
+      loanId: loans.id,
+      loanNumber: loans.loanNumber,
+      borrowerFirstName: loans.borrowerFirstName,
+      borrowerLastName: loans.borrowerLastName,
+      constructionBudget: loans.constructionBudget,
+      holdbackBalance: loans.holdbackBalance,
+    })
+    .from(loans)
+    .where(
+      and(
+        eq(loans.tenantId, report.tenantId),
+        inArray(loans.productType, ["construction", "bridge_construction"])
+      )
+    )
+    .limit(200);
+
+  if (!loanRows.length) return;
+
+  const loanIds = loanRows.map(l => l.loanId);
+  const drawAggs = await db
+    .select({
+      loanId: constructionDraws.loanId,
+      totalDisbursed: drizzleSql<string>`sum(case when ${constructionDraws.status} = 'disbursed' then cast(${constructionDraws.disbursedAmount} as decimal(15,2)) else 0 end)`,
+      pendingCount: drizzleSql<string>`sum(case when ${constructionDraws.status} in ('submitted','under_review','approved') then 1 else 0 end)`,
+    })
+    .from(constructionDraws)
+    .where(inArray(constructionDraws.loanId, loanIds))
+    .groupBy(constructionDraws.loanId);
+
+  const aggMap = new Map(drawAggs.map(a => [a.loanId, a]));
+
+  const processedLoans = loanRows.map(l => {
+    const agg = aggMap.get(l.loanId);
+    const budget = parseFloat(l.constructionBudget ?? "0");
+    const disbursed = parseFloat(agg?.totalDisbursed ?? "0");
+    const pctDisbursed = budget > 0 ? (disbursed / budget) * 100 : 0;
+    return {
+      loanNumber: l.loanNumber,
+      borrowerName: `${l.borrowerFirstName} ${l.borrowerLastName}`,
+      budget,
+      disbursed,
+      pctDisbursed,
+      pendingCount: Number(agg?.pendingCount ?? 0),
+    };
+  });
+
+  const summary = {
+    totalBudget: processedLoans.reduce((s, l) => s + l.budget, 0),
+    totalDisbursed: processedLoans.reduce((s, l) => s + l.disbursed, 0),
+    totalHoldback: loanRows.reduce((s, l) => s + parseFloat(l.holdbackBalance ?? "0"), 0),
+    activeLoanCount: loanRows.length,
+  };
+
+  const now = new Date();
+  const periodLabel = report.frequency === "weekly"
+    ? `Week of ${new Date(now.getTime() - 7 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+    : report.frequency === "monthly" ? `Month of ${now.toLocaleDateString("en-US", { month: "long", year: "numeric" })}`
+    : `As of ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+
+  const html = buildConstructionDrawsEmail({ reportName: report.name, periodLabel, summary, loanRows: processedLoans });
+
+  let recipients: string[] = [];
+  try { recipients = JSON.parse(report.recipients); } catch { recipients = []; }
+  for (const to of recipients) {
+    await sendEmail({ to, subject: `[LendAutomate] ${report.name} — ${periodLabel}`, html });
+  }
+}
+
 // ─── Cron runner ─────────────────────────────────────────────────────────────
 export function startScheduledReportsCron(): void {
   // Run once on startup (in case server was down during a scheduled window)
@@ -271,6 +413,8 @@ async function runDueReports(): Promise<void> {
       try {
         if (report.reportType === "broker_report") {
           await runBrokerReport(report);
+        } else if (report.reportType === "construction_draws") {
+          await runConstructionDrawsReport(report);
         }
         const next = computeNextRunAt(report.frequency, report.dayOfWeek, report.dayOfMonth);
         await db

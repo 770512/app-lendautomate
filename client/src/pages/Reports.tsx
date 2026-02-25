@@ -1756,6 +1756,7 @@ export default function Reports() {
                   lo_performance: "LO Performance",
                   fund_performance: "Fund Performance",
                   delinquency_report: "Delinquency Report",
+                  construction_draws: "Construction Draws",
                 };
                 return (
                   <Card key={s.id} className={`border ${s.isActive ? "" : "opacity-60"}` }>
@@ -1833,6 +1834,7 @@ export default function Reports() {
                   <SelectItem value="lo_performance">LO Performance</SelectItem>
                   <SelectItem value="fund_performance">Fund Performance</SelectItem>
                   <SelectItem value="delinquency_report">Delinquency Report</SelectItem>
+                  <SelectItem value="construction_draws">Construction Draws</SelectItem>
                 </SelectContent>
               </Select>
             </div>

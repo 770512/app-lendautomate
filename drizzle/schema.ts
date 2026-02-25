@@ -2135,7 +2135,8 @@ export const scheduledReports = mysqlTable("scheduled_reports", {
   name: varchar("name", { length: 200 }).notNull(),
   reportType: mysqlEnum("reportType", [
     "portfolio_summary", "origination_trend", "pipeline_funnel",
-    "lo_performance", "fund_performance", "delinquency_report", "broker_report"
+    "lo_performance", "fund_performance", "delinquency_report", "broker_report",
+    "construction_draws"
   ]).notNull(),
   frequency: mysqlEnum("frequency", ["daily", "weekly", "monthly", "quarterly"]).notNull(),
   dayOfWeek: int("dayOfWeek"), // 0-6 for weekly (0=Sunday)

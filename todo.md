@@ -1122,3 +1122,8 @@
 - [ ] Feature 2: Auto-populate requested amount in draw request dialog from schedule template
 - [ ] Feature 3: draws.getPortfolioReport tRPC procedure (portfolio-level + per-loan stats)
 - [ ] Feature 3: Construction Draws tab on Reports page with per-loan drill-down table
+## Construction Draw Sprint 2
+- [x] Feature A: Photo gallery — inline image grid in AttachmentsPanel for photo-category attachments with lightbox preview
+- [x] Feature B: Draw aging alerts cron — flag draws stuck in submitted/under_review for >N days, dashboard widget, daily email digest
+- [x] Feature B: getAgingDraws tRPC procedure for dashboard widget
+- [x] Feature C: Construction Draws report type in scheduledReports schema enum + router + cron runner + email template

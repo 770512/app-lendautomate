@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  PenLine, CheckCircle2, AlertCircle, Settings,
+  PenLine, CheckCircle2, AlertCircle, Settings, Timer,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -105,6 +105,7 @@ export default function Dashboard() {
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
+  const { data: agingDraws, isLoading: agingDrawsLoading } = trpc.draws.getAgingDraws.useQuery({ thresholdDays: 5 });
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
   const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5, period: leaderboardPeriod });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
@@ -953,6 +954,81 @@ export default function Dashboard() {
               )}
             </CardContent>
           </Card>
+
+          {/* Aging Draws Widget */}
+          {(agingDrawsLoading || (agingDraws && agingDraws.length > 0)) && (
+            <Card className="border shadow-sm">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-base flex items-center gap-1.5">
+                      <Timer className="w-4 h-4 text-amber-500" />
+                      Aging Draw Requests
+                      {!agingDrawsLoading && agingDraws && agingDraws.length > 0 && (
+                        <span className="ml-1 text-xs font-semibold bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full">
+                          {agingDraws.length}
+                        </span>
+                      )}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">Draws pending &gt;5 days without action</CardDescription>
+                  </div>
+                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => navigate("/reports?tab=construction_draws")}>
+                    View Report
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                {agingDrawsLoading ? (
+                  <div className="px-4 py-3 space-y-2.5">
+                    {Array.from({ length: 3 }).map((_, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <Skeleton className="w-8 h-8 rounded-full flex-shrink-0" />
+                        <div className="flex-1 space-y-1">
+                          <Skeleton className="w-36 h-3.5 rounded" />
+                          <Skeleton className="w-24 h-3 rounded" />
+                        </div>
+                        <Skeleton className="w-10 h-5 rounded" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="divide-y">
+                    {(agingDraws ?? []).slice(0, 8).map((draw) => {
+                      const urgency = draw.ageDays >= 10
+                        ? { badge: "bg-red-100 text-red-700", dot: "bg-red-500" }
+                        : draw.ageDays >= 7
+                        ? { badge: "bg-orange-100 text-orange-700", dot: "bg-orange-500" }
+                        : { badge: "bg-amber-100 text-amber-700", dot: "bg-amber-400" };
+                      const fmtAmt = draw.requestedAmount >= 1_000_000
+                        ? `$${(draw.requestedAmount / 1_000_000).toFixed(1)}M`
+                        : `$${(draw.requestedAmount / 1_000).toFixed(0)}K`;
+                      return (
+                        <button
+                          key={draw.drawId}
+                          onClick={() => navigate(`/loans/${draw.loanId}`)}
+                          className="w-full px-4 py-2.5 text-left hover:bg-muted/40 transition-colors flex items-center gap-3"
+                        >
+                          <div className={`w-2 h-2 rounded-full flex-shrink-0 ${urgency.dot}`} />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-foreground truncate">{draw.borrowerName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {draw.loanNumber} · Draw #{draw.drawNumber} · {draw.status.replace("_", " ")}
+                            </p>
+                          </div>
+                          <div className="text-right flex-shrink-0">
+                            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded ${urgency.badge}`}>
+                              {draw.ageDays}d
+                            </span>
+                            <p className="text-xs text-muted-foreground mt-0.5">{fmtAmt}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           {/* Delinquency Alert */}
           {!isLoading && delinquentCount > 0 && (

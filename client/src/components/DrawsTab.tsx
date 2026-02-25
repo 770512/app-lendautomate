@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File } from "lucide-react";
+import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File, X as XIcon, ChevronLeft, ChevronRight, Grid3X3 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Draw {
@@ -439,11 +439,72 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: "Other",
 };
 
+// ── Photo Lightbox ────────────────────────────────────────────────────────────
+function PhotoLightbox({ photos, initialIndex, onClose }: {
+  photos: Array<{ id: number; fileUrl: string; fileName: string }>;
+  initialIndex: number;
+  onClose: () => void;
+}) {
+  const [idx, setIdx] = useState(initialIndex);
+  const photo = photos[idx];
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft") setIdx(i => Math.max(0, i - 1));
+      if (e.key === "ArrowRight") setIdx(i => Math.min(photos.length - 1, i + 1));
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [photos.length, onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85" onClick={onClose}>
+      <div className="relative max-w-4xl w-full mx-4" onClick={e => e.stopPropagation()}>
+        {/* Close */}
+        <button className="absolute -top-10 right-0 text-white/80 hover:text-white" onClick={onClose}>
+          <XIcon className="h-6 w-6" />
+        </button>
+        {/* Counter */}
+        <div className="absolute -top-8 left-0 text-white/70 text-sm">{idx + 1} / {photos.length} — {photo.fileName}</div>
+        {/* Image */}
+        <img src={photo.fileUrl} alt={photo.fileName} className="w-full max-h-[75vh] object-contain rounded-lg" />
+        {/* Prev/Next */}
+        {idx > 0 && (
+          <button className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-1.5" onClick={() => setIdx(i => i - 1)}>
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+        {idx < photos.length - 1 && (
+          <button className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full p-1.5" onClick={() => setIdx(i => i + 1)}>
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
+        {/* Thumbnail strip */}
+        {photos.length > 1 && (
+          <div className="flex gap-2 mt-3 overflow-x-auto pb-1 justify-center">
+            {photos.map((p, i) => (
+              <button key={p.id} onClick={() => setIdx(i)}
+                className={`shrink-0 w-14 h-14 rounded border-2 overflow-hidden transition-all ${
+                  i === idx ? "border-white" : "border-transparent opacity-60 hover:opacity-100"
+                }`}>
+                <img src={p.fileUrl} alt={p.fileName} className="w-full h-full object-cover" />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
   const utils = trpc.useUtils();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [category, setCategory] = useState<"inspection_report" | "draw_request" | "invoice" | "photo" | "other">("other");
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
 
   const { data: attachments, isLoading } = trpc.draws.listAttachments.useQuery({ drawId });
   const deleteAttachment = trpc.draws.deleteAttachment.useMutation({
@@ -475,10 +536,28 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
     return <File className="h-4 w-4 text-muted-foreground" />;
   }
 
+  const photos = (attachments ?? []).filter(a => a.mimeType.startsWith("image/"));
+  const nonPhotos = (attachments ?? []).filter(a => !a.mimeType.startsWith("image/"));
+  const hasPhotos = photos.length > 0;
+
   return (
     <div className="pt-3 border-t mt-3">
+      {/* Header row */}
       <div className="flex items-center justify-between mb-2">
-        <span className="text-sm font-medium flex items-center gap-1.5"><Paperclip className="h-4 w-4" /> Attachments</span>
+        <span className="text-sm font-medium flex items-center gap-1.5">
+          <Paperclip className="h-4 w-4" /> Attachments
+          {hasPhotos && (
+            <button
+              onClick={() => setViewMode(m => m === "grid" ? "list" : "grid")}
+              className={`ml-1 p-0.5 rounded transition-colors ${
+                viewMode === "grid" ? "text-indigo-500" : "text-muted-foreground hover:text-foreground"
+              }`}
+              title={viewMode === "grid" ? "Switch to list view" : "Switch to photo grid"}
+            >
+              <Grid3X3 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </span>
         <div className="flex items-center gap-2">
           <Select value={category} onValueChange={(v) => setCategory(v as typeof category)}>
             <SelectTrigger className="h-7 text-xs w-36"><SelectValue /></SelectTrigger>
@@ -489,24 +568,84 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
           <Button size="sm" variant="outline" className="h-7 text-xs" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
             <Upload className="h-3.5 w-3.5 mr-1" />{uploading ? "Uploading…" : "Upload"}
           </Button>
-          <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.gif,.doc,.docx,.xls,.xlsx" onChange={handleFileChange} />
+          <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx" onChange={handleFileChange} />
         </div>
       </div>
+
       {isLoading ? <Skeleton className="h-10 w-full" /> : !attachments?.length ? (
-        <p className="text-xs text-muted-foreground py-2">No attachments yet. Upload inspection reports, draw requests, or invoices.</p>
+        <p className="text-xs text-muted-foreground py-2">No attachments yet. Upload inspection reports, draw requests, invoices, or photos.</p>
       ) : (
-        <ul className="space-y-1.5">
-          {attachments.map((a) => (
-            <li key={a.id} className="flex items-center gap-2 rounded bg-muted/50 px-2 py-1.5 text-xs">
-              {getFileIcon(a.mimeType)}
-              <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" className="flex-1 truncate hover:underline text-foreground">{a.fileName}</a>
-              <span className="text-muted-foreground shrink-0">{CATEGORY_LABELS[a.category] ?? a.category}</span>
-              <Button variant="ghost" size="icon" className="h-5 w-5 shrink-0" onClick={() => deleteAttachment.mutate({ attachmentId: a.id })}>
-                <Trash2 className="h-3 w-3 text-destructive" />
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-3">
+          {/* Photo grid section */}
+          {hasPhotos && viewMode === "grid" && (
+            <div>
+              <p className="text-xs text-muted-foreground mb-1.5 flex items-center gap-1">
+                <ImageIcon className="h-3.5 w-3.5" /> {photos.length} photo{photos.length !== 1 ? "s" : ""} — click to view
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {photos.map((p, i) => (
+                  <div key={p.id} className="relative group aspect-square rounded overflow-hidden bg-muted cursor-pointer"
+                    onClick={() => setLightboxIdx(i)}>
+                    <img src={p.fileUrl} alt={p.fileName}
+                      className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-end">
+                      <span className="text-white text-[10px] truncate px-1 pb-0.5 opacity-0 group-hover:opacity-100 transition-opacity">{p.fileName}</span>
+                    </div>
+                    <button
+                      className="absolute top-0.5 right-0.5 bg-black/60 hover:bg-destructive text-white rounded p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      onClick={e => { e.stopPropagation(); deleteAttachment.mutate({ attachmentId: p.id }); }}
+                    >
+                      <Trash2 className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* List view for photos (when not in grid mode) */}
+          {hasPhotos && viewMode === "list" && (
+            <ul className="space-y-1.5">
+              {photos.map((a, i) => (
+                <li key={a.id} className="flex items-center gap-2 rounded bg-muted/50 px-2 py-1.5 text-xs">
+                  <button onClick={() => setLightboxIdx(i)} className="shrink-0 w-8 h-8 rounded overflow-hidden border border-border">
+                    <img src={a.fileUrl} alt={a.fileName} className="w-full h-full object-cover" />
+                  </button>
+                  <button onClick={() => setLightboxIdx(i)} className="flex-1 truncate hover:underline text-foreground text-left">{a.fileName}</button>
+                  <span className="text-muted-foreground shrink-0">{CATEGORY_LABELS[a.category] ?? a.category}</span>
+                  <Button variant="ghost" size="icon" className="h-5 w-5 shrink-0" onClick={() => deleteAttachment.mutate({ attachmentId: a.id })}>
+                    <Trash2 className="h-3 w-3 text-destructive" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Non-photo files always in list view */}
+          {nonPhotos.length > 0 && (
+            <ul className="space-y-1.5">
+              {nonPhotos.map((a) => (
+                <li key={a.id} className="flex items-center gap-2 rounded bg-muted/50 px-2 py-1.5 text-xs">
+                  {getFileIcon(a.mimeType)}
+                  <a href={a.fileUrl} target="_blank" rel="noopener noreferrer" className="flex-1 truncate hover:underline text-foreground">{a.fileName}</a>
+                  <span className="text-muted-foreground shrink-0">{CATEGORY_LABELS[a.category] ?? a.category}</span>
+                  <Button variant="ghost" size="icon" className="h-5 w-5 shrink-0" onClick={() => deleteAttachment.mutate({ attachmentId: a.id })}>
+                    <Trash2 className="h-3 w-3 text-destructive" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {/* Lightbox */}
+      {lightboxIdx !== null && photos.length > 0 && (
+        <PhotoLightbox
+          photos={photos}
+          initialIndex={lightboxIdx}
+          onClose={() => setLightboxIdx(null)}
+        />
       )}
     </div>
   );

@@ -619,4 +619,55 @@ export const drawsRouter = router({
 
       return { loans: loanData, summary };
     }),
+
+  // ── Aging Draws (for dashboard widget) ─────────────────────────────────────────
+  getAgingDraws: protectedProcedure
+    .input(z.object({ thresholdDays: z.number().min(1).max(365).default(5) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - input.thresholdDays);
+
+      const rows = await db
+        .select({
+          drawId: constructionDraws.id,
+          drawNumber: constructionDraws.drawNumber,
+          status: constructionDraws.status,
+          requestedDate: constructionDraws.requestedDate,
+          requestedAmount: constructionDraws.requestedAmount,
+          loanId: constructionDraws.loanId,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+        })
+        .from(constructionDraws)
+        .innerJoin(loans, eq(constructionDraws.loanId, loans.id))
+        .where(and(
+          eq(constructionDraws.tenantId, tenantId),
+          inArray(constructionDraws.status, ["submitted", "under_review"]),
+          sql`${constructionDraws.requestedDate} <= ${cutoff.toISOString().slice(0, 19).replace("T", " ")}`
+        ))
+        .orderBy(asc(constructionDraws.requestedDate))
+        .limit(50);
+
+      return rows.map(r => {
+        const ageMs = Date.now() - new Date(r.requestedDate).getTime();
+        const ageDays = Math.floor(ageMs / 86400000);
+        return {
+          drawId: r.drawId,
+          drawNumber: r.drawNumber,
+          status: r.status,
+          requestedDate: r.requestedDate,
+          requestedAmount: parseFloat(r.requestedAmount ?? "0"),
+          ageDays,
+          loanId: r.loanId,
+          loanNumber: r.loanNumber,
+          borrowerName: `${r.borrowerFirstName} ${r.borrowerLastName}`,
+        };
+      });
+    }),
 });
