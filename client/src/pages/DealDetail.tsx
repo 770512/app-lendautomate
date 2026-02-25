@@ -19,7 +19,7 @@ import {
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
-} from "lucide-react";
+  Trash2, Pencil } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
@@ -147,6 +147,10 @@ export default function DealDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  const updateDealFeeStatus = trpc.productFeeDefaults.updateDealFeeStatus.useMutation({
+    onSuccess: () => { utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
   const updateStage = trpc.deals.updateStage.useMutation({
     onSuccess: () => { toast.success("Stage updated"); utils.deals.get.invalidate({ id: dealId }); },
     onError: (e) => toast.error(e.message),
@@ -463,6 +467,10 @@ export default function DealDetail() {
           <TabsTrigger value="syndication">Syndication</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
+          <TabsTrigger value="fees" className="flex items-center gap-1">
+            <DollarSign className="w-3.5 h-3.5" />
+            Fees {(deal.otherFees ?? []).length > 0 ? `(${(deal.otherFees ?? []).length})` : ""}
+          </TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
               <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
@@ -1216,6 +1224,84 @@ export default function DealDetail() {
                 )}
               </CardContent>
             </Card>
+          </div>
+        </TabsContent>
+        {/* ── FEES TAB ──────────────────────────────────────────────────────── */}
+        <TabsContent value="fees" className="mt-6">
+          <div className="space-y-4">
+            {(deal.otherFees ?? []).length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center border border-dashed rounded-lg">
+                <DollarSign className="w-8 h-8 text-muted-foreground mb-2" />
+                <p className="text-sm font-medium text-muted-foreground">No fees seeded for this deal</p>
+                <p className="text-xs text-muted-foreground mt-1">Fee defaults are seeded automatically when a deal is created with a product that has fee defaults configured.</p>
+              </div>
+            ) : (
+              <div className="rounded-lg border overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 border-b">
+                    <tr>
+                      <th className="text-left px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Fee Name</th>
+                      <th className="text-right px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Amount</th>
+                      <th className="text-center px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {(deal.otherFees ?? []).map((fee, idx) => {
+                      const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
+                      const feeStatus = statuses.find(s => s.feeName === fee.name)?.status ?? "pending";
+                      const statusColors: Record<string, string> = {
+                        pending: "bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
+                        collected: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300",
+                        waived: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
+                      };
+                      return (
+                        <tr key={idx} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-4 py-3">
+                            <p className="font-medium">{fee.name}</p>
+                            {fee.isPercent && <p className="text-xs text-muted-foreground">Percent-based</p>}
+                          </td>
+                          <td className="px-4 py-3 text-right font-mono">
+                            ${Number(fee.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${statusColors[feeStatus] ?? statusColors.pending}`}>
+                                {feeStatus}
+                              </span>
+                              <select
+                                className="text-xs border rounded px-1 py-0.5 bg-background ml-1"
+                                value={feeStatus}
+                                onChange={e => updateDealFeeStatus.mutate({ dealId, feeName: fee.name, status: e.target.value as "pending" | "collected" | "waived" })}
+                              >
+                                <option value="pending">Pending</option>
+                                <option value="collected">Collected</option>
+                                <option value="waived">Waived</option>
+                              </select>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot className="bg-muted/30 border-t">
+                    <tr>
+                      <td className="px-4 py-2.5 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Total</td>
+                      <td className="px-4 py-2.5 text-right font-mono font-semibold">
+                        ${(deal.otherFees ?? []).reduce((sum, f) => sum + Number(f.amount), 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td className="px-4 py-2.5 text-center text-xs text-muted-foreground">
+                        {(() => {
+                          const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
+                          const collected = (deal.otherFees ?? []).filter(f => statuses.find(s => s.feeName === f.name)?.status === "collected").length;
+                          const total = (deal.otherFees ?? []).length;
+                          return `${collected}/${total} collected`;
+                        })()}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
           </div>
         </TabsContent>
       </Tabs>

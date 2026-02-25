@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -370,6 +370,21 @@ export default function TenantConfig() {
     onSuccess: () => refetchProductFeeDefaults(),
     onError: (e) => toast.error(e.message),
   });
+  const bulkImportFeeDefaults = trpc.productFeeDefaults.bulkImport.useMutation({
+    onSuccess: (r) => { toast.success(`${r.count} fee default${r.count !== 1 ? 's' : ''} imported`); setCsvFeeText(""); setCsvFeeImportOpen(false); refetchProductFeeDefaults(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const copyFeeDefaultsFrom = trpc.productFeeDefaults.copyFrom.useMutation({
+    onSuccess: (r) => { toast.success(`${r.count} fee default${r.count !== 1 ? 's' : ''} copied`); setFeesCopyFromCode(""); refetchProductFeeDefaults(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const exportFeeDefaultsCsv = trpc.productFeeDefaults.exportCsv.useQuery(
+    { productCode: feeDefaultsProductCode },
+    { enabled: false }
+  );
+  const [csvFeeText, setCsvFeeText] = useState("");
+  const [csvFeeImportOpen, setCsvFeeImportOpen] = useState(false);
+  const [feesCopyFromCode, setFeesCopyFromCode] = useState("");
   const [editingFeeId, setEditingFeeId] = useState<number | null>(null);
   const [editingFeeData, setEditingFeeData] = useState<{ feeName: string; feeType: "percent" | "flat"; feeValue: string; feeCategory: "origination" | "processing" | "doc_prep" | "underwriting" | "appraisal" | "title" | "other"; isRequired: boolean; notes: string } | null>(null);
   const [previewLoanAmount, setPreviewLoanAmount] = useState("500000");
@@ -1134,6 +1149,82 @@ export default function TenantConfig() {
                 <DialogDescription>Define default fees that are automatically seeded into new deals created with this product. Percent fees are calculated from the loan amount.</DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-2">
+                {/* Toolbar: Export / Import / Copy-from */}
+                <div className="flex flex-wrap gap-2 items-center border-b pb-3">
+                  <button
+                    className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-border bg-background hover:bg-muted transition-colors"
+                    onClick={async () => {
+                      const result = await exportFeeDefaultsCsv.refetch();
+                      if (result.data) {
+                        const blob = new Blob([result.data.csv], { type: 'text/csv' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url; a.download = result.data.filename; a.click();
+                        URL.revokeObjectURL(url);
+                      }
+                    }}
+                    disabled={exportFeeDefaultsCsv.isFetching}
+                  >
+                    {exportFeeDefaultsCsv.isFetching ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                    Export CSV
+                  </button>
+                  <button
+                    className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-border bg-background hover:bg-muted transition-colors"
+                    onClick={() => setCsvFeeImportOpen(v => !v)}
+                  >
+                    <Upload className="w-3 h-3" />
+                    Import CSV
+                  </button>
+                  <div className="flex items-center gap-1 ml-auto">
+                    <Select value={feesCopyFromCode} onValueChange={setFeesCopyFromCode}>
+                      <SelectTrigger className="h-7 text-xs w-40"><SelectValue placeholder="Copy from product…" /></SelectTrigger>
+                      <SelectContent>
+                        {(customProducts ?? []).filter(p => p.code !== feeDefaultsProductCode).map(p => (
+                          <SelectItem key={p.code} value={p.code}>{p.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <button
+                      className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded border border-border bg-background hover:bg-muted transition-colors disabled:opacity-50"
+                      disabled={!feesCopyFromCode || copyFeeDefaultsFrom.isPending}
+                      onClick={() => copyFeeDefaultsFrom.mutate({ sourceCode: feesCopyFromCode, targetCode: feeDefaultsProductCode })}
+                    >
+                      {copyFeeDefaultsFrom.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Copy className="w-3 h-3" />}
+                      Copy
+                    </button>
+                  </div>
+                </div>
+                {/* CSV Import Panel */}
+                {csvFeeImportOpen && (
+                  <div className="border rounded-md p-3 bg-muted/30 space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">CSV Import</p>
+                    <p className="text-xs text-muted-foreground">Paste CSV rows (no header). Columns: <code className="text-xs bg-muted px-1 rounded">feeName,feeType,feeValue,feeCategory,isRequired,notes</code></p>
+                    <textarea
+                      className="w-full h-24 text-xs font-mono border rounded p-2 bg-background resize-none"
+                      placeholder={"Origination Fee,percent,1.5,origination,true,\nProcessing Fee,flat,1500,processing,true,"}
+                      value={csvFeeText}
+                      onChange={e => setCsvFeeText(e.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        className="inline-flex items-center gap-1 text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                        disabled={!csvFeeText.trim() || bulkImportFeeDefaults.isPending}
+                        onClick={() => {
+                          const rows = csvFeeText.trim().split('\n').map(line => {
+                            const [feeName, feeType, feeValue, feeCategory, isRequired, notes] = line.split(',').map(s => s.trim().replace(/^"|"$/g, ''));
+                            return { feeName: feeName || '', feeType: (feeType === 'percent' ? 'percent' : 'flat') as 'percent' | 'flat', feeValue: feeValue || '0', feeCategory: (['origination','processing','doc_prep','underwriting','appraisal','title'].includes(feeCategory) ? feeCategory : 'other') as 'other', isRequired: isRequired !== 'false', notes: notes || undefined };
+                          }).filter(r => r.feeName);
+                          if (rows.length === 0) { toast.error('No valid rows found'); return; }
+                          bulkImportFeeDefaults.mutate({ productCode: feeDefaultsProductCode, rows });
+                        }}
+                      >
+                        {bulkImportFeeDefaults.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                        Import {csvFeeText.trim() ? `(${csvFeeText.trim().split('\n').filter(l => l.trim()).length} rows)` : ''}
+                      </button>
+                      <button className="text-xs px-2 py-1.5 rounded border hover:bg-muted transition-colors" onClick={() => { setCsvFeeText(""); setCsvFeeImportOpen(false); }}>Cancel</button>
+                    </div>
+                  </div>
+                )}
                 {/* Existing fee defaults */}
                 <div className="space-y-2">
                   {(productFeeDefaultsList ?? []).length === 0 ? (

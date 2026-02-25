@@ -1671,6 +1671,93 @@ const productFeeDefaultsRouter = router({
         )
       );
     }),
+  bulkImport: protectedProcedure
+    .input(z.object({
+      productCode: z.string(),
+      rows: z.array(z.object({
+        feeName: z.string().min(1),
+        feeType: z.enum(["percent", "flat"]).default("flat"),
+        feeValue: z.string(),
+        feeCategory: z.enum(["origination", "processing", "doc_prep", "underwriting", "appraisal", "title", "other"]).default("other"),
+        isRequired: z.boolean().default(true),
+        notes: z.string().optional(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const existing = await listProductFeeDefaults(tenantId, input.productCode);
+      const baseOrder = existing.length > 0 ? Math.max(...existing.map(e => e.sortOrder ?? 0)) + 1 : 0;
+      let count = 0;
+      input.rows.forEach(async (row, i) => {
+        await createProductFeeDefault({ tenantId, productCode: input.productCode, ...row, sortOrder: baseOrder + i });
+        count++;
+      });
+      return { success: true, count };
+    }),
+  exportCsv: protectedProcedure
+    .input(z.object({ productCode: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const rows = await listProductFeeDefaults(tenantId, input.productCode);
+      const header = "feeName,feeType,feeValue,feeCategory,isRequired,notes";
+      const lines = rows.map(r =>
+        [
+          `"${(r.feeName ?? "").replace(/"/g, '""')}"`,
+          r.feeType,
+          r.feeValue,
+          r.feeCategory,
+          r.isRequired ? "true" : "false",
+          `"${(r.notes ?? "").replace(/"/g, '""')}"`,
+        ].join(",")
+      );
+      return { csv: [header, ...lines].join("\n"), filename: `fee-defaults-${input.productCode}.csv` };
+    }),
+  copyFrom: protectedProcedure
+    .input(z.object({ sourceCode: z.string(), targetCode: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const sourceFees = await listProductFeeDefaults(tenantId, input.sourceCode);
+      if (sourceFees.length === 0) return { success: true, count: 0 };
+      let count = 0;
+      await Promise.all(sourceFees.map(async (fd, i) => {
+        await createProductFeeDefault({
+          tenantId,
+          productCode: input.targetCode,
+          feeName: fd.feeName,
+          feeType: fd.feeType,
+          feeValue: String(fd.feeValue),
+          feeCategory: fd.feeCategory,
+          isRequired: fd.isRequired,
+          sortOrder: i,
+          notes: fd.notes ?? undefined,
+        });
+        count++;
+      }));
+      return { success: true, count };
+    }),
+  updateDealFeeStatus: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      feeName: z.string(),
+      status: z.enum(["pending", "collected", "waived"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const existing = await db.select({ dealFeeStatuses: (deals as any).dealFeeStatuses })
+        .from(deals).where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId))).limit(1);
+      const current: Array<{ feeName: string; status: string }> = (existing[0] as any)?.dealFeeStatuses ?? [];
+      const updated = current.filter((f: any) => f.feeName !== input.feeName);
+      updated.push({ feeName: input.feeName, status: input.status });
+      await db.update(deals).set({ dealFeeStatuses: updated } as any)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
+      return { success: true };
+    }),
 });
 // ─────────────────────────────────────────────
 // APP ROUTER
