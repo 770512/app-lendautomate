@@ -13,6 +13,9 @@ import { eq, and, lte, isNotNull } from "drizzle-orm";
 import { getDb } from "./db";
 import { eSignEnvelopes } from "../drizzle/schema";
 import { notifyOwner } from "./_core/notification";
+import { sendEmail } from "./_core/email";
+import { users } from "../drizzle/schema";
+import { ENV } from "./_core/env";
 
 type ExpiredEnvelope = {
   id: number;
@@ -97,6 +100,36 @@ export function startSnoozeExpiryCron() {
 
         await notifyOwner({ title, content });
         console.log(`[SnoozeExpiryCron] Notified owner for ${count} expired snooze(s)`);
+        // Also send email to the owner/admin user
+        try {
+          const ownerOpenId = ENV.ownerOpenId;
+          if (ownerOpenId) {
+            const [ownerUser] = await db
+              .select({ email: users.email, name: users.name })
+              .from(users)
+              .where(eq(users.openId, ownerOpenId))
+              .limit(1);
+            if (ownerUser?.email) {
+              const emailLines = lines.map((l: string) => `<li style="margin:0 0 6px;">${l.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</li>`).join("");
+              await sendEmail({
+                to: ownerUser.email,
+                subject: title,
+                html: `
+                  <div style="font-family:sans-serif;max-width:600px;margin:0 auto;">
+                    <h2 style="color:#1e293b;margin:0 0 12px;">${title}</h2>
+                    <p style="color:#475569;margin:0 0 12px;">
+                      ${count} snoozed envelope${count > 1 ? "s have" : " has"} passed their snooze date and auto-reminders have been re-enabled.
+                    </p>
+                    <ul style="color:#334155;padding-left:20px;margin:0 0 16px;">${emailLines}</ul>
+                    <p style="color:#475569;margin:0;">Please review these envelopes and either send a reminder or re-snooze as needed.</p>
+                  </div>`,
+              });
+              console.log(`[SnoozeExpiryCron] Email sent to ${ownerUser.email}`);
+            }
+          }
+        } catch (emailErr) {
+          console.warn("[SnoozeExpiryCron] Email send failed:", emailErr);
+        }
       }
     } catch (err) {
       console.error("[SnoozeExpiryCron] Error:", err);

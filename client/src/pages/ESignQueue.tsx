@@ -326,12 +326,18 @@ export default function ESignQueue() {
   const [snoozeReason, setSnoozeReason] = useState("");
   // Reminder filter from URL (set by Dashboard widget tiles)
   const [reminderFilter, setReminderFilter] = useState<"all" | "manual" | "auto" | null>(null);
-  // Read ?reminderFilter= from URL on mount
+  // Focused envelope from URL (deep-link from Reminder Analytics)
+  const [focusedEnvelopeId, setFocusedEnvelopeId] = useState<number | null>(null);
+  // Read ?reminderFilter= and ?envelopeId= from URL on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const rf = params.get("reminderFilter");
     if (rf === "all" || rf === "manual" || rf === "auto") {
       setReminderFilter(rf);
+    }
+    const eid = params.get("envelopeId");
+    if (eid && !isNaN(Number(eid))) {
+      setFocusedEnvelopeId(Number(eid));
     }
   }, []);
 
@@ -354,6 +360,14 @@ export default function ESignQueue() {
     { status: statusFilter, search: debouncedSearch, page, pageSize: 50, minDaysOld: minDaysOldParam },
     { refetchOnWindowFocus: false }
   );
+  // Scroll focused envelope into view once data loads
+  useEffect(() => {
+    if (!focusedEnvelopeId || !data?.items) return;
+    const el = document.getElementById(`esign-row-${focusedEnvelopeId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [focusedEnvelopeId, data?.items]);
 
   const syncMutation = trpc.esign.sync.useMutation({
     onSuccess: () => {
@@ -624,7 +638,8 @@ export default function ESignQueue() {
                 items.map(item => (
                   <TableRow
                     key={item.id}
-                    className={`hover:bg-muted/30 ${selectedIds.has(item.id) ? "bg-violet-50/50" : ""}`}
+                    id={`esign-row-${item.id}`}
+                    className={`hover:bg-muted/30 ${selectedIds.has(item.id) ? "bg-violet-50/50" : ""} ${focusedEnvelopeId === item.id ? "ring-2 ring-inset ring-violet-400 bg-violet-50/60" : ""}`}
                   >
                     <TableCell className="w-10">
                       {(item.status === "sent" || item.status === "delivered") && (

@@ -1315,3 +1315,17 @@
 - [x] ReminderAnalytics page: Download CSV button triggers browser download
 - [x] Custom date range inputs (start/end date pickers) with day count display
 - [x] Zero TypeScript errors, 554 tests passing
+
+## Sprint 21 — Trend Line, Snooze Expiry Email, Top-Envelope Drill-Down
+- [ ] getReminderAnalytics returns 7-day rolling average per day
+- [ ] Snooze expiry cron sends email to lender when snoozes expire
+- [ ] ReminderAnalytics chart: secondary trend line (7-day rolling avg)
+- [ ] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
+- [ ] Top-envelope table rows link to /esign-queue?envelopeId=N
+
+## Sprint 21 — Trend Line, Snooze Expiry Email, Top-Envelope Drill-Down
+- [ ] getReminderAnalytics returns 7-day rolling average per day
+- [ ] Snooze expiry cron sends email to lender when snoozes expire
+- [ ] ReminderAnalytics chart: secondary trend line (7-day rolling avg)
+- [ ] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
+- [ ] Top-envelope table rows link to /esign-queue?envelopeId=N

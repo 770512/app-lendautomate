@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
 import {
-  BarChart,
+  ComposedChart,
   Bar,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -92,6 +93,7 @@ export default function ReminderAnalytics() {
         manual: entry?.manual ?? 0,
         auto: entry?.auto ?? 0,
         total: (entry?.manual ?? 0) + (entry?.auto ?? 0),
+          rollingAvg: entry?.rollingAvg ?? null,
       });
     }
     return result;
@@ -308,7 +310,7 @@ export default function ReminderAnalytics() {
             Daily Reminder Volume
           </CardTitle>
           <CardDescription className="text-xs">
-            Manual (blue) vs. auto-scheduled (violet) reminders
+            Manual (blue) vs. auto-scheduled (violet) reminders · amber dashed line = 7-day rolling average
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -319,7 +321,7 @@ export default function ReminderAnalytics() {
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={chartData} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
+              <ComposedChart data={chartData} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
                 <XAxis
                   dataKey="label"
@@ -343,14 +345,35 @@ export default function ReminderAnalytics() {
                     color: "hsl(var(--card-foreground))",
                   }}
                   labelFormatter={(label) => `Date: ${label}`}
+                  formatter={(value: number, name: string) => {
+                    if (name === "rollingAvg") return [value?.toFixed(1) ?? "—", "7-day avg"];
+                    if (name === "manual") return [value, "Manual"];
+                    if (name === "auto") return [value, "Auto-scheduled"];
+                    return [value, name];
+                  }}
                 />
                 <Legend
                   wrapperStyle={{ fontSize: 12, paddingTop: 8 }}
-                  formatter={(value) => value === "manual" ? "Manual" : "Auto-scheduled"}
+                  formatter={(value) => {
+                    if (value === "manual") return "Manual";
+                    if (value === "auto") return "Auto-scheduled";
+                    if (value === "rollingAvg") return "7-day rolling avg";
+                    return value;
+                  }}
                 />
                 <Bar dataKey="manual" name="manual" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} />
                 <Bar dataKey="auto" name="auto" stackId="a" fill="#7c3aed" radius={[4, 4, 0, 0]} />
-              </BarChart>
+                <Line
+                  type="monotone"
+                  dataKey="rollingAvg"
+                  name="rollingAvg"
+                  stroke="#f59e0b"
+                  strokeWidth={2}
+                  dot={false}
+                  strokeDasharray="4 2"
+                  connectNulls
+                />
+              </ComposedChart>
             </ResponsiveContainer>
           )}
         </CardContent>
@@ -386,7 +409,7 @@ export default function ReminderAnalytics() {
               </TableHeader>
               <TableBody>
                 {data.topEnvelopes.map((env, idx) => (
-                  <TableRow key={env.envelopeId}>
+                  <TableRow key={env.envelopeId} className="cursor-pointer hover:bg-muted/50" onClick={() => window.location.href = `/esign-queue?envelopeId=${env.envelopeId}`}>
                     <TableCell className="text-center">
                       {idx === 0 ? (
                         <Trophy className="w-4 h-4 text-amber-400 mx-auto" />
@@ -416,7 +439,7 @@ export default function ReminderAnalytics() {
                         : "—"}
                     </TableCell>
                     <TableCell>
-                      <Link href="/esign-queue">
+                      <Link href={`/esign-queue?envelopeId=${env.envelopeId}`}>
                         <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-violet-600">
                           View
                         </Button>

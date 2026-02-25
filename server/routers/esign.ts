@@ -799,7 +799,7 @@ export const esignRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
-      if (!db) return { dailyVolume: [], topEnvelopes: [], avgTimeToSignDays: null, days: 30, startDate: "", endDate: "" };
+      if (!db) return { dailyVolume: [] as Array<{date:string;manual:number;auto:number;rollingAvg:number}>, topEnvelopes: [], avgTimeToSignDays: null, days: 30, startDate: "", endDate: "" };
 
       // Resolve date range
       let rangeStart: Date;
@@ -919,7 +919,19 @@ export const esignRouter = router({
       const numDaysReturned = input?.startDate && input?.endDate
         ? Math.ceil((rangeEnd.getTime() - rangeStart.getTime()) / 86400000)
         : (input?.days ?? 30);
-      return { dailyVolume, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10) };
+      // 4. Compute 7-day rolling average of total reminders per day
+      // Build a sorted array of all dates in range with totals
+      const sortedDays = dailyVolume.slice().sort((a, b) => a.date.localeCompare(b.date));
+      const totalByDate = new Map<string, number>(sortedDays.map(d => [d.date, d.manual + d.auto]));
+      // For each day in dailyVolume, compute the rolling avg of the preceding 7 days (inclusive)
+      const dailyVolumeWithAvg = sortedDays.map((day, idx) => {
+        const windowStart = Math.max(0, idx - 6);
+        const window = sortedDays.slice(windowStart, idx + 1);
+        const windowSum = window.reduce((sum, d) => sum + (totalByDate.get(d.date) ?? 0), 0);
+        const rollingAvg = Math.round((windowSum / window.length) * 10) / 10;
+        return { ...day, rollingAvg };
+      });
+      return { dailyVolume: dailyVolumeWithAvg, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10) };
     }),
 
   // ─── Analytics CSV Export ─────────────────────────────────────────────────
