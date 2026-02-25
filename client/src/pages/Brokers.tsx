@@ -45,7 +45,7 @@ export default function Brokers() {
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
   const [showImport, setShowImport] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
-  const [importResults, setImportResults] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const [importResults, setImportResults] = useState<{ created: number; skipped: number; errors: { row: number; email: string; reason: string }[] } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const utils = trpc.useUtils();
@@ -522,7 +522,7 @@ export default function Brokers() {
               <div className="rounded-lg border p-4 space-y-2">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Imported</span>
-                  <span className="font-semibold text-emerald-600">{importResults.imported}</span>
+                  <span className="font-semibold text-emerald-600">{importResults.created}</span>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-muted-foreground">Skipped (duplicates)</span>

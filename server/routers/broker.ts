@@ -582,18 +582,18 @@ export const brokerRouter = router({
           const [existing] = await db
             .select({ id: brokers.id })
             .from(brokers)
-            .where(and(eq(brokers.tenantId, tenantId), eq(brokers.email, row.email)))
+            .where(and(eq(brokers.tenantId, tenantId), eq(brokers.email, row.email ?? "")))
             .limit(1);
           if (existing) {
             skipped++;
-            errors.push({ row: i + 2, email: row.email, reason: "Duplicate email — already exists" });
+            errors.push({ row: i + 2, email: row.email ?? "", reason: "Duplicate email — already exists" });
             continue;
           }
           await db.insert(brokers).values({
             tenantId,
             firstName: row.firstName,
             lastName: row.lastName,
-            email: row.email,
+            email: row.email ?? "",
             phone: row.phone ?? null,
             country: row.country ?? "US",
             stateProvince: row.stateProvince ?? null,
@@ -606,7 +606,7 @@ export const brokerRouter = router({
           } as InsertBroker);
           created++;
         } catch (e: any) {
-          errors.push({ row: i + 2, email: row.email, reason: e?.message ?? "Unknown error" });
+          errors.push({ row: i + 2, email: row.email ?? "", reason: e?.message ?? "Unknown error" });
         }
       }
       await createAuditLog({
