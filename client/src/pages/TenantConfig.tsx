@@ -1752,6 +1752,34 @@ function DnsGuide({ customDomain }: { customDomain: string }) {
   );
 }
 
+
+// ── Broker Email Notifications Toggle ────────────────────────────────────────
+function BrokerEmailToggle() {
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const { data: settings } = trpc.tenants.getSettings.useQuery({ tenantId });
+  const updateSettings = trpc.tenants.updateSettings.useMutation({
+    onSuccess: () => toast.success("Broker email notification setting saved"),
+    onError: (e) => toast.error(e.message),
+  });
+  const enabled = settings?.brokerSubmissionEmailsEnabled !== false;
+  return (
+    <div className="flex items-center justify-between py-2">
+      <div>
+        <p className="text-sm font-medium">Broker Submission Status Emails</p>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Send automated emails to brokers when their submission status changes (submitted, under review, approved, declined, re-opened) or when a linked deal moves to a new pipeline stage.
+        </p>
+      </div>
+      <Switch
+        checked={enabled}
+        onCheckedChange={(v) => updateSettings.mutate({ tenantId, brokerSubmissionEmailsEnabled: v })}
+        disabled={updateSettings.isPending}
+      />
+    </div>
+  );
+}
+
 function BrokerPortalBrandingTab() {
   const { data: branding, isLoading } = trpc.broker.getPortalBranding.useQuery();
   const utils = trpc.useUtils();
@@ -1835,6 +1863,16 @@ function BrokerPortalBrandingTab() {
         </CardContent>
       </Card>
 
+      {/* Email Notifications */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Email Notifications</CardTitle>
+          <CardDescription>Control automated email alerts sent to brokers when their submissions change status.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <BrokerEmailToggle />
+        </CardContent>
+      </Card>
       {/* Identity */}
       <Card>
         <CardHeader className="pb-3">

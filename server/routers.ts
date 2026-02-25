@@ -646,6 +646,7 @@ const tenantsRouter = router({
       investorPortalEnabled: z.boolean().optional(),
       // Digest schedule
       digestEnabled: z.boolean().optional(),
+    brokerSubmissionEmailsEnabled: z.boolean().optional(),
       digestHour: z.number().int().min(0).max(23).optional(),
       digestStages: z.array(z.string()).optional(),
       wireBank: z.string().max(255).optional(),

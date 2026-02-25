@@ -1162,3 +1162,10 @@
 - [x] Feature 1: Emoji reaction bar UI in CommentsPanel (👍 ✅ 🔍 + count badges)
 - [x] Feature 2: Comment search/filter input above CommentsPanel list
 - [x] Feature 3: Date-range toggle (6m / 12m / All) on cumulative trend chart in Reports
+
+## Broker Submission Status-Change Emails
+- [ ] Add brokerSubmissionEmailsEnabled toggle to tenantSettings schema + migration
+- [ ] Wire email notification into bulkUpdateSubmissionStatus (currently sends none)
+- [ ] Wire email notification into reopenSubmission (currently in-app only)
+- [ ] Wire email notification into deals.updateStage for broker-assigned deals
+- [ ] Add brokerSubmissionEmailsEnabled toggle to TenantConfig Broker Portal tab

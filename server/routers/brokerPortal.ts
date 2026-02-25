@@ -16,6 +16,63 @@ import { createDeal, generateLoanNumber } from "../deals.db";
 import { logBrokerActivity } from "../broker-activity";
 
 const SESSION_TTL_HOURS = 24;
+// ─── Shared: send broker submission status email ──────────────────────────────
+async function sendBrokerSubmissionEmail(opts: {
+  broker: { email: string; firstName: string };
+  tenant: { name?: string | null; logoUrl?: string | null; primaryColor?: string | null } | null;
+  submission: { borrowerFirstName: string; borrowerLastName: string; loanAmount?: string | null };
+  status: string;
+  lenderNotes?: string | null;
+  tenantSettings?: { brokerSubmissionEmailsEnabled?: boolean | null } | null;
+}) {
+  const { broker, tenant, submission, status, lenderNotes, tenantSettings } = opts;
+  // Respect opt-out toggle (default enabled)
+  if (tenantSettings?.brokerSubmissionEmailsEnabled === false) return;
+  const statusLabels: Record<string, string> = {
+    under_review: "Under Review",
+    approved: "Approved ✓",
+    declined: "Declined",
+    converted: "Converted to Loan",
+    submitted: "Submitted",
+  };
+  const statusColors: Record<string, string> = {
+    under_review: "#f59e0b",
+    approved: "#16a34a",
+    declined: "#dc2626",
+    converted: "#7c3aed",
+    submitted: "#3b82f6",
+  };
+  const label = statusLabels[status] ?? status;
+  const color = statusColors[status] ?? "#1e3a5f";
+  const tenantName = tenant?.name ?? "LendAutomate";
+  const tenantColor = (tenant as any)?.primaryColor ?? "#1e3a5f";
+  try {
+    await sendEmail({
+      to: broker.email,
+      subject: `Deal Submission Update: ${label} — ${tenantName}`,
+      html: `
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+          <div style="text-align:center;margin-bottom:24px">
+            ${(tenant as any)?.logoUrl ? `<img src="${(tenant as any).logoUrl}" alt="${tenantName}" style="height:40px;object-fit:contain" />` : `<h2 style="color:${tenantColor};margin:0">${tenantName}</h2>`}
+          </div>
+          <h1 style="font-size:20px;font-weight:700;color:#111;margin-bottom:8px">Deal Submission Update</h1>
+          <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, your deal submission for <strong>${submission.borrowerFirstName} ${submission.borrowerLastName}</strong> has been updated.</p>
+          <div style="background:#f8fafc;border-left:4px solid ${color};padding:16px 20px;border-radius:4px;margin-bottom:20px">
+            <p style="margin:0;font-size:15px">Status: <strong style="color:${color}">${label}</strong></p>
+            ${submission.loanAmount ? `<p style="margin:4px 0 0;color:#666;font-size:13px">Loan Amount: $${Number(submission.loanAmount).toLocaleString()}</p>` : ""}
+            ${lenderNotes ? `<p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Lender Notes:</strong> ${lenderNotes}</p>` : ""}
+          </div>
+          <p style="color:#888;font-size:12px">Log in to your broker portal to view full details.</p>
+          <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+          <p style="color:#aaa;font-size:11px;text-align:center">${tenantName} · Broker Portal</p>
+        </div>`,
+    });
+  } catch (e) {
+    console.error("[BrokerPortal] Failed to send status update email:", e);
+  }
+}
+
+
 
 // ─── Middleware: validate broker portal session ───────────────────────────────
 async function validateBrokerSession(token: string) {
@@ -636,46 +693,9 @@ export const brokerPortalRouter = router({
       }
       // Send email notification to broker
       if (broker?.email) {
-        const statusLabels: Record<string, string> = {
-          under_review: "Under Review",
-          approved: "Approved ✓",
-          declined: "Declined",
-          converted: "Converted to Loan",
-        };
-        const statusColors: Record<string, string> = {
-          under_review: "#f59e0b",
-          approved: "#16a34a",
-          declined: "#dc2626",
-          converted: "#7c3aed",
-        };
-        const label = statusLabels[input.status] ?? input.status;
-        const color = statusColors[input.status] ?? "#1e3a5f";
-        const tenantName = tenant?.name ?? "LendAutomate";
-        const tenantColor = (tenant as any)?.primaryColor ?? "#1e3a5f";
-        try {
-          await sendEmail({
-            to: broker.email,
-            subject: `Deal Submission Update: ${label} — ${tenantName}`,
-            html: `
-              <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
-                <div style="text-align:center;margin-bottom:24px">
-                  ${(tenant as any)?.logoUrl ? `<img src="${(tenant as any).logoUrl}" alt="${tenantName}" style="height:40px;object-fit:contain" />` : `<h2 style="color:${tenantColor};margin:0">${tenantName}</h2>`}
-                </div>
-                <h1 style="font-size:20px;font-weight:700;color:#111;margin-bottom:8px">Deal Submission Update</h1>
-                <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, your deal submission for <strong>${submission.borrowerFirstName} ${submission.borrowerLastName}</strong> has been updated.</p>
-                <div style="background:#f8fafc;border-left:4px solid ${color};padding:16px 20px;border-radius:4px;margin-bottom:20px">
-                  <p style="margin:0;font-size:15px">Status: <strong style="color:${color}">${label}</strong></p>
-                  ${submission.loanAmount ? `<p style="margin:4px 0 0;color:#666;font-size:13px">Loan Amount: $${Number(submission.loanAmount).toLocaleString()}</p>` : ""}
-                  ${input.lenderNotes ? `<p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Lender Notes:</strong> ${input.lenderNotes}</p>` : ""}
-                </div>
-                <p style="color:#888;font-size:12px">Log in to your broker portal to view full details.</p>
-                <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
-                <p style="color:#aaa;font-size:11px;text-align:center">${tenantName} · Broker Portal</p>
-              </div>`,
-          });
-        } catch (e) {
-          console.error("[BrokerPortal] Failed to send status update email:", e);
-        }
+        const [settings] = await db.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+          .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+        await sendBrokerSubmissionEmail({ broker, tenant, submission, status: input.status, lenderNotes: input.lenderNotes, tenantSettings: settings });
       }
       // Log activity
       try {
@@ -905,6 +925,37 @@ export const brokerPortalRouter = router({
           actorName: user.name ?? user.email,
         });
       }));
+      // Send email notifications to each affected broker
+      try {
+        const [settings] = await db.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+          .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+        if (settings?.brokerSubmissionEmailsEnabled !== false) {
+          const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+          const affectedSubs = await db
+            .select({
+              borrowerFirstName: brokerDealSubmissions.borrowerFirstName,
+              borrowerLastName: brokerDealSubmissions.borrowerLastName,
+              loanAmount: brokerDealSubmissions.loanAmount,
+              brokerEmail: brokers.email,
+              brokerFirstName: brokers.firstName,
+            })
+            .from(brokerDealSubmissions)
+            .innerJoin(brokers, eq(brokers.id, brokerDealSubmissions.brokerId))
+            .where(inArray(brokerDealSubmissions.id, validIds));
+          await Promise.all(affectedSubs.map((sub) =>
+            sendBrokerSubmissionEmail({
+              broker: { email: sub.brokerEmail, firstName: sub.brokerFirstName },
+              tenant: tenant ? { name: tenant.name, logoUrl: null, primaryColor: null } : null,
+              submission: { borrowerFirstName: sub.borrowerFirstName, borrowerLastName: sub.borrowerLastName, loanAmount: sub.loanAmount },
+              status: input.status,
+              lenderNotes: input.lenderNotes,
+              tenantSettings: settings,
+            })
+          ));
+        }
+      } catch (e) {
+        console.error("[BrokerPortal] Failed to send bulk status update emails:", e);
+      }
       return { updated: validIds.length };
     }),
 
@@ -934,6 +985,26 @@ export const brokerPortalRouter = router({
         metadata: { submissionId: sub.id, newStatus: "under_review", actorId: ctx.user.id },
         actorType: "lender", actorId: ctx.user.id, actorName: (ctx.user as any).name ?? ctx.user.email,
       });
+      // Send email to broker
+      try {
+        const [settings] = await db.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+          .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+        const [broker] = await db.select({ email: brokers.email, firstName: brokers.firstName })
+          .from(brokers).where(eq(brokers.id, sub.brokerId)).limit(1);
+        const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+        if (broker?.email) {
+          await sendBrokerSubmissionEmail({
+            broker,
+            tenant: tenant ? { name: tenant.name, logoUrl: null, primaryColor: null } : null,
+            submission: { borrowerFirstName: sub.borrowerFirstName, borrowerLastName: sub.borrowerLastName, loanAmount: sub.loanAmount },
+            status: "under_review",
+            lenderNotes: input.note ?? sub.lenderNotes,
+            tenantSettings: settings,
+          });
+        }
+      } catch (e) {
+        console.error("[BrokerPortal] Failed to send reopen email:", e);
+      }
       return { success: true };
     }),
   // ── Upload attachmentt (broker portal) ─────────────────────────────────────

@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `brokerSubmissionEmailsEnabled` boolean DEFAULT true NOT NULL;

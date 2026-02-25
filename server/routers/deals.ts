@@ -17,6 +17,9 @@ import {
 } from "../deals.db";
 import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers } from "../db";
 import { notifyOwner } from "../_core/notification";
+import { sendEmail } from "../_core/email";
+import { brokers, dealBrokerAssignments, tenantSettings, tenants } from "../../drizzle/schema";
+import { inArray } from "drizzle-orm";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -476,6 +479,60 @@ export const dealsRouter = router({
       runAutomationEngineForTenant(tenantId).catch((err: any) =>
         console.error(`[AutomationInline] Error for tenant ${tenantId}:`, err?.message)
       );
+      // ── Notify assigned brokers of stage change ──────────────────────────────
+      (async () => {
+        try {
+          const db2 = await getDb();
+          if (!db2) return;
+          const [settings] = await db2.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+            .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+          if (settings?.brokerSubmissionEmailsEnabled === false) return;
+          const [tenant] = await db2.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+          const assignments = await db2
+            .select({ brokerId: dealBrokerAssignments.brokerId })
+            .from(dealBrokerAssignments)
+            .where(and(eq(dealBrokerAssignments.dealId, input.id), eq(dealBrokerAssignments.tenantId, tenantId)));
+          if (assignments.length === 0) return;
+          const brokerIds = assignments.map((a) => a.brokerId);
+          const brokerRows = await db2
+            .select({ email: brokers.email, firstName: brokers.firstName })
+            .from(brokers)
+            .where(inArray(brokers.id, brokerIds));
+          const stageLabels: Record<string, string> = {
+            application: "Application", processing: "Processing", underwriting: "Underwriting",
+            approved: "Approved", commitment: "Commitment Issued", closing: "Closing",
+            funded: "Funded", declined: "Declined", withdrawn: "Withdrawn",
+          };
+          const stageColors: Record<string, string> = {
+            approved: "#16a34a", funded: "#7c3aed", declined: "#dc2626", withdrawn: "#6b7280",
+          };
+          const label = stageLabels[input.stage] ?? input.stage;
+          const color = stageColors[input.stage] ?? "#1e3a5f";
+          const tenantName = tenant?.name ?? "LendAutomate";
+          const borrowerName = `${deal.borrowerFirstName} ${deal.borrowerLastName}`;
+          await Promise.all(brokerRows.map((broker) =>
+            sendEmail({
+              to: broker.email,
+              subject: `Deal Update: ${label} — ${tenantName}`,
+              html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+                <h2 style="color:#1e3a5f;margin:0 0 16px">${tenantName}</h2>
+                <h1 style="font-size:20px;font-weight:700;color:#111;margin-bottom:8px">Deal Stage Update</h1>
+                <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, the deal for <strong>${borrowerName}</strong> has moved to a new stage.</p>
+                <div style="background:#f8fafc;border-left:4px solid ${color};padding:16px 20px;border-radius:4px;margin-bottom:20px">
+                  <p style="margin:0;font-size:15px">New Stage: <strong style="color:${color}">${label}</strong></p>
+                  ${deal.loanNumber ? `<p style="margin:4px 0 0;color:#666;font-size:13px">Loan #: ${deal.loanNumber}</p>` : ""}
+                  ${input.reason ? `<p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Note:</strong> ${input.reason}</p>` : ""}
+                </div>
+                <p style="color:#888;font-size:12px">Log in to your broker portal to view full details.</p>
+                <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+                <p style="color:#aaa;font-size:11px;text-align:center">${tenantName} · Broker Portal</p>
+              </div>`,
+            }).catch((e: any) => console.error("[Deals] Broker stage email failed:", e?.message))
+          ));
+        } catch (e: any) {
+          console.error("[Deals] Failed to send broker stage-change emails:", e?.message);
+        }
+      })();
       return { success: true };
     }),
   // ── Override Eligibility (admin only)) ───────────────────────────────────────
