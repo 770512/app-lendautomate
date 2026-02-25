@@ -556,7 +556,7 @@ export const brokerRouter = router({
       rows: z.array(z.object({
         firstName: z.string().min(1).max(100),
         lastName: z.string().min(1).max(100),
-        email: z.string().email(),
+        email: z.string().email().optional().nullable(),
         phone: z.string().max(30).optional().nullable(),
         country: z.string().max(10).optional().nullable(),
         stateProvince: z.string().max(50).optional().nullable(),
