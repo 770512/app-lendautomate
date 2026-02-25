@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, desc, inArray, gte, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, gte, lte, sql } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog } from "../../drizzle/schema";
@@ -790,14 +790,30 @@ export const esignRouter = router({
     }),
   // ─── Reminder Analytics (30-day chart + top envelopes + avg time-to-sign) ──
   getReminderAnalytics: protectedProcedure
-    .query(async ({ ctx }) => {
+    .input(z.object({
+      days: z.number().int().min(1).max(365).optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+    }).optional())
+    .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
-      if (!db) return { dailyVolume: [], topEnvelopes: [], avgTimeToSignDays: null };
+      if (!db) return { dailyVolume: [], topEnvelopes: [], avgTimeToSignDays: null, days: 30, startDate: "", endDate: "" };
 
-      const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
-      thirtyDaysAgo.setUTCHours(0, 0, 0, 0);
+      // Resolve date range
+      let rangeStart: Date;
+      let rangeEnd: Date = new Date();
+      rangeEnd.setUTCHours(23, 59, 59, 999);
+      if (input?.startDate && input?.endDate) {
+        rangeStart = new Date(input.startDate + "T00:00:00Z");
+        rangeEnd = new Date(input.endDate + "T23:59:59Z");
+      } else {
+        const numDays = input?.days ?? 30;
+        rangeStart = new Date(Date.now() - numDays * 86400000);
+        rangeStart.setUTCHours(0, 0, 0, 0);
+      }
+      const thirtyDaysAgo = rangeStart; // alias for existing queries below
 
       // 1. Daily volume — group by date and triggeredBy
       const dailyRows = await db
@@ -862,7 +878,8 @@ export const esignRouter = router({
         .where(and(
           eq(eSignEnvelopes.tenantId, tenantId),
           eq(eSignEnvelopes.status, "completed"),
-          gte(eSignEnvelopes.completedAt, thirtyDaysAgo),
+          gte(eSignEnvelopes.completedAt, rangeStart),
+          lte(eSignEnvelopes.completedAt, rangeEnd),
         ))
         .limit(200);
 
@@ -899,7 +916,71 @@ export const esignRouter = router({
         ? Math.round((totalDays / countWithReminder) * 10) / 10
         : null;
 
-      return { dailyVolume, topEnvelopes, avgTimeToSignDays };
+      const numDaysReturned = input?.startDate && input?.endDate
+        ? Math.ceil((rangeEnd.getTime() - rangeStart.getTime()) / 86400000)
+        : (input?.days ?? 30);
+      return { dailyVolume, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10) };
     }),
+
+  // ─── Analytics CSV Export ─────────────────────────────────────────────────
+  getAnalyticsCsv: protectedProcedure
+    .input(z.object({
+      days: z.number().int().min(1).max(365).optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { csv: "" };
+
+      let rangeStart: Date;
+      let rangeEnd: Date = new Date();
+      rangeEnd.setUTCHours(23, 59, 59, 999);
+      if (input?.startDate && input?.endDate) {
+        rangeStart = new Date(input.startDate + "T00:00:00Z");
+        rangeEnd = new Date(input.endDate + "T23:59:59Z");
+      } else {
+        const numDays = input?.days ?? 30;
+        rangeStart = new Date(Date.now() - numDays * 86400000);
+        rangeStart.setUTCHours(0, 0, 0, 0);
+      }
+
+      const dailyRows = await db
+        .select({
+          date: sql<string>`DATE(${esignReminderLog.createdAt})`,
+          triggeredBy: esignReminderLog.triggeredBy,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, rangeStart),
+          lte(esignReminderLog.createdAt, rangeEnd),
+          sql`${esignReminderLog.success} = 1`,
+        ))
+        .groupBy(sql`DATE(${esignReminderLog.createdAt})`, esignReminderLog.triggeredBy)
+        .orderBy(sql`DATE(${esignReminderLog.createdAt})`);
+
+      // Merge into per-day rows
+      const dayMap = new Map<string, { date: string; manual: number; auto: number; total: number }>();
+      for (const r of dailyRows) {
+        const key = r.date;
+        if (!dayMap.has(key)) dayMap.set(key, { date: key, manual: 0, auto: 0, total: 0 });
+        const entry = dayMap.get(key)!;
+        if (r.triggeredBy === "manual") entry.manual += Number(r.count);
+        else if (r.triggeredBy === "auto") entry.auto += Number(r.count);
+        entry.total += Number(r.count);
+      }
+
+      // Build CSV
+      const rows = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+      const header = "Date,Manual Reminders,Auto-Scheduled Reminders,Total";
+      const lines = rows.map(r => `${r.date},${r.manual},${r.auto},${r.total}`);
+      const csv = [header, ...lines].join("\n");
+      return { csv };
+    }),
+
 
 });

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Link } from "wouter";
 import {
@@ -20,10 +20,14 @@ import {
   ArrowLeft,
   Trophy,
   BarChart2,
+  Download,
+  Calendar,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -33,22 +37,52 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+type PresetKey = "7" | "30" | "90" | "custom";
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function formatDate(dateStr: string) {
   const d = new Date(dateStr + "T00:00:00Z");
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
+function todayIso() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function daysAgoIso(n: number) {
+  const d = new Date(Date.now() - n * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function ReminderAnalytics() {
-  const { data, isLoading, error } = trpc.esign.getReminderAnalytics.useQuery();
+  const [preset, setPreset] = useState<PresetKey>("30");
+  const [customStart, setCustomStart] = useState(daysAgoIso(30));
+  const [customEnd, setCustomEnd] = useState(todayIso());
+  const [csvLoading, setCsvLoading] = useState(false);
 
-  // Build a full 30-day series filling gaps with 0
+  // Build query input based on preset
+  const queryInput = useMemo(() => {
+    if (preset === "custom") {
+      return { startDate: customStart, endDate: customEnd };
+    }
+    return { days: parseInt(preset) };
+  }, [preset, customStart, customEnd]);
+
+  const numDays = preset === "custom"
+    ? Math.max(1, Math.ceil((new Date(customEnd).getTime() - new Date(customStart).getTime()) / 86400000) + 1)
+    : parseInt(preset);
+
+  const { data, isLoading, error } = trpc.esign.getReminderAnalytics.useQuery(queryInput);
+  const csvQuery = trpc.esign.getAnalyticsCsv.useQuery(queryInput, { enabled: false });
+
+  // Build chart series filling gaps with 0
   const chartData = useMemo(() => {
     if (!data?.dailyVolume) return [];
     const map = new Map(data.dailyVolume.map((d) => [d.date, d]));
     const result = [];
-    for (let i = 29; i >= 0; i--) {
+    for (let i = numDays - 1; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000);
       const key = d.toISOString().slice(0, 10);
       const entry = map.get(key);
@@ -61,11 +95,40 @@ export default function ReminderAnalytics() {
       });
     }
     return result;
-  }, [data?.dailyVolume]);
+  }, [data?.dailyVolume, numDays]);
 
   const totalManual = chartData.reduce((s, d) => s + d.manual, 0);
   const totalAuto = chartData.reduce((s, d) => s + d.auto, 0);
   const totalAll = totalManual + totalAuto;
+
+  // Download CSV
+  async function handleDownloadCsv() {
+    setCsvLoading(true);
+    try {
+      const result = await csvQuery.refetch();
+      const csv = result.data?.csv ?? "";
+      if (!csv) return;
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const rangeLabel = preset === "custom"
+        ? `${customStart}_to_${customEnd}`
+        : `last-${preset}d`;
+      a.href = url;
+      a.download = `reminder-analytics-${rangeLabel}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setCsvLoading(false);
+    }
+  }
+
+  const presets: { key: PresetKey; label: string }[] = [
+    { key: "7", label: "7d" },
+    { key: "30", label: "30d" },
+    { key: "90", label: "90d" },
+    { key: "custom", label: "Custom" },
+  ];
 
   if (isLoading) {
     return (
@@ -91,7 +154,7 @@ export default function ReminderAnalytics() {
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <Link href="/esign-queue">
           <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground">
             <ArrowLeft className="w-4 h-4" />
@@ -103,10 +166,72 @@ export default function ReminderAnalytics() {
           <BarChart2 className="w-5 h-5 text-violet-600" />
           <h1 className="text-xl font-semibold text-foreground">Reminder Analytics</h1>
         </div>
-        <Badge variant="outline" className="text-xs text-muted-foreground ml-auto">
-          Last 30 days
-        </Badge>
+        <div className="ml-auto flex items-center gap-2 flex-wrap">
+          {/* Date-range preset pills */}
+          <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
+            {presets.map((p) => (
+              <button
+                key={p.key}
+                onClick={() => setPreset(p.key)}
+                className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                  preset === p.key
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {/* Download CSV */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadCsv}
+            disabled={csvLoading || totalAll === 0}
+            className="gap-1.5 text-xs"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {csvLoading ? "Exporting…" : "CSV"}
+          </Button>
+        </div>
       </div>
+
+      {/* Custom date range inputs */}
+      {preset === "custom" && (
+        <Card className="border-violet-100 bg-violet-50/30">
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-end gap-4 flex-wrap">
+              <Calendar className="w-5 h-5 text-violet-500 mb-1 flex-shrink-0" />
+              <div className="flex flex-col gap-1">
+                <Label className="text-xs text-muted-foreground">Start Date</Label>
+                <Input
+                  type="date"
+                  value={customStart}
+                  max={customEnd}
+                  onChange={(e) => setCustomStart(e.target.value)}
+                  className="h-8 text-sm w-36"
+                />
+              </div>
+              <span className="text-muted-foreground text-sm mb-1">to</span>
+              <div className="flex flex-col gap-1">
+                <Label className="text-xs text-muted-foreground">End Date</Label>
+                <Input
+                  type="date"
+                  value={customEnd}
+                  min={customStart}
+                  max={todayIso()}
+                  onChange={(e) => setCustomEnd(e.target.value)}
+                  className="h-8 text-sm w-36"
+                />
+              </div>
+              <p className="text-xs text-muted-foreground mb-1">
+                {numDays} day{numDays !== 1 ? "s" : ""} selected
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Summary Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -116,7 +241,9 @@ export default function ReminderAnalytics() {
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Total Reminders</p>
                 <p className="text-3xl font-bold text-foreground mt-1">{totalAll}</p>
-                <p className="text-xs text-muted-foreground mt-1">in the last 30 days</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  in the last {preset === "custom" ? `${numDays} days` : preset + "d"}
+                </p>
               </div>
               <Bell className="w-8 h-8 text-violet-400 opacity-60" />
             </div>
@@ -164,7 +291,7 @@ export default function ReminderAnalytics() {
                   {data.avgTimeToSignDays} day{data.avgTimeToSignDays !== 1 ? "s" : ""}
                 </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Measured from first reminder sent to envelope completion (last 30 days)
+                  Measured from first reminder sent to envelope completion (selected period)
                 </p>
               </div>
               <TrendingUp className="w-5 h-5 text-emerald-400 ml-auto" />
@@ -180,13 +307,15 @@ export default function ReminderAnalytics() {
             <BarChart2 className="w-4 h-4 text-violet-500" />
             Daily Reminder Volume
           </CardTitle>
-          <CardDescription className="text-xs">Manual vs. auto-scheduled reminders per day</CardDescription>
+          <CardDescription className="text-xs">
+            Manual (blue) vs. auto-scheduled (violet) reminders
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {totalAll === 0 ? (
-            <div className="h-56 flex flex-col items-center justify-center text-muted-foreground">
-              <Bell className="w-8 h-8 mb-2 opacity-20" />
-              <p className="text-sm">No reminders sent in the last 30 days</p>
+            <div className="py-12 text-center text-muted-foreground">
+              <BarChart2 className="w-8 h-8 mx-auto mb-2 opacity-20" />
+              <p className="text-sm">No reminders sent in the selected period</p>
             </div>
           ) : (
             <ResponsiveContainer width="100%" height={260}>
@@ -197,7 +326,7 @@ export default function ReminderAnalytics() {
                   tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
                   tickLine={false}
                   axisLine={false}
-                  interval={4}
+                  interval={Math.max(0, Math.floor(numDays / 10) - 1)}
                 />
                 <YAxis
                   tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
@@ -234,7 +363,9 @@ export default function ReminderAnalytics() {
             <Trophy className="w-4 h-4 text-amber-500" />
             Top Envelopes by Reminder Count
           </CardTitle>
-          <CardDescription className="text-xs">Envelopes that required the most nudges in the last 30 days</CardDescription>
+          <CardDescription className="text-xs">
+            Envelopes that required the most nudges in the selected period
+          </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {!data?.topEnvelopes || data.topEnvelopes.length === 0 ? (

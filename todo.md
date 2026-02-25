@@ -1298,3 +1298,20 @@
 - [x] Reminder Analytics added to sidebar under Origination section
 - [x] Fixed /esign → /esign-queue path consistency across Dashboard, ESignQueue, ReminderAnalytics
 - [x] 10 Sprint 19 tests added (541 total passing)
+
+## Sprint 20 — Analytics Date-Range, Snooze Expiry Notification, Analytics CSV
+- [ ] getReminderAnalytics accepts days param (7/30/90/custom start+end)
+- [ ] getAnalyticsCsv procedure for full daily volume export
+- [ ] Snooze expiry cron: scan expired snoozes, send owner notification per envelope
+- [ ] ReminderAnalytics page: date-range pill selector (7d/30d/90d/custom)
+- [ ] ReminderAnalytics page: Download CSV button
+- [ ] Sprint 20 tests (541+ passing)
+
+## Sprint 20 — Analytics Date-Range, Snooze Expiry Notification, CSV Export
+- [x] getReminderAnalytics accepts days/startDate/endDate params (7d/30d/90d/custom)
+- [x] getAnalyticsCsv procedure returns CSV for selected date range
+- [x] Snooze expiry cron (hourly) clears expired snoozes and sends owner notifications
+- [x] ReminderAnalytics page: date-range pill selector (7d/30d/90d/custom)
+- [x] ReminderAnalytics page: Download CSV button triggers browser download
+- [x] Custom date range inputs (start/end date pickers) with day count display
+- [x] Zero TypeScript errors, 554 tests passing
