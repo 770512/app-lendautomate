@@ -11,6 +11,7 @@ import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
+import { logBrokerActivity } from "../broker-activity";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -422,6 +423,64 @@ export const esignRouter = router({
           completedAt: newStatus === "completed" ? new Date() : envelope.completedAt,
         })
         .where(eq(eSignEnvelopes.id, input.envelopeId));
+
+      // ── Broker CC on e-sign completion ────────────────────────────────────
+      if (newStatus === "completed" && envelope.status !== "completed" && envelope.dealId) {
+        (async () => {
+          try {
+            const db2 = await getDb();
+            if (!db2) return;
+            const [settings] = await db2
+              .select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+              .from(tenantSettings)
+              .where(eq(tenantSettings.tenantId, tenantId))
+              .limit(1);
+            if (settings?.brokerSubmissionEmailsEnabled === false) return;
+            const assignments = await db2
+              .select({ brokerId: dealBrokerAssignments.brokerId })
+              .from(dealBrokerAssignments)
+              .where(and(
+                eq(dealBrokerAssignments.dealId, envelope.dealId!),
+                eq(dealBrokerAssignments.tenantId, tenantId),
+              ));
+            if (assignments.length === 0) return;
+            const brokerIds = assignments.map((a) => a.brokerId);
+            const brokerRows = await db2
+              .select({ id: brokers.id, email: brokers.email, firstName: brokers.firstName, lastName: brokers.lastName, statusEmailsOptOut: brokers.statusEmailsOptOut })
+              .from(brokers)
+              .where(and(inArray(brokers.id, brokerIds), eq(brokers.tenantId, tenantId)));
+            for (const broker of brokerRows) {
+              if (!broker.email || broker.statusEmailsOptOut) continue;
+              await sendEmail({
+                to: broker.email,
+                subject: `E-Sign Completed: ${envelope.subject}`,
+                html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+  <h2 style="color:#1e3a5f;margin:0 0 16px">Document Fully Executed</h2>
+  <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, all parties have signed the document on a deal you are assigned to.</p>
+  <div style="background:#f8fafc;border-left:4px solid #10b981;padding:16px 20px;border-radius:4px;margin-bottom:20px">
+    <p style="margin:0;font-size:15px"><strong>Document:</strong> ${envelope.subject}</p>
+    <p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Completed:</strong> ${new Date().toLocaleString()}</p>
+  </div>
+  <p style="color:#888;font-size:12px">This is a courtesy copy. Log in to your broker portal to view full deal details.</p>
+  <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+  <p style="color:#aaa;font-size:11px;text-align:center">LendAutomate · Broker Portal</p>
+</div>`,
+              }).catch(() => {/* non-critical */});
+              await logBrokerActivity({
+                tenantId,
+                brokerId: broker.id,
+                eventType: "esign_completed_cc",
+                description: `Broker CC’d on completed e-sign envelope: “${envelope.subject}”.`,
+                actorType: "system",
+                actorId: 0,
+                actorName: "System",
+              }).catch(() => {/* non-critical */});
+            }
+          } catch {
+            // Non-critical — do not surface errors to the caller
+          }
+        })();
+      }
 
       return { synced: true, status: newStatus };
     }),

@@ -230,6 +230,7 @@ export const brokerRouter = router({
       search: z.string().optional(),
       status: z.enum(["active", "inactive", "suspended"]).optional(),
       brokerageId: z.number().int().positive().optional(),
+      emailOptOut: z.enum(["all", "enabled", "disabled"]).optional(),
     }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -241,6 +242,8 @@ export const brokerRouter = router({
       const conditions = [eq(brokers.tenantId, tenantId)];
       if (input.status) conditions.push(eq(brokers.status, input.status));
       if (input.brokerageId) conditions.push(eq(brokers.brokerageId, input.brokerageId));
+      if (input.emailOptOut === "enabled") conditions.push(eq(brokers.statusEmailsOptOut, false));
+      if (input.emailOptOut === "disabled") conditions.push(eq(brokers.statusEmailsOptOut, true));
       if (input.search) {
         conditions.push(or(
           like(brokers.firstName, `%${input.search}%`),

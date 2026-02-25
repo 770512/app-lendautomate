@@ -38,6 +38,7 @@ export default function Brokers() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [emailFilter, setEmailFilter] = useState<"all" | "enabled" | "disabled">("all");
   const [showCreate, setShowCreate] = useState(false);
   const [editBroker, setEditBroker] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
@@ -48,6 +49,7 @@ export default function Brokers() {
   const { data, isLoading } = trpc.broker.listBrokers.useQuery({
     page, limit: 20, search,
     status: statusFilter === "all" ? undefined : statusFilter as "active" | "inactive" | "suspended",
+    emailOptOut: emailFilter === "all" ? undefined : emailFilter,
   });
 
   const { data: brokeragesData } = trpc.broker.listBrokerages.useQuery({ page: 1, limit: 100 });
@@ -227,6 +229,25 @@ export default function Brokers() {
             <SelectItem value="suspended">Suspended</SelectItem>
           </SelectContent>
         </Select>
+        {/* Email opt-out filter chips */}
+        <div className="flex items-center gap-1.5 border rounded-lg p-1 bg-muted/30">
+          {(["all", "enabled", "disabled"] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => { setEmailFilter(v); setPage(1); }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                emailFilter === v
+                  ? "bg-background shadow-sm text-foreground border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {v === "all" && <Mail className="w-3 h-3" />}
+              {v === "enabled" && <Mail className="w-3 h-3 text-emerald-600" />}
+              {v === "disabled" && <MailX className="w-3 h-3 text-red-500" />}
+              {v === "all" ? "All Emails" : v === "enabled" ? "Emails On" : "Emails Off"}
+            </button>
+          ))}
+        </div>
         {someSelected && (
           <div className="flex items-center gap-2 ml-auto bg-muted/60 border rounded-lg px-3 py-1.5">
             <span className="text-sm font-medium text-foreground">{selectedIds.size} selected</span>

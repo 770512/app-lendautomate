@@ -13,7 +13,8 @@ type EventType =
   | "magic_link_sent"
   | "onboarding_email_sent"
   | "commission_dispute"
-  | "email_pref_changed";
+  | "email_pref_changed"
+  | "esign_completed_cc";
 
 type ActorType = "broker" | "lender" | "system";
 

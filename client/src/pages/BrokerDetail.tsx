@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   ArrowLeft, UserCheck, Building2, Phone, Mail,
   FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown, ShieldOff,
-  Activity, LogIn, LogOut, Send, RefreshCw, UserPlus, Settings, ShieldX, Link2, Mail as MailIcon,
+  Activity, LogIn, LogOut, Send, RefreshCw, UserPlus, Settings, ShieldX, Link2, Mail as MailIcon, MailX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -511,6 +511,8 @@ export default function BrokerDetail() {
                     portal_access_revoked: <ShieldX className="h-4 w-4 text-red-500" />,
                     magic_link_sent: <Link2 className="h-4 w-4 text-blue-400" />,
                     onboarding_email_sent: <MailIcon className="h-4 w-4 text-indigo-500" />,
+                    email_pref_changed: <MailX className="h-4 w-4 text-amber-500" />,
+                    esign_completed_cc: <MailIcon className="h-4 w-4 text-emerald-500" />,
                   };
                   return (
                     <div key={entry.id} className="flex items-start gap-3 py-3 border-b last:border-0">

@@ -1185,3 +1185,9 @@
 - [x] Opt-out audit trail — brokerPortal.updateProfile logs email_pref_changed to broker_activity_log when statusEmailsOptOut changes; email_pref_changed added to DB enum
 - [x] Batch opt-out management — broker.setBrokerEmailOptOut procedure added; Brokers list page has checkbox selection, Emails column with inline Switch + badge, and bulk "Email Notifications" dropdown action
 - [x] Sprint 9 vitest tests (13 tests, all passing — total 368)
+
+## Sprint 10 — Broker Email Enhancements (cont.)
+- [x] Audit log viewer on Broker Detail page — email_pref_changed and esign_completed_cc icons added to activity timeline iconMap
+- [x] Email opt-out filter chip on Brokers list — "All Emails / Emails On / Emails Off" segmented control added; listBrokers procedure extended with emailOptOut filter
+- [x] Broker CC on e-sign completion — sync procedure fires CC email + logs esign_completed_cc activity when envelope transitions to completed
+- [x] esign_completed_cc added to broker_activity_log DB enum and broker-activity.ts EventType union

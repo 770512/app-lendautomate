@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE broker_activity_log MODIFY COLUMN eventType ENUM('portal_login','portal_logout','submission_created','submission_updated','status_changed','broker_created','broker_updated','portal_access_revoked','magic_link_sent','onboarding_email_sent','commission_dispute','email_pref_changed','esign_completed_cc') NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE broker_activity_log MODIFY COLUMN eventType ENUM('portal_login','portal_logout','submission_created','submission_updated','status_changed','broker_created','broker_updated','portal_access_revoked','magic_link_sent','onboarding_email_sent','commission_dispute','email_pref_changed','esign_completed_cc') NOT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1925
+}
