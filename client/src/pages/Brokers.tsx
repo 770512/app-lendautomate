@@ -532,7 +532,7 @@ export default function Brokers() {
                   <div className="mt-2 space-y-1">
                     <p className="text-xs font-medium text-destructive">Errors ({importResults.errors.length})</p>
                     <div className="max-h-32 overflow-y-auto space-y-0.5">
-                      {importResults.errors.map((e, i) => <p key={i} className="text-xs text-muted-foreground">{e}</p>)}
+                      {importResults.errors.map((e, i) => <p key={i} className="text-xs text-muted-foreground">Row {e.row}: {e.email} — {e.reason}</p>)}
                     </div>
                   </div>
                 )}
