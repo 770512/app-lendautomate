@@ -1201,3 +1201,10 @@
 - [x] getActivityLog procedure: added eventType filter parameter
 - [x] statusEmailsOptOut toggle in Create Broker dialog (BrokerForm)
 - [x] createBroker procedure: accepts and persists statusEmailsOptOut on creation
+
+## Sprint 12 — CSV Import, Email Stats, Activity Filters
+- [x] importBrokers procedure — accepts up to 500 rows with statusEmailsOptOut column, skips duplicates, returns created/skipped/errors
+- [x] getEmailOptOutStats procedure — returns total and optedOut broker counts for tenant
+- [x] BrokerEmailToggle in TenantConfig — Per-Broker Opt-out Summary row shows "X of Y disabled" badge
+- [x] Activity tab filter chips — added Portal Logins, Submissions, Status Changes, Email Pref chips
+- [x] getActivityLog procedure — accepts eventType filter parameter for chip-driven filtering

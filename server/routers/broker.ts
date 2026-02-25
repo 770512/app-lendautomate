@@ -550,6 +550,94 @@ export const brokerRouter = router({
       }
       return { updated: input.brokerIds.length };
     }),
+  // ── BROKER IMPORT ────────────────────────────────────────────────────────────
+  importBrokers: protectedProcedure
+    .input(z.object({
+      rows: z.array(z.object({
+        firstName: z.string().min(1).max(100),
+        lastName: z.string().min(1).max(100),
+        email: z.string().email(),
+        phone: z.string().max(30).optional().nullable(),
+        country: z.string().max(10).optional().nullable(),
+        stateProvince: z.string().max(50).optional().nullable(),
+        nmlsId: z.string().max(50).optional().nullable(),
+        licenseNumber: z.string().max(100).optional().nullable(),
+        defaultFeeType: z.enum(["FLAT", "PERCENT", "POINTS"]).optional().nullable(),
+        defaultFeeValue: z.number().min(0).optional().nullable(),
+        notes: z.string().optional().nullable(),
+        statusEmailsOptOut: z.boolean().optional().nullable(),
+      })).min(1).max(500),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      let created = 0;
+      let skipped = 0;
+      const errors: { row: number; email: string; reason: string }[] = [];
+      for (let i = 0; i < input.rows.length; i++) {
+        const row = input.rows[i];
+        try {
+          const [existing] = await db
+            .select({ id: brokers.id })
+            .from(brokers)
+            .where(and(eq(brokers.tenantId, tenantId), eq(brokers.email, row.email)))
+            .limit(1);
+          if (existing) {
+            skipped++;
+            errors.push({ row: i + 2, email: row.email, reason: "Duplicate email — already exists" });
+            continue;
+          }
+          await db.insert(brokers).values({
+            tenantId,
+            firstName: row.firstName,
+            lastName: row.lastName,
+            email: row.email,
+            phone: row.phone ?? null,
+            country: row.country ?? "US",
+            stateProvince: row.stateProvince ?? null,
+            nmlsId: row.nmlsId ?? null,
+            licenseNumber: row.licenseNumber ?? null,
+            defaultFeeType: (row.defaultFeeType as any) ?? null,
+            defaultFeeValue: row.defaultFeeValue != null ? String(row.defaultFeeValue) : null,
+            notes: row.notes ?? null,
+            statusEmailsOptOut: row.statusEmailsOptOut ?? false,
+          } as InsertBroker);
+          created++;
+        } catch (e: any) {
+          errors.push({ row: i + 2, email: row.email, reason: e?.message ?? "Unknown error" });
+        }
+      }
+      await createAuditLog({
+        tenantId,
+        userId: (ctx.user as any).id,
+        entityType: "broker",
+        entityId: "bulk_import",
+        action: "create",
+        after: { created, skipped, total: input.rows.length },
+      });
+      return { created, skipped, errors };
+    }),
+
+  // ── EMAIL OPT-OUT STATS ───────────────────────────────────────────────────────
+  getEmailOptOutStats: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(brokers)
+        .where(eq(brokers.tenantId, tenantId));
+      const [{ optedOut }] = await db
+        .select({ optedOut: count() })
+        .from(brokers)
+        .where(and(eq(brokers.tenantId, tenantId), eq(brokers.statusEmailsOptOut, true)));
+      return { total: Number(total), optedOut: Number(optedOut) };
+    }),
+
   // ── DEAL ASSIGNMENT ──────────────────────────────────────────────────────────
   getDealBrokerAssignment: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))

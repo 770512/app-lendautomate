@@ -1758,6 +1758,7 @@ function BrokerEmailToggle() {
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
   const { data: settings } = trpc.tenants.getSettings.useQuery({ tenantId });
+  const { data: emailStats } = trpc.broker.getEmailOptOutStats.useQuery();
   const updateSettings = trpc.tenants.updateSettings.useMutation({
     onSuccess: () => toast.success("Broker email notification setting saved"),
     onError: (e) => toast.error(e.message),
@@ -1782,6 +1783,23 @@ function BrokerEmailToggle() {
           disabled={updateSettings.isPending}
         />
       </div>
+      {emailStats && emailStats.total > 0 && (
+        <div className="flex items-center justify-between py-2 border-t border-border/50">
+          <div>
+            <p className="text-sm font-medium">Per-Broker Opt-out Summary</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Brokers who have individually disabled email notifications.
+            </p>
+          </div>
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+            emailStats.optedOut === 0
+              ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+              : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+          }`}>
+            {emailStats.optedOut} of {emailStats.total} disabled
+          </span>
+        </div>
+      )}
       {enabled && (
         <div className="flex items-center justify-between py-2 border-t border-border/50">
           <div>

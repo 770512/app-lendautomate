@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -551,11 +551,14 @@ export default function BrokerDetail() {
         {/* Activity Log Tab */}
         <TabsContent value="activity" className="mt-4">
           {/* Filter chips */}
-          <div className="flex items-center gap-1.5 mb-3">
-            {[
-              { label: "All Events", value: undefined },
-              { label: "Email Pref Changes", value: "email_pref_changed" },
-            ].map((opt) => (
+          <div className="flex flex-wrap items-center gap-1.5 mb-3">
+            {([
+              { label: "All Events", value: undefined, icon: null },
+              { label: "Portal Logins", value: "portal_login", icon: <LogIn className="w-3 h-3" /> },
+              { label: "Submissions", value: "submission_created", icon: <Send className="w-3 h-3" /> },
+              { label: "Status Changes", value: "status_changed", icon: <RefreshCw className="w-3 h-3" /> },
+              { label: "Email Pref", value: "email_pref_changed", icon: <MailX className="w-3 h-3" /> },
+            ] as { label: string; value: string | undefined; icon: React.ReactNode }[]).map((opt) => (
               <button
                 key={opt.label}
                 onClick={() => { setActivityEventFilter(opt.value); setActivityPage(1); }}
@@ -565,7 +568,7 @@ export default function BrokerDetail() {
                     : "bg-background text-muted-foreground border-border hover:text-foreground"
                 }`}
               >
-                {opt.value === "email_pref_changed" && <MailX className="w-3 h-3" />}
+                {opt.icon}
                 {opt.label}
               </button>
             ))}
