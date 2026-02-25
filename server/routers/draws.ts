@@ -5,7 +5,7 @@ import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { getDb } from "../db";
 import { storagePut } from "../storage";
-import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users } from "../../drizzle/schema";
+import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users, drawStatusHistory, tenantSettings } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import {
   createDraw,
@@ -60,7 +60,7 @@ async function sendDrawStatusNotification(opts: {
   const assigneeIds = [deal.assignedLO, deal.assignedUW].filter((id): id is number => !!id);
   if (!assigneeIds.length) return;
   const assignees = await db
-    .select({ id: users.id, name: users.name, email: users.email })
+    .select({ id: users.id, name: users.name, email: users.email, drawEmailNotificationsEnabled: users.drawEmailNotificationsEnabled })
     .from(users)
     .where(inArray(users.id, assigneeIds));
   const STATUS_LABELS: Record<string, string> = {
@@ -98,10 +98,35 @@ async function sendDrawStatusNotification(opts: {
   </div>
 </body></html>`;
   for (const assignee of assignees) {
-    if (assignee.email) {
+    if (assignee.email && assignee.drawEmailNotificationsEnabled !== false) {
       await sendEmail({ to: assignee.email, subject, html });
     }
   }
+}
+// ─── Record a status-history entry ───────────────────────────────────────────
+async function recordStatusHistory(opts: {
+  drawId: number;
+  loanId: number;
+  tenantId: number;
+  fromStatus: string | null;
+  toStatus: string;
+  changedBy: number | null;
+  changedByName: string | null;
+  notes?: string | null;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  await db.insert(drawStatusHistory).values({
+    drawId: opts.drawId,
+    loanId: opts.loanId,
+    tenantId: opts.tenantId,
+    fromStatus: opts.fromStatus,
+    toStatus: opts.toStatus,
+    changedBy: opts.changedBy,
+    changedByName: opts.changedByName,
+    notes: opts.notes ?? null,
+    changedAt: new Date(),
+  });
 }
 
 function isConstructionLoan(productType: string | null | undefined): boolean {
@@ -207,6 +232,7 @@ export const drawsRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: `Cannot submit a draw in '${draw.status}' status` });
       }
        await updateDraw(input.drawId, tenantId, { status: "submitted" });
+      await recordStatusHistory({ drawId: input.drawId, loanId: draw.loanId, tenantId, fromStatus: draw.status, toStatus: "submitted", changedBy: ctx.user.id, changedByName: ctx.user.name ?? null });
       // Notify lender/admin
       await notifyOwner({
         title: "Draw Submitted for Review",
@@ -246,6 +272,7 @@ export const drawsRouter = router({
         inspectorReport: input.inspectorReport ?? null,
         status: "under_review",
       });
+      await recordStatusHistory({ drawId: input.drawId, loanId: draw.loanId, tenantId, fromStatus: draw.status, toStatus: "under_review", changedBy: ctx.user.id, changedByName: ctx.user.name ?? null, notes: input.inspectorReport });
       // Notify assigned LO/UW
       const inspLoan = await getLoanById(draw.loanId, tenantId);
       if (inspLoan) {
@@ -790,12 +817,19 @@ export const drawsRouter = router({
 
   // ── Budget variance alerts ──────────────────────────────────────────────────
   getBudgetVarianceAlerts: protectedProcedure
-    .input(z.object({ thresholdPct: z.number().min(1).max(100).default(90) }))
+    .input(z.object({ thresholdPct: z.number().min(1).max(100).optional() }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) return [];
+      // Use tenant-configured threshold if not overridden by caller
+      let effectiveThreshold = input.thresholdPct ?? 90;
+      const settingsRows = await db.select({ drawBudgetVarianceThreshold: tenantSettings.drawBudgetVarianceThreshold })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      if (settingsRows[0]?.drawBudgetVarianceThreshold != null && input.thresholdPct === undefined) {
+        effectiveThreshold = parseDecimal(settingsRows[0].drawBudgetVarianceThreshold);
+      }
       const CONSTRUCTION_TYPES = ["construction", "rehab", "fix_and_flip", "bridge_construction"];
       const rows = await db
         .select({
@@ -818,7 +852,7 @@ export const drawsRouter = router({
           const holdback = parseDecimal(r.holdbackBalance);
           if (budget <= 0) return false;
           const disbursed = budget - holdback;
-          return (disbursed / budget) * 100 >= input.thresholdPct;
+          return (disbursed / budget) * 100 >= effectiveThreshold;
         })
         .map(r => {
           const budget = parseDecimal(r.constructionBudget);
@@ -829,5 +863,31 @@ export const drawsRouter = router({
         })
         .sort((a, b) => b.pct - a.pct)
         .slice(0, 20);
+    }),
+  // ── Get status history for a draw ──────────────────────────────────────────
+  getStatusHistory: protectedProcedure
+    .input(z.object({ drawId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db
+        .select()
+        .from(drawStatusHistory)
+        .where(and(eq(drawStatusHistory.drawId, input.drawId), eq(drawStatusHistory.tenantId, tenantId)))
+        .orderBy(asc(drawStatusHistory.changedAt));
+      return rows;
+    }),
+  // ── Update per-user draw notification preference ────────────────────────────
+  updateNotificationPrefs: protectedProcedure
+    .input(z.object({ drawEmailNotificationsEnabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(users)
+        .set({ drawEmailNotificationsEnabled: input.drawEmailNotificationsEnabled })
+        .where(eq(users.id, ctx.user.id));
+      return { success: true };
     }),
 });

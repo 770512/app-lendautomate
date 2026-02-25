@@ -337,6 +337,13 @@
       "when": 1771990853316,
       "tag": "0047_fluffy_dark_beast",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "5",
+      "when": 1771999842466,
+      "tag": "0048_watery_kid_colt",
+      "breakpoints": true
     }
   ]
 }

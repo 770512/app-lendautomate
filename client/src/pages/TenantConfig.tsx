@@ -354,6 +354,12 @@ export default function TenantConfig() {
   });
   const [newState, setNewState] = useState("");
   const [newPropType, setNewPropType] = useState("");
+  // Construction Draw Settings form
+  const [drawSettingsForm, setDrawSettingsForm] = useState({
+    drawAgingThresholdDays: "5",
+    drawBudgetVarianceThreshold: "90",
+  });
+  const drawSettingsInitialised = useRef(false);
 
   // Populate eligibility form when settings load
   const eligFormInitialised = useRef(false);
@@ -374,6 +380,13 @@ export default function TenantConfig() {
         eligRequireAppraisal: settings.eligRequireAppraisal ?? true,
         eligRequireTitleInsurance: settings.eligRequireTitleInsurance ?? true,
         eligRequireHazardInsurance: settings.eligRequireHazardInsurance ?? true,
+      });
+    }
+    if (settings && !drawSettingsInitialised.current) {
+      drawSettingsInitialised.current = true;
+      setDrawSettingsForm({
+        drawAgingThresholdDays: settings.drawAgingThresholdDays != null ? String(settings.drawAgingThresholdDays) : "5",
+        drawBudgetVarianceThreshold: settings.drawBudgetVarianceThreshold != null ? String(settings.drawBudgetVarianceThreshold) : "90",
       });
     }
   }, [settings]);
@@ -449,6 +462,13 @@ export default function TenantConfig() {
     });
   };
 
+  const saveDrawSettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      drawAgingThresholdDays: drawSettingsForm.drawAgingThresholdDays !== "" ? Number(drawSettingsForm.drawAgingThresholdDays) : undefined,
+      drawBudgetVarianceThreshold: drawSettingsForm.drawBudgetVarianceThreshold !== "" ? Number(drawSettingsForm.drawBudgetVarianceThreshold) : undefined,
+    });
+  };
   return (
     <div className="space-y-6">
       <div>
@@ -1568,6 +1588,43 @@ export default function TenantConfig() {
                 </CardContent>
               </Card>
             )}
+            {/* ── Construction Draw Settings ─────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-600" />
+                  Construction Draw Settings
+                </CardTitle>
+                <CardDescription>Configure thresholds for draw aging alerts and budget variance warnings</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="space-y-1.5">
+                    <Label>Stale Draw Threshold (days)</Label>
+                    <p className="text-xs text-muted-foreground">Draws stuck in Submitted or Under Review longer than this will appear as aging alerts on the dashboard.</p>
+                    <Input
+                      type="number" min={1} max={365} step={1} placeholder="e.g. 5"
+                      value={drawSettingsForm.drawAgingThresholdDays}
+                      onChange={e => setDrawSettingsForm(f => ({ ...f, drawAgingThresholdDays: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Budget Variance Alert Threshold (%)</Label>
+                    <p className="text-xs text-muted-foreground">Loans where disbursements reach this % of the construction budget will appear as variance warnings on the dashboard.</p>
+                    <Input
+                      type="number" min={1} max={100} step={1} placeholder="e.g. 90"
+                      value={drawSettingsForm.drawBudgetVarianceThreshold}
+                      onChange={e => setDrawSettingsForm(f => ({ ...f, drawBudgetVarianceThreshold: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveDrawSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Draw Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
             <Card className="border shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Jurisdiction & Compliance</CardTitle>

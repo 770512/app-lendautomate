@@ -87,6 +87,7 @@ export const users = mysqlTable("users", {
   inviteTokenExpiresAt: timestamp("inviteTokenExpiresAt"),
   invitedAt: timestamp("invitedAt"),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  drawEmailNotificationsEnabled: boolean("drawEmailNotificationsEnabled").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -267,6 +268,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   eligRequireAppraisal: boolean("eligRequireAppraisal").default(true).notNull(),
   eligRequireTitleInsurance: boolean("eligRequireTitleInsurance").default(true).notNull(),
   eligRequireHazardInsurance: boolean("eligRequireHazardInsurance").default(true).notNull(),
+  // Construction Draw Settings
+  drawAgingThresholdDays: int("drawAgingThresholdDays").default(5).notNull(),
+  drawBudgetVarianceThreshold: decimal("drawBudgetVarianceThreshold", { precision: 5, scale: 2 }).default("90.00").notNull(),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -2639,3 +2643,22 @@ export const drawScheduleTemplates = mysqlTable("draw_schedule_templates", {
 ]);
 export type DrawScheduleTemplate = typeof drawScheduleTemplates.$inferSelect;
 export type InsertDrawScheduleTemplate = typeof drawScheduleTemplates.$inferInsert;
+// ─── Draw Status History ──────────────────────────────────────────────────────
+// Audit trail for every status change on a construction draw
+export const drawStatusHistory = mysqlTable("draw_status_history", {
+  id: int("id").autoincrement().primaryKey(),
+  drawId: int("drawId").notNull().references(() => constructionDraws.id, { onDelete: "cascade" }),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fromStatus: varchar("fromStatus", { length: 50 }),
+  toStatus: varchar("toStatus", { length: 50 }).notNull(),
+  changedBy: int("changedBy").references(() => users.id),
+  changedByName: varchar("changedByName", { length: 200 }),
+  notes: text("notes"),
+  changedAt: timestamp("changedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_dsh_drawId").on(t.drawId),
+  index("idx_dsh_tenantId").on(t.tenantId),
+]);
+export type DrawStatusHistory = typeof drawStatusHistory.$inferSelect;
+export type InsertDrawStatusHistory = typeof drawStatusHistory.$inferInsert;

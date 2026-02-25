@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File, X as XIcon, ChevronLeft, ChevronRight, Grid3X3 } from "lucide-react";
+import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File, X as XIcon, ChevronLeft, ChevronRight, Grid3X3 , History, Clock } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Draw {
@@ -657,6 +657,52 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
 }
 
 // 6. View Detail Dialog
+// ─── Status History Timeline ─────────────────────────────────────────────────
+function StatusHistoryPanel({ drawId }: { drawId: number }) {
+  const { data: history, isLoading } = trpc.draws.getStatusHistory.useQuery({ drawId });
+  const STATUS_COLORS: Record<string, string> = {
+    draft: "bg-gray-400",
+    submitted: "bg-blue-500",
+    under_review: "bg-yellow-500",
+    approved: "bg-green-500",
+    disbursed: "bg-emerald-600",
+    rejected: "bg-red-500",
+  };
+  const STATUS_LABELS: Record<string, string> = {
+    draft: "Draft", submitted: "Submitted", under_review: "Under Review",
+    approved: "Approved", disbursed: "Disbursed", rejected: "Rejected",
+  };
+  if (isLoading) return <div className="py-2 text-xs text-muted-foreground flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 animate-spin" />Loading history...</div>;
+  if (!history || history.length === 0) return (
+    <div className="py-3 text-center text-xs text-muted-foreground border rounded-md bg-muted/30">
+      <History className="w-4 h-4 mx-auto mb-1 opacity-40" />No status history yet
+    </div>
+  );
+  return (
+    <div className="space-y-0">
+      {history.map((entry, i) => (
+        <div key={entry.id} className="flex gap-3 items-start">
+          <div className="flex flex-col items-center">
+            <div className={`w-2.5 h-2.5 rounded-full mt-1 flex-shrink-0 ${STATUS_COLORS[entry.toStatus] ?? "bg-gray-400"}`} />
+            {i < history.length - 1 && <div className="w-px flex-1 bg-border mt-1 mb-0" style={{ minHeight: 20 }} />}
+          </div>
+          <div className="pb-3 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-semibold">{STATUS_LABELS[entry.toStatus] ?? entry.toStatus}</span>
+              {entry.fromStatus && <span className="text-xs text-muted-foreground">← {STATUS_LABELS[entry.fromStatus] ?? entry.fromStatus}</span>}
+            </div>
+            <div className="text-xs text-muted-foreground mt-0.5">
+              {entry.changedByName && <span className="font-medium text-foreground">{entry.changedByName}</span>}
+              {entry.changedByName && " · "}
+              {new Date(entry.changedAt).toLocaleString()}
+            </div>
+            {entry.notes && <div className="mt-1 text-xs bg-muted rounded px-2 py-1 text-muted-foreground line-clamp-2">{entry.notes}</div>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 function ViewDrawDialog({ draw, open, onClose, loanId }: { draw: Draw | null; open: boolean; onClose: () => void; loanId: number }) {
   if (!draw) return null;
   const badge = STATUS_BADGE[draw.status];
@@ -682,6 +728,14 @@ function ViewDrawDialog({ draw, open, onClose, loanId }: { draw: Draw | null; op
           {draw.rejectionReason && <div className="col-span-2"><span className="text-muted-foreground text-destructive">Rejection Reason</span><div className="mt-1 rounded bg-destructive/10 p-2 text-xs text-destructive">{draw.rejectionReason}</div></div>}
         </div>
         <AttachmentsPanel drawId={draw.id} loanId={loanId} />
+        {/* ── Status History Timeline ─────────────────────────────────── */}
+        <div className="pt-2">
+          <div className="flex items-center gap-2 mb-2">
+            <History className="w-4 h-4 text-muted-foreground" />
+            <span className="text-sm font-semibold">Status History</span>
+          </div>
+          <StatusHistoryPanel drawId={draw.id} />
+        </div>
         <DialogFooter className="pt-2"><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1113,15 +1113,15 @@
 - [x] Phase 8: Tests — 18 draws.test.ts tests covering full lifecycle, holdback guards, concurrent overage, status transitions
 
 ## Construction Draw Extensions
-- [ ] Feature 1: draw_attachments table + migration
-- [ ] Feature 1: draws.uploadAttachment, draws.listAttachments, draws.deleteAttachment tRPC procedures
-- [ ] Feature 1: Attachments panel in DrawsTab draw detail dialog
-- [ ] Feature 2: draw_schedule_templates table + migration
-- [ ] Feature 2: loanProducts.setDrawSchedule, loanProducts.getDrawSchedule tRPC procedures
-- [ ] Feature 2: Draw schedule editor on Loan Products page
-- [ ] Feature 2: Auto-populate requested amount in draw request dialog from schedule template
-- [ ] Feature 3: draws.getPortfolioReport tRPC procedure (portfolio-level + per-loan stats)
-- [ ] Feature 3: Construction Draws tab on Reports page with per-loan drill-down table
+- [x] Feature 1: draw_attachments table + migration
+- [x] Feature 1: draws.uploadAttachment, draws.listAttachments, draws.deleteAttachment tRPC procedures
+- [x] Feature 1: Attachments panel in DrawsTab draw detail dialog
+- [x] Feature 2: draw_schedule_templates table + migration
+- [x] Feature 2: loanProducts.setDrawSchedule, loanProducts.getDrawSchedule tRPC procedures
+- [x] Feature 2: Draw schedule editor on Loan Products page
+- [x] Feature 2: Auto-populate requested amount in draw request dialog from schedule template
+- [x] Feature 3: draws.getPortfolioReport tRPC procedure (portfolio-level + per-loan stats)
+- [x] Feature 3: Construction Draws tab on Reports page with per-loan drill-down table
 ## Construction Draw Sprint 2
 - [x] Feature A: Photo gallery — inline image grid in AttachmentsPanel for photo-category attachments with lightbox preview
 - [x] Feature B: Draw aging alerts cron — flag draws stuck in submitted/under_review for >N days, dashboard widget, daily email digest

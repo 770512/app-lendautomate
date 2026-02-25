@@ -16,8 +16,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle, Bell, Download } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle, Bell, BellOff, Download } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 
 const createUserSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -123,6 +124,10 @@ export default function Users() {
     onError: (e) => toast.error(e.message),
   });
 
+  const updateNotifPrefs = trpc.users.updateNotificationPrefs.useMutation({
+    onSuccess: () => { toast.success("Notification preference updated"); refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
   const sendReminder = trpc.onboarding.sendInviteReminder.useMutation({
     onSuccess: (data) => {
       if (data.emailSent) {
@@ -523,6 +528,19 @@ export default function Users() {
                             >
                               <Bell className="w-4 h-4 mr-2" />Send Reminder
                             </DropdownMenuItem>
+                          )}
+                          {user.id === localUser?.id && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => updateNotifPrefs.mutate({ drawEmailNotificationsEnabled: !(user.drawEmailNotificationsEnabled ?? true) })}
+                                disabled={updateNotifPrefs.isPending}
+                              >
+                                {(user.drawEmailNotificationsEnabled ?? true)
+                                  ? <><BellOff className="w-4 h-4 mr-2" />Mute Draw Emails</>
+                                  : <><Bell className="w-4 h-4 mr-2" />Enable Draw Emails</>}
+                              </DropdownMenuItem>
+                            </>
                           )}
                           <DropdownMenuSeparator />
                           <DropdownMenuItem

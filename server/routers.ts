@@ -469,6 +469,14 @@ const usersRouter = router({
       if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       return getUserPermissions(input.userId, ctx.user.tenantId);
     }),
+  updateNotificationPrefs: protectedProcedure
+    .input(z.object({ drawEmailNotificationsEnabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(users).set({ drawEmailNotificationsEnabled: input.drawEmailNotificationsEnabled, updatedAt: new Date() }).where(eq(users.id, ctx.user.id));
+      return { success: true };
+    }),
 });
 
 // ─────────────────────────────────────────────
@@ -660,9 +668,12 @@ const tenantsRouter = router({
       eligRequireAppraisal: z.boolean().optional(),
       eligRequireTitleInsurance: z.boolean().optional(),
       eligRequireHazardInsurance: z.boolean().optional(),
+      // Construction Draw Settings
+      drawAgingThresholdDays: z.number().int().min(1).max(365).optional(),
+      drawBudgetVarianceThreshold: z.number().min(1).max(100).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -670,6 +681,8 @@ const tenantsRouter = router({
         ...(eligMinLoanAmount !== undefined ? { eligMinLoanAmount: eligMinLoanAmount !== null ? String(eligMinLoanAmount) : null } : {}),
         ...(eligMinDscr !== undefined ? { eligMinDscr: eligMinDscr !== null ? String(eligMinDscr) : null } : {}),
         ...(eligMaxExposurePerBorrower !== undefined ? { eligMaxExposurePerBorrower: eligMaxExposurePerBorrower !== null ? String(eligMaxExposurePerBorrower) : null } : {}),
+        ...(input.drawBudgetVarianceThreshold !== undefined ? { drawBudgetVarianceThreshold: String(input.drawBudgetVarianceThreshold) } : {}),
+        ...(drawAgingThresholdDays !== undefined ? { drawAgingThresholdDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
