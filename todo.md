@@ -1369,3 +1369,17 @@
 - [ ] E-Sign Queue: bulk clear-snooze confirmation dialog before executing
 - [ ] Reminder Analytics: period label in CSV filename and as header row
 - [ ] Sprint 24 tests: 601+ passing
+## Sprint 25 — Escalation Tiers, Tenant-Wide Log Export, Snooze Audit Trail
+- [x] Schema: add esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody to tenant_settings
+- [x] Schema: add reminderCount column to esign_envelopes (tracks total reminders sent per envelope)
+- [x] Migration: apply schema changes to DB
+- [x] Backend: update auto-reminder cron to increment reminderCount and send escalation email when threshold crossed
+- [x] Backend: updateSettings accepts escalation tier fields
+- [x] Backend: getESignQueue returns reminderCount per envelope
+- [x] Backend: getTenantWideLogCsv procedure (date-range filtered, all envelopes)
+- [x] Backend: getReminderAnalytics returns daily snooze event counts
+- [x] Frontend: TenantConfig E-Sign section — escalation tier toggle + threshold + subject/body
+- [x] Frontend: E-Sign Queue — escalation badge on envelopes that have crossed the threshold on envelopes that have crossed the threshold
+- [x] Frontend: Reminder Analytics — "Export All Logs" button (tenant-wide CSV) Logs" button (tenant-wide CSV)
+- [x] Frontend: Reminder Analytics chart — snooze event series (amber area/line)
+- [x] Sprint 25 tests: 696 passing, zero TS errors+ passing, zero TS errors

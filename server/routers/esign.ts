@@ -977,10 +977,39 @@ export const esignRouter = router({
         else if (row.triggeredBy === "auto") priorTotalAuto += Number(row.count);
       }
       const priorTotals = { manual: priorTotalManual, auto: priorTotalAuto, total: priorTotalManual + priorTotalAuto };
-      return { dailyVolume: dailyVolumeWithAvg, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10), priorTotals };
+      // 6. Compute daily snooze event counts (for snooze audit trail on chart)
+      // Snooze events are logged in esign_reminder_log with errorMessage starting with "[SNOOZED]"
+      // Clear-snooze events are logged with errorMessage starting with "[CLEAR_SNOOZE]"
+      const snoozeLogRows = await db
+        .select({
+          date: sql<string>`DATE(${esignReminderLog.createdAt})`,
+          errorMessage: esignReminderLog.errorMessage,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, rangeStart),
+          lte(esignReminderLog.createdAt, rangeEnd),
+          sql`(${esignReminderLog.errorMessage} LIKE '[SNOOZED]%' OR ${esignReminderLog.errorMessage} LIKE '[CLEAR_SNOOZE]%')`,
+        ))
+        .groupBy(sql`DATE(${esignReminderLog.createdAt})`, esignReminderLog.errorMessage);
+      const snoozeMap = new Map<string, { snooze: number; clearSnooze: number }>();
+      for (const row of snoozeLogRows) {
+        const key = row.date;
+        if (!snoozeMap.has(key)) snoozeMap.set(key, { snooze: 0, clearSnooze: 0 });
+        const entry = snoozeMap.get(key)!;
+        if ((row.errorMessage ?? "").startsWith("[SNOOZED]")) entry.snooze += Number(row.count);
+        else if ((row.errorMessage ?? "").startsWith("[CLEAR_SNOOZE]")) entry.clearSnooze += Number(row.count);
+      }
+      const dailyVolumeWithSnooze = dailyVolumeWithAvg.map(d => ({
+        ...d,
+        snoozeEvents: snoozeMap.get(d.date)?.snooze ?? 0,
+        clearSnoozeEvents: snoozeMap.get(d.date)?.clearSnooze ?? 0,
+      }));
+      return { dailyVolume: dailyVolumeWithSnooze, topEnvelopes, avgTimeToSignDays, days: numDaysReturned, startDate: rangeStart.toISOString().slice(0, 10), endDate: rangeEnd.toISOString().slice(0, 10), priorTotals };
     }),
-
-  // ─── Analytics CSV Export ─────────────────────────────────────────────────
+  // ─── Analytics CSV Export ─────────────────────────────────────────────────────
   getAnalyticsCsv: protectedProcedure
     .input(z.object({
       days: z.number().int().min(1).max(365).optional(),
@@ -1180,5 +1209,69 @@ export const esignRouter = router({
         }
       }
       return { succeeded, failed };
+    }),
+  // ── getTenantWideLogCsv ────────────────────────────────────────────────────
+  // Tenant-wide reminder log CSV export (all envelopes), date-range filtered.
+  // Used by the Reminder Analytics page for bulk compliance reporting.
+  getTenantWideLogCsv: protectedProcedure
+    .input(z.object({
+      startDate: z.string().optional(), // YYYY-MM-DD
+      endDate: z.string().optional(),   // YYYY-MM-DD
+      days: z.number().int().min(1).max(365).optional(),
+      periodLabel: z.string().optional(),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { csv: "", filename: "reminder-log.csv", totalRows: 0 };
+      let rangeStart: Date;
+      let rangeEnd: Date = new Date();
+      rangeEnd.setUTCHours(23, 59, 59, 999);
+      if (input?.startDate && input?.endDate) {
+        rangeStart = new Date(input.startDate + "T00:00:00Z");
+        rangeEnd = new Date(input.endDate + "T23:59:59Z");
+      } else {
+        const numDays = input?.days ?? 30;
+        rangeStart = new Date(Date.now() - numDays * 86400000);
+        rangeStart.setUTCHours(0, 0, 0, 0);
+      }
+      const rows = await db
+        .select({
+          id: esignReminderLog.id,
+          envelopeId: esignReminderLog.envelopeId,
+          envelopeSubject: esignReminderLog.envelopeSubject,
+          triggeredBy: esignReminderLog.triggeredBy,
+          actorName: esignReminderLog.actorName,
+          success: esignReminderLog.success,
+          errorMessage: esignReminderLog.errorMessage,
+          recipientCount: esignReminderLog.recipientCount,
+          createdAt: esignReminderLog.createdAt,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, rangeStart),
+          lte(esignReminderLog.createdAt, rangeEnd),
+        ))
+        .orderBy(desc(esignReminderLog.createdAt))
+        .limit(5000);
+      // Build CSV
+      const periodLine = input?.periodLabel ? `"Period: ${input.periodLabel}"` : null;
+      const header = "Timestamp,Envelope ID,Envelope Subject,Triggered By,Actor,Success,Recipients,Error";
+      const dataLines = rows.map(r => {
+        const ts = r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt);
+        const subject = `"${(r.envelopeSubject ?? "").replace(/"/g, '""')}"`;
+        const actor = `"${(r.actorName ?? "auto-scheduler").replace(/"/g, '""')}"`;
+        const errMsg = `"${(r.errorMessage ?? "").replace(/"/g, '""')}"`;
+        return `${ts},${r.envelopeId},${subject},${r.triggeredBy},${actor},${r.success ? "yes" : "no"},${r.recipientCount},${errMsg}`;
+      });
+      const csvParts = periodLine ? [periodLine, header, ...dataLines] : [header, ...dataLines];
+      const csv = csvParts.join("\n");
+      // Build filename
+      const startStr = rangeStart.toISOString().slice(0, 10);
+      const endStr = rangeEnd.toISOString().slice(0, 10);
+      const filename = `reminder-log-all-${startStr}-to-${endStr}.csv`;
+      return { csv, filename, totalRows: rows.length };
     }),
 });

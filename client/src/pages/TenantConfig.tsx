@@ -359,7 +359,7 @@ export default function TenantConfig() {
     drawAgingThresholdDays: "5",
     drawBudgetVarianceThreshold: "90",
   });
-  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7", esignAutoReminderEnabled: false, esignAutoReminderHour: 9, esignMinReminderIntervalHours: 24 });
+  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7", esignAutoReminderEnabled: false, esignAutoReminderHour: 9, esignMinReminderIntervalHours: 24, esignEscalationEnabled: false, esignEscalationAfterReminders: 3, esignEscalationSubject: "", esignEscalationBody: "" });
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
 
@@ -398,6 +398,10 @@ export default function TenantConfig() {
         esignAutoReminderEnabled: settings.esignAutoReminderEnabled ?? false,
         esignAutoReminderHour: settings.esignAutoReminderHour ?? 9,
         esignMinReminderIntervalHours: settings.esignMinReminderIntervalHours ?? 24,
+        esignEscalationEnabled: settings.esignEscalationEnabled ?? false,
+        esignEscalationAfterReminders: settings.esignEscalationAfterReminders ?? 3,
+        esignEscalationSubject: settings.esignEscalationSubject ?? "",
+        esignEscalationBody: settings.esignEscalationBody ?? "",
       });
     }
   }, [settings]);
@@ -487,6 +491,10 @@ export default function TenantConfig() {
       esignAutoReminderEnabled: esignForm.esignAutoReminderEnabled,
       esignAutoReminderHour: esignForm.esignAutoReminderHour,
       esignMinReminderIntervalHours: esignForm.esignMinReminderIntervalHours,
+      esignEscalationEnabled: esignForm.esignEscalationEnabled,
+      esignEscalationAfterReminders: esignForm.esignEscalationAfterReminders,
+      esignEscalationSubject: esignForm.esignEscalationSubject || null,
+      esignEscalationBody: esignForm.esignEscalationBody || null,
     });
   };
   return (
@@ -1698,6 +1706,51 @@ export default function TenantConfig() {
                     value={esignForm.esignMinReminderIntervalHours}
                     onChange={e => setEsignForm(f => ({ ...f, esignMinReminderIntervalHours: Math.max(0, Math.min(168, Number(e.target.value) || 0)) }))}
                   />
+                </div>
+                {/* ── Escalation Tier ─────────────────────────────────── */}
+                <div className="space-y-3 border rounded-lg p-4 bg-orange-50/40 border-orange-100">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-orange-900">Escalation Tier (Final Notice)</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Send an urgent final-notice email after a configurable number of standard reminders go unacknowledged.</p>
+                    </div>
+                    <Switch
+                      checked={esignForm.esignEscalationEnabled}
+                      onCheckedChange={v => setEsignForm(f => ({ ...f, esignEscalationEnabled: v }))}
+                    />
+                  </div>
+                  {esignForm.esignEscalationEnabled && (
+                    <div className="space-y-3 pt-1">
+                      <div className="space-y-1.5">
+                        <Label>Trigger After (# of standard reminders)</Label>
+                        <p className="text-xs text-muted-foreground">Send the escalation email once this many standard reminders have been sent without a signature.</p>
+                        <Input
+                          type="number" min={1} max={50} step={1} placeholder="3" className="max-w-[120px]"
+                          value={esignForm.esignEscalationAfterReminders}
+                          onChange={e => setEsignForm(f => ({ ...f, esignEscalationAfterReminders: Math.max(1, Math.min(50, Number(e.target.value) || 1)) }))}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Escalation Email Subject <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                        <p className="text-xs text-muted-foreground">Leave blank to use the default: "FINAL NOTICE: Signature Required — [envelope subject]"</p>
+                        <Input
+                          placeholder='FINAL NOTICE: Signature Required — ...'
+                          value={esignForm.esignEscalationSubject}
+                          onChange={e => setEsignForm(f => ({ ...f, esignEscalationSubject: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Escalation Email Body (HTML) <span className="text-muted-foreground font-normal">(optional)</span></Label>
+                        <p className="text-xs text-muted-foreground">Use <code className="bg-muted px-1 rounded text-xs">{"{name}"}</code> to insert the signer's name. Leave blank to use the built-in final-notice template.</p>
+                        <textarea
+                          className="w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                          placeholder="<p>Hi {name},</p><p>This is a final notice...</p>"
+                          value={esignForm.esignEscalationBody}
+                          onChange={e => setEsignForm(f => ({ ...f, esignEscalationBody: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveEsignSettings} disabled={updateSettings.isPending} size="sm">

@@ -833,6 +833,12 @@ export default function ESignQueue() {
                             Snoozed
                           </Badge>
                         )}
+                        {item.escalationSentAt && (
+                          <Badge className="bg-orange-100 text-orange-700 border-orange-200 gap-1 text-[10px] px-1.5 py-0">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            Final Notice Sent
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>

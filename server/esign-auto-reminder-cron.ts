@@ -92,6 +92,10 @@ export async function runESignAutoReminders(): Promise<void> {
       tenantId: tenantSettings.tenantId,
       overdueDays: tenantSettings.esignOverdueDays,
       reminderHour: tenantSettings.esignAutoReminderHour,
+      escalationEnabled: tenantSettings.esignEscalationEnabled,
+      escalationAfterReminders: tenantSettings.esignEscalationAfterReminders,
+      escalationSubject: tenantSettings.esignEscalationSubject,
+      escalationBody: tenantSettings.esignEscalationBody,
     })
     .from(tenantSettings)
     .where(
@@ -104,7 +108,7 @@ export async function runESignAutoReminders(): Promise<void> {
   if (!tenantRows.length) return;
 
   for (const tenant of tenantRows) {
-    const { tenantId, overdueDays } = tenant;
+    const { tenantId, overdueDays, escalationEnabled, escalationAfterReminders, escalationSubject, escalationBody } = tenant;
 
     // Find all pending envelopes that are overdue for this tenant
     const cutoffDate = new Date(Date.now() - overdueDays * 86400000);
@@ -163,12 +167,12 @@ export async function runESignAutoReminders(): Promise<void> {
           }
         }
 
-        // Update envelope timestamp
+         // Increment reminderCount and update timestamp
+        const newReminderCount = (envelope.reminderCount ?? 0) + 1;
         await db
           .update(eSignEnvelopes)
-          .set({ updatedAt: new Date() })
+          .set({ updatedAt: new Date(), reminderCount: newReminderCount })
           .where(eq(eSignEnvelopes.id, envelope.id));
-
         // Log success
         await db
           .insert(esignReminderLog)
@@ -183,7 +187,29 @@ export async function runESignAutoReminders(): Promise<void> {
             recipientCount: pendingSigners.length,
           })
           .catch(() => {});
-
+        // Escalation tier: send final-notice email if threshold crossed
+        if (
+          escalationEnabled &&
+          !envelope.escalationSentAt &&
+          newReminderCount >= (escalationAfterReminders ?? 3)
+        ) {
+          const escSubject = escalationSubject ?? `FINAL NOTICE: Signature Required — "${envelope.subject}"`;
+          const escBody = escalationBody ??
+            `<p>Hi,</p><p>This is a <strong>final notice</strong> that your signature is still required on <strong>${envelope.subject}</strong>. Failure to sign may result in further action. Please sign immediately.</p>`;
+          try {
+            for (const signer of pendingSigners) {
+              await sendEmail({ to: signer.email, subject: escSubject, html: escBody.replace(/\{name\}/g, signer.name) });
+            }
+            await db
+              .update(eSignEnvelopes)
+              .set({ escalationSentAt: new Date() })
+              .where(eq(eSignEnvelopes.id, envelope.id))
+              .catch(() => {});
+            console.log(`[ESignAutoReminder] Tenant ${tenantId}: escalation sent for envelope #${envelope.id}`);
+          } catch (escErr) {
+            console.error(`[ESignAutoReminder] Tenant ${tenantId}: escalation failed for envelope #${envelope.id}: ${escErr}`);
+          }
+        }
         console.log(
           `[ESignAutoReminder] Tenant ${tenantId}: reminded envelope #${envelope.id} "${envelope.subject}"`
         );

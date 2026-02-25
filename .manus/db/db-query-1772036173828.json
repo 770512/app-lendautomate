@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `esign_envelopes` ADD `reminderCount` int DEFAULT 0 NOT NULL;\nALTER TABLE `esign_envelopes` ADD `escalationSentAt` timestamp;\nALTER TABLE `tenant_settings` ADD `esignEscalationEnabled` boolean DEFAULT false NOT NULL;\nALTER TABLE `tenant_settings` ADD `esignEscalationAfterReminders` int DEFAULT 3 NOT NULL;\nALTER TABLE `tenant_settings` ADD `esignEscalationSubject` varchar(500);\nALTER TABLE `tenant_settings` ADD `esignEscalationBody` text;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `esign_envelopes` ADD `reminderCount` int DEFAULT 0 NOT NULL;\nALTER TABLE `esign_envelopes` ADD `escalationSentAt` timestamp;\nALTER TABLE `tenant_settings` ADD `esignEscalationEnabled` boolean DEFAULT false NOT NULL;\nALTER TABLE `tenant_settings` ADD `esignEscalationAfterReminders` int DEFAULT 3 NOT NULL;\nALTER TABLE `tenant_settings` ADD `esignEscalationSubject` varchar(500);\nALTER TABLE `tenant_settings` ADD `esignEscalationBody` text;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 6926
+}

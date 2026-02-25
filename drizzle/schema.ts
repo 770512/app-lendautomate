@@ -276,6 +276,11 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   esignAutoReminderEnabled: boolean("esignAutoReminderEnabled").default(false).notNull(),
   esignAutoReminderHour: int("esignAutoReminderHour").default(9).notNull(), // 0-23 UTC
   esignMinReminderIntervalHours: int("esignMinReminderIntervalHours").default(24).notNull(), // min hours between reminders per envelope
+  // E-Sign Escalation Tier (second-tier "final notice" after N standard reminders)
+  esignEscalationEnabled: boolean("esignEscalationEnabled").default(false).notNull(),
+  esignEscalationAfterReminders: int("esignEscalationAfterReminders").default(3).notNull(), // send escalation after this many standard reminders
+  esignEscalationSubject: varchar("esignEscalationSubject", { length: 500 }),
+  esignEscalationBody: text("esignEscalationBody"),
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Extra settings as JSON
@@ -1451,6 +1456,8 @@ export const eSignEnvelopes = mysqlTable("esign_envelopes", {
   voidReason: text("voidReason"),
   snoozedUntil: timestamp("snoozedUntil"),
   snoozeReason: text("snoozeReason"),
+  reminderCount: int("reminderCount").default(0).notNull(), // total successful auto/manual reminders sent
+  escalationSentAt: timestamp("escalationSentAt"), // when the escalation email was sent
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

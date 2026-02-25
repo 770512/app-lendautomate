@@ -89,6 +89,7 @@ export default function ReminderAnalytics() {
   const [customStart, setCustomStart] = useState(daysAgoIso(30));
   const [customEnd, setCustomEnd] = useState(todayIso());
   const [csvLoading, setCsvLoading] = useState(false);
+  const [allLogCsvLoading, setAllLogCsvLoading] = useState(false);
   const [compareMode, setCompareMode] = useState(false);
 
   // Build query input based on preset
@@ -117,6 +118,7 @@ export default function ReminderAnalytics() {
     return { ...base, periodLabel };
   }, [preset, customStart, customEnd]);
   const csvQuery = trpc.esign.getAnalyticsCsv.useQuery(csvQueryInput, { enabled: false });
+  const allLogCsvQuery = trpc.esign.getTenantWideLogCsv.useQuery(csvQueryInput, { enabled: false });
   const { data: prevData } = trpc.esign.getPreviousPeriodAnalytics.useQuery(queryInput, { enabled: compareMode });
 
   // Build chart series filling gaps with 0
@@ -139,6 +141,8 @@ export default function ReminderAnalytics() {
         total: (entry?.manual ?? 0) + (entry?.auto ?? 0),
         rollingAvg: entry?.rollingAvg ?? null,
         prevTotal: prevEntry?.total ?? 0,
+        snoozeEvents: (entry as any)?.snoozeEvents ?? 0,
+        clearSnoozeEvents: (entry as any)?.clearSnoozeEvents ?? 0,
       });
     }
     return result;
@@ -169,6 +173,23 @@ export default function ReminderAnalytics() {
     }
   }
 
+  async function handleDownloadAllLogCsv() {
+    setAllLogCsvLoading(true);
+    try {
+      const result = await allLogCsvQuery.refetch();
+      const csv = result.data?.csv ?? "";
+      if (!csv) return;
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.data?.filename ?? "reminder-log-all.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setAllLogCsvLoading(false);
+    }
+  }
   const presets: { key: PresetKey; label: string }[] = [
     { key: "7", label: "7d" },
     { key: "30", label: "30d" },
@@ -230,16 +251,30 @@ export default function ReminderAnalytics() {
             ))}
           </div>
           {/* Download CSV */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleDownloadCsv}
-            disabled={csvLoading || totalAll === 0}
-            className="gap-1.5 text-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {csvLoading ? "Exporting…" : "CSV"}
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadCsv}
+              disabled={csvLoading || totalAll === 0}
+              className="gap-1.5 text-xs"
+              title="Export daily summary (aggregated by day)"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {csvLoading ? "Exporting…" : "Summary CSV"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadAllLogCsv}
+              disabled={allLogCsvLoading}
+              className="gap-1.5 text-xs border-violet-200 text-violet-700 hover:bg-violet-50"
+              title="Export full reminder log for all envelopes in this date range"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {allLogCsvLoading ? "Exporting…" : "Full Log CSV"}
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -416,6 +451,8 @@ export default function ReminderAnalytics() {
                     if (name === "manual") return [value, "Manual"];
                     if (name === "auto") return [value, "Auto-scheduled"];
                     if (name === "prevTotal") return [value, "Prior period total"];
+                    if (name === "snoozeEvents") return [value, "Snoozes"];
+                    if (name === "clearSnoozeEvents") return [value, "Clear-snoozes"];
                     return [value, name];
                   }}
                 />
@@ -426,6 +463,8 @@ export default function ReminderAnalytics() {
                     if (value === "auto") return "Auto-scheduled";
                     if (value === "rollingAvg") return "7-day rolling avg";
                     if (value === "prevTotal") return "Prior period";
+                    if (value === "snoozeEvents") return "Snoozes";
+                    if (value === "clearSnoozeEvents") return "Clear-snoozes";
                     return value;
                   }}
                 />
@@ -443,6 +482,34 @@ export default function ReminderAnalytics() {
                   dot={false}
                   strokeDasharray="4 2"
                   connectNulls
+                />
+                <Line
+                  type="monotone"
+                  dataKey="snoozeEvents"
+                  name="snoozeEvents"
+                  stroke="#8b5cf6"
+                  strokeWidth={1.5}
+                  dot={(props: any) => {
+                    const { cx, cy, value } = props;
+                    if (!value) return <g key={props.key} />;
+                    return <circle key={props.key} cx={cx} cy={cy} r={4} fill="#8b5cf6" stroke="white" strokeWidth={1.5} />;
+                  }}
+                  strokeDasharray="2 3"
+                  connectNulls={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="clearSnoozeEvents"
+                  name="clearSnoozeEvents"
+                  stroke="#10b981"
+                  strokeWidth={1.5}
+                  dot={(props: any) => {
+                    const { cx, cy, value } = props;
+                    if (!value) return <g key={props.key} />;
+                    return <circle key={props.key} cx={cx} cy={cy} r={4} fill="#10b981" stroke="white" strokeWidth={1.5} />;
+                  }}
+                  strokeDasharray="2 3"
+                  connectNulls={false}
                 />
               </ComposedChart>
             </ResponsiveContainer>

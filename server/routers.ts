@@ -676,9 +676,14 @@ const tenantsRouter = router({
       esignAutoReminderEnabled: z.boolean().optional(),
       esignAutoReminderHour: z.number().int().min(0).max(23).optional(),
       esignMinReminderIntervalHours: z.number().int().min(0).max(168).optional(),
+      // Escalation tier
+      esignEscalationEnabled: z.boolean().optional(),
+      esignEscalationAfterReminders: z.number().int().min(1).max(50).optional(),
+      esignEscalationSubject: z.string().max(500).optional().nullable(),
+      esignEscalationBody: z.string().max(5000).optional().nullable(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -692,6 +697,10 @@ const tenantsRouter = router({
         ...(esignAutoReminderEnabled !== undefined ? { esignAutoReminderEnabled } : {}),
         ...(esignAutoReminderHour !== undefined ? { esignAutoReminderHour } : {}),
         ...(esignMinReminderIntervalHours !== undefined ? { esignMinReminderIntervalHours } : {}),
+        ...(esignEscalationEnabled !== undefined ? { esignEscalationEnabled } : {}),
+        ...(esignEscalationAfterReminders !== undefined ? { esignEscalationAfterReminders } : {}),
+        ...(esignEscalationSubject !== undefined ? { esignEscalationSubject } : {}),
+        ...(esignEscalationBody !== undefined ? { esignEscalationBody } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -1359,6 +1368,8 @@ const dashboardRouter = router({
           snoozedUntil: e.snoozedUntil ? e.snoozedUntil.toISOString() : null,
           isSnoozed: e.snoozedUntil != null && new Date(e.snoozedUntil) > new Date(),
           createdAt: e.createdAt,
+          reminderCount: e.reminderCount ?? 0,
+          escalationSentAt: e.escalationSentAt ? e.escalationSentAt.toISOString() : null,
         };
       });
       return { items, total: Number((countRows[0] as any)?.cnt ?? 0) };
