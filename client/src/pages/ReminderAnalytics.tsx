@@ -122,6 +122,7 @@ export default function ReminderAnalytics() {
   const csvQuery = trpc.esign.getAnalyticsCsv.useQuery(csvQueryInput, { enabled: false });
   const allLogCsvQuery = trpc.esign.getTenantWideLogCsv.useQuery(csvQueryInput, { enabled: false });
   const { data: prevData } = trpc.esign.getPreviousPeriodAnalytics.useQuery(queryInput, { enabled: compareMode });
+  const { data: snoozeLeaderboard } = trpc.esign.getSnoozeLeaderboard.useQuery(queryInput);
 
   // Build chart series filling gaps with 0
   const chartData = useMemo(() => {
@@ -411,6 +412,47 @@ export default function ReminderAnalytics() {
             </CardContent>
           </Card>
         </div>
+      )}
+      {/* Snooze Leaderboard */}
+      {snoozeLeaderboard?.items && snoozeLeaderboard.items.length > 0 && (
+        <Card className="border-purple-100">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Moon className="w-4 h-4 text-purple-500" />
+              Most-Snoozed Envelopes
+              <Badge variant="outline" className="text-xs ml-auto border-purple-200 text-purple-700">
+                Top {snoozeLeaderboard.items.length}
+              </Badge>
+            </CardTitle>
+            <CardDescription className="text-xs">Envelopes with the most snooze events in the selected period</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <Table>
+              <TableHeader>
+                <TableRow className="text-xs">
+                  <TableHead className="text-xs">#</TableHead>
+                  <TableHead className="text-xs">Envelope</TableHead>
+                  <TableHead className="text-xs text-right">Snoozes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {snoozeLeaderboard.items.map((env, idx) => (
+                  <TableRow key={env.envelopeId} className="text-xs">
+                    <TableCell className="text-muted-foreground font-mono">{idx + 1}</TableCell>
+                    <TableCell className="max-w-[240px]">
+                      <p className="truncate font-medium text-foreground">{env.envelopeSubject}</p>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[10px] px-1.5">
+                        {env.snoozeCount}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       )}
       {/* Avg Time-to-Sign */}
       {data?.avgTimeToSignDays !== null && data?.avgTimeToSignDays !== undefined && (

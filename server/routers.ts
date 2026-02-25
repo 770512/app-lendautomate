@@ -1558,6 +1558,53 @@ const dashboardRouter = router({
       );
     return { count: Number(row?.total ?? 0) };
   }),
+
+  getHighResistanceEnvelopes: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const tenantId = ctx.user.tenantId;
+    const db = await getDb();
+    if (!db) return { envelopes: [], escalationEnabled: false, threshold: 3 };
+    const [tSettings] = await db
+      .select({
+        esignEscalationEnabled: tenantSettings.esignEscalationEnabled,
+        esignEscalationAfterReminders: tenantSettings.esignEscalationAfterReminders,
+      })
+      .from(tenantSettings)
+      .where(eq(tenantSettings.tenantId, tenantId))
+      .limit(1);
+    const threshold = tSettings?.esignEscalationAfterReminders ?? 3;
+    // Find envelopes where reminderCount >= threshold AND escalationSentAt is null AND status is active
+    const rows = await db
+      .select({
+        id: eSignEnvelopes.id,
+        subject: eSignEnvelopes.subject,
+        reminderCount: eSignEnvelopes.reminderCount,
+        createdAt: eSignEnvelopes.createdAt,
+        status: eSignEnvelopes.status,
+      })
+      .from(eSignEnvelopes)
+      .where(
+        and(
+          eq(eSignEnvelopes.tenantId, tenantId),
+          drizzleInArray(eSignEnvelopes.status, ["sent", "delivered"]),
+          drizzleSql`${eSignEnvelopes.reminderCount} >= ${threshold}`,
+          drizzleSql`${eSignEnvelopes.escalationSentAt} IS NULL`
+        )
+      )
+      .orderBy(desc(eSignEnvelopes.reminderCount))
+      .limit(10);
+    return {
+      envelopes: rows.map(r => ({
+        id: r.id,
+        subject: r.subject ?? "",
+        reminderCount: r.reminderCount ?? 0,
+        daysSinceSent: Math.floor((Date.now() - new Date(r.createdAt).getTime()) / 86400000),
+        status: r.status,
+      })),
+      escalationEnabled: tSettings?.esignEscalationEnabled ?? false,
+      threshold,
+    };
+  }),
 });
 // ─────────────────────────────────────────────
 // PRODUCT FEE DEFAULTS ROUTER

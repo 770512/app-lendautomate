@@ -6,10 +6,10 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, desc, inArray, gte, lte, sql } from "drizzle-orm";
+import { eq, and, desc, inArray, gte, lte, sql, sql as drizzleSql } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog } from "../../drizzle/schema";
+import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog, users } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
 import { logBrokerActivity } from "../broker-activity";
 
@@ -1324,4 +1324,96 @@ export const esignRouter = router({
       }
       return { sent: true, sentTo: recipientEmail };
     }),
+  resendEscalationEmail: protectedProcedure
+    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [envelope] = await db
+        .select({ id: eSignEnvelopes.id, subject: eSignEnvelopes.subject, status: eSignEnvelopes.status, tenantId: eSignEnvelopes.tenantId })
+        .from(eSignEnvelopes)
+        .where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      if (envelope.status !== "sent" && envelope.status !== "delivered") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Envelope is not in a signable state" });
+      }
+      const [tSettings] = await db
+        .select({ esignEscalationSubject: tenantSettings.esignEscalationSubject, esignEscalationBody: tenantSettings.esignEscalationBody })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      const [actor] = await db
+        .select({ email: users.email, name: users.name })
+        .from(users)
+        .where(eq(users.id, ctx.user.id))
+        .limit(1);
+      if (!actor?.email) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Could not determine sender email" });
+      const recipientEmail = actor.email;
+      const recipientName = actor.name || "Valued Recipient";
+      const escalationSubject = tSettings?.esignEscalationSubject ?? null;
+      const escalationBody = tSettings?.esignEscalationBody ?? null;
+      const envelopeSubjectStr = envelope.subject ?? "Document";
+      const finalSubject = escalationSubject
+        ? escalationSubject.replace(/\{envelope_subject\}/gi, envelopeSubjectStr)
+        : `FINAL NOTICE: Signature Required — ${envelopeSubjectStr}`;
+      const defaultBody = `<div style="font-family:sans-serif;max-width:600px;margin:0 auto"><h2 style="color:#c2410c">Final Notice — Signature Required</h2><p>Hi ${recipientName},</p><div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:6px;padding:16px;margin:16px 0"><p style="margin:0;font-size:15px"><strong>Envelope:</strong> ${envelopeSubjectStr}</p><p style="margin:8px 0 0;color:#555;font-size:13px">This document requires your immediate attention. Please sign at your earliest convenience.</p></div></div>`;
+      const htmlBody = escalationBody ? escalationBody.replace(/\{name\}/gi, recipientName) : defaultBody;
+      await db.update(eSignEnvelopes).set({ escalationSentAt: null }).where(and(eq(eSignEnvelopes.id, input.envelopeId), eq(eSignEnvelopes.tenantId, tenantId)));
+      const result = await sendEmail({ to: recipientEmail, subject: finalSubject, html: htmlBody });
+      if (!result.sent) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error ?? "Failed to send escalation email." });
+      await db.insert(esignReminderLog).values({
+        tenantId, envelopeId: input.envelopeId, triggeredBy: "manual", actorId: ctx.user.id,
+        actorName: recipientName, success: true, envelopeSubject: envelopeSubjectStr, recipientCount: 1,
+        errorMessage: "[ESCALATION_RESEND]",
+      });
+      return { sent: true, sentTo: recipientEmail };
+    }),
+
+  getSnoozeLeaderboard: protectedProcedure
+    .input(z.object({
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+      limit: z.number().int().min(1).max(20).default(5),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) return { items: [] };
+      const conditions: any[] = [
+        eq(esignReminderLog.tenantId, tenantId),
+        drizzleSql`${esignReminderLog.errorMessage} LIKE '[SNOOZED]%'`,
+      ];
+      if (input.startDate) {
+        const start = new Date(input.startDate);
+        conditions.push(drizzleSql`${esignReminderLog.createdAt} >= ${start}`);
+      }
+      if (input.endDate) {
+        const end = new Date(input.endDate);
+        end.setHours(23, 59, 59, 999);
+        conditions.push(drizzleSql`${esignReminderLog.createdAt} <= ${end}`);
+      }
+      const rows = await db
+        .select({
+          envelopeId: esignReminderLog.envelopeId,
+          envelopeSubject: esignReminderLog.envelopeSubject,
+          snoozeCount: drizzleSql<number>`count(*)`,
+        })
+        .from(esignReminderLog)
+        .where(and(...conditions))
+        .groupBy(esignReminderLog.envelopeId, esignReminderLog.envelopeSubject)
+        .orderBy(drizzleSql`count(*) DESC`)
+        .limit(input.limit);
+      return {
+        items: rows.map(r => ({
+          envelopeId: r.envelopeId,
+          envelopeSubject: r.envelopeSubject ?? "(no subject)",
+          snoozeCount: Number(r.snoozeCount),
+        })),
+      };
+    }),
+
 });

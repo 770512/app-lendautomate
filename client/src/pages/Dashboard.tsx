@@ -113,6 +113,7 @@ export default function Dashboard() {
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
   const { data: agingDraws, isLoading: agingDrawsLoading } = trpc.draws.getAgingDraws.useQuery({ thresholdDays: 5 });
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
+  const { data: highResistanceData } = trpc.dashboard.getHighResistanceEnvelopes.useQuery();
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
   const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5, period: leaderboardPeriod });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
@@ -1132,6 +1133,35 @@ export default function Dashboard() {
             </Card>
           )}
 
+          {/* High Resistance Envelopes */}
+          {highResistanceData && !highResistanceData.escalationEnabled && highResistanceData.envelopes.length > 0 && (
+            <Card className="border border-orange-200 shadow-sm bg-orange-50">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="p-1.5 bg-orange-100 rounded-lg flex-shrink-0">
+                    <Bell className="w-4 h-4 text-orange-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-orange-800">
+                      {highResistanceData.envelopes.length} High-Resistance Envelope{highResistanceData.envelopes.length !== 1 ? "s" : ""}
+                    </p>
+                    <p className="text-xs text-orange-700 mt-0.5">
+                      {highResistanceData.envelopes.length} envelope{highResistanceData.envelopes.length !== 1 ? "s have" : " has"} reached the escalation threshold but escalation is not enabled.
+                    </p>
+                    {highResistanceData.envelopes.slice(0, 2).map((env: any) => (
+                      <p key={env.id} className="text-xs text-orange-600 mt-1 truncate">
+                        • {env.subject} ({env.reminderCount} reminders)
+                      </p>
+                    ))}
+                  </div>
+                  <Button size="sm" variant="outline" className="text-xs border-orange-300 text-orange-700 hover:bg-orange-100 flex-shrink-0"
+                    onClick={() => navigate("/esign-queue")}>
+                    View
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
           {/* Delinquency Alert */}
           {!isLoading && delinquentCount > 0 && (
             <Card className="border border-red-200 shadow-sm bg-red-50">

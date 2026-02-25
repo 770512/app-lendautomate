@@ -1397,3 +1397,13 @@
 - [x] Frontend: E-Sign Queue — reminderCount sortable column (N reminders sent)
 - [x] Frontend: Reminder Analytics — snooze summary stat cards (total snoozes, total clear-snoozes)
 - [x] Sprint 26 tests: 737 passing, zero TS errors
+
+## Sprint 27 — Escalation Re-send Guard, High Resistance Widget, Snooze Leaderboard
+- [x] Backend: resendEscalationEmail procedure (resets escalationSentAt, fires email again)
+- [x] Backend: getHighResistanceEnvelopes procedure (reminderCount >= threshold, escalationSentAt null)
+- [x] Backend: getSnoozeLeaderboard procedure (top 5 most-snoozed envelopes in date range)
+- [ ] Frontend: E-Sign Queue — escalation tooltip showing last sent date on Final Notice badge
+- [ ] Frontend: E-Sign Queue — Re-send Final Notice dropdown action
+- [ ] Frontend: Dashboard — High Resistance widget
+- [ ] Frontend: Reminder Analytics — snooze leaderboard table below snooze summary cards
+- [x] Sprint 27 tests: 737+ passing, zero TS errors

@@ -563,6 +563,13 @@ export default function ESignQueue() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const resendEscalationMutation = trpc.esign.resendEscalationEmail.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Final notice re-sent to ${data.sentTo}`);
+      utils.dashboard.getESignQueue.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const allItems = data?.items ?? [];
   const total = data?.total ?? 0;
   const pageSize = 50;
@@ -865,10 +872,17 @@ export default function ESignQueue() {
                           </Badge>
                         )}
                         {item.escalationSentAt && (
-                          <Badge className="bg-orange-100 text-orange-700 border-orange-200 gap-1 text-[10px] px-1.5 py-0">
-                            <AlertTriangle className="w-2.5 h-2.5" />
-                            Final Notice Sent
-                          </Badge>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Badge className="bg-orange-100 text-orange-700 border-orange-200 gap-1 text-[10px] px-1.5 py-0 cursor-default">
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                                Final Notice Sent
+                              </Badge>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              Final notice sent {new Date(item.escalationSentAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                            </TooltipContent>
+                          </Tooltip>
                         )}
                       </div>
                     </TableCell>
@@ -986,6 +1000,16 @@ export default function ESignQueue() {
                             >
                               <BellOff className="w-4 h-4 mr-2 text-amber-500" />
                               Clear Snooze
+                            </DropdownMenuItem>
+                          )}
+                          {(item.status === "sent" || item.status === "delivered") && item.escalationSentAt && (
+                            <DropdownMenuItem
+                              onClick={() => resendEscalationMutation.mutate({ envelopeId: item.id })}
+                              disabled={resendEscalationMutation.isPending}
+                              className="text-orange-600 focus:text-orange-600"
+                            >
+                              <AlertTriangle className="w-4 h-4 mr-2 text-orange-500" />
+                              Re-send Final Notice
                             </DropdownMenuItem>
                           )}
                         </DropdownMenuContent>
