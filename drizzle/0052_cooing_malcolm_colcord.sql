@@ -1,0 +1,1 @@
+ALTER TABLE `investors` ADD `statusEmailsOptOut` boolean DEFAULT false NOT NULL;

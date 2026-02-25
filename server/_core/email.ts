@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 
 interface SendEmailOptions {
   to: string;
+  cc?: string | string[];
   subject: string;
   html: string;
   replyTo?: string;
@@ -87,7 +88,7 @@ async function sendViaResend(options: SendEmailOptions, cfg: EmailConfig): Promi
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.resendApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [options.to], subject: options.subject, html: options.html, reply_to: options.replyTo }),
+    body: JSON.stringify({ from, to: [options.to], ...(options.cc ? { cc: Array.isArray(options.cc) ? options.cc : [options.cc] } : {}), subject: options.subject, html: options.html, reply_to: options.replyTo }),
   });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) {
@@ -104,7 +105,7 @@ async function sendViaSendGrid(options: SendEmailOptions, cfg: EmailConfig): Pro
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.sendgridApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      personalizations: [{ to: [{ email: options.to }] }],
+      personalizations: [{ to: [{ email: options.to }], ...(options.cc ? { cc: (Array.isArray(options.cc) ? options.cc : [options.cc]).map(e => ({ email: e })) } : {}) }],
       from: { email: cfg.fromAddress, name: cfg.fromName },
       subject: options.subject,
       content: [{ type: "text/html", value: options.html }],
@@ -131,6 +132,7 @@ async function sendViaMailgun(options: SendEmailOptions, cfg: EmailConfig): Prom
     html: options.html,
   });
   if (options.replyTo) body.append("h:Reply-To", options.replyTo);
+  if (options.cc) { const ccList = Array.isArray(options.cc) ? options.cc : [options.cc]; body.set("cc", ccList.join(",")); }
   const response = await fetch(`${baseUrl}/v3/${cfg.mailgunDomain}/messages`, {
     method: "POST",
     headers: { Authorization: `Basic ${auth}`, "Content-Type": "application/x-www-form-urlencoded" },

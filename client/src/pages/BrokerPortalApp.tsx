@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -1759,11 +1760,36 @@ export default function BrokerPortalApp() {
                   )}
                 </CardContent>
               </Card>
+              {/* Email Preferences Card */}
+              <Card className="border border-slate-200 dark:border-slate-700">
+                <CardContent className="pt-5 pb-4">
+                  <p className="text-sm font-semibold mb-1">Email Preferences</p>
+                  <p className="text-xs text-muted-foreground mb-4">Control which automated emails you receive from the lender portal.</p>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Submission Status Notifications</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Receive emails when your deal submission status changes.</p>
+                    </div>
+                    <Switch
+                      checked={!(getProfile.data?.statusEmailsOptOut ?? false)}
+                      onCheckedChange={(v) => {
+                        const p = getProfile.data;
+                        updateProfile.mutate({
+                          token: token ?? "",
+                          firstName: p?.firstName ?? "",
+                          lastName: p?.lastName ?? "",
+                          statusEmailsOptOut: !v,
+                        });
+                      }}
+                      disabled={updateProfile.isPending}
+                    />
+                  </div>
+                </CardContent>
+              </Card>
             </div>
           </TabsContent>
         </Tabs>
       </div>
-
       {/* Deal Detail Dialog with Status Timeline */}
       <Dialog open={dealDetailDialog.open} onOpenChange={open => setDealDetailDialog(s => ({ ...s, open }))}>
         <DialogContent className="max-w-lg">

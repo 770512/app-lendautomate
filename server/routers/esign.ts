@@ -6,10 +6,11 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { eSignEnvelopes, integrationSettings, borrowerNotifications } from "../../drizzle/schema";
+import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings } from "../../drizzle/schema";
+import { sendEmail } from "../_core/email";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -245,6 +246,50 @@ export const esignRouter = router({
         }).catch(() => { /* non-fatal — do not block envelope creation */ });
       }
 
+      // ── Notify assigned brokers via CC email ──────────────────────────────
+      if (input.dealId) {
+        (async () => {
+          try {
+            const db2 = await getDb();
+            if (!db2) return;
+            const [settings] = await db2.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+              .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+            if (settings?.brokerSubmissionEmailsEnabled === false) return;
+            const assignments = await db2
+              .select({ brokerId: dealBrokerAssignments.brokerId })
+              .from(dealBrokerAssignments)
+              .where(and(eq(dealBrokerAssignments.dealId, input.dealId!), eq(dealBrokerAssignments.tenantId, tenantId)));
+            if (assignments.length === 0) return;
+            const brokerIds = assignments.map((a) => a.brokerId);
+            const brokerRows = await db2
+              .select({ email: brokers.email, firstName: brokers.firstName, statusEmailsOptOut: brokers.statusEmailsOptOut })
+              .from(brokers)
+              .where(inArray(brokers.id, brokerIds));
+            const eligibleBrokers = brokerRows.filter((b) => b.email && !b.statusEmailsOptOut);
+            if (eligibleBrokers.length === 0) return;
+            await Promise.all(eligibleBrokers.map((broker) =>
+              sendEmail({
+                to: broker.email,
+                subject: `[CC] Document Sent for Signature \u2014 ${input.subject}`,
+                html: `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+                  <h2 style="color:#1e3a5f;margin:0 0 16px">Document Notification</h2>
+                  <p style="color:#555;margin-bottom:16px">Hi ${broker.firstName}, a document has been sent for electronic signature on a deal you are assigned to.</p>
+                  <div style="background:#f8fafc;border-left:4px solid #3b82f6;padding:16px 20px;border-radius:4px;margin-bottom:20px">
+                    <p style="margin:0;font-size:15px"><strong>Document:</strong> ${input.subject}</p>
+                    ${input.message ? `<p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Message:</strong> ${input.message}</p>` : ""}
+                    <p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Signers:</strong> ${input.signers.map((s) => s.name).join(", ")}</p>
+                  </div>
+                  <p style="color:#888;font-size:12px">This is a courtesy copy. Log in to your broker portal to view full deal details.</p>
+                  <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+                  <p style="color:#aaa;font-size:11px;text-align:center">LendAutomate \u00b7 Broker Portal</p>
+                </div>`,
+              }).catch((e: any) => console.error("[ESign] Broker CC email failed:", e?.message))
+            ));
+          } catch (e: any) {
+            console.error("[ESign] Failed to send broker CC emails:", e?.message);
+          }
+        })();
+      }
       return {
         envelope: rows[0],
         simulated: !apiKey,

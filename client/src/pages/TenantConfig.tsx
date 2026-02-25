@@ -1762,20 +1762,44 @@ function BrokerEmailToggle() {
     onSuccess: () => toast.success("Broker email notification setting saved"),
     onError: (e) => toast.error(e.message),
   });
+  const sendTestEmail = trpc.brokerPortal.sendTestBrokerEmail.useMutation({
+    onSuccess: (data) => toast.success(`Test email sent to ${data.to}`),
+    onError: (e) => toast.error(`Failed to send test email: ${e.message}`),
+  });
   const enabled = settings?.brokerSubmissionEmailsEnabled !== false;
   return (
-    <div className="flex items-center justify-between py-2">
-      <div>
-        <p className="text-sm font-medium">Broker Submission Status Emails</p>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Send automated emails to brokers when their submission status changes (submitted, under review, approved, declined, re-opened) or when a linked deal moves to a new pipeline stage.
-        </p>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between py-2">
+        <div>
+          <p className="text-sm font-medium">Broker Submission Status Emails</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Send automated emails to brokers when their submission status changes (submitted, under review, approved, declined, re-opened) or when a linked deal moves to a new pipeline stage.
+          </p>
+        </div>
+        <Switch
+          checked={enabled}
+          onCheckedChange={(v) => updateSettings.mutate({ tenantId, brokerSubmissionEmailsEnabled: v })}
+          disabled={updateSettings.isPending}
+        />
       </div>
-      <Switch
-        checked={enabled}
-        onCheckedChange={(v) => updateSettings.mutate({ tenantId, brokerSubmissionEmailsEnabled: v })}
-        disabled={updateSettings.isPending}
-      />
+      {enabled && (
+        <div className="flex items-center justify-between py-2 border-t border-border/50">
+          <div>
+            <p className="text-sm font-medium">Preview Notification Email</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Send a sample broker notification email to yourself to preview the template.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => sendTestEmail.mutate()}
+            disabled={sendTestEmail.isPending}
+          >
+            {sendTestEmail.isPending ? "Sending…" : "Send Test Email"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

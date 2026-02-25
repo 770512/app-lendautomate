@@ -18,7 +18,7 @@ import { logBrokerActivity } from "../broker-activity";
 const SESSION_TTL_HOURS = 24;
 // ─── Shared: send broker submission status email ──────────────────────────────
 async function sendBrokerSubmissionEmail(opts: {
-  broker: { email: string; firstName: string };
+  broker: { email: string; firstName: string; statusEmailsOptOut?: boolean | null };
   tenant: { name?: string | null; logoUrl?: string | null; primaryColor?: string | null } | null;
   submission: { borrowerFirstName: string; borrowerLastName: string; loanAmount?: string | null };
   status: string;
@@ -28,6 +28,8 @@ async function sendBrokerSubmissionEmail(opts: {
   const { broker, tenant, submission, status, lenderNotes, tenantSettings } = opts;
   // Respect opt-out toggle (default enabled)
   if (tenantSettings?.brokerSubmissionEmailsEnabled === false) return;
+  // Per-broker opt-out
+  if (opts.broker.statusEmailsOptOut) return;
   const statusLabels: Record<string, string> = {
     under_review: "Under Review",
     approved: "Approved ✓",
@@ -938,13 +940,14 @@ export const brokerPortalRouter = router({
               loanAmount: brokerDealSubmissions.loanAmount,
               brokerEmail: brokers.email,
               brokerFirstName: brokers.firstName,
+              brokerStatusEmailsOptOut: brokers.statusEmailsOptOut,
             })
             .from(brokerDealSubmissions)
             .innerJoin(brokers, eq(brokers.id, brokerDealSubmissions.brokerId))
             .where(inArray(brokerDealSubmissions.id, validIds));
           await Promise.all(affectedSubs.map((sub) =>
             sendBrokerSubmissionEmail({
-              broker: { email: sub.brokerEmail, firstName: sub.brokerFirstName },
+              broker: { email: sub.brokerEmail, firstName: sub.brokerFirstName, statusEmailsOptOut: sub.brokerStatusEmailsOptOut },
               tenant: tenant ? { name: tenant.name, logoUrl: null, primaryColor: null } : null,
               submission: { borrowerFirstName: sub.borrowerFirstName, borrowerLastName: sub.borrowerLastName, loanAmount: sub.loanAmount },
               status: input.status,
@@ -989,7 +992,7 @@ export const brokerPortalRouter = router({
       try {
         const [settings] = await db.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
           .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
-        const [broker] = await db.select({ email: brokers.email, firstName: brokers.firstName })
+        const [broker] = await db.select({ email: brokers.email, firstName: brokers.firstName, statusEmailsOptOut: brokers.statusEmailsOptOut })
           .from(brokers).where(eq(brokers.id, sub.brokerId)).limit(1);
         const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
         if (broker?.email) {
@@ -1436,6 +1439,7 @@ export const brokerPortalRouter = router({
         licenseNumber: broker.licenseNumber ?? null,
          licenseExpiryDate: broker.licenseExpiryDate ?? null,
         profilePictureUrl: broker.profilePictureUrl ?? null,
+        statusEmailsOptOut: broker.statusEmailsOptOut ?? false,
         brokerage: brokerage ?? null,
       };
     }),
@@ -1450,6 +1454,7 @@ export const brokerPortalRouter = router({
       nmlsId: z.string().max(50).optional(),
       licenseNumber: z.string().max(100).optional(),
       licenseExpiryDate: z.string().optional(),
+      statusEmailsOptOut: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
       const { broker } = await validateBrokerSession(input.token);
@@ -1464,6 +1469,7 @@ export const brokerPortalRouter = router({
         nmlsId: input.nmlsId ?? null,
         licenseNumber: input.licenseNumber ?? null,
         licenseExpiryDate: input.licenseExpiryDate ? new Date(input.licenseExpiryDate) : null,
+        ...(input.statusEmailsOptOut !== undefined ? { statusEmailsOptOut: input.statusEmailsOptOut } : {}),
       }).where(eq(brokers.id, broker.id));
       return { success: true };
     }),
@@ -1491,6 +1497,52 @@ export const brokerPortalRouter = router({
       return { url };
     }),
 
+
+  // ─── Lender: send test broker submission email ───────────────────────────
+  sendTestBrokerEmail: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      // Send to the current user (tenant owner / admin)
+      const recipientEmail = ctx.user.email ?? "";
+      const recipientName = (ctx.user as any).name ?? ctx.user.email;
+      const tenantName = tenant?.name ?? "LendAutomate";
+      const tenantColor = "#1e3a5f";
+      const statusLabel = "Approved ✓";
+      const statusColor = "#16a34a";
+      const result = await sendEmail({
+        to: recipientEmail,
+        subject: `[Test] Deal Submission Update: ${statusLabel} — ${tenantName}`,
+        html: `
+          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+            <div style="text-align:center;margin-bottom:24px">
+              <h2 style="color:${tenantColor};margin:0;font-size:22px">${tenantName}</h2>
+              <p style="color:#888;font-size:12px;margin:4px 0 0">Broker Portal Notification</p>
+            </div>
+            <div style="background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:10px 16px;margin-bottom:20px;font-size:13px;color:#856404">
+              <strong>⚠ This is a test email</strong> — no real submission was changed.
+            </div>
+            <h1 style="font-size:20px;font-weight:700;color:#111;margin-bottom:8px">Deal Submission Update</h1>
+            <p style="color:#555;margin-bottom:16px">Hi ${recipientName}, this is a preview of the broker notification email your brokers will receive when a submission status changes.</p>
+            <div style="background:#f8fafc;border-left:4px solid ${statusColor};padding:16px 20px;border-radius:4px;margin-bottom:20px">
+              <p style="margin:0;font-size:15px">New Status: <strong style="color:${statusColor}">${statusLabel}</strong></p>
+              <p style="margin:4px 0 0;color:#666;font-size:13px">Borrower: <strong>Jane Sample</strong></p>
+              <p style="margin:4px 0 0;color:#666;font-size:13px">Loan Amount: <strong>$500,000</strong></p>
+              <p style="margin:8px 0 0;color:#555;font-size:13px"><strong>Note:</strong> Congratulations! Your submission has been approved. We will be in touch shortly.</p>
+            </div>
+            <p style="color:#888;font-size:12px">Your brokers will see a link to log in to the broker portal here.</p>
+            <hr style="border:none;border-top:1px solid #eee;margin:24px 0" />
+            <p style="color:#aaa;font-size:11px;text-align:center">${tenantName} · Broker Portal</p>
+          </div>`,
+      });
+      if (!result.sent) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error ?? "Failed to send test email" });
+      }
+      return { sent: true, to: recipientEmail };
+    }),
   removeProfilePicture: publicProcedure
     .input(z.object({ token: z.string() }))
     .mutation(async ({ input }) => {

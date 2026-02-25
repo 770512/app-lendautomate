@@ -495,7 +495,7 @@ export const dealsRouter = router({
           if (assignments.length === 0) return;
           const brokerIds = assignments.map((a) => a.brokerId);
           const brokerRows = await db2
-            .select({ email: brokers.email, firstName: brokers.firstName })
+            .select({ email: brokers.email, firstName: brokers.firstName, statusEmailsOptOut: brokers.statusEmailsOptOut })
             .from(brokers)
             .where(inArray(brokers.id, brokerIds));
           const stageLabels: Record<string, string> = {
@@ -510,7 +510,7 @@ export const dealsRouter = router({
           const color = stageColors[input.stage] ?? "#1e3a5f";
           const tenantName = tenant?.name ?? "LendAutomate";
           const borrowerName = `${deal.borrowerFirstName} ${deal.borrowerLastName}`;
-          await Promise.all(brokerRows.map((broker) =>
+          await Promise.all(brokerRows.filter((b) => !b.statusEmailsOptOut).map((broker) =>
             sendEmail({
               to: broker.email,
               subject: `Deal Update: ${label} — ${tenantName}`,

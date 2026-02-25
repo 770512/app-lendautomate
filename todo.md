@@ -1169,3 +1169,13 @@
 - [ ] Wire email notification into reopenSubmission (currently in-app only)
 - [ ] Wire email notification into deals.updateStage for broker-assigned deals
 - [ ] Add brokerSubmissionEmailsEnabled toggle to TenantConfig Broker Portal tab
+## Sprint 8 — Broker Email Enhancements
+- [x] Per-broker statusEmailsOptOut column added to brokers table (schema + DB migration)
+- [x] sendBrokerSubmissionEmail helper checks broker.statusEmailsOptOut before sending
+- [x] All callers (updateSubmissionStatus, bulkUpdateSubmissionStatus, deals.updateStage) pass statusEmailsOptOut
+- [x] sendTestBrokerEmail protectedProcedure added to brokerPortal router
+- [x] TenantConfig → Broker Portal: "Send Test Email" button added (visible when emails enabled)
+- [x] BrokerPortalApp → Profile tab: Email Preferences card with opt-out Switch
+- [x] esign.ts sendEnvelope: auto-CC broker email when deal has broker assignment and broker not opted out
+- [x] Mailgun CC URLSearchParams type error fixed
+- [x] 355 tests passing (5 new Sprint 8 tests)
