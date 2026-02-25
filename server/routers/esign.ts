@@ -1007,6 +1007,7 @@ export const esignRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
       const db = await getDb();
+      if (!db) return { prevDailyVolume: [] };
       // Compute the current range, then shift back by the same duration
       let rangeEnd: Date;
       let rangeStart: Date;

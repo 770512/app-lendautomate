@@ -174,6 +174,7 @@ function ReminderLogPanel({
     { envelopeId: envelopeId! },
     { enabled: false }
   );
+  const [viewMode, setViewMode] = useState<"list" | "timeline">("list");
   const handleDownloadCsv = async () => {
     const result = await fetchCsv();
     const csv = result.data?.csv;
