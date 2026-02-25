@@ -897,7 +897,7 @@ export default function Dashboard() {
                   </CardTitle>
                   <CardDescription className="text-xs mt-0.5">Envelopes awaiting borrower signature</CardDescription>
                 </div>
-                <Button variant="ghost" size="sm" className="text-xs" onClick={() => navigate("/esign")}>
+                <Button variant="ghost" size="sm" className="text-xs" onClick={() => navigate("/esign-queue")}>
                   View Queue <ArrowRight className="w-3 h-3 ml-1" />
                 </Button>
               </div>
@@ -984,7 +984,7 @@ export default function Dashboard() {
                     </CardTitle>
                     <CardDescription className="text-xs mt-0.5">Auto and manual reminders fired since midnight UTC</CardDescription>
                   </div>
-                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => navigate("/esign")}>
+                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => navigate("/esign-queue")}>
                     View Queue <ArrowRight className="w-3 h-3 ml-1" />
                   </Button>
                 </div>
@@ -999,7 +999,7 @@ export default function Dashboard() {
                   <div className="flex gap-3">
                     <button
                       className="flex-1 rounded-lg bg-violet-50 border border-violet-100 px-3 py-2.5 text-center hover:bg-violet-100 transition-colors cursor-pointer"
-                      onClick={() => navigate("/esign?reminderFilter=all")}
+                      onClick={() => navigate("/esign-queue?reminderFilter=all")}
                       title="View all envelopes that received a reminder today"
                     >
                       <p className="text-2xl font-bold text-violet-700">{remindersSentToday.total}</p>
@@ -1007,7 +1007,7 @@ export default function Dashboard() {
                     </button>
                     <button
                       className="flex-1 rounded-lg bg-blue-50 border border-blue-100 px-3 py-2.5 text-center hover:bg-blue-100 transition-colors cursor-pointer"
-                      onClick={() => navigate("/esign?reminderFilter=manual")}
+                      onClick={() => navigate("/esign-queue?reminderFilter=manual")}
                       title="View envelopes that received a manual reminder today"
                     >
                       <p className="text-2xl font-bold text-blue-700">{remindersSentToday.manual}</p>
@@ -1015,7 +1015,7 @@ export default function Dashboard() {
                     </button>
                     <button
                       className="flex-1 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2.5 text-center hover:bg-emerald-100 transition-colors cursor-pointer"
-                      onClick={() => navigate("/esign?reminderFilter=auto")}
+                      onClick={() => navigate("/esign-queue?reminderFilter=auto")}
                       title="View envelopes that received an auto reminder today"
                     >
                       <p className="text-2xl font-bold text-emerald-700">{remindersSentToday.auto}</p>

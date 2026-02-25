@@ -510,6 +510,7 @@ export const esignRouter = router({
   bulkResendReminder: protectedProcedure
     .input(z.object({
       envelopeIds: z.array(z.number()).min(1).max(50),
+      overrideRateLimit: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
@@ -518,6 +519,7 @@ export const esignRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
       // Fetch all requested envelopes belonging to this tenant
+      const { overrideRateLimit } = input;
       const envelopes = await db
         .select()
         .from(eSignEnvelopes)
@@ -553,7 +555,7 @@ export const esignRouter = router({
 
         try {
           // Rate-limit check: skip if a reminder was sent within minIntervalHours
-          if (minIntervalHours > 0) {
+          if (minIntervalHours > 0 && !overrideRateLimit) {
             const cutoff = new Date(Date.now() - minIntervalHours * 3600000);
             const [recentLog] = await db
               .select({ id: esignReminderLog.id })
@@ -786,4 +788,118 @@ export const esignRouter = router({
       }
       return { total: manual + auto, manual, auto };
     }),
+  // ─── Reminder Analytics (30-day chart + top envelopes + avg time-to-sign) ──
+  getReminderAnalytics: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return { dailyVolume: [], topEnvelopes: [], avgTimeToSignDays: null };
+
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
+      thirtyDaysAgo.setUTCHours(0, 0, 0, 0);
+
+      // 1. Daily volume — group by date and triggeredBy
+      const dailyRows = await db
+        .select({
+          date: sql<string>`DATE(${esignReminderLog.createdAt})`,
+          triggeredBy: esignReminderLog.triggeredBy,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, thirtyDaysAgo),
+          sql`${esignReminderLog.success} = 1`,
+        ))
+        .groupBy(sql`DATE(${esignReminderLog.createdAt})`, esignReminderLog.triggeredBy)
+        .orderBy(sql`DATE(${esignReminderLog.createdAt})`);
+
+      // Merge into { date, manual, auto } per day
+      const dayMap = new Map<string, { date: string; manual: number; auto: number }>();
+      for (const r of dailyRows) {
+        const key = r.date;
+        if (!dayMap.has(key)) dayMap.set(key, { date: key, manual: 0, auto: 0 });
+        const entry = dayMap.get(key)!;
+        if (r.triggeredBy === "manual") entry.manual += Number(r.count);
+        else if (r.triggeredBy === "auto") entry.auto += Number(r.count);
+      }
+      const dailyVolume = Array.from(dayMap.values());
+
+      // 2. Top envelopes by reminder count (last 30 days)
+      const topRows = await db
+        .select({
+          envelopeId: esignReminderLog.envelopeId,
+          envelopeSubject: esignReminderLog.envelopeSubject,
+          count: sql<number>`COUNT(*)`,
+          lastSentAt: sql<string>`MAX(${esignReminderLog.createdAt})`,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, thirtyDaysAgo),
+          sql`${esignReminderLog.success} = 1`,
+        ))
+        .groupBy(esignReminderLog.envelopeId, esignReminderLog.envelopeSubject)
+        .orderBy(sql`COUNT(*) DESC`)
+        .limit(10);
+
+      const topEnvelopes = topRows.map(r => ({
+        envelopeId: r.envelopeId,
+        subject: r.envelopeSubject ?? "(no subject)",
+        reminderCount: Number(r.count),
+        lastSentAt: r.lastSentAt,
+      }));
+
+      // 3. Avg time-to-sign after a reminder (days from first reminder to completedAt)
+      // Join envelopes that are completed with their first reminder log entry
+      const completedEnvelopes = await db
+        .select({
+          id: eSignEnvelopes.id,
+          completedAt: eSignEnvelopes.completedAt,
+        })
+        .from(eSignEnvelopes)
+        .where(and(
+          eq(eSignEnvelopes.tenantId, tenantId),
+          eq(eSignEnvelopes.status, "completed"),
+          gte(eSignEnvelopes.completedAt, thirtyDaysAgo),
+        ))
+        .limit(200);
+
+      let totalDays = 0;
+      let countWithReminder = 0;
+      if (completedEnvelopes.length > 0) {
+        const completedIds = completedEnvelopes.map(e => e.id);
+        const firstReminders = await db
+          .select({
+            envelopeId: esignReminderLog.envelopeId,
+            firstReminderAt: sql<string>`MIN(${esignReminderLog.createdAt})`,
+          })
+          .from(esignReminderLog)
+          .where(and(
+            eq(esignReminderLog.tenantId, tenantId),
+            inArray(esignReminderLog.envelopeId, completedIds),
+            sql`${esignReminderLog.success} = 1`,
+          ))
+          .groupBy(esignReminderLog.envelopeId);
+
+        const firstReminderMap = new Map(firstReminders.map(r => [r.envelopeId, r.firstReminderAt]));
+        for (const env of completedEnvelopes) {
+          const firstReminder = firstReminderMap.get(env.id);
+          if (firstReminder && env.completedAt) {
+            const diffMs = env.completedAt.getTime() - new Date(firstReminder).getTime();
+            if (diffMs > 0) {
+              totalDays += diffMs / 86400000;
+              countWithReminder++;
+            }
+          }
+        }
+      }
+      const avgTimeToSignDays = countWithReminder > 0
+        ? Math.round((totalDays / countWithReminder) * 10) / 10
+        : null;
+
+      return { dailyVolume, topEnvelopes, avgTimeToSignDays };
+    }),
+
 });

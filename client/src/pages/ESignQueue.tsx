@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -227,41 +228,72 @@ function ReminderLogPanel({
               const dateStr = ts.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
               const timeStr = ts.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
               return (
-                <div
-                  key={log.id}
-                  className={`rounded-lg border p-3 ${log.success ? "border-emerald-100 bg-emerald-50/50" : "border-red-100 bg-red-50/50"}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {log.triggeredBy === "auto" ? (
-                        <Bot className="w-3.5 h-3.5 text-violet-500 flex-shrink-0 mt-0.5" />
-                      ) : (
-                        <User className="w-3.5 h-3.5 text-blue-500 flex-shrink-0 mt-0.5" />
-                      )}
-                      <div>
-                        <p className="text-xs font-medium text-foreground">
-                          {log.triggeredBy === "auto" ? "Auto-scheduler" : (log.actorName ?? "Lender")}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {log.triggeredBy === "auto" ? "Automated reminder" : "Manual reminder"}
-                          {(log.recipientCount ?? 0) > 0 && ` · ${log.recipientCount} recipient${log.recipientCount !== 1 ? "s" : ""}`}
-                        </p>
+                (() => {
+                  const isSnoozeEvent = log.errorMessage?.startsWith("[SNOOZED]");
+                  // Parse snooze reason from errorMessage: "[SNOOZED] Nd — reason" or "[SNOOZED] Nd"
+                  let snoozeDuration = "";
+                  let snoozeReason = "";
+                  if (isSnoozeEvent && log.errorMessage) {
+                    const match = log.errorMessage.match(/\[SNOOZED\] (\d+d)(?:\s*—\s*(.+))?/);
+                    if (match) { snoozeDuration = match[1]; snoozeReason = match[2] ?? ""; }
+                  }
+                  const borderClass = isSnoozeEvent
+                    ? "border-amber-100 bg-amber-50/50"
+                    : log.success
+                      ? "border-emerald-100 bg-emerald-50/50"
+                      : "border-red-100 bg-red-50/50";
+                  return (
+                    <div key={log.id} className={`rounded-lg border p-3 ${borderClass}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          {isSnoozeEvent ? (
+                            <BellOff className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
+                          ) : log.triggeredBy === "auto" ? (
+                            <Bot className="w-3.5 h-3.5 text-violet-500 flex-shrink-0 mt-0.5" />
+                          ) : (
+                            <User className="w-3.5 h-3.5 text-blue-500 flex-shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <p className="text-xs font-medium text-foreground">
+                              {isSnoozeEvent
+                                ? (log.actorName ?? "Lender")
+                                : log.triggeredBy === "auto"
+                                  ? "Auto-scheduler"
+                                  : (log.actorName ?? "Lender")}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {isSnoozeEvent
+                                ? `Snoozed reminders${snoozeDuration ? ` for ${snoozeDuration}` : ""}`
+                                : log.triggeredBy === "auto"
+                                  ? "Automated reminder"
+                                  : "Manual reminder"}
+                              {!isSnoozeEvent && (log.recipientCount ?? 0) > 0 && ` · ${log.recipientCount} recipient${log.recipientCount !== 1 ? "s" : ""}`}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          {isSnoozeEvent ? (
+                            <BellOff className="w-4 h-4 text-amber-400 ml-auto" />
+                          ) : log.success ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-500 ml-auto" />
+                          ) : (
+                            <XOctagon className="w-4 h-4 text-red-500 ml-auto" />
+                          )}
+                          <p className="text-xs text-muted-foreground mt-1">{dateStr}</p>
+                          <p className="text-xs text-muted-foreground">{timeStr}</p>
+                        </div>
                       </div>
-                    </div>
-                    <div className="text-right flex-shrink-0">
-                      {log.success ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 ml-auto" />
-                      ) : (
-                        <XOctagon className="w-4 h-4 text-red-500 ml-auto" />
+                      {isSnoozeEvent && snoozeReason && (
+                        <p className="text-xs text-amber-700 mt-2 pl-5 border-t border-amber-100 pt-2 italic">
+                          "{snoozeReason}"
+                        </p>
                       )}
-                      <p className="text-xs text-muted-foreground mt-1">{dateStr}</p>
-                      <p className="text-xs text-muted-foreground">{timeStr}</p>
+                      {!isSnoozeEvent && !log.success && log.errorMessage && (
+                        <p className="text-xs text-red-600 mt-2 pl-5 border-t border-red-100 pt-2">{log.errorMessage}</p>
+                      )}
                     </div>
-                  </div>
-                  {!log.success && log.errorMessage && (
-                    <p className="text-xs text-red-600 mt-2 pl-5 border-t border-red-100 pt-2">{log.errorMessage}</p>
-                  )}
-                </div>
+                  );
+                })()
               );
             })
           )}
@@ -274,6 +306,8 @@ function ReminderLogPanel({
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function ESignQueue() {
   const [, navigate] = useLocation();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [ageFilter, setAgeFilter] = useState<AgeFilter>("all");
   const [search, setSearch] = useState("");
@@ -283,6 +317,7 @@ export default function ESignQueue() {
   const [voidTarget, setVoidTarget] = useState<{ id: number; subject: string } | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [overrideRateLimit, setOverrideRateLimit] = useState(false);
   // Reminder log panel
   const [logPanelEnvelope, setLogPanelEnvelope] = useState<{ id: number; subject: string } | null>(null);
   // Snooze dialog
@@ -494,7 +529,7 @@ export default function ESignQueue() {
             </span>
             <button
               className="text-xs text-violet-600 hover:text-violet-900 underline shrink-0"
-              onClick={() => { setReminderFilter(null); navigate("/esign"); }}
+              onClick={() => { setReminderFilter(null); navigate("/esign-queue"); }}
             >
               Clear filter
             </button>
@@ -523,12 +558,23 @@ export default function ESignQueue() {
             <Button
               size="sm"
               className="bg-violet-600 hover:bg-violet-700 text-white gap-1.5"
-              onClick={() => bulkResendMutation.mutate({ envelopeIds: Array.from(selectedIds) })}
+              onClick={() => bulkResendMutation.mutate({ envelopeIds: Array.from(selectedIds), overrideRateLimit: overrideRateLimit || undefined })}
               disabled={bulkResendMutation.isPending}
             >
               <Send className="w-3.5 h-3.5" />
               {bulkResendMutation.isPending ? "Sending…" : "Resend Reminder"}
             </Button>
+            {isAdmin && (
+              <label className="flex items-center gap-1.5 text-xs text-violet-700 cursor-pointer select-none ml-2">
+                <input
+                  type="checkbox"
+                  checked={overrideRateLimit}
+                  onChange={(e) => setOverrideRateLimit(e.target.checked)}
+                  className="w-3.5 h-3.5 accent-violet-600"
+                />
+                Override rate limit
+              </label>
+            )}
             <button
               className="text-xs text-violet-500 hover:text-violet-700 ml-auto"
               onClick={() => setSelectedIds(new Set())}

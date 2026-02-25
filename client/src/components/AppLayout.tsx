@@ -53,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Leads", href: "/leads", icon: UserPlus, productKey: "leads" },
       { label: "Deals", href: "/deals", icon: Briefcase, productKey: "deals" },
       { label: "E-Sign Queue", href: "/esign-queue", icon: FileSignature, productKey: "deals" },
+      { label: "Reminder Analytics", href: "/reminder-analytics", icon: BarChart2, productKey: "deals" },
     ],
   },
   {

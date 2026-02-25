@@ -1285,3 +1285,16 @@
 - [x] Dashboard: Reminders Sent Today tiles are clickable → navigate to /esign?reminderFilter=all/manual/auto
 - [x] E-Sign Queue: reads ?reminderFilter= URL param on mount, shows dismissible violet banner
 - [x] Tests: 33 new Sprint 18 tests, 531 total passing
+
+## Sprint 19 — Snooze Reason, Rate-Limit Bypass, Reminder Analytics
+- [x] Snooze reason field in snooze dialog (optional textarea, max 500 chars)
+- [x] Snooze reason stored in eSignEnvelopes.snoozeReason and reminder log
+- [x] Reminder log panel shows snooze events with amber styling and reason quote
+- [x] overrideRateLimit param added to bulkResendReminder (bypasses cool-down)
+- [x] Admin-only "Override rate limit" checkbox in bulk action bar
+- [x] getReminderAnalytics procedure: 30-day daily volume, top 10 envelopes, avg time-to-sign
+- [x] ReminderAnalytics page with stacked bar chart (recharts), stat tiles, top envelopes table
+- [x] /reminder-analytics route registered in App.tsx
+- [x] Reminder Analytics added to sidebar under Origination section
+- [x] Fixed /esign → /esign-queue path consistency across Dashboard, ESignQueue, ReminderAnalytics
+- [x] 10 Sprint 19 tests added (541 total passing)
