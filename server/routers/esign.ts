@@ -995,4 +995,107 @@ export const esignRouter = router({
     }),
 
 
+
+  // ── getPreviousPeriodAnalytics ─────────────────────────────────────────────
+  getPreviousPeriodAnalytics: protectedProcedure
+    .input(z.object({
+      days: z.number().int().min(1).max(365).optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      // Compute the current range, then shift back by the same duration
+      let rangeEnd: number;
+      let rangeStart: number;
+      if (input.startDate && input.endDate) {
+        const end = new Date(input.endDate + "T23:59:59Z").getTime();
+        const start = new Date(input.startDate + "T00:00:00Z").getTime();
+        const duration = end - start;
+        rangeEnd = start - 1;
+        rangeStart = rangeEnd - duration;
+      } else {
+        const days = input.days ?? 30;
+        rangeEnd = Date.now() - days * 24 * 60 * 60 * 1000;
+        rangeStart = rangeEnd - days * 24 * 60 * 60 * 1000;
+      }
+      const dailyRows = await db
+        .select({
+          date: sql<string>`DATE(FROM_UNIXTIME(${esignReminderLog.createdAt} / 1000))`,
+          triggeredBy: esignReminderLog.triggeredBy,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, rangeStart),
+          lte(esignReminderLog.createdAt, rangeEnd),
+          sql`${esignReminderLog.success} = 1`,
+        ))
+        .groupBy(sql`DATE(FROM_UNIXTIME(${esignReminderLog.createdAt} / 1000))`, esignReminderLog.triggeredBy)
+        .orderBy(sql`DATE(FROM_UNIXTIME(${esignReminderLog.createdAt} / 1000))`);
+      const dayMap = new Map<string, { date: string; manual: number; auto: number; total: number }>();
+      for (const r of dailyRows) {
+        const key = r.date;
+        if (!dayMap.has(key)) dayMap.set(key, { date: key, manual: 0, auto: 0, total: 0 });
+        const entry = dayMap.get(key)!;
+        if (r.triggeredBy === "manual") entry.manual += Number(r.count);
+        else if (r.triggeredBy === "auto") entry.auto += Number(r.count);
+        entry.total += Number(r.count);
+      }
+      const prevDailyVolume = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+      return { prevDailyVolume };
+    }),
+
+  // ── bulkSnoozeEnvelopes ────────────────────────────────────────────────────
+  bulkSnoozeEnvelopes: protectedProcedure
+    .input(z.object({
+      envelopeIds: z.array(z.number().int().positive()).min(1).max(50),
+      snoozeDays: z.number().int().min(1).max(90),
+      reason: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { envelopeIds, snoozeDays, reason } = input;
+      const snoozedUntil = new Date(Date.now() + snoozeDays * 24 * 60 * 60 * 1000);
+      let succeeded = 0;
+      let failed = 0;
+      for (const envelopeId of envelopeIds) {
+        try {
+          const [env] = await db
+            .select({ id: eSignEnvelopes.id, status: eSignEnvelopes.status })
+            .from(eSignEnvelopes)
+            .where(and(eq(eSignEnvelopes.id, envelopeId), eq(eSignEnvelopes.tenantId, tenantId)))
+            .limit(1);
+          if (!env || (env.status !== "sent" && env.status !== "delivered")) {
+            failed++;
+            continue;
+          }
+          await db
+            .update(eSignEnvelopes)
+            .set({ snoozedUntil, snoozeReason: reason ?? null })
+            .where(eq(eSignEnvelopes.id, envelopeId));
+          // Log the snooze event
+          await db.insert(esignReminderLog).values({
+            tenantId,
+            envelopeId,
+            triggeredBy: "manual",
+            actorId: ctx.user.id,
+            actorName: ctx.user.name ?? "Unknown",
+            recipientCount: 0,
+            success: false,
+            errorMessage: `Snoozed for ${snoozeDays} day(s)${reason ? `: ${reason}` : ""}`,
+          });
+          succeeded++;
+        } catch {
+          failed++;
+        }
+      }
+      return { succeeded, failed, snoozedUntil };
+    }),
 });

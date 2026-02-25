@@ -198,20 +198,42 @@ function ReminderLogPanel({
               </SheetTitle>
               <SheetDescription className="text-xs truncate mt-1">{subject}</SheetDescription>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadCsv}
-              disabled={csvFetching || isLoading || !logs || logs.length === 0}
-              className="flex-shrink-0 gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {csvFetching ? "Exporting…" : "CSV"}
-            </Button>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {/* View toggle */}
+              {logs && logs.length > 0 && (
+                <div className="flex rounded-md border overflow-hidden">
+                  <button
+                    onClick={() => setViewMode("list")}
+                    className={`px-2 py-1 text-xs ${viewMode === "list" ? "bg-violet-600 text-white" : "bg-background text-muted-foreground hover:bg-muted"}`}
+                    title="List view"
+                  >
+                    List
+                  </button>
+                  <button
+                    onClick={() => setViewMode("timeline")}
+                    className={`px-2 py-1 text-xs ${viewMode === "timeline" ? "bg-violet-600 text-white" : "bg-background text-muted-foreground hover:bg-muted"}`}
+                    title="Timeline view"
+                  >
+                    Timeline
+                  </button>
+                </div>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadCsv}
+                disabled={csvFetching || isLoading || !logs || logs.length === 0}
+                className="gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {csvFetching ? "Exporting…" : "CSV"}
+              </Button>
+            </div>
           </div>
         </SheetHeader>
+        <>
 
-        <div className="pt-4 space-y-3">
+        {viewMode === "list" && <div className="pt-4 space-y-3">
           {isLoading ? (
             Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="h-16 bg-muted rounded-lg animate-pulse" />
@@ -297,7 +319,48 @@ function ReminderLogPanel({
               );
             })
           )}
-        </div>
+        </div>}
+        {/* Timeline view */}
+        {viewMode === "timeline" && logs && logs.length > 0 && (
+          <div className="pt-4 px-1">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Reminder Timeline</p>
+            <div className="relative pl-5">
+              <div className="absolute left-2 top-0 bottom-0 w-px bg-border" />
+              {[...logs].reverse().map((log) => {
+                const ts = new Date(log.createdAt);
+                const isSnooze = log.errorMessage?.startsWith("[SNOOZED]");
+                const dotColor = isSnooze
+                  ? "bg-amber-400 border-amber-200"
+                  : log.success
+                    ? "bg-emerald-400 border-emerald-200"
+                    : "bg-red-400 border-red-200";
+                const label = isSnooze ? "Snoozed" : log.triggeredBy === "auto" ? "Auto" : "Manual";
+                const labelColor = isSnooze ? "text-amber-700" : log.triggeredBy === "auto" ? "text-violet-700" : "text-blue-700";
+                return (
+                  <div key={log.id} className="relative flex items-start gap-3 pb-4">
+                    <div className={`absolute -left-3 w-3 h-3 rounded-full border-2 ${dotColor} flex-shrink-0 mt-0.5`} />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className={`text-xs font-semibold ${labelColor}`}>{label}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {ts.toLocaleDateString(undefined, { month: "short", day: "numeric" })} {ts.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {isSnooze
+                          ? log.errorMessage?.replace("[SNOOZED] ", "")
+                          : log.success
+                            ? `Sent to ${log.recipientCount ?? 0} recipient${(log.recipientCount ?? 0) !== 1 ? "s" : ""}`
+                            : (log.errorMessage ?? "Failed")}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        </>
       </SheetContent>
     </Sheet>
   );
@@ -324,6 +387,10 @@ export default function ESignQueue() {
   const [snoozeTarget, setSnoozeTarget] = useState<{ id: number; subject: string } | null>(null);
   const [snoozeDays, setSnoozeDays] = useState(7);
   const [snoozeReason, setSnoozeReason] = useState("");
+  // Bulk snooze dialog
+  const [bulkSnoozeOpen, setBulkSnoozeOpen] = useState(false);
+  const [bulkSnoozeDays, setBulkSnoozeDays] = useState(7);
+  const [bulkSnoozeReason, setBulkSnoozeReason] = useState("");
   // Reminder filter from URL (set by Dashboard widget tiles)
   const [reminderFilter, setReminderFilter] = useState<"all" | "manual" | "auto" | null>(null);
   // Focused envelope from URL (deep-link from Reminder Analytics)
@@ -409,6 +476,17 @@ export default function ESignQueue() {
     onError: (e) => toast.error(e.message),
   });
 
+  const bulkSnoozeMutation = trpc.esign.bulkSnoozeEnvelopes.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Snoozed ${result.succeeded} envelope${result.succeeded !== 1 ? "s" : ""}`);
+      if (result.failed > 0) toast.warning(`${result.failed} could not be snoozed`);
+      setBulkSnoozeOpen(false);
+      setBulkSnoozeReason("");
+      setSelectedIds(new Set());
+      utils.dashboard.getESignQueue.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const snoozeMutation = trpc.esign.snoozeEnvelope.useMutation({
     onSuccess: (result) => {
       const until = new Date(result.snoozedUntil).toLocaleDateString();
@@ -589,6 +667,16 @@ export default function ESignQueue() {
                 Override rate limit
               </label>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-violet-300 text-violet-700 hover:bg-violet-100 gap-1.5"
+              onClick={() => setBulkSnoozeOpen(true)}
+              disabled={bulkSnoozeMutation.isPending}
+            >
+              <Moon className="w-3.5 h-3.5" />
+              Snooze
+            </Button>
             <button
               className="text-xs text-violet-500 hover:text-violet-700 ml-auto"
               onClick={() => setSelectedIds(new Set())}
@@ -858,6 +946,40 @@ export default function ESignQueue() {
         </DialogContent>
       </Dialog>
 
+      {/* Bulk Snooze Dialog */}
+      <Dialog open={bulkSnoozeOpen} onOpenChange={(o) => { if (!o) { setBulkSnoozeOpen(false); setBulkSnoozeReason(""); } }}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Moon className="w-4 h-4 text-amber-500" />
+              Snooze {selectedIds.size} Envelope{selectedIds.size !== 1 ? "s" : ""}
+            </DialogTitle>
+            <DialogDescription>Auto-reminders will be paused until the snooze period expires.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Snooze Duration (days)</label>
+              <Input type="number" min={1} max={90} value={bulkSnoozeDays} onChange={(e) => setBulkSnoozeDays(Math.max(1, Math.min(90, Number(e.target.value))))} />
+              <div className="flex gap-1.5 mt-2 flex-wrap">
+                {[3, 7, 14, 30].map((d) => (
+                  <button key={d} onClick={() => setBulkSnoozeDays(d)} className={`px-2 py-0.5 rounded text-xs border transition-colors ${bulkSnoozeDays === d ? "bg-amber-500 text-white border-amber-500" : "border-border text-muted-foreground hover:border-amber-400"}`}>{d}d</button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground mt-1.5">Resumes: {new Date(Date.now() + bulkSnoozeDays * 86400000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</p>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1.5 block">Reason <span className="text-muted-foreground font-normal">(optional)</span></label>
+              <Textarea placeholder="e.g. Signers traveling until next week" value={bulkSnoozeReason} onChange={(e) => setBulkSnoozeReason(e.target.value)} maxLength={500} rows={2} className="resize-none" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setBulkSnoozeOpen(false); setBulkSnoozeReason(""); }}>Cancel</Button>
+            <Button className="bg-amber-500 hover:bg-amber-600 text-white" onClick={() => bulkSnoozeMutation.mutate({ envelopeIds: Array.from(selectedIds), snoozeDays: bulkSnoozeDays, reason: bulkSnoozeReason || undefined })} disabled={bulkSnoozeMutation.isPending}>
+              {bulkSnoozeMutation.isPending ? "Snoozing..." : `Snooze ${selectedIds.size} Envelope${selectedIds.size !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* Snooze Dialog */}
       <Dialog open={snoozeTarget != null} onOpenChange={(v) => { if (!v) { setSnoozeTarget(null); setSnoozeDays(7); setSnoozeReason(""); } }}>
         <DialogContent>

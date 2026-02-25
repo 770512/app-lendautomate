@@ -1329,3 +1329,19 @@
 - [ ] ReminderAnalytics chart: secondary trend line (7-day rolling avg)
 - [ ] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
 - [ ] Top-envelope table rows link to /esign-queue?envelopeId=N
+
+## Sprint 22 — Comparison Mode, Timeline, Bulk Snooze
+- [ ] Backend: getPreviousPeriodAnalytics procedure
+- [ ] Backend: bulkSnoozeEnvelopes procedure
+- [ ] Reminder Analytics: comparison mode toggle with ghost bar series
+- [ ] Reminder log panel: horizontal timeline view
+- [ ] E-Sign Queue: bulk snooze action in bulk action bar
+- [ ] Sprint 22 tests (566+ passing)
+
+## Sprint 22 — Comparison Mode, Timeline, Bulk Snooze
+- [x] Backend: getPreviousPeriodAnalytics procedure (previous period ghost bars)
+- [x] Backend: bulkSnoozeEnvelopes procedure (max 50, 1-90 days, optional reason)
+- [x] Reminder Analytics: comparison mode toggle with ghost bar series overlay
+- [x] Reminder log panel: horizontal timeline view tab (List / Timeline toggle)
+- [x] E-Sign Queue: bulk snooze button + dialog in bulk action bar
+- [x] Sprint 22 tests: 12 new tests, 578 total passing

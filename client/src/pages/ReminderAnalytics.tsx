@@ -62,6 +62,7 @@ export default function ReminderAnalytics() {
   const [customStart, setCustomStart] = useState(daysAgoIso(30));
   const [customEnd, setCustomEnd] = useState(todayIso());
   const [csvLoading, setCsvLoading] = useState(false);
+  const [compareMode, setCompareMode] = useState(false);
 
   // Build query input based on preset
   const queryInput = useMemo(() => {
@@ -77,6 +78,7 @@ export default function ReminderAnalytics() {
 
   const { data, isLoading, error } = trpc.esign.getReminderAnalytics.useQuery(queryInput);
   const csvQuery = trpc.esign.getAnalyticsCsv.useQuery(queryInput, { enabled: false });
+  const { data: prevData } = trpc.esign.getPreviousPeriodAnalytics.useQuery(queryInput, { enabled: compareMode });
 
   // Build chart series filling gaps with 0
   const chartData = useMemo(() => {
@@ -87,13 +89,17 @@ export default function ReminderAnalytics() {
       const d = new Date(Date.now() - i * 86400000);
       const key = d.toISOString().slice(0, 10);
       const entry = map.get(key);
+      // Find corresponding prev period entry (offset by numDays)
+      const prevKey = new Date(d.getTime() - numDays * 86400000).toISOString().slice(0, 10);
+      const prevEntry = prevData?.prevDailyVolume?.find(p => p.date === prevKey);
       result.push({
         date: key,
         label: formatDate(key),
         manual: entry?.manual ?? 0,
         auto: entry?.auto ?? 0,
         total: (entry?.manual ?? 0) + (entry?.auto ?? 0),
-          rollingAvg: entry?.rollingAvg ?? null,
+        rollingAvg: entry?.rollingAvg ?? null,
+        prevTotal: prevEntry?.total ?? 0,
       });
     }
     return result;
@@ -309,8 +315,15 @@ export default function ReminderAnalytics() {
             <BarChart2 className="w-4 h-4 text-violet-500" />
             Daily Reminder Volume
           </CardTitle>
-          <CardDescription className="text-xs">
-            Manual (blue) vs. auto-scheduled (violet) reminders · amber dashed line = 7-day rolling average
+          <CardDescription className="text-xs flex items-center justify-between gap-2">
+            <span>Manual (blue) vs. auto-scheduled (violet) reminders · amber dashed line = 7-day rolling average</span>
+            <button
+              onClick={() => setCompareMode(v => !v)}
+              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors ${compareMode ? "bg-slate-700 text-white border-slate-700" : "bg-background text-muted-foreground border-border hover:border-slate-400"}`}
+            >
+              <TrendingUp className="w-3 h-3" />
+              Compare to prior period
+            </button>
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -349,6 +362,7 @@ export default function ReminderAnalytics() {
                     if (name === "rollingAvg") return [value?.toFixed(1) ?? "—", "7-day avg"];
                     if (name === "manual") return [value, "Manual"];
                     if (name === "auto") return [value, "Auto-scheduled"];
+                    if (name === "prevTotal") return [value, "Prior period total"];
                     return [value, name];
                   }}
                 />
@@ -358,11 +372,15 @@ export default function ReminderAnalytics() {
                     if (value === "manual") return "Manual";
                     if (value === "auto") return "Auto-scheduled";
                     if (value === "rollingAvg") return "7-day rolling avg";
+                    if (value === "prevTotal") return "Prior period";
                     return value;
                   }}
                 />
                 <Bar dataKey="manual" name="manual" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} />
                 <Bar dataKey="auto" name="auto" stackId="a" fill="#7c3aed" radius={[4, 4, 0, 0]} />
+                {compareMode && (
+                  <Bar dataKey="prevTotal" name="prevTotal" fill="#94a3b8" opacity={0.35} radius={[4, 4, 0, 0]} />
+                )}
                 <Line
                   type="monotone"
                   dataKey="rollingAvg"
