@@ -359,7 +359,7 @@ export default function TenantConfig() {
     drawAgingThresholdDays: "5",
     drawBudgetVarianceThreshold: "90",
   });
-  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7" });
+  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7", esignAutoReminderEnabled: false, esignAutoReminderHour: 9 });
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
 
@@ -393,7 +393,11 @@ export default function TenantConfig() {
     }
     if (settings && !esignFormInitialised.current) {
       esignFormInitialised.current = true;
-      setEsignForm({ esignOverdueDays: settings.esignOverdueDays != null ? String(settings.esignOverdueDays) : "7" });
+      setEsignForm({
+        esignOverdueDays: settings.esignOverdueDays != null ? String(settings.esignOverdueDays) : "7",
+        esignAutoReminderEnabled: settings.esignAutoReminderEnabled ?? false,
+        esignAutoReminderHour: settings.esignAutoReminderHour ?? 9,
+      });
     }
   }, [settings]);
 
@@ -479,6 +483,8 @@ export default function TenantConfig() {
     updateSettings.mutate({
       tenantId,
       esignOverdueDays: esignForm.esignOverdueDays !== "" ? Number(esignForm.esignOverdueDays) : undefined,
+      esignAutoReminderEnabled: esignForm.esignAutoReminderEnabled,
+      esignAutoReminderHour: esignForm.esignAutoReminderHour,
     });
   };
   return (
@@ -1657,6 +1663,30 @@ export default function TenantConfig() {
                       onChange={e => setEsignForm(f => ({ ...f, esignOverdueDays: e.target.value }))}
                     />
                   </div>
+                </div>
+                {/* Auto-Reminder Scheduler */}
+                <div className="rounded-lg border bg-muted/30 p-4 space-y-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">Auto-Reminder Scheduler</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Automatically send reminder emails to all overdue envelopes once per day at the configured UTC hour.</p>
+                    </div>
+                    <Switch
+                      checked={esignForm.esignAutoReminderEnabled}
+                      onCheckedChange={v => setEsignForm(f => ({ ...f, esignAutoReminderEnabled: v }))}
+                    />
+                  </div>
+                  {esignForm.esignAutoReminderEnabled && (
+                    <div className="space-y-1.5">
+                      <Label>Reminder Hour (UTC, 0–23)</Label>
+                      <p className="text-xs text-muted-foreground">Reminders fire at the top of this UTC hour each day. e.g. 9 = 9:00 AM UTC.</p>
+                      <Input
+                        type="number" min={0} max={23} step={1} placeholder="9" className="max-w-[120px]"
+                        value={esignForm.esignAutoReminderHour}
+                        onChange={e => setEsignForm(f => ({ ...f, esignAutoReminderHour: Number(e.target.value) }))}
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveEsignSettings} disabled={updateSettings.isPending} size="sm">

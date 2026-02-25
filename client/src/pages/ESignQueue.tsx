@@ -32,6 +32,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import { toast } from "sonner";
 import {
   FileSignature,
@@ -50,10 +57,15 @@ import {
   Send,
   Square,
   CheckSquare,
+  History,
+  Bot,
+  User,
+  XOctagon,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 type StatusFilter = "all" | "sent" | "delivered" | "completed" | "declined" | "voided";
+type AgeFilter = "all" | "overdue" | "mid" | "fresh";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
@@ -62,6 +74,33 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "completed", label: "Completed" },
   { value: "declined", label: "Declined" },
   { value: "voided", label: "Voided" },
+];
+
+const AGE_FILTERS: { value: AgeFilter; label: string; color: string; activeColor: string }[] = [
+  {
+    value: "all",
+    label: "Any Age",
+    color: "border-border text-muted-foreground hover:border-slate-400 hover:text-slate-600",
+    activeColor: "bg-slate-700 text-white border-slate-700",
+  },
+  {
+    value: "overdue",
+    label: "Overdue",
+    color: "border-border text-muted-foreground hover:border-red-400 hover:text-red-600",
+    activeColor: "bg-red-600 text-white border-red-600",
+  },
+  {
+    value: "mid",
+    label: "3–7 days",
+    color: "border-border text-muted-foreground hover:border-amber-400 hover:text-amber-600",
+    activeColor: "bg-amber-500 text-white border-amber-500",
+  },
+  {
+    value: "fresh",
+    label: "< 3 days",
+    color: "border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-600",
+    activeColor: "bg-emerald-600 text-white border-emerald-600",
+  },
 ];
 
 function statusBadge(status: string, isOverdue: boolean) {
@@ -79,7 +118,12 @@ function statusBadge(status: string, isOverdue: boolean) {
     case "delivered":
       return <Badge className="bg-violet-100 text-violet-700 border-violet-200">Delivered</Badge>;
     case "completed":
-      return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1"><CheckCircle2 className="w-3 h-3" />Completed</Badge>;
+      return (
+        <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 gap-1">
+          <CheckCircle2 className="w-3 h-3" />
+          Completed
+        </Badge>
+      );
     case "declined":
       return <Badge className="bg-red-100 text-red-700 border-red-200">Declined</Badge>;
     case "voided":
@@ -96,10 +140,7 @@ function signerProgress(pending: number, total: number) {
     <div className="flex items-center gap-1.5">
       <div className="flex gap-0.5">
         {Array.from({ length: total }).map((_, i) => (
-          <div
-            key={i}
-            className={`w-2 h-2 rounded-full ${i < signed ? "bg-emerald-500" : "bg-gray-300"}`}
-          />
+          <div key={i} className={`w-2 h-2 rounded-full ${i < signed ? "bg-emerald-500" : "bg-gray-300"}`} />
         ))}
       </div>
       <span className="text-xs text-muted-foreground">{signed}/{total}</span>
@@ -107,9 +148,100 @@ function signerProgress(pending: number, total: number) {
   );
 }
 
+// ─── Reminder Log Panel ───────────────────────────────────────────────────────
+function ReminderLogPanel({
+  envelopeId,
+  subject,
+  open,
+  onClose,
+}: {
+  envelopeId: number | null;
+  subject: string;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const { data: logs, isLoading } = trpc.esign.getESignReminderLog.useQuery(
+    { envelopeId: envelopeId! },
+    { enabled: open && envelopeId != null }
+  );
+
+  return (
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <SheetContent side="right" className="w-[400px] sm:w-[480px] overflow-y-auto">
+        <SheetHeader className="pb-4 border-b">
+          <SheetTitle className="flex items-center gap-2 text-base">
+            <History className="w-4 h-4 text-violet-600" />
+            Reminder History
+          </SheetTitle>
+          <SheetDescription className="text-xs truncate">{subject}</SheetDescription>
+        </SheetHeader>
+
+        <div className="pt-4 space-y-3">
+          {isLoading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-16 bg-muted rounded-lg animate-pulse" />
+            ))
+          ) : !logs || logs.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <History className="w-8 h-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">No reminders sent yet</p>
+              <p className="text-xs mt-1">Reminders will appear here after you send them.</p>
+            </div>
+          ) : (
+            logs.map((log) => {
+              const ts = new Date(log.createdAt);
+              const dateStr = ts.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+              const timeStr = ts.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+              return (
+                <div
+                  key={log.id}
+                  className={`rounded-lg border p-3 ${log.success ? "border-emerald-100 bg-emerald-50/50" : "border-red-100 bg-red-50/50"}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {log.triggeredBy === "auto" ? (
+                        <Bot className="w-3.5 h-3.5 text-violet-500 flex-shrink-0 mt-0.5" />
+                      ) : (
+                        <User className="w-3.5 h-3.5 text-blue-500 flex-shrink-0 mt-0.5" />
+                      )}
+                      <div>
+                        <p className="text-xs font-medium text-foreground">
+                          {log.triggeredBy === "auto" ? "Auto-scheduler" : (log.actorName ?? "Lender")}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {log.triggeredBy === "auto" ? "Automated reminder" : "Manual reminder"}
+                          {(log.recipientCount ?? 0) > 0 && ` · ${log.recipientCount} recipient${log.recipientCount !== 1 ? "s" : ""}`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      {log.success ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 ml-auto" />
+                      ) : (
+                        <XOctagon className="w-4 h-4 text-red-500 ml-auto" />
+                      )}
+                      <p className="text-xs text-muted-foreground mt-1">{dateStr}</p>
+                      <p className="text-xs text-muted-foreground">{timeStr}</p>
+                    </div>
+                  </div>
+                  {!log.success && log.errorMessage && (
+                    <p className="text-xs text-red-600 mt-2 pl-5 border-t border-red-100 pt-2">{log.errorMessage}</p>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ─── Main Component ───────────────────────────────────────────────────────────
 export default function ESignQueue() {
   const [, navigate] = useLocation();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [ageFilter, setAgeFilter] = useState<AgeFilter>("all");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -117,6 +249,8 @@ export default function ESignQueue() {
   const [voidTarget, setVoidTarget] = useState<{ id: number; subject: string } | null>(null);
   const [voidReason, setVoidReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  // Reminder log panel
+  const [logPanelEnvelope, setLogPanelEnvelope] = useState<{ id: number; subject: string } | null>(null);
 
   // Debounce search
   const handleSearchChange = (val: string) => {
@@ -128,10 +262,13 @@ export default function ESignQueue() {
     }, 350);
   };
 
+  // Map age filter to server-side minDaysOld
+  const minDaysOldParam = ageFilter === "overdue" ? 7 : ageFilter === "mid" ? 3 : undefined;
+
   const utils = trpc.useUtils();
 
   const { data, isLoading, refetch } = trpc.dashboard.getESignQueue.useQuery(
-    { status: statusFilter, search: debouncedSearch, page, pageSize: 50 },
+    { status: statusFilter, search: debouncedSearch, page, pageSize: 50, minDaysOld: minDaysOldParam },
     { refetchOnWindowFocus: false }
   );
 
@@ -158,22 +295,33 @@ export default function ESignQueue() {
 
   const bulkResendMutation = trpc.esign.bulkResendReminder.useMutation({
     onSuccess: (result) => {
-      toast.success(`Reminder sent to ${result.succeeded} envelope${result.succeeded !== 1 ? "s" : ""}${result.failed > 0 ? `, ${result.failed} failed` : ""}`);
+      toast.success(
+        `Reminder sent to ${result.succeeded} envelope${result.succeeded !== 1 ? "s" : ""}${result.failed > 0 ? `, ${result.failed} failed` : ""}`
+      );
       setSelectedIds(new Set());
       utils.dashboard.getESignQueue.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
 
-  const items = data?.items ?? [];
+  const allItems = data?.items ?? [];
   const total = data?.total ?? 0;
   const pageSize = 50;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  // Client-side age filter for "fresh" (< 3 days) and "mid" upper bound (< 7d)
+  const items = useMemo(() => {
+    if (ageFilter === "fresh") return allItems.filter(i => i.daysSinceSent < 3);
+    if (ageFilter === "mid") return allItems.filter(i => i.daysSinceSent >= 3 && i.daysSinceSent < 7);
+    return allItems;
+  }, [allItems, ageFilter]);
 
   // Summary stats
   const pendingCount = useMemo(() => items.filter(i => i.status === "sent" || i.status === "delivered").length, [items]);
   const pendingItems = useMemo(() => items.filter(i => i.status === "sent" || i.status === "delivered"), [items]);
   const allPendingSelected = pendingItems.length > 0 && pendingItems.every(i => selectedIds.has(i.id));
+  const overdueCount = useMemo(() => items.filter(i => i.isOverdue).length, [items]);
+
   const toggleSelectAll = () => {
     if (allPendingSelected) {
       setSelectedIds(new Set());
@@ -181,6 +329,7 @@ export default function ESignQueue() {
       setSelectedIds(new Set(pendingItems.map(i => i.id)));
     }
   };
+
   const toggleSelect = (id: number) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -188,7 +337,6 @@ export default function ESignQueue() {
       return next;
     });
   };
-  const overdueCount = useMemo(() => items.filter(i => i.isOverdue).length, [items]);
 
   return (
     <TooltipProvider>
@@ -230,7 +378,7 @@ export default function ESignQueue() {
           </div>
         </div>
 
-        {/* Filters */}
+        {/* Filters row */}
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -241,6 +389,7 @@ export default function ESignQueue() {
               className="pl-9"
             />
           </div>
+          {/* Status filter chips */}
           <div className="flex gap-1.5 flex-wrap">
             {STATUS_FILTERS.map(f => (
               <button
@@ -258,6 +407,22 @@ export default function ESignQueue() {
           </div>
         </div>
 
+        {/* Age filter chips */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-muted-foreground font-medium shrink-0">Age:</span>
+          {AGE_FILTERS.map(f => (
+            <button
+              key={f.value}
+              onClick={() => { setAgeFilter(f.value); setPage(1); }}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+                ageFilter === f.value ? f.activeColor : `bg-background ${f.color}`
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
         {/* Bulk Action Bar */}
         {selectedIds.size > 0 && (
           <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-violet-50 border border-violet-200">
@@ -271,11 +436,15 @@ export default function ESignQueue() {
               <Send className="w-3.5 h-3.5" />
               {bulkResendMutation.isPending ? "Sending…" : "Resend Reminder"}
             </Button>
-            <button className="text-xs text-violet-500 hover:text-violet-700 ml-auto" onClick={() => setSelectedIds(new Set())}>
+            <button
+              className="text-xs text-violet-500 hover:text-violet-700 ml-auto"
+              onClick={() => setSelectedIds(new Set())}
+            >
               Clear selection
             </button>
           </div>
         )}
+
         {/* Table */}
         <div className="rounded-lg border overflow-hidden">
           <Table>
@@ -283,7 +452,9 @@ export default function ESignQueue() {
               <TableRow className="bg-muted/40">
                 <TableHead className="w-10">
                   <button onClick={toggleSelectAll} className="flex items-center justify-center w-4 h-4">
-                    {allPendingSelected ? <CheckSquare className="w-4 h-4 text-violet-600" /> : <Square className="w-4 h-4 text-muted-foreground" />}
+                    {allPendingSelected
+                      ? <CheckSquare className="w-4 h-4 text-violet-600" />
+                      : <Square className="w-4 h-4 text-muted-foreground" />}
                   </button>
                 </TableHead>
                 <TableHead className="w-[260px]">Subject</TableHead>
@@ -312,7 +483,10 @@ export default function ESignQueue() {
                 </TableRow>
               ) : (
                 items.map(item => (
-                  <TableRow key={item.id} className={`hover:bg-muted/30 ${selectedIds.has(item.id) ? "bg-violet-50/50" : ""}`}>
+                  <TableRow
+                    key={item.id}
+                    className={`hover:bg-muted/30 ${selectedIds.has(item.id) ? "bg-violet-50/50" : ""}`}
+                  >
                     <TableCell className="w-10">
                       {(item.status === "sent" || item.status === "delivered") && (
                         <Checkbox
@@ -333,7 +507,9 @@ export default function ESignQueue() {
                         <div>
                           <div className="text-sm font-medium">{item.borrowerName}</div>
                           {item.dealStage && (
-                            <div className="text-xs text-muted-foreground capitalize">{item.dealStage.replace(/_/g, " ")}</div>
+                            <div className="text-xs text-muted-foreground capitalize">
+                              {item.dealStage.replace(/_/g, " ")}
+                            </div>
                           )}
                         </div>
                       ) : (
@@ -363,8 +539,7 @@ export default function ESignQueue() {
                               <div key={i} className="flex items-center gap-2 text-xs">
                                 {s.status === "signed" || s.status === "completed"
                                   ? <CheckCircle2 className="w-3 h-3 text-emerald-500 flex-shrink-0" />
-                                  : <Clock className="w-3 h-3 text-amber-500 flex-shrink-0" />
-                                }
+                                  : <Clock className="w-3 h-3 text-amber-500 flex-shrink-0" />}
                                 <span>{s.name}</span>
                               </div>
                             ))}
@@ -375,7 +550,13 @@ export default function ESignQueue() {
                     <TableCell>
                       <div className="flex items-center gap-1 text-sm">
                         <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className={item.isOverdue ? "text-red-600 font-medium" : "text-muted-foreground"}>
+                        <span className={
+                          item.isOverdue
+                            ? "text-red-600 font-medium"
+                            : item.daysSinceSent >= 3
+                            ? "text-amber-600 font-medium"
+                            : "text-muted-foreground"
+                        }>
                           {item.daysSinceSent === 0 ? "Today" : `${item.daysSinceSent}d`}
                         </span>
                       </div>
@@ -388,6 +569,12 @@ export default function ESignQueue() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() => setLogPanelEnvelope({ id: item.id, subject: item.subject })}
+                          >
+                            <History className="w-4 h-4 mr-2" />
+                            Reminder History
+                          </DropdownMenuItem>
                           {item.dealId && (
                             <DropdownMenuItem onClick={() => navigate(`/deals/${item.dealId}`)}>
                               <ExternalLink className="w-4 h-4 mr-2" />
@@ -406,7 +593,10 @@ export default function ESignQueue() {
                           {(item.status === "sent" || item.status === "delivered") && (
                             <DropdownMenuItem
                               className="text-red-600 focus:text-red-600"
-                              onClick={() => { setVoidTarget({ id: item.id, subject: item.subject }); setVoidDialogOpen(true); }}
+                              onClick={() => {
+                                setVoidTarget({ id: item.id, subject: item.subject });
+                                setVoidDialogOpen(true);
+                              }}
                             >
                               <XCircle className="w-4 h-4 mr-2" />
                               Void Envelope
@@ -429,10 +619,20 @@ export default function ESignQueue() {
               Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total}
             </p>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage(p => Math.max(1, p - 1))}
+                disabled={page === 1}
+              >
                 <ChevronLeft className="w-4 h-4" />
               </Button>
-              <Button variant="outline" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+              >
                 <ChevronRight className="w-4 h-4" />
               </Button>
             </div>
@@ -446,7 +646,8 @@ export default function ESignQueue() {
           <DialogHeader>
             <DialogTitle>Void Envelope</DialogTitle>
             <DialogDescription>
-              This will cancel the envelope <strong>"{voidTarget?.subject}"</strong> and notify all signers. This action cannot be undone.
+              This will cancel the envelope <strong>"{voidTarget?.subject}"</strong> and notify all signers.
+              This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -461,7 +662,10 @@ export default function ESignQueue() {
             <Button variant="outline" onClick={() => setVoidDialogOpen(false)}>Cancel</Button>
             <Button
               variant="destructive"
-              onClick={() => voidTarget && voidMutation.mutate({ envelopeId: voidTarget.id, reason: voidReason || "Voided by lender" })}
+              onClick={() =>
+                voidTarget &&
+                voidMutation.mutate({ envelopeId: voidTarget.id, reason: voidReason || "Voided by lender" })
+              }
               disabled={voidMutation.isPending}
             >
               {voidMutation.isPending ? "Voiding…" : "Void Envelope"}
@@ -469,6 +673,14 @@ export default function ESignQueue() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Reminder History Side Panel */}
+      <ReminderLogPanel
+        envelopeId={logPanelEnvelope?.id ?? null}
+        subject={logPanelEnvelope?.subject ?? ""}
+        open={logPanelEnvelope != null}
+        onClose={() => setLogPanelEnvelope(null)}
+      />
     </TooltipProvider>
   );
 }

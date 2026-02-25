@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings } from "../../drizzle/schema";
+import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
 import { logBrokerActivity } from "../broker-activity";
 
@@ -527,16 +527,26 @@ export const esignRouter = router({
         ));
 
       const apiKey = await getDropboxSignKey(tenantId);
+      const actorId = ctx.user.id;
+      const actorName = ctx.user.name ?? ctx.user.email ?? "Lender";
       const results: { id: number; success: boolean; error?: string }[] = [];
 
       for (const envelope of envelopes) {
         // Only resend for non-terminal statuses
         if (envelope.status === "completed" || envelope.status === "voided" || envelope.status === "declined") {
-          results.push({ id: envelope.id, success: false, error: `Cannot resend — envelope is ${envelope.status}` });
+          const errMsg = `Cannot resend — envelope is ${envelope.status}`;
+          results.push({ id: envelope.id, success: false, error: errMsg });
+          await db.insert(esignReminderLog).values({
+            tenantId, envelopeId: envelope.id, triggeredBy: "manual",
+            actorId, actorName, success: false, errorMessage: errMsg,
+            envelopeSubject: envelope.subject, recipientCount: 0,
+          }).catch(() => {});
           continue;
         }
 
         try {
+          const signers = (envelope.signers as Array<{ name: string; email: string; status: string }>) ?? [];
+          const pendingSigners = signers.filter(s => s.status !== "signed" && s.status !== "completed");
           if (apiKey && envelope.externalEnvelopeId && !envelope.externalEnvelopeId.startsWith("sim_")) {
             // Dropbox Sign: POST /signature_request/remind/{id}
             await dropboxSignRequest(
@@ -547,8 +557,6 @@ export const esignRouter = router({
             );
           } else {
             // Simulated mode: send reminder emails directly to pending signers
-            const signers = (envelope.signers as Array<{ name: string; email: string; status: string }>) ?? [];
-            const pendingSigners = signers.filter(s => s.status !== "signed" && s.status !== "completed");
             for (const signer of pendingSigners) {
               await sendEmail({
                 to: signer.email,
@@ -557,20 +565,50 @@ export const esignRouter = router({
               });
             }
           }
-          // Update lastReminderAt timestamp
+          // Update updatedAt timestamp
           await db
             .update(eSignEnvelopes)
             .set({ updatedAt: new Date() })
             .where(eq(eSignEnvelopes.id, envelope.id));
+          // Log the successful reminder
+          await db.insert(esignReminderLog).values({
+            tenantId, envelopeId: envelope.id, triggeredBy: "manual",
+            actorId, actorName, success: true,
+            envelopeSubject: envelope.subject, recipientCount: pendingSigners.length,
+          }).catch(() => {});
           results.push({ id: envelope.id, success: true });
         } catch (err) {
-          results.push({ id: envelope.id, success: false, error: String(err) });
+          const errMsg = String(err);
+          await db.insert(esignReminderLog).values({
+            tenantId, envelopeId: envelope.id, triggeredBy: "manual",
+            actorId, actorName, success: false, errorMessage: errMsg,
+            envelopeSubject: envelope.subject, recipientCount: 0,
+          }).catch(() => {});
+          results.push({ id: envelope.id, success: false, error: errMsg });
         }
       }
-
       const succeeded = results.filter(r => r.success).length;
       const failed = results.filter(r => !r.success).length;
       return { succeeded, failed, results };
     }),
-
+  /**
+   * Get reminder history log for a specific envelope
+   */
+  getESignReminderLog: protectedProcedure
+    .input(z.object({ envelopeId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      return db
+        .select()
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.envelopeId, input.envelopeId),
+          eq(esignReminderLog.tenantId, tenantId),
+        ))
+        .orderBy(desc(esignReminderLog.createdAt))
+        .limit(50);
+    }),
 });

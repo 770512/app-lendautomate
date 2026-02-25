@@ -7,6 +7,7 @@ import { startBrokerSessionReminderCron } from "../broker-session-reminder-cron"
 import { startDraftExpiryCron } from "../draft-expiry-cron";
 import { startScheduledReportsCron } from "../scheduled-reports-cron";
 import { startDrawAgingAlertsCron } from "../draw-aging-alerts-cron";
+import { startESignAutoReminderCron } from "../esign-auto-reminder-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -81,4 +82,5 @@ startBrokerSessionReminderCron();
 startDraftExpiryCron();
 startScheduledReportsCron();
 startDrawAgingAlertsCron();
+startESignAutoReminderCron();
 startServer().catch(console.error);

@@ -1241,3 +1241,18 @@
 - [x] Violet badge on E-Sign Queue link (moved from Deals link)
 - [x] Route /esign-queue registered in App.tsx
 - [x] 11 vitest tests for getESignQueue logic
+
+## Sprint 16 — E-Sign Reminder History, Auto-Scheduler, Age Filters
+
+- [x] esign_reminder_log table added to schema (tenantId, envelopeId, triggeredBy, actorId, actorName, success, errorMessage, envelopeSubject, recipientCount, createdAt)
+- [x] Migration 0053 applied: esign_reminder_log table + esignAutoReminderEnabled + esignAutoReminderHour columns on tenant_settings
+- [x] bulkResendReminder logs each resend attempt to esign_reminder_log (manual trigger, actorId/actorName from ctx.user)
+- [x] getESignReminderLog procedure added to esign router — returns paginated reminder history for a given envelopeId
+- [x] Reminder history side-panel on E-Sign Queue: clock icon button per row opens Sheet with full log (timestamp, triggered by, actor, recipients, success/error)
+- [x] esign-auto-reminder-cron.ts — hourly cron that fires reminders for all overdue pending envelopes for tenants with esignAutoReminderEnabled=true at their configured UTC hour; logs to esign_reminder_log with triggeredBy="auto"
+- [x] startESignAutoReminderCron registered in server/_core/index.ts
+- [x] Tenant Config E-Sign Settings: Auto-Reminder Scheduler toggle (Switch) + conditional Reminder Hour input (0-23 UTC)
+- [x] updateSettings procedure extended to accept esignAutoReminderEnabled and esignAutoReminderHour
+- [x] E-Sign Queue age filter chips: Any Age / Overdue / 3-7 days / < 3 days — color-coded pill buttons with correct server-side minDaysOld mapping and client-side fresh/mid filtering
+- [x] Sprint 16 tests: 32 new tests covering reminder log schema, getESignReminderLog, bulkResendReminder log shape, auto-reminder cron exports/logic, age filter chip values/logic
+- [x] Total test suite: 470 tests passing (28 test files)

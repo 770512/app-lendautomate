@@ -273,6 +273,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   drawBudgetVarianceThreshold: decimal("drawBudgetVarianceThreshold", { precision: 5, scale: 2 }).default("90.00").notNull(),
   // E-Sign Settings
   esignOverdueDays: int("esignOverdueDays").default(7).notNull(),
+  esignAutoReminderEnabled: boolean("esignAutoReminderEnabled").default(false).notNull(),
+  esignAutoReminderHour: int("esignAutoReminderHour").default(9).notNull(), // 0-23 UTC
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Extra settings as JSON
@@ -2704,3 +2706,28 @@ export const drawCommentReactions = mysqlTable("draw_comment_reactions", {
 ]);
 export type DrawCommentReaction = typeof drawCommentReactions.$inferSelect;
 export type InsertDrawCommentReaction = typeof drawCommentReactions.$inferInsert;
+
+// ─── E-Sign Reminder Log ──────────────────────────────────────────────────────
+// Tracks every reminder sent for an e-sign envelope (manual bulk resend or auto-scheduler)
+export const esignReminderLog = mysqlTable("esign_reminder_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  envelopeId: int("envelopeId").notNull().references(() => eSignEnvelopes.id, { onDelete: "cascade" }),
+  // Who triggered the reminder
+  triggeredBy: mysqlEnum("triggeredBy", ["manual", "auto"]).notNull().default("manual"),
+  actorId: int("actorId"),           // userId if manual, null if auto-scheduler
+  actorName: varchar("actorName", { length: 200 }),
+  // Outcome
+  success: boolean("success").notNull().default(true),
+  errorMessage: text("errorMessage"),
+  // Denormalised snapshot for log integrity
+  envelopeSubject: varchar("envelopeSubject", { length: 500 }),
+  recipientCount: int("recipientCount").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_erl_envelopeId").on(t.envelopeId),
+  index("idx_erl_tenantId").on(t.tenantId),
+  index("idx_erl_createdAt").on(t.createdAt),
+]);
+export type ESignReminderLog = typeof esignReminderLog.$inferSelect;
+export type InsertESignReminderLog = typeof esignReminderLog.$inferInsert;
