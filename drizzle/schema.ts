@@ -271,6 +271,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Construction Draw Settings
   drawAgingThresholdDays: int("drawAgingThresholdDays").default(5).notNull(),
   drawBudgetVarianceThreshold: decimal("drawBudgetVarianceThreshold", { precision: 5, scale: 2 }).default("90.00").notNull(),
+  // E-Sign Settings
+  esignOverdueDays: int("esignOverdueDays").default(7).notNull(),
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Extra settings as JSON

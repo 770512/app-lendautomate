@@ -47,7 +47,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Users,
+  Send,
+  Square,
+  CheckSquare,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 
 type StatusFilter = "all" | "sent" | "delivered" | "completed" | "declined" | "voided";
 
@@ -112,6 +116,7 @@ export default function ESignQueue() {
   const [voidDialogOpen, setVoidDialogOpen] = useState(false);
   const [voidTarget, setVoidTarget] = useState<{ id: number; subject: string } | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   // Debounce search
   const handleSearchChange = (val: string) => {
@@ -151,6 +156,15 @@ export default function ESignQueue() {
     onError: (e) => toast.error(e.message),
   });
 
+  const bulkResendMutation = trpc.esign.bulkResendReminder.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Reminder sent to ${result.succeeded} envelope${result.succeeded !== 1 ? "s" : ""}${result.failed > 0 ? `, ${result.failed} failed` : ""}`);
+      setSelectedIds(new Set());
+      utils.dashboard.getESignQueue.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const pageSize = 50;
@@ -158,6 +172,22 @@ export default function ESignQueue() {
 
   // Summary stats
   const pendingCount = useMemo(() => items.filter(i => i.status === "sent" || i.status === "delivered").length, [items]);
+  const pendingItems = useMemo(() => items.filter(i => i.status === "sent" || i.status === "delivered"), [items]);
+  const allPendingSelected = pendingItems.length > 0 && pendingItems.every(i => selectedIds.has(i.id));
+  const toggleSelectAll = () => {
+    if (allPendingSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(pendingItems.map(i => i.id)));
+    }
+  };
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
   const overdueCount = useMemo(() => items.filter(i => i.isOverdue).length, [items]);
 
   return (
@@ -228,11 +258,34 @@ export default function ESignQueue() {
           </div>
         </div>
 
+        {/* Bulk Action Bar */}
+        {selectedIds.size > 0 && (
+          <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-violet-50 border border-violet-200">
+            <span className="text-sm font-medium text-violet-700">{selectedIds.size} selected</span>
+            <Button
+              size="sm"
+              className="bg-violet-600 hover:bg-violet-700 text-white gap-1.5"
+              onClick={() => bulkResendMutation.mutate({ envelopeIds: Array.from(selectedIds) })}
+              disabled={bulkResendMutation.isPending}
+            >
+              <Send className="w-3.5 h-3.5" />
+              {bulkResendMutation.isPending ? "Sending…" : "Resend Reminder"}
+            </Button>
+            <button className="text-xs text-violet-500 hover:text-violet-700 ml-auto" onClick={() => setSelectedIds(new Set())}>
+              Clear selection
+            </button>
+          </div>
+        )}
         {/* Table */}
         <div className="rounded-lg border overflow-hidden">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/40">
+                <TableHead className="w-10">
+                  <button onClick={toggleSelectAll} className="flex items-center justify-center w-4 h-4">
+                    {allPendingSelected ? <CheckSquare className="w-4 h-4 text-violet-600" /> : <Square className="w-4 h-4 text-muted-foreground" />}
+                  </button>
+                </TableHead>
                 <TableHead className="w-[260px]">Subject</TableHead>
                 <TableHead>Deal / Borrower</TableHead>
                 <TableHead>Status</TableHead>
@@ -245,21 +298,30 @@ export default function ESignQueue() {
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    {Array.from({ length: 6 }).map((_, j) => (
+                    {Array.from({ length: 7 }).map((_, j) => (
                       <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>
                     ))}
                   </TableRow>
                 ))
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-16 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-16 text-muted-foreground">
                     <FileSignature className="w-8 h-8 mx-auto mb-2 opacity-30" />
                     <p className="text-sm">No envelopes found</p>
                   </TableCell>
                 </TableRow>
               ) : (
                 items.map(item => (
-                  <TableRow key={item.id} className="hover:bg-muted/30">
+                  <TableRow key={item.id} className={`hover:bg-muted/30 ${selectedIds.has(item.id) ? "bg-violet-50/50" : ""}`}>
+                    <TableCell className="w-10">
+                      {(item.status === "sent" || item.status === "delivered") && (
+                        <Checkbox
+                          checked={selectedIds.has(item.id)}
+                          onCheckedChange={() => toggleSelect(item.id)}
+                          aria-label="Select envelope"
+                        />
+                      )}
+                    </TableCell>
                     <TableCell>
                       <div className="font-medium text-sm leading-snug line-clamp-2">{item.subject}</div>
                       {item.loanNumber && (

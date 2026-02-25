@@ -104,6 +104,11 @@ export default function Dashboard() {
   const { data: loWorkload, isLoading: loWorkloadLoading } = trpc.dashboard.getLOWorkload.useQuery();
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
+  const { data: tenantSettingsData } = trpc.tenants.getSettings.useQuery(
+    { tenantId: localUser?.tenantId ?? 0 },
+    { enabled: !!localUser?.tenantId }
+  );
+  const esignOverdueDays = tenantSettingsData?.esignOverdueDays ?? 7;
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
   const { data: agingDraws, isLoading: agingDrawsLoading } = trpc.draws.getAgingDraws.useQuery({ thresholdDays: 5 });
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
@@ -883,11 +888,16 @@ export default function Dashboard() {
                         {pendingSignatures.length}
                       </span>
                     )}
+                    {!pendingSignaturesLoading && pendingSignatures && pendingSignatures.filter(e => e.daysSinceSent >= esignOverdueDays).length > 0 && (
+                      <span className="ml-1 text-xs font-semibold bg-red-100 text-red-700 px-1.5 py-0.5 rounded-full">
+                        {pendingSignatures.filter(e => e.daysSinceSent >= esignOverdueDays).length} overdue
+                      </span>
+                    )}
                   </CardTitle>
                   <CardDescription className="text-xs mt-0.5">Envelopes awaiting borrower signature</CardDescription>
                 </div>
-                <Button variant="ghost" size="sm" className="text-xs" onClick={() => navigate("/deals")}>
-                  Deals <ArrowRight className="w-3 h-3 ml-1" />
+                <Button variant="ghost" size="sm" className="text-xs" onClick={() => navigate("/esign")}>
+                  View Queue <ArrowRight className="w-3 h-3 ml-1" />
                 </Button>
               </div>
             </CardHeader>
@@ -913,9 +923,9 @@ export default function Dashboard() {
               ) : (
                 <div className="divide-y">
                   {pendingSignatures.map((env) => {
-                    const urgency = env.daysSinceSent >= 7
+                    const urgency = env.daysSinceSent >= esignOverdueDays
                       ? { badge: "bg-red-100 text-red-700", icon: AlertCircle, iconColor: "text-red-500" }
-                      : env.daysSinceSent >= 3
+                      : env.daysSinceSent >= Math.max(1, Math.floor(esignOverdueDays / 2))
                       ? { badge: "bg-amber-100 text-amber-700", icon: AlertCircle, iconColor: "text-amber-500" }
                       : { badge: "bg-violet-100 text-violet-700", icon: PenLine, iconColor: "text-violet-500" };
                     const UrgencyIcon = urgency.icon;

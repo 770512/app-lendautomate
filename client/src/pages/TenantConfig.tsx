@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -359,6 +359,8 @@ export default function TenantConfig() {
     drawAgingThresholdDays: "5",
     drawBudgetVarianceThreshold: "90",
   });
+  const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7" });
+  const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
 
   // Populate eligibility form when settings load
@@ -388,6 +390,10 @@ export default function TenantConfig() {
         drawAgingThresholdDays: settings.drawAgingThresholdDays != null ? String(settings.drawAgingThresholdDays) : "5",
         drawBudgetVarianceThreshold: settings.drawBudgetVarianceThreshold != null ? String(settings.drawBudgetVarianceThreshold) : "90",
       });
+    }
+    if (settings && !esignFormInitialised.current) {
+      esignFormInitialised.current = true;
+      setEsignForm({ esignOverdueDays: settings.esignOverdueDays != null ? String(settings.esignOverdueDays) : "7" });
     }
   }, [settings]);
 
@@ -467,6 +473,12 @@ export default function TenantConfig() {
       tenantId,
       drawAgingThresholdDays: drawSettingsForm.drawAgingThresholdDays !== "" ? Number(drawSettingsForm.drawAgingThresholdDays) : undefined,
       drawBudgetVarianceThreshold: drawSettingsForm.drawBudgetVarianceThreshold !== "" ? Number(drawSettingsForm.drawBudgetVarianceThreshold) : undefined,
+    });
+  };
+  const saveEsignSettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      esignOverdueDays: esignForm.esignOverdueDays !== "" ? Number(esignForm.esignOverdueDays) : undefined,
     });
   };
   return (
@@ -1621,6 +1633,34 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveDrawSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Draw Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── E-Sign Settings ─────────────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <FileSignature className="w-4 h-4 text-violet-600" />
+                  E-Sign Settings
+                </CardTitle>
+                <CardDescription>Configure thresholds for e-signature SLA tracking</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="space-y-1.5">
+                    <Label>Overdue Threshold (days)</Label>
+                    <p className="text-xs text-muted-foreground">Envelopes pending longer than this number of days will be flagged as overdue in the E-Sign Queue.</p>
+                    <Input
+                      type="number" min={1} max={365} step={1} placeholder="e.g. 7"
+                      value={esignForm.esignOverdueDays}
+                      onChange={e => setEsignForm(f => ({ ...f, esignOverdueDays: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveEsignSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save E-Sign Settings</>}
                   </Button>
                 </div>
               </CardContent>

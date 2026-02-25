@@ -672,9 +672,10 @@ const tenantsRouter = router({
       // Construction Draw Settings
       drawAgingThresholdDays: z.number().int().min(1).max(365).optional(),
       drawBudgetVarianceThreshold: z.number().min(1).max(100).optional(),
+      esignOverdueDays: z.number().int().min(1).max(365).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -684,6 +685,7 @@ const tenantsRouter = router({
         ...(eligMaxExposurePerBorrower !== undefined ? { eligMaxExposurePerBorrower: eligMaxExposurePerBorrower !== null ? String(eligMaxExposurePerBorrower) : null } : {}),
         ...(input.drawBudgetVarianceThreshold !== undefined ? { drawBudgetVarianceThreshold: String(input.drawBudgetVarianceThreshold) } : {}),
         ...(drawAgingThresholdDays !== undefined ? { drawAgingThresholdDays } : {}),
+        ...(esignOverdueDays !== undefined ? { esignOverdueDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -1285,6 +1287,9 @@ const dashboardRouter = router({
       const tenantId = ctx.user.tenantId;
       const db = await getDb();
       if (!db) return { items: [], total: 0 };
+      // Fetch tenant esignOverdueDays setting
+      const [tSettings] = await db.select({ esignOverdueDays: tenantSettings.esignOverdueDays }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const overdueDays = tSettings?.esignOverdueDays ?? 7;
       const conditions: any[] = [eq(eSignEnvelopes.tenantId, tenantId)];
       if (input.status && input.status !== "all") {
         conditions.push(eq(eSignEnvelopes.status, input.status as any));
@@ -1341,7 +1346,7 @@ const dashboardRouter = router({
           pendingSignerNames: pendingSigners.map(s => s.name),
           allSignerNames: signers.map(s => ({ name: s.name, email: s.email, status: s.status, signedAt: s.signedAt ?? null })),
           daysSinceSent,
-          isOverdue: daysSinceSent >= 7 && (e.status === "sent" || e.status === "delivered"),
+          isOverdue: daysSinceSent >= overdueDays && (e.status === "sent" || e.status === "delivered"),
           completedAt: e.completedAt ? e.completedAt.toISOString() : null,
           voidedAt: e.voidedAt ? e.voidedAt.toISOString() : null,
           voidReason: e.voidReason ?? null,

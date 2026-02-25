@@ -504,4 +504,73 @@ export const esignRouter = router({
 
       return row ?? null;
     }),
+  /**
+   * Bulk resend reminder emails for multiple pending envelopes
+   */
+  bulkResendReminder: protectedProcedure
+    .input(z.object({
+      envelopeIds: z.array(z.number()).min(1).max(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      // Fetch all requested envelopes belonging to this tenant
+      const envelopes = await db
+        .select()
+        .from(eSignEnvelopes)
+        .where(and(
+          eq(eSignEnvelopes.tenantId, tenantId),
+          inArray(eSignEnvelopes.id, input.envelopeIds),
+        ));
+
+      const apiKey = await getDropboxSignKey(tenantId);
+      const results: { id: number; success: boolean; error?: string }[] = [];
+
+      for (const envelope of envelopes) {
+        // Only resend for non-terminal statuses
+        if (envelope.status === "completed" || envelope.status === "voided" || envelope.status === "declined") {
+          results.push({ id: envelope.id, success: false, error: `Cannot resend — envelope is ${envelope.status}` });
+          continue;
+        }
+
+        try {
+          if (apiKey && envelope.externalEnvelopeId && !envelope.externalEnvelopeId.startsWith("sim_")) {
+            // Dropbox Sign: POST /signature_request/remind/{id}
+            await dropboxSignRequest(
+              apiKey,
+              "POST",
+              `/signature_request/remind/${envelope.externalEnvelopeId}`,
+              { email_address: "" }, // empty = remind all pending signers
+            );
+          } else {
+            // Simulated mode: send reminder emails directly to pending signers
+            const signers = (envelope.signers as Array<{ name: string; email: string; status: string }>) ?? [];
+            const pendingSigners = signers.filter(s => s.status !== "signed" && s.status !== "completed");
+            for (const signer of pendingSigners) {
+              await sendEmail({
+                to: signer.email,
+                subject: `Reminder: Please sign "${envelope.subject}"`,
+                html: `<p>Hi ${signer.name},</p><p>This is a reminder that your signature is still required on <strong>${envelope.subject}</strong>. Please sign at your earliest convenience.</p>`,
+              });
+            }
+          }
+          // Update lastReminderAt timestamp
+          await db
+            .update(eSignEnvelopes)
+            .set({ updatedAt: new Date() })
+            .where(eq(eSignEnvelopes.id, envelope.id));
+          results.push({ id: envelope.id, success: true });
+        } catch (err) {
+          results.push({ id: envelope.id, success: false, error: String(err) });
+        }
+      }
+
+      const succeeded = results.filter(r => r.success).length;
+      const failed = results.filter(r => !r.success).length;
+      return { succeeded, failed, results };
+    }),
+
 });
