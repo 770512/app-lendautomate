@@ -1142,3 +1142,11 @@
 - [x] Feature 2: Export with History button in ConstructionDrawsReportTab
 - [x] Feature 3: BudgetDonutChart component using recharts PieChart
 - [x] Feature 3: Donut chart in DrawsTab Construction Budget header card
+## Construction Draw Sprint 6
+- [x] Feature 1: @mention autocomplete in CommentsPanel (detect @, show user dropdown, insert name)
+- [ ] Feature 1: Backend mention parsing in addComment — extract @names, look up users, send email notification
+- [ ] Feature 1: draws.getMentionableUsers tRPC procedure (returns id, name for tenant team)
+- [ ] Feature 2: Include comments in Export with History CSV (fetch comments per draw, add Comments column)
+- [ ] Feature 2: draws.disbursementReportWithHistory updated to include comments per draw
+- [ ] Feature 3: draws.disbursementTrend tRPC procedure (monthly cumulative disbursements per loan)
+- [ ] Feature 3: Cumulative disbursement trend LineChart in ConstructionDrawsReportTab

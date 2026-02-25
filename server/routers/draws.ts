@@ -880,6 +880,18 @@ export const drawsRouter = router({
       return rows;
     }),
   // ── Draw Comments ────────────────────────────────────────────────────────────
+  getMentionableUsers: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      return db
+        .select({ id: users.id, name: users.name, email: users.email })
+        .from(users)
+        .where(and(eq(users.tenantId, tenantId), eq(users.status, "active")))
+        .orderBy(asc(users.name));
+    }),
   listComments: protectedProcedure
     .input(z.object({ drawId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
@@ -904,14 +916,48 @@ export const drawsRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const commenterName = ctx.user.name ?? ctx.user.email ?? "A colleague";
       await db.insert(drawComments).values({
         drawId: input.drawId,
         loanId: input.loanId,
         tenantId,
         userId: ctx.user.id,
-        userName: ctx.user.name ?? ctx.user.email ?? "Unknown",
+        userName: commenterName,
         body: input.body,
       });
+      // Parse @mentions and notify mentioned users via email
+      const mentionMatches = input.body.match(/@([A-Za-z0-9 ._-]+)/g);
+      if (mentionMatches && mentionMatches.length > 0) {
+        const mentionedNames = mentionMatches.map(m => m.slice(1).trim().toLowerCase());
+        // Fetch all active users for this tenant
+        const teamMembers = await db
+          .select({ id: users.id, name: users.name, email: users.email, drawEmailNotificationsEnabled: users.drawEmailNotificationsEnabled })
+          .from(users)
+          .where(and(eq(users.tenantId, tenantId), eq(users.status, "active")));
+        for (const member of teamMembers) {
+          if (!member.email || member.drawEmailNotificationsEnabled === false) continue;
+          const memberNameLower = (member.name ?? "").toLowerCase();
+          const isMentioned = mentionedNames.some(m => memberNameLower.includes(m) || m.includes(memberNameLower.split(" ")[0]));
+          if (!isMentioned) continue;
+          // Get loan number for context
+          const [loanRow] = await db.select({ loanNumber: loans.loanNumber }).from(loans).where(eq(loans.id, input.loanId));
+          const loanNumber = loanRow?.loanNumber ?? `Loan #${input.loanId}`;
+          const html = `
+            <div style="font-family:sans-serif;max-width:560px;margin:0 auto">
+              <div style="background:#1e3a5f;padding:16px 24px;border-radius:8px 8px 0 0">
+                <h2 style="color:#fff;margin:0;font-size:18px">You were mentioned in a draw comment</h2>
+              </div>
+              <div style="padding:20px 24px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px">
+                <p style="margin:0 0 12px"><strong>${commenterName}</strong> mentioned you in a comment on <strong>Draw #${input.drawId}</strong> (${loanNumber}):</p>
+                <blockquote style="margin:0 0 16px;padding:10px 14px;background:#f9fafb;border-left:3px solid #1e3a5f;border-radius:4px;font-style:italic">${input.body.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</blockquote>
+                <p style="margin:0;color:#6b7280;font-size:13px">Log in to reply or view the full draw thread.</p>
+              </div>
+            </div>`;
+          try {
+            await sendEmail({ to: member.email, subject: `${commenterName} mentioned you on Draw #${input.drawId} — ${loanNumber}`, html });
+          } catch (_) { /* non-fatal */ }
+        }
+      }
       return { success: true };
     }),
   deleteComment: protectedProcedure
@@ -976,6 +1022,17 @@ export const drawsRouter = router({
         if (!historyByDraw.has(h.drawId)) historyByDraw.set(h.drawId, []);
         historyByDraw.get(h.drawId)!.push(h);
       }
+      // Get all comments for these draws
+      const commentRows = await db
+        .select({ drawId: drawComments.drawId, userName: drawComments.userName, body: drawComments.body, createdAt: drawComments.createdAt })
+        .from(drawComments)
+        .where(and(eq(drawComments.tenantId, tenantId), inArray(drawComments.drawId, drawIds)))
+        .orderBy(asc(drawComments.createdAt));
+      const commentsByDraw = new Map<number, typeof commentRows>();
+      for (const c of commentRows) {
+        if (!commentsByDraw.has(c.drawId)) commentsByDraw.set(c.drawId, []);
+        commentsByDraw.get(c.drawId)!.push(c);
+      }
       return drawRows.map(d => ({
         ...d,
         borrowerName: `${d.borrowerFirstName} ${d.borrowerLastName}`,
@@ -986,7 +1043,69 @@ export const drawsRouter = router({
           changedAt: h.changedAt,
           notes: h.notes,
         })),
+        comments: (commentsByDraw.get(d.drawId) ?? []).map(c => ({
+          userName: c.userName,
+          body: c.body,
+          createdAt: c.createdAt,
+        })),
       }));
+    }),
+  // ── Disbursement trend (monthly cumulative per loan) ──────────────────────
+  disbursementTrend: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      const CONSTRUCTION_TYPES = ["construction", "rehab", "fix_and_flip", "bridge_construction"];
+      // Get all disbursed draws with their date and loan info
+      const rows = await db
+        .select({
+          loanId: constructionDraws.loanId,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          disbursedAmount: constructionDraws.disbursedAmount,
+          disbursedDate: constructionDraws.disbursedDate,
+        })
+        .from(constructionDraws)
+        .innerJoin(loans, eq(constructionDraws.loanId, loans.id))
+        .where(and(
+          eq(constructionDraws.tenantId, tenantId),
+          eq(constructionDraws.status, "disbursed"),
+          inArray(loans.productType, CONSTRUCTION_TYPES)
+        ))
+        .orderBy(asc(constructionDraws.disbursedDate));
+      if (!rows.length) return [];
+      // Group by loan, then by month, build cumulative series
+      type LoanSeries = { loanId: number; loanLabel: string; points: { month: string; cumulative: number }[] };
+      const loanMap = new Map<number, { label: string; monthly: Map<string, number> }>();
+      for (const r of rows) {
+        if (!r.disbursedDate) continue;
+        const d = new Date(r.disbursedDate);
+        const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const amount = parseFloat(r.disbursedAmount ?? "0");
+        if (!loanMap.has(r.loanId)) {
+          loanMap.set(r.loanId, { label: `${r.loanNumber} (${r.borrowerFirstName} ${r.borrowerLastName})`, monthly: new Map() });
+        }
+        const entry = loanMap.get(r.loanId)!;
+        entry.monthly.set(month, (entry.monthly.get(month) ?? 0) + amount);
+      }
+      // Collect all months across all loans
+      const allMonths = Array.from(new Set(rows.filter(r => r.disbursedDate).map(r => {
+        const d = new Date(r.disbursedDate!);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      }))).sort();
+      const result: LoanSeries[] = [];
+      for (const [loanId, entry] of Array.from(loanMap.entries())) {
+        let cumulative = 0;
+        const points = allMonths.map(month => {
+          cumulative += entry.monthly.get(month) ?? 0;
+          return { month, cumulative };
+        });
+        result.push({ loanId, loanLabel: entry.label, points });
+      }
+      return result;
     }),
   // ── Update per-user draw notification preference ────────────────────────────
   updateNotificationPrefs: protectedProcedure

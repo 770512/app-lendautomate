@@ -1,3 +1,4 @@
+import React from "react";
 import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -664,10 +665,68 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
 function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
   const utils = trpc.useUtils();
   const { data: comments, isLoading } = trpc.draws.listComments.useQuery({ drawId });
+  const { data: mentionableUsers } = trpc.draws.getMentionableUsers.useQuery();
   const [body, setBody] = useState("");
+  // @mention autocomplete state
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const [mentionStart, setMentionStart] = useState(0);
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+
+  const mentionSuggestions = React.useMemo(() => {
+    if (mentionQuery === null || !mentionableUsers) return [];
+    const q = mentionQuery.toLowerCase();
+    return mentionableUsers.filter(u => u.name?.toLowerCase().includes(q)).slice(0, 6);
+  }, [mentionQuery, mentionableUsers]);
+
+  function handleBodyChange(e: React.ChangeEvent<HTMLTextAreaElement>) {
+    const val = e.target.value;
+    setBody(val);
+    // Detect @mention trigger
+    const cursor = e.target.selectionStart ?? val.length;
+    const textBefore = val.slice(0, cursor);
+    const atMatch = textBefore.match(/@([A-Za-z0-9 ]*)$/);
+    if (atMatch) {
+      setMentionQuery(atMatch[1]);
+      setMentionStart(cursor - atMatch[0].length);
+      setMentionIdx(0);
+    } else {
+      setMentionQuery(null);
+    }
+  }
+
+  function insertMention(name: string) {
+    const before = body.slice(0, mentionStart);
+    const after = body.slice(textareaRef.current?.selectionStart ?? body.length);
+    const newBody = `${before}@${name} ${after}`;
+    setBody(newBody);
+    setMentionQuery(null);
+    setTimeout(() => {
+      if (textareaRef.current) {
+        const pos = before.length + name.length + 2;
+        textareaRef.current.setSelectionRange(pos, pos);
+        textareaRef.current.focus();
+      }
+    }, 0);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionSuggestions.length > 0) {
+      if (e.key === "ArrowDown") { e.preventDefault(); setMentionIdx(i => Math.min(i + 1, mentionSuggestions.length - 1)); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); setMentionIdx(i => Math.max(i - 1, 0)); return; }
+      if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); insertMention(mentionSuggestions[mentionIdx]?.name ?? ""); return; }
+      if (e.key === "Escape") { setMentionQuery(null); return; }
+    }
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && body.trim()) {
+      e.preventDefault();
+      addComment.mutate({ drawId, loanId, body: body.trim() });
+    }
+  }
+
   const addComment = trpc.draws.addComment.useMutation({
     onSuccess: () => {
       setBody("");
+      setMentionQuery(null);
       utils.draws.listComments.invalidate({ drawId });
     },
     onError: (e) => { toast.error(e.message); },
@@ -679,6 +738,13 @@ function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
   function fmtTime(d: Date | string) {
     const dt = new Date(d);
     return dt.toLocaleDateString() + " " + dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  // Highlight @mentions in comment body
+  function renderBody(text: string) {
+    const parts = text.split(/(@[A-Za-z0-9 ._-]+)/g);
+    return parts.map((p, i) =>
+      p.startsWith("@") ? <span key={i} className="text-primary font-medium">{p}</span> : <React.Fragment key={i}>{p}</React.Fragment>
+    );
   }
   return (
     <div className="space-y-3">
@@ -702,26 +768,38 @@ function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
                   </button>
                 </div>
               </div>
-              <p className="text-sm whitespace-pre-wrap">{c.body}</p>
+              <p className="text-sm whitespace-pre-wrap">{renderBody(c.body)}</p>
             </div>
           ))}
         </div>
       ) : (
         <p className="text-xs text-muted-foreground py-2">No comments yet. Be the first to add a note.</p>
       )}
-      <div className="flex gap-2">
-        <Textarea
-          value={body}
-          onChange={e => setBody(e.target.value)}
-          placeholder="Add a note or comment..."
-          className="text-sm min-h-[60px] resize-none"
-          onKeyDown={e => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && body.trim()) {
-              e.preventDefault();
-              addComment.mutate({ drawId, loanId, body: body.trim() });
-            }
-          }}
-        />
+      <div className="relative flex gap-2">
+        <div className="relative flex-1">
+          <Textarea
+            ref={textareaRef}
+            value={body}
+            onChange={handleBodyChange}
+            onKeyDown={handleKeyDown}
+            placeholder="Add a note or comment… type @ to mention a colleague"
+            className="text-sm min-h-[60px] resize-none"
+          />
+          {mentionSuggestions.length > 0 && (
+            <div className="absolute left-0 bottom-full mb-1 z-50 bg-popover border rounded-md shadow-md min-w-[180px] max-w-[260px] overflow-hidden">
+              {mentionSuggestions.map((u, i) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  className={`w-full text-left px-3 py-1.5 text-sm hover:bg-accent ${i === mentionIdx ? "bg-accent" : ""}`}
+                  onMouseDown={e => { e.preventDefault(); insertMention(u.name ?? ""); }}
+                >
+                  {u.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <Button
           size="sm"
           className="self-end"
@@ -731,7 +809,7 @@ function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
           <Send className="w-3.5 h-3.5" />
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">Ctrl+Enter to submit</p>
+      <p className="text-xs text-muted-foreground">Ctrl+Enter to submit · Type @ to mention a colleague</p>
     </div>
   );
 }

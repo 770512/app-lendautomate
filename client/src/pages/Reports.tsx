@@ -417,6 +417,7 @@ function BrokerReportTab() {
 function ConstructionDrawsReportTab() {
   const { data, isLoading } = trpc.draws.disbursementReport.useQuery();
   const { data: historyData } = trpc.draws.disbursementReportWithHistory.useQuery();
+  const { data: trendData } = trpc.draws.disbursementTrend.useQuery();
   const [search, setSearch] = useState("");
 
   const summary = data?.summary;
@@ -477,6 +478,7 @@ function ConstructionDrawsReportTab() {
           "Changed By": "",
           "Changed At": "",
           "History Notes": "",
+          "Comments": (draw.comments ?? []).map((c: any) => `[${c.userName}] ${c.body}`).join(" | "),
         });
       } else {
         for (const h of draw.statusHistory) {
@@ -497,6 +499,7 @@ function ConstructionDrawsReportTab() {
             "Changed By": h.changedBy,
             "Changed At": h.changedAt ? new Date(h.changedAt).toLocaleString() : "",
             "History Notes": h.notes ?? "",
+            "Comments": (draw.comments ?? []).map((c: any) => `[${c.userName}] ${c.body}`).join(" | "),
           });
         }
       }
@@ -584,6 +587,44 @@ function ConstructionDrawsReportTab() {
           </CardContent>
         </Card>
       )}
+
+      {/* Cumulative Disbursement Trend Chart */}
+      {trendData && trendData.length > 0 && (() => {
+        const allMonths = Array.from(new Set(trendData.flatMap(l => l.points.map(p => p.month)))).sort();
+        const TREND_COLORS = ["#3b82f6","#10b981","#f59e0b","#ef4444","#8b5cf6","#06b6d4","#f97316","#84cc16"];
+        const chartData = allMonths.map(month => {
+          const entry: Record<string, any> = { month };
+          for (const loan of trendData) {
+            const pt = loan.points.find(p => p.month === month);
+            if (pt) entry[loan.loanLabel] = pt.cumulative;
+          }
+          return entry;
+        });
+        return (
+          <Card>
+            <CardHeader className="pb-2 pt-4">
+              <CardTitle className="text-sm font-semibold">Cumulative Disbursements Over Time</CardTitle>
+              <p className="text-xs text-muted-foreground">Monthly cumulative disbursed amounts per construction loan</p>
+            </CardHeader>
+            <CardContent>
+              <div style={{ height: 280 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={chartData} margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                    <YAxis tickFormatter={v => v >= 1_000_000 ? `$${(v/1_000_000).toFixed(1)}M` : v >= 1_000 ? `$${(v/1_000).toFixed(0)}K` : `$${v}`} tick={{ fontSize: 11 }} width={60} />
+                    <Tooltip formatter={(v: any) => [`$${Number(v).toLocaleString()}`, ""]} />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    {trendData.map((loan, i) => (
+                      <Line key={loan.loanId} type="monotone" dataKey={loan.loanLabel} stroke={TREND_COLORS[i % TREND_COLORS.length]} strokeWidth={2} dot={false} />
+                    ))}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       {/* Drill-down table */}
       <Card>
