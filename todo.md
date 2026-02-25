@@ -1179,3 +1179,9 @@
 - [x] esign.ts sendEnvelope: auto-CC broker email when deal has broker assignment and broker not opted out
 - [x] Mailgun CC URLSearchParams type error fixed
 - [x] 355 tests passing (5 new Sprint 8 tests)
+
+## Sprint 9 — Broker Email Enhancements (Batch 2)
+- [x] Broker CC on generated PDFs — generatePdf in docTemplates.ts looks up assigned brokers and sends CC email (respects statusEmailsOptOut and tenant email toggle)
+- [x] Opt-out audit trail — brokerPortal.updateProfile logs email_pref_changed to broker_activity_log when statusEmailsOptOut changes; email_pref_changed added to DB enum
+- [x] Batch opt-out management — broker.setBrokerEmailOptOut procedure added; Brokers list page has checkbox selection, Emails column with inline Switch + badge, and bulk "Email Notifications" dropdown action
+- [x] Sprint 9 vitest tests (13 tests, all passing — total 368)

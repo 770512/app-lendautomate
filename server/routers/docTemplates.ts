@@ -2,9 +2,10 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, and, desc } from "drizzle-orm";
 import { getDb } from "../db";
-import { docTemplates, generatedDocs, deals, loans } from "../../drizzle/schema";
+import { docTemplates, generatedDocs, deals, loans, brokers, dealBrokerAssignments, tenantSettings } from "../../drizzle/schema";
 import { protectedProcedure, router } from "../_core/trpc";
 import { storagePut } from "../storage";
+import { sendEmail } from "../_core/email";
 import PDFDocument from "pdfkit";
 import { convert as htmlToText } from "html-to-text";
 
@@ -427,6 +428,37 @@ export const docTemplatesRouter = router({
       const safeName = doc.name.replace(/[^a-z0-9_\-]/gi, "_").slice(0, 80);
       const fileKey = `generated-docs/${tenantId}/${safeName}-${Date.now()}.pdf`;
       const { url } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+      // ── Broker CC: notify assigned broker(s) when a deal document is generated ──
+      const dealId = doc.dealId;
+      if (dealId) {
+        try {
+          // Check tenant email settings
+          const [tsRow] = await db.select({ brokerSubmissionEmailsEnabled: tenantSettings.brokerSubmissionEmailsEnabled })
+            .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId));
+          if (tsRow?.brokerSubmissionEmailsEnabled) {
+            // Get assigned brokers for this deal
+            const brokerRows = await db
+              .select({ email: brokers.email, firstName: brokers.firstName, lastName: brokers.lastName, statusEmailsOptOut: brokers.statusEmailsOptOut })
+              .from(dealBrokerAssignments)
+              .innerJoin(brokers, eq(dealBrokerAssignments.brokerId, brokers.id))
+              .where(and(eq(dealBrokerAssignments.dealId, dealId), eq(dealBrokerAssignments.tenantId, tenantId)));
+            const eligible = brokerRows.filter((b) => b.email && !b.statusEmailsOptOut);
+            for (const broker of eligible) {
+              const html = `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">
+                <h2 style="color:#1e3a5f;margin-bottom:8px">Document Ready: ${doc.name}</h2>
+                <p>Hi ${broker.firstName},</p>
+                <p>A new document has been generated for a deal you are associated with.</p>
+                <p><strong>Document:</strong> ${doc.name}</p>
+                <p><a href="${url}" style="display:inline-block;margin-top:12px;padding:10px 20px;background:#1e3a5f;color:#fff;border-radius:6px;text-decoration:none">Download PDF</a></p>
+                <p style="margin-top:24px;font-size:12px;color:#6b7280">You are receiving this because you are assigned to this deal. To opt out of these notifications, update your preferences in the broker portal.</p>
+              </div>`;
+              await sendEmail({ to: broker.email!, subject: `Document Generated: ${doc.name}`, html }).catch(() => {/* non-critical */});
+            }
+          }
+        } catch (e: any) {
+          console.error("[DocTemplates] Failed to send broker CC emails:", e?.message);
+        }
+      }
       return { url, fileName: `${doc.name}.pdf` };
     }),
   /** Get the merge field catalogue (static, no DB needed) */

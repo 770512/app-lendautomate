@@ -1471,6 +1471,21 @@ export const brokerPortalRouter = router({
         licenseExpiryDate: input.licenseExpiryDate ? new Date(input.licenseExpiryDate) : null,
         ...(input.statusEmailsOptOut !== undefined ? { statusEmailsOptOut: input.statusEmailsOptOut } : {}),
       }).where(eq(brokers.id, broker.id));
+      // ── Audit: log email preference change ───────────────────────────────────
+      if (input.statusEmailsOptOut !== undefined && input.statusEmailsOptOut !== (broker.statusEmailsOptOut ?? false)) {
+        await logBrokerActivity({
+          tenantId: broker.tenantId,
+          brokerId: broker.id,
+          eventType: "email_pref_changed",
+          description: input.statusEmailsOptOut
+            ? "Broker opted out of status update emails via portal profile."
+            : "Broker opted back in to status update emails via portal profile.",
+          metadata: { previousValue: broker.statusEmailsOptOut ?? false, newValue: input.statusEmailsOptOut },
+          actorType: "broker",
+          actorId: broker.id,
+          actorName: `${broker.firstName} ${broker.lastName}`,
+        });
+      }
       return { success: true };
     }),
 

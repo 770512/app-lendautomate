@@ -269,6 +269,7 @@ export const brokerRouter = router({
           createdAt: brokers.createdAt,
           updatedAt: brokers.updatedAt,
           brokerageName: brokerages.name,
+          statusEmailsOptOut: brokers.statusEmailsOptOut,
         })
         .from(brokers)
         .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
@@ -511,8 +512,39 @@ export const brokerRouter = router({
       return { success: true };
     }),
 
+   // ── EMAIL OPT-OUT MANAGEMENT ─────────────────────────────────────────────────
+  /** Set email opt-out flag for one or more brokers (lender-side bulk action) */
+  setBrokerEmailOptOut: protectedProcedure
+    .input(z.object({
+      brokerIds: z.array(z.number().int().positive()).min(1).max(200),
+      optOut: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { inArray } = await import("drizzle-orm");
+      await db.update(brokers)
+        .set({ statusEmailsOptOut: input.optOut, updatedAt: new Date() })
+        .where(and(inArray(brokers.id, input.brokerIds), eq(brokers.tenantId, tenantId)));
+      for (const brokerId of input.brokerIds) {
+        await logBrokerActivity({
+          tenantId,
+          brokerId,
+          eventType: "email_pref_changed",
+          description: input.optOut
+            ? "Email opt-out set by lender via Brokers list bulk action."
+            : "Email opt-in restored by lender via Brokers list bulk action.",
+          metadata: { newValue: input.optOut, changedBy: (ctx.user as any).id },
+          actorType: "lender",
+          actorId: (ctx.user as any).id,
+          actorName: (ctx.user as any).name ?? "Lender",
+        });
+      }
+      return { updated: input.brokerIds.length };
+    }),
   // ── DEAL ASSIGNMENT ──────────────────────────────────────────────────────────
-
   getDealBrokerAssignment: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

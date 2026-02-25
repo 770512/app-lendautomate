@@ -14,7 +14,10 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { UserCheck, Plus, Search, MoreVertical, Pencil, Trash2, ExternalLink } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { UserCheck, Plus, Search, MoreVertical, Pencil, Trash2, ExternalLink, Mail, MailX, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 
@@ -38,6 +41,7 @@ export default function Brokers() {
   const [showCreate, setShowCreate] = useState(false);
   const [editBroker, setEditBroker] = useState<any>(null);
   const [deleteTarget, setDeleteTarget] = useState<any>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const utils = trpc.useUtils();
 
@@ -77,6 +81,19 @@ export default function Brokers() {
     onError: (e) => toast.error(e.message),
   });
 
+  const setEmailOptOutMutation = trpc.broker.setBrokerEmailOptOut.useMutation({
+    onSuccess: (res, vars) => {
+      toast.success(
+        vars.optOut
+          ? `${res.updated} broker${res.updated !== 1 ? "s" : ""} opted out of status emails`
+          : `${res.updated} broker${res.updated !== 1 ? "s" : ""} opted back in to status emails`
+      );
+      utils.broker.listBrokers.invalidate();
+      setSelectedIds(new Set());
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const createForm = useForm<BrokerForm>();
   const editForm = useForm<BrokerForm>();
 
@@ -96,6 +113,26 @@ export default function Brokers() {
   const isExpired = (dateStr: string | null) => {
     if (!dateStr) return false;
     return new Date(dateStr) < new Date();
+  };
+
+  const brokerList = data?.data ?? [];
+  const allSelected = brokerList.length > 0 && brokerList.every((b: any) => selectedIds.has(b.id));
+  const someSelected = brokerList.some((b: any) => selectedIds.has(b.id));
+  const toggleAll = () => {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(brokerList.map((b: any) => b.id)));
+  };
+  const toggleOne = (id: number) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelectedIds(next);
+  };
+  const handleBulkOptOut = (optOut: boolean) => {
+    if (selectedIds.size === 0) return;
+    setEmailOptOutMutation.mutate({ brokerIds: Array.from(selectedIds), optOut });
+  };
+  const handleSingleOptOut = (broker: any, optOut: boolean) => {
+    setEmailOptOutMutation.mutate({ brokerIds: [broker.id], optOut });
   };
 
   const BrokerForm = ({ form, onSubmit, isPending, submitLabel }: any) => (
@@ -170,8 +207,8 @@ export default function Brokers() {
         </Button>
       </div>
 
-      {/* Filters */}
-      <div className="flex items-center gap-3">
+      {/* Filters + Bulk Actions */}
+      <div className="flex items-center gap-3 flex-wrap">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
@@ -190,6 +227,31 @@ export default function Brokers() {
             <SelectItem value="suspended">Suspended</SelectItem>
           </SelectContent>
         </Select>
+        {someSelected && (
+          <div className="flex items-center gap-2 ml-auto bg-muted/60 border rounded-lg px-3 py-1.5">
+            <span className="text-sm font-medium text-foreground">{selectedIds.size} selected</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1.5 h-7 text-xs bg-background"
+                  disabled={setEmailOptOutMutation.isPending}>
+                  Email Notifications <ChevronDown className="w-3 h-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handleBulkOptOut(false)}>
+                  <Mail className="w-4 h-4 mr-2 text-emerald-600" /> Enable for selected
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleBulkOptOut(true)}>
+                  <MailX className="w-4 h-4 mr-2 text-red-500" /> Disable for selected
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="ghost" size="sm" className="h-7 text-xs text-muted-foreground"
+              onClick={() => setSelectedIds(new Set())}>
+              Clear
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Table */}
@@ -197,36 +259,43 @@ export default function Brokers() {
         <table className="w-full text-sm">
           <thead className="bg-muted/50 border-b">
             <tr>
+              <th className="px-4 py-3 w-10">
+                <Checkbox checked={allSelected} onCheckedChange={toggleAll} aria-label="Select all" />
+              </th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Name</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Brokerage</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">License</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">License Expiry</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Status</th>
+              <th className="text-left px-4 py-3 font-medium text-muted-foreground">Emails</th>
               <th className="text-left px-4 py-3 font-medium text-muted-foreground">Deals</th>
               <th className="w-10 px-4 py-3" />
             </tr>
           </thead>
           <tbody className="divide-y">
             {isLoading ? (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
-            ) : !data?.data?.length ? (
+              <tr><td colSpan={9} className="px-4 py-10 text-center text-muted-foreground">Loading…</td></tr>
+            ) : !brokerList.length ? (
               <tr>
-                <td colSpan={7} className="px-4 py-12 text-center">
+                <td colSpan={9} className="px-4 py-12 text-center">
                   <UserCheck className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
                   <p className="text-muted-foreground">No brokers yet. Add your first broker to get started.</p>
                 </td>
               </tr>
-            ) : data.data.map((b: any) => (
-              <tr key={b.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>
-                <td className="px-4 py-3">
-                  <div className="font-medium">{b.firstName} {b.lastName}</div>
+            ) : brokerList.map((b: any) => (
+              <tr key={b.id} className="hover:bg-muted/30">
+                <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <Checkbox checked={selectedIds.has(b.id)} onCheckedChange={() => toggleOne(b.id)} aria-label={`Select ${b.firstName}`} />
+                </td>
+                <td className="px-4 py-3 cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>
+                  <div className="font-medium text-foreground">{b.firstName} {b.lastName}</div>
                   {b.email && <div className="text-xs text-muted-foreground">{b.email}</div>}
                 </td>
-                <td className="px-4 py-3 text-muted-foreground">{b.brokerageName ?? "—"}</td>
-                <td className="px-4 py-3 text-muted-foreground">
+                <td className="px-4 py-3 text-muted-foreground cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>{b.brokerageName ?? "—"}</td>
+                <td className="px-4 py-3 text-muted-foreground cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>  
                   {b.licenseNumber ? `${b.licenseNumber}${b.licenseState ? ` (${b.licenseState})` : ""}` : "—"}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>
                   {b.licenseExpiresAt ? (
                     <span className={
                       isExpired(b.licenseExpiresAt) ? "text-red-600 font-medium" :
@@ -239,12 +308,32 @@ export default function Brokers() {
                     </span>
                   ) : "—"}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${statusColor(b.status)}`}>
                     {b.status}
                   </span>
                 </td>
-                <td className="px-4 py-3 text-muted-foreground">{b.dealCount ?? 0}</td>
+                {/* Email notifications toggle */}
+                <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      checked={!b.statusEmailsOptOut}
+                      onCheckedChange={(v) => handleSingleOptOut(b, !v)}
+                      disabled={setEmailOptOutMutation.isPending}
+                      aria-label="Email notifications"
+                    />
+                    {b.statusEmailsOptOut ? (
+                      <Badge variant="secondary" className="text-xs gap-1 text-muted-foreground">
+                        <MailX className="w-3 h-3" /> Off
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-xs gap-1 text-emerald-700 border-emerald-200 bg-emerald-50">
+                        <Mail className="w-3 h-3" /> On
+                      </Badge>
+                    )}
+                  </div>
+                </td>
+                <td className="px-4 py-3 text-muted-foreground cursor-pointer" onClick={() => navigate(`/brokers/${b.id}`)}>{b.dealCount ?? 0}</td>
                 <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -253,11 +342,17 @@ export default function Brokers() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => navigate(`/brokers/${b.id}`)}>
+                      <DropdownMenuItem onClick={() => navigate(`/brokers/${b.id}`)} data-keep="true">
                         <ExternalLink className="w-4 h-4 mr-2" /> View Detail
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => { editForm.reset({ ...b, licenseExpiresAt: b.licenseExpiresAt ? new Date(b.licenseExpiresAt).toISOString().split("T")[0] : undefined }); setEditBroker(b); }}>
                         <Pencil className="w-4 h-4 mr-2" /> Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleSingleOptOut(b, !b.statusEmailsOptOut)}>
+                        {b.statusEmailsOptOut
+                          ? <><Mail className="w-4 h-4 mr-2 text-emerald-600" /> Enable Emails</>
+                          : <><MailX className="w-4 h-4 mr-2 text-red-500" /> Disable Emails</>
+                        }
                       </DropdownMenuItem>
                       <DropdownMenuItem className="text-destructive" onClick={() => setDeleteTarget(b)}>
                         <Trash2 className="w-4 h-4 mr-2" /> Delete
