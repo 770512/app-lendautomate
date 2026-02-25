@@ -5,7 +5,7 @@ import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { getDb } from "../db";
 import { storagePut } from "../storage";
-import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users, drawStatusHistory, tenantSettings } from "../../drizzle/schema";
+import { loans, brokers, brokerDealSubmissions, drawAttachments, drawScheduleTemplates, constructionDraws, deals, users, drawStatusHistory, tenantSettings, drawComments } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import {
   createDraw,
@@ -878,6 +878,115 @@ export const drawsRouter = router({
         .where(and(eq(drawStatusHistory.drawId, input.drawId), eq(drawStatusHistory.tenantId, tenantId)))
         .orderBy(asc(drawStatusHistory.changedAt));
       return rows;
+    }),
+  // ── Draw Comments ────────────────────────────────────────────────────────────
+  listComments: protectedProcedure
+    .input(z.object({ drawId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      return db
+        .select()
+        .from(drawComments)
+        .where(and(eq(drawComments.drawId, input.drawId), eq(drawComments.tenantId, tenantId)))
+        .orderBy(asc(drawComments.createdAt));
+    }),
+  addComment: protectedProcedure
+    .input(z.object({
+      drawId: z.number().int().positive(),
+      loanId: z.number().int().positive(),
+      body: z.string().min(1).max(2000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.insert(drawComments).values({
+        drawId: input.drawId,
+        loanId: input.loanId,
+        tenantId,
+        userId: ctx.user.id,
+        userName: ctx.user.name ?? ctx.user.email ?? "Unknown",
+        body: input.body,
+      });
+      return { success: true };
+    }),
+  deleteComment: protectedProcedure
+    .input(z.object({ commentId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Only allow deleting own comments (or admin)
+      const [comment] = await db.select().from(drawComments).where(and(eq(drawComments.id, input.commentId), eq(drawComments.tenantId, tenantId)));
+      if (!comment) throw new TRPCError({ code: "NOT_FOUND" });
+      if (comment.userId !== ctx.user.id && ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Can only delete your own comments" });
+      await db.delete(drawComments).where(eq(drawComments.id, input.commentId));
+      return { success: true };
+    }),
+  // ── Disbursement report with full status history (for bulk export) ──────────
+  disbursementReportWithHistory: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      const CONSTRUCTION_TYPES = ["construction", "rehab", "fix_and_flip", "bridge_construction"];
+      // Get all construction draws with their loan info
+      const drawRows = await db
+        .select({
+          drawId: constructionDraws.id,
+          drawNumber: constructionDraws.drawNumber,
+          loanId: constructionDraws.loanId,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          productType: loans.productType,
+          drawStatus: constructionDraws.status,
+          requestedAmount: constructionDraws.requestedAmount,
+          approvedAmount: constructionDraws.approvedAmount,
+          disbursedAmount: constructionDraws.disbursedAmount,
+          requestedDate: constructionDraws.requestedDate,
+          approvedDate: constructionDraws.approvedDate,
+          disbursedDate: constructionDraws.disbursedDate,
+          notes: constructionDraws.notes,
+          rejectionReason: constructionDraws.rejectionReason,
+        })
+        .from(constructionDraws)
+        .innerJoin(loans, eq(constructionDraws.loanId, loans.id))
+        .where(and(
+          eq(constructionDraws.tenantId, tenantId),
+          inArray(loans.productType, CONSTRUCTION_TYPES)
+        ))
+        .orderBy(asc(loans.loanNumber), asc(constructionDraws.drawNumber));
+      if (!drawRows.length) return [];
+      const drawIds = drawRows.map(d => d.drawId);
+      // Get all status history for these draws
+      const historyRows = await db
+        .select()
+        .from(drawStatusHistory)
+        .where(and(eq(drawStatusHistory.tenantId, tenantId), inArray(drawStatusHistory.drawId, drawIds)))
+        .orderBy(asc(drawStatusHistory.changedAt));
+      const historyByDraw = new Map<number, typeof historyRows>();
+      for (const h of historyRows) {
+        if (!historyByDraw.has(h.drawId)) historyByDraw.set(h.drawId, []);
+        historyByDraw.get(h.drawId)!.push(h);
+      }
+      return drawRows.map(d => ({
+        ...d,
+        borrowerName: `${d.borrowerFirstName} ${d.borrowerLastName}`,
+        statusHistory: (historyByDraw.get(d.drawId) ?? []).map(h => ({
+          fromStatus: h.fromStatus,
+          toStatus: h.toStatus,
+          changedBy: h.changedByName ?? "System",
+          changedAt: h.changedAt,
+          notes: h.notes,
+        })),
+      }));
     }),
   // ── Update per-user draw notification preference ────────────────────────────
   updateNotificationPrefs: protectedProcedure

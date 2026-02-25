@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File, X as XIcon, ChevronLeft, ChevronRight, Grid3X3 , History, Clock } from "lucide-react";
+import { PlusCircle, CheckCircle2, XCircle, Banknote, Eye, AlertTriangle, Paperclip, Trash2, Upload, FileText, Image as ImageIcon, File, X as XIcon, ChevronLeft, ChevronRight, Grid3X3 , History, Clock, MessageSquare, Send, Trash } from "lucide-react";
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Draw {
@@ -658,6 +659,83 @@ function AttachmentsPanel({ drawId, loanId }: { drawId: number; loanId: number }
 
 // 6. View Detail Dialog
 // ─── Status History Timeline ─────────────────────────────────────────────────
+
+// ─── Comments Panel ───────────────────────────────────────────────────────────
+function CommentsPanel({ drawId, loanId }: { drawId: number; loanId: number }) {
+  const utils = trpc.useUtils();
+  const { data: comments, isLoading } = trpc.draws.listComments.useQuery({ drawId });
+  const [body, setBody] = useState("");
+  const addComment = trpc.draws.addComment.useMutation({
+    onSuccess: () => {
+      setBody("");
+      utils.draws.listComments.invalidate({ drawId });
+    },
+    onError: (e) => { toast.error(e.message); },
+  });
+  const deleteComment = trpc.draws.deleteComment.useMutation({
+    onSuccess: () => utils.draws.listComments.invalidate({ drawId }),
+    onError: (e) => toast.error(e.message),
+  });
+  function fmtTime(d: Date | string) {
+    const dt = new Date(d);
+    return dt.toLocaleDateString() + " " + dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  return (
+    <div className="space-y-3">
+      {isLoading ? (
+        <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+      ) : comments && comments.length > 0 ? (
+        <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+          {comments.map(c => (
+            <div key={c.id} className="rounded-md bg-muted/50 border px-3 py-2 text-sm">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="font-medium text-xs">{c.userName ?? "Unknown"}</span>
+                <div className="flex items-center gap-1">
+                  <span className="text-xs text-muted-foreground">{fmtTime(c.createdAt)}</span>
+                  <button
+                    className="text-muted-foreground hover:text-destructive transition-colors p-0.5 rounded"
+                    onClick={() => deleteComment.mutate({ commentId: c.id })}
+                    disabled={deleteComment.isPending}
+                    title="Delete comment"
+                  >
+                    <Trash className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+              <p className="text-sm whitespace-pre-wrap">{c.body}</p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground py-2">No comments yet. Be the first to add a note.</p>
+      )}
+      <div className="flex gap-2">
+        <Textarea
+          value={body}
+          onChange={e => setBody(e.target.value)}
+          placeholder="Add a note or comment..."
+          className="text-sm min-h-[60px] resize-none"
+          onKeyDown={e => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && body.trim()) {
+              e.preventDefault();
+              addComment.mutate({ drawId, loanId, body: body.trim() });
+            }
+          }}
+        />
+        <Button
+          size="sm"
+          className="self-end"
+          disabled={!body.trim() || addComment.isPending}
+          onClick={() => addComment.mutate({ drawId, loanId, body: body.trim() })}
+        >
+          <Send className="w-3.5 h-3.5" />
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">Ctrl+Enter to submit</p>
+    </div>
+  );
+}
+
 function StatusHistoryPanel({ drawId }: { drawId: number }) {
   const { data: history, isLoading } = trpc.draws.getStatusHistory.useQuery({ drawId });
   const STATUS_COLORS: Record<string, string> = {
@@ -736,6 +814,14 @@ function ViewDrawDialog({ draw, open, onClose, loanId }: { draw: Draw | null; op
           </div>
           <StatusHistoryPanel drawId={draw.id} />
         </div>
+        {/* ── Comments Thread ─────────────────────────────────────────── */}
+        <div className="pt-2">
+          <div className="flex items-center gap-2 mb-2">
+            <MessageSquare className="w-4 h-4 text-muted-foreground" />
+            <span className="text-sm font-semibold">Comments</span>
+          </div>
+          <CommentsPanel drawId={draw.id} loanId={loanId} />
+        </div>
         <DialogFooter className="pt-2"><Button variant="outline" onClick={onClose}>Close</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -743,6 +829,45 @@ function ViewDrawDialog({ draw, open, onClose, loanId }: { draw: Draw | null; op
 }
 
 // ─── Main DrawsTab ────────────────────────────────────────────────────────────
+
+// --- Budget Donut Chart ---
+function BudgetDonutChart({ disbursed, approved, remaining }: { disbursed: number; approved: number; remaining: number }) {
+  const total = disbursed + approved + remaining;
+  if (total <= 0) return null;
+  const chartData = [
+    { name: "Disbursed", value: disbursed, color: "#22c55e" },
+    { name: "Approved (Pending)", value: approved, color: "#f59e0b" },
+    { name: "Remaining", value: remaining, color: "#e5e7eb" },
+  ].filter(d => d.value > 0);
+  function fmtShort(n: number) {
+    if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+    if (n >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
+    return `$${n.toFixed(0)}`;
+  }
+  const pct = total > 0 ? Math.round((disbursed / total) * 100) : 0;
+  return (
+    <div className="flex items-center gap-3">
+      <div style={{ width: 80, height: 80 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie data={chartData} cx="50%" cy="50%" innerRadius={22} outerRadius={36} dataKey="value" strokeWidth={1}>
+              {chartData.map((entry, i) => (
+                <Cell key={i} fill={entry.color} />
+              ))}
+            </Pie>
+            <Tooltip formatter={(value: number, name: string) => [fmtShort(value), name]} contentStyle={{ fontSize: 11 }} />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="text-xs space-y-1">
+        <div className="font-semibold text-sm">{pct}% disbursed</div>
+        <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-green-500" />{fmtShort(disbursed)} disbursed</div>
+        {approved > 0 && <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-amber-400" />{fmtShort(approved)} approved</div>}
+        <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-gray-200" />{fmtShort(remaining)} remaining</div>
+      </div>
+    </div>
+  );
+}
 export function DrawsTab({ loanId }: { loanId: number }) {
   const { data, isLoading } = trpc.draws.list.useQuery({ loanId });
 
@@ -796,17 +921,20 @@ export function DrawsTab({ loanId }: { loanId: number }) {
           <div><div className="text-muted-foreground text-xs">Approved (Pending)</div><div className="font-semibold text-base text-amber-600">{fmt(stats.totalApproved)}</div></div>
           <div><div className="text-muted-foreground text-xs">Remaining Holdback</div><div className="font-semibold text-base">{fmt(stats.holdbackBalance)}</div></div>
         </div>
-        {/* Stacked progress bar */}
-        <div className="relative h-3 rounded-full bg-muted overflow-hidden">
-          {/* Approved layer (amber) */}
-          <div className="absolute inset-y-0 left-0 bg-amber-400 rounded-full transition-all" style={{ width: `${approvedPct}%` }} />
-          {/* Disbursed layer (green) */}
-          <div className="absolute inset-y-0 left-0 bg-green-500 rounded-full transition-all" style={{ width: `${budgetPct}%` }} />
-        </div>
-        <div className="flex gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-green-500" />Disbursed {budgetPct.toFixed(0)}%</span>
-          <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-amber-400" />Approved</span>
-          {stats.maxDraws && <span className="ml-auto">{stats.drawCount} / {stats.maxDraws} draws used</span>}
+        {/* Donut chart + stacked progress bar */}
+        <div className="flex items-start gap-6 flex-wrap">
+          <BudgetDonutChart disbursed={stats.totalDisbursed} approved={stats.totalApproved} remaining={stats.holdbackBalance} />
+          <div className="flex-1 min-w-[160px] space-y-2 pt-1">
+            <div className="relative h-3 rounded-full bg-muted overflow-hidden">
+              <div className="absolute inset-y-0 left-0 bg-amber-400 rounded-full transition-all" style={{ width: `${approvedPct}%` }} />
+              <div className="absolute inset-y-0 left-0 bg-green-500 rounded-full transition-all" style={{ width: `${budgetPct}%` }} />
+            </div>
+            <div className="flex gap-4 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-green-500" />Disbursed {budgetPct.toFixed(0)}%</span>
+              <span className="flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-full bg-amber-400" />Approved</span>
+              {stats.maxDraws && <span className="ml-auto">{stats.drawCount} / {stats.maxDraws} draws used</span>}
+            </div>
+          </div>
         </div>
       </div>
 

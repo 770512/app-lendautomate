@@ -2662,3 +2662,21 @@ export const drawStatusHistory = mysqlTable("draw_status_history", {
 ]);
 export type DrawStatusHistory = typeof drawStatusHistory.$inferSelect;
 export type InsertDrawStatusHistory = typeof drawStatusHistory.$inferInsert;
+// ─── Draw Comments ────────────────────────────────────────────────────────────
+// Threaded comments/notes tied to a specific construction draw
+export const drawComments = mysqlTable("draw_comments", {
+  id: int("id").autoincrement().primaryKey(),
+  drawId: int("drawId").notNull().references(() => constructionDraws.id, { onDelete: "cascade" }),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  userName: varchar("userName", { length: 200 }),
+  body: text("body").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_dc_drawId").on(t.drawId),
+  index("idx_dc_tenantId").on(t.tenantId),
+]);
+export type DrawComment = typeof drawComments.$inferSelect;
+export type InsertDrawComment = typeof drawComments.$inferInsert;

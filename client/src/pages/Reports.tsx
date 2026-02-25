@@ -416,6 +416,7 @@ function BrokerReportTab() {
 // ── Construction Draws Report Tab ───────────────────────────────────────────
 function ConstructionDrawsReportTab() {
   const { data, isLoading } = trpc.draws.disbursementReport.useQuery();
+  const { data: historyData } = trpc.draws.disbursementReportWithHistory.useQuery();
   const [search, setSearch] = useState("");
 
   const summary = data?.summary;
@@ -453,6 +454,55 @@ function ConstructionDrawsReportTab() {
     })), `construction-draws-report-${new Date().toISOString().slice(0, 10)}.csv`);
   }
 
+  function exportWithHistory() {
+    if (!historyData?.length) return;
+    // Flatten: one row per status history entry, with draw info repeated
+    const rows: Record<string, any>[] = [];
+    for (const draw of historyData) {
+      if (draw.statusHistory.length === 0) {
+        rows.push({
+          "Loan #": draw.loanNumber,
+          "Borrower": draw.borrowerName,
+          "Product Type": draw.productType,
+          "Draw #": draw.drawNumber,
+          "Draw Status": draw.drawStatus,
+          "Requested Amount": draw.requestedAmount ?? "",
+          "Approved Amount": draw.approvedAmount ?? "",
+          "Disbursed Amount": draw.disbursedAmount ?? "",
+          "Requested Date": draw.requestedDate ? new Date(draw.requestedDate).toLocaleDateString() : "",
+          "Approved Date": draw.approvedDate ? new Date(draw.approvedDate).toLocaleDateString() : "",
+          "Disbursed Date": draw.disbursedDate ? new Date(draw.disbursedDate).toLocaleDateString() : "",
+          "History From": "",
+          "History To": "",
+          "Changed By": "",
+          "Changed At": "",
+          "History Notes": "",
+        });
+      } else {
+        for (const h of draw.statusHistory) {
+          rows.push({
+            "Loan #": draw.loanNumber,
+            "Borrower": draw.borrowerName,
+            "Product Type": draw.productType,
+            "Draw #": draw.drawNumber,
+            "Draw Status": draw.drawStatus,
+            "Requested Amount": draw.requestedAmount ?? "",
+            "Approved Amount": draw.approvedAmount ?? "",
+            "Disbursed Amount": draw.disbursedAmount ?? "",
+            "Requested Date": draw.requestedDate ? new Date(draw.requestedDate).toLocaleDateString() : "",
+            "Approved Date": draw.approvedDate ? new Date(draw.approvedDate).toLocaleDateString() : "",
+            "Disbursed Date": draw.disbursedDate ? new Date(draw.disbursedDate).toLocaleDateString() : "",
+            "History From": h.fromStatus ?? "",
+            "History To": h.toStatus,
+            "Changed By": h.changedBy,
+            "Changed At": h.changedAt ? new Date(h.changedAt).toLocaleString() : "",
+            "History Notes": h.notes ?? "",
+          });
+        }
+      }
+    }
+    exportCsv(rows, `construction-draws-full-history-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
   const PRODUCT_LABELS: Record<string, string> = {
     construction: "Construction",
     rehab: "Rehab",
@@ -468,9 +518,14 @@ function ConstructionDrawsReportTab() {
           <h2 className="text-base font-semibold">Construction Draw Disbursement Report</h2>
           <p className="text-sm text-muted-foreground mt-0.5">Portfolio-level view of all construction loans — budget vs. disbursed vs. holdback</p>
         </div>
-        <Button variant="outline" size="sm" onClick={exportDrawsCsv} disabled={!filtered.length}>
-          <Download className="w-4 h-4 mr-1.5" /> Export CSV
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={exportDrawsCsv} disabled={!filtered.length}>
+            <Download className="w-4 h-4 mr-1.5" /> Export CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportWithHistory} disabled={!historyData?.length}>
+            <Download className="w-4 h-4 mr-1.5" /> Export with History
+          </Button>
+        </div>
       </div>
 
       {/* Summary KPI cards */}

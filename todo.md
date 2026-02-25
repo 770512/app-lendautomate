@@ -1134,3 +1134,11 @@
 - [x] Feature 2: getBudgetVarianceAlerts tRPC procedure — loans where disbursed >= threshold% of budget
 - [x] Feature 2: Budget Variance dashboard warning card in Dashboard.tsx
 - [x] Feature 3: Camera-capture file input for photo category in AttachmentsPanel (mobile-friendly)
+## Construction Draw Sprint 5
+- [x] Feature 1: draw_comments table + migration (drawId, loanId, tenantId, userId, userName, body, createdAt)
+- [x] Feature 1: draws.addComment, draws.listComments tRPC procedures
+- [x] Feature 1: CommentsPanel component in ViewDrawDialog
+- [x] Feature 2: draws.disbursementReportWithHistory tRPC procedure (draws + status history per loan)
+- [x] Feature 2: Export with History button in ConstructionDrawsReportTab
+- [x] Feature 3: BudgetDonutChart component using recharts PieChart
+- [x] Feature 3: Donut chart in DrawsTab Construction Budget header card
