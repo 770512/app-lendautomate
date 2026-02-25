@@ -1471,4 +1471,53 @@ export const brokerRouter = router({
       });
       return { updated: input.ids.length };
     }),
+
+  // --- Export brokers as CSV data ---
+  exportBrokers: protectedProcedure
+    .input(z.object({
+      search: z.string().optional(),
+      status: z.enum(["active", "inactive", "suspended"]).optional(),
+      emailOptOut: z.enum(["enabled", "disabled"]).optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const conditions: any[] = [eq(brokers.tenantId, tenantId)];
+      if (input.status) conditions.push(sql`${brokers.status} = ${input.status}`);
+      if (input.search && input.search.trim()) {
+        const term = `%${input.search.trim()}%`;
+        conditions.push(
+          or(
+            sql`${brokers.firstName} LIKE ${term}`,
+            sql`${brokers.lastName} LIKE ${term}`,
+            sql`${brokers.email} LIKE ${term}`,
+          )
+        );
+      }
+      if (input.emailOptOut === "enabled") conditions.push(eq(brokers.statusEmailsOptOut, false));
+      if (input.emailOptOut === "disabled") conditions.push(eq(brokers.statusEmailsOptOut, true));
+      const rows = await db
+        .select({
+          id: brokers.id,
+          firstName: brokers.firstName,
+          lastName: brokers.lastName,
+          email: brokers.email,
+          phone: brokers.phone,
+          licenseNumber: brokers.licenseNumber,
+          licenseState: brokers.stateProvince,
+          licenseExpiresAt: brokers.licenseExpiryDate,
+          status: brokers.status,
+          statusEmailsOptOut: brokers.statusEmailsOptOut,
+          brokerageName: brokerages.name,
+          createdAt: brokers.createdAt,
+        })
+        .from(brokers)
+        .leftJoin(brokerages, eq(brokers.brokerageId, brokerages.id))
+        .where(and(...conditions))
+        .orderBy(brokers.lastName, brokers.firstName)
+        .limit(5000);
+      return { rows };
+    }),
 });

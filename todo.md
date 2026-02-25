@@ -1224,3 +1224,11 @@
 - [x] Activity tab filter chips show live count badges (e.g., Portal Logins 4)
 - [x] brokerStatusEmailsOptOut added to listAllSubmissions select clause
 - [x] Emails column (On/Off badge) added to Broker Submissions list table
+
+## Sprint 14 — CSV Export, Import Preview, Submissions Email Filter
+- [x] exportBrokers procedure (respects search/status/emailOptOut filters, up to 5000 rows)
+- [x] Export CSV button on Brokers page (downloads filtered roster with EmailNotifications column)
+- [x] Import validation preview table in import dialog (first 5 rows, Name/Email/Emails columns)
+- [x] emailOptOut filter added to listAllSubmissions procedure
+- [x] Email preference filter chips (All / Emails On / Emails Off) on Broker Submissions list page
+- [x] Sprint 14 vitest tests (411 passing)

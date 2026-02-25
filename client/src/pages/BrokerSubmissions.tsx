@@ -36,6 +36,7 @@ export default function BrokerSubmissions() {
     return () => clearTimeout(t);
   }, [search]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [emailFilter, setEmailFilter] = useState<"all" | "enabled" | "disabled">("all");
   const [reviewDialog, setReviewDialog] = useState<{ open: boolean; submission: any | null }>({ open: false, submission: null });
   const [newStatus, setNewStatus] = useState<string>("");
   const [lenderNotes, setLenderNotes] = useState("");
@@ -129,6 +130,7 @@ export default function BrokerSubmissions() {
     page,
     status: statusFilter !== "all" ? statusFilter as any : undefined,
     search: debouncedSearch || undefined,
+    emailOptOut: emailFilter === "all" ? undefined : emailFilter,
   });
 
   const bulkUpdateStatus = trpc.brokerPortal.bulkUpdateSubmissionStatus.useMutation({
@@ -284,9 +286,28 @@ export default function BrokerSubmissions() {
             <SelectItem value="converted">Converted</SelectItem>
           </SelectContent>
         </Select>
+        {/* Email opt-out filter chips */}
+        <div className="flex items-center gap-1 border rounded-lg p-1 bg-muted/30">
+          {(["all", "enabled", "disabled"] as const).map((v) => (
+            <button
+              key={v}
+              onClick={() => { setEmailFilter(v); setPage(1); }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                emailFilter === v
+                  ? "bg-background shadow-sm text-foreground border"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {v === "all" && <Mail className="w-3 h-3" />}
+              {v === "enabled" && <Mail className="w-3 h-3 text-emerald-600" />}
+              {v === "disabled" && <MailX className="w-3 h-3 text-red-500" />}
+              {v === "all" ? "All Emails" : v === "enabled" ? "Emails On" : "Emails Off"}
+            </button>
+          ))}
+        </div>
       </div>
       {/* Active filter chips */}
-      {(search || statusFilter !== "all") && (
+      {(search || statusFilter !== "all" || emailFilter !== "all") && (
         <div className="flex flex-wrap items-center gap-2 mb-4">
           <span className="text-xs text-muted-foreground">Filters:</span>
           {search && (
@@ -309,8 +330,18 @@ export default function BrokerSubmissions() {
               >×</button>
             </span>
           )}
+          {emailFilter !== "all" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-3 py-1 text-xs font-medium">
+              Emails: {emailFilter === "enabled" ? "On" : "Off"}
+              <button
+                onClick={() => { setEmailFilter("all"); setPage(1); }}
+                className="ml-1 hover:text-primary/70 font-bold leading-none"
+                aria-label="Clear email filter"
+              >×</button>
+            </span>
+          )}
           <button
-            onClick={() => { setSearch(""); setStatusFilter("all"); setPage(1); }}
+            onClick={() => { setSearch(""); setStatusFilter("all"); setEmailFilter("all"); setPage(1); }}
             className="text-xs text-muted-foreground hover:text-foreground underline ml-1"
           >
             Clear all

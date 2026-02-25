@@ -462,7 +462,7 @@ export const brokerPortalRouter = router({
 
   // ─── Lender-side: list all submissions for review ─────────────────────────
   listAllSubmissions: protectedProcedure
-    .input(z.object({ status: z.string().optional(), page: z.number().default(1), search: z.string().optional() }))
+    .input(z.object({ status: z.string().optional(), page: z.number().default(1), search: z.string().optional(), emailOptOut: z.enum(["enabled", "disabled"]).optional() }))
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
@@ -492,6 +492,8 @@ export const brokerPortalRouter = router({
           )!
         );
       }
+      if (input.emailOptOut === "enabled") conditions.push(eq(brokers.statusEmailsOptOut, false));
+      if (input.emailOptOut === "disabled") conditions.push(eq(brokers.statusEmailsOptOut, true));
       const rows = await db
         .select({
           id: brokerDealSubmissions.id,

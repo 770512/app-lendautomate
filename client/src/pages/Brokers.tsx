@@ -46,6 +46,8 @@ export default function Brokers() {
   const [showImport, setShowImport] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importResults, setImportResults] = useState<{ created: number; skipped: number; errors: { row: number; email: string; reason: string }[] } | null>(null);
+  const [importPreviewRows, setImportPreviewRows] = useState<Array<{ firstName: string; lastName: string; email: string; emailNotifications: string }>>([]);
+  const [isExporting, setIsExporting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const utils = trpc.useUtils();
@@ -118,9 +120,20 @@ export default function Brokers() {
       return row;
     });
   };
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) { setImportFile(file); setImportResults(null); }
+    if (!file) return;
+    setImportFile(file);
+    setImportResults(null);
+    const text = await file.text();
+    const rawRows = parseCSV(text);
+    const preview = rawRows.slice(0, 5).map((r) => ({
+      firstName: r["firstname"] || r["first_name"] || r["first name"] || "",
+      lastName: r["lastname"] || r["last_name"] || r["last name"] || "",
+      email: r["email"] || "",
+      emailNotifications: ["false","0","no","off"].includes((r["emailnotifications"] || r["email_notifications"] || "true").toLowerCase()) ? "Off" : "On",
+    }));
+    setImportPreviewRows(preview);
   };
   const handleImportSubmit = async () => {
     if (!importFile) return;
@@ -137,6 +150,36 @@ export default function Brokers() {
       brokerageName: r["brokeragename"] || r["brokerage_name"] || r["brokerage"] || undefined,
       statusEmailsOptOut: ["false","0","no","off"].includes((r["emailnotifications"] || r["email_notifications"] || "true").toLowerCase()) ? true : false,
     })) });
+  };
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      // Use the current filter state to export matching brokers
+      const res = await utils.broker.exportBrokers.fetch({
+        search: search || undefined,
+        status: statusFilter === "all" ? undefined : statusFilter as any,
+        emailOptOut: emailFilter === "all" ? undefined : emailFilter,
+      });
+      const headers = ["ID","FirstName","LastName","Email","Phone","LicenseNumber","LicenseState","LicenseExpiresAt","Status","EmailNotifications","Brokerage","CreatedAt"];
+      const rows = res.rows.map((r: any) => [
+        r.id, r.firstName, r.lastName, r.email ?? "", r.phone ?? "",
+        r.licenseNumber ?? "", r.licenseState ?? "",
+        r.licenseExpiresAt ? new Date(r.licenseExpiresAt).toISOString().slice(0,10) : "",
+        r.status ?? "", r.statusEmailsOptOut ? "Off" : "On",
+        r.brokerageName ?? "", r.createdAt ? new Date(r.createdAt).toISOString().slice(0,10) : "",
+      ]);
+      const csv = [headers, ...rows].map((row) => row.map((v: any) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url;
+      a.download = `brokers-export-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${res.rows.length} broker${res.rows.length !== 1 ? "s" : ""}`);
+    } catch (e: any) {
+      toast.error("Export failed: " + (e?.message ?? "Unknown error"));
+    } finally {
+      setIsExporting(false);
+    }
   };
   const downloadTemplate = () => {
     const csv = "FirstName,LastName,Email,Phone,LicenseNumber,LicenseState,BrokerageName,EmailNotifications\nJohn,Smith,john@broker.com,555-0100,MLO-12345,NY,ABC Brokerage,true";
@@ -264,7 +307,10 @@ export default function Brokers() {
           <p className="text-sm text-muted-foreground mt-0.5">Manage individual brokers and their license information</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => { setShowImport(true); setImportFile(null); setImportResults(null); }} className="gap-2">
+          <Button variant="outline" onClick={handleExport} disabled={isExporting} className="gap-2">
+            <Download className="w-4 h-4" /> {isExporting ? "Exporting…" : "Export CSV"}
+          </Button>
+          <Button variant="outline" onClick={() => { setShowImport(true); setImportFile(null); setImportResults(null); setImportPreviewRows([]); }} className="gap-2">
             <Upload className="w-4 h-4" /> Import CSV
           </Button>
           <Button onClick={() => setShowCreate(true)} className="gap-2">
@@ -495,7 +541,7 @@ export default function Brokers() {
         </DialogContent>
       </Dialog>
       {/* Import CSV Dialog */}
-      <Dialog open={showImport} onOpenChange={(o) => { if (!o) { setShowImport(false); setImportFile(null); setImportResults(null); } }}>
+      <Dialog open={showImport} onOpenChange={(o) => { if (!o) { setShowImport(false); setImportFile(null); setImportResults(null); setImportPreviewRows([]); } }}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle className="flex items-center gap-2"><Upload className="w-4 h-4" /> Import Brokers from CSV</DialogTitle></DialogHeader>
           {!importResults ? (
@@ -509,6 +555,35 @@ export default function Brokers() {
                 <Input type="file" accept=".csv,text/csv" onChange={handleImportFile} />
                 {importFile && <p className="text-xs text-muted-foreground">{importFile.name}</p>}
               </div>
+              {importPreviewRows.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Preview (first {importPreviewRows.length} row{importPreviewRows.length !== 1 ? "s" : ""})</p>
+                  <div className="rounded-md border overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead className="bg-muted/40">
+                        <tr>
+                          <th className="text-left px-2 py-1.5 font-medium text-muted-foreground">Name</th>
+                          <th className="text-left px-2 py-1.5 font-medium text-muted-foreground">Email</th>
+                          <th className="text-left px-2 py-1.5 font-medium text-muted-foreground">Emails</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {importPreviewRows.map((r, i) => (
+                          <tr key={i} className="hover:bg-muted/20">
+                            <td className="px-2 py-1.5">{r.firstName} {r.lastName}</td>
+                            <td className="px-2 py-1.5 text-muted-foreground">{r.email || <span className="italic text-destructive/70">missing</span>}</td>
+                            <td className="px-2 py-1.5">
+                              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium ${r.emailNotifications === "On" ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}>
+                                {r.emailNotifications}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
               <p className="text-xs text-muted-foreground">Columns: FirstName, LastName, Email, Phone, LicenseNumber, LicenseState, BrokerageName, EmailNotifications (true/false). Duplicate emails are skipped. Max 500 rows.</p>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setShowImport(false)}>Cancel</Button>
