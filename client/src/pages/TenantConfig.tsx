@@ -102,6 +102,28 @@ function SendTestDigestButton() {
   );
 }
 
+// ── Send Test Escalation Button ─────────────────────────────────────────────
+function SendTestEscalationButton({ subject, body }: { subject?: string; body?: string }) {
+  const testMutation = trpc.esign.sendTestEscalationEmail.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Test escalation email sent to ${res.sentTo}`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="gap-1.5 border-orange-200 text-orange-700 hover:bg-orange-50"
+      disabled={testMutation.isPending}
+      onClick={() => testMutation.mutate({ subject: subject || null, body: body || null })}
+    >
+      {testMutation.isPending
+        ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Sending...</>
+        : <><SendHorizonal className="w-3.5 h-3.5" />Send Test Escalation</>}
+    </Button>
+  );
+}
 function PlanTab() {
   const { data: sub, isLoading } = trpc.tenants.getMySubscription.useQuery();
 
@@ -1747,6 +1769,13 @@ export default function TenantConfig() {
                           placeholder="<p>Hi {name},</p><p>This is a final notice...</p>"
                           value={esignForm.esignEscalationBody}
                           onChange={e => setEsignForm(f => ({ ...f, esignEscalationBody: e.target.value }))}
+                        />
+                      </div>
+                      <div className="flex items-center gap-2 pt-1 border-t border-orange-100">
+                        <p className="text-xs text-muted-foreground flex-1">Send a sample final-notice email to your own address to preview the template before going live.</p>
+                        <SendTestEscalationButton
+                          subject={esignForm.esignEscalationSubject || undefined}
+                          body={esignForm.esignEscalationBody || undefined}
                         />
                       </div>
                     </div>

@@ -1383,3 +1383,17 @@
 - [x] Frontend: Reminder Analytics — "Export All Logs" button (tenant-wide CSV) Logs" button (tenant-wide CSV)
 - [x] Frontend: Reminder Analytics chart — snooze event series (amber area/line)
 - [x] Sprint 25 tests: 696 passing, zero TS errors+ passing, zero TS errors
+
+## Sprint 26 — Escalation Email Preview, Reminder Count Column, Snooze Summary Cards
+- [x] Backend: sendTestEscalationEmail procedure (sends sample final-notice to logged-in user)
+- [x] Frontend: TenantConfig — "Send Test Escalation" button in escalation tier panel
+- [x] Frontend: E-Sign Queue — reminderCount sortable column ("N reminders sent")
+- [x] Frontend: Reminder Analytics — snooze summary stat cards (total snoozes, total clear-snoozes)
+- [x] Sprint 26 tests: 737 passing, zero TS errors
+
+## Sprint 26 — Escalation Email Preview, Reminder Count Column, Snooze Summary Cards
+- [x] Backend: sendTestEscalationEmail procedure (sends sample final-notice to logged-in user)
+- [x] Frontend: TenantConfig — Send Test Escalation button in escalation tier panel
+- [x] Frontend: E-Sign Queue — reminderCount sortable column (N reminders sent)
+- [x] Frontend: Reminder Analytics — snooze summary stat cards (total snoozes, total clear-snoozes)
+- [x] Sprint 26 tests: 737 passing, zero TS errors

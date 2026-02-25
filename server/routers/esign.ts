@@ -1274,4 +1274,54 @@ export const esignRouter = router({
       const filename = `reminder-log-all-${startStr}-to-${endStr}.csv`;
       return { csv, filename, totalRows: rows.length };
     }),
+  // ── sendTestEscalationEmail ────────────────────────────────────────────────
+  // Sends a sample final-notice email to the logged-in user so they can
+  // preview the escalation template before enabling it in production.
+  sendTestEscalationEmail: protectedProcedure
+    .input(z.object({
+      subject: z.string().max(500).optional().nullable(),
+      body: z.string().max(5000).optional().nullable(),
+    }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const recipientEmail = ctx.user.email;
+      if (!recipientEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on your account." });
+      const db = await getDb();
+      // Fetch tenant settings for default subject/body if not overridden in input
+      let escalationSubject: string | null = input?.subject ?? null;
+      let escalationBody: string | null = input?.body ?? null;
+      if (db && (!escalationSubject || !escalationBody)) {
+        const [settings] = await db
+          .select({ esignEscalationSubject: tenantSettings.esignEscalationSubject, esignEscalationBody: tenantSettings.esignEscalationBody })
+          .from(tenantSettings)
+          .where(eq(tenantSettings.tenantId, tenantId))
+          .limit(1);
+        if (!escalationSubject) escalationSubject = settings?.esignEscalationSubject ?? null;
+        if (!escalationBody) escalationBody = settings?.esignEscalationBody ?? null;
+      }
+      const sampleEnvelopeSubject = "Sample Loan Agreement — Test Envelope";
+      const finalSubject = escalationSubject
+        ? escalationSubject.replace(/\{envelope_subject\}/gi, sampleEnvelopeSubject)
+        : `FINAL NOTICE: Signature Required — ${sampleEnvelopeSubject}`;
+      const recipientName = ctx.user.name ?? ctx.user.email ?? "Signer";
+      const defaultBody = `<div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 24px">
+        <h2 style="color:#b45309;margin:0 0 16px">⚠ Final Notice — Signature Required</h2>
+        <p style="color:#555;margin-bottom:16px">Hi ${recipientName},</p>
+        <p style="color:#555;margin-bottom:16px">This is a <strong>test preview</strong> of your escalation email template. In production this would be sent to a signer who has not responded after the configured number of standard reminders.</p>
+        <div style="background:#fff7ed;border-left:4px solid #f97316;padding:16px 20px;border-radius:4px;margin-bottom:20px">
+          <p style="margin:0;font-size:15px"><strong>Envelope:</strong> ${sampleEnvelopeSubject}</p>
+          <p style="margin:8px 0 0;color:#555;font-size:13px">This document requires your immediate attention. Please sign at your earliest convenience.</p>
+        </div>
+        <p style="color:#888;font-size:12px;margin-top:24px">This is a test email sent from LendAutomate. No action is required.</p>
+      </div>`;
+      const htmlBody = escalationBody
+        ? escalationBody.replace(/\{name\}/gi, recipientName)
+        : defaultBody;
+      const result = await sendEmail({ to: recipientEmail, subject: `[TEST] ${finalSubject}`, html: htmlBody });
+      if (!result.sent) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error ?? "Failed to send test email." });
+      }
+      return { sent: true, sentTo: recipientEmail };
+    }),
 });

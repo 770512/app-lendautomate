@@ -26,6 +26,8 @@ import {
   BarChart2,
   Download,
   Calendar,
+  Moon,
+  XCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -151,6 +153,8 @@ export default function ReminderAnalytics() {
   const totalManual = chartData.reduce((s, d) => s + d.manual, 0);
   const totalAuto = chartData.reduce((s, d) => s + d.auto, 0);
   const totalAll = totalManual + totalAuto;
+  const totalSnooze = chartData.reduce((s, d) => s + (d.snoozeEvents ?? 0), 0);
+  const totalClearSnooze = chartData.reduce((s, d) => s + (d.clearSnoozeEvents ?? 0), 0);
 
   // Download CSV — filename includes actual date range for compliance audits
   async function handleDownloadCsv() {
@@ -375,6 +379,39 @@ export default function ReminderAnalytics() {
         </Card>
       </div>
 
+      {/* Snooze Activity Summary */}
+      {(totalSnooze > 0 || totalClearSnooze > 0) && (
+        <div className="grid grid-cols-2 gap-4">
+          <Card className="border-purple-100 bg-purple-50/30">
+            <CardContent className="pt-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Snooze Events</p>
+                  <p className="text-3xl font-bold text-purple-700 mt-1">{totalSnooze}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Envelopes snoozed in the selected period
+                  </p>
+                </div>
+                <Moon className="w-8 h-8 text-purple-400 opacity-60" />
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-emerald-100 bg-emerald-50/30">
+            <CardContent className="pt-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Clear-Snooze Events</p>
+                  <p className="text-3xl font-bold text-emerald-700 mt-1">{totalClearSnooze}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Snoozes cleared (manual or bulk) in the selected period
+                  </p>
+                </div>
+                <XCircle className="w-8 h-8 text-emerald-400 opacity-60" />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
       {/* Avg Time-to-Sign */}
       {data?.avgTimeToSignDays !== null && data?.avgTimeToSignDays !== undefined && (
         <Card className="border-emerald-100 bg-emerald-50/40">

@@ -420,6 +420,8 @@ export default function ESignQueue() {
   const isAdmin = user?.role === "admin";
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [ageFilter, setAgeFilter] = useState<AgeFilter>("all");
+  const [sortBy, setSortBy] = useState<"default" | "reminderCount">("default");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -568,10 +570,18 @@ export default function ESignQueue() {
 
   // Client-side age filter for "fresh" (< 3 days) and "mid" upper bound (< 7d)
   const items = useMemo(() => {
-    if (ageFilter === "fresh") return allItems.filter(i => i.daysSinceSent < 3);
-    if (ageFilter === "mid") return allItems.filter(i => i.daysSinceSent >= 3 && i.daysSinceSent < 7);
-    return allItems;
-  }, [allItems, ageFilter]);
+    let filtered = allItems;
+    if (ageFilter === "fresh") filtered = allItems.filter(i => i.daysSinceSent < 3);
+    else if (ageFilter === "mid") filtered = allItems.filter(i => i.daysSinceSent >= 3 && i.daysSinceSent < 7);
+    if (sortBy === "reminderCount") {
+      filtered = [...filtered].sort((a, b) => {
+        const aCount = (a as any).reminderCount ?? 0;
+        const bCount = (b as any).reminderCount ?? 0;
+        return sortDir === "desc" ? bCount - aCount : aCount - bCount;
+      });
+    }
+    return filtered;
+  }, [allItems, ageFilter, sortBy, sortDir]);
   // Apply reminderFilter (from Dashboard drill-down) — filters to envelopes with reminders sent today
   // The banner is shown when reminderFilter is active; items are not further filtered
   // since per-item reminder metadata is not in the queue response
@@ -768,6 +778,27 @@ export default function ESignQueue() {
                 <TableHead>Deal / Borrower</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Signers</TableHead>
+                <TableHead>
+                  <button
+                    className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => {
+                      if (sortBy === "reminderCount") {
+                        setSortDir(d => d === "desc" ? "asc" : "desc");
+                      } else {
+                        setSortBy("reminderCount");
+                        setSortDir("desc");
+                      }
+                    }}
+                    title="Sort by reminder count"
+                  >
+                    Reminders
+                    {sortBy === "reminderCount"
+                      ? (sortDir === "desc"
+                          ? <span className="text-violet-500">&#8595;</span>
+                          : <span className="text-violet-500">&#8593;</span>)
+                      : <span className="opacity-30">&#8597;</span>}
+                  </button>
+                </TableHead>
                 <TableHead>Age</TableHead>
                 <TableHead className="w-[80px]"></TableHead>
               </TableRow>
@@ -776,14 +807,14 @@ export default function ESignQueue() {
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    {Array.from({ length: 7 }).map((_, j) => (
+                    {Array.from({ length: 8 }).map((_, j) => (
                       <TableCell key={j}><div className="h-4 bg-muted rounded animate-pulse" /></TableCell>
                     ))}
                   </TableRow>
                 ))
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center py-16 text-muted-foreground">
+                  <TableCell colSpan={8} className="text-center py-16 text-muted-foreground">
                     <FileSignature className="w-8 h-8 mx-auto mb-2 opacity-30" />
                     <p className="text-sm">No envelopes found</p>
                   </TableCell>
@@ -870,6 +901,17 @@ export default function ESignQueue() {
                           </div>
                         </TooltipContent>
                       </Tooltip>
+                    </TableCell>
+                    <TableCell>
+                      {(() => {
+                        const count = (item as any).reminderCount ?? 0;
+                        if (count === 0) return <span className="text-xs text-muted-foreground">—</span>;
+                        return (
+                          <span className={`text-xs font-medium ${count >= 3 ? "text-orange-600" : "text-muted-foreground"}`}>
+                            {count} sent
+                          </span>
+                        );
+                      })()}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1 text-sm">
