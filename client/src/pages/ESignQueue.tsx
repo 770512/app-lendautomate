@@ -69,6 +69,16 @@ import {
   Download,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type StatusFilter = "all" | "sent" | "delivered" | "completed" | "declined" | "voided";
 type AgeFilter = "all" | "overdue" | "mid" | "fresh";
@@ -166,6 +176,10 @@ function ReminderLogPanel({
   open: boolean;
   onClose: () => void;
 }) {
+  const [viewMode, setViewMode] = useState<"list" | "timeline">("list");
+  const [logSearch, setLogSearch] = useState("");
+  const [logDateFrom, setLogDateFrom] = useState("");
+  const [logDateTo, setLogDateTo] = useState("");
   const { data: logs, isLoading } = trpc.esign.getESignReminderLog.useQuery(
     { envelopeId: envelopeId! },
     { enabled: open && envelopeId != null }
@@ -187,23 +201,29 @@ function ReminderLogPanel({
     }
     return true;
   });
+  // CSV export uses the same filters as the current view
   const { refetch: fetchCsv, isFetching: csvFetching } = trpc.esign.getESignReminderLogCsv.useQuery(
-    { envelopeId: envelopeId! },
+    {
+      envelopeId: envelopeId!,
+      actorSearch: logSearch || undefined,
+      dateFrom: logDateFrom || undefined,
+      dateTo: logDateTo || undefined,
+    },
     { enabled: false }
   );
-  const [viewMode, setViewMode] = useState<"list" | "timeline">("list");
-  const [logSearch, setLogSearch] = useState("");
-  const [logDateFrom, setLogDateFrom] = useState("");
-  const [logDateTo, setLogDateTo] = useState("");
   const handleDownloadCsv = async () => {
     const result = await fetchCsv();
     const csv = result.data?.csv;
     if (!csv) return;
+    const filteredCount = result.data?.filteredCount ?? 0;
+    const totalCount = result.data?.totalCount ?? 0;
+    const isFiltered = filteredCount !== totalCount;
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `reminder-log-${envelopeId}-${new Date().toISOString().slice(0, 10)}.csv`;
+    const suffix = isFiltered ? `-filtered-${filteredCount}of${totalCount}` : "";
+    a.download = `reminder-log-${envelopeId}${suffix}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -418,6 +438,7 @@ export default function ESignQueue() {
   const [bulkSnoozeOpen, setBulkSnoozeOpen] = useState(false);
   const [bulkSnoozeDays, setBulkSnoozeDays] = useState(7);
   const [bulkSnoozeReason, setBulkSnoozeReason] = useState("");
+  const [clearSnoozeConfirmOpen, setClearSnoozeConfirmOpen] = useState(false);
   // Reminder filter from URL (set by Dashboard widget tiles)
   const [reminderFilter, setReminderFilter] = useState<"all" | "manual" | "auto" | null>(null);
   // Focused envelope from URL (deep-link from Reminder Analytics)
@@ -716,7 +737,7 @@ export default function ESignQueue() {
               size="sm"
               variant="outline"
               className="border-amber-300 text-amber-700 hover:bg-amber-50 gap-1.5"
-              onClick={() => bulkClearSnoozeMutation.mutate({ envelopeIds: Array.from(selectedIds) })}
+              onClick={() => setClearSnoozeConfirmOpen(true)}
               disabled={bulkClearSnoozeMutation.isPending}
             >
               <BellOff className="w-3.5 h-3.5" />
@@ -1025,6 +1046,34 @@ export default function ESignQueue() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* Bulk Clear-Snooze Confirmation Dialog */}
+      <AlertDialog open={clearSnoozeConfirmOpen} onOpenChange={setClearSnoozeConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <BellOff className="w-4 h-4 text-amber-500" />
+              Clear Snooze for {selectedIds.size} Envelope{selectedIds.size !== 1 ? "s" : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will immediately resume auto-reminders for the {selectedIds.size} selected
+              envelope{selectedIds.size !== 1 ? "s" : ""}. Any active snooze periods will be
+              cancelled and the envelopes will be eligible for the next scheduled reminder run.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={() => {
+                bulkClearSnoozeMutation.mutate({ envelopeIds: Array.from(selectedIds) });
+                setClearSnoozeConfirmOpen(false);
+              }}
+            >
+              Clear Snooze
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Snooze Dialog */}
       <Dialog open={snoozeTarget != null} onOpenChange={(v) => { if (!v) { setSnoozeTarget(null); setSnoozeDays(7); setSnoozeReason(""); } }}>
         <DialogContent>

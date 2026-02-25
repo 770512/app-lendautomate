@@ -104,7 +104,19 @@ export default function ReminderAnalytics() {
     : parseInt(preset);
 
   const { data, isLoading, error } = trpc.esign.getReminderAnalytics.useQuery(queryInput);
-  const csvQuery = trpc.esign.getAnalyticsCsv.useQuery(queryInput, { enabled: false });
+  // Build CSV query input with period label for self-documenting export
+  const csvQueryInput = useMemo(() => {
+    const base = preset === "custom"
+      ? { startDate: customStart, endDate: customEnd }
+      : { days: parseInt(preset) };
+    const start = preset === "custom" ? customStart : daysAgoIso(parseInt(preset));
+    const end = preset === "custom" ? customEnd : todayIso();
+    const periodLabel = preset === "custom"
+      ? `${customStart} to ${customEnd}`
+      : `Last ${preset} days (${start} to ${end})`;
+    return { ...base, periodLabel };
+  }, [preset, customStart, customEnd]);
+  const csvQuery = trpc.esign.getAnalyticsCsv.useQuery(csvQueryInput, { enabled: false });
   const { data: prevData } = trpc.esign.getPreviousPeriodAnalytics.useQuery(queryInput, { enabled: compareMode });
 
   // Build chart series filling gaps with 0
@@ -136,7 +148,7 @@ export default function ReminderAnalytics() {
   const totalAuto = chartData.reduce((s, d) => s + d.auto, 0);
   const totalAll = totalManual + totalAuto;
 
-  // Download CSV
+  // Download CSV — filename includes actual date range for compliance audits
   async function handleDownloadCsv() {
     setCsvLoading(true);
     try {
@@ -146,11 +158,10 @@ export default function ReminderAnalytics() {
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      const rangeLabel = preset === "custom"
-        ? `${customStart}_to_${customEnd}`
-        : `last-${preset}d`;
+      const start = preset === "custom" ? customStart : daysAgoIso(parseInt(preset));
+      const end = preset === "custom" ? customEnd : todayIso();
       a.href = url;
-      a.download = `reminder-analytics-${rangeLabel}.csv`;
+      a.download = `reminder-analytics-${start}-to-${end}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } finally {

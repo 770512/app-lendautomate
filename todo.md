@@ -1361,3 +1361,11 @@
 - [x] E-Sign Queue: Bulk Clear Snooze button in bulk action bar (amber, BellOff icon)
 - [x] Reminder log panel: search by actor name + date range filter with result count
 - [x] Sprint 23 tests: 23 new tests, 601 total passing
+
+## Sprint 24 — Filtered CSV Export, Bulk Confirm Dialog, Analytics CSV Label
+- [ ] Backend: getESignReminderLogCsv accepts actorSearch, dateFrom, dateTo filter params
+- [ ] Backend: getAnalyticsCsv accepts periodLabel param and includes it as header row
+- [ ] Reminder log panel: CSV export uses active search/date filters
+- [ ] E-Sign Queue: bulk clear-snooze confirmation dialog before executing
+- [ ] Reminder Analytics: period label in CSV filename and as header row
+- [ ] Sprint 24 tests: 601+ passing

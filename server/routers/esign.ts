@@ -701,13 +701,18 @@ export const esignRouter = router({
 
   // ─── Export reminder log as CSV rows ───────────────────────────────────────
   getESignReminderLogCsv: protectedProcedure
-    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      actorSearch: z.string().optional(),
+      dateFrom: z.string().optional(),
+      dateTo: z.string().optional(),
+    }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
-      if (!db) return { csv: "" };
-      const rows = await db
+      if (!db) return { csv: "", filteredCount: 0, totalCount: 0 };
+      const allRows = await db
         .select()
         .from(esignReminderLog)
         .where(and(
@@ -716,6 +721,24 @@ export const esignRouter = router({
         ))
         .orderBy(desc(esignReminderLog.createdAt))
         .limit(500);
+      // Apply client-matching filters server-side for export
+      const rows = allRows.filter(r => {
+        if (input.actorSearch) {
+          const s = input.actorSearch.toLowerCase();
+          const actorMatch = (r.actorName ?? "").toLowerCase().includes(s);
+          const msgMatch = (r.errorMessage ?? "").toLowerCase().includes(s);
+          if (!actorMatch && !msgMatch) return false;
+        }
+        if (input.dateFrom) {
+          const logDate = new Date(r.createdAt).toISOString().slice(0, 10);
+          if (logDate < input.dateFrom) return false;
+        }
+        if (input.dateTo) {
+          const logDate = new Date(r.createdAt).toISOString().slice(0, 10);
+          if (logDate > input.dateTo) return false;
+        }
+        return true;
+      });
       const header = "Timestamp (UTC),Triggered By,Actor,Envelope Subject,Recipients,Success,Error";
       const lines = rows.map(r => [
         r.createdAt ? new Date(r.createdAt).toISOString() : "",
@@ -726,7 +749,7 @@ export const esignRouter = router({
         r.success ? "Yes" : "No",
         `"${(r.errorMessage ?? "").replace(/"/g, '""')}"`,
       ].join(","));
-      return { csv: [header, ...lines].join("\n") };
+      return { csv: [header, ...lines].join("\n"), filteredCount: rows.length, totalCount: allRows.length };
     }),
 
   // ─── Check rate-limit status for a single envelope ────────────────────────
@@ -963,6 +986,7 @@ export const esignRouter = router({
       days: z.number().int().min(1).max(365).optional(),
       startDate: z.string().optional(),
       endDate: z.string().optional(),
+      periodLabel: z.string().optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
@@ -1011,9 +1035,11 @@ export const esignRouter = router({
 
       // Build CSV
       const rows = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
+      const periodLine = input?.periodLabel ? `"Period: ${input.periodLabel}"` : null;
       const header = "Date,Manual Reminders,Auto-Scheduled Reminders,Total";
       const lines = rows.map(r => `${r.date},${r.manual},${r.auto},${r.total}`);
-      const csv = [header, ...lines].join("\n");
+      const csvParts = periodLine ? [periodLine, header, ...lines] : [header, ...lines];
+      const csv = csvParts.join("\n");
       return { csv };
     }),
 
