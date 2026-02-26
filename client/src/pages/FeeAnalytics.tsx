@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,36 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer } from "lucide-react";
 import { Link } from "wouter";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { toast } from "sonner";
+
+// ── localStorage helpers ──────────────────────────────────────────────────────
+const LS_KEY = "feeAnalyticsFilters";
+
+interface PersistedFilters {
+  activeTab: "summary" | "history" | "reminders";
+  startDate: string;
+  endDate: string;
+  appliedStart: string;
+  appliedEnd: string;
+}
+
+function loadFilters(): PersistedFilters | null {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? (JSON.parse(raw) as PersistedFilters) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveFilters(f: PersistedFilters) {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(f));
+  } catch {
+    // ignore quota errors
+  }
+}
 
 // ── Fee drill-down slide-over ─────────────────────────────────────────────────
 function FeeDrillDown({ dealId, onClose }: { dealId: number | null; onClose: () => void }) {
@@ -213,14 +241,87 @@ function BulkReceiptDialog({ open, onClose, selectedDeals, onConfirm, isSending 
   );
 }
 
+// ── 6-month Email Activity Trend Chart ───────────────────────────────────────
+function EmailActivityTrendChart() {
+  const { data, isLoading } = trpc.productFeeDefaults.getEmailActivityTrend.useQuery();
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-40">
+        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const months = data?.months ?? [];
+  const hasData = months.some(m => m.receipts + m.reminders + m.failures > 0);
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Mail className="w-4 h-4 text-blue-500" />
+            <CardTitle className="text-sm font-medium">Email Activity — Last 6 Months</CardTitle>
+          </div>
+          <div className="hidden md:flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-blue-500"></span>Receipts</span>
+            <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>Reminders</span>
+            <span className="flex items-center gap-1"><span className="inline-block w-2.5 h-2.5 rounded-sm bg-red-400"></span>Failures</span>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {!hasData ? (
+          <div className="flex flex-col items-center justify-center h-40 text-muted-foreground">
+            <Mail className="w-7 h-7 mb-2 opacity-30" />
+            <p className="text-sm">No email activity in the last 6 months</p>
+          </div>
+        ) : (
+          <div style={{ height: 200 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={months} margin={{ left: 0, right: 8, top: 4, bottom: 4 }} barGap={2}>
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
+                <Tooltip
+                  contentStyle={{ fontSize: 12 }}
+                  formatter={(value: number, name: string) => [value, name.charAt(0).toUpperCase() + name.slice(1)]}
+                />
+                <Legend
+                  wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
+                  formatter={(value: string) => value.charAt(0).toUpperCase() + value.slice(1)}
+                />
+                <Bar dataKey="receipts" fill="#3b82f6" radius={[2, 2, 0, 0]} name="receipts" />
+                <Bar dataKey="reminders" fill="#10b981" radius={[2, 2, 0, 0]} name="reminders" />
+                <Bar dataKey="failures" fill="#f87171" radius={[2, 2, 0, 0]} name="failures" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function FeeAnalytics() {
   const today = new Date();
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-  const [startDate, setStartDate] = useState(firstOfMonth.toISOString().slice(0, 10));
-  const [endDate, setEndDate] = useState(today.toISOString().slice(0, 10));
-  const [appliedStart, setAppliedStart] = useState(startDate);
-  const [appliedEnd, setAppliedEnd] = useState(endDate);
+
+  // ── Load persisted filters from localStorage ──────────────────────────────
+  const persisted = useMemo(() => loadFilters(), []);
+
+  const [startDate, setStartDate] = useState(persisted?.startDate ?? firstOfMonth.toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(persisted?.endDate ?? today.toISOString().slice(0, 10));
+  const [appliedStart, setAppliedStart] = useState(persisted?.appliedStart ?? firstOfMonth.toISOString().slice(0, 10));
+  const [appliedEnd, setAppliedEnd] = useState(persisted?.appliedEnd ?? today.toISOString().slice(0, 10));
+  const [activeTab, setActiveTab] = useState<"summary" | "history" | "reminders">(persisted?.activeTab ?? "summary");
+
+  // Persist filters whenever they change
+  useEffect(() => {
+    saveFilters({ activeTab, startDate, endDate, appliedStart, appliedEnd });
+  }, [activeTab, startDate, endDate, appliedStart, appliedEnd]);
+
   const [drillDownDealId, setDrillDownDealId] = useState<number | null>(null);
 
   // Bulk selection state
@@ -228,8 +329,6 @@ export default function FeeAnalytics() {
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [suppressDialogOpen, setSuppressDialogOpen] = useState(false);
   const [reEnableDialogOpen, setReEnableDialogOpen] = useState(false);
-  // Tab state
-  const [activeTab, setActiveTab] = useState<"summary" | "history" | "reminders">("summary");
 
   // Receipt history — search/filter state
   const [receiptSearchInput, setReceiptSearchInput] = useState("");
@@ -297,13 +396,6 @@ export default function FeeAnalytics() {
     setter.to(to);
     setter.resetOffset();
   }
-
-  // Email activity stats — month picker
-  const [emailStatsMonth, setEmailStatsMonth] = useState(() => {
-    const n = new Date();
-    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
-  });
-  const { data: emailStats } = trpc.productFeeDefaults.getEmailActivityStats.useQuery({ month: emailStatsMonth });
 
   // Receipt history CSV export
   function handleExportReceiptCsv() {
@@ -375,6 +467,10 @@ export default function FeeAnalytics() {
     startDate: appliedStart,
     endDate: appliedEnd,
   });
+
+  // Tenant name for print header
+  const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery();
+  const tenantName = onboardingStatus?.tenantName ?? "LendAutomate";
 
   const utils = trpc.useUtils();
   const bulkOptOutMutation = trpc.productFeeDefaults.bulkSetFeeReminderOptOut.useMutation({
@@ -495,8 +591,22 @@ export default function FeeAnalytics() {
         isSending={sendBulkMutation.isPending}
       />
 
+      {/* ── Print-only header branding ───────────────────────────────────────── */}
+      <div className="print-only-header hidden" aria-hidden="true">
+        <div className="print-header-logo">
+          <span className="print-header-org">{tenantName}</span>
+          <span className="print-header-title">Fee Analytics Report</span>
+        </div>
+        <div className="print-header-meta">
+          <span>Period: {appliedStart} — {appliedEnd}</span>
+          <span>Generated: {new Date().toLocaleString()}</span>
+          <span>Tab: {activeTab === "summary" ? "Summary" : activeTab === "history" ? "Receipt History" : "Reminder Log"}</span>
+        </div>
+        <hr className="print-header-rule" />
+      </div>
+
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between print:hidden">
         <div>
           <h1 className="text-xl font-semibold text-foreground">Fee Analytics</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Track fee collection across all active deals</p>
@@ -529,7 +639,6 @@ export default function FeeAnalytics() {
           <Button
             variant="outline"
             size="sm"
-            className="print:hidden"
             onClick={() => window.print()}
           >
             <Printer className="w-3.5 h-3.5 mr-1.5" />
@@ -539,7 +648,7 @@ export default function FeeAnalytics() {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b">
+      <div className="flex border-b print:hidden">
         <button
           onClick={() => setActiveTab("summary")}
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
@@ -581,7 +690,7 @@ export default function FeeAnalytics() {
       </div>
 
       {/* Date range filter */}
-      <div className="flex items-center gap-2 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap print:hidden">
         <Input type="date" className="w-40 text-sm" value={startDate} onChange={e => setStartDate(e.target.value)} />
         <span className="text-sm text-muted-foreground">to</span>
         <Input type="date" className="w-40 text-sm" value={endDate} onChange={e => setEndDate(e.target.value)} />
@@ -609,7 +718,7 @@ export default function FeeAnalytics() {
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <CardTitle className="text-sm font-semibold">Receipt Dispatch Log</CardTitle>
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap print:hidden">
                 {/* Search */}
                 <div className="flex items-center gap-1">
                   <input
@@ -703,7 +812,7 @@ export default function FeeAnalytics() {
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Sent By</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Actions</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground print:hidden">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -717,36 +826,35 @@ export default function FeeAnalytics() {
                           <td className="px-4 py-2.5">
                             <Badge variant="outline" className="text-xs capitalize">{entry.triggeredBy}</Badge>
                           </td>
-                          <td className="px-4 py-2.5 text-xs text-muted-foreground">{entry.actorName ?? "System"}</td>
+                          <td className="px-4 py-2.5 text-xs text-muted-foreground">{entry.actorName ?? "—"}</td>
                           <td className="px-4 py-2.5">
                             {entry.sent
                               ? <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0 text-xs">Sent</Badge>
                               : <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border-0 text-xs" title={entry.errorMessage ?? ""}>Failed</Badge>
                             }
                           </td>
-                          <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                            {new Date(entry.sentAt).toLocaleString()}
-                          </td>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-2.5 text-xs text-muted-foreground">{new Date(entry.sentAt).toLocaleString()}</td>
+                          <td className="px-4 py-2.5 print:hidden">
                             <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-xs"
+                                onClick={() => setDrillDownDealId(entry.dealId)}
+                              >
+                                View<ChevronRight className="w-3 h-3 ml-0.5" />
+                              </Button>
                               {!entry.sent && (
                                 <Button
-                                  variant="ghost"
+                                  variant="outline"
                                   size="sm"
-                                  className="h-6 text-xs"
+                                  className="h-6 text-xs gap-1 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400"
                                   disabled={retryMutation.isPending}
                                   onClick={() => retryMutation.mutate({ logId: entry.id })}
                                 >
-                                  {retryMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                                  {retryMutation.isPending ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <RefreshCw className="w-2.5 h-2.5" />}
                                   Retry
                                 </Button>
-                              )}
-                              {entry.pdfUrl && (
-                                <a href={entry.pdfUrl} target="_blank" rel="noreferrer">
-                                  <Button variant="ghost" size="sm" className="h-6 text-xs">
-                                    <Download className="w-3 h-3" />
-                                  </Button>
-                                </a>
                               )}
                             </div>
                           </td>
@@ -756,13 +864,25 @@ export default function FeeAnalytics() {
                   </table>
                 </div>
                 {/* Pagination */}
-                <div className="flex items-center justify-between px-4 py-3 border-t">
+                <div className="flex items-center justify-between px-4 py-3 border-t print:hidden">
                   <p className="text-xs text-muted-foreground">
                     Showing {receiptOffset + 1}–{receiptOffset + (receiptLog?.length ?? 0)}
                   </p>
                   <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" className="h-7 text-xs" disabled={receiptOffset === 0} onClick={() => setReceiptOffset(Math.max(0, receiptOffset - RECEIPT_LOG_PAGE))}>Previous</Button>
-                    <Button variant="outline" size="sm" className="h-7 text-xs" disabled={(receiptLog?.length ?? 0) < RECEIPT_LOG_PAGE} onClick={() => setReceiptOffset(receiptOffset + RECEIPT_LOG_PAGE)}>Next</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={receiptOffset === 0}
+                      onClick={() => setReceiptOffset(Math.max(0, receiptOffset - RECEIPT_LOG_PAGE))}
+                    >Previous</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={(receiptLog?.length ?? 0) < RECEIPT_LOG_PAGE}
+                      onClick={() => setReceiptOffset(receiptOffset + RECEIPT_LOG_PAGE)}
+                    >Next</Button>
                   </div>
                 </div>
               </>
@@ -776,8 +896,8 @@ export default function FeeAnalytics() {
         <Card>
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <CardTitle className="text-sm font-semibold">Automated Reminder Log</CardTitle>
-              <div className="flex items-center gap-2 flex-wrap">
+              <CardTitle className="text-sm font-semibold">Reminder Dispatch Log</CardTitle>
+              <div className="flex items-center gap-2 flex-wrap print:hidden">
                 {/* Search */}
                 <div className="flex items-center gap-1">
                   <input
@@ -840,8 +960,8 @@ export default function FeeAnalytics() {
                 {(reminderDateFrom || reminderDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReminderDateFrom(""); setReminderDateTo(""); setReminderLogOffset(0); }}>Clear dates</Button>
                 )}
-                <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReminderCsv}>
-                  <Download className="w-3 h-3" />Export CSV
+                <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReminderCsv} disabled={!reminderLog || reminderLog.length === 0}>
+                  <FileDown className="w-3 h-3" />CSV
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => { setReminderLogOffset(0); refetchReminderLog(); }} className="h-7 text-xs gap-1">
                   <RefreshCw className="w-3 h-3" />Refresh
@@ -857,35 +977,21 @@ export default function FeeAnalytics() {
             ) : !reminderLog || reminderLog.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <BellOff className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-sm">No automated reminders match the current filters</p>
-                <p className="text-xs mt-1">Reminders are dispatched daily at 08:00 UTC when enabled in TenantConfig</p>
+                <p className="text-sm">No reminders match the current filters</p>
               </div>
             ) : (
               <>
                 {/* Summary stat bar */}
-                {(() => {
-                  const total = reminderLog.length;
-                  const sent = reminderLog.filter(r => r.sent).length;
-                  const failed = total - sent;
-                  const rate = total > 0 ? Math.round((sent / total) * 100) : 0;
+                {reminderLog.length > 0 && (() => {
+                  const sent = reminderLog.filter(e => e.sent).length;
+                  const failed = reminderLog.filter(e => !e.sent).length;
+                  const rate = reminderLog.length > 0 ? ((sent / reminderLog.length) * 100).toFixed(0) : "0";
                   return (
-                    <div className="flex items-center gap-4 px-4 py-2.5 mb-3 rounded-md bg-muted/40 border border-border">
-                      <div className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-xs text-muted-foreground">Sent:</span>
-                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{sent}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <XCircle className="w-3.5 h-3.5 text-red-500" />
-                        <span className="text-xs text-muted-foreground">Failed:</span>
-                        <span className="text-xs font-semibold text-red-600 dark:text-red-400">{failed}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
-                        <span className="text-xs text-muted-foreground">Success rate:</span>
-                        <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">{rate}%</span>
-                      </div>
-                      <span className="text-xs text-muted-foreground ml-auto">Showing {total} of this page</span>
+                    <div className="flex items-center gap-4 px-4 py-2.5 bg-muted/30 border-b text-xs text-muted-foreground">
+                      <span>Showing {reminderLog.length} entries</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">{sent} sent</span>
+                      {failed > 0 && <span className="text-red-500 font-medium">{failed} failed</span>}
+                      <span>{rate}% success rate</span>
                     </div>
                   );
                 })()}
@@ -898,7 +1004,7 @@ export default function FeeAnalytics() {
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Trigger</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Actions</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground print:hidden">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -921,7 +1027,7 @@ export default function FeeAnalytics() {
                           <td className="px-4 py-2.5 text-xs text-muted-foreground">
                             {new Date(entry.sentAt).toLocaleString()}
                           </td>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-2.5 print:hidden">
                             <div className="flex items-center gap-1">
                               <Button
                                 variant="ghost"
@@ -951,7 +1057,7 @@ export default function FeeAnalytics() {
                   </table>
                 </div>
                 {/* Pagination */}
-                <div className="flex items-center justify-between px-4 py-3 border-t">
+                <div className="flex items-center justify-between px-4 py-3 border-t print:hidden">
                   <p className="text-xs text-muted-foreground">
                     Showing {reminderLogOffset + 1}–{reminderLogOffset + (reminderLog?.length ?? 0)}
                   </p>
@@ -1037,38 +1143,8 @@ export default function FeeAnalytics() {
             </Card>
           </div>
 
-          {/* Email Activity stat card */}
-          <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Email Activity</p>
-                    <input
-                      type="month"
-                      value={emailStatsMonth}
-                      onChange={e => setEmailStatsMonth(e.target.value)}
-                      className="h-6 text-xs px-1.5 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-                    />
-                  </div>
-                  {emailStats ? (
-                    <>
-                      <p className="text-2xl font-bold mt-1">{emailStats.totalEmails}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {emailStats.receiptsSent} receipt{emailStats.receiptsSent !== 1 ? "s" : ""} · {emailStats.remindersSent} reminder{emailStats.remindersSent !== 1 ? "s" : ""} sent
-                        {(emailStats.receiptsFailed + emailStats.remindersFailed) > 0 && (
-                          <span className="text-red-500 ml-1">· {emailStats.receiptsFailed + emailStats.remindersFailed} failed</span>
-                        )}
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-2xl font-bold mt-1 text-muted-foreground">—</p>
-                  )}
-                </div>
-                <Mail className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
-              </div>
-            </CardContent>
-          </Card>
+          {/* 6-month Email Activity Trend Chart */}
+          <EmailActivityTrendChart />
 
           {/* Collection rate bar + chart */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1120,7 +1196,7 @@ export default function FeeAnalytics() {
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm font-medium">Top Deals by Outstanding Fees</CardTitle>
                 {someSelected && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 print:hidden">
                     <p className="text-xs text-muted-foreground">{selectedDealIds.size} selected</p>
                     <Button
                       size="sm"
@@ -1163,7 +1239,7 @@ export default function FeeAnalytics() {
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50 border-b border-t">
                       <tr>
-                        <th className="px-4 py-2.5 w-10">
+                        <th className="px-4 py-2.5 w-10 print:hidden">
                           <Checkbox
                             checked={allSelected}
                             onCheckedChange={toggleSelectAll}
@@ -1176,7 +1252,7 @@ export default function FeeAnalytics() {
                         <th className="text-right px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Total Fees</th>
                         <th className="text-right px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Collected</th>
                         <th className="text-right px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Outstanding</th>
-                        <th className="px-4 py-2.5"></th>
+                        <th className="px-4 py-2.5 print:hidden"></th>
                       </tr>
                     </thead>
                     <tbody className="divide-y">
@@ -1186,7 +1262,7 @@ export default function FeeAnalytics() {
                           className={`hover:bg-muted/30 transition-colors cursor-pointer ${selectedDealIds.has(d.dealId) ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
                           onClick={() => setDrillDownDealId(d.dealId)}
                         >
-                          <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
+                          <td className="px-4 py-3 print:hidden" onClick={e => e.stopPropagation()}>
                             <Checkbox
                               checked={selectedDealIds.has(d.dealId)}
                               onCheckedChange={() => toggleDeal(d.dealId)}
@@ -1199,7 +1275,7 @@ export default function FeeAnalytics() {
                           <td className="px-4 py-3 text-right font-mono">{fmt(d.totalFees)}</td>
                           <td className="px-4 py-3 text-right font-mono text-emerald-600 dark:text-emerald-400">{fmt(d.collected)}</td>
                           <td className="px-4 py-3 text-right font-mono text-amber-600 dark:text-amber-400">{fmt(d.outstanding)}</td>
-                          <td className="px-4 py-3 text-right">
+                          <td className="px-4 py-3 text-right print:hidden">
                             <Button
                               variant="ghost"
                               size="sm"

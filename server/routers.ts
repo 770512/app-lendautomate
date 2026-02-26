@@ -2644,6 +2644,54 @@ const productFeeDefaultsRouter = router({
       return { success: true };
     }),
 
+  // ── Email Activity Trend (6-month rolling bar chart) ────────────────────────
+  getEmailActivityTrend: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const now = new Date();
+      const months: Array<{ label: string; receipts: number; reminders: number; failures: number }> = [];
+
+      for (let i = 5; i >= 0; i--) {
+        const year = now.getMonth() - i < 0 ? now.getFullYear() - 1 : now.getFullYear();
+        const month = ((now.getMonth() - i) % 12 + 12) % 12;
+        const start = new Date(year, month, 1);
+        const end = new Date(year, month + 1, 0, 23, 59, 59, 999);
+        const label = start.toLocaleString("default", { month: "short", year: "2-digit" });
+
+        const receiptRows = await db
+          .select({ sent: feeReceiptLog.sent })
+          .from(feeReceiptLog)
+          .where(and(
+            eq(feeReceiptLog.tenantId, tenantId),
+            gte(feeReceiptLog.sentAt, start),
+            lte(feeReceiptLog.sentAt, end)
+          ));
+
+        const reminderRows = await db
+          .select({ sent: feeReminderLog.sent })
+          .from(feeReminderLog)
+          .where(and(
+            eq(feeReminderLog.tenantId, tenantId),
+            gte(feeReminderLog.sentAt, start),
+            lte(feeReminderLog.sentAt, end)
+          ));
+
+        const receipts = receiptRows.filter((r: { sent: boolean }) => r.sent).length;
+        const reminders = reminderRows.filter((r: { sent: boolean }) => r.sent).length;
+        const failures =
+          receiptRows.filter((r: { sent: boolean }) => !r.sent).length +
+          reminderRows.filter((r: { sent: boolean }) => !r.sent).length;
+
+        months.push({ label, receipts, reminders, failures });
+      }
+
+      return { months };
+    }),
+
   // ── Email Activity Stats (for summary tab stat card) ──────────────────────
   getEmailActivityStats: protectedProcedure
     .input(z.object({

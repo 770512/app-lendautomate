@@ -125,11 +125,12 @@ describe("Sprint 40 — responsive preset dropdown in FeeAnalytics", () => {
     expect(src).toContain("hidden md:flex");
   });
 
-  it("FeeAnalytics.tsx contains month picker input for Email Activity", async () => {
+  it("FeeAnalytics.tsx contains Email Activity section (trend chart or month picker)", async () => {
     const fs = await import("fs");
     const src = fs.readFileSync("client/src/pages/FeeAnalytics.tsx", "utf8");
-    expect(src).toContain("type=\"month\"");
-    expect(src).toContain("emailStatsMonth");
-    expect(src).toContain("setEmailStatsMonth");
+    // Sprint 41 replaced the single-month picker with a 6-month trend chart
+    const hasMonthPicker = src.includes("emailStatsMonth");
+    const hasTrendChart = src.includes("getEmailActivityTrend") || src.includes("EmailActivityTrendChart");
+    expect(hasMonthPicker || hasTrendChart).toBe(true);
   });
 });

@@ -193,6 +193,45 @@
     display: none !important;
   }
 
+  /* Show the print-only branding header */
+  .print-only-header {
+    display: block !important;
+    margin-bottom: 16pt;
+  }
+
+  .print-header-logo {
+    display: flex;
+    align-items: baseline;
+    gap: 10pt;
+    margin-bottom: 4pt;
+  }
+
+  .print-header-org {
+    font-size: 16pt;
+    font-weight: 700;
+    color: #111827;
+  }
+
+  .print-header-title {
+    font-size: 11pt;
+    font-weight: 400;
+    color: #6b7280;
+  }
+
+  .print-header-meta {
+    display: flex;
+    gap: 16pt;
+    font-size: 8pt;
+    color: #6b7280;
+    margin-bottom: 6pt;
+  }
+
+  .print-header-rule {
+    border: none;
+    border-top: 1.5pt solid #e5e7eb;
+    margin-bottom: 12pt;
+  }
+
   /* Expand main content to full width */
   body {
     background: white !important;
@@ -212,22 +251,10 @@
     border: 1px solid #e5e7eb !important;
   }
 
-  /* Force summary tab to be visible even if not active */
-  [data-print-summary] {
-    display: block !important;
-  }
-
   /* Page break settings */
   .card,
   table {
     page-break-inside: avoid;
-  }
-
-  /* Header */
-  h1 {
-    font-size: 18pt;
-    font-weight: bold;
-    margin-bottom: 4pt;
   }
 
   /* Compact table for print */
