@@ -284,6 +284,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Fee Collection Alerts
   feePendingAlertDays: int("feePendingAlertDays").default(30).notNull(), // alert when fees pending > this many days
   feePendingAlertEnabled: boolean("feePendingAlertEnabled").default(true).notNull(),
+  // Fee Collection Reminders (auto-email borrowers before alert threshold)
+  feeReminderEnabled: boolean("feeReminderEnabled").default(false).notNull(),
+  feeReminderDays: int("feeReminderDays").default(7).notNull(), // send reminder this many days before alert threshold
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Extra settings as JSON
@@ -2746,3 +2749,31 @@ export const esignReminderLog = mysqlTable("esign_reminder_log", {
 ]);
 export type ESignReminderLog = typeof esignReminderLog.$inferSelect;
 export type InsertESignReminderLog = typeof esignReminderLog.$inferInsert;
+
+// ─── Fee Receipt Log ──────────────────────────────────────────────────────────
+export const feeReceiptLog = mysqlTable("fee_receipt_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id, { onDelete: "cascade" }),
+  // Denormalised snapshot
+  loanNumber: varchar("loanNumber", { length: 100 }),
+  recipientEmail: varchar("recipientEmail", { length: 320 }).notNull(),
+  recipientName: varchar("recipientName", { length: 300 }),
+  // Trigger: manual single send, bulk send, or auto-reminder
+  triggeredBy: mysqlEnum("triggeredBy", ["manual", "bulk", "reminder"]).notNull().default("manual"),
+  actorId: int("actorId"),       // userId who triggered (null for auto-reminder)
+  actorName: varchar("actorName", { length: 200 }),
+  // Outcome
+  sent: boolean("sent").notNull().default(false),
+  errorMessage: text("errorMessage"),
+  // PDF storage reference
+  pdfUrl: text("pdfUrl"),
+  // Timestamps
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_frl_dealId").on(t.dealId),
+  index("idx_frl_tenantId").on(t.tenantId),
+  index("idx_frl_sentAt").on(t.sentAt),
+]);
+export type FeeReceiptLog = typeof feeReceiptLog.$inferSelect;
+export type InsertFeeReceiptLog = typeof feeReceiptLog.$inferInsert;

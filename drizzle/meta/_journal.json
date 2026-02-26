@@ -421,6 +421,13 @@
       "when": 1772071835246,
       "tag": "0059_warm_nitro",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "5",
+      "when": 1772073744601,
+      "tag": "0060_chunky_veda",
+      "breakpoints": true
     }
   ]
 }

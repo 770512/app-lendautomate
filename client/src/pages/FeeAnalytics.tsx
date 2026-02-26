@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { toast } from "sonner";
@@ -226,6 +226,30 @@ export default function FeeAnalytics() {
   // Bulk selection state
   const [selectedDealIds, setSelectedDealIds] = useState<Set<number>>(new Set());
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+  // Tab state
+  const [activeTab, setActiveTab] = useState<"summary" | "history">("summary");
+
+  // Receipt history
+  const { data: receiptLog, isLoading: logLoading, refetch: refetchLog } =
+    trpc.productFeeDefaults.getFeeReceiptLog.useQuery({ limit: 100 });
+
+  const retryMutation = trpc.productFeeDefaults.retryFeeReceipt.useMutation({
+    onSuccess: () => { toast.success("Receipt resent successfully"); refetchLog(); },
+    onError: (err) => toast.error(`Retry failed: ${err.message}`),
+  });
+
+  // Export PDF
+  const exportPdfMutation = trpc.productFeeDefaults.exportFeeAnalyticsPdf.useMutation({
+    onSuccess: (res) => {
+      const a = document.createElement("a");
+      a.href = res.url;
+      a.download = `fee-analytics-${appliedStart}-${appliedEnd}.pdf`;
+      a.target = "_blank";
+      a.click();
+      toast.success("PDF report downloaded");
+    },
+    onError: (err) => toast.error(`Export failed: ${err.message}`),
+  });
 
   const { data, isLoading } = trpc.productFeeDefaults.getFeeCollectionSummary.useQuery({
     startDate: appliedStart,
@@ -360,7 +384,44 @@ export default function FeeAnalytics() {
             <Download className="w-3.5 h-3.5 mr-1.5" />
             Export CSV
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => exportPdfMutation.mutate({ startDate: appliedStart, endDate: appliedEnd })}
+            disabled={exportPdfMutation.isPending || !data || data.dealSummaries.length === 0}
+          >
+            {exportPdfMutation.isPending ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5 mr-1.5" />}
+            Export PDF
+          </Button>
         </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b">
+        <button
+          onClick={() => setActiveTab("summary")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "summary"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          Summary
+        </button>
+        <button
+          onClick={() => setActiveTab("history")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
+            activeTab === "history"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <History className="w-3.5 h-3.5" />
+          Receipt History
+          {receiptLog && receiptLog.length > 0 && (
+            <span className="ml-1 px-1.5 py-0.5 rounded-full bg-muted text-xs font-medium">{receiptLog.length}</span>
+          )}
+        </button>
       </div>
 
       {/* Date range filter */}
@@ -386,12 +447,103 @@ export default function FeeAnalytics() {
         }}>YTD</Button>
       </div>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-        </div>
-      ) : (
-        <>
+      {/* Receipt History Tab */}
+      {activeTab === "history" && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold">Receipt Dispatch Log</CardTitle>
+              <Button variant="ghost" size="sm" onClick={() => refetchLog()} className="h-7 text-xs gap-1">
+                <RefreshCw className="w-3 h-3" />
+                Refresh
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-0">
+            {logLoading ? (
+              <div className="flex items-center justify-center py-10">
+                <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : !receiptLog || receiptLog.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <History className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                <p className="text-sm">No receipts sent yet</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Loan #</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Recipient</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Trigger</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Sent By</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
+                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {receiptLog.map(entry => (
+                      <tr key={entry.id} className="border-b last:border-0 hover:bg-muted/20">
+                        <td className="px-4 py-2.5 font-mono text-xs">{entry.loanNumber ?? "—"}</td>
+                        <td className="px-4 py-2.5">
+                          <div className="text-sm">{entry.recipientName ?? "—"}</div>
+                          <div className="text-xs text-muted-foreground">{entry.recipientEmail}</div>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge variant="outline" className="text-xs capitalize">{entry.triggeredBy}</Badge>
+                        </td>
+                        <td className="px-4 py-2.5 text-xs text-muted-foreground">{entry.actorName ?? "System"}</td>
+                        <td className="px-4 py-2.5">
+                          {entry.sent
+                            ? <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0 text-xs">Sent</Badge>
+                            : <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border-0 text-xs" title={entry.errorMessage ?? ""}>Failed</Badge>
+                          }
+                        </td>
+                        <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                          {new Date(entry.sentAt).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex items-center gap-1">
+                            {!entry.sent && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-xs"
+                                disabled={retryMutation.isPending}
+                                onClick={() => retryMutation.mutate({ logId: entry.id })}
+                              >
+                                {retryMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                                Retry
+                              </Button>
+                            )}
+                            {entry.pdfUrl && (
+                              <a href={entry.pdfUrl} target="_blank" rel="noreferrer">
+                                <Button variant="ghost" size="sm" className="h-6 text-xs">
+                                  <Download className="w-3 h-3" />
+                                </Button>
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === "summary" && (
+        isLoading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : (
+          <>
           {/* Stat cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card>
@@ -564,7 +716,8 @@ export default function FeeAnalytics() {
               )}
             </CardContent>
           </Card>
-        </>
+          </>
+        )
       )}
     </div>
   );

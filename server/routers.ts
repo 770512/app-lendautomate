@@ -26,7 +26,7 @@ import { drawsRouter } from "./routers/draws";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
@@ -684,9 +684,12 @@ const tenantsRouter = router({
       // Fee Collection Alerts
       feePendingAlertDays: z.number().int().min(1).max(365).optional(),
       feePendingAlertEnabled: z.boolean().optional(),
+      // Fee Reminder
+      feeReminderDays: z.number().int().min(1).max(365).optional(),
+      feeReminderEnabled: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -706,6 +709,8 @@ const tenantsRouter = router({
         ...(esignEscalationBody !== undefined ? { esignEscalationBody } : {}),
         ...(feePendingAlertDays !== undefined ? { feePendingAlertDays } : {}),
         ...(feePendingAlertEnabled !== undefined ? { feePendingAlertEnabled } : {}),
+        ...(feeReminderDays !== undefined ? { feeReminderDays } : {}),
+        ...(feeReminderEnabled !== undefined ? { feeReminderEnabled } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -2123,6 +2128,21 @@ const productFeeDefaultsRouter = router({
         attachments: [pdfAttachment],
       });
 
+      // Log the dispatch to fee_receipt_log
+      await db.insert(feeReceiptLog).values({
+        tenantId,
+        dealId: input.dealId,
+        loanNumber: row.loanNumber ?? null,
+        recipientEmail: row.borrowerEmail,
+        recipientName: borrowerName || null,
+        triggeredBy: "manual",
+        actorId: (ctx.user as any).id ?? null,
+        actorName: (ctx.user as any).name ?? null,
+        sent: result.sent,
+        errorMessage: result.error ?? null,
+        pdfUrl,
+      });
+
       return { sent: result.sent, pdfUrl, error: result.error };
     }),
 
@@ -2213,11 +2233,247 @@ const productFeeDefaultsRouter = router({
         const pdfAttachment: EmailAttachment = { filename: `fee-receipt-${row.loanNumber}.pdf`, content: pdfBuffer, contentType: "application/pdf", encoding: "binary" };
         const emailResult = await sendEmail({ to: row.borrowerEmail, subject: `Fee Collection Receipt — Loan ${row.loanNumber}`, html, attachments: [pdfAttachment] });
         results.push({ dealId: row.id, loanNumber: row.loanNumber ?? "", borrowerEmail: row.borrowerEmail, sent: emailResult.sent, error: emailResult.error });
+        // Log to fee_receipt_log
+        await db.insert(feeReceiptLog).values({
+          tenantId,
+          dealId: row.id,
+          loanNumber: row.loanNumber ?? null,
+          recipientEmail: row.borrowerEmail,
+          recipientName: borrowerName || null,
+          triggeredBy: "bulk",
+          actorId: (ctx.user as any).id ?? null,
+          actorName: (ctx.user as any).name ?? null,
+          sent: emailResult.sent,
+          errorMessage: emailResult.error ?? null,
+          pdfUrl,
+        });
       }
 
       const sentCount = results.filter(r => r.sent).length;
       const failedCount = results.filter(r => !r.sent).length;
       return { results, sentCount, failedCount };
+    }),
+
+  // ── Receipt history ───────────────────────────────────────────────────────
+  getFeeReceiptLog: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive().optional(),
+      limit: z.number().int().min(1).max(200).default(50),
+      offset: z.number().int().min(0).default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [eq(feeReceiptLog.tenantId, tenantId)];
+      if (input.dealId) conditions.push(eq(feeReceiptLog.dealId, input.dealId));
+      const rows = await db
+        .select()
+        .from(feeReceiptLog)
+        .where(and(...conditions))
+        .orderBy(desc(feeReceiptLog.sentAt))
+        .limit(input.limit)
+        .offset(input.offset);
+      return rows;
+    }),
+
+  // ── Retry a failed receipt ────────────────────────────────────────────────
+  retryFeeReceipt: protectedProcedure
+    .input(z.object({ logId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [logRow] = await db
+        .select()
+        .from(feeReceiptLog)
+        .where(and(eq(feeReceiptLog.id, input.logId), eq(feeReceiptLog.tenantId, tenantId)))
+        .limit(1);
+      if (!logRow) throw new TRPCError({ code: "NOT_FOUND", message: "Log entry not found" });
+      if (logRow.sent) return { sent: true, message: "Already sent" };
+      // Re-trigger via sendFeeCollectionReceipt logic (simplified: re-send email only)
+      const result = await sendEmail({
+        to: logRow.recipientEmail,
+        subject: `Fee Collection Receipt — Loan ${logRow.loanNumber ?? ""}`,
+        html: `<p>Please find your fee collection receipt attached. This is a resend of a previous receipt.</p><p><a href="${logRow.pdfUrl}">Download PDF Receipt</a></p>`,
+        attachments: logRow.pdfUrl ? [{
+          filename: `fee-receipt-${logRow.loanNumber ?? logRow.dealId}.pdf`,
+          content: logRow.pdfUrl,
+          contentType: "application/pdf",
+          encoding: "binary" as const,
+        }] : [],
+      });
+      // Insert a new log entry for the retry
+      await db.insert(feeReceiptLog).values({
+        tenantId,
+        dealId: logRow.dealId,
+        loanNumber: logRow.loanNumber,
+        recipientEmail: logRow.recipientEmail,
+        recipientName: logRow.recipientName,
+        triggeredBy: "manual",
+        actorId: (ctx.user as any).id ?? null,
+        actorName: (ctx.user as any).name ?? null,
+        sent: result.sent,
+        errorMessage: result.error ?? null,
+        pdfUrl: logRow.pdfUrl,
+      });
+      return { sent: result.sent, error: result.error };
+    }),
+
+  // ── Fee reminder scheduled job ────────────────────────────────────────────
+  runFeeReminderJob: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Load tenant settings
+      const [settings] = await db
+        .select()
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      if (!settings?.feeReminderEnabled) return { skipped: true, reason: "Reminders disabled", sent: 0 };
+      const alertDays = settings.feePendingAlertDays ?? 30;
+      const reminderDays = settings.feeReminderDays ?? 7;
+      const reminderThreshold = alertDays - reminderDays; // e.g. 30 - 7 = 23 days
+      if (reminderThreshold <= 0) return { skipped: true, reason: "Invalid threshold config", sent: 0 };
+      // Find deals with pending fees older than reminderThreshold days (inline)
+      const cutoffReminder = new Date(Date.now() - reminderThreshold * 24 * 60 * 60 * 1000);
+      const dealRowsReminder = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        borrowerEmail: deals.borrowerEmail,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+        createdAt: deals.createdAt,
+      }).from(deals).where(and(eq(deals.tenantId, tenantId)));
+      const pendingDeals = dealRowsReminder
+        .filter(row => {
+          if (!row.createdAt || new Date(row.createdAt) > cutoffReminder) return false;
+          const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+          const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+          return fees.some(f => (statuses.find(s => s.feeName === f.name)?.status ?? "pending") === "pending");
+        })
+        .map(row => ({
+          id: row.id,
+          loanNumber: row.loanNumber,
+          borrowerEmail: row.borrowerEmail,
+          borrowerName: `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim(),
+          pendingAmount: ((row as any).otherFees ?? []).filter((f: any) => ((row as any).dealFeeStatuses ?? []).find((s: any) => s.feeName === f.name)?.status !== "collected" && ((row as any).dealFeeStatuses ?? []).find((s: any) => s.feeName === f.name)?.status !== "waived").reduce((s: number, f: any) => s + Number(f.amount), 0),
+        }));
+      if (!pendingDeals || pendingDeals.length === 0) return { skipped: false, sent: 0, deals: [] };
+      let sent = 0;
+      const results: { dealId: number; loanNumber: string; sent: boolean; error?: string }[] = [];
+      for (const deal of pendingDeals) {
+        if (!deal.borrowerEmail) { results.push({ dealId: deal.id, loanNumber: deal.loanNumber ?? "", sent: false, error: "No borrower email" }); continue; }
+        const emailResult = await sendEmail({
+          to: deal.borrowerEmail,
+          subject: `Reminder: Outstanding Fees — Loan ${deal.loanNumber}`,
+          html: `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto"><div style="background:#1e3a5f;padding:24px 32px;border-radius:8px 8px 0 0"><h1 style="color:white;margin:0;font-size:22px">Fee Payment Reminder</h1></div><div style="background:#f8fafc;padding:24px 32px"><p>Dear ${deal.borrowerName ?? "Borrower"},</p><p>This is a reminder that you have outstanding fees totalling <strong>$${(deal.pendingAmount ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</strong> on loan <strong>${deal.loanNumber}</strong>.</p><p>Please contact your lender to arrange payment at your earliest convenience.</p></div></div>`,
+        });
+        if (emailResult.sent) sent++;
+        results.push({ dealId: deal.id, loanNumber: deal.loanNumber ?? "", sent: emailResult.sent, error: emailResult.error });
+        await db.insert(feeReceiptLog).values({
+          tenantId,
+          dealId: deal.id,
+          loanNumber: deal.loanNumber ?? null,
+          recipientEmail: deal.borrowerEmail,
+          recipientName: deal.borrowerName ?? null,
+          triggeredBy: "reminder",
+          actorId: null,
+          actorName: "Auto-Scheduler",
+          sent: emailResult.sent,
+          errorMessage: emailResult.error ?? null,
+          pdfUrl: null,
+        });
+      }
+      return { skipped: false, sent, deals: results };
+    }),
+
+  // ── Export Fee Analytics PDF ──────────────────────────────────────────────
+  exportFeeAnalyticsPdf: protectedProcedure
+    .input(z.object({
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { storagePut: storagePutPdf } = await import("./storage");
+      // Inline fee collection summary
+      const allDeals = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        productType: deals.productType,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+      }).from(deals).where(eq(deals.tenantId, tenantId));
+      let totalBilled = 0, totalCollected = 0, totalWaived = 0, totalPending = 0;
+      const dealSummaries = allDeals.map(row => {
+        const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+        const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+        let collected = 0, outstanding = 0, waived = 0;
+        fees.forEach(f => {
+          const amt = Number(f.amount) || 0;
+          const st = statuses.find(s => s.feeName === f.name)?.status ?? "pending";
+          totalBilled += amt;
+          if (st === "collected") { totalCollected += amt; collected += amt; }
+          else if (st === "waived") { totalWaived += amt; waived += amt; }
+          else { totalPending += amt; outstanding += amt; }
+        });
+        return { dealId: row.id, loanNumber: row.loanNumber, borrowerName: `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim(), productType: row.productType, totalFees: fees.reduce((s, f) => s + Number(f.amount), 0), collected, outstanding };
+      }).filter(d => d.totalFees > 0).sort((a, b) => b.outstanding - a.outstanding);
+      const collectionRate = totalBilled > 0 ? Math.round((totalCollected / totalBilled) * 100) : 0;
+      const summary = { totalBilled, totalCollected, totalWaived, totalPending, collectionRate, dealSummaries };
+      const dateRange = input.startDate && input.endDate
+        ? `${new Date(input.startDate).toLocaleDateString()} – ${new Date(input.endDate).toLocaleDateString()}`
+        : "All Time";
+      const dealRows = (summary.dealSummaries ?? []).map((d: any) =>
+        `<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9">${d.loanNumber ?? "—"}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9">${d.borrowerName ?? "—"}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right">$${(d.totalFees ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right">$${(d.collected ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right">$${(d.outstanding ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td></tr>`
+      ).join("");
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fee Analytics Report</title><style>body{font-family:Arial,sans-serif;color:#1e293b;margin:0;padding:32px}h1{color:#1e3a5f;margin:0 0 4px}p.subtitle{color:#64748b;margin:0 0 24px}table{width:100%;border-collapse:collapse}th{background:#1e3a5f;color:white;padding:8px;text-align:left;font-size:12px}td{font-size:13px}.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}.stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:16px}.stat-label{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.05em}.stat-value{font-size:24px;font-weight:700;color:#1e3a5f;margin-top:4px}</style></head><body><h1>Fee Collection Report</h1><p class="subtitle">${dateRange}</p><div class="stat-grid"><div class="stat"><div class="stat-label">Total Billed</div><div class="stat-value">$${(summary.totalBilled ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div></div><div class="stat"><div class="stat-label">Collected</div><div class="stat-value">$${(summary.totalCollected ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div></div><div class="stat"><div class="stat-label">Outstanding</div><div class="stat-value">$${(summary.totalPending ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</div></div><div class="stat"><div class="stat-label">Collection Rate</div><div class="stat-value">${summary.collectionRate ?? 0}%</div></div></div><table><thead><tr><th>Loan #</th><th>Borrower</th><th>Total Billed</th><th>Collected</th><th>Outstanding</th></tr></thead><tbody>${dealRows}</tbody></table><p style="margin-top:24px;font-size:11px;color:#94a3b8">Generated ${new Date().toLocaleString()} · Mortgage Automator</p></body></html>`;
+      const { default: PDFDocument } = await import("pdfkit");
+      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+        const doc = new PDFDocument({ margin: 40, size: "A4" });
+        const chunks: Buffer[] = [];
+        doc.on("data", (c: Buffer) => chunks.push(c));
+        doc.on("end", () => resolve(Buffer.concat(chunks)));
+        doc.on("error", reject);
+        doc.fontSize(20).fillColor("#1e3a5f").text("Fee Collection Report", { align: "left" });
+        doc.fontSize(11).fillColor("#64748b").text(dateRange, { align: "left" });
+        doc.moveDown();
+        doc.fontSize(11).fillColor("#1e293b");
+        doc.text(`Total Billed: $${(summary.totalBilled ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}   Collected: $${(summary.totalCollected ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}   Outstanding: $${(summary.totalPending ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}   Rate: ${summary.collectionRate ?? 0}%`);
+        doc.moveDown();
+        const headers = ["Loan #", "Borrower", "Total Billed", "Collected", "Outstanding"];
+        const colWidths = [80, 140, 90, 90, 90];
+        let x = 40; const y = doc.y;
+        doc.fontSize(9).fillColor("white");
+        headers.forEach((h, i) => { doc.rect(x, y, colWidths[i], 18).fill("#1e3a5f"); doc.fillColor("white").text(h, x + 4, y + 4, { width: colWidths[i] - 8 }); x += colWidths[i]; });
+        doc.moveDown(0.2);
+        (summary.dealSummaries ?? []).forEach((d: any, ri: number) => {
+          const rowY = doc.y;
+          if (rowY > 760) { doc.addPage(); }
+          const bg = ri % 2 === 0 ? "#f8fafc" : "white";
+          let rx = 40;
+          const cells = [d.loanNumber ?? "—", d.borrowerName ?? "—", `$${(d.totalFees ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, `$${(d.collected ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`, `$${(d.outstanding ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`];
+          cells.forEach((cell, i) => { doc.rect(rx, doc.y, colWidths[i], 16).fill(bg); doc.fillColor("#1e293b").fontSize(8).text(cell, rx + 4, doc.y + 2, { width: colWidths[i] - 8 }); rx += colWidths[i]; });
+          doc.moveDown(0.1);
+        });
+        doc.end();
+      });
+      const fileKey = `${tenantId}/fee-analytics-${Date.now()}.pdf`;
+      const { url } = await storagePutPdf(fileKey, pdfBuffer, "application/pdf");
+      return { url };
     }),
 });
 // ─────────────────────────────────────────────
