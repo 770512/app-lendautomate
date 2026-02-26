@@ -41,6 +41,7 @@ interface SavedPreset {
     reminderDateTo: string;
   };
   savedAt: number;
+  lastUsedAt?: number; // optional — undefined means never used
 }
 
 function loadFilters(): PersistedFilters | null {
@@ -104,6 +105,21 @@ function buildUrlParams(filters: { activeTab: string; appliedStart: string; appl
   if (filters.appliedEnd !== defaults.defaultEnd) params.set("to", filters.appliedEnd);
   const str = params.toString();
   return str ? `?${str}` : "";
+}
+
+// ── Relative-time helper ──────────────────────────────────────────────────────
+function relativeTime(ts: number): string {
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} day${days !== 1 ? "s" : ""} ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months} month${months !== 1 ? "s" : ""} ago`;
+  return `${Math.floor(months / 12)} year${Math.floor(months / 12) !== 1 ? "s" : ""} ago`;
 }
 
 // ── Fee drill-down slide-over ─────────────────────────────────────────────────
@@ -699,6 +715,12 @@ export default function FeeAnalytics() {
     setReminderDateFrom(f.reminderDateFrom);
     setReminderDateTo(f.reminderDateTo);
     setReminderLogOffset(0);
+    // Stamp lastUsedAt
+    setSavedPresets(prev => {
+      const updated = prev.map(p => p.id === preset.id ? { ...p, lastUsedAt: Date.now() } : p);
+      persistPresets(updated);
+      return updated;
+    });
   }
 
   function applyPresetFilters(preset: SavedPreset) {
@@ -774,6 +796,81 @@ export default function FeeAnalytics() {
 
   const [importError, setImportError] = useState<string | null>(null);
 
+  // ── Drag-to-reorder state ────────────────────────────────────────────────
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  // Use a plain object ref to avoid stale closures in drag handlers (not a React ref to avoid re-renders)
+  const dragSrcRef = { current: null as string | null };
+
+  function handleDragStart(id: string) {
+    dragSrcRef.current = id;
+  }
+
+  function handleDragOver(e: React.DragEvent, id: string) {
+    e.preventDefault();
+    setDragOverId(id);
+  }
+
+  function handleDrop(targetId: string) {
+    const srcId = dragSrcRef.current;
+    if (!srcId || srcId === targetId) { setDragOverId(null); return; }
+    const from = savedPresets.findIndex(p => p.id === srcId);
+    const to = savedPresets.findIndex(p => p.id === targetId);
+    if (from === -1 || to === -1) { setDragOverId(null); return; }
+    const reordered = [...savedPresets];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    setSavedPresets(reordered);
+    persistPresets(reordered);
+    setDragOverId(null);
+    dragSrcRef.current = null;
+  }
+
+  function handleDragEnd() {
+    setDragOverId(null);
+    dragSrcRef.current = null;
+  }
+
+  // ── Import conflict resolution dialog ─────────────────────────────────────
+  interface ImportConflict { existing: SavedPreset; incoming: SavedPreset; }
+  const [importConflicts, setImportConflicts] = useState<ImportConflict[]>([]);
+  const [currentConflictIdx, setCurrentConflictIdx] = useState(0);
+  const [pendingImportNoConflict, setPendingImportNoConflict] = useState<SavedPreset[]>([]);
+  const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
+
+  function resolveConflict(choice: "keep" | "replace" | "both") {
+    const conflict = importConflicts[currentConflictIdx];
+    if (!conflict) return;
+    setPendingImportNoConflict(prev => {
+      let updated = [...prev];
+      if (choice === "replace") {
+        // Replace the existing with the incoming
+        updated = updated.map(p => p.id === conflict.existing.id ? conflict.incoming : p);
+      } else if (choice === "both") {
+        // Keep existing, add incoming with a new id
+        const newId = `${conflict.incoming.id}-${Date.now().toString(36)}`;
+        updated = [{ ...conflict.incoming, id: newId, name: `${conflict.incoming.name} (imported)` }, ...updated];
+      }
+      // "keep" → do nothing, existing stays
+      return updated;
+    });
+    const nextIdx = currentConflictIdx + 1;
+    if (nextIdx < importConflicts.length) {
+      setCurrentConflictIdx(nextIdx);
+    } else {
+      // All conflicts resolved — commit
+      setConflictDialogOpen(false);
+      setPendingImportNoConflict(final => {
+        const capped = final.slice(0, 10);
+        setSavedPresets(capped);
+        persistPresets(capped);
+        toast.success(`Import complete`);
+        return [];
+      });
+      setImportConflicts([]);
+      setCurrentConflictIdx(0);
+    }
+  }
+
   function handleImportPresets(e: React.ChangeEvent<HTMLInputElement>) {
     setImportError(null);
     const file = e.target.files?.[0];
@@ -783,28 +880,50 @@ export default function FeeAnalytics() {
       try {
         const parsed = JSON.parse(ev.target?.result as string);
         if (!Array.isArray(parsed)) throw new Error("Expected a JSON array");
-        const valid: SavedPreset[] = parsed.filter((p: unknown) => {
+        const valid: SavedPreset[] = (parsed as unknown[]).filter((p: unknown) => {
           if (typeof p !== "object" || p === null) return false;
           const obj = p as Record<string, unknown>;
           return typeof obj.id === "string" && typeof obj.name === "string" && typeof obj.savedAt === "number" && typeof obj.filters === "object";
-        });
+        }) as SavedPreset[];
         if (valid.length === 0) throw new Error("No valid presets found in file");
-        // Merge: imported presets replace any with matching id, new ones are prepended
+
+        // Detect conflicts: same id but different name
+        const conflicts: { existing: SavedPreset; incoming: SavedPreset }[] = [];
+        const noConflict: SavedPreset[] = [];
+        for (const incoming of valid) {
+          const existing = savedPresets.find(p => p.id === incoming.id);
+          if (existing && existing.name !== incoming.name) {
+            conflicts.push({ existing, incoming });
+          } else {
+            noConflict.push(incoming);
+          }
+        }
+
+        // Build the base merged list (non-conflicting imports applied)
         const existingIds = new Set(savedPresets.map(p => p.id));
-        const merged = [
-          ...valid.filter(p => !existingIds.has(p.id)),
-          ...savedPresets.map(p => valid.find(v => v.id === p.id) ?? p),
-        ].slice(0, 10);
-        setSavedPresets(merged);
-        persistPresets(merged);
-        toast.success(`Imported ${valid.length} preset${valid.length !== 1 ? "s" : ""}`);
+        const baseMerged: SavedPreset[] = [
+          ...noConflict.filter(p => !existingIds.has(p.id)),
+          ...savedPresets.map(p => noConflict.find(v => v.id === p.id) ?? p),
+        ];
+
+        if (conflicts.length > 0) {
+          // Open conflict resolution dialog
+          setPendingImportNoConflict(baseMerged);
+          setImportConflicts(conflicts);
+          setCurrentConflictIdx(0);
+          setConflictDialogOpen(true);
+        } else {
+          const capped = baseMerged.slice(0, 10);
+          setSavedPresets(capped);
+          persistPresets(capped);
+          toast.success(`Imported ${valid.length} preset${valid.length !== 1 ? "s" : ""}`);
+        }
       } catch (err) {
         setImportError(err instanceof Error ? err.message : "Invalid file");
         toast.error("Import failed: " + (err instanceof Error ? err.message : "Invalid file"));
       }
     };
     reader.readAsText(file);
-    // Reset input so same file can be re-imported
     e.target.value = "";
   }
 
@@ -1812,7 +1931,14 @@ export default function FeeAnalytics() {
                 {savedPresets.map(preset => (
                   <div
                     key={preset.id}
-                    className="group flex items-start justify-between rounded-lg border bg-card p-3 hover:bg-muted/40 transition-colors"
+                    draggable
+                    onDragStart={() => handleDragStart(preset.id)}
+                    onDragOver={(e) => handleDragOver(e, preset.id)}
+                    onDrop={() => handleDrop(preset.id)}
+                    onDragEnd={handleDragEnd}
+                    className={`group flex items-start justify-between rounded-lg border bg-card p-3 hover:bg-muted/40 transition-colors cursor-grab active:cursor-grabbing ${
+                      dragOverId === preset.id ? "border-primary/60 bg-primary/5" : ""
+                    }`}
                   >
                     {renamingPresetId === preset.id ? (
                       /* ── Inline rename mode ── */
@@ -1848,6 +1974,11 @@ export default function FeeAnalytics() {
                             </p>
                             <p className="text-[10px] text-muted-foreground/60 mt-0.5">
                               Saved {new Date(preset.savedAt).toLocaleDateString()}
+                              {preset.lastUsedAt ? (
+                                <span className="ml-2 text-muted-foreground/50">· Last used {relativeTime(preset.lastUsedAt)}</span>
+                              ) : (
+                                <span className="ml-2 text-muted-foreground/40">· Never used</span>
+                              )}
                             </p>
                           </button>
                           <div className="mt-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1941,6 +2072,52 @@ export default function FeeAnalytics() {
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Import conflict resolution dialog */}
+      <Dialog open={conflictDialogOpen} onOpenChange={setConflictDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Preset Name Conflict</DialogTitle>
+            <DialogDescription>
+              {importConflicts.length > 0 && (
+                <>Conflict {currentConflictIdx + 1} of {importConflicts.length}: the imported preset has the same ID as an existing one but a different name.</>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {importConflicts[currentConflictIdx] && (
+            <div className="space-y-3 py-1">
+              <div className="rounded-lg border bg-muted/40 p-3 space-y-1">
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Existing</p>
+                <p className="text-sm font-medium">{importConflicts[currentConflictIdx].existing.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {importConflicts[currentConflictIdx].existing.filters.appliedStart} – {importConflicts[currentConflictIdx].existing.filters.appliedEnd}
+                </p>
+              </div>
+              <div className="rounded-lg border bg-primary/5 border-primary/20 p-3 space-y-1">
+                <p className="text-xs text-primary font-medium uppercase tracking-wide">Incoming</p>
+                <p className="text-sm font-medium">{importConflicts[currentConflictIdx].incoming.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {importConflicts[currentConflictIdx].incoming.filters.appliedStart} – {importConflicts[currentConflictIdx].incoming.filters.appliedEnd}
+                </p>
+              </div>
+            </div>
+          )}
+          <DialogFooter className="flex-col gap-2 sm:flex-col">
+            <Button variant="outline" className="w-full justify-start gap-2 bg-transparent" onClick={() => resolveConflict("keep")}>
+              <span className="text-xs font-semibold w-12 shrink-0 text-muted-foreground">KEEP</span>
+              Keep existing, discard incoming
+            </Button>
+            <Button variant="outline" className="w-full justify-start gap-2 bg-transparent" onClick={() => resolveConflict("replace")}>
+              <span className="text-xs font-semibold w-12 shrink-0 text-primary">REPLACE</span>
+              Replace existing with incoming
+            </Button>
+            <Button variant="outline" className="w-full justify-start gap-2 bg-transparent" onClick={() => resolveConflict("both")}>
+              <span className="text-xs font-semibold w-12 shrink-0 text-emerald-600">BOTH</span>
+              Keep both (incoming renamed)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Re-enable Reminders confirmation dialog */}
       <Dialog open={reEnableDialogOpen} onOpenChange={setReEnableDialogOpen}>
