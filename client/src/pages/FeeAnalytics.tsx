@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX, Bookmark, BookmarkCheck, Trash2, Plus } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX, Bookmark, BookmarkCheck, Trash2, Plus, Link2, Check, Upload } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { toast } from "sonner";
@@ -680,7 +680,7 @@ export default function FeeAnalytics() {
     toast.success(`Preset “${name}” saved`);
   }
 
-  function applyPresetFilters(preset: SavedPreset) {
+  function applyPresetFiltersCore(preset: SavedPreset) {
     const f = preset.filters;
     setStartDate(f.startDate);
     setEndDate(f.endDate);
@@ -699,8 +699,38 @@ export default function FeeAnalytics() {
     setReminderDateFrom(f.reminderDateFrom);
     setReminderDateTo(f.reminderDateTo);
     setReminderLogOffset(0);
+  }
+
+  function applyPresetFilters(preset: SavedPreset) {
+    applyPresetFiltersCore(preset);
     setPresetPanelOpen(false);
-    toast.success(`Preset “${preset.name}” applied`);
+    toast.success(`Preset "${preset.name}" applied`);
+  }
+
+  function applyPresetFiltersAndStay(preset: SavedPreset) {
+    applyPresetFiltersCore(preset);
+    toast.success(`Preset "${preset.name}" applied`);
+  }
+
+  // Copy-link: copy the current shareable URL to clipboard
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  function copyShareableLink() {
+    const url = window.location.href;
+    navigator.clipboard.writeText(url).then(() => {
+      setLinkCopied(true);
+      toast.success("Link copied to clipboard");
+      setTimeout(() => setLinkCopied(false), 2000);
+    }).catch(() => {
+      // Fallback: select a temporary input
+      const el = document.createElement("input");
+      el.value = url;
+      document.body.appendChild(el);
+      el.select();
+      document.execCommand("copy");
+      document.body.removeChild(el);
+      toast.success("Link copied to clipboard");
+    });
   }
 
   function deletePreset(id: string) {
@@ -726,6 +756,56 @@ export default function FeeAnalytics() {
     persistPresets(updated);
     setRenamingPresetId(null);
     toast.success("Preset renamed");
+  }
+
+  // ── Preset JSON export / import ──────────────────────────────────────────
+  function exportPresetsAsJson() {
+    if (savedPresets.length === 0) { toast.error("No presets to export"); return; }
+    const json = JSON.stringify(savedPresets, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fee-analytics-presets-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${savedPresets.length} preset${savedPresets.length !== 1 ? "s" : ""}`);
+  }
+
+  const [importError, setImportError] = useState<string | null>(null);
+
+  function handleImportPresets(e: React.ChangeEvent<HTMLInputElement>) {
+    setImportError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target?.result as string);
+        if (!Array.isArray(parsed)) throw new Error("Expected a JSON array");
+        const valid: SavedPreset[] = parsed.filter((p: unknown) => {
+          if (typeof p !== "object" || p === null) return false;
+          const obj = p as Record<string, unknown>;
+          return typeof obj.id === "string" && typeof obj.name === "string" && typeof obj.savedAt === "number" && typeof obj.filters === "object";
+        });
+        if (valid.length === 0) throw new Error("No valid presets found in file");
+        // Merge: imported presets replace any with matching id, new ones are prepended
+        const existingIds = new Set(savedPresets.map(p => p.id));
+        const merged = [
+          ...valid.filter(p => !existingIds.has(p.id)),
+          ...savedPresets.map(p => valid.find(v => v.id === p.id) ?? p),
+        ].slice(0, 10);
+        setSavedPresets(merged);
+        persistPresets(merged);
+        toast.success(`Imported ${valid.length} preset${valid.length !== 1 ? "s" : ""}`);
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : "Invalid file");
+        toast.error("Import failed: " + (err instanceof Error ? err.message : "Invalid file"));
+      }
+    };
+    reader.readAsText(file);
+    // Reset input so same file can be re-imported
+    e.target.value = "";
   }
 
   // Per-section clear helpers
@@ -891,6 +971,24 @@ export default function FeeAnalytics() {
               </span>
             )}
           </Button>
+          <TooltipProvider delayDuration={200}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={`h-8 w-8 p-0 text-muted-foreground hover:text-foreground transition-colors ${linkCopied ? "text-emerald-600 hover:text-emerald-600" : ""}`}
+                  onClick={copyShareableLink}
+                  aria-label="Copy shareable link"
+                >
+                  {linkCopied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="text-xs">
+                {linkCopied ? "Copied!" : "Copy shareable link"}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           {hasActiveFilters && (
             <TooltipProvider delayDuration={300}>
               <Tooltip>
@@ -1736,20 +1834,42 @@ export default function FeeAnalytics() {
                     ) : (
                       /* ── Normal view mode ── */
                       <>
-                        <button
-                          className="flex-1 text-left"
-                          onClick={() => applyPresetFilters(preset)}
-                        >
-                          <p className="text-sm font-medium text-foreground">{preset.name}</p>
-                          <p className="text-xs text-muted-foreground mt-0.5">
-                            {preset.filters.activeTab === "summary" ? "Summary" : preset.filters.activeTab === "history" ? "Receipt History" : "Reminder Log"}
-                            {" · "}
-                            {preset.filters.appliedStart} – {preset.filters.appliedEnd}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground/60 mt-0.5">
-                            Saved {new Date(preset.savedAt).toLocaleDateString()}
-                          </p>
-                        </button>
+                        <div className="flex-1 min-w-0">
+                          <button
+                            className="w-full text-left"
+                            onClick={() => applyPresetFilters(preset)}
+                            title="Apply preset and close panel"
+                          >
+                            <p className="text-sm font-medium text-foreground">{preset.name}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {preset.filters.activeTab === "summary" ? "Summary" : preset.filters.activeTab === "history" ? "Receipt History" : "Reminder Log"}
+                              {" · "}
+                              {preset.filters.appliedStart} – {preset.filters.appliedEnd}
+                            </p>
+                            <p className="text-[10px] text-muted-foreground/60 mt-0.5">
+                              Saved {new Date(preset.savedAt).toLocaleDateString()}
+                            </p>
+                          </button>
+                          <div className="mt-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-[11px] bg-transparent"
+                              onClick={() => applyPresetFilters(preset)}
+                            >
+                              Apply &amp; Close
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                              onClick={() => applyPresetFiltersAndStay(preset)}
+                              title="Apply preset and keep panel open to compare"
+                            >
+                              Apply &amp; Stay
+                            </Button>
+                          </div>
+                        </div>
                         <div className="flex gap-0.5 ml-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                           <Button
                             variant="ghost"
@@ -1776,6 +1896,48 @@ export default function FeeAnalytics() {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* ── Export / Import footer ── */}
+          <div className="border-t mt-auto pt-4 px-6 pb-6 space-y-3">
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Backup &amp; Restore</p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1 gap-1.5 text-xs bg-transparent"
+                onClick={exportPresetsAsJson}
+                disabled={savedPresets.length === 0}
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                Export JSON
+              </Button>
+              <label className="flex-1">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full gap-1.5 text-xs bg-transparent cursor-pointer"
+                  asChild
+                >
+                  <span>
+                    <Upload className="w-3.5 h-3.5" />
+                    Import JSON
+                  </span>
+                </Button>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="sr-only"
+                  onChange={handleImportPresets}
+                />
+              </label>
+            </div>
+            {importError && (
+              <p className="text-xs text-destructive">{importError}</p>
+            )}
+            <p className="text-[10px] text-muted-foreground/60">
+              Export saves all presets as a JSON file. Import merges presets from a previously exported file (max 10 total).
+            </p>
           </div>
         </SheetContent>
       </Sheet>
