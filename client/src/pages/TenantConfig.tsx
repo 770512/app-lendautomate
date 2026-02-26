@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -645,12 +645,13 @@ export default function TenantConfig() {
 
       <PlanTab />
       <Tabs defaultValue="branding">
-        <TabsList className="grid grid-cols-5 w-full max-w-2xl">
+        <TabsList className="grid grid-cols-6 w-full max-w-3xl">
           <TabsTrigger value="branding"><Palette className="w-3.5 h-3.5 mr-1.5" />Branding</TabsTrigger>
           <TabsTrigger value="products"><Package className="w-3.5 h-3.5 mr-1.5" />Products</TabsTrigger>
           <TabsTrigger value="fees"><DollarSign className="w-3.5 h-3.5 mr-1.5" />Fees</TabsTrigger>
           <TabsTrigger value="settings"><Settings className="w-3.5 h-3.5 mr-1.5" />Settings</TabsTrigger>
           <TabsTrigger value="broker-portal"><Building2 className="w-3.5 h-3.5 mr-1.5" />Broker Portal</TabsTrigger>
+          <TabsTrigger value="investor-portal"><TrendingUp className="w-3.5 h-3.5 mr-1.5" />Investor Portal</TabsTrigger>
         </TabsList>
 
         {/* BRANDING TAB */}
@@ -2205,6 +2206,9 @@ export default function TenantConfig() {
         <TabsContent value="broker-portal" className="mt-6">
           <BrokerPortalBrandingTab />
         </TabsContent>
+        <TabsContent value="investor-portal" className="mt-6">
+          <InvestorPortalBrandingTab />
+        </TabsContent>
       </Tabs>
     </div>
   );
@@ -2570,6 +2574,235 @@ function BrokerPortalBrandingTab() {
         </Button>
         <Button onClick={handleSave} disabled={!dirty || saveMutation.isPending}>
           {saveMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</> : <><Save className="w-4 h-4 mr-2" />Save Branding</>}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── Investor Portal Branding Tab ─────────────────────────────────────────────
+function InvestorPortalBrandingTab() {
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const utils = trpc.useUtils();
+  const { data: branding, isLoading } = trpc.investorPortal.getBranding.useQuery({ tenantId });
+  const [form, setForm] = useState({
+    investorPortalEnabled: false,
+    investorPortalCompanyName: "",
+    investorPortalWelcomeMessage: "",
+    investorPortalSupportEmail: "",
+    investorPortalPrimaryColor: "#1e3a5f",
+    investorPortalAccentColor: "#0d9488",
+    investorPortalLogoUrl: "",
+    investorPortalFooterText: "",
+  });
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    if (branding) {
+      setForm({
+        investorPortalEnabled: branding.investorPortalEnabled ?? false,
+        investorPortalCompanyName: branding.companyName ?? "",
+        investorPortalWelcomeMessage: branding.welcomeMessage ?? "",
+        investorPortalSupportEmail: branding.supportEmail ?? "",
+        investorPortalPrimaryColor: branding.primaryColor ?? "#1e3a5f",
+        investorPortalAccentColor: branding.accentColor ?? "#0d9488",
+        investorPortalLogoUrl: branding.logoUrl ?? "",
+        investorPortalFooterText: branding.footerText ?? "",
+      });
+      setDirty(false);
+    }
+  }, [branding]);
+  function update(key: string, value: string | boolean) {
+    setForm(f => ({ ...f, [key]: value }));
+    setDirty(true);
+  }
+  const saveMutation = trpc.investorPortal.updateBranding.useMutation({
+    onSuccess: () => {
+      toast.success("Investor portal branding saved");
+      utils.investorPortal.getBranding.invalidate();
+      setDirty(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  function handleSave() {
+    saveMutation.mutate({
+      investorPortalEnabled: form.investorPortalEnabled,
+      investorPortalCompanyName: form.investorPortalCompanyName || null,
+      investorPortalWelcomeMessage: form.investorPortalWelcomeMessage || null,
+      investorPortalSupportEmail: form.investorPortalSupportEmail || null,
+      investorPortalPrimaryColor: /^#[0-9A-Fa-f]{6}$/.test(form.investorPortalPrimaryColor) ? form.investorPortalPrimaryColor : null,
+      investorPortalAccentColor: /^#[0-9A-Fa-f]{6}$/.test(form.investorPortalAccentColor) ? form.investorPortalAccentColor : null,
+      investorPortalLogoUrl: form.investorPortalLogoUrl || null,
+      investorPortalFooterText: form.investorPortalFooterText || null,
+    });
+  }
+  if (isLoading) return (
+    <div className="space-y-4">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="h-16 bg-muted animate-pulse rounded-lg" />
+      ))}
+    </div>
+  );
+  return (
+    <div className="space-y-6">
+      {/* Enable toggle */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Investor Portal Access</CardTitle>
+          <CardDescription>Enable or disable the self-serve investor portal for your investors.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between py-1">
+            <div>
+              <p className="text-sm font-medium">Portal Enabled</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                When disabled, investors see a maintenance message at the login page.
+              </p>
+            </div>
+            <Switch
+              checked={form.investorPortalEnabled}
+              onCheckedChange={(v) => update("investorPortalEnabled", v)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+      {/* Identity */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Portal Identity</CardTitle>
+          <CardDescription>Customise how your investor portal presents your brand.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label>Company Name</Label>
+            <Input
+              className="mt-1.5"
+              placeholder="e.g. Acme Capital"
+              value={form.investorPortalCompanyName}
+              onChange={e => update("investorPortalCompanyName", e.target.value)}
+            />
+          </div>
+          <div>
+            <Label>Logo URL</Label>
+            <Input
+              className="mt-1.5"
+              placeholder="https://cdn.example.com/logo.png"
+              value={form.investorPortalLogoUrl}
+              onChange={e => update("investorPortalLogoUrl", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Direct URL to your logo image (PNG or SVG recommended, max 200px height).
+            </p>
+          </div>
+          <div>
+            <Label>Welcome Message</Label>
+            <textarea
+              className="mt-1.5 w-full border rounded-md px-3 py-2 text-sm bg-background resize-none focus:outline-none focus:ring-1 focus:ring-ring"
+              rows={3}
+              placeholder="Welcome to our investor portal. View your capital positions, distributions, and fund performance."
+              value={form.investorPortalWelcomeMessage}
+              onChange={e => update("investorPortalWelcomeMessage", e.target.value)}
+            />
+          </div>
+          <div>
+            <Label>Support Email</Label>
+            <Input
+              className="mt-1.5"
+              type="email"
+              placeholder="investors@yourcompany.com"
+              value={form.investorPortalSupportEmail}
+              onChange={e => update("investorPortalSupportEmail", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Shown in the portal footer and in OTP notification emails.
+            </p>
+          </div>
+          <div>
+            <Label>Footer Text</Label>
+            <Input
+              className="mt-1.5"
+              placeholder="© 2025 Acme Capital. All rights reserved."
+              value={form.investorPortalFooterText}
+              onChange={e => update("investorPortalFooterText", e.target.value)}
+            />
+          </div>
+        </CardContent>
+      </Card>
+      {/* Colours */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Colour Scheme</CardTitle>
+          <CardDescription>Set the primary and accent colours for the investor portal.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Primary Colour</Label>
+              <div className="flex items-center gap-2 mt-1.5">
+                <input
+                  type="color"
+                  value={form.investorPortalPrimaryColor}
+                  onChange={e => update("investorPortalPrimaryColor", e.target.value)}
+                  className="w-10 h-9 rounded border cursor-pointer"
+                />
+                <Input
+                  value={form.investorPortalPrimaryColor}
+                  onChange={e => update("investorPortalPrimaryColor", e.target.value)}
+                  placeholder="#1e3a5f"
+                  className="font-mono text-sm"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Accent Colour</Label>
+              <div className="flex items-center gap-2 mt-1.5">
+                <input
+                  type="color"
+                  value={form.investorPortalAccentColor}
+                  onChange={e => update("investorPortalAccentColor", e.target.value)}
+                  className="w-10 h-9 rounded border cursor-pointer"
+                />
+                <Input
+                  value={form.investorPortalAccentColor}
+                  onChange={e => update("investorPortalAccentColor", e.target.value)}
+                  placeholder="#0d9488"
+                  className="font-mono text-sm"
+                />
+              </div>
+            </div>
+          </div>
+          {/* Live preview */}
+          <div
+            className="rounded-lg p-4 mt-2"
+            style={{ background: form.investorPortalPrimaryColor || "#1e3a5f" }}
+          >
+            <p className="text-white text-sm font-semibold">
+              {form.investorPortalCompanyName || "Your Company"} — Investor Portal
+            </p>
+            <p className="text-white/70 text-xs mt-1">
+              {form.investorPortalWelcomeMessage || "Welcome to the investor portal."}
+            </p>
+            <div
+              className="mt-3 inline-flex items-center px-3 py-1.5 rounded text-white text-xs font-medium"
+              style={{ background: form.investorPortalAccentColor || "#0d9488" }}
+            >
+              View Portfolio
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      {/* Save + preview */}
+      <div className="flex items-center justify-between">
+        <Button
+          variant="outline"
+          onClick={() => window.open(`${window.location.origin}/investor/login`, "_blank")}
+        >
+          <ExternalLink className="w-4 h-4 mr-2" /> Preview Portal
+        </Button>
+        <Button onClick={handleSave} disabled={!dirty || saveMutation.isPending}>
+          {saveMutation.isPending
+            ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving…</>
+            : <><Save className="w-4 h-4 mr-2" />Save Branding</>}
         </Button>
       </div>
     </div>

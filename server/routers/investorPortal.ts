@@ -16,6 +16,7 @@ import {
   getInvestorPortalBranding,
   logInvestorAccess,
 } from "../investorPortal.db";
+import { getInvestorPortalData } from "../funds.db";
 import { getDb } from "../db";
 import { tenants, tenantSettings, investorSessions } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
@@ -281,6 +282,19 @@ export const investorPortalRouter = router({
         investorType: investor.investorType,
         status: investor.status,
       };
+    }),
+
+  /**
+   * Public (token-authenticated) — returns full capital account data.
+   * Calls the existing getInvestorPortalData helper.
+   */
+  getPortalData: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const data = await getInvestorPortalData(session.investorId, session.tenantId);
+      if (!data) throw new TRPCError({ code: "NOT_FOUND", message: "Investor account not found." });
+      return data;
     }),
 
   /**

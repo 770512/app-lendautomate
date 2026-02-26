@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertCircle, BarChart3, Building2, DollarSign, Download, Loader2, TrendingUp } from "lucide-react";
+import { AlertCircle, BarChart3, Building2, Check, Copy, DollarSign, Download, ExternalLink, Loader2, TrendingUp } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link } from "wouter";
@@ -23,6 +23,15 @@ const ccStatusVariant = (s: string): "default" | "secondary" | "destructive" | "
 
 export default function InvestorPortal() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
+  const portalUrl = `${window.location.origin}/investor/login`;
+  const handleCopy = () => {
+    navigator.clipboard.writeText(portalUrl).then(() => {
+      setCopied(true);
+      toast.success("Portal link copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
+    }).catch(() => toast.error("Failed to copy link"));
+  };
   const [downloadingPdf, setDownloadingPdf] = useState<number | null>(null);
   const generatePdfMutation = trpc.funds.generateCapitalCallNoticePdf.useMutation();
   const handleDownloadNotice = async (responseId: number, investorId: number) => {
@@ -64,9 +73,31 @@ export default function InvestorPortal() {
   if (!selectedId) {
     return (
       <div className="p-6 space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold">Investor Portal</h1>
-          <p className="text-muted-foreground mt-1">Select an investor to view their portfolio</p>
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-2xl font-bold">Investor Portal</h1>
+            <p className="text-muted-foreground mt-1">Select an investor to view their portfolio</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-1.5">
+              <span className="text-xs text-muted-foreground font-mono truncate max-w-[220px]">{portalUrl}</span>
+              <button
+                onClick={handleCopy}
+                className="ml-1 text-muted-foreground hover:text-foreground transition-colors"
+                title="Copy investor portal link"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+            <a
+              href={portalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Preview
+            </a>
+          </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {(investorList ?? []).map((inv) => (
