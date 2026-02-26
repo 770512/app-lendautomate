@@ -2914,3 +2914,53 @@ export const investorAccessLog = mysqlTable("investor_access_log", {
 ]);
 export type InvestorAccessLog = typeof investorAccessLog.$inferSelect;
 export type InsertInvestorAccessLog = typeof investorAccessLog.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INVESTOR PORTAL — Sprint IP-3/IP-4
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Investor KYC / accreditation documents (uploaded via investor portal)
+export const investorDocuments = mysqlTable("investor_documents", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  docType: mysqlEnum("docType", ["government_id", "accreditation", "tax_id", "void_cheque", "bank_statement", "other"]).notNull(),
+  fileName: varchar("fileName", { length: 500 }).notNull(),
+  fileUrl: varchar("fileUrl", { length: 1000 }).notNull(),
+  fileKey: varchar("fileKey", { length: 500 }).notNull(),
+  mimeType: varchar("mimeType", { length: 100 }),
+  fileSizeBytes: int("fileSizeBytes"),
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
+  reviewNotes: text("reviewNotes"),
+  reviewedBy: int("reviewedBy").references(() => users.id),
+  reviewedAt: timestamp("reviewedAt"),
+  uploadedAt: timestamp("uploadedAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_inv_docs_tenantId").on(t.tenantId),
+  index("idx_inv_docs_investorId").on(t.investorId),
+  index("idx_inv_docs_status").on(t.status),
+]);
+export type InvestorDocument = typeof investorDocuments.$inferSelect;
+export type InsertInvestorDocument = typeof investorDocuments.$inferInsert;
+
+// Investor lifecycle notification log
+export const investorNotifications = mysqlTable("investor_notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  loanId: int("loanId").references(() => loans.id),
+  eventType: mysqlEnum("eventType", ["loan_funded", "loan_paid_off", "loan_default", "distribution_paid", "capital_call_issued"]).notNull(),
+  subject: varchar("subject", { length: 500 }).notNull(),
+  sentTo: varchar("sentTo", { length: 320 }).notNull(),
+  status: mysqlEnum("status", ["sent", "failed", "skipped"]).default("sent").notNull(),
+  errorMessage: text("errorMessage"),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_inv_notif_tenantId").on(t.tenantId),
+  index("idx_inv_notif_investorId").on(t.investorId),
+  index("idx_inv_notif_loanId").on(t.loanId),
+  index("idx_inv_notif_eventType").on(t.eventType),
+]);
+export type InvestorNotification = typeof investorNotifications.$inferSelect;
+export type InsertInvestorNotification = typeof investorNotifications.$inferInsert;

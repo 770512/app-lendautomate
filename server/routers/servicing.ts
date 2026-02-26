@@ -9,6 +9,7 @@ import {
   generateSchedule,
 } from "../loan-schedule.engine";
 import { notifyOwner } from "../_core/notification";
+import { notifyInvestorsOfLoanEvent } from "./investorPortal";
 import { getDb } from "../db";
 import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications } from "../../drizzle/schema";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
@@ -168,6 +169,15 @@ export const servicingRouter = router({
         entryDate: fundedDate,
       });
 
+      // Notify investors of loan funded event (fire-and-forget)
+      notifyInvestorsOfLoanEvent({
+        loanId,
+        tenantId,
+        eventType: "loan_funded",
+        loanNumber: deal.loanNumber ?? `LN-${loanId}`,
+        borrowerName: `${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim(),
+        loanAmount: principal,
+      }).catch(() => {});
       return { loanId, loanNumber: deal.loanNumber, schedule };
     }),
 
@@ -381,6 +391,17 @@ export const servicingRouter = router({
         });
       }
 
+      // Notify investors when loan is paid off (fire-and-forget)
+      if (isPaidOff) {
+        notifyInvestorsOfLoanEvent({
+          loanId: input.loanId,
+          tenantId,
+          eventType: "loan_paid_off",
+          loanNumber: loan.loanNumber ?? `LN-${input.loanId}`,
+          borrowerName: `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim(),
+          loanAmount: parseFloat(loan.originalPrincipal ?? "0"),
+        }).catch(() => {});
+      }
       return {
         transactionId: txId,
         allocation,

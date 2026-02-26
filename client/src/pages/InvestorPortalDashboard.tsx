@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
+  FileText, Upload, Trash2, CheckCircle, XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -111,13 +112,47 @@ function NavSparkline({ history, color }: {
 export default function InvestorPortalDashboard() {
   const [, navigate] = useLocation();
   const [token] = useState<string | null>(() => getStoredToken());
-  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents">("overview");
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [docType, setDocType] = useState<"government_id" | "accreditation" | "tax_id" | "void_cheque" | "bank_statement" | "other">("government_id");
 
   useEffect(() => {
     if (!token) navigate("/investor/login");
   }, [token, navigate]);
 
   const { data: branding } = trpc.investorPortal.getBranding.useQuery({});
+  const { data: taxForms } = trpc.investorPortal.getMyTaxForms.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "tax" }
+  );
+  const { data: myDocs, refetch: refetchDocs } = trpc.investorPortal.getMyDocuments.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "documents" }
+  );
+  const uploadDocMutation = trpc.investorPortal.uploadDocument.useMutation({
+    onSuccess: () => { toast.success("Document uploaded successfully"); refetchDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteDocMutation = trpc.investorPortal.deleteDocument.useMutation({
+    onSuccess: () => { toast.success("Document removed"); refetchDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file || !token) return;
+    if (file.size > 15 * 1024 * 1024) { toast.error("File must be under 15 MB"); return; }
+    const allowed = new Set(["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"]);
+    if (!allowed.has(file.type)) { toast.error("Only PDF, JPG, PNG, or WebP files are accepted"); return; }
+    setUploadingDoc(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const base64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      await uploadDocMutation.mutateAsync({ token, docType, fileName: file.name, mimeType: file.type, base64Content: base64 });
+    } finally {
+      setUploadingDoc(false);
+      e.target.value = "";
+    }
+  }
   const { data: me, error: meError } = trpc.investorPortal.getMe.useQuery(
     { token: token ?? "" },
     { enabled: !!token, retry: false }
@@ -218,7 +253,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* Tab bar */}
         <div className="flex gap-1 mt-5 border-b border-slate-800">
-          {(["overview", "funds", "distributions", "calls"] as const).map(tab => (
+          {(["overview", "funds", "distributions", "calls", "tax", "documents"] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -229,7 +264,7 @@ export default function InvestorPortalDashboard() {
               }`}
               style={activeTab === tab ? { borderColor: accentColor, color: "white" } : {}}
             >
-              {tab === "calls" ? "Capital Calls" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab.charAt(0).toUpperCase() + tab.slice(1)}
               {tab === "calls" && pendingCalls.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   {pendingCalls.length}
@@ -491,6 +526,113 @@ export default function InvestorPortalDashboard() {
           </Card>
         )}
 
+        {/* ── TAX DOCUMENTS TAB ── */}
+        {activeTab === "tax" && (
+          <Card className="bg-slate-800/60 border-slate-700">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-white text-base">Tax Documents</CardTitle>
+              <CardDescription className="text-slate-400">1099-INT and T5 forms for your investments</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {!taxForms || taxForms.length === 0 ? (
+                <div className="text-center py-8">
+                  <FileText className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                  <p className="text-slate-500 text-sm">No tax documents available yet.</p>
+                  <p className="text-slate-600 text-xs mt-1">Documents will appear here once your lender generates them.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {taxForms.map(form => (
+                    <div key={form.id} className="flex items-center justify-between gap-4 py-3 border-b border-slate-700/40 last:border-0">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-white text-sm font-medium">{form.formType?.toUpperCase() ?? "Tax Form"} — {form.taxYear}</p>
+                          <p className="text-slate-500 text-xs truncate">{form.lenderName ?? ""}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="text-emerald-400 text-sm font-medium">${parseFloat(form.interestIncome ?? form.totalInterestPaid ?? "0").toLocaleString()}</span>
+                        <Badge className="text-[10px] px-1.5 py-0 bg-slate-700 text-slate-300">{form.status}</Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+        {/* ── MY DOCUMENTS TAB ── */}
+        {activeTab === "documents" && (
+          <div className="space-y-4">
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-white text-base">Upload Document</CardTitle>
+                <CardDescription className="text-slate-400">Submit KYC, accreditation, or tax documents. Max 15 MB. PDF, JPG, PNG accepted.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex-1 min-w-[180px]">
+                    <label className="text-slate-400 text-xs mb-1 block">Document type</label>
+                    <select value={docType} onChange={e => setDocType(e.target.value as typeof docType)}
+                      className="w-full bg-slate-900 border border-slate-600 text-white text-sm rounded px-3 py-2 focus:outline-none focus:border-slate-400">
+                      <option value="government_id">Government ID</option>
+                      <option value="accreditation">Accreditation Letter</option>
+                      <option value="tax_id">Tax ID / SIN / SSN</option>
+                      <option value="void_cheque">Void Cheque</option>
+                      <option value="bank_statement">Bank Statement</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <label className="cursor-pointer flex items-center gap-2 px-4 py-2 rounded text-sm font-medium text-white transition-colors" style={{ background: accentColor }}>
+                    {uploadingDoc ? <span className="text-base">&#9203;</span> : <Upload className="w-4 h-4" />}
+                    {uploadingDoc ? "Uploading…" : "Choose File"}
+                    <input type="file" className="hidden" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={handleFileUpload} disabled={uploadingDoc} />
+                  </label>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-white text-base">Submitted Documents</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {!myDocs || myDocs.length === 0 ? (
+                  <div className="text-center py-8">
+                    <FileText className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                    <p className="text-slate-500 text-sm">No documents uploaded yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {myDocs.map(doc => (
+                      <div key={doc.id} className="flex items-center justify-between gap-3 py-3 border-b border-slate-700/40 last:border-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-white text-sm font-medium truncate">{doc.fileName}</p>
+                            <p className="text-slate-500 text-xs">{doc.docType?.replace(/_/g, " ")} &bull; {fmtDate(doc.uploadedAt)}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {doc.status === "approved" && <CheckCircle className="w-4 h-4 text-emerald-400" />}
+                          {doc.status === "rejected" && <XCircle className="w-4 h-4 text-red-400" />}
+                          {doc.status === "pending" && <Clock className="w-4 h-4 text-amber-400" />}
+                          <Badge className={`text-[10px] px-1.5 py-0 ${statusColor(doc.status)}`}>{doc.status}</Badge>
+                          {doc.status === "pending" && (
+                            <button onClick={() => deleteDocMutation.mutate({ token: token!, documentId: doc.id })}
+                              className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors" title="Remove document">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
         {/* ── CAPITAL CALLS TAB ── */}
         {activeTab === "calls" && (
           <Card className="bg-slate-800/60 border-slate-700">

@@ -18,10 +18,11 @@ import {
 } from "../investorPortal.db";
 import { getInvestorPortalData } from "../funds.db";
 import { getDb } from "../db";
-import { tenants, tenantSettings, investorSessions } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors } from "../../drizzle/schema";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
+import { storagePut } from "../storage";
 import crypto from "crypto";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
@@ -347,4 +348,245 @@ export const investorPortalRouter = router({
         .where(eq(tenantSettings.tenantId, tenantId));
       return { success: true };
     }),
+
+  // ── Sprint IP-3: Tax document download ────────────────────────────────────
+
+  /**
+   * Public (token-authenticated) — returns tax forms for loans the investor
+   * has capital exposure to via fundLoans → investorSubscriptions.
+   */
+  getMyTaxForms: publicProcedure
+    .input(z.object({ token: z.string(), taxYear: z.number().int().optional() }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const subs = await db
+        .select({ fundId: investorSubscriptions.fundId })
+        .from(investorSubscriptions)
+        .where(eq(investorSubscriptions.investorId, session.investorId));
+      const fundIds = subs.map(s => s.fundId);
+      if (fundIds.length === 0) return [];
+      const fundLoanRows = await db
+        .select({ loanId: fundLoans.loanId })
+        .from(fundLoans)
+        .where(inArray(fundLoans.fundId, fundIds));
+      const loanIds = fundLoanRows.map(r => r.loanId);
+      if (loanIds.length === 0) return [];
+      const baseConditions = [
+        inArray(taxForms.loanId, loanIds),
+        eq(taxForms.tenantId, session.tenantId),
+      ] as const;
+      const forms = await db
+        .select()
+        .from(taxForms)
+        .where(input.taxYear
+          ? and(...baseConditions, eq(taxForms.taxYear, input.taxYear))
+          : and(...baseConditions)
+        )
+        .orderBy(desc(taxForms.taxYear));
+      return forms;
+    }),
+
+  // ── Sprint IP-4: KYC document upload ──────────────────────────────────────
+
+  getMyDocuments: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      return db
+        .select()
+        .from(investorDocuments)
+        .where(and(
+          eq(investorDocuments.investorId, session.investorId),
+          eq(investorDocuments.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(investorDocuments.uploadedAt));
+    }),
+
+  uploadDocument: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      docType: z.enum(["government_id", "accreditation", "tax_id", "void_cheque", "bank_statement", "other"]),
+      fileName: z.string().max(500),
+      mimeType: z.string().max(100),
+      base64Content: z.string().max(22_000_000),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const buffer = Buffer.from(input.base64Content, "base64");
+      const suffix = crypto.randomBytes(6).toString("hex");
+      const ext = input.fileName.split(".").pop() ?? "bin";
+      const fileKey = `investor-docs/${session.tenantId}/${session.investorId}/${input.docType}-${suffix}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.mimeType);
+      await db.insert(investorDocuments).values({
+        tenantId: session.tenantId,
+        investorId: session.investorId,
+        docType: input.docType,
+        fileName: input.fileName,
+        fileUrl: url,
+        fileKey,
+        mimeType: input.mimeType,
+        fileSizeBytes: buffer.byteLength,
+        status: "pending",
+      });
+      const investor = await getInvestorSessionProfile(session.investorId, session.tenantId);
+      await notifyOwner({
+        title: "Investor document uploaded",
+        content: `${investor?.name ?? "An investor"} uploaded a ${input.docType.replace(/_/g, " ")} document (${input.fileName}). Please review in the Investor Portal.`,
+      }).catch(() => {});
+      return { success: true, fileUrl: url };
+    }),
+
+  deleteDocument: publicProcedure
+    .input(z.object({ token: z.string(), documentId: z.number().int().positive() }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [doc] = await db
+        .select()
+        .from(investorDocuments)
+        .where(and(
+          eq(investorDocuments.id, input.documentId),
+          eq(investorDocuments.investorId, session.investorId),
+          eq(investorDocuments.tenantId, session.tenantId),
+        ))
+        .limit(1);
+      if (!doc) throw new TRPCError({ code: "NOT_FOUND" });
+      if (doc.status !== "pending") throw new TRPCError({ code: "FORBIDDEN", message: "Only pending documents can be deleted." });
+      await db.delete(investorDocuments).where(eq(investorDocuments.id, input.documentId));
+      return { success: true };
+    }),
+
+  // ── Lender-side: document review ──────────────────────────────────────────
+
+  getLenderInvestorDocuments: protectedProcedure
+    .input(z.object({ investorId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      return db
+        .select()
+        .from(investorDocuments)
+        .where(and(
+          eq(investorDocuments.investorId, input.investorId),
+          eq(investorDocuments.tenantId, tenantId),
+        ))
+        .orderBy(desc(investorDocuments.uploadedAt));
+    }),
+
+  reviewDocument: protectedProcedure
+    .input(z.object({
+      documentId: z.number().int().positive(),
+      status: z.enum(["approved", "rejected"]),
+      reviewNotes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db
+        .update(investorDocuments)
+        .set({
+          status: input.status,
+          reviewNotes: input.reviewNotes ?? null,
+          reviewedBy: ctx.user.id,
+          reviewedAt: new Date(),
+        })
+        .where(and(
+          eq(investorDocuments.id, input.documentId),
+          eq(investorDocuments.tenantId, tenantId),
+        ));
+      return { success: true };
+    }),
 });
+
+// ── Investor Lifecycle Notification Helper ────────────────────────────────────
+/**
+ * Sends branded email notifications to all investors in a loan's fund(s)
+ * when a lifecycle event occurs (funded, paid_off, default).
+ * Import and call from servicing/deals routers after status changes.
+ */
+export async function notifyInvestorsOfLoanEvent(params: {
+  loanId: number;
+  tenantId: number;
+  eventType: "loan_funded" | "loan_paid_off" | "loan_default";
+  loanNumber: string;
+  borrowerName: string;
+  loanAmount: number;
+}) {
+  const db = await getDb();
+  if (!db) return;
+  const fundLoanRows = await db
+    .select({ fundId: fundLoans.fundId })
+    .from(fundLoans)
+    .where(eq(fundLoans.loanId, params.loanId));
+  if (fundLoanRows.length === 0) return;
+  const fundIds = fundLoanRows.map(r => r.fundId);
+  const subs = await db
+    .select({ investorId: investorSubscriptions.investorId })
+    .from(investorSubscriptions)
+    .where(inArray(investorSubscriptions.fundId, fundIds));
+  if (subs.length === 0) return;
+  const investorIds = Array.from(new Set(subs.map(s => s.investorId)));
+  const investorRows = await db
+    .select({ id: investors.id, name: investors.name, email: investors.email })
+    .from(investors)
+    .where(inArray(investors.id, investorIds));
+  const branding = await getInvestorPortalBranding(params.tenantId);
+  const brandColor = branding?.primaryColor ?? "#1e3a5f";
+  const brandName = branding?.companyName ?? "Investor Portal";
+  const supportEmail = branding?.supportEmail ?? null;
+  const eventLabels: Record<string, { subject: string; heading: string; body: string }> = {
+    loan_funded: {
+      subject: `Loan Funded — ${params.loanNumber}`,
+      heading: "A loan in your portfolio has been funded",
+      body: `Loan <strong>${params.loanNumber}</strong> (${params.borrowerName}) has been funded for <strong>$${params.loanAmount.toLocaleString()}</strong>. Your capital is now deployed.`,
+    },
+    loan_paid_off: {
+      subject: `Loan Paid Off — ${params.loanNumber}`,
+      heading: "A loan in your portfolio has been paid off",
+      body: `Loan <strong>${params.loanNumber}</strong> (${params.borrowerName}) has been fully paid off. Your capital has been returned.`,
+    },
+    loan_default: {
+      subject: `Loan Default Notice — ${params.loanNumber}`,
+      heading: "A loan in your portfolio has entered default",
+      body: `Loan <strong>${params.loanNumber}</strong> (${params.borrowerName}) has been marked as defaulted. Please contact your fund manager for further details.`,
+    },
+  };
+  const ev = eventLabels[params.eventType];
+  for (const investor of investorRows) {
+    if (!investor.email) continue;
+    const html = `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden">
+      <div style="background:${brandColor};padding:24px 32px"><p style="margin:0;color:#fff;font-size:20px;font-weight:700">${brandName}</p></div>
+      <div style="padding:32px">
+        <h2 style="margin:0 0 16px;font-size:18px;color:#111">${ev.heading}</h2>
+        <p style="margin:0 0 16px;color:#374151;font-size:14px">Dear ${investor.name ?? "Investor"},</p>
+        <p style="margin:0 0 24px;color:#374151;font-size:14px">${ev.body}</p>
+        ${supportEmail ? `<p style="margin:8px 0 0;color:#6b7280;font-size:12px">Questions? <a href="mailto:${supportEmail}" style="color:${brandColor}">${supportEmail}</a></p>` : ""}
+      </div>
+    </div>`;
+    const result = await sendEmail({
+      to: investor.email,
+      subject: ev.subject,
+      html,
+      ...(supportEmail ? { replyTo: supportEmail } : {}),
+    }).catch(() => ({ sent: false, error: "send failed" }));
+    await db.insert(investorNotifications).values({
+      tenantId: params.tenantId,
+      investorId: investor.id,
+      loanId: params.loanId,
+      eventType: params.eventType,
+      subject: ev.subject,
+      sentTo: investor.email,
+      status: (result as { sent: boolean }).sent ? "sent" : "failed",
+      errorMessage: (result as { sent: boolean; error?: string }).sent ? null : ((result as { error?: string }).error ?? null),
+    }).catch(() => {});
+  }
+}

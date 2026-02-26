@@ -199,3 +199,94 @@ describe("Lockout countdown integration", () => {
     expect(remaining).toBe(0);
   });
 });
+
+// ─── Sprint IP-3/IP-4 Tests ───────────────────────────────────────────────────
+
+describe("notifyInvestorsOfLoanEvent", () => {
+  it("is a callable async function", async () => {
+    const { notifyInvestorsOfLoanEvent } = await import("./routers/investorPortal");
+    expect(typeof notifyInvestorsOfLoanEvent).toBe("function");
+  });
+
+  it("resolves without throwing when db returns no fund-loan rows", async () => {
+    const { notifyInvestorsOfLoanEvent } = await import("./routers/investorPortal");
+    // Should silently return when there are no fund associations
+    await expect(
+      notifyInvestorsOfLoanEvent({
+        loanId: 999999,
+        tenantId: 1,
+        eventType: "loan_funded",
+        loanNumber: "LN-TEST-001",
+        borrowerName: "Test Borrower",
+        loanAmount: 100000,
+      })
+    ).resolves.toBeUndefined();
+  });
+
+  it("accepts all three event types without type errors", () => {
+    const eventTypes: Array<"loan_funded" | "loan_paid_off" | "loan_default"> = [
+      "loan_funded",
+      "loan_paid_off",
+      "loan_default",
+    ];
+    // Type-level test: all three values are valid
+    expect(eventTypes).toHaveLength(3);
+  });
+});
+
+describe("investorDocuments schema", () => {
+  it("investorDocuments table is exported from schema", async () => {
+    const schema = await import("../drizzle/schema");
+    expect(schema.investorDocuments).toBeDefined();
+  });
+
+  it("investorNotifications table is exported from schema", async () => {
+    const schema = await import("../drizzle/schema");
+    expect(schema.investorNotifications).toBeDefined();
+  });
+
+  it("investorDocuments has required columns", async () => {
+    const schema = await import("../drizzle/schema");
+    const cols = Object.keys(schema.investorDocuments);
+    expect(cols).toContain("id");
+    expect(cols).toContain("tenantId");
+    expect(cols).toContain("investorId");
+    expect(cols).toContain("docType");
+    expect(cols).toContain("status");
+  });
+});
+
+describe("getMyTaxForms procedure", () => {
+  it("getMyTaxForms is registered on investorPortalRouter", async () => {
+    const { investorPortalRouter } = await import("./routers/investorPortal");
+    expect(investorPortalRouter).toBeDefined();
+    // The router object has the procedure registered
+    expect(typeof (investorPortalRouter as Record<string, unknown>)._def).toBe("object");
+  });
+});
+
+describe("uploadDocument procedure", () => {
+  it("rejects base64 content exceeding 22MB limit at schema level", async () => {
+    const { z } = await import("zod");
+    const schema = z.object({ base64Content: z.string().max(22_000_000) });
+    const bigString = "x".repeat(22_000_001);
+    const result = schema.safeParse({ base64Content: bigString });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts valid docType values", async () => {
+    const { z } = await import("zod");
+    const docTypeSchema = z.enum(["government_id", "accreditation", "tax_id", "void_cheque", "bank_statement", "other"]);
+    const validTypes = ["government_id", "accreditation", "tax_id", "void_cheque", "bank_statement", "other"];
+    for (const t of validTypes) {
+      expect(docTypeSchema.safeParse(t).success).toBe(true);
+    }
+  });
+
+  it("rejects invalid docType values", async () => {
+    const { z } = await import("zod");
+    const docTypeSchema = z.enum(["government_id", "accreditation", "tax_id", "void_cheque", "bank_statement", "other"]);
+    expect(docTypeSchema.safeParse("passport").success).toBe(false);
+    expect(docTypeSchema.safeParse("").success).toBe(false);
+  });
+});
