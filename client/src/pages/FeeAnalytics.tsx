@@ -9,13 +9,14 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX, Bookmark, BookmarkCheck, Trash2, Plus } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { toast } from "sonner";
 
 // ── localStorage helpers ──────────────────────────────────────────────────────
 const LS_KEY = "feeAnalyticsFilters";
+const LS_PRESETS_KEY = "feeAnalyticsPresets";
 
 interface PersistedFilters {
   activeTab: "summary" | "history" | "reminders";
@@ -23,6 +24,22 @@ interface PersistedFilters {
   endDate: string;
   appliedStart: string;
   appliedEnd: string;
+}
+
+interface SavedPreset {
+  id: string;
+  name: string;
+  filters: PersistedFilters & {
+    receiptSearch: string;
+    receiptStatusFilter: string;
+    receiptDateFrom: string;
+    receiptDateTo: string;
+    reminderSearch: string;
+    reminderStatusFilter: string;
+    reminderDateFrom: string;
+    reminderDateTo: string;
+  };
+  savedAt: number;
 }
 
 function loadFilters(): PersistedFilters | null {
@@ -37,6 +54,23 @@ function loadFilters(): PersistedFilters | null {
 function saveFilters(f: PersistedFilters) {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(f));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function loadPresets(): SavedPreset[] {
+  try {
+    const raw = localStorage.getItem(LS_PRESETS_KEY);
+    return raw ? (JSON.parse(raw) as SavedPreset[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistPresets(presets: SavedPreset[]) {
+  try {
+    localStorage.setItem(LS_PRESETS_KEY, JSON.stringify(presets));
   } catch {
     // ignore quota errors
   }
@@ -544,6 +578,112 @@ export default function FeeAnalytics() {
     reminderDateFrom !== "" ||
     reminderDateTo !== "";
 
+  // Count how many individual filter dimensions are non-default (for badge)
+  const activeFilterCount = [
+    startDate !== defaultStart || endDate !== defaultEnd || appliedStart !== defaultStart || appliedEnd !== defaultEnd,
+    activeTab !== "summary",
+    receiptSearch !== "",
+    receiptStatusFilter !== "all",
+    receiptDateFrom !== "" || receiptDateTo !== "",
+    reminderSearch !== "",
+    reminderStatusFilter !== "all",
+    reminderDateFrom !== "" || reminderDateTo !== "",
+  ].filter(Boolean).length;
+
+  // ── Saved filter presets ──────────────────────────────────────────────────
+  const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => loadPresets());
+  const [presetPanelOpen, setPresetPanelOpen] = useState(false);
+  const [newPresetName, setNewPresetName] = useState("");
+
+  function captureCurrentFilters(): SavedPreset["filters"] {
+    return {
+      activeTab,
+      startDate,
+      endDate,
+      appliedStart,
+      appliedEnd,
+      receiptSearch,
+      receiptStatusFilter,
+      receiptDateFrom,
+      receiptDateTo,
+      reminderSearch,
+      reminderStatusFilter,
+      reminderDateFrom,
+      reminderDateTo,
+    };
+  }
+
+  function savePreset() {
+    const name = newPresetName.trim();
+    if (!name) { toast.error("Enter a preset name"); return; }
+    const preset: SavedPreset = {
+      id: Date.now().toString(),
+      name,
+      filters: captureCurrentFilters(),
+      savedAt: Date.now(),
+    };
+    const updated = [preset, ...savedPresets].slice(0, 10); // cap at 10
+    setSavedPresets(updated);
+    persistPresets(updated);
+    setNewPresetName("");
+    toast.success(`Preset “${name}” saved`);
+  }
+
+  function applyPresetFilters(preset: SavedPreset) {
+    const f = preset.filters;
+    setStartDate(f.startDate);
+    setEndDate(f.endDate);
+    setAppliedStart(f.appliedStart);
+    setAppliedEnd(f.appliedEnd);
+    setActiveTab(f.activeTab);
+    setReceiptSearchInput(f.receiptSearch);
+    setReceiptSearch(f.receiptSearch);
+    setReceiptStatusFilter(f.receiptStatusFilter as "all" | "sent" | "failed");
+    setReceiptDateFrom(f.receiptDateFrom);
+    setReceiptDateTo(f.receiptDateTo);
+    setReceiptOffset(0);
+    setReminderSearchInput(f.reminderSearch);
+    setReminderSearch(f.reminderSearch);
+    setReminderStatusFilter(f.reminderStatusFilter as "all" | "sent" | "failed");
+    setReminderDateFrom(f.reminderDateFrom);
+    setReminderDateTo(f.reminderDateTo);
+    setReminderLogOffset(0);
+    setPresetPanelOpen(false);
+    toast.success(`Preset “${preset.name}” applied`);
+  }
+
+  function deletePreset(id: string) {
+    const updated = savedPresets.filter(p => p.id !== id);
+    setSavedPresets(updated);
+    persistPresets(updated);
+    toast.success("Preset deleted");
+  }
+
+  // Per-section clear helpers
+  function clearReceiptSectionFilters() {
+    setReceiptSearchInput("");
+    setReceiptSearch("");
+    setReceiptStatusFilter("all");
+    setReceiptDateFrom("");
+    setReceiptDateTo("");
+    setReceiptOffset(0);
+  }
+
+  function clearReminderSectionFilters() {
+    setReminderSearchInput("");
+    setReminderSearch("");
+    setReminderStatusFilter("all");
+    setReminderDateFrom("");
+    setReminderDateTo("");
+    setReminderLogOffset(0);
+  }
+
+  const receiptSectionHasFilters =
+    receiptSearch !== "" || receiptStatusFilter !== "all" || receiptDateFrom !== "" || receiptDateTo !== "";
+
+  const reminderSectionHasFilters =
+    reminderSearch !== "" || reminderStatusFilter !== "all" || reminderDateFrom !== "" || reminderDateTo !== "";
+
   const fmt = (n: number) =>
     "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -667,6 +807,21 @@ export default function FeeAnalytics() {
               Send Receipts ({selectedDealIds.size})
             </Button>
           )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-muted-foreground hover:text-foreground"
+            onClick={() => setPresetPanelOpen(true)}
+            title="Saved filter presets"
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            Presets
+            {savedPresets.length > 0 && (
+              <span className="ml-0.5 inline-flex items-center justify-center rounded-full bg-primary/10 text-primary text-[10px] font-semibold w-4 h-4">
+                {savedPresets.length}
+              </span>
+            )}
+          </Button>
           {hasActiveFilters && (
             <Button
               variant="ghost"
@@ -677,6 +832,9 @@ export default function FeeAnalytics() {
             >
               <FilterX className="w-3.5 h-3.5" />
               Clear Filters
+              <span className="inline-flex items-center justify-center rounded-full bg-destructive/15 text-destructive text-[10px] font-semibold w-4 h-4">
+                {activeFilterCount}
+              </span>
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!data || data.dealSummaries.length === 0}>
@@ -836,6 +994,18 @@ export default function FeeAnalytics() {
                 </select>
                 {(receiptDateFrom || receiptDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReceiptDateFrom(""); setReceiptDateTo(""); setReceiptOffset(0); }}>Clear dates</Button>
+                )}
+                {receiptSectionHasFilters && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground border border-dashed border-muted-foreground/40"
+                    onClick={clearReceiptSectionFilters}
+                    title="Clear all Receipt Log filters"
+                  >
+                    <FilterX className="w-3 h-3" />
+                    Clear section
+                  </Button>
                 )}
                 <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReceiptCsv} disabled={!receiptLog || receiptLog.length === 0}>
                   <FileDown className="w-3 h-3" />CSV
@@ -1015,6 +1185,18 @@ export default function FeeAnalytics() {
                 </select>
                 {(reminderDateFrom || reminderDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReminderDateFrom(""); setReminderDateTo(""); setReminderLogOffset(0); }}>Clear dates</Button>
+                )}
+                {reminderSectionHasFilters && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-xs gap-1 text-muted-foreground hover:text-foreground border border-dashed border-muted-foreground/40"
+                    onClick={clearReminderSectionFilters}
+                    title="Clear all Reminder Log filters"
+                  >
+                    <FilterX className="w-3 h-3" />
+                    Clear section
+                  </Button>
                 )}
                 <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReminderCsv} disabled={!reminderLog || reminderLog.length === 0}>
                   <FileDown className="w-3 h-3" />CSV
@@ -1384,6 +1566,92 @@ export default function FeeAnalytics() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ── Saved Filter Presets Sheet ──────────────────────────────────────────── */}
+      <Sheet open={presetPanelOpen} onOpenChange={setPresetPanelOpen}>
+        <SheetContent side="right" className="w-80 sm:w-96 flex flex-col gap-0 p-0">
+          <SheetHeader className="px-5 pt-5 pb-4 border-b">
+            <SheetTitle className="flex items-center gap-2">
+              <BookmarkCheck className="w-4 h-4 text-primary" />
+              Saved Filter Presets
+            </SheetTitle>
+            <p className="text-xs text-muted-foreground mt-1">
+              Save the current filter state as a named preset to quickly restore it later.
+            </p>
+          </SheetHeader>
+
+          {/* Save new preset */}
+          <div className="px-5 py-4 border-b bg-muted/30">
+            <p className="text-xs font-medium text-muted-foreground mb-2 uppercase tracking-wide">Save Current Filters</p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="e.g. Q1 Overdue"
+                value={newPresetName}
+                onChange={e => setNewPresetName(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && savePreset()}
+                className="h-8 text-sm flex-1"
+                maxLength={40}
+              />
+              <Button size="sm" className="h-8 gap-1.5" onClick={savePreset} disabled={!newPresetName.trim()}>
+                <Plus className="w-3.5 h-3.5" />
+                Save
+              </Button>
+            </div>
+            {!hasActiveFilters && (
+              <p className="text-xs text-muted-foreground mt-2">
+                No active filters — apply filters first to save a meaningful preset.
+              </p>
+            )}
+          </div>
+
+          {/* Preset list */}
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            {savedPresets.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <Bookmark className="w-8 h-8 text-muted-foreground/40 mb-3" />
+                <p className="text-sm text-muted-foreground">No presets saved yet.</p>
+                <p className="text-xs text-muted-foreground mt-1">Apply filters above and save them here.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
+                  {savedPresets.length} saved preset{savedPresets.length !== 1 ? "s" : ""}
+                </p>
+                {savedPresets.map(preset => (
+                  <div
+                    key={preset.id}
+                    className="group flex items-start justify-between rounded-lg border bg-card p-3 hover:bg-muted/40 transition-colors"
+                  >
+                    <button
+                      className="flex-1 text-left"
+                      onClick={() => applyPresetFilters(preset)}
+                    >
+                      <p className="text-sm font-medium text-foreground">{preset.name}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {preset.filters.activeTab === "summary" ? "Summary" : preset.filters.activeTab === "history" ? "Receipt History" : "Reminder Log"}
+                        {" · "}
+                        {preset.filters.appliedStart} – {preset.filters.appliedEnd}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground/60 mt-0.5">
+                        Saved {new Date(preset.savedAt).toLocaleDateString()}
+                      </p>
+                    </button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 transition-opacity text-destructive hover:text-destructive hover:bg-destructive/10 ml-2 shrink-0"
+                      onClick={() => deletePreset(preset.id)}
+                      title="Delete preset"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Re-enable Reminders confirmation dialog */}
       <Dialog open={reEnableDialogOpen} onOpenChange={setReEnableDialogOpen}>
