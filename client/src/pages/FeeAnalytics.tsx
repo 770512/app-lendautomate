@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX, Bookmark, BookmarkCheck, Trash2, Plus, Link2, Check, Upload } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX, Bookmark, BookmarkCheck, Trash2, Plus, Link2, Check, Upload, Pin, PinOff } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { toast } from "sonner";
@@ -41,7 +41,10 @@ interface SavedPreset {
     reminderDateTo: string;
   };
   savedAt: number;
-  lastUsedAt?: number; // optional — undefined means never used
+  lastUsedAt?: number;  // undefined = never used
+  useCount?: number;    // number of times applied
+  labelColor?: string;  // hex or named colour, e.g. "#ef4444"
+  pinned?: boolean;     // pinned presets always sort to the top
 }
 
 function loadFilters(): PersistedFilters | null {
@@ -715,9 +718,13 @@ export default function FeeAnalytics() {
     setReminderDateFrom(f.reminderDateFrom);
     setReminderDateTo(f.reminderDateTo);
     setReminderLogOffset(0);
-    // Stamp lastUsedAt
+    // Stamp lastUsedAt and increment useCount
     setSavedPresets(prev => {
-      const updated = prev.map(p => p.id === preset.id ? { ...p, lastUsedAt: Date.now() } : p);
+      const updated = prev.map(p =>
+        p.id === preset.id
+          ? { ...p, lastUsedAt: Date.now(), useCount: (p.useCount ?? 0) + 1 }
+          : p
+      );
       persistPresets(updated);
       return updated;
     });
@@ -779,6 +786,34 @@ export default function FeeAnalytics() {
     setRenamingPresetId(null);
     toast.success("Preset renamed");
   }
+
+  // ── Preset pin / colour / useCount helpers ─────────────────────────────────
+  const PRESET_COLOURS = [
+    { label: "None",   value: "" },
+    { label: "Red",    value: "#ef4444" },
+    { label: "Amber",  value: "#f59e0b" },
+    { label: "Green",  value: "#22c55e" },
+    { label: "Blue",   value: "#3b82f6" },
+    { label: "Purple", value: "#a855f7" },
+  ];
+
+  function togglePin(id: string) {
+    const updated = savedPresets.map(p => p.id === id ? { ...p, pinned: !p.pinned } : p);
+    setSavedPresets(updated);
+    persistPresets(updated);
+  }
+
+  function setPresetLabelColor(id: string, color: string) {
+    const updated = savedPresets.map(p => p.id === id ? { ...p, labelColor: color || undefined } : p);
+    setSavedPresets(updated);
+    persistPresets(updated);
+  }
+
+  // Pinned presets always sort to the top; within each group order is preserved
+  const sortedPresets = [
+    ...savedPresets.filter(p => p.pinned),
+    ...savedPresets.filter(p => !p.pinned),
+  ];
 
   // ── Preset JSON export / import ──────────────────────────────────────────
   function exportPresetsAsJson() {
@@ -1928,7 +1963,7 @@ export default function FeeAnalytics() {
                 <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
                   {savedPresets.length} saved preset{savedPresets.length !== 1 ? "s" : ""}
                 </p>
-                {savedPresets.map(preset => (
+                {sortedPresets.map(preset => (
                   <div
                     key={preset.id}
                     draggable
@@ -1960,13 +1995,28 @@ export default function FeeAnalytics() {
                     ) : (
                       /* ── Normal view mode ── */
                       <>
+                        {/* Colour dot */}
+                        {preset.labelColor && (
+                          <span
+                            className="mt-1 mr-2 shrink-0 w-2.5 h-2.5 rounded-full"
+                            style={{ background: preset.labelColor }}
+                          />
+                        )}
                         <div className="flex-1 min-w-0">
                           <button
                             className="w-full text-left"
                             onClick={() => applyPresetFilters(preset)}
                             title="Apply preset and close panel"
                           >
-                            <p className="text-sm font-medium text-foreground">{preset.name}</p>
+                            <div className="flex items-center gap-1.5">
+                              {preset.pinned && <Pin className="w-3 h-3 text-primary shrink-0" />}
+                              <p className="text-sm font-medium text-foreground truncate">{preset.name}</p>
+                              {(preset.useCount ?? 0) > 0 && (
+                                <span className="ml-auto shrink-0 text-[10px] font-semibold bg-primary/10 text-primary rounded-full px-1.5 py-0.5 leading-none">
+                                  {preset.useCount}×
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {preset.filters.activeTab === "summary" ? "Summary" : preset.filters.activeTab === "history" ? "Receipt History" : "Reminder Log"}
                               {" · "}
@@ -1981,7 +2031,7 @@ export default function FeeAnalytics() {
                               )}
                             </p>
                           </button>
-                          <div className="mt-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="mt-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Button
                               size="sm"
                               variant="outline"
@@ -1999,9 +2049,39 @@ export default function FeeAnalytics() {
                             >
                               Apply &amp; Stay
                             </Button>
+                            {/* Colour label picker */}
+                            <div className="flex gap-0.5 ml-1">
+                              {PRESET_COLOURS.map(c => (
+                                <button
+                                  key={c.value || "none"}
+                                  title={c.label}
+                                  onClick={() => setPresetLabelColor(preset.id, c.value)}
+                                  className={`w-3.5 h-3.5 rounded-full border transition-transform hover:scale-110 ${
+                                    (preset.labelColor ?? "") === c.value
+                                      ? "border-foreground scale-110"
+                                      : "border-muted-foreground/30"
+                                  }`}
+                                  style={{ background: c.value || "transparent" }}
+                                />
+                              ))}
+                            </div>
                           </div>
                         </div>
                         <div className="flex gap-0.5 ml-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          {/* Pin toggle */}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className={`h-7 w-7 p-0 ${
+                              preset.pinned
+                                ? "text-primary"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                            onClick={() => togglePin(preset.id)}
+                            title={preset.pinned ? "Unpin preset" : "Pin to top"}
+                          >
+                            {preset.pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"
