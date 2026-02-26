@@ -279,6 +279,53 @@ export default function FeeAnalytics() {
     setReminderLogOffset(0);
   };
 
+  // Date range preset helper
+  function applyPreset(preset: "7d" | "30d" | "month", setter: { from: (v: string) => void; to: (v: string) => void; resetOffset: () => void }) {
+    const now = new Date();
+    const to = now.toISOString().slice(0, 10);
+    let from: string;
+    if (preset === "7d") {
+      const d = new Date(now); d.setDate(d.getDate() - 6);
+      from = d.toISOString().slice(0, 10);
+    } else if (preset === "30d") {
+      const d = new Date(now); d.setDate(d.getDate() - 29);
+      from = d.toISOString().slice(0, 10);
+    } else {
+      from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+    }
+    setter.from(from);
+    setter.to(to);
+    setter.resetOffset();
+  }
+
+  // Email activity stats (this month)
+  const { data: emailStats } = trpc.productFeeDefaults.getEmailActivityStats.useQuery({});
+
+  // Receipt history CSV export
+  function handleExportReceiptCsv() {
+    if (!receiptLog || receiptLog.length === 0) { toast.error("No data to export"); return; }
+    const headers = ["Loan #", "Recipient Name", "Recipient Email", "Trigger", "Actor", "Status", "Error", "Date"];
+    const rows = receiptLog.map(e => [
+      e.loanNumber ?? "",
+      e.recipientName ?? "",
+      e.recipientEmail,
+      e.triggeredBy,
+      e.actorName ?? "",
+      e.sent ? "Sent" : "Failed",
+      e.errorMessage ?? "",
+      new Date(e.sentAt).toLocaleString(),
+    ]);
+    const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `receipt-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Receipt log exported");
+  }
+
   const handleExportReminderCsv = () => {
     if (!reminderLog || reminderLog.length === 0) { toast.error("No data to export"); return; }
     const headers = ["Loan #", "Recipient Name", "Recipient Email", "Trigger", "Status", "Error", "Date"];
@@ -591,9 +638,20 @@ export default function FeeAnalytics() {
                   className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
                   title="To date"
                 />
+                {/* Date presets */}
+                <div className="flex items-center gap-1">
+                  {(["7d", "30d", "month"] as const).map(p => (
+                    <Button key={p} variant="outline" size="sm" className="h-7 text-xs" onClick={() => applyPreset(p, { from: setReceiptDateFrom, to: setReceiptDateTo, resetOffset: () => setReceiptOffset(0) })}>
+                      {p === "7d" ? "7d" : p === "30d" ? "30d" : "Month"}
+                    </Button>
+                  ))}
+                </div>
                 {(receiptDateFrom || receiptDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReceiptDateFrom(""); setReceiptDateTo(""); setReceiptOffset(0); }}>Clear dates</Button>
                 )}
+                <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReceiptCsv} disabled={!receiptLog || receiptLog.length === 0}>
+                  <FileDown className="w-3 h-3" />CSV
+                </Button>
                 <Button variant="ghost" size="sm" onClick={() => { setReceiptOffset(0); refetchLog(); }} className="h-7 text-xs gap-1">
                   <RefreshCw className="w-3 h-3" />Refresh
                 </Button>
@@ -738,6 +796,14 @@ export default function FeeAnalytics() {
                   className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
                   title="To date"
                 />
+                {/* Date presets */}
+                <div className="flex items-center gap-1">
+                  {(["7d", "30d", "month"] as const).map(p => (
+                    <Button key={p} variant="outline" size="sm" className="h-7 text-xs" onClick={() => applyPreset(p, { from: setReminderDateFrom, to: setReminderDateTo, resetOffset: () => setReminderLogOffset(0) })}>
+                      {p === "7d" ? "7d" : p === "30d" ? "30d" : "Month"}
+                    </Button>
+                  ))}
+                </div>
                 {(reminderDateFrom || reminderDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReminderDateFrom(""); setReminderDateTo(""); setReminderLogOffset(0); }}>Clear dates</Button>
                 )}
@@ -937,6 +1003,27 @@ export default function FeeAnalytics() {
               </CardContent>
             </Card>
           </div>
+
+          {/* Email Activity stat card */}
+          {emailStats && (
+            <Card>
+              <CardContent className="pt-5">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Email Activity — {emailStats.monthLabel}</p>
+                    <p className="text-2xl font-bold mt-1">{emailStats.totalEmails}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {emailStats.receiptsSent} receipt{emailStats.receiptsSent !== 1 ? "s" : ""} · {emailStats.remindersSent} reminder{emailStats.remindersSent !== 1 ? "s" : ""} sent
+                      {(emailStats.receiptsFailed + emailStats.remindersFailed) > 0 && (
+                        <span className="text-red-500 ml-1">· {emailStats.receiptsFailed + emailStats.remindersFailed} failed</span>
+                      )}
+                    </p>
+                  </div>
+                  <Mail className="w-5 h-5 text-blue-500 mt-0.5" />
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Collection rate bar + chart */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

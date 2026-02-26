@@ -2643,6 +2643,61 @@ const productFeeDefaultsRouter = router({
       if (!sent) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: errorMessage ?? "Failed to send reminder" });
       return { success: true };
     }),
+
+  // ── Email Activity Stats (for summary tab stat card) ──────────────────────
+  getEmailActivityStats: protectedProcedure
+    .input(z.object({
+      month: z.string().optional(), // "YYYY-MM", defaults to current month
+    }))
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+
+      // Count receipts this month
+      const receiptRows = await db
+        .select({ sent: feeReceiptLog.sent })
+        .from(feeReceiptLog)
+        .where(
+          and(
+            eq(feeReceiptLog.tenantId, tenantId),
+            gte(feeReceiptLog.sentAt, monthStart),
+            lte(feeReceiptLog.sentAt, monthEnd)
+          )
+        );
+
+      // Count reminders this month
+      const reminderRows = await db
+        .select({ sent: feeReminderLog.sent })
+        .from(feeReminderLog)
+        .where(
+          and(
+            eq(feeReminderLog.tenantId, tenantId),
+            gte(feeReminderLog.sentAt, monthStart),
+            lte(feeReminderLog.sentAt, monthEnd)
+          )
+        );
+
+      const receiptsSent = receiptRows.filter((r: { sent: boolean }) => r.sent).length;
+      const receiptsFailed = receiptRows.filter((r: { sent: boolean }) => !r.sent).length;
+      const remindersSent = reminderRows.filter((r: { sent: boolean }) => r.sent).length;
+      const remindersFailed = reminderRows.filter((r: { sent: boolean }) => !r.sent).length;
+      const totalEmails = receiptsSent + remindersSent;
+
+      return {
+        receiptsSent,
+        receiptsFailed,
+        remindersSent,
+        remindersFailed,
+        totalEmails,
+        monthLabel: monthStart.toLocaleString("default", { month: "long", year: "numeric" }),
+      };
+    }),
 });
 // ─────────────────────────────────────────────
 // APP ROUTER
