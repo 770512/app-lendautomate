@@ -1829,6 +1829,7 @@ const productFeeDefaultsRouter = router({
         productType: deals.productType,
         otherFees: (deals as any).otherFees,
         dealFeeStatuses: (deals as any).dealFeeStatuses,
+        feeReminderOptOut: (deals as any).feeReminderOptOut,
         createdAt: deals.createdAt,
       }).from(deals).where(eq(deals.tenantId, tenantId));
 
@@ -1879,6 +1880,7 @@ const productFeeDefaultsRouter = router({
             totalFees: fees.reduce((s, f) => s + Number(f.amount), 0),
             collected,
             outstanding,
+            remindersSuppressed: !!(row as any).feeReminderOptOut,
           };
         })
         .filter(d => d.totalFees > 0)
@@ -2491,6 +2493,30 @@ const productFeeDefaultsRouter = router({
       const fileKey = `${tenantId}/fee-analytics-${Date.now()}.pdf`;
       const { url } = await storagePutPdf(fileKey, pdfBuffer, "application/pdf");
       return { url };
+    }),
+
+  // ── Bulk Opt-out from Automated Fee Reminders ──────────────────────────────
+  bulkSetFeeReminderOptOut: protectedProcedure
+    .input(z.object({
+      dealIds: z.array(z.number()).min(1).max(50),
+      optOut: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      let updated = 0;
+      for (const dealId of input.dealIds) {
+        const [deal] = await db.select({ id: deals.id }).from(deals)
+          .where(and(eq(deals.id, dealId), eq(deals.tenantId, tenantId)))
+          .limit(1);
+        if (!deal) continue;
+        await db.update(deals).set({ feeReminderOptOut: input.optOut } as any)
+          .where(and(eq(deals.id, dealId), eq(deals.tenantId, tenantId)));
+        updated++;
+      }
+      return { updated };
     }),
 });
 // ─────────────────────────────────────────────

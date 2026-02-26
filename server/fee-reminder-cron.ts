@@ -14,7 +14,7 @@
 import cron from "node-cron";
 import { eq, and, lt, sql } from "drizzle-orm";
 import { getDb } from "./db";
-import { tenantSettings, deals, feeReceiptLog } from "../drizzle/schema";
+import { tenantSettings, deals, feeReminderLog } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 const DEFAULT_SUBJECT = "Reminder: Outstanding Fees — Loan {{loanNumber}}";
@@ -136,21 +136,16 @@ async function runFeeReminderCron(): Promise<void> {
 
       try {
         const result = await sendEmail({ to: deal.borrowerEmail, subject, html });
-        await db.insert(feeReceiptLog).values({
+        await db.insert(feeReminderLog).values({
           tenantId,
           dealId: deal.id,
           loanNumber: deal.loanNumber ?? null,
           recipientEmail: deal.borrowerEmail,
           recipientName: borrowerName,
-          triggeredBy: "reminder-cron",
-          actorId: null,
-          actorName: "Auto-Scheduler",
+          triggeredBy: "cron",
           sent: result.sent,
           errorMessage: result.error ?? null,
-          pdfUrl: null,
-          feeCount: pendingFees.length,
-          totalAmount: String(pendingAmount),
-        } as any);
+        });
         if (result.sent) sent++;
         console.log(
           `[FeeReminderCron] Tenant ${tenantId}: reminder sent to ${deal.borrowerEmail} for deal #${deal.id}`

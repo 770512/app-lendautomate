@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { toast } from "sonner";
@@ -226,6 +226,7 @@ export default function FeeAnalytics() {
   // Bulk selection state
   const [selectedDealIds, setSelectedDealIds] = useState<Set<number>>(new Set());
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+  const [suppressDialogOpen, setSuppressDialogOpen] = useState(false);
   // Tab state
   const [activeTab, setActiveTab] = useState<"summary" | "history">("summary");
 
@@ -257,6 +258,15 @@ export default function FeeAnalytics() {
   });
 
   const utils = trpc.useUtils();
+  const bulkOptOutMutation = trpc.productFeeDefaults.bulkSetFeeReminderOptOut.useMutation({
+    onSuccess: (res) => {
+      setSuppressDialogOpen(false);
+      setSelectedDealIds(new Set());
+      utils.productFeeDefaults.getFeeCollectionSummary.invalidate();
+      toast.success(`Reminders suppressed for ${res.updated} deal${res.updated !== 1 ? 's' : ''}`);
+    },
+    onError: (err) => toast.error(`Failed: ${err.message}`),
+  });
   const sendBulkMutation = trpc.productFeeDefaults.sendBulkFeeReceipts.useMutation({
     onSuccess: (result) => {
       setBulkDialogOpen(false);
@@ -315,7 +325,7 @@ export default function FeeAnalytics() {
   function handleExportCsv() {
     if (!data) return;
     const rows = [
-      ["Loan Number", "Borrower", "Product", "Total Fees", "Collected", "Outstanding"],
+      ["Loan Number", "Borrower", "Product", "Total Fees", "Collected", "Outstanding", "Reminders Suppressed"],
       ...data.dealSummaries.map(d => [
         d.loanNumber ?? "",
         d.borrowerName ?? "",
@@ -323,6 +333,7 @@ export default function FeeAnalytics() {
         d.totalFees.toFixed(2),
         d.collected.toFixed(2),
         d.outstanding.toFixed(2),
+        (d as any).remindersSuppressed ? "Yes" : "No",
       ]),
     ];
     const csv = [
@@ -646,7 +657,26 @@ export default function FeeAnalytics() {
               <div className="flex items-center justify-between">
                 <CardTitle className="text-sm font-medium">Top Deals by Outstanding Fees</CardTitle>
                 {someSelected && (
-                  <p className="text-xs text-muted-foreground">{selectedDealIds.size} selected</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs text-muted-foreground">{selectedDealIds.size} selected</p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs gap-1.5 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-950/30"
+                      onClick={() => setSuppressDialogOpen(true)}
+                    >
+                      <BellOff className="w-3 h-3" />
+                      Suppress Reminders ({selectedDealIds.size})
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="h-7 text-xs gap-1.5"
+                      onClick={() => setBulkDialogOpen(true)}
+                    >
+                      <Mail className="w-3 h-3" />
+                      Send Receipts ({selectedDealIds.size})
+                    </Button>
+                  </div>
                 )}
               </div>
             </CardHeader>
@@ -716,9 +746,40 @@ export default function FeeAnalytics() {
               )}
             </CardContent>
           </Card>
-          </>
+           </>
         )
       )}
+
+      {/* Suppress Reminders confirmation dialog */}
+      <Dialog open={suppressDialogOpen} onOpenChange={setSuppressDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Suppress Automated Reminders</DialogTitle>
+            <DialogDescription>
+              This will disable automated fee reminder emails for the {selectedDealIds.size} selected deal{selectedDealIds.size !== 1 ? 's' : ''}.
+              Loan officers can re-enable reminders per deal from the Deal Detail page.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <div className="rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3 text-sm text-amber-800 dark:text-amber-300">
+              <BellOff className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+              {selectedDealIds.size} deal{selectedDealIds.size !== 1 ? 's' : ''} will stop receiving automated fee reminders.
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSuppressDialogOpen(false)} disabled={bulkOptOutMutation.isPending}>Cancel</Button>
+            <Button
+              variant="default"
+              className="gap-1.5"
+              disabled={bulkOptOutMutation.isPending}
+              onClick={() => bulkOptOutMutation.mutate({ dealIds: Array.from(selectedDealIds), optOut: true })}
+            >
+              {bulkOptOutMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellOff className="w-3.5 h-3.5" />}
+              {bulkOptOutMutation.isPending ? 'Suppressing…' : `Suppress ${selectedDealIds.size} Deal${selectedDealIds.size !== 1 ? 's' : ''}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

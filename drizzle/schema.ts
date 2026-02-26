@@ -2780,3 +2780,23 @@ export const feeReceiptLog = mysqlTable("fee_receipt_log", {
 ]);
 export type FeeReceiptLog = typeof feeReceiptLog.$inferSelect;
 export type InsertFeeReceiptLog = typeof feeReceiptLog.$inferInsert;
+
+// ── Fee Reminder Log ───────────────────────────────────────────────────────
+export const feeReminderLog = mysqlTable("fee_reminder_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  dealId: int("dealId").notNull(),
+  loanNumber: varchar("loanNumber", { length: 50 }),
+  recipientEmail: varchar("recipientEmail", { length: 320 }).notNull(),
+  recipientName: varchar("recipientName", { length: 300 }),
+  triggeredBy: mysqlEnum("triggeredBy", ["cron", "manual"]).notNull().default("cron"),
+  sent: boolean("sent").notNull().default(false),
+  errorMessage: text("errorMessage"),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_frml_dealId").on(t.dealId),
+  index("idx_frml_tenantId").on(t.tenantId),
+  index("idx_frml_sentAt").on(t.sentAt),
+]);
+export type FeeReminderLog = typeof feeReminderLog.$inferSelect;
+export type InsertFeeReminderLog = typeof feeReminderLog.$inferInsert;

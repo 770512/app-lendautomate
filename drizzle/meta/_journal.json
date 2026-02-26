@@ -442,6 +442,13 @@
       "when": 1772081577069,
       "tag": "0062_sharp_maggott",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "5",
+      "when": 1772081990439,
+      "tag": "0063_dapper_mad_thinker",
+      "breakpoints": true
     }
   ]
 }
