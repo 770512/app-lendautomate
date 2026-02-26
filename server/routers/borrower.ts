@@ -238,6 +238,9 @@ export const borrowerRouter = router({
     }))
     .mutation(async ({ input }) => {
       const result = await verifyBorrowerOtp(input.email, input.code);
+      if (result === "locked") {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many failed attempts. Your account has been temporarily locked for 30 minutes. Please try again later or request a new code." });
+      }
       if (!result) {
         // Brute-force detection: count failed attempts in the last 10 minutes
         try {
@@ -1018,5 +1021,56 @@ export const borrowerRouter = router({
         // Note: authToken is NOT returned to the frontend for security
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
       return row ?? null;
+    }),
+
+  // ── Access Log Retention ──────────────────────────────────────────────────
+  purgeOldAccessLog: protectedProcedure
+    .input(z.object({ retentionDays: z.number().int().min(1).max(3650).default(90) }).optional())
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { purged: 0 };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const retentionDays = input?.retentionDays ?? 90;
+      const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+      const { borrowerAccessLog } = await import("../../drizzle/schema");
+      const { and: andP, eq: eqP, lt: ltP } = await import("drizzle-orm");
+      const result = await db
+        .delete(borrowerAccessLog)
+        .where(andP(
+          eqP(borrowerAccessLog.tenantId, tenantId),
+          ltP(borrowerAccessLog.loggedInAt, cutoff.getTime())
+        ));
+      const purged = (result as any).rowsAffected ?? 0;
+      return { purged, cutoff: cutoff.toISOString(), retentionDays };
+    }),
+
+  // ── SMS Test Send ─────────────────────────────────────────────────────────
+  testSendSms: protectedProcedure
+    .input(z.object({ toPhone: z.string().min(7).max(20) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [row] = await db.select({
+        twilioAccountSid: tenantSettings.twilioAccountSid,
+        twilioAuthToken: tenantSettings.twilioAuthToken,
+        twilioFromNumber: tenantSettings.twilioFromNumber,
+        smsOtpEnabled: tenantSettings.smsOtpEnabled,
+        borrowerPortalCompanyName: tenantSettings.borrowerPortalCompanyName,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      if (!row?.twilioAccountSid || !row?.twilioAuthToken || !row?.twilioFromNumber) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Twilio credentials are not configured. Please save your Account SID, Auth Token, and From Number first." });
+      }
+      const { sendSms } = await import("../sms");
+      const companyName = row.borrowerPortalCompanyName ?? "Your Lender";
+      const testMessage = `${companyName}: This is a test SMS from your Borrower Portal. Your OTP system is configured correctly.`;
+      const result = await sendSms(
+        { accountSid: row.twilioAccountSid, authToken: row.twilioAuthToken, fromNumber: row.twilioFromNumber },
+        input.toPhone,
+        testMessage,
+      );
+      const ok = result.success;
+      if (!ok) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "SMS delivery failed. Please check your Twilio credentials and From Number." });
+      return { success: true, to: input.toPhone };
     }),
 });

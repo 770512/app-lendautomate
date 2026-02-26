@@ -239,7 +239,7 @@ export async function createBorrowerOtp(
 export async function verifyBorrowerOtp(
   email: string,
   code: string
-): Promise<{ loanId: number; tenantId: number } | null> {
+): Promise<{ loanId: number; tenantId: number } | null | "locked"> {
   const db = await getDb();
   if (!db) return null;
 
@@ -258,13 +258,30 @@ export async function verifyBorrowerOtp(
     .orderBy(sql`${borrowerOtpCodes.createdAt} DESC`)
     .limit(1);
 
-  if (!otp) return null;
+  if (!otp) {
+    // Check if the most recent OTP for this email is locked out
+    const [lockedOtp] = await db
+      .select({ lockedUntil: borrowerOtpCodes.lockedUntil })
+      .from(borrowerOtpCodes)
+      .where(and(
+        eq(borrowerOtpCodes.email, email.toLowerCase()),
+        sql`${borrowerOtpCodes.lockedUntil} IS NOT NULL`,
+        gte(borrowerOtpCodes.lockedUntil, now),
+      ))
+      .orderBy(sql`${borrowerOtpCodes.createdAt} DESC`)
+      .limit(1);
+    if (lockedOtp) return "locked";
+    return null;
+  }
 
   if (otp.code !== code) {
-    // Increment attempt counter
+    const newAttempts = otp.attempts + 1;
+    const lockout = newAttempts >= 5
+      ? { attempts: newAttempts, lockedUntil: new Date(Date.now() + 30 * 60 * 1000) }
+      : { attempts: newAttempts };
     await db
       .update(borrowerOtpCodes)
-      .set({ attempts: otp.attempts + 1 })
+      .set(lockout)
       .where(eq(borrowerOtpCodes.id, otp.id));
     return null;
   }

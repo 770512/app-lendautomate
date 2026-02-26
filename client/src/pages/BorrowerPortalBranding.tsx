@@ -133,6 +133,11 @@ export default function BorrowerPortalBranding() {
   const [smsOtpEnabled, setSmsOtpEnabled] = useState(false);
   const [twilioSaving, setTwilioSaving] = useState(false);
   const [showTwilioToken, setShowTwilioToken] = useState(false);
+  const [testSmsPhone, setTestSmsPhone] = useState("");
+  const testSendSmsMutation = trpc.borrower.testSendSms.useMutation({
+    onSuccess: (data) => toast.success(`Test SMS sent to ${data.to}`),
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: customDomainData, refetch: refetchDomain } = trpc.borrower.getCustomDomain.useQuery();
   const updateCustomDomainMutation = trpc.borrower.updateCustomDomain.useMutation({
@@ -652,6 +657,28 @@ export default function BorrowerPortalBranding() {
                   <span>Twilio credentials configured (SID: {twilioData.twilioAccountSid.slice(0, 10)}…)</span>
                 </div>
               )}
+              {/* Test Send SMS */}
+              <div className="border-t border-border pt-4 mt-2">
+                <p className="text-xs font-medium text-muted-foreground mb-2">Send a test SMS to verify your Twilio credentials</p>
+                <div className="flex gap-2">
+                  <Input
+                    type="tel"
+                    placeholder="+1 555 000 0000"
+                    value={testSmsPhone}
+                    onChange={(e) => setTestSmsPhone(e.target.value)}
+                    className="h-9 text-sm"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={testSendSmsMutation.isPending || testSmsPhone.trim().length < 7}
+                    onClick={() => testSendSmsMutation.mutate({ toPhone: testSmsPhone.trim() })}
+                  >
+                    <MessageSquare className="h-4 w-4 mr-1" />
+                    {testSendSmsMutation.isPending ? "Sending…" : "Send Test"}
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

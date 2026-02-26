@@ -1211,6 +1211,7 @@ export const borrowerOtpCodes = mysqlTable("borrower_otp_codes", {
   expiresAt: timestamp("expiresAt").notNull(),
   usedAt: timestamp("usedAt"),
   attempts: int("attempts").default(0).notNull(),
+  lockedUntil: timestamp("lockedUntil"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_borrower_otp_loanId").on(t.loanId),
