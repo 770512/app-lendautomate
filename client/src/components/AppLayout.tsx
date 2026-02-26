@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -78,6 +78,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Investor Portal", href: "/investor-portal", icon: Building2, productKey: "investorPortal" },
       { label: "Borrower Portal", href: "/borrower", icon: Home },
       { label: "Borrower Messages", href: "/borrower-messages", icon: MessageSquare, productKey: "loans" },
+      { label: "Portal Branding", href: "/borrower-portal-branding", icon: Palette },
     ],
   },
   {

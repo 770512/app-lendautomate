@@ -234,6 +234,14 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Portal
   borrowerPortalEnabled: boolean("borrowerPortalEnabled").default(false).notNull(),
   investorPortalEnabled: boolean("investorPortalEnabled").default(false).notNull(),
+  // Borrower Portal Branding
+  borrowerPortalLogoUrl: text("borrowerPortalLogoUrl"),
+  borrowerPortalPrimaryColor: varchar("borrowerPortalPrimaryColor", { length: 7 }),
+  borrowerPortalAccentColor: varchar("borrowerPortalAccentColor", { length: 7 }),
+  borrowerPortalCompanyName: varchar("borrowerPortalCompanyName", { length: 200 }),
+  borrowerPortalWelcomeMessage: text("borrowerPortalWelcomeMessage"),
+  borrowerPortalSupportEmail: varchar("borrowerPortalSupportEmail", { length: 320 }),
+  borrowerPortalFooterText: text("borrowerPortalFooterText"),
   // Broker Portal Branding
   brokerPortalEnabled: boolean("brokerPortalEnabled").default(true).notNull(),
   brokerPortalLogoUrl: text("brokerPortalLogoUrl"),

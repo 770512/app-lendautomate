@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `tenant_settings` ADD `borrowerPortalLogoUrl` text;\nALTER TABLE `tenant_settings` ADD `borrowerPortalPrimaryColor` varchar(7);\nALTER TABLE `tenant_settings` ADD `borrowerPortalAccentColor` varchar(7);\nALTER TABLE `tenant_settings` ADD `borrowerPortalCompanyName` varchar(200);\nALTER TABLE `tenant_settings` ADD `borrowerPortalWelcomeMessage` text;\nALTER TABLE `tenant_settings` ADD `borrowerPortalSupportEmail` varchar(320);\nALTER TABLE `tenant_settings` ADD `borrowerPortalFooterText` text;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `tenant_settings` ADD `borrowerPortalLogoUrl` text;\nALTER TABLE `tenant_settings` ADD `borrowerPortalPrimaryColor` varchar(7);\nALTER TABLE `tenant_settings` ADD `borrowerPortalAccentColor` varchar(7);\nALTER TABLE `tenant_settings` ADD `borrowerPortalCompanyName` varchar(200);\nALTER TABLE `tenant_settings` ADD `borrowerPortalWelcomeMessage` text;\nALTER TABLE `tenant_settings` ADD `borrowerPortalSupportEmail` varchar(320);\nALTER TABLE `tenant_settings` ADD `borrowerPortalFooterText` text;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 6009
+}

@@ -34,9 +34,11 @@ export default function BorrowerLogin() {
     if (loan) { setLoanNumber(loan); setOtpLoanNumber(loan); }
   }, [search]);
 
-  const { data: tenant } = trpc.borrower.getDefaultTenant.useQuery();
+  const { data: branding } = trpc.borrower.getBranding.useQuery({});
   // Default to true while loading so the form isn't flash-disabled on first render
-  const portalEnabled = tenant === undefined ? true : (tenant?.borrowerPortalEnabled ?? false);
+  const portalEnabled = branding === undefined ? true : (branding?.borrowerPortalEnabled ?? false);
+  const brandColor = branding?.primaryColor ?? "#0d9488";
+  const accentColor = branding?.accentColor ?? "#0d9488";
 
   const loginMutation = trpc.borrower.login.useMutation({
     onSuccess: ({ token }) => {
@@ -83,22 +85,26 @@ export default function BorrowerLogin() {
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          {tenant?.logoUrl ? (
-            <img src={tenant.logoUrl} alt={tenant.name ?? "Lender"} className="h-12 w-auto max-w-[160px] object-contain mx-auto mb-2" />
+          {branding?.logoUrl ? (
+            <img src={branding.logoUrl} alt={branding.companyName ?? "Lender"} className="h-12 w-auto max-w-[160px] object-contain mx-auto mb-2" />
           ) : (
             <div
               className="inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-2"
-              style={{ background: `${tenant?.primaryColor ?? "#0d9488"}22`, border: `1px solid ${tenant?.primaryColor ?? "#0d9488"}55` }}
+              style={{ background: `${brandColor}22`, border: `1px solid ${brandColor}55` }}
             >
-              <Building2 className="h-7 w-7" style={{ color: tenant?.primaryColor ?? "#0d9488" }} />
+              <Building2 className="h-7 w-7" style={{ color: brandColor }} />
             </div>
           )}
-          <h1 className="text-2xl font-bold text-white">{tenant?.name ?? "Borrower Portal"}</h1>
-          <p className="text-slate-400 text-sm">Access your loan information securely</p>
+          <h1 className="text-2xl font-bold text-white">{branding?.companyName ?? "Borrower Portal"}</h1>
+          {branding?.welcomeMessage ? (
+            <p className="text-slate-300 text-sm mt-1 max-w-sm mx-auto">{branding.welcomeMessage}</p>
+          ) : (
+            <p className="text-slate-400 text-sm">Access your loan information securely</p>
+          )}
         </div>
 
         {/* Portal disabled notice — shown when lender has turned off the portal */}
-        {tenant !== undefined && !portalEnabled && (
+        {branding !== undefined && !portalEnabled && (
           <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-5 py-4 text-center">
             <div className="flex items-center justify-center gap-2 mb-1">
               <svg className="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -113,17 +119,19 @@ export default function BorrowerLogin() {
         <Card className={`bg-slate-800/60 border-slate-700 backdrop-blur-sm transition-opacity ${!portalEnabled ? "opacity-40 pointer-events-none select-none" : ""}`}>
           <CardHeader className="pb-2">
             <CardTitle className="text-white text-lg flex items-center gap-2">
-              <Lock className="h-4 w-4 text-teal-400" /> Sign In
+              <Lock className="h-4 w-4" style={{ color: accentColor }} /> Sign In
             </CardTitle>
             <CardDescription className="text-slate-400">Choose how you'd like to access your loan account.</CardDescription>
           </CardHeader>
           <CardContent className="pt-2">
             <Tabs defaultValue="lastname">
               <TabsList className="w-full bg-slate-700/50 mb-4">
-                <TabsTrigger value="lastname" className="flex-1 data-[state=active]:bg-teal-600 data-[state=active]:text-white text-slate-300">
+                <TabsTrigger value="lastname" className="flex-1 data-[state=active]:text-white text-slate-300" style={{ "--tw-bg-opacity": "1" } as any}
+                  data-active-color={brandColor}
+                >
                   <KeyRound className="h-3.5 w-3.5 mr-1.5" /> Last Name
                 </TabsTrigger>
-                <TabsTrigger value="email" className="flex-1 data-[state=active]:bg-teal-600 data-[state=active]:text-white text-slate-300">
+                <TabsTrigger value="email" className="flex-1 data-[state=active]:text-white text-slate-300">
                   <Mail className="h-3.5 w-3.5 mr-1.5" /> Email Code
                 </TabsTrigger>
               </TabsList>
@@ -142,7 +150,7 @@ export default function BorrowerLogin() {
                     <Checkbox id="remember-me" checked={rememberMe} onCheckedChange={(v) => setRememberMe(v === true)} className="border-slate-500 data-[state=checked]:bg-teal-600 data-[state=checked]:border-teal-600" />
                     <label htmlFor="remember-me" className="text-sm text-slate-400 cursor-pointer select-none">Remember me for 30 days</label>
                   </div>
-                  <Button type="submit" className="w-full bg-teal-600 hover:bg-teal-500 text-white mt-1" disabled={loginMutation.isPending}>
+                  <Button type="submit" className="w-full text-white mt-1" style={{ background: brandColor }} disabled={loginMutation.isPending}>
                     {loginMutation.isPending ? "Signing in..." : "Access My Loan"}
                   </Button>
                 </form>
@@ -159,7 +167,7 @@ export default function BorrowerLogin() {
                       <Label className="text-slate-300">Email Address</Label>
                       <Input type="email" className="mt-1 bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500 focus:border-teal-500" placeholder="The email on your loan file" value={otpEmail} onChange={e => setOtpEmail(e.target.value)} autoComplete="email" />
                     </div>
-                    <Button type="submit" className="w-full bg-teal-600 hover:bg-teal-500 text-white" disabled={requestOtpMutation.isPending}>
+                    <Button type="submit" className="w-full text-white" style={{ background: brandColor }} disabled={requestOtpMutation.isPending}>
                       {requestOtpMutation.isPending ? "Sending..." : "Send Login Code"}
                     </Button>
                   </form>
@@ -174,7 +182,7 @@ export default function BorrowerLogin() {
                       <Checkbox id="otp-remember-me" checked={otpRememberMe} onCheckedChange={(v) => setOtpRememberMe(v === true)} className="border-slate-500 data-[state=checked]:bg-teal-600 data-[state=checked]:border-teal-600" />
                       <label htmlFor="otp-remember-me" className="text-sm text-slate-400 cursor-pointer select-none">Remember me for 30 days</label>
                     </div>
-                    <Button type="submit" className="w-full bg-teal-600 hover:bg-teal-500 text-white" disabled={verifyOtpMutation.isPending}>
+                    <Button type="submit" className="w-full text-white" style={{ background: brandColor }} disabled={verifyOtpMutation.isPending}>
                       {verifyOtpMutation.isPending ? "Verifying..." : "Verify & Sign In"}
                     </Button>
                     <button type="button" className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors" onClick={() => { setOtpSent(false); setOtpCode(""); }}>
@@ -189,7 +197,12 @@ export default function BorrowerLogin() {
 
         <div className="flex items-start gap-2 text-slate-500 text-xs px-1">
           <FileText className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-          <p>This portal provides read-only access to your loan details. For questions or payments, contact your lender directly.</p>
+          <p>
+            {branding?.footerText ?? "This portal provides read-only access to your loan details. For questions or payments, contact your lender directly."}
+            {branding?.supportEmail && (
+              <> &bull; <a href={`mailto:${branding.supportEmail}`} className="underline hover:text-slate-300 transition-colors">{branding.supportEmail}</a></>
+            )}
+          </p>
         </div>
       </div>
     </div>

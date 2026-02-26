@@ -152,24 +152,50 @@ export const borrowerRouter = router({
       const code = await createBorrowerOtp(loan.id, loan.tenantId, input.email);
       if (!code) return { success: true }; // Rate limited — silently succeed
 
-      // Get tenant branding
-      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, loan.tenantId)).limit(1);
+      // Get tenant branding (portal-specific, falling back to tenant defaults)
+      const [tenant] = await db.select({
+        name: tenants.name,
+        logoUrl: tenants.logoUrl,
+        primaryColor: tenants.primaryColor,
+      }).from(tenants).where(eq(tenants.id, loan.tenantId)).limit(1);
+      const [brandSettings] = await db.select({
+        borrowerPortalLogoUrl: tenantSettings.borrowerPortalLogoUrl,
+        borrowerPortalPrimaryColor: tenantSettings.borrowerPortalPrimaryColor,
+        borrowerPortalCompanyName: tenantSettings.borrowerPortalCompanyName,
+        borrowerPortalSupportEmail: tenantSettings.borrowerPortalSupportEmail,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, loan.tenantId)).limit(1);
+      const brandColor = brandSettings?.borrowerPortalPrimaryColor ?? tenant?.primaryColor ?? "#1e3a5f";
+      const brandName = brandSettings?.borrowerPortalCompanyName ?? tenant?.name ?? "Your Lender";
+      const brandLogoUrl = brandSettings?.borrowerPortalLogoUrl ?? tenant?.logoUrl ?? null;
+      const supportEmail = brandSettings?.borrowerPortalSupportEmail ?? null;
 
-      // Send OTP email
+      // Send branded OTP email
       await sendEmail({
         to: input.email,
         subject: `Your login code — ${loan.loanNumber}`,
         html: `
-          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px">
-            <h2 style="color:#1e3a5f">Your Login Code</h2>
-            <p>Hi ${loan.borrowerFirstName},</p>
-            <p>Use the code below to access your loan portal. It expires in <strong>10 minutes</strong>.</p>
-            <div style="background:#f4f7fb;border-radius:8px;padding:24px;text-align:center;margin:24px 0">
-              <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#1e3a5f;font-family:monospace">${code}</span>
+          <div style="font-family:sans-serif;max-width:520px;margin:0 auto;background:#ffffff">
+            <!-- Header -->
+            <div style="background:${brandColor};padding:24px 32px;border-radius:8px 8px 0 0">
+              ${brandLogoUrl
+                ? `<img src="${brandLogoUrl}" alt="${brandName}" style="height:40px;max-width:160px;object-fit:contain;display:block" />`
+                : `<span style="color:#ffffff;font-size:20px;font-weight:700;letter-spacing:-0.5px">${brandName}</span>`
+              }
             </div>
-            <p style="color:#666;font-size:14px">If you didn't request this code, you can safely ignore this email.</p>
-            <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
-            <p style="color:#999;font-size:12px">${tenant?.name ?? "Your Lender"}</p>
+            <!-- Body -->
+            <div style="padding:32px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px">
+              <h2 style="color:#111827;margin:0 0 16px">Your Login Code</h2>
+              <p style="color:#374151;margin:0 0 8px">Hi ${loan.borrowerFirstName},</p>
+              <p style="color:#374151;margin:0 0 24px">Use the code below to access your loan portal. It expires in <strong>10 minutes</strong>.</p>
+              <div style="background:#f9fafb;border:2px solid ${brandColor}33;border-radius:10px;padding:28px;text-align:center;margin:0 0 24px">
+                <span style="font-size:40px;font-weight:800;letter-spacing:10px;color:${brandColor};font-family:monospace">${code}</span>
+              </div>
+              <p style="color:#6b7280;font-size:13px;margin:0 0 24px">If you didn't request this code, you can safely ignore this email.</p>
+              <hr style="border:none;border-top:1px solid #e5e7eb;margin:0 0 16px" />
+              <p style="color:#9ca3af;font-size:12px;margin:0">
+                ${brandName}${supportEmail ? ` &bull; <a href="mailto:${supportEmail}" style="color:#9ca3af">${supportEmail}</a>` : ""}
+              </p>
+            </div>
           </div>
         `,
       });
@@ -602,5 +628,94 @@ export const borrowerRouter = router({
         activePortals: Number(activeRow?.count ?? 0),
         recentLogins: Number(loginRow?.count ?? 0),
       };
+    }),
+
+  // ── Borrower Portal Branding (Sprint 42) ────────────────────────────────────
+  /**
+   * Public endpoint — called by BorrowerLogin and BorrowerPortal before auth.
+   * Returns portal-specific branding, falling back to tenant defaults.
+   */
+  getBranding: publicProcedure
+    .input(z.object({ tenantId: z.number().int().positive().optional() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return null;
+      let tenantId = input.tenantId;
+      if (!tenantId) {
+        const [t] = await db.select({ id: tenants.id }).from(tenants).limit(1);
+        tenantId = t?.id;
+      }
+      if (!tenantId) return null;
+      const [tenant] = await db.select({
+        name: tenants.name,
+        logoUrl: tenants.logoUrl,
+        primaryColor: tenants.primaryColor,
+        secondaryColor: tenants.secondaryColor,
+      }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      const [settings] = await db.select({
+        borrowerPortalEnabled: tenantSettings.borrowerPortalEnabled,
+        borrowerPortalLogoUrl: tenantSettings.borrowerPortalLogoUrl,
+        borrowerPortalPrimaryColor: tenantSettings.borrowerPortalPrimaryColor,
+        borrowerPortalAccentColor: tenantSettings.borrowerPortalAccentColor,
+        borrowerPortalCompanyName: tenantSettings.borrowerPortalCompanyName,
+        borrowerPortalWelcomeMessage: tenantSettings.borrowerPortalWelcomeMessage,
+        borrowerPortalSupportEmail: tenantSettings.borrowerPortalSupportEmail,
+        borrowerPortalFooterText: tenantSettings.borrowerPortalFooterText,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      return {
+        tenantId,
+        logoUrl: settings?.borrowerPortalLogoUrl ?? tenant?.logoUrl ?? null,
+        primaryColor: settings?.borrowerPortalPrimaryColor ?? tenant?.primaryColor ?? "#1e3a5f",
+        accentColor: settings?.borrowerPortalAccentColor ?? (tenant as any)?.secondaryColor ?? "#0d9488",
+        companyName: settings?.borrowerPortalCompanyName ?? tenant?.name ?? "Borrower Portal",
+        welcomeMessage: settings?.borrowerPortalWelcomeMessage ?? null,
+        supportEmail: settings?.borrowerPortalSupportEmail ?? null,
+        footerText: settings?.borrowerPortalFooterText ?? null,
+        borrowerPortalEnabled: settings?.borrowerPortalEnabled ?? false,
+      };
+    }),
+
+  /** Protected — lender updates borrower portal branding. */
+  updateBranding: protectedProcedure
+    .input(z.object({
+      borrowerPortalLogoUrl: z.string().url().nullable().optional(),
+      borrowerPortalPrimaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+      borrowerPortalAccentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+      borrowerPortalCompanyName: z.string().max(200).nullable().optional(),
+      borrowerPortalWelcomeMessage: z.string().max(1000).nullable().optional(),
+      borrowerPortalSupportEmail: z.string().email().nullable().optional(),
+      borrowerPortalFooterText: z.string().max(500).nullable().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const update: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(input)) {
+        if (v !== undefined) update[k] = v;
+      }
+      await db.update(tenantSettings).set(update).where(eq(tenantSettings.tenantId, tenantId));
+      return { success: true };
+    }),
+
+  /** Protected — upload a logo image for the borrower portal. */
+  uploadBrandingLogo: protectedProcedure
+    .input(z.object({
+      fileName: z.string().min(1).max(300),
+      mimeType: z.enum(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/svg+xml"]),
+      fileBase64: z.string().min(1),
+      fileSize: z.number().int().positive().max(5 * 1024 * 1024, { message: "Logo must be 5 MB or smaller." }),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const fileBuffer = Buffer.from(input.fileBase64, "base64");
+      const ext = input.fileName.split(".").pop() ?? "png";
+      const fileKey = `borrower-portal-branding/${tenantId}/logo-${randomSuffix()}.${ext}`;
+      const { url } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      const db = await getDb();
+      if (db) {
+        await db.update(tenantSettings).set({ borrowerPortalLogoUrl: url }).where(eq(tenantSettings.tenantId, tenantId));
+      }
+      return { url };
     }),
 });

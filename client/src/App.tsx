@@ -31,6 +31,7 @@ import InvestorPortal from "./pages/InvestorPortal";
 import BorrowerLogin from "./pages/BorrowerLogin";
 import BorrowerPortal from "./pages/BorrowerPortal";
 import BorrowerMessages from "./pages/BorrowerMessages";
+import BorrowerPortalBranding from "./pages/BorrowerPortalBranding";
 import Reports from "@/pages/Reports";
 import Automation from "@/pages/Automation";
 import WorkflowBuilder from "@/pages/WorkflowBuilder";
@@ -147,6 +148,7 @@ function Router() {
       <Route path="/borrower/portal" component={BorrowerPortal} />
       <Route path="/borrower" component={BorrowerLogin} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} />} />
+      <Route path="/borrower-portal-branding" component={() => <ProtectedRoute component={BorrowerPortalBranding} />} />
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} />} />
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} />} />
