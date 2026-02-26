@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { toast } from "sonner";
@@ -311,6 +311,10 @@ export default function FeeAnalytics() {
   // ── Load persisted filters from localStorage ──────────────────────────────
   const persisted = useMemo(() => loadFilters(), []);
 
+  // Default date range values (used for reset)
+  const defaultStart = firstOfMonth.toISOString().slice(0, 10);
+  const defaultEnd = today.toISOString().slice(0, 10);
+
   const [startDate, setStartDate] = useState(persisted?.startDate ?? firstOfMonth.toISOString().slice(0, 10));
   const [endDate, setEndDate] = useState(persisted?.endDate ?? today.toISOString().slice(0, 10));
   const [appliedStart, setAppliedStart] = useState(persisted?.appliedStart ?? firstOfMonth.toISOString().slice(0, 10));
@@ -500,6 +504,46 @@ export default function FeeAnalytics() {
     },
   });
 
+  // ── Clear all filters back to defaults ───────────────────────────────────
+  function clearAllFilters() {
+    setStartDate(defaultStart);
+    setEndDate(defaultEnd);
+    setAppliedStart(defaultStart);
+    setAppliedEnd(defaultEnd);
+    setActiveTab("summary");
+    setReceiptSearchInput("");
+    setReceiptSearch("");
+    setReceiptStatusFilter("all");
+    setReceiptDateFrom("");
+    setReceiptDateTo("");
+    setReceiptOffset(0);
+    setReminderSearchInput("");
+    setReminderSearch("");
+    setReminderStatusFilter("all");
+    setReminderDateFrom("");
+    setReminderDateTo("");
+    setReminderLogOffset(0);
+    setSelectedDealIds(new Set());
+    try { localStorage.removeItem(LS_KEY); } catch { /* ignore */ }
+    toast.success("Filters cleared");
+  }
+
+  // Show button only when something differs from defaults
+  const hasActiveFilters =
+    startDate !== defaultStart ||
+    endDate !== defaultEnd ||
+    appliedStart !== defaultStart ||
+    appliedEnd !== defaultEnd ||
+    activeTab !== "summary" ||
+    receiptSearch !== "" ||
+    receiptStatusFilter !== "all" ||
+    receiptDateFrom !== "" ||
+    receiptDateTo !== "" ||
+    reminderSearch !== "" ||
+    reminderStatusFilter !== "all" ||
+    reminderDateFrom !== "" ||
+    reminderDateTo !== "";
+
   const fmt = (n: number) =>
     "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -621,6 +665,18 @@ export default function FeeAnalytics() {
             >
               <Mail className="w-3.5 h-3.5" />
               Send Receipts ({selectedDealIds.size})
+            </Button>
+          )}
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-muted-foreground hover:text-foreground"
+              onClick={clearAllFilters}
+              title="Reset all filters to defaults"
+            >
+              <FilterX className="w-3.5 h-3.5" />
+              Clear Filters
             </Button>
           )}
           <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!data || data.dealSummaries.length === 0}>
