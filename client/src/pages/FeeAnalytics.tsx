@@ -231,15 +231,33 @@ export default function FeeAnalytics() {
   // Tab state
   const [activeTab, setActiveTab] = useState<"summary" | "history" | "reminders">("summary");
 
-  // Receipt history
+  // Receipt history — search/filter state
+  const [receiptSearchInput, setReceiptSearchInput] = useState("");
+  const [receiptSearch, setReceiptSearch] = useState("");
+  const [receiptStatusFilter, setReceiptStatusFilter] = useState<"all" | "sent" | "failed">("all");
+  const [receiptDateFrom, setReceiptDateFrom] = useState("");
+  const [receiptDateTo, setReceiptDateTo] = useState("");
+  const [receiptOffset, setReceiptOffset] = useState(0);
+  const RECEIPT_LOG_PAGE = 10;
   const { data: receiptLog, isLoading: logLoading, refetch: refetchLog } =
-    trpc.productFeeDefaults.getFeeReceiptLog.useQuery({ limit: 100 });
+    trpc.productFeeDefaults.getFeeReceiptLog.useQuery({
+      limit: RECEIPT_LOG_PAGE,
+      offset: receiptOffset,
+      search: receiptSearch || undefined,
+      statusFilter: receiptStatusFilter,
+      dateFrom: receiptDateFrom || undefined,
+      dateTo: receiptDateTo || undefined,
+    });
+
+  const handleReceiptSearch = () => { setReceiptSearch(receiptSearchInput); setReceiptOffset(0); };
 
   // Reminder log
   const [reminderLogOffset, setReminderLogOffset] = useState(0);
   const [reminderSearch, setReminderSearch] = useState("");
   const [reminderSearchInput, setReminderSearchInput] = useState("");
   const [reminderStatusFilter, setReminderStatusFilter] = useState<"all" | "sent" | "failed">("all");
+  const [reminderDateFrom, setReminderDateFrom] = useState("");
+  const [reminderDateTo, setReminderDateTo] = useState("");
   const REMINDER_LOG_PAGE = 10;
   const { data: reminderLog, isLoading: reminderLogLoading, refetch: refetchReminderLog } =
     trpc.productFeeDefaults.getFeeReminderLog.useQuery({
@@ -247,6 +265,8 @@ export default function FeeAnalytics() {
       offset: reminderLogOffset,
       search: reminderSearch || undefined,
       statusFilter: reminderStatusFilter,
+      dateFrom: reminderDateFrom || undefined,
+      dateTo: reminderDateTo || undefined,
     });
 
   const retryReminderMutation = trpc.productFeeDefaults.retryFeeReminder.useMutation({
@@ -527,12 +547,57 @@ export default function FeeAnalytics() {
       {activeTab === "history" && (
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <CardTitle className="text-sm font-semibold">Receipt Dispatch Log</CardTitle>
-              <Button variant="ghost" size="sm" onClick={() => refetchLog()} className="h-7 text-xs gap-1">
-                <RefreshCw className="w-3 h-3" />
-                Refresh
-              </Button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Search */}
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    placeholder="Search loan #, name, email…"
+                    value={receiptSearchInput}
+                    onChange={e => setReceiptSearchInput(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && handleReceiptSearch()}
+                    className="h-7 text-xs px-2 rounded border border-input bg-background w-44 focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleReceiptSearch}>Search</Button>
+                  {receiptSearch && (
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReceiptSearch(""); setReceiptSearchInput(""); setReceiptOffset(0); }}>Clear</Button>
+                  )}
+                </div>
+                {/* Status filter */}
+                <select
+                  value={receiptStatusFilter}
+                  onChange={e => { setReceiptStatusFilter(e.target.value as "all" | "sent" | "failed"); setReceiptOffset(0); }}
+                  className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="all">All</option>
+                  <option value="sent">Sent</option>
+                  <option value="failed">Failed</option>
+                </select>
+                {/* Date range */}
+                <input
+                  type="date"
+                  value={receiptDateFrom}
+                  onChange={e => { setReceiptDateFrom(e.target.value); setReceiptOffset(0); }}
+                  className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  title="From date"
+                />
+                <span className="text-xs text-muted-foreground">–</span>
+                <input
+                  type="date"
+                  value={receiptDateTo}
+                  onChange={e => { setReceiptDateTo(e.target.value); setReceiptOffset(0); }}
+                  className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  title="To date"
+                />
+                {(receiptDateFrom || receiptDateTo) && (
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReceiptDateFrom(""); setReceiptDateTo(""); setReceiptOffset(0); }}>Clear dates</Button>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => { setReceiptOffset(0); refetchLog(); }} className="h-7 text-xs gap-1">
+                  <RefreshCw className="w-3 h-3" />Refresh
+                </Button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="pt-0">
@@ -543,71 +608,83 @@ export default function FeeAnalytics() {
             ) : !receiptLog || receiptLog.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <History className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-sm">No receipts sent yet</p>
+                <p className="text-sm">No receipts match the current filters</p>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Loan #</th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Recipient</th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Trigger</th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Sent By</th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
-                      <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {receiptLog.map(entry => (
-                      <tr key={entry.id} className="border-b last:border-0 hover:bg-muted/20">
-                        <td className="px-4 py-2.5 font-mono text-xs">{entry.loanNumber ?? "—"}</td>
-                        <td className="px-4 py-2.5">
-                          <div className="text-sm">{entry.recipientName ?? "—"}</div>
-                          <div className="text-xs text-muted-foreground">{entry.recipientEmail}</div>
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <Badge variant="outline" className="text-xs capitalize">{entry.triggeredBy}</Badge>
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-muted-foreground">{entry.actorName ?? "System"}</td>
-                        <td className="px-4 py-2.5">
-                          {entry.sent
-                            ? <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0 text-xs">Sent</Badge>
-                            : <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border-0 text-xs" title={entry.errorMessage ?? ""}>Failed</Badge>
-                          }
-                        </td>
-                        <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                          {new Date(entry.sentAt).toLocaleString()}
-                        </td>
-                        <td className="px-4 py-2.5">
-                          <div className="flex items-center gap-1">
-                            {!entry.sent && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 text-xs"
-                                disabled={retryMutation.isPending}
-                                onClick={() => retryMutation.mutate({ logId: entry.id })}
-                              >
-                                {retryMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
-                                Retry
-                              </Button>
-                            )}
-                            {entry.pdfUrl && (
-                              <a href={entry.pdfUrl} target="_blank" rel="noreferrer">
-                                <Button variant="ghost" size="sm" className="h-6 text-xs">
-                                  <Download className="w-3 h-3" />
-                                </Button>
-                              </a>
-                            )}
-                          </div>
-                        </td>
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Loan #</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Recipient</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Trigger</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Sent By</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Actions</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {receiptLog.map(entry => (
+                        <tr key={entry.id} className="border-b last:border-0 hover:bg-muted/20">
+                          <td className="px-4 py-2.5 font-mono text-xs">{entry.loanNumber ?? "—"}</td>
+                          <td className="px-4 py-2.5">
+                            <div className="text-sm">{entry.recipientName ?? "—"}</div>
+                            <div className="text-xs text-muted-foreground">{entry.recipientEmail}</div>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge variant="outline" className="text-xs capitalize">{entry.triggeredBy}</Badge>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-muted-foreground">{entry.actorName ?? "System"}</td>
+                          <td className="px-4 py-2.5">
+                            {entry.sent
+                              ? <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0 text-xs">Sent</Badge>
+                              : <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border-0 text-xs" title={entry.errorMessage ?? ""}>Failed</Badge>
+                            }
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                            {new Date(entry.sentAt).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-1">
+                              {!entry.sent && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-6 text-xs"
+                                  disabled={retryMutation.isPending}
+                                  onClick={() => retryMutation.mutate({ logId: entry.id })}
+                                >
+                                  {retryMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                                  Retry
+                                </Button>
+                              )}
+                              {entry.pdfUrl && (
+                                <a href={entry.pdfUrl} target="_blank" rel="noreferrer">
+                                  <Button variant="ghost" size="sm" className="h-6 text-xs">
+                                    <Download className="w-3 h-3" />
+                                  </Button>
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {/* Pagination */}
+                <div className="flex items-center justify-between px-4 py-3 border-t">
+                  <p className="text-xs text-muted-foreground">
+                    Showing {receiptOffset + 1}–{receiptOffset + (receiptLog?.length ?? 0)}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" className="h-7 text-xs" disabled={receiptOffset === 0} onClick={() => setReceiptOffset(Math.max(0, receiptOffset - RECEIPT_LOG_PAGE))}>Previous</Button>
+                    <Button variant="outline" size="sm" className="h-7 text-xs" disabled={(receiptLog?.length ?? 0) < RECEIPT_LOG_PAGE} onClick={() => setReceiptOffset(receiptOffset + RECEIPT_LOG_PAGE)}>Next</Button>
+                  </div>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>
@@ -645,6 +722,25 @@ export default function FeeAnalytics() {
                   <option value="sent">Sent</option>
                   <option value="failed">Failed</option>
                 </select>
+                {/* Date range */}
+                <input
+                  type="date"
+                  value={reminderDateFrom}
+                  onChange={e => { setReminderDateFrom(e.target.value); setReminderLogOffset(0); }}
+                  className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  title="From date"
+                />
+                <span className="text-xs text-muted-foreground">–</span>
+                <input
+                  type="date"
+                  value={reminderDateTo}
+                  onChange={e => { setReminderDateTo(e.target.value); setReminderLogOffset(0); }}
+                  className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  title="To date"
+                />
+                {(reminderDateFrom || reminderDateTo) && (
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReminderDateFrom(""); setReminderDateTo(""); setReminderLogOffset(0); }}>Clear dates</Button>
+                )}
                 <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReminderCsv}>
                   <Download className="w-3 h-3" />Export CSV
                 </Button>
@@ -662,11 +758,38 @@ export default function FeeAnalytics() {
             ) : !reminderLog || reminderLog.length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
                 <BellOff className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-sm">No automated reminders sent yet</p>
+                <p className="text-sm">No automated reminders match the current filters</p>
                 <p className="text-xs mt-1">Reminders are dispatched daily at 08:00 UTC when enabled in TenantConfig</p>
               </div>
             ) : (
               <>
+                {/* Summary stat bar */}
+                {(() => {
+                  const total = reminderLog.length;
+                  const sent = reminderLog.filter(r => r.sent).length;
+                  const failed = total - sent;
+                  const rate = total > 0 ? Math.round((sent / total) * 100) : 0;
+                  return (
+                    <div className="flex items-center gap-4 px-4 py-2.5 mb-3 rounded-md bg-muted/40 border border-border">
+                      <div className="flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="text-xs text-muted-foreground">Sent:</span>
+                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{sent}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <XCircle className="w-3.5 h-3.5 text-red-500" />
+                        <span className="text-xs text-muted-foreground">Failed:</span>
+                        <span className="text-xs font-semibold text-red-600 dark:text-red-400">{failed}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+                        <span className="text-xs text-muted-foreground">Success rate:</span>
+                        <span className="text-xs font-semibold text-blue-700 dark:text-blue-400">{rate}%</span>
+                      </div>
+                      <span className="text-xs text-muted-foreground ml-auto">Showing {total} of this page</span>
+                    </div>
+                  );
+                })()}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>

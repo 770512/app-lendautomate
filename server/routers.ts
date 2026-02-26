@@ -29,7 +29,7 @@ import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
-import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
+import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
 import { getRecentActivity } from "./dashboard.db";
@@ -2279,6 +2279,10 @@ const productFeeDefaultsRouter = router({
   getFeeReceiptLog: protectedProcedure
     .input(z.object({
       dealId: z.number().int().positive().optional(),
+      search: z.string().optional(),
+      statusFilter: z.enum(["all", "sent", "failed"]).default("all"),
+      dateFrom: z.string().optional(), // ISO date string YYYY-MM-DD
+      dateTo: z.string().optional(),
       limit: z.number().int().min(1).max(200).default(50),
       offset: z.number().int().min(0).default(0),
     }))
@@ -2287,8 +2291,28 @@ const productFeeDefaultsRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const conditions = [eq(feeReceiptLog.tenantId, tenantId)];
+      const conditions: any[] = [eq(feeReceiptLog.tenantId, tenantId)];
       if (input.dealId) conditions.push(eq(feeReceiptLog.dealId, input.dealId));
+      if (input.statusFilter === "sent") conditions.push(eq(feeReceiptLog.sent, true));
+      if (input.statusFilter === "failed") conditions.push(eq(feeReceiptLog.sent, false));
+      if (input.search && input.search.trim() !== "") {
+        const q = `%${input.search.trim()}%`;
+        conditions.push(or(
+          like(feeReceiptLog.loanNumber, q),
+          like(feeReceiptLog.recipientName, q),
+          like(feeReceiptLog.recipientEmail, q),
+        ));
+      }
+      if (input.dateFrom) {
+        const from = new Date(input.dateFrom);
+        from.setHours(0, 0, 0, 0);
+        conditions.push(gte(feeReceiptLog.sentAt, from));
+      }
+      if (input.dateTo) {
+        const to = new Date(input.dateTo);
+        to.setHours(23, 59, 59, 999);
+        conditions.push(lte(feeReceiptLog.sentAt, to));
+      }
       const rows = await db
         .select()
         .from(feeReceiptLog)
@@ -2526,6 +2550,8 @@ const productFeeDefaultsRouter = router({
       dealId: z.number().optional(),
       search: z.string().optional(),
       statusFilter: z.enum(["all", "sent", "failed"]).default("all"),
+      dateFrom: z.string().optional(), // ISO date string YYYY-MM-DD
+      dateTo: z.string().optional(),
       limit: z.number().int().min(1).max(200).default(50),
       offset: z.number().int().min(0).default(0),
     }))
@@ -2545,6 +2571,16 @@ const productFeeDefaultsRouter = router({
           like(feeReminderLog.recipientName, q),
           like(feeReminderLog.recipientEmail, q),
         ));
+      }
+      if (input.dateFrom) {
+        const from = new Date(input.dateFrom);
+        from.setHours(0, 0, 0, 0);
+        conditions.push(gte(feeReminderLog.sentAt, from));
+      }
+      if (input.dateTo) {
+        const to = new Date(input.dateTo);
+        to.setHours(23, 59, 59, 999);
+        conditions.push(lte(feeReminderLog.sentAt, to));
       }
       const rows = await db
         .select()
