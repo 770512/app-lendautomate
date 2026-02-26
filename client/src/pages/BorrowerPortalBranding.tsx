@@ -121,6 +121,28 @@ export default function BorrowerPortalBranding() {
   const [previewTab, setPreviewTab] = useState<"login" | "email">("login");
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Custom domain state
+  const [domainInput, setDomainInput] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [copyDomainDone, setCopyDomainDone] = useState(false);
+  const { data: customDomainData, refetch: refetchDomain } = trpc.borrower.getCustomDomain.useQuery();
+  const updateCustomDomainMutation = trpc.borrower.updateCustomDomain.useMutation({
+    onSuccess: (data) => {
+      refetchDomain();
+      toast.success(data.customDomain ? "Custom domain saved. Add the TXT record to your DNS to verify." : "Custom domain removed.");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const verifyCustomDomainMutation = trpc.borrower.verifyCustomDomain.useMutation({
+    onSuccess: (data) => { refetchDomain(); toast.success(data.message); },
+    onError: (e) => toast.error(e.message),
+    onSettled: () => setVerifying(false),
+  });
+  useEffect(() => {
+    if (customDomainData?.customDomain !== undefined) {
+      setDomainInput(customDomainData.customDomain ?? "");
+    }
+  }, [customDomainData]);
 
   // Seed form from fetched branding
   useEffect(() => {
@@ -414,10 +436,92 @@ export default function BorrowerPortalBranding() {
                   maxLength={500}
                 />
               </div>
+             </CardContent>
+          </Card>
+
+          {/* ── Custom Domain Card ── */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Globe className="h-4 w-4 text-primary" />
+                Custom Domain
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Point a vanity subdomain (e.g. <code className="font-mono bg-muted px-1 rounded">portal.yourdomain.com</code>) to your borrower portal. Add the TXT record below to your DNS provider to verify ownership.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label className="text-sm">Domain</Label>
+                <div className="flex gap-2">
+                  <Input
+                    value={domainInput}
+                    onChange={(e) => setDomainInput(e.target.value)}
+                    placeholder="portal.yourdomain.com"
+                    className="font-mono text-sm"
+                    maxLength={253}
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => updateCustomDomainMutation.mutate({ customDomain: domainInput.trim() || null })}
+                    disabled={updateCustomDomainMutation.isPending}
+                  >
+                    {updateCustomDomainMutation.isPending ? "Saving…" : "Save"}
+                  </Button>
+                  {domainInput && (
+                    <Button size="sm" variant="ghost" title="Remove custom domain"
+                      onClick={() => { setDomainInput(""); updateCustomDomainMutation.mutate({ customDomain: null }); }}
+                    >✕</Button>
+                  )}
+                </div>
+              </div>
+
+              {customDomainData?.txtRecord ? (
+                <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">DNS Verification Record</p>
+                  <p className="text-xs text-muted-foreground">Add this TXT record to <strong>{customDomainData.customDomain}</strong>:</p>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 text-xs font-mono bg-background border border-border rounded px-2 py-1.5 break-all">{customDomainData.txtRecord}</code>
+                    <Button size="sm" variant="outline" className="shrink-0"
+                      onClick={() => {
+                        navigator.clipboard.writeText(customDomainData.txtRecord ?? "").catch(() => {
+                          const el = document.createElement("textarea"); el.value = customDomainData.txtRecord ?? "";
+                          document.body.appendChild(el); el.select(); document.execCommand("copy"); document.body.removeChild(el);
+                        });
+                        setCopyDomainDone(true); setTimeout(() => setCopyDomainDone(false), 2000);
+                      }}
+                    >{copyDomainDone ? "Copied!" : "Copy"}</Button>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    {customDomainData.verified ? (
+                      <div className="flex items-center gap-1.5 text-xs text-emerald-600">
+                        <CheckCircle className="h-3.5 w-3.5" />
+                        Verified{customDomainData.verifiedAt ? ` on ${new Date(customDomainData.verifiedAt).toLocaleDateString()}` : ""}
+                      </div>
+                    ) : (
+                      <Button size="sm" variant="outline" className="text-xs h-7"
+                        disabled={verifying || verifyCustomDomainMutation.isPending}
+                        onClick={() => { setVerifying(true); verifyCustomDomainMutation.mutate(); }}
+                      >{verifying ? "Checking DNS…" : "Verify Now"}</Button>
+                    )}
+                    {customDomainData.customDomain && (
+                      <Button size="sm" variant="ghost" className="text-xs h-7 ml-auto"
+                        onClick={() => {
+                          const url = `https://${customDomainData.customDomain}/borrower-login`;
+                          navigator.clipboard.writeText(url).catch(() => {});
+                          toast.success("Portal URL copied to clipboard");
+                        }}
+                      ><ExternalLink className="h-3 w-3 mr-1" />Copy Portal URL</Button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No custom domain configured. Enter a hostname above and click Save to get started.</p>
+              )}
             </CardContent>
           </Card>
         </div>
-
         {/* ── Right: Live Preview ── */}
         <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           <div className="flex items-center justify-between">

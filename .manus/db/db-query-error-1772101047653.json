@@ -1,0 +1,8 @@
+{
+  "query": "ALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomain` varchar(253);\nALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomainVerified` boolean DEFAULT false NOT NULL;\nALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomainVerifiedAt` bigint;\nALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomainTxtRecord` varchar(100);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomain` varchar(253);\nALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomainVerified` boolean DEFAULT false NOT NULL;\nALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomainVerifiedAt` bigint;\nALTER TABLE `tenant_settings` ADD `borrowerPortalCustomDomainTxtRecord` varchar(100);",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1060 (42S21) at line 1: Duplicate column name 'borrowerPortalCustomDomain'"
+  ]
+}

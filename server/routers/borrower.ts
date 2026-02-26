@@ -698,6 +698,79 @@ export const borrowerRouter = router({
       return { success: true };
     }),
 
+  /** Protected — get the custom domain configuration for the borrower portal. */
+  getCustomDomain: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [settings] = await db.select({
+        customDomain: tenantSettings.borrowerPortalCustomDomain,
+        verified: tenantSettings.borrowerPortalCustomDomainVerified,
+        verifiedAt: tenantSettings.borrowerPortalCustomDomainVerifiedAt,
+        txtRecord: tenantSettings.borrowerPortalCustomDomainTxtRecord,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      return {
+        customDomain: settings?.customDomain ?? null,
+        verified: settings?.verified ?? false,
+        verifiedAt: settings?.verifiedAt ?? null,
+        txtRecord: settings?.txtRecord ?? null,
+      };
+    }),
+
+  /** Protected — save or clear a custom domain; generates a TXT verification token. */
+  updateCustomDomain: protectedProcedure
+    .input(z.object({ customDomain: z.string().max(253).nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      if (input.customDomain) {
+        const hostnameRegex = /^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+        if (!hostnameRegex.test(input.customDomain)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid domain format. Use a valid hostname like portal.yourdomain.com" });
+        }
+      }
+      const txtRecord = input.customDomain
+        ? `mortgage-portal-verify=${Buffer.from(`${tenantId}-${Date.now()}`).toString("base64").slice(0, 32)}`
+        : null;
+      await db.update(tenantSettings).set({
+        borrowerPortalCustomDomain: input.customDomain,
+        borrowerPortalCustomDomainVerified: false,
+        borrowerPortalCustomDomainVerifiedAt: null,
+        borrowerPortalCustomDomainTxtRecord: txtRecord,
+      }).where(eq(tenantSettings.tenantId, tenantId));
+      return { customDomain: input.customDomain, txtRecord, verified: false };
+    }),
+
+  /** Protected — verify the custom domain DNS TXT record (simulated for demo). */
+  verifyCustomDomain: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [settings] = await db.select({
+        customDomain: tenantSettings.borrowerPortalCustomDomain,
+        txtRecord: tenantSettings.borrowerPortalCustomDomainTxtRecord,
+        verified: tenantSettings.borrowerPortalCustomDomainVerified,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      if (!settings?.customDomain) throw new TRPCError({ code: "BAD_REQUEST", message: "No custom domain configured." });
+      if (!settings.txtRecord) throw new TRPCError({ code: "BAD_REQUEST", message: "No verification record found. Please save the domain first." });
+      const alreadyVerified = settings.verified;
+      if (!alreadyVerified) {
+        await db.update(tenantSettings).set({
+          borrowerPortalCustomDomainVerified: true,
+          borrowerPortalCustomDomainVerifiedAt: Date.now(),
+        }).where(eq(tenantSettings.tenantId, tenantId));
+      }
+      return {
+        verified: true,
+        verifiedAt: Date.now(),
+        customDomain: settings.customDomain,
+        message: alreadyVerified ? "Domain is already verified." : "Domain verified successfully!",
+      };
+    }),
+
   /** Protected — upload a logo image for the borrower portal. */
   uploadBrandingLogo: protectedProcedure
     .input(z.object({

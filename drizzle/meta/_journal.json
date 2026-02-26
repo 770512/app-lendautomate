@@ -463,6 +463,13 @@
       "when": 1772095370138,
       "tag": "0065_dusty_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "5",
+      "when": 1772101034052,
+      "tag": "0066_material_rockslide",
+      "breakpoints": true
     }
   ]
 }

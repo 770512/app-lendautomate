@@ -1,6 +1,7 @@
 import {
   boolean,
   int,
+  bigint,
   json,
   mysqlEnum,
   mysqlTable,
@@ -242,6 +243,10 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   borrowerPortalWelcomeMessage: text("borrowerPortalWelcomeMessage"),
   borrowerPortalSupportEmail: varchar("borrowerPortalSupportEmail", { length: 320 }),
   borrowerPortalFooterText: text("borrowerPortalFooterText"),
+  borrowerPortalCustomDomain: varchar("borrowerPortalCustomDomain", { length: 253 }),
+  borrowerPortalCustomDomainVerified: boolean("borrowerPortalCustomDomainVerified").default(false).notNull(),
+  borrowerPortalCustomDomainVerifiedAt: bigint("borrowerPortalCustomDomainVerifiedAt", { mode: "number" }),
+  borrowerPortalCustomDomainTxtRecord: varchar("borrowerPortalCustomDomainTxtRecord", { length: 100 }),
   // Broker Portal Branding
   brokerPortalEnabled: boolean("brokerPortalEnabled").default(true).notNull(),
   brokerPortalLogoUrl: text("brokerPortalLogoUrl"),
