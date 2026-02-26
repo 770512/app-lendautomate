@@ -484,6 +484,13 @@
       "when": 1772104755881,
       "tag": "0068_oval_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "5",
+      "when": 1772113260544,
+      "tag": "0069_mature_cerise",
+      "breakpoints": true
     }
   ]
 }

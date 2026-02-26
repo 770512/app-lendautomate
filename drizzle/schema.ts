@@ -262,6 +262,19 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   brokerPortalWelcomeMessage: text("brokerPortalWelcomeMessage"),
   brokerPortalSupportEmail: varchar("brokerPortalSupportEmail", { length: 320 }),
   brokerPortalCustomDomain: varchar("brokerPortalCustomDomain", { length: 255 }),
+  // Investor Portal Branding
+  investorPortalLogoUrl: text("investorPortalLogoUrl"),
+  investorPortalPrimaryColor: varchar("investorPortalPrimaryColor", { length: 7 }),
+  investorPortalAccentColor: varchar("investorPortalAccentColor", { length: 7 }),
+  investorPortalCompanyName: varchar("investorPortalCompanyName", { length: 200 }),
+  investorPortalWelcomeMessage: text("investorPortalWelcomeMessage"),
+  investorPortalSupportEmail: varchar("investorPortalSupportEmail", { length: 320 }),
+  investorPortalFooterText: text("investorPortalFooterText"),
+  investorPortalCustomDomain: varchar("investorPortalCustomDomain", { length: 253 }),
+  investorPortalCustomDomainVerified: boolean("investorPortalCustomDomainVerified").default(false).notNull(),
+  investorPortalCustomDomainVerifiedAt: bigint("investorPortalCustomDomainVerifiedAt", { mode: "number" }),
+  investorPortalCustomDomainTxtRecord: varchar("investorPortalCustomDomainTxtRecord", { length: 100 }),
+  investorPortalCustomDomainStaleAt: bigint("investorPortalCustomDomainStaleAt", { mode: "number" }),
   // Digest schedule
   digestEnabled: boolean("digestEnabled").default(true).notNull(),
   digestHour: int("digestHour").default(8).notNull(), // 0-23 in server timezone
@@ -2843,3 +2856,61 @@ export const borrowerAccessLog = mysqlTable("borrower_access_log", {
 ]);
 export type BorrowerAccessLog = typeof borrowerAccessLog.$inferSelect;
 export type InsertBorrowerAccessLog = typeof borrowerAccessLog.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INVESTOR PORTAL — Sprint IP-1
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Investor portal sessions (mirrors borrower_sessions)
+export const investorSessions = mysqlTable("investor_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  token: varchar("token", { length: 128 }).notNull().unique(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_investor_sessions_token").on(t.token),
+  index("idx_investor_sessions_investorId").on(t.investorId),
+]);
+export type InvestorSession = typeof investorSessions.$inferSelect;
+export type InsertInvestorSession = typeof investorSessions.$inferInsert;
+
+// OTP codes for investor portal email-based login (mirrors borrower_otp_codes)
+export const investorOtpCodes = mysqlTable("investor_otp_codes", {
+  id: int("id").autoincrement().primaryKey(),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  email: varchar("email", { length: 255 }).notNull(),
+  code: varchar("code", { length: 10 }).notNull(),
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+  attempts: int("attempts").default(0).notNull(),
+  lockedUntil: timestamp("lockedUntil"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_investor_otp_investorId").on(t.investorId),
+  index("idx_investor_otp_email").on(t.email),
+]);
+export type InvestorOtpCode = typeof investorOtpCodes.$inferSelect;
+export type InsertInvestorOtpCode = typeof investorOtpCodes.$inferInsert;
+
+// Investor portal access log (mirrors borrower_access_log)
+export const investorAccessLog = mysqlTable("investor_access_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  investorId: int("investorId").notNull(),
+  investorEmail: varchar("investorEmail", { length: 320 }).notNull(),
+  investorName: varchar("investorName", { length: 300 }),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  userAgent: varchar("userAgent", { length: 500 }),
+  sessionToken: varchar("sessionToken", { length: 120 }),
+  loggedInAt: bigint("loggedInAt", { mode: "number" }).notNull(),
+}, (t) => [
+  index("idx_ial_tenantId").on(t.tenantId),
+  index("idx_ial_investorId").on(t.investorId),
+  index("idx_ial_loggedInAt").on(t.loggedInAt),
+  index("idx_ial_investorEmail").on(t.investorEmail),
+]);
+export type InvestorAccessLog = typeof investorAccessLog.$inferSelect;
+export type InsertInvestorAccessLog = typeof investorAccessLog.$inferInsert;

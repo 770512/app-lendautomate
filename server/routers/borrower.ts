@@ -238,8 +238,15 @@ export const borrowerRouter = router({
     }))
     .mutation(async ({ input }) => {
       const result = await verifyBorrowerOtp(input.email, input.code);
-      if (result === "locked") {
-        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Too many failed attempts. Your account has been temporarily locked for 30 minutes. Please try again later or request a new code." });
+      if (result && typeof result === "object" && "locked" in result) {
+        const lockedUntilMs = result.lockedUntil instanceof Date ? result.lockedUntil.getTime() : Number(result.lockedUntil);
+        const remainingMs = lockedUntilMs - Date.now();
+        const remainingMinutes = Math.max(1, Math.ceil(remainingMs / 60000));
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Too many failed attempts. Your account has been temporarily locked. Please try again in ${remainingMinutes} minute${remainingMinutes !== 1 ? "s" : ""}.`,
+          cause: { lockedUntilMs },
+        });
       }
       if (!result) {
         // Brute-force detection: count failed attempts in the last 10 minutes

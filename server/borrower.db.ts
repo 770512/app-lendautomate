@@ -239,7 +239,7 @@ export async function createBorrowerOtp(
 export async function verifyBorrowerOtp(
   email: string,
   code: string
-): Promise<{ loanId: number; tenantId: number } | null | "locked"> {
+): Promise<{ loanId: number; tenantId: number } | null | { locked: true; lockedUntil: Date }> {
   const db = await getDb();
   if (!db) return null;
 
@@ -270,7 +270,7 @@ export async function verifyBorrowerOtp(
       ))
       .orderBy(sql`${borrowerOtpCodes.createdAt} DESC`)
       .limit(1);
-    if (lockedOtp) return "locked";
+    if (lockedOtp) return { locked: true, lockedUntil: lockedOtp.lockedUntil as Date };
     return null;
   }
 

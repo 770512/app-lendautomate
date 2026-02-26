@@ -1,14 +1,22 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { TRPCClientError } from "@trpc/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Building2, Lock, FileText, Mail, KeyRound } from "lucide-react";
+import { Building2, Lock, FileText, Mail, KeyRound, Clock } from "lucide-react";
 import { toast } from "sonner";
+
+/** Format remaining seconds as MM:SS */
+function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 export default function BorrowerLogin() {
   const [, navigate] = useLocation();
@@ -28,11 +36,34 @@ export default function BorrowerLogin() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpRememberMe, setOtpRememberMe] = useState(false);
 
+  // Lockout countdown state
+  const [lockedUntilMs, setLockedUntilMs] = useState<number | null>(null);
+  const [countdownSeconds, setCountdownSeconds] = useState(0);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   useEffect(() => {
     const params = new URLSearchParams(search);
     const loan = params.get("loan");
     if (loan) { setLoanNumber(loan); setOtpLoanNumber(loan); }
   }, [search]);
+
+  // Start or restart the countdown whenever lockedUntilMs changes
+  useEffect(() => {
+    if (countdownRef.current) clearInterval(countdownRef.current);
+    if (!lockedUntilMs) { setCountdownSeconds(0); return; }
+
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((lockedUntilMs - Date.now()) / 1000));
+      setCountdownSeconds(remaining);
+      if (remaining <= 0) {
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        setLockedUntilMs(null);
+      }
+    };
+    tick(); // run immediately
+    countdownRef.current = setInterval(tick, 1000);
+    return () => { if (countdownRef.current) clearInterval(countdownRef.current); };
+  }, [lockedUntilMs]);
 
   const { data: branding } = trpc.borrower.getBranding.useQuery({});
   // Default to true while loading so the form isn't flash-disabled on first render
@@ -60,7 +91,21 @@ export default function BorrowerLogin() {
       else sessionStorage.setItem("borrower_token", token);
       navigate("/borrower/portal");
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => {
+      // Extract lockedUntilMs from the tRPC error cause if present
+      if (e instanceof TRPCClientError && e.data?.httpStatus === 429) {
+        // Try to get lockedUntilMs from the cause embedded in the error shape
+        const cause = (e as any).cause as { lockedUntilMs?: number } | undefined;
+        const ms = cause?.lockedUntilMs;
+        if (ms && ms > Date.now()) {
+          setLockedUntilMs(ms);
+        } else {
+          // Fallback: assume 30 min from now
+          setLockedUntilMs(Date.now() + 30 * 60 * 1000);
+        }
+      }
+      toast.error(e.message);
+    },
   });
 
   const handleLastNameSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -77,9 +122,12 @@ export default function BorrowerLogin() {
 
   const handleVerifyOtp = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (lockedUntilMs && lockedUntilMs > Date.now()) return; // guard: don't submit while locked
     if (otpCode.length !== 6) { toast.error("Please enter the 6-digit code from your email."); return; }
     verifyOtpMutation.mutate({ email: otpEmail.trim(), code: otpCode.trim(), rememberMe: otpRememberMe });
   };
+
+  const isLocked = !!lockedUntilMs && lockedUntilMs > Date.now();
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
@@ -113,6 +161,27 @@ export default function BorrowerLogin() {
               <span className="text-amber-400 font-semibold text-sm">Portal Temporarily Unavailable</span>
             </div>
             <p className="text-slate-300 text-sm">The borrower portal has been temporarily disabled by your lender. Please contact them directly for assistance.</p>
+          </div>
+        )}
+
+        {/* OTP Lockout banner */}
+        {isLocked && (
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-5 py-4">
+            <div className="flex items-center gap-3">
+              <div className="shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-red-500/20 border border-red-500/30">
+                <Clock className="h-5 w-5 text-red-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-red-300 font-semibold text-sm">Account Temporarily Locked</p>
+                <p className="text-slate-400 text-xs mt-0.5">Too many failed attempts. Please wait before trying again.</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className="text-2xl font-mono font-bold text-red-300 tabular-nums">
+                  {formatCountdown(countdownSeconds)}
+                </div>
+                <div className="text-xs text-slate-500">remaining</div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -176,16 +245,34 @@ export default function BorrowerLogin() {
                     <p className="text-slate-400 text-sm">A 6-digit code was sent to <span className="text-teal-400 font-medium">{otpEmail}</span>. It expires in 10 minutes.</p>
                     <div>
                       <Label className="text-slate-300">Login Code</Label>
-                      <Input className="mt-1 bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500 focus:border-teal-500 text-center text-2xl tracking-widest font-mono" placeholder="000000" value={otpCode} onChange={e => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))} maxLength={6} inputMode="numeric" autoComplete="one-time-code" />
+                      <Input
+                        className="mt-1 bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500 focus:border-teal-500 text-center text-2xl tracking-widest font-mono disabled:opacity-50 disabled:cursor-not-allowed"
+                        placeholder="000000"
+                        value={otpCode}
+                        onChange={e => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        maxLength={6}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        disabled={isLocked}
+                      />
                     </div>
                     <div className="flex items-center gap-2">
-                      <Checkbox id="otp-remember-me" checked={otpRememberMe} onCheckedChange={(v) => setOtpRememberMe(v === true)} className="border-slate-500 data-[state=checked]:bg-teal-600 data-[state=checked]:border-teal-600" />
+                      <Checkbox id="otp-remember-me" checked={otpRememberMe} onCheckedChange={(v) => setOtpRememberMe(v === true)} className="border-slate-500 data-[state=checked]:bg-teal-600 data-[state=checked]:border-teal-600" disabled={isLocked} />
                       <label htmlFor="otp-remember-me" className="text-sm text-slate-400 cursor-pointer select-none">Remember me for 30 days</label>
                     </div>
-                    <Button type="submit" className="w-full text-white" style={{ background: brandColor }} disabled={verifyOtpMutation.isPending}>
-                      {verifyOtpMutation.isPending ? "Verifying..." : "Verify & Sign In"}
+                    <Button
+                      type="submit"
+                      className="w-full text-white"
+                      style={{ background: isLocked ? "#64748b" : brandColor }}
+                      disabled={verifyOtpMutation.isPending || isLocked}
+                    >
+                      {isLocked
+                        ? `Locked — try again in ${formatCountdown(countdownSeconds)}`
+                        : verifyOtpMutation.isPending
+                          ? "Verifying..."
+                          : "Verify & Sign In"}
                     </Button>
-                    <button type="button" className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors" onClick={() => { setOtpSent(false); setOtpCode(""); }}>
+                    <button type="button" className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors" onClick={() => { setOtpSent(false); setOtpCode(""); setLockedUntilMs(null); }}>
                       ← Use a different email or resend code
                     </button>
                   </form>
