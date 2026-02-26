@@ -237,9 +237,50 @@ export default function FeeAnalytics() {
 
   // Reminder log
   const [reminderLogOffset, setReminderLogOffset] = useState(0);
+  const [reminderSearch, setReminderSearch] = useState("");
+  const [reminderSearchInput, setReminderSearchInput] = useState("");
+  const [reminderStatusFilter, setReminderStatusFilter] = useState<"all" | "sent" | "failed">("all");
   const REMINDER_LOG_PAGE = 10;
   const { data: reminderLog, isLoading: reminderLogLoading, refetch: refetchReminderLog } =
-    trpc.productFeeDefaults.getFeeReminderLog.useQuery({ limit: REMINDER_LOG_PAGE, offset: reminderLogOffset });
+    trpc.productFeeDefaults.getFeeReminderLog.useQuery({
+      limit: REMINDER_LOG_PAGE,
+      offset: reminderLogOffset,
+      search: reminderSearch || undefined,
+      statusFilter: reminderStatusFilter,
+    });
+
+  const retryReminderMutation = trpc.productFeeDefaults.retryFeeReminder.useMutation({
+    onSuccess: () => { toast.success("Reminder resent successfully"); refetchReminderLog(); },
+    onError: (err) => toast.error(`Retry failed: ${err.message}`),
+  });
+
+  const handleReminderSearch = () => {
+    setReminderSearch(reminderSearchInput);
+    setReminderLogOffset(0);
+  };
+
+  const handleExportReminderCsv = () => {
+    if (!reminderLog || reminderLog.length === 0) { toast.error("No data to export"); return; }
+    const headers = ["Loan #", "Recipient Name", "Recipient Email", "Trigger", "Status", "Error", "Date"];
+    const rows = reminderLog.map(e => [
+      e.loanNumber ?? "",
+      e.recipientName ?? "",
+      e.recipientEmail,
+      e.triggeredBy,
+      e.sent ? "Sent" : "Failed",
+      e.errorMessage ?? "",
+      new Date(e.sentAt).toLocaleString(),
+    ]);
+    const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `reminder-log-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Reminder log exported");
+  };
 
   const retryMutation = trpc.productFeeDefaults.retryFeeReceipt.useMutation({
     onSuccess: () => { toast.success("Receipt resent successfully"); refetchLog(); },
@@ -576,12 +617,41 @@ export default function FeeAnalytics() {
       {activeTab === "reminders" && (
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <CardTitle className="text-sm font-semibold">Automated Reminder Log</CardTitle>
-              <Button variant="ghost" size="sm" onClick={() => { setReminderLogOffset(0); refetchReminderLog(); }} className="h-7 text-xs gap-1">
-                <RefreshCw className="w-3 h-3" />
-                Refresh
-              </Button>
+              <div className="flex items-center gap-2 flex-wrap">
+                {/* Search */}
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    placeholder="Search loan #, name, email…"
+                    value={reminderSearchInput}
+                    onChange={e => setReminderSearchInput(e.target.value)}
+                    onKeyDown={e => e.key === "Enter" && handleReminderSearch()}
+                    className="h-7 text-xs px-2 rounded border border-input bg-background w-44 focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={handleReminderSearch}>Search</Button>
+                  {reminderSearch && (
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReminderSearch(""); setReminderSearchInput(""); setReminderLogOffset(0); }}>Clear</Button>
+                  )}
+                </div>
+                {/* Status filter */}
+                <select
+                  value={reminderStatusFilter}
+                  onChange={e => { setReminderStatusFilter(e.target.value as "all" | "sent" | "failed"); setReminderLogOffset(0); }}
+                  className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                >
+                  <option value="all">All</option>
+                  <option value="sent">Sent</option>
+                  <option value="failed">Failed</option>
+                </select>
+                <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={handleExportReminderCsv}>
+                  <Download className="w-3 h-3" />Export CSV
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => { setReminderLogOffset(0); refetchReminderLog(); }} className="h-7 text-xs gap-1">
+                  <RefreshCw className="w-3 h-3" />Refresh
+                </Button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="pt-0">
@@ -606,7 +676,7 @@ export default function FeeAnalytics() {
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Trigger</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
-                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Deal</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -630,15 +700,28 @@ export default function FeeAnalytics() {
                             {new Date(entry.sentAt).toLocaleString()}
                           </td>
                           <td className="px-4 py-2.5">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 text-xs"
-                              onClick={() => setDrillDownDealId(entry.dealId)}
-                            >
-                              View
-                              <ChevronRight className="w-3 h-3 ml-0.5" />
-                            </Button>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-xs"
+                                onClick={() => setDrillDownDealId(entry.dealId)}
+                              >
+                                View<ChevronRight className="w-3 h-3 ml-0.5" />
+                              </Button>
+                              {!entry.sent && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-6 text-xs gap-1 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400"
+                                  disabled={retryReminderMutation.isPending}
+                                  onClick={() => retryReminderMutation.mutate({ logId: entry.id })}
+                                >
+                                  {retryReminderMutation.isPending ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <RefreshCw className="w-2.5 h-2.5" />}
+                                  Retry
+                                </Button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}

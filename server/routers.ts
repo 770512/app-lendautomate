@@ -2524,6 +2524,8 @@ const productFeeDefaultsRouter = router({
   getFeeReminderLog: protectedProcedure
     .input(z.object({
       dealId: z.number().optional(),
+      search: z.string().optional(),
+      statusFilter: z.enum(["all", "sent", "failed"]).default("all"),
       limit: z.number().int().min(1).max(200).default(50),
       offset: z.number().int().min(0).default(0),
     }))
@@ -2532,8 +2534,18 @@ const productFeeDefaultsRouter = router({
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const conditions = [eq(feeReminderLog.tenantId, tenantId)];
+      const conditions: any[] = [eq(feeReminderLog.tenantId, tenantId)];
       if (input.dealId !== undefined) conditions.push(eq(feeReminderLog.dealId, input.dealId));
+      if (input.statusFilter === "sent") conditions.push(eq(feeReminderLog.sent, true));
+      if (input.statusFilter === "failed") conditions.push(eq(feeReminderLog.sent, false));
+      if (input.search && input.search.trim() !== "") {
+        const q = `%${input.search.trim()}%`;
+        conditions.push(or(
+          like(feeReminderLog.loanNumber, q),
+          like(feeReminderLog.recipientName, q),
+          like(feeReminderLog.recipientEmail, q),
+        ));
+      }
       const rows = await db
         .select()
         .from(feeReminderLog)
@@ -2542,6 +2554,58 @@ const productFeeDefaultsRouter = router({
         .limit(input.limit)
         .offset(input.offset);
       return rows;
+    }),
+
+  retryFeeReminder: protectedProcedure
+    .input(z.object({ logId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Fetch the original log row
+      const [logRow] = await db
+        .select()
+        .from(feeReminderLog)
+        .where(and(eq(feeReminderLog.id, input.logId), eq(feeReminderLog.tenantId, tenantId)))
+        .limit(1);
+      if (!logRow) throw new TRPCError({ code: "NOT_FOUND", message: "Reminder log entry not found" });
+      if (logRow.sent) throw new TRPCError({ code: "BAD_REQUEST", message: "This reminder was already sent successfully" });
+      // Fetch tenant settings for email template
+      const [settings] = await db
+        .select()
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      const subject = (settings as any)?.feeReminderEmailSubject || `Reminder: Outstanding Fees — Loan ${logRow.loanNumber ?? ""}`;
+      const defaultBody = `<p>Dear ${logRow.recipientName ?? "Borrower"},</p><p>This is a reminder that you have outstanding fees on loan <strong>${logRow.loanNumber ?? ""}</strong>. Please contact us to resolve them.</p>`;
+      const rawBody = (settings as any)?.feeReminderEmailBody || defaultBody;
+      const body = rawBody
+        .replace(/\{\{borrowerName\}\}/g, logRow.recipientName ?? "Borrower")
+        .replace(/\{\{loanNumber\}\}/g, logRow.loanNumber ?? "")
+        .replace(/\{\{amount\}\}/g, "")
+        .replace(/\{\{daysOverdue\}\}/g, "");
+      let sent = false;
+      let errorMessage: string | null = null;
+      try {
+        await sendEmail({ to: logRow.recipientEmail, subject, html: body });
+        sent = true;
+      } catch (err: any) {
+        errorMessage = err?.message ?? "Unknown error";
+      }
+      // Insert a new log row for the retry
+      await db.insert(feeReminderLog).values({
+        tenantId,
+        dealId: logRow.dealId,
+        loanNumber: logRow.loanNumber,
+        recipientEmail: logRow.recipientEmail,
+        recipientName: logRow.recipientName,
+        triggeredBy: "manual",
+        sent,
+        errorMessage,
+      });
+      if (!sent) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: errorMessage ?? "Failed to send reminder" });
+      return { success: true };
     }),
 });
 // ─────────────────────────────────────────────
