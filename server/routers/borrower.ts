@@ -22,6 +22,7 @@ import { eq, and, desc, asc } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
+import { sendSms, formatOtpSms } from "../sms";
 import {
   buildBorrowerPortalInviteEmail,
   buildBorrowerMessageToLenderEmail,
@@ -112,6 +113,7 @@ export const borrowerRouter = router({
       loanNumber: z.string().min(1).max(50),
       email: z.string().email(),
       tenantId: z.number().int().positive().optional(),
+      channel: z.enum(["email", "sms"]).optional().default("email"),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -135,7 +137,7 @@ export const borrowerRouter = router({
       }
       // Find loan by number + email
       const [loan] = await db
-        .select({ id: loans.id, tenantId: loans.tenantId, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber })
+        .select({ id: loans.id, tenantId: loans.tenantId, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber, borrowerPhone: loans.borrowerPhone })
         .from(loans)
         .where(
           and(
@@ -163,12 +165,34 @@ export const borrowerRouter = router({
         borrowerPortalPrimaryColor: tenantSettings.borrowerPortalPrimaryColor,
         borrowerPortalCompanyName: tenantSettings.borrowerPortalCompanyName,
         borrowerPortalSupportEmail: tenantSettings.borrowerPortalSupportEmail,
+        twilioAccountSid: tenantSettings.twilioAccountSid,
+        twilioAuthToken: tenantSettings.twilioAuthToken,
+        twilioFromNumber: tenantSettings.twilioFromNumber,
+        smsOtpEnabled: tenantSettings.smsOtpEnabled,
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, loan.tenantId)).limit(1);
       const brandColor = brandSettings?.borrowerPortalPrimaryColor ?? tenant?.primaryColor ?? "#1e3a5f";
       const brandName = brandSettings?.borrowerPortalCompanyName ?? tenant?.name ?? "Your Lender";
       const brandLogoUrl = brandSettings?.borrowerPortalLogoUrl ?? tenant?.logoUrl ?? null;
       const supportEmail = brandSettings?.borrowerPortalSupportEmail ?? null;
 
+      // Send OTP via SMS or email
+      if (input.channel === "sms") {
+        const phone = loan.borrowerPhone;
+        if (!phone) throw new TRPCError({ code: "BAD_REQUEST", message: "No phone number on file for this loan. Please use email login." });
+        if (!brandSettings?.smsOtpEnabled || !brandSettings.twilioAccountSid || !brandSettings.twilioAuthToken || !brandSettings.twilioFromNumber) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "SMS OTP is not enabled for this portal. Please use email login." });
+        }
+        const smsResult = await sendSms(
+          { accountSid: brandSettings.twilioAccountSid, authToken: brandSettings.twilioAuthToken, fromNumber: brandSettings.twilioFromNumber },
+          phone,
+          formatOtpSms(code, brandName),
+        );
+        if (!smsResult.success) {
+          console.error("[SMS OTP] Failed to send:", smsResult.error);
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to send SMS. Please try email login." });
+        }
+        return { success: true, channel: "sms" as const };
+      }
       // Send branded OTP email
       await sendEmail({
         to: input.email,
@@ -203,27 +227,27 @@ export const borrowerRouter = router({
       return { success: true };
     }),
 
-  verifyOtp: publicProcedure
+    verifyOtp: publicProcedure
     .input(z.object({
       email: z.string().email(),
       code: z.string().length(6),
       rememberMe: z.boolean().optional().default(false),
+      method: z.enum(["email_otp", "sms_otp"]).optional().default("email_otp"),
+      ipAddress: z.string().max(45).optional(),
+      userAgent: z.string().max(500).optional(),
     }))
     .mutation(async ({ input }) => {
       const result = await verifyBorrowerOtp(input.email, input.code);
       if (!result) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired code. Please request a new one." });
-
       // Create session
-      const { borrowerSessions } = await import("../../drizzle/schema");
+      const { borrowerSessions, borrowerAccessLog, loans } = await import("../../drizzle/schema");
       const { getDb: getDbInner } = await import("../db");
       const crypto = await import("crypto");
       const db = await getDbInner();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-
       const token = crypto.randomBytes(48).toString("hex");
       const ttlMs = input.rememberMe ? 30 * 24 * 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
       const expiresAt = new Date(Date.now() + ttlMs);
-
       const { eq: eqInner } = await import("drizzle-orm");
       await db.insert(borrowerSessions).values({
         loanId: result.loanId,
@@ -231,7 +255,22 @@ export const borrowerRouter = router({
         token,
         expiresAt,
       });
-
+      // Fetch loan meta for access log (non-critical)
+      const [loanMeta] = await db.select({ loanNumber: loans.loanNumber, firstName: loans.borrowerFirstName, lastName: loans.borrowerLastName })
+        .from(loans).where(eqInner(loans.id, result.loanId)).limit(1).catch(() => [null]);
+      // Write access log entry (non-blocking)
+      db.insert(borrowerAccessLog).values({
+        tenantId: result.tenantId,
+        loanId: result.loanId,
+        loanNumber: loanMeta?.loanNumber ?? null,
+        borrowerEmail: input.email,
+        borrowerName: loanMeta ? `${loanMeta.firstName} ${loanMeta.lastName}`.trim() : null,
+        method: input.method,
+        ipAddress: input.ipAddress ?? null,
+        userAgent: input.userAgent ?? null,
+        sessionToken: token.slice(0, 20),
+        loggedInAt: Date.now(),
+      }).catch((e: unknown) => console.error("[AccessLog] insert failed:", e));
       return { token };
     }),
 
@@ -709,15 +748,16 @@ export const borrowerRouter = router({
         verified: tenantSettings.borrowerPortalCustomDomainVerified,
         verifiedAt: tenantSettings.borrowerPortalCustomDomainVerifiedAt,
         txtRecord: tenantSettings.borrowerPortalCustomDomainTxtRecord,
+        staleAt: tenantSettings.borrowerPortalCustomDomainStaleAt,
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
       return {
         customDomain: settings?.customDomain ?? null,
         verified: settings?.verified ?? false,
         verifiedAt: settings?.verifiedAt ?? null,
         txtRecord: settings?.txtRecord ?? null,
+        staleAt: settings?.staleAt ?? null,
       };
     }),
-
   /** Protected — save or clear a custom domain; generates a TXT verification token. */
   updateCustomDomain: protectedProcedure
     .input(z.object({ customDomain: z.string().max(253).nullable() }))
@@ -771,6 +811,53 @@ export const borrowerRouter = router({
       };
     }),
 
+  // ── Domain Re-verification Check ─────────────────────────────────────────
+  recheckCustomDomain: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [settings] = await db.select({
+        customDomain: tenantSettings.borrowerPortalCustomDomain,
+        txtRecord: tenantSettings.borrowerPortalCustomDomainTxtRecord,
+        verified: tenantSettings.borrowerPortalCustomDomainVerified,
+        staleAt: tenantSettings.borrowerPortalCustomDomainStaleAt,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      if (!settings?.customDomain || !settings.txtRecord) {
+        return { status: "no_domain" as const };
+      }
+      // Attempt DNS TXT lookup via Google DNS-over-HTTPS
+      let txtFound = false;
+      try {
+        const dnsUrl = `https://dns.google/resolve?name=_manus-verify.${settings.customDomain}&type=TXT`;
+        const resp = await fetch(dnsUrl, { signal: AbortSignal.timeout(5000) });
+        if (resp.ok) {
+          const json = await resp.json() as { Answer?: Array<{ data: string }> };
+          const answers = json.Answer ?? [];
+          txtFound = answers.some((a) => a.data.replace(/"/g, "").trim() === settings.txtRecord);
+        }
+      } catch {
+        // DNS lookup failed — treat as inconclusive, don't mark stale
+        return { status: "inconclusive" as const, verified: settings.verified ?? false };
+      }
+      if (txtFound) {
+        // TXT record still present — re-verify and clear stale flag
+        await db.update(tenantSettings).set({
+          borrowerPortalCustomDomainVerified: true,
+          borrowerPortalCustomDomainVerifiedAt: Date.now(),
+          borrowerPortalCustomDomainStaleAt: null,
+        }).where(eq(tenantSettings.tenantId, tenantId));
+        return { status: "verified" as const };
+      } else {
+        // TXT record missing — mark as stale
+        await db.update(tenantSettings).set({
+          borrowerPortalCustomDomainVerified: false,
+          borrowerPortalCustomDomainStaleAt: Date.now(),
+        }).where(eq(tenantSettings.tenantId, tenantId));
+        return { status: "stale" as const };
+      }
+    }),
+
   /** Protected — upload a logo image for the borrower portal. */
   uploadBrandingLogo: protectedProcedure
     .input(z.object({
@@ -790,5 +877,70 @@ export const borrowerRouter = router({
         await db.update(tenantSettings).set({ borrowerPortalLogoUrl: url }).where(eq(tenantSettings.tenantId, tenantId));
       }
       return { url };
+    }),
+
+  // ── Access Log ─────────────────────────────────────────────────────────────
+  getAccessLog: protectedProcedure
+    .input(z.object({
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(25),
+      search: z.string().max(200).optional(),
+      method: z.enum(["email_otp", "sms_otp", "all"]).optional().default("all"),
+      fromTs: z.number().int().optional(),
+      toTs: z.number().int().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { rows: [], total: 0, page: input.page, pageSize: input.pageSize };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { borrowerAccessLog } = await import("../../drizzle/schema");
+      const { and: andFn, eq: eqFn, like, gte: gteFn, lte, desc: descFn, count: countFn } = await import("drizzle-orm");
+      const conditions = [eqFn(borrowerAccessLog.tenantId, tenantId)];
+      if (input.method !== "all") conditions.push(eqFn(borrowerAccessLog.method, input.method));
+      if (input.search) conditions.push(like(borrowerAccessLog.borrowerEmail, `%${input.search}%`));
+      if (input.fromTs) conditions.push(gteFn(borrowerAccessLog.loggedInAt, input.fromTs));
+      if (input.toTs) conditions.push(lte(borrowerAccessLog.loggedInAt, input.toTs));
+      const where = andFn(...conditions);
+      const [{ total }] = await db.select({ total: countFn() }).from(borrowerAccessLog).where(where);
+      const rows = await db.select().from(borrowerAccessLog).where(where)
+        .orderBy(descFn(borrowerAccessLog.loggedInAt))
+        .limit(input.pageSize).offset((input.page - 1) * input.pageSize);
+      return { rows, total, page: input.page, pageSize: input.pageSize };
+    }),
+
+  // ── Twilio / SMS OTP Settings ───────────────────────────────────────────────
+  updateTwilioSettings: protectedProcedure
+    .input(z.object({
+      twilioAccountSid: z.string().max(100).optional(),
+      twilioAuthToken: z.string().max(100).optional(),
+      twilioFromNumber: z.string().max(30).optional(),
+      smsOtpEnabled: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const patch: Record<string, unknown> = {};
+      if (input.twilioAccountSid !== undefined) patch.twilioAccountSid = input.twilioAccountSid || null;
+      if (input.twilioAuthToken !== undefined) patch.twilioAuthToken = input.twilioAuthToken || null;
+      if (input.twilioFromNumber !== undefined) patch.twilioFromNumber = input.twilioFromNumber || null;
+      if (input.smsOtpEnabled !== undefined) patch.smsOtpEnabled = input.smsOtpEnabled;
+      if (Object.keys(patch).length === 0) return { success: true };
+      await db.update(tenantSettings).set(patch).where(eq(tenantSettings.tenantId, tenantId));
+      return { success: true };
+    }),
+
+  getTwilioSettings: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return null;
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [row] = await db.select({
+        twilioAccountSid: tenantSettings.twilioAccountSid,
+        twilioFromNumber: tenantSettings.twilioFromNumber,
+        smsOtpEnabled: tenantSettings.smsOtpEnabled,
+        // Note: authToken is NOT returned to the frontend for security
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      return row ?? null;
     }),
 });

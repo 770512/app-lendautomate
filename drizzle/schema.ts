@@ -247,6 +247,12 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   borrowerPortalCustomDomainVerified: boolean("borrowerPortalCustomDomainVerified").default(false).notNull(),
   borrowerPortalCustomDomainVerifiedAt: bigint("borrowerPortalCustomDomainVerifiedAt", { mode: "number" }),
   borrowerPortalCustomDomainTxtRecord: varchar("borrowerPortalCustomDomainTxtRecord", { length: 100 }),
+  borrowerPortalCustomDomainStaleAt: bigint("borrowerPortalCustomDomainStaleAt", { mode: "number" }),
+  // SMS OTP (Twilio)
+  twilioAccountSid: varchar("twilioAccountSid", { length: 100 }),
+  twilioAuthToken: varchar("twilioAuthToken", { length: 100 }),
+  twilioFromNumber: varchar("twilioFromNumber", { length: 30 }),
+  smsOtpEnabled: boolean("smsOtpEnabled").default(false).notNull(),
   // Broker Portal Branding
   brokerPortalEnabled: boolean("brokerPortalEnabled").default(true).notNull(),
   brokerPortalLogoUrl: text("brokerPortalLogoUrl"),
@@ -2814,3 +2820,25 @@ export const feeReminderLog = mysqlTable("fee_reminder_log", {
 ]);
 export type FeeReminderLog = typeof feeReminderLog.$inferSelect;
 export type InsertFeeReminderLog = typeof feeReminderLog.$inferInsert;
+
+// ── Borrower Access Log ────────────────────────────────────────────────────
+export const borrowerAccessLog = mysqlTable("borrower_access_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  loanId: int("loanId").notNull(),
+  loanNumber: varchar("loanNumber", { length: 50 }),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }).notNull(),
+  borrowerName: varchar("borrowerName", { length: 300 }),
+  method: mysqlEnum("method", ["email_otp", "sms_otp"]).notNull().default("email_otp"),
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  userAgent: varchar("userAgent", { length: 500 }),
+  sessionToken: varchar("sessionToken", { length: 120 }),
+  loggedInAt: bigint("loggedInAt", { mode: "number" }).notNull(),
+}, (t) => [
+  index("idx_bal_tenantId").on(t.tenantId),
+  index("idx_bal_loanId").on(t.loanId),
+  index("idx_bal_loggedInAt").on(t.loggedInAt),
+  index("idx_bal_borrowerEmail").on(t.borrowerEmail),
+]);
+export type BorrowerAccessLog = typeof borrowerAccessLog.$inferSelect;
+export type InsertBorrowerAccessLog = typeof borrowerAccessLog.$inferInsert;

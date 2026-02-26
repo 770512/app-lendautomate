@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Building2, Upload, Palette, Eye, Save, RotateCcw, Mail, Globe,
-  CheckCircle, AlertCircle, ExternalLink, Smartphone,
+  CheckCircle, AlertCircle, ExternalLink, Smartphone, AlertTriangle,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -137,6 +137,15 @@ export default function BorrowerPortalBranding() {
     onSuccess: (data) => { refetchDomain(); toast.success(data.message); },
     onError: (e) => toast.error(e.message),
     onSettled: () => setVerifying(false),
+  });
+  const recheckCustomDomainMutation = trpc.borrower.recheckCustomDomain.useMutation({
+    onSuccess: (data) => {
+      refetchDomain();
+      if (data.status === "verified") toast.success("Domain TXT record confirmed — still verified.");
+      else if (data.status === "stale") toast.error("TXT record not found. Domain marked as unverified.");
+      else if (data.status === "inconclusive") toast.warning("DNS lookup inconclusive. Try again in a few minutes.");
+    },
+    onError: (e) => toast.error(e.message),
   });
   useEffect(() => {
     if (customDomainData?.customDomain !== undefined) {
@@ -493,11 +502,22 @@ export default function BorrowerPortalBranding() {
                       }}
                     >{copyDomainDone ? "Copied!" : "Copy"}</Button>
                   </div>
+                  {/* Stale domain warning */}
+                  {customDomainData.staleAt && (
+                    <div className="flex items-center gap-2 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-3 py-2 mb-2 text-xs text-amber-700 dark:text-amber-400">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>TXT record not found during last check ({new Date(customDomainData.staleAt).toLocaleDateString()}). Re-add the record and re-verify.</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2 pt-1">
                     {customDomainData.verified ? (
                       <div className="flex items-center gap-1.5 text-xs text-emerald-600">
                         <CheckCircle className="h-3.5 w-3.5" />
                         Verified{customDomainData.verifiedAt ? ` on ${new Date(customDomainData.verifiedAt).toLocaleDateString()}` : ""}
+                        <Button size="sm" variant="ghost" className="text-xs h-6 px-2 ml-1 text-muted-foreground"
+                          disabled={recheckCustomDomainMutation.isPending}
+                          onClick={() => recheckCustomDomainMutation.mutate()}
+                        >{recheckCustomDomainMutation.isPending ? "Checking…" : "Re-check"}</Button>
                       </div>
                     ) : (
                       <Button size="sm" variant="outline" className="text-xs h-7"

@@ -470,6 +470,13 @@
       "when": 1772101034052,
       "tag": "0066_material_rockslide",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "5",
+      "when": 1772101758213,
+      "tag": "0067_broad_speedball",
+      "breakpoints": true
     }
   ]
 }

@@ -79,6 +79,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Borrower Portal", href: "/borrower", icon: Home },
       { label: "Borrower Messages", href: "/borrower-messages", icon: MessageSquare, productKey: "loans" },
       { label: "Portal Branding", href: "/borrower-portal-branding", icon: Palette },
+      { label: "Access Log", href: "/borrower-access-log", icon: ShieldCheck },
     ],
   },
   {
