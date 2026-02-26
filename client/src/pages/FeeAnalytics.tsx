@@ -45,6 +45,7 @@ interface SavedPreset {
   useCount?: number;    // number of times applied
   labelColor?: string;  // hex or named colour, e.g. "#ef4444"
   pinned?: boolean;     // pinned presets always sort to the top
+  description?: string; // optional free-text note about the preset's purpose
 }
 
 function loadFilters(): PersistedFilters | null {
@@ -785,6 +786,23 @@ export default function FeeAnalytics() {
     persistPresets(updated);
     setRenamingPresetId(null);
     toast.success("Preset renamed");
+  }
+
+  // ── Preset description editing ────────────────────────────────────────────────────
+  const [editingDescId, setEditingDescId] = useState<string | null>(null);
+  const [descValue, setDescValue] = useState("");
+
+  function startEditDesc(preset: SavedPreset) {
+    setEditingDescId(preset.id);
+    setDescValue(preset.description ?? "");
+  }
+
+  function commitDesc(id: string) {
+    const description = descValue.trim() || undefined;
+    const updated = savedPresets.map(p => p.id === id ? { ...p, description } : p);
+    setSavedPresets(updated);
+    persistPresets(updated);
+    setEditingDescId(null);
   }
 
   // ── Preset pin / colour / useCount helpers ─────────────────────────────────
@@ -2053,6 +2071,36 @@ export default function FeeAnalytics() {
                               )}
                             </p>
                           </button>
+                          {/* Description — display or inline edit */}
+                          {editingDescId === preset.id ? (
+                            <div className="mt-2 flex gap-1.5 items-start" onClick={e => e.stopPropagation()}>
+                              <textarea
+                                autoFocus
+                                rows={2}
+                                maxLength={200}
+                                value={descValue}
+                                onChange={e => setDescValue(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); commitDesc(preset.id); }
+                                  if (e.key === "Escape") setEditingDescId(null);
+                                }}
+                                placeholder="e.g. Q1 overdue — check before board meeting"
+                                className="flex-1 text-xs rounded border bg-background px-2 py-1 resize-none focus:outline-none focus:ring-1 focus:ring-primary/50"
+                              />
+                              <div className="flex flex-col gap-1">
+                                <Button size="sm" className="h-6 px-2 text-[11px]" onClick={() => commitDesc(preset.id)}>Save</Button>
+                                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => setEditingDescId(null)}>Cancel</Button>
+                              </div>
+                            </div>
+                          ) : preset.description ? (
+                            <button
+                              className="mt-1.5 w-full text-left text-[11px] text-muted-foreground italic leading-relaxed hover:text-foreground transition-colors"
+                              onClick={e => { e.stopPropagation(); startEditDesc(preset); }}
+                              title="Click to edit description"
+                            >
+                              {preset.description}
+                            </button>
+                          ) : null}
                           <div className="mt-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
                             <Button
                               size="sm"
@@ -2070,6 +2118,16 @@ export default function FeeAnalytics() {
                               title="Apply preset and keep panel open to compare"
                             >
                               Apply &amp; Stay
+                            </Button>
+                            {/* Add / edit description */}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                              onClick={e => { e.stopPropagation(); startEditDesc(preset); }}
+                              title={preset.description ? "Edit note" : "Add a note"}
+                            >
+                              {preset.description ? "Edit note" : "+ Note"}
                             </Button>
                             {/* Colour label picker */}
                             <div className="flex gap-0.5 ml-1">
