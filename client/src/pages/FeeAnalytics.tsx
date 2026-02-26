@@ -809,11 +809,19 @@ export default function FeeAnalytics() {
     persistPresets(updated);
   }
 
-  // Pinned presets always sort to the top; within each group order is preserved
-  const sortedPresets = [
-    ...savedPresets.filter(p => p.pinned),
-    ...savedPresets.filter(p => !p.pinned),
-  ];
+  // ── Preset sort state ──────────────────────────────────────────────────────
+  const [sortByUsage, setSortByUsage] = useState(false);
+
+  // Pinned presets always sort to the top.
+  // Within the unpinned group, optionally sort by useCount descending.
+  const sortedPresets = (() => {
+    const pinned = savedPresets.filter(p => p.pinned);
+    const unpinned = savedPresets.filter(p => !p.pinned);
+    const sortedUnpinned = sortByUsage
+      ? [...unpinned].sort((a, b) => (b.useCount ?? 0) - (a.useCount ?? 0))
+      : unpinned;
+    return [...pinned, ...sortedUnpinned];
+  })();
 
   // ── Preset JSON export / import ──────────────────────────────────────────
   function exportPresetsAsJson() {
@@ -1960,9 +1968,23 @@ export default function FeeAnalytics() {
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">
-                  {savedPresets.length} saved preset{savedPresets.length !== 1 ? "s" : ""}
-                </p>
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                    {savedPresets.length} saved preset{savedPresets.length !== 1 ? "s" : ""}
+                  </p>
+                  <button
+                    onClick={() => setSortByUsage(v => !v)}
+                    className={`flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-colors ${
+                      sortByUsage
+                        ? "bg-primary/10 text-primary border-primary/30"
+                        : "text-muted-foreground border-muted-foreground/20 hover:border-muted-foreground/40"
+                    }`}
+                    title={sortByUsage ? "Currently sorted by most used — click to restore manual order" : "Sort by most used"}
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M7 12h10M11 18h2"/></svg>
+                    {sortByUsage ? "Most used" : "Sort: manual"}
+                  </button>
+                </div>
                 {sortedPresets.map(preset => (
                   <div
                     key={preset.id}
