@@ -238,7 +238,43 @@ export const borrowerRouter = router({
     }))
     .mutation(async ({ input }) => {
       const result = await verifyBorrowerOtp(input.email, input.code);
-      if (!result) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired code. Please request a new one." });
+      if (!result) {
+        // Brute-force detection: count failed attempts in the last 10 minutes
+        try {
+          const db = await getDb();
+          if (db) {
+            const { borrowerOtpCodes: otpTable } = await import("../../drizzle/schema");
+            const { and: andBf, eq: eqBf, gte: gteBf, sql: sqlBf, count: countBf } = await import("drizzle-orm");
+            const windowStart = new Date(Date.now() - 10 * 60 * 1000);
+            // Find the loanId for this email to scope the alert
+            const [recentOtp] = await db.select({ loanId: otpTable.loanId, tenantId: otpTable.tenantId })
+              .from(otpTable)
+              .where(andBf(
+                eqBf(otpTable.email, input.email.toLowerCase()),
+                gteBf(otpTable.createdAt, windowStart),
+              ))
+              .orderBy(sqlBf`${otpTable.createdAt} DESC`)
+              .limit(1);
+            if (recentOtp) {
+              const [{ failCount }] = await db.select({ failCount: countBf() })
+                .from(otpTable)
+                .where(andBf(
+                  eqBf(otpTable.loanId, recentOtp.loanId),
+                  gteBf(otpTable.createdAt, windowStart),
+                  sqlBf`${otpTable.attempts} > 0`,
+                ));
+              const THRESHOLD = 5;
+              if (Number(failCount) >= THRESHOLD) {
+                notifyOwner({
+                  title: "Suspicious Login Activity Detected",
+                  content: `${Number(failCount)} failed OTP attempts for email ${input.email} on loan #${recentOtp.loanId} in the last 10 minutes. This may indicate a brute-force attack. Please review the Borrower Access Log.`,
+                }).catch(() => {/* non-critical */});
+              }
+            }
+          }
+        } catch (_) {/* non-critical */}
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired code. Please request a new one." });
+      }
       // Create session
       const { borrowerSessions, borrowerAccessLog, loans } = await import("../../drizzle/schema");
       const { getDb: getDbInner } = await import("../db");
@@ -905,7 +941,47 @@ export const borrowerRouter = router({
       const rows = await db.select().from(borrowerAccessLog).where(where)
         .orderBy(descFn(borrowerAccessLog.loggedInAt))
         .limit(input.pageSize).offset((input.page - 1) * input.pageSize);
-      return { rows, total, page: input.page, pageSize: input.pageSize };
+       return { rows, total, page: input.page, pageSize: input.pageSize };
+    }),
+
+  getAccessLogCsv: protectedProcedure
+    .input(z.object({
+      search: z.string().max(200).optional(),
+      method: z.enum(["email_otp", "sms_otp", "all"]).optional().default("all"),
+      fromTs: z.number().int().optional(),
+      toTs: z.number().int().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { csv: "", count: 0 };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { borrowerAccessLog } = await import("../../drizzle/schema");
+      const { and: andFn, eq: eqFn, like, gte: gteFn, lte, desc: descFn } = await import("drizzle-orm");
+      const conditions = [eqFn(borrowerAccessLog.tenantId, tenantId)];
+      if (input.method !== "all") conditions.push(eqFn(borrowerAccessLog.method, input.method));
+      if (input.search) conditions.push(like(borrowerAccessLog.borrowerEmail, `%${input.search}%`));
+      if (input.fromTs) conditions.push(gteFn(borrowerAccessLog.loggedInAt, input.fromTs));
+      if (input.toTs) conditions.push(lte(borrowerAccessLog.loggedInAt, input.toTs));
+      const rows = await db.select().from(borrowerAccessLog)
+        .where(andFn(...conditions))
+        .orderBy(descFn(borrowerAccessLog.loggedInAt))
+        .limit(5000);
+      const esc = (v: unknown) => {
+        const s = v == null ? "" : String(v);
+        return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const header = "Date/Time (UTC),Borrower Email,Borrower Name,Loan ID,Method,IP Address,User Agent,Session Token Prefix";
+      const lines = rows.map(r => [
+        esc(new Date(r.loggedInAt).toISOString()),
+        esc(r.borrowerEmail),
+        esc(r.borrowerName),
+        esc(r.loanId),
+        esc(r.method),
+        esc(r.ipAddress),
+        esc(r.userAgent),
+        esc(r.sessionToken),
+      ].join(","));
+      return { csv: [header, ...lines].join("\n"), count: rows.length };
     }),
 
   // ── Twilio / SMS OTP Settings ───────────────────────────────────────────────

@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Building2, Upload, Palette, Eye, Save, RotateCcw, Mail, Globe,
-  CheckCircle, AlertCircle, ExternalLink, Smartphone, AlertTriangle,
+  CheckCircle, AlertCircle, ExternalLink, Smartphone, AlertTriangle, MessageSquare, Eye as EyeIcon, EyeOff,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -125,6 +125,15 @@ export default function BorrowerPortalBranding() {
   const [domainInput, setDomainInput] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [copyDomainDone, setCopyDomainDone] = useState(false);
+
+  // Twilio / SMS OTP state
+  const [twilioSid, setTwilioSid] = useState("");
+  const [twilioToken, setTwilioToken] = useState("");
+  const [twilioFrom, setTwilioFrom] = useState("");
+  const [smsOtpEnabled, setSmsOtpEnabled] = useState(false);
+  const [twilioSaving, setTwilioSaving] = useState(false);
+  const [showTwilioToken, setShowTwilioToken] = useState(false);
+
   const { data: customDomainData, refetch: refetchDomain } = trpc.borrower.getCustomDomain.useQuery();
   const updateCustomDomainMutation = trpc.borrower.updateCustomDomain.useMutation({
     onSuccess: (data) => {
@@ -182,6 +191,25 @@ export default function BorrowerPortalBranding() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  // Twilio settings query + mutation
+  const { data: twilioData } = trpc.borrower.getTwilioSettings.useQuery();
+  const updateTwilioMutation = trpc.borrower.updateTwilioSettings.useMutation({
+    onSuccess: () => {
+      toast.success("SMS OTP settings saved.");
+      setTwilioSaving(false);
+    },
+    onError: (e) => { toast.error(e.message); setTwilioSaving(false); },
+  });
+
+  // Seed Twilio form from fetched data
+  useEffect(() => {
+    if (!twilioData) return;
+    setTwilioSid(twilioData.twilioAccountSid ?? "");
+    setTwilioFrom(twilioData.twilioFromNumber ?? "");
+    setSmsOtpEnabled(twilioData.smsOtpEnabled ?? false);
+    // Auth token is never returned from server; leave blank unless user types a new one
+  }, [twilioData]);
 
   const updatePortalEnabled = trpc.tenants.updateSettings.useMutation({
     onSuccess: () => {
@@ -538,6 +566,91 @@ export default function BorrowerPortalBranding() {
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">No custom domain configured. Enter a hostname above and click Save to get started.</p>
+              )}
+            </CardContent>
+          </Card>
+          {/* ── SMS OTP / Twilio Card ── */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                SMS OTP (Twilio)
+              </CardTitle>
+              <CardDescription>Allow borrowers to receive their one-time login code via SMS instead of email.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">Enable SMS OTP</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Requires valid Twilio credentials below.</p>
+                </div>
+                <Switch
+                  checked={smsOtpEnabled}
+                  onCheckedChange={(v) => setSmsOtpEnabled(v)}
+                />
+              </div>
+              <Separator />
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label className="text-sm">Account SID</Label>
+                  <Input
+                    value={twilioSid}
+                    onChange={(e) => setTwilioSid(e.target.value)}
+                    placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    className="font-mono text-sm"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-sm">Auth Token</Label>
+                  <div className="relative">
+                    <Input
+                      type={showTwilioToken ? "text" : "password"}
+                      value={twilioToken}
+                      onChange={(e) => setTwilioToken(e.target.value)}
+                      placeholder={twilioData?.twilioAccountSid ? "Leave blank to keep existing token" : "Enter Auth Token"}
+                      className="font-mono text-sm pr-9"
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      onClick={() => setShowTwilioToken((v) => !v)}
+                    >
+                      {showTwilioToken ? <EyeOff className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-sm">From Number</Label>
+                  <Input
+                    value={twilioFrom}
+                    onChange={(e) => setTwilioFrom(e.target.value)}
+                    placeholder="+15005550006"
+                    className="font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">Must be a Twilio-provisioned number in E.164 format.</p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                disabled={twilioSaving || updateTwilioMutation.isPending}
+                onClick={() => {
+                  setTwilioSaving(true);
+                  updateTwilioMutation.mutate({
+                    twilioAccountSid: twilioSid.trim() || undefined,
+                    ...(twilioToken.trim() ? { twilioAuthToken: twilioToken.trim() } : {}),
+                    twilioFromNumber: twilioFrom.trim() || undefined,
+                    smsOtpEnabled,
+                  });
+                }}
+              >
+                <Save className="h-4 w-4 mr-2" />
+                {twilioSaving || updateTwilioMutation.isPending ? "Saving…" : "Save SMS Settings"}
+              </Button>
+              {twilioData?.twilioAccountSid && (
+                <div className="flex items-center gap-2 text-xs text-emerald-600">
+                  <CheckCircle className="h-3.5 w-3.5" />
+                  <span>Twilio credentials configured (SID: {twilioData.twilioAccountSid.slice(0, 10)}…)</span>
+                </div>
               )}
             </CardContent>
           </Card>

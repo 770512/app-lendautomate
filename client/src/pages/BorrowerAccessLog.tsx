@@ -12,7 +12,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Search, Mail, MessageSquare, ChevronLeft, ChevronRight, Shield } from "lucide-react";
+import { Search, Mail, MessageSquare, ChevronLeft, ChevronRight, Shield, Download } from "lucide-react";
 
 const PAGE_SIZE = 25;
 
@@ -48,6 +48,28 @@ export default function BorrowerAccessLog() {
 
   const fromTs = useMemo(() => fromDate ? new Date(fromDate).getTime() : undefined, [fromDate]);
   const toTs = useMemo(() => toDate ? new Date(toDate + "T23:59:59").getTime() : undefined, [toDate]);
+
+  const [csvEnabled, setCsvEnabled] = useState(false);
+  const { data: csvData, isFetching: csvFetching } = trpc.borrower.getAccessLogCsv.useQuery(
+    { search: debouncedSearch || undefined, method, fromTs, toTs },
+    { enabled: csvEnabled, staleTime: 0 }
+  );
+
+  // Trigger CSV download when data arrives
+  useMemo(() => {
+    if (csvEnabled && csvData?.csv && !csvFetching) {
+      const blob = new Blob([csvData.csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `borrower-access-log-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setCsvEnabled(false);
+    }
+  }, [csvEnabled, csvData, csvFetching]);
 
   const { data, isLoading } = trpc.borrower.getAccessLog.useQuery({
     page,
@@ -135,6 +157,15 @@ export default function BorrowerAccessLog() {
                 {data ? `${data.total.toLocaleString()} total events` : "Loading…"}
               </CardDescription>
             </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={csvFetching}
+              onClick={() => setCsvEnabled(true)}
+            >
+              <Download className="w-4 h-4 mr-2" />
+              {csvFetching ? "Preparing…" : "Export CSV"}
+            </Button>
           </div>
         </CardHeader>
         <CardContent className="p-0">
