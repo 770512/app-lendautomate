@@ -28,7 +28,7 @@ import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
-import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail } from "./_core/email";
+import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
 import { getFundStats } from "./funds.db";
 import { countDealsByStage, listDeals, listDealDocuments } from "./deals.db";
@@ -1803,6 +1803,7 @@ const productFeeDefaultsRouter = router({
         loanNumber: deals.loanNumber,
         borrowerFirstName: deals.borrowerFirstName,
         borrowerLastName: deals.borrowerLastName,
+        borrowerEmail: deals.borrowerEmail,
         productType: deals.productType,
         otherFees: (deals as any).otherFees,
         dealFeeStatuses: (deals as any).dealFeeStatuses,
@@ -1851,6 +1852,7 @@ const productFeeDefaultsRouter = router({
             dealId: row.id,
             loanNumber: row.loanNumber,
             borrowerName: `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim(),
+            borrowerEmail: row.borrowerEmail ?? null,
             productType: row.productType,
             totalFees: fees.reduce((s, f) => s + Number(f.amount), 0),
             collected,
@@ -2107,13 +2109,115 @@ const productFeeDefaultsRouter = router({
           </div>
         </div>`;
 
+      const pdfAttachment: EmailAttachment = {
+        filename: `fee-receipt-${row.loanNumber}.pdf`,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+        encoding: "binary",
+      };
+
       const result = await sendEmail({
         to: row.borrowerEmail,
         subject: `Fee Collection Receipt — Loan ${row.loanNumber}`,
         html,
+        attachments: [pdfAttachment],
       });
 
       return { sent: result.sent, pdfUrl, error: result.error };
+    }),
+
+  // ── Bulk receipt send ─────────────────────────────────────────────────────
+  sendBulkFeeReceipts: protectedProcedure
+    .input(z.object({ dealIds: z.array(z.number().int().positive()).min(1).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // Fetch all requested deals in one query
+      const rows = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        borrowerEmail: deals.borrowerEmail,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+      }).from(deals).where(and(drizzleInArray(deals.id, input.dealIds), eq(deals.tenantId, tenantId)));
+
+      const tsRows = await db.select({ emailFromName: tenantSettings.emailFromName, emailFromAddress: tenantSettings.emailFromAddress })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const ts = tsRows[0];
+
+      const PDFDocument = (await import("pdfkit")).default;
+      const { storagePut } = await import("./storage");
+
+      const results: Array<{ dealId: number; loanNumber: string; borrowerEmail: string; sent: boolean; error?: string }> = [];
+
+      for (const row of rows) {
+        if (!row.borrowerEmail) {
+          results.push({ dealId: row.id, loanNumber: row.loanNumber ?? "", borrowerEmail: "", sent: false, error: "No borrower email" });
+          continue;
+        }
+        const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+        const statuses: Array<{ feeName: string; status: string; collectedAt?: number }> = (row as any).dealFeeStatuses ?? [];
+        const collectedFees = fees
+          .map(f => { const st = statuses.find(s => s.feeName === f.name); return { name: f.name, amount: Number(f.amount), status: st?.status ?? "pending", collectedAt: st?.collectedAt }; })
+          .filter(f => f.status === "collected");
+        if (collectedFees.length === 0) {
+          results.push({ dealId: row.id, loanNumber: row.loanNumber ?? "", borrowerEmail: row.borrowerEmail, sent: false, error: "No collected fees" });
+          continue;
+        }
+        const total = collectedFees.reduce((s, f) => s + f.amount, 0);
+        const borrowerName = `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim();
+        const receiptDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+
+        // Generate PDF
+        const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+          const doc = new PDFDocument({ margin: 50, size: "LETTER" });
+          const chunks: Buffer[] = [];
+          doc.on("data", (c: Buffer) => chunks.push(c));
+          doc.on("end", () => resolve(Buffer.concat(chunks)));
+          doc.on("error", reject);
+          const navy = "#1e3a5f";
+          doc.rect(0, 0, doc.page.width, 70).fill(navy);
+          doc.fillColor("white").fontSize(20).font("Helvetica-Bold").text("Fee Collection Receipt", 50, 22);
+          doc.fillColor("white").fontSize(10).font("Helvetica").text(receiptDate, 50, 48);
+          doc.fillColor("#1e293b").fontSize(12).font("Helvetica").text(`Dear ${borrowerName},`, 50, 90);
+          doc.text(`This confirms fees collected for loan ${row.loanNumber}.`, 50, 110);
+          let y = 145;
+          doc.font("Helvetica-Bold").text("Fee", 50, y).text("Amount", 380, y).text("Collected", 460, y);
+          doc.moveTo(50, y + 16).lineTo(560, y + 16).strokeColor("#e2e8f0").stroke();
+          y += 24;
+          for (const f of collectedFees) {
+            doc.font("Helvetica").fontSize(10).fillColor("#374151");
+            doc.text(f.name, 50, y).text(`$${f.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 380, y).text(f.collectedAt ? new Date(f.collectedAt).toLocaleDateString() : "—", 460, y);
+            y += 20;
+          }
+          doc.moveTo(50, y + 4).lineTo(560, y + 4).strokeColor("#cbd5e1").stroke();
+          y += 12;
+          doc.font("Helvetica-Bold").fontSize(11).fillColor("#0f172a");
+          doc.text("Total", 50, y).text(`$${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, 380, y);
+          doc.end();
+        });
+
+        const fileKey = `fee-receipts/${tenantId}/${row.loanNumber}-receipt-${Date.now()}.pdf`;
+        const { url: pdfUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+
+        const feeRows = collectedFees.map(f =>
+          `<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9">${f.name}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right">$${f.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right;color:#6b7280">${f.collectedAt ? new Date(f.collectedAt).toLocaleDateString() : "—"}</td></tr>`
+        ).join("");
+        const html = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto"><div style="background:#1e3a5f;padding:24px 32px;border-radius:8px 8px 0 0"><h1 style="color:white;margin:0;font-size:22px">Fee Collection Receipt</h1><p style="color:#93c5fd;margin:4px 0 0">${receiptDate}</p></div><div style="background:#f8fafc;padding:24px 32px"><p style="color:#374151;margin:0 0 4px">Dear ${borrowerName},</p><p style="color:#374151;margin:0 0 16px">Fees collected for loan <strong>${row.loanNumber}</strong>.</p><table style="width:100%;border-collapse:collapse;background:white;border-radius:6px;overflow:hidden"><thead><tr style="background:#1e3a5f"><th style="padding:8px;color:white;text-align:left;font-size:12px">Fee</th><th style="padding:8px;color:white;text-align:right;font-size:12px">Amount</th><th style="padding:8px;color:white;text-align:right;font-size:12px">Collected</th></tr></thead><tbody>${feeRows}</tbody><tfoot><tr style="background:#f1f5f9"><td style="padding:8px;font-weight:bold">Total</td><td style="padding:8px;font-weight:bold;text-align:right">$${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td></td></tr></tfoot></table><p style="margin:16px 0 0"><a href="${pdfUrl}" style="background:#1e3a5f;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-size:14px">Download PDF Receipt</a></p></div></div>`;
+
+        const pdfAttachment: EmailAttachment = { filename: `fee-receipt-${row.loanNumber}.pdf`, content: pdfBuffer, contentType: "application/pdf", encoding: "binary" };
+        const emailResult = await sendEmail({ to: row.borrowerEmail, subject: `Fee Collection Receipt — Loan ${row.loanNumber}`, html, attachments: [pdfAttachment] });
+        results.push({ dealId: row.id, loanNumber: row.loanNumber ?? "", borrowerEmail: row.borrowerEmail, sent: emailResult.sent, error: emailResult.error });
+      }
+
+      const sentCount = results.filter(r => r.sent).length;
+      const failedCount = results.filter(r => !r.sent).length;
+      return { results, sentCount, failedCount };
     }),
 });
 // ─────────────────────────────────────────────

@@ -4,10 +4,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock } from "lucide-react";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
+} from "@/components/ui/dialog";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { toast } from "sonner";
 
 // ── Fee drill-down slide-over ─────────────────────────────────────────────────
 function FeeDrillDown({ dealId, onClose }: { dealId: number | null; onClose: () => void }) {
@@ -62,25 +67,11 @@ function FeeDrillDown({ dealId, onClose }: { dealId: number | null; onClose: () 
                 <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">Pending</p>
                 <p className="text-lg font-bold text-amber-700 dark:text-amber-400 mt-0.5">{fmt(totalPending)}</p>
               </div>
-              <div className="rounded-lg bg-slate-100 dark:bg-slate-800/50 p-3 text-center">
-                <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">Waived</p>
-                <p className="text-lg font-bold text-slate-600 dark:text-slate-400 mt-0.5">{fmt(totalWaived)}</p>
+              <div className="rounded-lg bg-slate-50 dark:bg-slate-900/40 p-3 text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Waived</p>
+                <p className="text-lg font-bold text-slate-500 dark:text-slate-400 mt-0.5">{fmt(totalWaived)}</p>
               </div>
             </div>
-
-            {/* Collection progress */}
-            {totalAll > 0 && (
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-xs text-muted-foreground">Collection progress</span>
-                  <span className="text-xs font-semibold">{((totalCollected / totalAll) * 100).toFixed(1)}%</span>
-                </div>
-                <div className="h-2 rounded-full bg-muted overflow-hidden flex">
-                  <div className="h-full bg-emerald-500 transition-all" style={{ width: `${(totalCollected / totalAll) * 100}%` }} />
-                  <div className="h-full bg-slate-300 dark:bg-slate-600 transition-all" style={{ width: `${(totalWaived / totalAll) * 100}%` }} />
-                </div>
-              </div>
-            )}
 
             {/* Line items */}
             <div>
@@ -146,6 +137,82 @@ function FeeDrillDown({ dealId, onClose }: { dealId: number | null; onClose: () 
   );
 }
 
+// ── Bulk receipt confirmation dialog ─────────────────────────────────────────
+interface BulkReceiptDialogProps {
+  open: boolean;
+  onClose: () => void;
+  selectedDeals: Array<{ dealId: number; loanNumber: string; borrowerEmail: string | null }>;
+  onConfirm: () => void;
+  isSending: boolean;
+}
+
+function BulkReceiptDialog({ open, onClose, selectedDeals, onConfirm, isSending }: BulkReceiptDialogProps) {
+  const dealsWithEmail = selectedDeals.filter(d => d.borrowerEmail);
+  const dealsWithoutEmail = selectedDeals.filter(d => !d.borrowerEmail);
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v && !isSending) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Mail className="w-4 h-4 text-blue-500" />
+            Send Fee Collection Receipts
+          </DialogTitle>
+          <DialogDescription>
+            A PDF receipt will be generated and emailed to each borrower for their collected fees.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3 py-1">
+          {/* Recipient list */}
+          <div className="rounded-lg border overflow-hidden">
+            <div className="bg-muted/50 px-3 py-2 border-b">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Recipients ({dealsWithEmail.length})
+              </p>
+            </div>
+            <div className="divide-y max-h-48 overflow-y-auto">
+              {dealsWithEmail.map(d => (
+                <div key={d.dealId} className="px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs text-muted-foreground">{d.loanNumber}</span>
+                  <span className="text-sm truncate">{d.borrowerEmail}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Deals without email — warning */}
+          {dealsWithoutEmail.length > 0 && (
+            <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 px-3 py-2 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  {dealsWithoutEmail.length} deal{dealsWithoutEmail.length > 1 ? "s" : ""} skipped — no borrower email
+                </p>
+                <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
+                  {dealsWithoutEmail.map(d => d.loanNumber).join(", ")}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose} disabled={isSending}>Cancel</Button>
+          <Button
+            onClick={onConfirm}
+            disabled={isSending || dealsWithEmail.length === 0}
+            className="gap-1.5"
+          >
+            {isSending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
+            {isSending ? "Sending…" : `Send ${dealsWithEmail.length} Receipt${dealsWithEmail.length !== 1 ? "s" : ""}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function FeeAnalytics() {
   const today = new Date();
@@ -156,9 +223,29 @@ export default function FeeAnalytics() {
   const [appliedEnd, setAppliedEnd] = useState(endDate);
   const [drillDownDealId, setDrillDownDealId] = useState<number | null>(null);
 
+  // Bulk selection state
+  const [selectedDealIds, setSelectedDealIds] = useState<Set<number>>(new Set());
+  const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+
   const { data, isLoading } = trpc.productFeeDefaults.getFeeCollectionSummary.useQuery({
     startDate: appliedStart,
     endDate: appliedEnd,
+  });
+
+  const utils = trpc.useUtils();
+  const sendBulkMutation = trpc.productFeeDefaults.sendBulkFeeReceipts.useMutation({
+    onSuccess: (result) => {
+      setBulkDialogOpen(false);
+      setSelectedDealIds(new Set());
+      if (result.failedCount === 0) {
+        toast.success(`${result.sentCount} receipt${result.sentCount !== 1 ? "s" : ""} sent successfully`);
+      } else {
+        toast.warning(`${result.sentCount} sent, ${result.failedCount} failed. Check borrower email addresses.`);
+      }
+    },
+    onError: (err) => {
+      toast.error(`Failed to send receipts: ${err.message}`);
+    },
   });
 
   const fmt = (n: number) =>
@@ -175,9 +262,30 @@ export default function FeeAnalytics() {
     ];
   }, [data]);
 
+  const dealSummaries = data?.dealSummaries ?? [];
+  const allSelected = dealSummaries.length > 0 && dealSummaries.every(d => selectedDealIds.has(d.dealId));
+  const someSelected = selectedDealIds.size > 0;
+
+  function toggleSelectAll() {
+    if (allSelected) {
+      setSelectedDealIds(new Set());
+    } else {
+      setSelectedDealIds(new Set(dealSummaries.map(d => d.dealId)));
+    }
+  }
+
+  function toggleDeal(dealId: number) {
+    setSelectedDealIds(prev => {
+      const next = new Set(prev);
+      if (next.has(dealId)) next.delete(dealId); else next.add(dealId);
+      return next;
+    });
+  }
+
   function handleApply() {
     setAppliedStart(startDate);
     setAppliedEnd(endDate);
+    setSelectedDealIds(new Set());
   }
 
   function handleExportCsv() {
@@ -204,10 +312,31 @@ export default function FeeAnalytics() {
     a.click();
   }
 
+  // Build selected deal info for confirmation dialog
+  const selectedDealsInfo = useMemo(() =>
+    dealSummaries
+      .filter(d => selectedDealIds.has(d.dealId))
+      .map(d => ({ dealId: d.dealId, loanNumber: d.loanNumber ?? "", borrowerEmail: d.borrowerEmail ?? null })),
+    [dealSummaries, selectedDealIds]
+  );
+
+  function handleSendReceipts() {
+    sendBulkMutation.mutate({ dealIds: Array.from(selectedDealIds) });
+  }
+
   return (
     <div className="space-y-6">
       {/* Drill-down slide-over */}
       <FeeDrillDown dealId={drillDownDealId} onClose={() => setDrillDownDealId(null)} />
+
+      {/* Bulk receipt confirmation dialog */}
+      <BulkReceiptDialog
+        open={bulkDialogOpen}
+        onClose={() => setBulkDialogOpen(false)}
+        selectedDeals={selectedDealsInfo}
+        onConfirm={handleSendReceipts}
+        isSending={sendBulkMutation.isPending}
+      />
 
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -215,10 +344,23 @@ export default function FeeAnalytics() {
           <h1 className="text-xl font-semibold text-foreground">Fee Analytics</h1>
           <p className="text-sm text-muted-foreground mt-0.5">Track fee collection across all active deals</p>
         </div>
-        <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!data || data.dealSummaries.length === 0}>
-          <Download className="w-3.5 h-3.5 mr-1.5" />
-          Export CSV
-        </Button>
+        <div className="flex items-center gap-2">
+          {someSelected && (
+            <Button
+              size="sm"
+              variant="default"
+              className="gap-1.5"
+              onClick={() => setBulkDialogOpen(true)}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Send Receipts ({selectedDealIds.size})
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!data || data.dealSummaries.length === 0}>
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {/* Date range filter */}
@@ -349,10 +491,15 @@ export default function FeeAnalytics() {
           {/* Deal-level table */}
           <Card>
             <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium">Top Deals by Outstanding Fees</CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-sm font-medium">Top Deals by Outstanding Fees</CardTitle>
+                {someSelected && (
+                  <p className="text-xs text-muted-foreground">{selectedDealIds.size} selected</p>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="p-0">
-              {(data?.dealSummaries ?? []).length === 0 ? (
+              {dealSummaries.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-10 text-center">
                   <DollarSign className="w-7 h-7 text-muted-foreground mb-2" />
                   <p className="text-sm text-muted-foreground">No deals with fee data in this period</p>
@@ -362,6 +509,13 @@ export default function FeeAnalytics() {
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50 border-b border-t">
                       <tr>
+                        <th className="px-4 py-2.5 w-10">
+                          <Checkbox
+                            checked={allSelected}
+                            onCheckedChange={toggleSelectAll}
+                            aria-label="Select all deals"
+                          />
+                        </th>
                         <th className="text-left px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Loan #</th>
                         <th className="text-left px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Borrower</th>
                         <th className="text-left px-4 py-2.5 font-medium text-xs uppercase tracking-wide text-muted-foreground">Product</th>
@@ -372,12 +526,19 @@ export default function FeeAnalytics() {
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {(data?.dealSummaries ?? []).map(d => (
+                      {dealSummaries.map(d => (
                         <tr
                           key={d.dealId}
-                          className="hover:bg-muted/30 transition-colors cursor-pointer"
+                          className={`hover:bg-muted/30 transition-colors cursor-pointer ${selectedDealIds.has(d.dealId) ? "bg-blue-50/50 dark:bg-blue-950/20" : ""}`}
                           onClick={() => setDrillDownDealId(d.dealId)}
                         >
+                          <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
+                            <Checkbox
+                              checked={selectedDealIds.has(d.dealId)}
+                              onCheckedChange={() => toggleDeal(d.dealId)}
+                              aria-label={`Select ${d.loanNumber}`}
+                            />
+                          </td>
                           <td className="px-4 py-3 font-mono text-xs">{d.loanNumber ?? "—"}</td>
                           <td className="px-4 py-3">{d.borrowerName || "—"}</td>
                           <td className="px-4 py-3 capitalize text-xs text-muted-foreground">{d.productType ?? "—"}</td>

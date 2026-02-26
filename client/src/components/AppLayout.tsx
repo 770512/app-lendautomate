@@ -150,6 +150,7 @@ function SidebarGroup({
   pendingSignaturesCount,
   unreadBorrowerMessages,
   pendingSubmissionsCount,
+  pendingFeeAlertsCount,
   collapsed,
   onToggle,
   products,
@@ -165,6 +166,7 @@ function SidebarGroup({
   pendingSignaturesCount: number;
   unreadBorrowerMessages: number;
   pendingSubmissionsCount: number;
+  pendingFeeAlertsCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -212,6 +214,7 @@ function SidebarGroup({
                 const isEsignQueue = item.href === "/esign-queue";
                 const isBorrowerMessages = item.href === "/borrower-messages";
                 const isSubmissionsQueue = item.href === "/broker-submissions";
+                const isFeeAnalytics = item.href === "/fee-analytics";
 
                 return (
                   <button
@@ -262,7 +265,13 @@ function SidebarGroup({
                         {pendingSubmissionsCount > 99 ? "99+" : pendingSubmissionsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Amber badge: deals with overdue pending fees */}
+                    {isFeeAnalytics && pendingFeeAlertsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                        {pendingFeeAlertsCount > 99 ? "99+" : pendingFeeAlertsCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -343,6 +352,14 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     enabled: !isSuperAdmin,
   });
   const pendingSubmissionsCount = pendingSubsData?.count ?? 0;
+
+  // Pending fee alerts — amber badge on Fee Analytics link
+  const { data: pendingFeeAlertsData } = trpc.productFeeDefaults.getPendingFeeAlerts.useQuery(undefined, {
+    refetchInterval: 120_000,
+    retry: false,
+    enabled: !isSuperAdmin,
+  });
+  const pendingFeeAlertsCount = pendingFeeAlertsData?.enabled ? (pendingFeeAlertsData?.alerts?.length ?? 0) : 0;
 
   // Unread borrower messages — teal badge on Borrower Messages link
   const { data: portalStatsData } = trpc.borrower.getPortalStats.useQuery(undefined, {
@@ -445,6 +462,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pendingSignaturesCount={pendingSignaturesCount}
               unreadBorrowerMessages={unreadBorrowerMessages}
               pendingSubmissionsCount={pendingSubmissionsCount}
+              pendingFeeAlertsCount={pendingFeeAlertsCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

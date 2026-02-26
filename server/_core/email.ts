@@ -8,12 +8,20 @@
 import nodemailer from "nodemailer";
 import { eq } from "drizzle-orm";
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer | string; // Buffer for binary (PDF), string for base64 or text
+  contentType: string;     // e.g. "application/pdf"
+  encoding?: "base64" | "binary"; // used by nodemailer; Resend/SendGrid use base64
+}
+
 interface SendEmailOptions {
   to: string;
   cc?: string | string[];
   subject: string;
   html: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }
 
 interface SendEmailResult {
@@ -85,10 +93,19 @@ async function sendViaResend(options: SendEmailOptions, cfg: EmailConfig): Promi
     return { sent: false, error: "Resend API key not configured. Go to Super Admin → Configuration → Email Settings." };
   }
   const from = `${cfg.fromName} <${cfg.fromAddress}>`;
+  const resendAttachments = (options.attachments ?? []).map(a => ({
+    filename: a.filename,
+    content: Buffer.isBuffer(a.content) ? a.content.toString("base64") : a.content,
+  }));
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.resendApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [options.to], ...(options.cc ? { cc: Array.isArray(options.cc) ? options.cc : [options.cc] } : {}), subject: options.subject, html: options.html, reply_to: options.replyTo }),
+    body: JSON.stringify({
+      from, to: [options.to],
+      ...(options.cc ? { cc: Array.isArray(options.cc) ? options.cc : [options.cc] } : {}),
+      subject: options.subject, html: options.html, reply_to: options.replyTo,
+      ...(resendAttachments.length > 0 ? { attachments: resendAttachments } : {}),
+    }),
   });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) {
@@ -101,6 +118,12 @@ async function sendViaSendGrid(options: SendEmailOptions, cfg: EmailConfig): Pro
   if (!cfg.sendgridApiKey) {
     return { sent: false, error: "SendGrid API key not configured. Go to Super Admin → Configuration → Email Settings." };
   }
+  const sgAttachments = (options.attachments ?? []).map(a => ({
+    filename: a.filename,
+    content: Buffer.isBuffer(a.content) ? a.content.toString("base64") : a.content,
+    type: a.contentType,
+    disposition: "attachment",
+  }));
   const response = await fetch("https://api.sendgrid.com/v3/mail/send", {
     method: "POST",
     headers: { Authorization: `Bearer ${cfg.sendgridApiKey}`, "Content-Type": "application/json" },
@@ -110,6 +133,7 @@ async function sendViaSendGrid(options: SendEmailOptions, cfg: EmailConfig): Pro
       subject: options.subject,
       content: [{ type: "text/html", value: options.html }],
       ...(options.replyTo ? { reply_to: { email: options.replyTo } } : {}),
+      ...(sgAttachments.length > 0 ? { attachments: sgAttachments } : {}),
     }),
   });
   if (!response.ok) {
@@ -125,6 +149,30 @@ async function sendViaMailgun(options: SendEmailOptions, cfg: EmailConfig): Prom
   }
   const baseUrl = cfg.mailgunRegion === "eu" ? "https://api.eu.mailgun.net" : "https://api.mailgun.net";
   const auth = Buffer.from(`api:${cfg.mailgunApiKey}`).toString("base64");
+  // Mailgun supports multipart/form-data for attachments
+  if ((options.attachments ?? []).length > 0) {
+    const form = new FormData();
+    form.append("from", `${cfg.fromName} <${cfg.fromAddress}>`);
+    form.append("to", options.to);
+    form.append("subject", options.subject);
+    form.append("html", options.html);
+    if (options.replyTo) form.append("h:Reply-To", options.replyTo);
+    if (options.cc) { const ccList = Array.isArray(options.cc) ? options.cc : [options.cc]; form.append("cc", ccList.join(",")); }
+    for (const att of options.attachments!) {
+      const buf = Buffer.isBuffer(att.content) ? att.content : Buffer.from(att.content, "base64");
+      // Slice to a plain ArrayBuffer to satisfy strict TypeScript Blob constructor types
+      const plainAb: ArrayBuffer = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+      form.append("attachment", new Blob([plainAb], { type: att.contentType }), att.filename);
+    }
+    const response = await fetch(`${baseUrl}/v3/${cfg.mailgunDomain}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Basic ${auth}` },
+      body: form,
+    });
+    const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+    if (!response.ok) return { sent: false, error: (data as { message?: string }).message ?? `HTTP ${response.status}` };
+    return { sent: true, id: (data as { id?: string }).id };
+  }
   const body = new URLSearchParams({
     from: `${cfg.fromName} <${cfg.fromAddress}>`,
     to: options.to,
@@ -155,12 +203,19 @@ async function sendViaSmtp(options: SendEmailOptions, cfg: EmailConfig): Promise
     secure: cfg.smtpSecure ?? false,
     auth: { user: cfg.smtpUsername, pass: cfg.smtpPassword },
   });
+  const nmAttachments = (options.attachments ?? []).map(a => ({
+    filename: a.filename,
+    content: a.content,
+    contentType: a.contentType,
+    encoding: a.encoding ?? (Buffer.isBuffer(a.content) ? "binary" : "base64"),
+  }));
   const info = await transporter.sendMail({
     from: `"${cfg.fromName}" <${cfg.fromAddress}>`,
     to: options.to,
     subject: options.subject,
     html: options.html,
     replyTo: options.replyTo,
+    ...(nmAttachments.length > 0 ? { attachments: nmAttachments } : {}),
   });
   return { sent: true, id: info.messageId };
 }
