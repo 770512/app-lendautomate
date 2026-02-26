@@ -455,6 +455,7 @@ export default function TenantConfig() {
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
     feeReminderDays: "7",
+    feeReminderIntervalDays: "7",
     feeReminderEmailSubject: "Reminder: Outstanding Fees \u2014 Loan {{loanNumber}}",
     feeReminderEmailBody: "",
   });
@@ -502,6 +503,7 @@ export default function TenantConfig() {
       setFeeReminderTemplateForm({
         feeReminderEnabled: settings.feeReminderEnabled ?? false,
         feeReminderDays: settings.feeReminderDays != null ? String(settings.feeReminderDays) : "7",
+        feeReminderIntervalDays: (settings as any).feeReminderIntervalDays != null ? String((settings as any).feeReminderIntervalDays) : "7",
         feeReminderEmailSubject: (settings as any).feeReminderEmailSubject ?? "Reminder: Outstanding Fees \u2014 Loan {{loanNumber}}",
         feeReminderEmailBody: (settings as any).feeReminderEmailBody ?? "",
       });
@@ -611,6 +613,7 @@ export default function TenantConfig() {
       tenantId,
       feeReminderEnabled: feeReminderTemplateForm.feeReminderEnabled,
       feeReminderDays: feeReminderTemplateForm.feeReminderDays !== "" ? Number(feeReminderTemplateForm.feeReminderDays) : undefined,
+      feeReminderIntervalDays: feeReminderTemplateForm.feeReminderIntervalDays !== "" ? Number(feeReminderTemplateForm.feeReminderIntervalDays) : undefined,
       ...({
         feeReminderEmailSubject: feeReminderTemplateForm.feeReminderEmailSubject || null,
         feeReminderEmailBody: feeReminderTemplateForm.feeReminderEmailBody || null,
@@ -2043,6 +2046,7 @@ export default function TenantConfig() {
                   </button>
                 </div>
                 {feeReminderTemplateForm.feeReminderEnabled && (
+                  <>
                   <div className="space-y-1.5">
                     <Label>Send Reminder (days before alert threshold)</Label>
                     <p className="text-xs text-muted-foreground">Send the reminder this many days before the pending fee alert threshold is reached. E.g. if alert threshold is 30 days and this is 7, reminders fire at 23 days.</p>
@@ -2052,6 +2056,16 @@ export default function TenantConfig() {
                       onChange={e => setFeeReminderTemplateForm(f => ({ ...f, feeReminderDays: e.target.value }))}
                     />
                   </div>
+                  <div className="space-y-1.5">
+                    <Label>Minimum Days Between Reminders (Frequency Cap)</Label>
+                    <p className="text-xs text-muted-foreground">Prevent the cron from re-sending a reminder to the same borrower within this many days. E.g. set to 7 to send at most once per week per deal.</p>
+                    <Input
+                      type="number" min={1} max={90} step={1} placeholder="e.g. 7"
+                      value={feeReminderTemplateForm.feeReminderIntervalDays}
+                      onChange={e => setFeeReminderTemplateForm(f => ({ ...f, feeReminderIntervalDays: e.target.value }))}
+                    />
+                  </div>
+                  </>
                 )}
                 <div className="space-y-1.5">
                   <Label>Email Subject</Label>

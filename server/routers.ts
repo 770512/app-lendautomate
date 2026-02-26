@@ -26,7 +26,7 @@ import { drawsRouter } from "./routers/draws";
 import { superAdminRouter } from "./routers/superAdmin";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, sql as drizzleSql } from "drizzle-orm";
@@ -687,9 +687,10 @@ const tenantsRouter = router({
       // Fee Reminder
       feeReminderDays: z.number().int().min(1).max(365).optional(),
       feeReminderEnabled: z.boolean().optional(),
+      feeReminderIntervalDays: z.number().int().min(1).max(90).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -711,6 +712,7 @@ const tenantsRouter = router({
         ...(feePendingAlertEnabled !== undefined ? { feePendingAlertEnabled } : {}),
         ...(feeReminderDays !== undefined ? { feeReminderDays } : {}),
         ...(feeReminderEnabled !== undefined ? { feeReminderEnabled } : {}),
+        ...(feeReminderIntervalDays !== undefined ? { feeReminderIntervalDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -2517,6 +2519,29 @@ const productFeeDefaultsRouter = router({
         updated++;
       }
       return { updated };
+    }),
+
+  getFeeReminderLog: protectedProcedure
+    .input(z.object({
+      dealId: z.number().optional(),
+      limit: z.number().int().min(1).max(200).default(50),
+      offset: z.number().int().min(0).default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const conditions = [eq(feeReminderLog.tenantId, tenantId)];
+      if (input.dealId !== undefined) conditions.push(eq(feeReminderLog.dealId, input.dealId));
+      const rows = await db
+        .select()
+        .from(feeReminderLog)
+        .where(and(...conditions))
+        .orderBy(drizzleSql`${feeReminderLog.sentAt} DESC`)
+        .limit(input.limit)
+        .offset(input.offset);
+      return rows;
     }),
 });
 // ─────────────────────────────────────────────

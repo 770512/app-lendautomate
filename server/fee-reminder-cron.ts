@@ -12,7 +12,7 @@
  *   {{daysOverdue}}   — number of days fees have been pending
  */
 import cron from "node-cron";
-import { eq, and, lt, sql } from "drizzle-orm";
+import { eq, and, sql, gte } from "drizzle-orm";
 import { getDb } from "./db";
 import { tenantSettings, deals, feeReminderLog } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
@@ -63,6 +63,7 @@ async function runFeeReminderCron(): Promise<void> {
     const tenantId = settings.tenantId;
     const alertDays = settings.feePendingAlertDays ?? 30;
     const reminderDays = settings.feeReminderDays ?? 7;
+    const intervalDays = settings.feeReminderIntervalDays ?? 7;
     const reminderThreshold = alertDays - reminderDays;
 
     if (reminderThreshold <= 0) {
@@ -96,9 +97,29 @@ async function runFeeReminderCron(): Promise<void> {
       )
       .limit(100);
 
+    // Build a set of deal IDs that received a reminder within the interval window
+    const intervalCutoff = new Date(Date.now() - intervalDays * 24 * 60 * 60 * 1000);
+    const intervalCutoffStr = intervalCutoff.toISOString().slice(0, 19).replace("T", " ");
+    const recentLogs = await db
+      .select({ dealId: feeReminderLog.dealId })
+      .from(feeReminderLog)
+      .where(
+        and(
+          eq(feeReminderLog.tenantId, tenantId),
+          sql`${feeReminderLog.sentAt} >= ${intervalCutoffStr}`,
+          eq(feeReminderLog.sent, true)
+        )
+      );
+    const recentlySentDealIds = new Set(recentLogs.map((r) => r.dealId));
+
     let sent = 0;
     for (const deal of dealRows) {
       if (!deal.borrowerEmail) continue;
+      // Frequency cap: skip if a reminder was already sent within the interval window
+      if (recentlySentDealIds.has(deal.id)) {
+        console.log(`[FeeReminderCron] Tenant ${tenantId}: deal #${deal.id} skipped (frequency cap — last sent within ${intervalDays} days)`);
+        continue;
+      }
 
       // Calculate pending fee amount
       const otherFees: Array<{ name: string; amount: number }> =

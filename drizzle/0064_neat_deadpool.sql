@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `feeReminderIntervalDays` int DEFAULT 7 NOT NULL;

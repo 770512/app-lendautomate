@@ -287,6 +287,7 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Fee Collection Reminders (auto-email borrowers before alert threshold)
   feeReminderEnabled: boolean("feeReminderEnabled").default(false).notNull(),
   feeReminderDays: int("feeReminderDays").default(7).notNull(), // send reminder this many days before alert threshold
+  feeReminderIntervalDays: int("feeReminderIntervalDays").default(7).notNull(), // min days between reminders per deal (frequency cap)
   feeReminderEmailSubject: varchar("feeReminderEmailSubject", { length: 500 }).default("Reminder: Outstanding Fees — Loan {{loanNumber}}"),
   feeReminderEmailBody: text("feeReminderEmailBody"),
   // Broker Notifications

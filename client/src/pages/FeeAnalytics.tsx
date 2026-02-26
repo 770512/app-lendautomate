@@ -227,12 +227,19 @@ export default function FeeAnalytics() {
   const [selectedDealIds, setSelectedDealIds] = useState<Set<number>>(new Set());
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [suppressDialogOpen, setSuppressDialogOpen] = useState(false);
+  const [reEnableDialogOpen, setReEnableDialogOpen] = useState(false);
   // Tab state
-  const [activeTab, setActiveTab] = useState<"summary" | "history">("summary");
+  const [activeTab, setActiveTab] = useState<"summary" | "history" | "reminders">("summary");
 
   // Receipt history
   const { data: receiptLog, isLoading: logLoading, refetch: refetchLog } =
     trpc.productFeeDefaults.getFeeReceiptLog.useQuery({ limit: 100 });
+
+  // Reminder log
+  const [reminderLogOffset, setReminderLogOffset] = useState(0);
+  const REMINDER_LOG_PAGE = 10;
+  const { data: reminderLog, isLoading: reminderLogLoading, refetch: refetchReminderLog } =
+    trpc.productFeeDefaults.getFeeReminderLog.useQuery({ limit: REMINDER_LOG_PAGE, offset: reminderLogOffset });
 
   const retryMutation = trpc.productFeeDefaults.retryFeeReceipt.useMutation({
     onSuccess: () => { toast.success("Receipt resent successfully"); refetchLog(); },
@@ -259,11 +266,14 @@ export default function FeeAnalytics() {
 
   const utils = trpc.useUtils();
   const bulkOptOutMutation = trpc.productFeeDefaults.bulkSetFeeReminderOptOut.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res, vars) => {
       setSuppressDialogOpen(false);
+      setReEnableDialogOpen(false);
       setSelectedDealIds(new Set());
       utils.productFeeDefaults.getFeeCollectionSummary.invalidate();
-      toast.success(`Reminders suppressed for ${res.updated} deal${res.updated !== 1 ? 's' : ''}`);
+      toast.success(vars.optOut
+        ? `Reminders suppressed for ${res.updated} deal${res.updated !== 1 ? 's' : ''}`
+        : `Reminders re-enabled for ${res.updated} deal${res.updated !== 1 ? 's' : ''}`);
     },
     onError: (err) => toast.error(`Failed: ${err.message}`),
   });
@@ -433,6 +443,20 @@ export default function FeeAnalytics() {
             <span className="ml-1 px-1.5 py-0.5 rounded-full bg-muted text-xs font-medium">{receiptLog.length}</span>
           )}
         </button>
+        <button
+          onClick={() => setActiveTab("reminders")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors flex items-center gap-1.5 ${
+            activeTab === "reminders"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <BellOff className="w-3.5 h-3.5" />
+          Reminder Log
+          {reminderLog && reminderLog.length > 0 && (
+            <span className="ml-1 px-1.5 py-0.5 rounded-full bg-muted text-xs font-medium">{reminderLog.length}</span>
+          )}
+        </button>
       </div>
 
       {/* Date range filter */}
@@ -543,6 +567,107 @@ export default function FeeAnalytics() {
                   </tbody>
                 </table>
               </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Reminder Log Tab */}
+      {activeTab === "reminders" && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold">Automated Reminder Log</CardTitle>
+              <Button variant="ghost" size="sm" onClick={() => { setReminderLogOffset(0); refetchReminderLog(); }} className="h-7 text-xs gap-1">
+                <RefreshCw className="w-3 h-3" />
+                Refresh
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-0">
+            {reminderLogLoading ? (
+              <div className="flex items-center justify-center py-10">
+                <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+              </div>
+            ) : !reminderLog || reminderLog.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground">
+                <BellOff className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                <p className="text-sm">No automated reminders sent yet</p>
+                <p className="text-xs mt-1">Reminders are dispatched daily at 08:00 UTC when enabled in TenantConfig</p>
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Loan #</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Recipient</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Trigger</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Status</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Date</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-muted-foreground">Deal</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reminderLog.map(entry => (
+                        <tr key={entry.id} className="border-b last:border-0 hover:bg-muted/20">
+                          <td className="px-4 py-2.5 font-mono text-xs">{entry.loanNumber ?? "—"}</td>
+                          <td className="px-4 py-2.5">
+                            <div className="text-sm">{entry.recipientName ?? "—"}</div>
+                            <div className="text-xs text-muted-foreground">{entry.recipientEmail}</div>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Badge variant="outline" className="text-xs capitalize">{entry.triggeredBy}</Badge>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            {entry.sent
+                              ? <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0 text-xs">Sent</Badge>
+                              : <Badge className="bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 border-0 text-xs" title={entry.errorMessage ?? ""}>Failed</Badge>
+                            }
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                            {new Date(entry.sentAt).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 text-xs"
+                              onClick={() => setDrillDownDealId(entry.dealId)}
+                            >
+                              View
+                              <ChevronRight className="w-3 h-3 ml-0.5" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {/* Pagination */}
+                <div className="flex items-center justify-between px-4 py-3 border-t">
+                  <p className="text-xs text-muted-foreground">
+                    Showing {reminderLogOffset + 1}–{reminderLogOffset + (reminderLog?.length ?? 0)}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={reminderLogOffset === 0}
+                      onClick={() => setReminderLogOffset(Math.max(0, reminderLogOffset - REMINDER_LOG_PAGE))}
+                    >Previous</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={(reminderLog?.length ?? 0) < REMINDER_LOG_PAGE}
+                      onClick={() => setReminderLogOffset(reminderLogOffset + REMINDER_LOG_PAGE)}
+                    >Next</Button>
+                  </div>
+                </div>
+              </>
             )}
           </CardContent>
         </Card>
@@ -662,6 +787,15 @@ export default function FeeAnalytics() {
                     <Button
                       size="sm"
                       variant="outline"
+                      className="h-7 text-xs gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-700 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
+                      onClick={() => setReEnableDialogOpen(true)}
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Re-enable Reminders ({selectedDealIds.size})
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
                       className="h-7 text-xs gap-1.5 border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-950/30"
                       onClick={() => setSuppressDialogOpen(true)}
                     >
@@ -776,6 +910,47 @@ export default function FeeAnalytics() {
             >
               {bulkOptOutMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BellOff className="w-3.5 h-3.5" />}
               {bulkOptOutMutation.isPending ? 'Suppressing…' : `Suppress ${selectedDealIds.size} Deal${selectedDealIds.size !== 1 ? 's' : ''}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Re-enable Reminders confirmation dialog */}
+      <Dialog open={reEnableDialogOpen} onOpenChange={setReEnableDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Re-enable Automated Reminders</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Automated fee reminders will be re-enabled for the following {selectedDealIds.size} deal{selectedDealIds.size !== 1 ? 's' : ''}:
+            </p>
+            <div className="max-h-40 overflow-y-auto rounded border p-3 space-y-1">
+              {Array.from(selectedDealIds).map(id => {
+                const d = dealSummaries.find(x => x.dealId === id);
+                return (
+                  <div key={id} className="flex items-center justify-between text-sm">
+                    <span className="font-mono text-xs">{d?.loanNumber ?? `Deal #${id}`}</span>
+                    <span className="text-muted-foreground text-xs">{d?.borrowerName ?? ""}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="rounded-md bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-3 text-sm text-emerald-800 dark:text-emerald-300">
+              <RefreshCw className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+              {selectedDealIds.size} deal{selectedDealIds.size !== 1 ? 's' : ''} will resume receiving automated fee reminders.
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReEnableDialogOpen(false)} disabled={bulkOptOutMutation.isPending}>Cancel</Button>
+            <Button
+              variant="default"
+              className="gap-1.5 bg-emerald-600 hover:bg-emerald-700"
+              disabled={bulkOptOutMutation.isPending}
+              onClick={() => bulkOptOutMutation.mutate({ dealIds: Array.from(selectedDealIds), optOut: false })}
+            >
+              {bulkOptOutMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              {bulkOptOutMutation.isPending ? 'Updating…' : `Re-enable ${selectedDealIds.size} Deal${selectedDealIds.size !== 1 ? 's' : ''}`}
             </Button>
           </DialogFooter>
         </DialogContent>
