@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useLocation, useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
@@ -19,7 +20,7 @@ import {
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
-  Trash2, Pencil, Mail, History, RotateCcw } from "lucide-react";
+  Trash2, Pencil, Mail, History, RotateCcw, BellOff } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
@@ -171,6 +172,18 @@ export default function DealDetail() {
   );
   const retryFeeReceipt = trpc.productFeeDefaults.retryFeeReceipt.useMutation({
     onSuccess: () => { toast.success("Receipt resent successfully"); feeReceiptLog.refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const [feeReceiptLogOffset, setFeeReceiptLogOffset] = React.useState(0);
+  const feeReceiptLogPage = trpc.productFeeDefaults.getFeeReceiptLog.useQuery(
+    { dealId, limit: 10, offset: feeReceiptLogOffset },
+    { enabled: !!dealId }
+  );
+  const setFeeReminderOptOut = trpc.productFeeDefaults.setFeeReminderOptOut.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.optOut ? "Fee reminders suppressed for this deal" : "Fee reminders re-enabled for this deal");
+      utils.deals.get.invalidate({ id: dealId });
+    },
     onError: (e) => toast.error(e.message),
   });
   const updateStage = trpc.deals.updateStage.useMutation({
@@ -1371,16 +1384,32 @@ export default function DealDetail() {
               </div>
             )}
 
+            {/* ── Fee Reminder Opt-Out Toggle ───────────────────────────── */}
+            <div className="mt-4 flex items-center justify-between rounded-lg border px-4 py-3 bg-muted/20">
+              <div className="flex items-center gap-2">
+                <BellOff className="w-4 h-4 text-amber-600" />
+                <div>
+                  <p className="text-sm font-medium">Suppress Automated Fee Reminders</p>
+                  <p className="text-xs text-muted-foreground">When enabled, this deal will be excluded from all automated fee reminder emails.</p>
+                </div>
+              </div>
+              <Switch
+                checked={!!(deal as any).feeReminderOptOut}
+                onCheckedChange={(checked) => setFeeReminderOptOut.mutate({ dealId, optOut: checked })}
+                disabled={setFeeReminderOptOut.isPending}
+              />
+            </div>
+
             {/* ── Receipt History ──────────────────────────────────────────── */}
             <div className="mt-6">
               <div className="flex items-center gap-2 mb-3">
                 <History className="w-4 h-4 text-muted-foreground" />
                 <h4 className="text-sm font-semibold">Receipt History</h4>
-                <span className="text-xs text-muted-foreground">({feeReceiptLog.data?.length ?? 0} entries)</span>
+                <span className="text-xs text-muted-foreground">({feeReceiptLogPage.data?.length ?? 0} entries on this page)</span>
               </div>
-              {feeReceiptLog.isLoading ? (
+              {feeReceiptLogPage.isLoading ? (
                 <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading receipt history…</div>
-              ) : !feeReceiptLog.data?.length ? (
+              ) : !feeReceiptLogPage.data?.length && feeReceiptLogOffset === 0 ? (
                 <div className="flex flex-col items-center justify-center py-6 text-center border border-dashed rounded-lg">
                   <History className="w-6 h-6 text-muted-foreground mb-1" />
                   <p className="text-xs text-muted-foreground">No receipts sent yet for this deal</p>
@@ -1398,7 +1427,7 @@ export default function DealDetail() {
                       </tr>
                     </thead>
                     <tbody className="divide-y">
-                      {feeReceiptLog.data.map((entry) => (
+                      {(feeReceiptLogPage.data ?? []).map((entry) => (
                         <tr key={entry.id} className="hover:bg-muted/30 transition-colors">
                           <td className="px-3 py-2 text-xs text-muted-foreground whitespace-nowrap">
                             {new Date(entry.sentAt).toLocaleString()}
@@ -1440,6 +1469,28 @@ export default function DealDetail() {
                       ))}
                     </tbody>
                   </table>
+                  {/* Pagination controls */}
+                  <div className="flex items-center justify-between px-3 py-2 border-t bg-muted/20">
+                    <Button
+                      variant="ghost" size="sm"
+                      className="text-xs h-7"
+                      onClick={() => setFeeReceiptLogOffset(Math.max(0, feeReceiptLogOffset - 10))}
+                      disabled={feeReceiptLogOffset === 0 || feeReceiptLogPage.isFetching}
+                    >
+                      ← Previous
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      Page {Math.floor(feeReceiptLogOffset / 10) + 1}
+                    </span>
+                    <Button
+                      variant="ghost" size="sm"
+                      className="text-xs h-7"
+                      onClick={() => setFeeReceiptLogOffset(feeReceiptLogOffset + 10)}
+                      disabled={(feeReceiptLogPage.data?.length ?? 0) < 10 || feeReceiptLogPage.isFetching}
+                    >
+                      Next →
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

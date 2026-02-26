@@ -1792,6 +1792,23 @@ const productFeeDefaultsRouter = router({
         .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
       return { collected: updated.length };
     }),
+  setFeeReminderOptOut: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      optOut: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const existing = await db.select({ id: deals.id })
+        .from(deals).where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId))).limit(1);
+      if (!existing[0]) throw new TRPCError({ code: "NOT_FOUND" });
+      await db.update(deals).set({ feeReminderOptOut: input.optOut } as any)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
+      return { success: true, optOut: input.optOut };
+    }),
   getFeeCollectionSummary: protectedProcedure
     .input(z.object({
       startDate: z.string().optional(), // ISO date string YYYY-MM-DD

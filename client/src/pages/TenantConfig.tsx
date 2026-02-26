@@ -460,6 +460,7 @@ export default function TenantConfig() {
   });
   const feeReminderTemplateInitialised = useRef(false);
   const feeAlertFormInitialised = useRef(false);
+  const [showFeeReminderPreview, setShowFeeReminderPreview] = useState(false);
 
   // Populate eligibility form when settings load
   const eligFormInitialised = useRef(false);
@@ -2072,13 +2073,79 @@ export default function TenantConfig() {
                     onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setFeeReminderTemplateForm(f => ({ ...f, feeReminderEmailBody: e.target.value }))}
                   />
                 </div>
-                <div className="flex justify-end pt-1">
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button variant="outline" size="sm" onClick={() => setShowFeeReminderPreview(true)}>
+                    <ExternalLink className="w-4 h-4 mr-2" />Preview Email
+                  </Button>
                   <Button onClick={saveFeeReminderTemplate} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Reminder Template</>}
                   </Button>
                 </div>
               </CardContent>
             </Card>
+
+            {/* ── Fee Reminder Email Preview Modal ─────────────────────── */}
+            <Dialog open={showFeeReminderPreview} onOpenChange={setShowFeeReminderPreview}>
+              <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <Mail className="w-4 h-4 text-blue-600" />
+                    Email Preview (Sample Data)
+                  </DialogTitle>
+                  <DialogDescription>
+                    This is how the reminder email will appear to borrowers. Sample token values are used.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3">
+                  <div className="rounded-md bg-muted px-3 py-2 text-sm">
+                    <span className="font-medium text-muted-foreground">Subject: </span>
+                    {(() => {
+                      const tokens: Record<string, string> = {
+                        borrowerName: "Jane Smith",
+                        loanNumber: "LN-2025-001",
+                        amount: "$3,500.00",
+                        daysOverdue: "23",
+                      };
+                      return Object.entries(tokens).reduce(
+                        (t, [k, v]) => t.replaceAll(`{{${k}}}`, v),
+                        feeReminderTemplateForm.feeReminderEmailSubject || "Reminder: Outstanding Fees — Loan {{loanNumber}}"
+                      );
+                    })()}
+                  </div>
+                  <div className="rounded-md border overflow-hidden">
+                    <div className="bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground font-medium border-b">Email Body</div>
+                    <div className="p-4">
+                      <iframe
+                        srcDoc={(() => {
+                          const tokens: Record<string, string> = {
+                            borrowerName: "Jane Smith",
+                            loanNumber: "LN-2025-001",
+                            amount: "$3,500.00",
+                            daysOverdue: "23",
+                          };
+                          const defaultBody = `<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto"><div style="background:#1e3a5f;padding:24px 32px;border-radius:8px 8px 0 0"><h1 style="color:white;margin:0;font-size:22px">Fee Payment Reminder</h1></div><div style="background:#f8fafc;padding:24px 32px"><p>Dear {{borrowerName}},</p><p>This is a reminder that you have outstanding fees totalling <strong>{{amount}}</strong> on loan <strong>{{loanNumber}}</strong>.</p><p>These fees have been pending for <strong>{{daysOverdue}} day(s)</strong>. Please contact your lender to arrange payment at your earliest convenience.</p><p style="color:#64748b;font-size:12px;margin-top:24px">This is an automated reminder. Please do not reply to this email.</p></div></div>`;
+                          const body = feeReminderTemplateForm.feeReminderEmailBody || defaultBody;
+                          return Object.entries(tokens).reduce((t, [k, v]) => t.replaceAll(`{{${k}}}`, v), body);
+                        })()}
+                        className="w-full border-0"
+                        style={{ minHeight: 320 }}
+                        title="Email preview"
+                        sandbox="allow-same-origin"
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-3 py-2">
+                    <p className="text-xs text-amber-800 dark:text-amber-300 font-medium">Sample token values used in this preview</p>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 mt-1">
+                      {[['{{borrowerName}}','Jane Smith'],['{{loanNumber}}','LN-2025-001'],['{{amount}}','$3,500.00'],['{{daysOverdue}}','23']].map(([k,v]) => (
+                        <p key={k} className="text-xs text-amber-700 dark:text-amber-400"><code className="font-mono">{k}</code> → {v}</p>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
             <Card className="border shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base">Jurisdiction & Compliance</CardTitle>

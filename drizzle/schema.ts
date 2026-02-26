@@ -485,6 +485,7 @@ export const deals = mysqlTable("deals", {
   processingFee: decimal("processingFee", { precision: 10, scale: 2 }),
   otherFees: json("otherFees").$type<Array<{ name: string; amount: number; isPercent: boolean }>>(),
   dealFeeStatuses: json("dealFeeStatuses").$type<Array<{ feeName: string; status: string; collectedAt?: number }>>(),
+  feeReminderOptOut: boolean("feeReminderOptOut").default(false),
   paymentType: mysqlEnum("paymentType", ["interest_only", "amortizing", "balloon"]).default("interest_only"),
   prepaymentPenalty: boolean("prepaymentPenalty").default(false),
   prepaymentMonths: int("prepaymentMonths"),
