@@ -183,3 +183,62 @@
     }
   }
 }
+/* ── Print styles for Fee Analytics ────────────────────────────────────────── */
+@media print {
+  /* Hide sidebar, nav, action buttons, tabs, filter bar, and log tabs */
+  aside,
+  nav,
+  [data-sidebar],
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Expand main content to full width */
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  /* Remove shadows and borders for cleaner print */
+  .shadow,
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg {
+    box-shadow: none !important;
+  }
+
+  /* Ensure cards print with visible borders */
+  [class*="rounded"] {
+    border: 1px solid #e5e7eb !important;
+  }
+
+  /* Force summary tab to be visible even if not active */
+  [data-print-summary] {
+    display: block !important;
+  }
+
+  /* Page break settings */
+  .card,
+  table {
+    page-break-inside: avoid;
+  }
+
+  /* Header */
+  h1 {
+    font-size: 18pt;
+    font-weight: bold;
+    margin-bottom: 4pt;
+  }
+
+  /* Compact table for print */
+  table {
+    font-size: 9pt;
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th, td {
+    border: 1px solid #d1d5db;
+    padding: 4pt 6pt;
+  }
+}

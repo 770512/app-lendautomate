@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff } from "lucide-react";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { toast } from "sonner";
@@ -298,8 +298,12 @@ export default function FeeAnalytics() {
     setter.resetOffset();
   }
 
-  // Email activity stats (this month)
-  const { data: emailStats } = trpc.productFeeDefaults.getEmailActivityStats.useQuery({});
+  // Email activity stats — month picker
+  const [emailStatsMonth, setEmailStatsMonth] = useState(() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const { data: emailStats } = trpc.productFeeDefaults.getEmailActivityStats.useQuery({ month: emailStatsMonth });
 
   // Receipt history CSV export
   function handleExportReceiptCsv() {
@@ -522,6 +526,15 @@ export default function FeeAnalytics() {
             {exportPdfMutation.isPending ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5 mr-1.5" />}
             Export PDF
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="print:hidden"
+            onClick={() => window.print()}
+          >
+            <Printer className="w-3.5 h-3.5 mr-1.5" />
+            Print
+          </Button>
         </div>
       </div>
 
@@ -638,14 +651,24 @@ export default function FeeAnalytics() {
                   className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
                   title="To date"
                 />
-                {/* Date presets */}
-                <div className="flex items-center gap-1">
+                {/* Date presets — buttons on md+, dropdown on mobile */}
+                <div className="hidden md:flex items-center gap-1">
                   {(["7d", "30d", "month"] as const).map(p => (
                     <Button key={p} variant="outline" size="sm" className="h-7 text-xs" onClick={() => applyPreset(p, { from: setReceiptDateFrom, to: setReceiptDateTo, resetOffset: () => setReceiptOffset(0) })}>
                       {p === "7d" ? "7d" : p === "30d" ? "30d" : "Month"}
                     </Button>
                   ))}
                 </div>
+                <select
+                  className="md:hidden h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  defaultValue=""
+                  onChange={e => { if (e.target.value) { applyPreset(e.target.value as "7d" | "30d" | "month", { from: setReceiptDateFrom, to: setReceiptDateTo, resetOffset: () => setReceiptOffset(0) }); e.target.value = ""; } }}
+                >
+                  <option value="" disabled>Preset…</option>
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d">Last 30 days</option>
+                  <option value="month">This month</option>
+                </select>
                 {(receiptDateFrom || receiptDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReceiptDateFrom(""); setReceiptDateTo(""); setReceiptOffset(0); }}>Clear dates</Button>
                 )}
@@ -796,14 +819,24 @@ export default function FeeAnalytics() {
                   className="h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
                   title="To date"
                 />
-                {/* Date presets */}
-                <div className="flex items-center gap-1">
+                {/* Date presets — buttons on md+, dropdown on mobile */}
+                <div className="hidden md:flex items-center gap-1">
                   {(["7d", "30d", "month"] as const).map(p => (
                     <Button key={p} variant="outline" size="sm" className="h-7 text-xs" onClick={() => applyPreset(p, { from: setReminderDateFrom, to: setReminderDateTo, resetOffset: () => setReminderLogOffset(0) })}>
                       {p === "7d" ? "7d" : p === "30d" ? "30d" : "Month"}
                     </Button>
                   ))}
                 </div>
+                <select
+                  className="md:hidden h-7 text-xs px-2 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  defaultValue=""
+                  onChange={e => { if (e.target.value) { applyPreset(e.target.value as "7d" | "30d" | "month", { from: setReminderDateFrom, to: setReminderDateTo, resetOffset: () => setReminderLogOffset(0) }); e.target.value = ""; } }}
+                >
+                  <option value="" disabled>Preset…</option>
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d">Last 30 days</option>
+                  <option value="month">This month</option>
+                </select>
                 {(reminderDateFrom || reminderDateTo) && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setReminderDateFrom(""); setReminderDateTo(""); setReminderLogOffset(0); }}>Clear dates</Button>
                 )}
@@ -1005,25 +1038,37 @@ export default function FeeAnalytics() {
           </div>
 
           {/* Email Activity stat card */}
-          {emailStats && (
-            <Card>
-              <CardContent className="pt-5">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Email Activity — {emailStats.monthLabel}</p>
-                    <p className="text-2xl font-bold mt-1">{emailStats.totalEmails}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {emailStats.receiptsSent} receipt{emailStats.receiptsSent !== 1 ? "s" : ""} · {emailStats.remindersSent} reminder{emailStats.remindersSent !== 1 ? "s" : ""} sent
-                      {(emailStats.receiptsFailed + emailStats.remindersFailed) > 0 && (
-                        <span className="text-red-500 ml-1">· {emailStats.receiptsFailed + emailStats.remindersFailed} failed</span>
-                      )}
-                    </p>
+          <Card>
+            <CardContent className="pt-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Email Activity</p>
+                    <input
+                      type="month"
+                      value={emailStatsMonth}
+                      onChange={e => setEmailStatsMonth(e.target.value)}
+                      className="h-6 text-xs px-1.5 rounded border border-input bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                    />
                   </div>
-                  <Mail className="w-5 h-5 text-blue-500 mt-0.5" />
+                  {emailStats ? (
+                    <>
+                      <p className="text-2xl font-bold mt-1">{emailStats.totalEmails}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {emailStats.receiptsSent} receipt{emailStats.receiptsSent !== 1 ? "s" : ""} · {emailStats.remindersSent} reminder{emailStats.remindersSent !== 1 ? "s" : ""} sent
+                        {(emailStats.receiptsFailed + emailStats.remindersFailed) > 0 && (
+                          <span className="text-red-500 ml-1">· {emailStats.receiptsFailed + emailStats.remindersFailed} failed</span>
+                        )}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-2xl font-bold mt-1 text-muted-foreground">—</p>
+                  )}
                 </div>
-              </CardContent>
-            </Card>
-          )}
+                <Mail className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Collection rate bar + chart */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
