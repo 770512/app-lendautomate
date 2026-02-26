@@ -681,9 +681,12 @@ const tenantsRouter = router({
       esignEscalationAfterReminders: z.number().int().min(1).max(50).optional(),
       esignEscalationSubject: z.string().max(500).optional().nullable(),
       esignEscalationBody: z.string().max(5000).optional().nullable(),
+      // Fee Collection Alerts
+      feePendingAlertDays: z.number().int().min(1).max(365).optional(),
+      feePendingAlertEnabled: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
@@ -701,6 +704,8 @@ const tenantsRouter = router({
         ...(esignEscalationAfterReminders !== undefined ? { esignEscalationAfterReminders } : {}),
         ...(esignEscalationSubject !== undefined ? { esignEscalationSubject } : {}),
         ...(esignEscalationBody !== undefined ? { esignEscalationBody } : {}),
+        ...(feePendingAlertDays !== undefined ? { feePendingAlertDays } : {}),
+        ...(feePendingAlertEnabled !== undefined ? { feePendingAlertEnabled } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -1865,6 +1870,250 @@ const productFeeDefaultsRouter = router({
         collectionRate: totalBilled > 0 ? (totalCollected / totalBilled) * 100 : 0,
         dealSummaries,
       };
+    }),
+
+  // ── Get deals with fees pending beyond threshold ─────────────────────────
+  getPendingFeeAlerts: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Get tenant settings for threshold
+      const settingsRows = await db.select({
+        feePendingAlertDays: tenantSettings.feePendingAlertDays,
+        feePendingAlertEnabled: tenantSettings.feePendingAlertEnabled,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const settings = settingsRows[0];
+      if (!settings?.feePendingAlertEnabled) return { alerts: [], thresholdDays: 30, enabled: false };
+      const thresholdDays = settings.feePendingAlertDays ?? 30;
+      const cutoff = new Date(Date.now() - thresholdDays * 24 * 60 * 60 * 1000);
+      const rows = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        productType: deals.productType,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+        createdAt: deals.createdAt,
+      }).from(deals).where(and(eq(deals.tenantId, tenantId)));
+
+      const alerts = rows
+        .filter(row => {
+          if (!row.createdAt || new Date(row.createdAt) > cutoff) return false;
+          const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+          const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+          const hasPending = fees.some(f => {
+            const st = statuses.find(s => s.feeName === f.name)?.status ?? "pending";
+            return st === "pending";
+          });
+          return hasPending && fees.length > 0;
+        })
+        .map(row => {
+          const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+          const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+          const pendingAmount = fees
+            .filter(f => (statuses.find(s => s.feeName === f.name)?.status ?? "pending") === "pending")
+            .reduce((s, f) => s + Number(f.amount), 0);
+          const daysPending = Math.floor((Date.now() - new Date(row.createdAt!).getTime()) / (1000 * 60 * 60 * 24));
+          return {
+            dealId: row.id,
+            loanNumber: row.loanNumber,
+            borrowerName: `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim(),
+            productType: row.productType,
+            pendingAmount,
+            daysPending,
+          };
+        })
+        .sort((a, b) => b.daysPending - a.daysPending)
+        .slice(0, 20);
+
+      return { alerts, thresholdDays, enabled: true };
+    }),
+
+  // ── Get individual fee line items for a deal (drill-down) ─────────────────
+  getDealFeeDetails: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        productType: deals.productType,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+        createdAt: deals.createdAt,
+      }).from(deals).where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId))).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND" });
+      const row = rows[0];
+      const fees: Array<{ name: string; amount: number; isPercent?: boolean }> = (row as any).otherFees ?? [];
+      const statuses: Array<{ feeName: string; status: string; collectedAt?: number }> = (row as any).dealFeeStatuses ?? [];
+      const lineItems = fees.map(f => {
+        const st = statuses.find(s => s.feeName === f.name);
+        return {
+          name: f.name,
+          amount: Number(f.amount),
+          isPercent: f.isPercent ?? false,
+          status: st?.status ?? "pending",
+          collectedAt: st?.collectedAt ? new Date(st.collectedAt).toISOString() : null,
+        };
+      });
+      return {
+        dealId: row.id,
+        loanNumber: row.loanNumber,
+        borrowerName: `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim(),
+        productType: row.productType,
+        lineItems,
+      };
+    }),
+
+  // ── Send fee collection receipt email to borrower ─────────────────────────
+  sendFeeCollectionReceipt: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Fetch deal
+      const rows = await db.select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        borrowerEmail: deals.borrowerEmail,
+        productType: deals.productType,
+        otherFees: (deals as any).otherFees,
+        dealFeeStatuses: (deals as any).dealFeeStatuses,
+      }).from(deals).where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId))).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND" });
+      const row = rows[0];
+      if (!row.borrowerEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No borrower email on file for this deal." });
+
+      const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+      const statuses: Array<{ feeName: string; status: string; collectedAt?: number }> = (row as any).dealFeeStatuses ?? [];
+      const collectedFees = fees
+        .map(f => {
+          const st = statuses.find(s => s.feeName === f.name);
+          return { name: f.name, amount: Number(f.amount), status: st?.status ?? "pending", collectedAt: st?.collectedAt };
+        })
+        .filter(f => f.status === "collected");
+
+      if (collectedFees.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "No collected fees to receipt." });
+
+      const total = collectedFees.reduce((s, f) => s + f.amount, 0);
+      const borrowerName = `${row.borrowerFirstName ?? ''} ${row.borrowerLastName ?? ''}`.trim();
+      const receiptDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+
+      // Fetch tenant settings for branding
+      const tsRows = await db.select({ emailFromName: tenantSettings.emailFromName, emailFromAddress: tenantSettings.emailFromAddress })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const ts = tsRows[0];
+
+      // Generate PDF using PDFKit
+      const PDFDocument = (await import("pdfkit")).default;
+      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+        const doc = new PDFDocument({ margin: 50, size: "LETTER" });
+        const chunks: Buffer[] = [];
+        doc.on("data", (c: Buffer) => chunks.push(c));
+        doc.on("end", () => resolve(Buffer.concat(chunks)));
+        doc.on("error", reject);
+        // Header
+        const navy = "#1e3a5f";
+        doc.rect(0, 0, doc.page.width, 70).fill(navy);
+        doc.fillColor("white").fontSize(20).font("Helvetica-Bold").text("Fee Collection Receipt", 50, 22);
+        doc.fillColor("white").fontSize(10).font("Helvetica").text(receiptDate, 50, 48);
+        doc.moveDown(3);
+        // Deal info
+        doc.fillColor("#1e3a5f").fontSize(12).font("Helvetica-Bold").text("Deal Information", 50);
+        doc.moveTo(50, doc.y).lineTo(doc.page.width - 50, doc.y).strokeColor("#e2e8f0").stroke();
+        doc.moveDown(0.3);
+        doc.fillColor("#374151").fontSize(10).font("Helvetica");
+        doc.text(`Loan Number: ${row.loanNumber}`, 50);
+        doc.text(`Borrower: ${borrowerName}`, 50);
+        doc.text(`Product Type: ${(row.productType ?? "").replace(/_/g, " ")}`, 50);
+        doc.moveDown(1);
+        // Fee table header
+        doc.fillColor("#1e3a5f").fontSize(12).font("Helvetica-Bold").text("Collected Fees", 50);
+        doc.moveTo(50, doc.y).lineTo(doc.page.width - 50, doc.y).strokeColor("#e2e8f0").stroke();
+        doc.moveDown(0.3);
+        // Column headers
+        doc.fillColor("#6b7280").fontSize(9).font("Helvetica-Bold");
+        doc.text("Fee Name", 50, doc.y, { width: 260 });
+        doc.text("Amount", 310, doc.y - doc.currentLineHeight(), { width: 120, align: "right" });
+        doc.text("Collected At", 440, doc.y - doc.currentLineHeight(), { width: 110, align: "right" });
+        doc.moveDown(0.2);
+        doc.moveTo(50, doc.y).lineTo(doc.page.width - 50, doc.y).strokeColor("#e2e8f0").stroke();
+        doc.moveDown(0.3);
+        // Fee rows
+        doc.fillColor("#374151").fontSize(10).font("Helvetica");
+        for (const fee of collectedFees) {
+          const y = doc.y;
+          const collectedStr = fee.collectedAt
+            ? new Date(fee.collectedAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
+            : "—";
+          doc.text(fee.name, 50, y, { width: 260 });
+          doc.text(`$${fee.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 310, y, { width: 120, align: "right" });
+          doc.text(collectedStr, 440, y, { width: 110, align: "right" });
+          doc.moveDown(0.5);
+        }
+        doc.moveDown(0.5);
+        doc.moveTo(50, doc.y).lineTo(doc.page.width - 50, doc.y).strokeColor("#1e3a5f").stroke();
+        doc.moveDown(0.3);
+        // Total
+        doc.fillColor("#1e3a5f").fontSize(11).font("Helvetica-Bold");
+        doc.text("Total Collected", 50, doc.y, { width: 380 });
+        doc.text(`$${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 310, doc.y - doc.currentLineHeight(), { width: 120, align: "right" });
+        doc.moveDown(2);
+        doc.fillColor("#6b7280").fontSize(8).font("Helvetica").text("This is an official receipt for fees collected. Please retain for your records.", 50, doc.y, { align: "center", width: doc.page.width - 100 });
+        doc.end();
+      });
+
+      // Upload PDF to S3
+      const { storagePut } = await import("./storage");
+      const fileKey = `fee-receipts/${tenantId}/${row.loanNumber}-receipt-${Date.now()}.pdf`;
+      const { url: pdfUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+
+      // Send email with PDF attachment link
+      const fromName = ts?.emailFromName || "LendAutomate";
+      const fromAddress = ts?.emailFromAddress || "noreply@lendautomate.com";
+      const feeRows = collectedFees.map(f =>
+        `<tr><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9">${f.name}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right">$${f.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td style="padding:6px 8px;border-bottom:1px solid #f1f5f9;text-align:right;color:#6b7280">${f.collectedAt ? new Date(f.collectedAt).toLocaleDateString() : "—"}</td></tr>`
+      ).join("");
+      const html = `
+        <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+          <div style="background:#1e3a5f;padding:24px 32px;border-radius:8px 8px 0 0">
+            <h1 style="color:white;margin:0;font-size:22px">Fee Collection Receipt</h1>
+            <p style="color:#93c5fd;margin:4px 0 0">${receiptDate}</p>
+          </div>
+          <div style="background:#f8fafc;padding:24px 32px">
+            <p style="color:#374151;margin:0 0 4px">Dear ${borrowerName},</p>
+            <p style="color:#374151;margin:0 0 16px">This confirms that the following fees have been collected for loan <strong>${row.loanNumber}</strong>.</p>
+            <table style="width:100%;border-collapse:collapse;background:white;border-radius:6px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1)">
+              <thead><tr style="background:#1e3a5f"><th style="padding:8px;color:white;text-align:left;font-size:12px">Fee</th><th style="padding:8px;color:white;text-align:right;font-size:12px">Amount</th><th style="padding:8px;color:white;text-align:right;font-size:12px">Collected</th></tr></thead>
+              <tbody>${feeRows}</tbody>
+              <tfoot><tr style="background:#f1f5f9"><td style="padding:8px;font-weight:bold">Total</td><td style="padding:8px;font-weight:bold;text-align:right">$${total.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td><td></td></tr></tfoot>
+            </table>
+            <p style="margin:16px 0 0"><a href="${pdfUrl}" style="background:#1e3a5f;color:white;padding:10px 20px;border-radius:6px;text-decoration:none;font-size:14px">Download PDF Receipt</a></p>
+          </div>
+          <div style="background:#e2e8f0;padding:12px 32px;border-radius:0 0 8px 8px;text-align:center">
+            <p style="color:#6b7280;font-size:11px;margin:0">This is an automated receipt. Please retain for your records.</p>
+          </div>
+        </div>`;
+
+      const result = await sendEmail({
+        to: row.borrowerEmail,
+        subject: `Fee Collection Receipt — Loan ${row.loanNumber}`,
+        html,
+      });
+
+      return { sent: result.sent, pdfUrl, error: result.error };
     }),
 });
 // ─────────────────────────────────────────────

@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -450,6 +450,8 @@ export default function TenantConfig() {
   const [esignForm, setEsignForm] = useState({ esignOverdueDays: "7", esignAutoReminderEnabled: false, esignAutoReminderHour: 9, esignMinReminderIntervalHours: 24, esignEscalationEnabled: false, esignEscalationAfterReminders: 3, esignEscalationSubject: "", esignEscalationBody: "" });
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
+  const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
+  const feeAlertFormInitialised = useRef(false);
 
   // Populate eligibility form when settings load
   const eligFormInitialised = useRef(false);
@@ -477,6 +479,13 @@ export default function TenantConfig() {
       setDrawSettingsForm({
         drawAgingThresholdDays: settings.drawAgingThresholdDays != null ? String(settings.drawAgingThresholdDays) : "5",
         drawBudgetVarianceThreshold: settings.drawBudgetVarianceThreshold != null ? String(settings.drawBudgetVarianceThreshold) : "90",
+      });
+    }
+    if (settings && !feeAlertFormInitialised.current) {
+      feeAlertFormInitialised.current = true;
+      setFeeAlertForm({
+        feePendingAlertDays: settings.feePendingAlertDays != null ? String(settings.feePendingAlertDays) : "30",
+        feePendingAlertEnabled: settings.feePendingAlertEnabled ?? true,
       });
     }
     if (settings && !esignFormInitialised.current) {
@@ -570,6 +579,13 @@ export default function TenantConfig() {
       tenantId,
       drawAgingThresholdDays: drawSettingsForm.drawAgingThresholdDays !== "" ? Number(drawSettingsForm.drawAgingThresholdDays) : undefined,
       drawBudgetVarianceThreshold: drawSettingsForm.drawBudgetVarianceThreshold !== "" ? Number(drawSettingsForm.drawBudgetVarianceThreshold) : undefined,
+    });
+  };
+  const saveFeeAlertSettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      feePendingAlertDays: feeAlertForm.feePendingAlertDays !== "" ? Number(feeAlertForm.feePendingAlertDays) : undefined,
+      feePendingAlertEnabled: feeAlertForm.feePendingAlertEnabled,
     });
   };
   const saveEsignSettings = () => {
@@ -1926,6 +1942,49 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveEsignSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save E-Sign Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Fee Collection Alert Settings ───────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Banknote className="w-4 h-4 text-amber-600" />
+                  Fee Collection Alerts
+                </CardTitle>
+                <CardDescription>Configure when overdue fee alerts appear on the dashboard</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label>Enable Fee Pending Alerts</Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">Show a dashboard alert when deals have fees pending beyond the threshold.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFeeAlertForm(f => ({ ...f, feePendingAlertEnabled: !f.feePendingAlertEnabled }))}
+                    className="flex-shrink-0"
+                  >
+                    {feeAlertForm.feePendingAlertEnabled
+                      ? <ToggleRight className="w-8 h-8 text-emerald-500" />
+                      : <ToggleLeft className="w-8 h-8 text-muted-foreground" />}
+                  </button>
+                </div>
+                {feeAlertForm.feePendingAlertEnabled && (
+                  <div className="space-y-1.5">
+                    <Label>Pending Fee Alert Threshold (days)</Label>
+                    <p className="text-xs text-muted-foreground">Deals with fees pending longer than this number of days since deal creation will appear as alerts on the dashboard.</p>
+                    <Input
+                      type="number" min={1} max={365} step={1} placeholder="e.g. 30"
+                      value={feeAlertForm.feePendingAlertDays}
+                      onChange={e => setFeeAlertForm(f => ({ ...f, feePendingAlertDays: e.target.value }))}
+                    />
+                  </div>
+                )}
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveFeeAlertSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Fee Alert Settings</>}
                   </Button>
                 </div>
               </CardContent>

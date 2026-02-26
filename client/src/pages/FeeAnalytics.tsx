@@ -3,10 +3,150 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock } from "lucide-react";
 import { Link } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 
+// ── Fee drill-down slide-over ─────────────────────────────────────────────────
+function FeeDrillDown({ dealId, onClose }: { dealId: number | null; onClose: () => void }) {
+  const { data, isLoading } = trpc.productFeeDefaults.getDealFeeDetails.useQuery(
+    { dealId: dealId! },
+    { enabled: dealId !== null }
+  );
+
+  const fmt = (n: number) =>
+    "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const statusBadge = (status: string) => {
+    if (status === "collected") return <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border-0 text-xs">Collected</Badge>;
+    if (status === "waived") return <Badge className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-0 text-xs">Waived</Badge>;
+    return <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border-0 text-xs">Pending</Badge>;
+  };
+
+  const totalCollected = data?.lineItems.filter(f => f.status === "collected").reduce((s, f) => s + f.amount, 0) ?? 0;
+  const totalPending = data?.lineItems.filter(f => f.status === "pending").reduce((s, f) => s + f.amount, 0) ?? 0;
+  const totalWaived = data?.lineItems.filter(f => f.status === "waived").reduce((s, f) => s + f.amount, 0) ?? 0;
+  const totalAll = data?.lineItems.reduce((s, f) => s + f.amount, 0) ?? 0;
+
+  return (
+    <Sheet open={dealId !== null} onOpenChange={open => { if (!open) onClose(); }}>
+      <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetHeader className="pb-4 border-b">
+          <SheetTitle className="text-base">
+            {isLoading ? "Loading…" : data ? `Fee Details — ${data.loanNumber}` : "Fee Details"}
+          </SheetTitle>
+          {data && (
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-sm text-muted-foreground">{data.borrowerName}</span>
+              <span className="text-muted-foreground/40">·</span>
+              <span className="text-xs text-muted-foreground capitalize">{data.productType}</span>
+            </div>
+          )}
+        </SheetHeader>
+
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : data ? (
+          <div className="pt-4 space-y-5">
+            {/* Mini stat row */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/30 p-3 text-center">
+                <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">Collected</p>
+                <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400 mt-0.5">{fmt(totalCollected)}</p>
+              </div>
+              <div className="rounded-lg bg-amber-50 dark:bg-amber-950/30 p-3 text-center">
+                <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">Pending</p>
+                <p className="text-lg font-bold text-amber-700 dark:text-amber-400 mt-0.5">{fmt(totalPending)}</p>
+              </div>
+              <div className="rounded-lg bg-slate-100 dark:bg-slate-800/50 p-3 text-center">
+                <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">Waived</p>
+                <p className="text-lg font-bold text-slate-600 dark:text-slate-400 mt-0.5">{fmt(totalWaived)}</p>
+              </div>
+            </div>
+
+            {/* Collection progress */}
+            {totalAll > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <span className="text-xs text-muted-foreground">Collection progress</span>
+                  <span className="text-xs font-semibold">{((totalCollected / totalAll) * 100).toFixed(1)}%</span>
+                </div>
+                <div className="h-2 rounded-full bg-muted overflow-hidden flex">
+                  <div className="h-full bg-emerald-500 transition-all" style={{ width: `${(totalCollected / totalAll) * 100}%` }} />
+                  <div className="h-full bg-slate-300 dark:bg-slate-600 transition-all" style={{ width: `${(totalWaived / totalAll) * 100}%` }} />
+                </div>
+              </div>
+            )}
+
+            {/* Line items */}
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Fee Line Items</h3>
+              <div className="rounded-lg border overflow-hidden">
+                {data.lineItems.length === 0 ? (
+                  <div className="py-8 text-center text-sm text-muted-foreground">No fee line items</div>
+                ) : (
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50 border-b">
+                      <tr>
+                        <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground">Fee</th>
+                        <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Amount</th>
+                        <th className="text-center px-3 py-2 text-xs font-medium text-muted-foreground">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {data.lineItems.map((item, i) => (
+                        <tr key={i} className="hover:bg-muted/20">
+                          <td className="px-3 py-2.5">
+                            <p className="font-medium text-sm">{item.name}</p>
+                            {item.collectedAt && (
+                              <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                                <Clock className="w-3 h-3" />
+                                {new Date(item.collectedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-sm">
+                            {item.isPercent ? `${item.amount}%` : fmt(item.amount)}
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            {statusBadge(item.status)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-muted/30 border-t">
+                      <tr>
+                        <td className="px-3 py-2 text-xs font-semibold text-muted-foreground">Total</td>
+                        <td className="px-3 py-2 text-right font-mono font-semibold text-sm">{fmt(totalAll)}</td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                )}
+              </div>
+            </div>
+
+            {/* Link to full deal */}
+            <div className="pt-1">
+              <Link href={`/deals/${data.dealId}?tab=fees`}>
+                <Button variant="outline" size="sm" className="w-full">
+                  Open Full Deal
+                  <ChevronRight className="w-3.5 h-3.5 ml-1" />
+                </Button>
+              </Link>
+            </div>
+          </div>
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
 export default function FeeAnalytics() {
   const today = new Date();
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -14,8 +154,9 @@ export default function FeeAnalytics() {
   const [endDate, setEndDate] = useState(today.toISOString().slice(0, 10));
   const [appliedStart, setAppliedStart] = useState(startDate);
   const [appliedEnd, setAppliedEnd] = useState(endDate);
+  const [drillDownDealId, setDrillDownDealId] = useState<number | null>(null);
 
-  const { data, isLoading, refetch } = trpc.productFeeDefaults.getFeeCollectionSummary.useQuery({
+  const { data, isLoading } = trpc.productFeeDefaults.getFeeCollectionSummary.useQuery({
     startDate: appliedStart,
     endDate: appliedEnd,
   });
@@ -65,6 +206,9 @@ export default function FeeAnalytics() {
 
   return (
     <div className="space-y-6">
+      {/* Drill-down slide-over */}
+      <FeeDrillDown dealId={drillDownDealId} onClose={() => setDrillDownDealId(null)} />
+
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -79,23 +223,25 @@ export default function FeeAnalytics() {
 
       {/* Date range filter */}
       <div className="flex items-center gap-2 flex-wrap">
-        <Input
-          type="date"
-          className="w-40 text-sm"
-          value={startDate}
-          onChange={e => setStartDate(e.target.value)}
-        />
+        <Input type="date" className="w-40 text-sm" value={startDate} onChange={e => setStartDate(e.target.value)} />
         <span className="text-sm text-muted-foreground">to</span>
-        <Input
-          type="date"
-          className="w-40 text-sm"
-          value={endDate}
-          onChange={e => setEndDate(e.target.value)}
-        />
+        <Input type="date" className="w-40 text-sm" value={endDate} onChange={e => setEndDate(e.target.value)} />
         <Button size="sm" onClick={handleApply}>Apply</Button>
-        <Button size="sm" variant="ghost" onClick={() => { const s = firstOfMonth.toISOString().slice(0,10); const e = today.toISOString().slice(0,10); setStartDate(s); setEndDate(e); setAppliedStart(s); setAppliedEnd(e); }}>This Month</Button>
-        <Button size="sm" variant="ghost" onClick={() => { const s = new Date(today.getFullYear(), today.getMonth()-1, 1).toISOString().slice(0,10); const e = new Date(today.getFullYear(), today.getMonth(), 0).toISOString().slice(0,10); setStartDate(s); setEndDate(e); setAppliedStart(s); setAppliedEnd(e); }}>Last Month</Button>
-        <Button size="sm" variant="ghost" onClick={() => { const s = new Date(today.getFullYear(), 0, 1).toISOString().slice(0,10); const e = today.toISOString().slice(0,10); setStartDate(s); setEndDate(e); setAppliedStart(s); setAppliedEnd(e); }}>YTD</Button>
+        <Button size="sm" variant="ghost" onClick={() => {
+          const s = firstOfMonth.toISOString().slice(0, 10);
+          const e = today.toISOString().slice(0, 10);
+          setStartDate(s); setEndDate(e); setAppliedStart(s); setAppliedEnd(e);
+        }}>This Month</Button>
+        <Button size="sm" variant="ghost" onClick={() => {
+          const s = new Date(today.getFullYear(), today.getMonth() - 1, 1).toISOString().slice(0, 10);
+          const e = new Date(today.getFullYear(), today.getMonth(), 0).toISOString().slice(0, 10);
+          setStartDate(s); setEndDate(e); setAppliedStart(s); setAppliedEnd(e);
+        }}>Last Month</Button>
+        <Button size="sm" variant="ghost" onClick={() => {
+          const s = new Date(today.getFullYear(), 0, 1).toISOString().slice(0, 10);
+          const e = today.toISOString().slice(0, 10);
+          setStartDate(s); setEndDate(e); setAppliedStart(s); setAppliedEnd(e);
+        }}>YTD</Button>
       </div>
 
       {isLoading ? (
@@ -227,7 +373,11 @@ export default function FeeAnalytics() {
                     </thead>
                     <tbody className="divide-y">
                       {(data?.dealSummaries ?? []).map(d => (
-                        <tr key={d.dealId} className="hover:bg-muted/30 transition-colors">
+                        <tr
+                          key={d.dealId}
+                          className="hover:bg-muted/30 transition-colors cursor-pointer"
+                          onClick={() => setDrillDownDealId(d.dealId)}
+                        >
                           <td className="px-4 py-3 font-mono text-xs">{d.loanNumber ?? "—"}</td>
                           <td className="px-4 py-3">{d.borrowerName || "—"}</td>
                           <td className="px-4 py-3 capitalize text-xs text-muted-foreground">{d.productType ?? "—"}</td>
@@ -235,9 +385,15 @@ export default function FeeAnalytics() {
                           <td className="px-4 py-3 text-right font-mono text-emerald-600 dark:text-emerald-400">{fmt(d.collected)}</td>
                           <td className="px-4 py-3 text-right font-mono text-amber-600 dark:text-amber-400">{fmt(d.outstanding)}</td>
                           <td className="px-4 py-3 text-right">
-                            <Link href={`/deals/${d.dealId}?tab=fees`}>
-                              <Button variant="ghost" size="sm" className="h-7 text-xs">View</Button>
-                            </Link>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 text-xs"
+                              onClick={e => { e.stopPropagation(); setDrillDownDealId(d.dealId); }}
+                            >
+                              Details
+                              <ChevronRight className="w-3 h-3 ml-0.5" />
+                            </Button>
                           </td>
                         </tr>
                       ))}

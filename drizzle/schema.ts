@@ -281,6 +281,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   esignEscalationAfterReminders: int("esignEscalationAfterReminders").default(3).notNull(), // send escalation after this many standard reminders
   esignEscalationSubject: varchar("esignEscalationSubject", { length: 500 }),
   esignEscalationBody: text("esignEscalationBody"),
+  // Fee Collection Alerts
+  feePendingAlertDays: int("feePendingAlertDays").default(30).notNull(), // alert when fees pending > this many days
+  feePendingAlertEnabled: boolean("feePendingAlertEnabled").default(true).notNull(),
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Extra settings as JSON

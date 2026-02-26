@@ -19,7 +19,7 @@ import {
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
-  Trash2, Pencil } from "lucide-react";
+  Trash2, Pencil, Mail } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
@@ -153,6 +153,16 @@ export default function DealDetail() {
   });
   const markAllFeesCollected = trpc.productFeeDefaults.markAllFeesCollected.useMutation({
     onSuccess: () => { toast.success("All pending fees marked as collected"); utils.deals.get.invalidate({ id: dealId }); },
+    onError: (e) => toast.error(e.message),
+  });
+  const sendFeeReceipt = trpc.productFeeDefaults.sendFeeCollectionReceipt.useMutation({
+    onSuccess: (data) => {
+      if (data.sent) {
+        toast.success("Receipt emailed to borrower", { description: "A PDF receipt has been sent to the borrower's email address." });
+      } else {
+        toast.warning("Receipt PDF generated but email not sent", { description: data.error ?? "Email delivery failed. Download the PDF directly." });
+      }
+    },
     onError: (e) => toast.error(e.message),
   });
   const updateStage = trpc.deals.updateStage.useMutation({
@@ -1242,20 +1252,34 @@ export default function DealDetail() {
                     return pending > 0 ? `${pending} fee${pending !== 1 ? "s" : ""} pending collection` : "All fees collected or waived";
                   })()}
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-700 dark:hover:bg-emerald-950"
-                  onClick={() => markAllFeesCollected.mutate({ dealId })}
-                  disabled={markAllFeesCollected.isPending || (deal.otherFees ?? []).every(f => {
-                    const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
-                    const s = statuses.find(st => st.feeName === f.name)?.status ?? "pending";
-                    return s !== "pending";
-                  })}
-                >
-                  {markAllFeesCollected.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Check className="w-3 h-3 mr-1" />}
-                  Mark All Collected
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-emerald-700 border-emerald-300 hover:bg-emerald-50 dark:text-emerald-400 dark:border-emerald-700 dark:hover:bg-emerald-950"
+                    onClick={() => markAllFeesCollected.mutate({ dealId })}
+                    disabled={markAllFeesCollected.isPending || (deal.otherFees ?? []).every(f => {
+                      const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
+                      const s = statuses.find(st => st.feeName === f.name)?.status ?? "pending";
+                      return s !== "pending";
+                    })}
+                  >
+                    {markAllFeesCollected.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Check className="w-3 h-3 mr-1" />}
+                    Mark All Collected
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => sendFeeReceipt.mutate({ dealId })}
+                    disabled={sendFeeReceipt.isPending || (() => {
+                      const statuses: Array<{ feeName: string; status: string }> = (deal as any).dealFeeStatuses ?? [];
+                      return !(deal.otherFees ?? []).some(f => statuses.find(s => s.feeName === f.name)?.status === "collected");
+                    })()}
+                  >
+                    {sendFeeReceipt.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Mail className="w-3 h-3 mr-1" />}
+                    Email Receipt
+                  </Button>
+                </div>
               </div>
             )}
             {(deal.otherFees ?? []).length === 0 ? (

@@ -414,6 +414,13 @@
       "when": 1772041400074,
       "tag": "0058_windy_gabe_jones",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "5",
+      "when": 1772071835246,
+      "tag": "0059_warm_nitro",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  PenLine, CheckCircle2, AlertCircle, Settings, Timer, Bell,
+  PenLine, CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
@@ -114,6 +114,7 @@ export default function Dashboard() {
   const { data: agingDraws, isLoading: agingDrawsLoading } = trpc.draws.getAgingDraws.useQuery({ thresholdDays: 5 });
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
   const { data: highResistanceData } = trpc.dashboard.getHighResistanceEnvelopes.useQuery();
+  const { data: pendingFeeAlerts } = trpc.productFeeDefaults.getPendingFeeAlerts.useQuery();
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
   const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5, period: leaderboardPeriod });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
@@ -1156,6 +1157,38 @@ export default function Dashboard() {
                   </div>
                   <Button size="sm" variant="outline" className="text-xs border-orange-300 text-orange-700 hover:bg-orange-100 flex-shrink-0"
                     onClick={() => navigate("/esign-queue")}>
+                    View
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {/* Pending Fee Alert */}
+          {pendingFeeAlerts?.enabled && (pendingFeeAlerts?.alerts ?? []).length > 0 && (
+            <Card className="border border-amber-200 shadow-sm bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800">
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className="p-1.5 bg-amber-100 dark:bg-amber-900/40 rounded-lg flex-shrink-0">
+                    <Banknote className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                      {pendingFeeAlerts.alerts.length} Deal{pendingFeeAlerts.alerts.length !== 1 ? "s" : ""} with Overdue Fees
+                    </p>
+                    <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">
+                      Fees pending for more than {pendingFeeAlerts.thresholdDays} days
+                    </p>
+                    {pendingFeeAlerts.alerts.slice(0, 3).map((alert: any) => (
+                      <p key={alert.dealId} className="text-xs text-amber-700 dark:text-amber-400 mt-1 truncate">
+                        • {alert.loanNumber} — {alert.borrowerName} — ${alert.pendingAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} pending ({alert.daysPending}d)
+                      </p>
+                    ))}
+                    {pendingFeeAlerts.alerts.length > 3 && (
+                      <p className="text-xs text-amber-600 dark:text-amber-500 mt-1">+{pendingFeeAlerts.alerts.length - 3} more</p>
+                    )}
+                  </div>
+                  <Button size="sm" variant="outline" className="text-xs border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/30 flex-shrink-0"
+                    onClick={() => navigate("/fee-analytics")}>
                     View
                   </Button>
                 </div>
