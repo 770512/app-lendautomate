@@ -6,12 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import { Loader2, DollarSign, TrendingUp, CheckCircle2, XCircle, Download, ChevronRight, Clock, Mail, AlertCircle, History, RefreshCw, FileDown, BellOff, Printer, FilterX, Bookmark, BookmarkCheck, Trash2, Plus } from "lucide-react";
-import { Link } from "wouter";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend } from "recharts";
+import { Link, useLocation } from "wouter";
+import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, Cell, Legend } from "recharts";
 import { toast } from "sonner";
 
 // ── localStorage helpers ──────────────────────────────────────────────────────
@@ -74,6 +75,35 @@ function persistPresets(presets: SavedPreset[]) {
   } catch {
     // ignore quota errors
   }
+}
+
+// ── URL query-string helpers ──────────────────────────────────────────────────
+const VALID_TABS = ["summary", "history", "reminders"] as const;
+type TabValue = typeof VALID_TABS[number];
+
+function parseUrlFilters(): Partial<PersistedFilters> {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const result: Partial<PersistedFilters> = {};
+    const tab = params.get("tab");
+    if (tab && (VALID_TABS as readonly string[]).includes(tab)) result.activeTab = tab as TabValue;
+    const from = params.get("from");
+    if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) { result.startDate = from; result.appliedStart = from; }
+    const to = params.get("to");
+    if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) { result.endDate = to; result.appliedEnd = to; }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function buildUrlParams(filters: { activeTab: string; appliedStart: string; appliedEnd: string }, defaults: { defaultStart: string; defaultEnd: string }): string {
+  const params = new URLSearchParams();
+  if (filters.activeTab !== "summary") params.set("tab", filters.activeTab);
+  if (filters.appliedStart !== defaults.defaultStart) params.set("from", filters.appliedStart);
+  if (filters.appliedEnd !== defaults.defaultEnd) params.set("to", filters.appliedEnd);
+  const str = params.toString();
+  return str ? `?${str}` : "";
 }
 
 // ── Fee drill-down slide-over ─────────────────────────────────────────────────
@@ -317,7 +347,7 @@ function EmailActivityTrendChart() {
               <BarChart data={months} margin={{ left: 0, right: 8, top: 4, bottom: 4 }} barGap={2}>
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={28} />
-                <Tooltip
+                <RechartsTooltip
                   contentStyle={{ fontSize: 12 }}
                   formatter={(value: number, name: string) => [value, name.charAt(0).toUpperCase() + name.slice(1)]}
                 />
@@ -341,24 +371,45 @@ function EmailActivityTrendChart() {
 export default function FeeAnalytics() {
   const today = new Date();
   const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  const [, navigate] = useLocation();
 
-  // ── Load persisted filters from localStorage ──────────────────────────────
+  // ── Load filters: URL params take priority over localStorage ─────────────
+  const urlFilters = useMemo(() => parseUrlFilters(), []);
   const persisted = useMemo(() => loadFilters(), []);
 
   // Default date range values (used for reset)
   const defaultStart = firstOfMonth.toISOString().slice(0, 10);
   const defaultEnd = today.toISOString().slice(0, 10);
 
-  const [startDate, setStartDate] = useState(persisted?.startDate ?? firstOfMonth.toISOString().slice(0, 10));
-  const [endDate, setEndDate] = useState(persisted?.endDate ?? today.toISOString().slice(0, 10));
-  const [appliedStart, setAppliedStart] = useState(persisted?.appliedStart ?? firstOfMonth.toISOString().slice(0, 10));
-  const [appliedEnd, setAppliedEnd] = useState(persisted?.appliedEnd ?? today.toISOString().slice(0, 10));
-  const [activeTab, setActiveTab] = useState<"summary" | "history" | "reminders">(persisted?.activeTab ?? "summary");
+  const [startDate, setStartDate] = useState(
+    urlFilters.startDate ?? persisted?.startDate ?? firstOfMonth.toISOString().slice(0, 10)
+  );
+  const [endDate, setEndDate] = useState(
+    urlFilters.endDate ?? persisted?.endDate ?? today.toISOString().slice(0, 10)
+  );
+  const [appliedStart, setAppliedStart] = useState(
+    urlFilters.appliedStart ?? persisted?.appliedStart ?? firstOfMonth.toISOString().slice(0, 10)
+  );
+  const [appliedEnd, setAppliedEnd] = useState(
+    urlFilters.appliedEnd ?? persisted?.appliedEnd ?? today.toISOString().slice(0, 10)
+  );
+  const [activeTab, setActiveTab] = useState<"summary" | "history" | "reminders">(
+    urlFilters.activeTab ?? persisted?.activeTab ?? "summary"
+  );
 
-  // Persist filters whenever they change
+  // Persist filters to localStorage whenever they change
   useEffect(() => {
     saveFilters({ activeTab, startDate, endDate, appliedStart, appliedEnd });
   }, [activeTab, startDate, endDate, appliedStart, appliedEnd]);
+
+  // Sync applied filters to URL query string (shareable deep links)
+  useEffect(() => {
+    const newSearch = buildUrlParams({ activeTab, appliedStart, appliedEnd }, { defaultStart, defaultEnd });
+    const current = window.location.search;
+    if (newSearch !== current) {
+      navigate(`/fee-analytics${newSearch}`, { replace: true });
+    }
+  }, [activeTab, appliedStart, appliedEnd, defaultStart, defaultEnd, navigate]);
 
   const [drillDownDealId, setDrillDownDealId] = useState<number | null>(null);
 
@@ -659,6 +710,24 @@ export default function FeeAnalytics() {
     toast.success("Preset deleted");
   }
 
+  const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+
+  function startRename(preset: SavedPreset) {
+    setRenamingPresetId(preset.id);
+    setRenameValue(preset.name);
+  }
+
+  function commitRename(id: string) {
+    const name = renameValue.trim();
+    if (!name) { setRenamingPresetId(null); return; }
+    const updated = savedPresets.map(p => p.id === id ? { ...p, name } : p);
+    setSavedPresets(updated);
+    persistPresets(updated);
+    setRenamingPresetId(null);
+    toast.success("Preset renamed");
+  }
+
   // Per-section clear helpers
   function clearReceiptSectionFilters() {
     setReceiptSearchInput("");
@@ -823,19 +892,44 @@ export default function FeeAnalytics() {
             )}
           </Button>
           {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1.5 text-muted-foreground hover:text-foreground"
-              onClick={clearAllFilters}
-              title="Reset all filters to defaults"
-            >
-              <FilterX className="w-3.5 h-3.5" />
-              Clear Filters
-              <span className="inline-flex items-center justify-center rounded-full bg-destructive/15 text-destructive text-[10px] font-semibold w-4 h-4">
-                {activeFilterCount}
-              </span>
-            </Button>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gap-1.5 text-muted-foreground hover:text-foreground"
+                    onClick={clearAllFilters}
+                  >
+                    <FilterX className="w-3.5 h-3.5" />
+                    Clear Filters
+                    <span className="inline-flex items-center justify-center rounded-full bg-destructive/15 text-destructive text-[10px] font-semibold w-4 h-4">
+                      {activeFilterCount}
+                    </span>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="max-w-xs text-xs space-y-1 p-3">
+                  <p className="font-semibold text-foreground mb-1">Active filters ({activeFilterCount})</p>
+                  {(appliedStart !== defaultStart || appliedEnd !== defaultEnd) && (
+                    <p>Date range: {appliedStart} – {appliedEnd}</p>
+                  )}
+                  {activeTab !== "summary" && (
+                    <p>Tab: {activeTab === "history" ? "Receipt History" : "Reminder Log"}</p>
+                  )}
+                  {receiptSearch !== "" && <p>Receipt search: “{receiptSearch}”</p>}
+                  {receiptStatusFilter !== "all" && <p>Receipt status: {receiptStatusFilter}</p>}
+                  {(receiptDateFrom !== "" || receiptDateTo !== "") && (
+                    <p>Receipt dates: {receiptDateFrom || "…"} – {receiptDateTo || "…"}</p>
+                  )}
+                  {reminderSearch !== "" && <p>Reminder search: “{reminderSearch}”</p>}
+                  {reminderStatusFilter !== "all" && <p>Reminder status: {reminderStatusFilter}</p>}
+                  {(reminderDateFrom !== "" || reminderDateTo !== "") && (
+                    <p>Reminder dates: {reminderDateFrom || "…"} – {reminderDateTo || "…"}</p>
+                  )}
+                  <p className="text-muted-foreground mt-1">Click to reset all</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           )}
           <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={!data || data.dealSummaries.length === 0}>
             <Download className="w-3.5 h-3.5 mr-1.5" />
@@ -1415,7 +1509,7 @@ export default function FeeAnalytics() {
                     <BarChart data={chartData} layout="vertical" margin={{ left: 0, right: 16, top: 4, bottom: 4 }}>
                       <XAxis type="number" hide />
                       <YAxis type="category" dataKey="label" width={64} tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(v: number) => fmt(v)} />
+                      <RechartsTooltip formatter={(v: number) => fmt(v)} />
                       <Bar dataKey="value" radius={[0, 4, 4, 0]}>
                         {chartData.map((entry, i) => (
                           <Cell key={i} fill={entry.color} />
@@ -1622,29 +1716,62 @@ export default function FeeAnalytics() {
                     key={preset.id}
                     className="group flex items-start justify-between rounded-lg border bg-card p-3 hover:bg-muted/40 transition-colors"
                   >
-                    <button
-                      className="flex-1 text-left"
-                      onClick={() => applyPresetFilters(preset)}
-                    >
-                      <p className="text-sm font-medium text-foreground">{preset.name}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {preset.filters.activeTab === "summary" ? "Summary" : preset.filters.activeTab === "history" ? "Receipt History" : "Reminder Log"}
-                        {" · "}
-                        {preset.filters.appliedStart} – {preset.filters.appliedEnd}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground/60 mt-0.5">
-                        Saved {new Date(preset.savedAt).toLocaleDateString()}
-                      </p>
-                    </button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 transition-opacity text-destructive hover:text-destructive hover:bg-destructive/10 ml-2 shrink-0"
-                      onClick={() => deletePreset(preset.id)}
-                      title="Delete preset"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                    {renamingPresetId === preset.id ? (
+                      /* ── Inline rename mode ── */
+                      <div className="flex-1 flex gap-1.5 items-center" onClick={e => e.stopPropagation()}>
+                        <Input
+                          autoFocus
+                          value={renameValue}
+                          onChange={e => setRenameValue(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter") commitRename(preset.id);
+                            if (e.key === "Escape") setRenamingPresetId(null);
+                          }}
+                          className="h-7 text-sm flex-1"
+                          maxLength={40}
+                        />
+                        <Button size="sm" className="h-7 px-2 text-xs" onClick={() => commitRename(preset.id)}>Save</Button>
+                        <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setRenamingPresetId(null)}>Cancel</Button>
+                      </div>
+                    ) : (
+                      /* ── Normal view mode ── */
+                      <>
+                        <button
+                          className="flex-1 text-left"
+                          onClick={() => applyPresetFilters(preset)}
+                        >
+                          <p className="text-sm font-medium text-foreground">{preset.name}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {preset.filters.activeTab === "summary" ? "Summary" : preset.filters.activeTab === "history" ? "Receipt History" : "Reminder Log"}
+                            {" · "}
+                            {preset.filters.appliedStart} – {preset.filters.appliedEnd}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground/60 mt-0.5">
+                            Saved {new Date(preset.savedAt).toLocaleDateString()}
+                          </p>
+                        </button>
+                        <div className="flex gap-0.5 ml-2 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                            onClick={() => startRename(preset)}
+                            title="Rename preset"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => deletePreset(preset.id)}
+                            title="Delete preset"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ))}
               </div>
