@@ -1,0 +1,2 @@
+ALTER TABLE `tenant_settings` ADD `feeReminderEmailSubject` varchar(500) DEFAULT 'Reminder: Outstanding Fees — Loan {{loanNumber}}';--> statement-breakpoint
+ALTER TABLE `tenant_settings` ADD `feeReminderEmailBody` text;

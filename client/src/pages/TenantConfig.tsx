@@ -10,6 +10,7 @@ import { trpc } from "@/lib/trpc";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote } from "lucide-react";
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail } from "lucide-react";
 
 // ── Sortable row components for dnd-kit ────────────────────────────────────
 type DocTemplate = { id: number; name: string; documentType: string; isRequired: boolean };
@@ -451,6 +452,13 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
+  const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
+    feeReminderEnabled: false,
+    feeReminderDays: "7",
+    feeReminderEmailSubject: "Reminder: Outstanding Fees \u2014 Loan {{loanNumber}}",
+    feeReminderEmailBody: "",
+  });
+  const feeReminderTemplateInitialised = useRef(false);
   const feeAlertFormInitialised = useRef(false);
 
   // Populate eligibility form when settings load
@@ -486,6 +494,15 @@ export default function TenantConfig() {
       setFeeAlertForm({
         feePendingAlertDays: settings.feePendingAlertDays != null ? String(settings.feePendingAlertDays) : "30",
         feePendingAlertEnabled: settings.feePendingAlertEnabled ?? true,
+      });
+    }
+    if (settings && !feeReminderTemplateInitialised.current) {
+      feeReminderTemplateInitialised.current = true;
+      setFeeReminderTemplateForm({
+        feeReminderEnabled: settings.feeReminderEnabled ?? false,
+        feeReminderDays: settings.feeReminderDays != null ? String(settings.feeReminderDays) : "7",
+        feeReminderEmailSubject: (settings as any).feeReminderEmailSubject ?? "Reminder: Outstanding Fees \u2014 Loan {{loanNumber}}",
+        feeReminderEmailBody: (settings as any).feeReminderEmailBody ?? "",
       });
     }
     if (settings && !esignFormInitialised.current) {
@@ -586,6 +603,17 @@ export default function TenantConfig() {
       tenantId,
       feePendingAlertDays: feeAlertForm.feePendingAlertDays !== "" ? Number(feeAlertForm.feePendingAlertDays) : undefined,
       feePendingAlertEnabled: feeAlertForm.feePendingAlertEnabled,
+    });
+  };
+  const saveFeeReminderTemplate = () => {
+    updateSettings.mutate({
+      tenantId,
+      feeReminderEnabled: feeReminderTemplateForm.feeReminderEnabled,
+      feeReminderDays: feeReminderTemplateForm.feeReminderDays !== "" ? Number(feeReminderTemplateForm.feeReminderDays) : undefined,
+      ...({
+        feeReminderEmailSubject: feeReminderTemplateForm.feeReminderEmailSubject || null,
+        feeReminderEmailBody: feeReminderTemplateForm.feeReminderEmailBody || null,
+      } as any),
     });
   };
   const saveEsignSettings = () => {
@@ -1985,6 +2013,68 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveFeeAlertSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Fee Alert Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-blue-600" />
+                  <CardTitle className="text-base">Fee Reminder Email Template</CardTitle>
+                </div>
+                <CardDescription>Customise the automated reminder email sent to borrowers with outstanding fees. Use tokens like <code className="text-xs bg-muted px-1 rounded">&#123;&#123;borrowerName&#125;&#125;</code>, <code className="text-xs bg-muted px-1 rounded">&#123;&#123;loanNumber&#125;&#125;</code>, <code className="text-xs bg-muted px-1 rounded">&#123;&#123;amount&#125;&#125;</code>, <code className="text-xs bg-muted px-1 rounded">&#123;&#123;daysOverdue&#125;&#125;</code>.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label>Enable Automated Fee Reminders</Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">When enabled, the system emails borrowers daily at 08:00 UTC when their fees are approaching the alert threshold.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFeeReminderTemplateForm(f => ({ ...f, feeReminderEnabled: !f.feeReminderEnabled }))}
+                    className="flex-shrink-0"
+                  >
+                    {feeReminderTemplateForm.feeReminderEnabled
+                      ? <ToggleRight className="w-8 h-8 text-emerald-500" />
+                      : <ToggleLeft className="w-8 h-8 text-muted-foreground" />}
+                  </button>
+                </div>
+                {feeReminderTemplateForm.feeReminderEnabled && (
+                  <div className="space-y-1.5">
+                    <Label>Send Reminder (days before alert threshold)</Label>
+                    <p className="text-xs text-muted-foreground">Send the reminder this many days before the pending fee alert threshold is reached. E.g. if alert threshold is 30 days and this is 7, reminders fire at 23 days.</p>
+                    <Input
+                      type="number" min={1} max={365} step={1} placeholder="e.g. 7"
+                      value={feeReminderTemplateForm.feeReminderDays}
+                      onChange={e => setFeeReminderTemplateForm(f => ({ ...f, feeReminderDays: e.target.value }))}
+                    />
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <Label>Email Subject</Label>
+                  <p className="text-xs text-muted-foreground">Supports tokens: &#123;&#123;loanNumber&#125;&#125;, &#123;&#123;borrowerName&#125;&#125;</p>
+                  <Input
+                    placeholder="Reminder: Outstanding Fees \u2014 Loan {{loanNumber}}"
+                    value={feeReminderTemplateForm.feeReminderEmailSubject}
+                    onChange={e => setFeeReminderTemplateForm(f => ({ ...f, feeReminderEmailSubject: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Email Body (HTML)</Label>
+                  <p className="text-xs text-muted-foreground">Write HTML. Available tokens: &#123;&#123;borrowerName&#125;&#125;, &#123;&#123;loanNumber&#125;&#125;, &#123;&#123;amount&#125;&#125;, &#123;&#123;daysOverdue&#125;&#125;. Leave blank to use the system default template.</p>
+                  <Textarea
+                    placeholder="Leave blank to use the system default template…"
+                    rows={8}
+                    className="font-mono text-xs"
+                    value={feeReminderTemplateForm.feeReminderEmailBody}
+                    onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setFeeReminderTemplateForm(f => ({ ...f, feeReminderEmailBody: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveFeeReminderTemplate} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Reminder Template</>}
                   </Button>
                 </div>
               </CardContent>

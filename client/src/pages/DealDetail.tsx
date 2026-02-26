@@ -19,7 +19,7 @@ import {
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
-  Trash2, Pencil, Mail } from "lucide-react";
+  Trash2, Pencil, Mail, History, RotateCcw } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
@@ -163,6 +163,14 @@ export default function DealDetail() {
         toast.warning("Receipt PDF generated but email not sent", { description: data.error ?? "Email delivery failed. Download the PDF directly." });
       }
     },
+    onError: (e) => toast.error(e.message),
+  });
+  const feeReceiptLog = trpc.productFeeDefaults.getFeeReceiptLog.useQuery(
+    { dealId, limit: 20, offset: 0 },
+    { enabled: !!dealId }
+  );
+  const retryFeeReceipt = trpc.productFeeDefaults.retryFeeReceipt.useMutation({
+    onSuccess: () => { toast.success("Receipt resent successfully"); feeReceiptLog.refetch(); },
     onError: (e) => toast.error(e.message),
   });
   const updateStage = trpc.deals.updateStage.useMutation({
@@ -1362,6 +1370,79 @@ export default function DealDetail() {
                 </table>
               </div>
             )}
+
+            {/* ── Receipt History ──────────────────────────────────────────── */}
+            <div className="mt-6">
+              <div className="flex items-center gap-2 mb-3">
+                <History className="w-4 h-4 text-muted-foreground" />
+                <h4 className="text-sm font-semibold">Receipt History</h4>
+                <span className="text-xs text-muted-foreground">({feeReceiptLog.data?.length ?? 0} entries)</span>
+              </div>
+              {feeReceiptLog.isLoading ? (
+                <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading receipt history…</div>
+              ) : !feeReceiptLog.data?.length ? (
+                <div className="flex flex-col items-center justify-center py-6 text-center border border-dashed rounded-lg">
+                  <History className="w-6 h-6 text-muted-foreground mb-1" />
+                  <p className="text-xs text-muted-foreground">No receipts sent yet for this deal</p>
+                </div>
+              ) : (
+                <div className="rounded-lg border overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50 border-b">
+                      <tr>
+                        <th className="text-left px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Date</th>
+                        <th className="text-left px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Recipient</th>
+                        <th className="text-left px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Trigger</th>
+                        <th className="text-center px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Status</th>
+                        <th className="text-right px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {feeReceiptLog.data.map((entry) => (
+                        <tr key={entry.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-3 py-2 text-xs text-muted-foreground whitespace-nowrap">
+                            {new Date(entry.sentAt).toLocaleString()}
+                          </td>
+                          <td className="px-3 py-2">
+                            <p className="text-xs font-medium">{entry.recipientName ?? "—"}</p>
+                            <p className="text-xs text-muted-foreground">{entry.recipientEmail}</p>
+                          </td>
+                          <td className="px-3 py-2">
+                            <span className="text-xs capitalize text-muted-foreground">{entry.triggeredBy ?? "manual"}</span>
+                            {entry.actorName && <p className="text-xs text-muted-foreground">{entry.actorName}</p>}
+                          </td>
+                          <td className="px-3 py-2 text-center">
+                            {entry.sent ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                                <Check className="w-3 h-3" /> Sent
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
+                                <AlertCircle className="w-3 h-3" /> Failed
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {!entry.sent && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-xs px-2"
+                                onClick={() => retryFeeReceipt.mutate({ logId: entry.id })}
+                                disabled={retryFeeReceipt.isPending}
+                              >
+                                {retryFeeReceipt.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
+                                <span className="ml-1">Retry</span>
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         </TabsContent>
       </Tabs>
