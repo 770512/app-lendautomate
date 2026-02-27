@@ -505,6 +505,13 @@
       "when": 1772159147299,
       "tag": "0071_gorgeous_owl",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "5",
+      "when": 1772164402817,
+      "tag": "0072_fine_the_renegades",
+      "breakpoints": true
     }
   ]
 }

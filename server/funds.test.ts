@@ -27,6 +27,7 @@ vi.mock("./funds.db", () => ({
   calculateAndSaveNav: vi.fn(),
   getNavHistory: vi.fn(),
   getInvestorPortalData: vi.fn(),
+  listSubscriptionsByFund: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("./db", () => ({

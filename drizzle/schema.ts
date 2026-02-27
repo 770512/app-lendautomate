@@ -2968,3 +2968,23 @@ export const investorNotifications = mysqlTable("investor_notifications", {
 ]);
 export type InvestorNotification = typeof investorNotifications.$inferSelect;
 export type InsertInvestorNotification = typeof investorNotifications.$inferInsert;
+
+// ── Investor Web Push subscriptions ──────────────────────────────────────────
+export const investorPushSubscriptions = mysqlTable("investor_push_subscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  notifyDistributions: boolean("notifyDistributions").default(true).notNull(),
+  notifyCapitalCalls: boolean("notifyCapitalCalls").default(true).notNull(),
+  notifyNavUpdates: boolean("notifyNavUpdates").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_push_subs_tenantId").on(t.tenantId),
+  index("idx_push_subs_investorId").on(t.investorId),
+]);
+export type InvestorPushSubscription = typeof investorPushSubscriptions.$inferSelect;
+export type InsertInvestorPushSubscription = typeof investorPushSubscriptions.$inferInsert;

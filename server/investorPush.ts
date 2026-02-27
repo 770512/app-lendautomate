@@ -1,0 +1,88 @@
+/**
+ * Investor Push Notification dispatcher
+ *
+ * Provides `sendPushToInvestors` — a fire-and-forget helper that:
+ *  1. Looks up all push subscriptions for a given investor (or all investors
+ *     in a tenant) that have opted into the relevant event type.
+ *  2. Sends the notification payload via web-push.
+ *  3. Automatically removes stale (410/404) subscriptions.
+ *
+ * Call this from funds.ts / distributions.ts / investorPortal.ts after
+ * creating distributions, capital calls, or NAV updates.
+ */
+import { getDb } from "./db";
+import { investorPushSubscriptions } from "../drizzle/schema";
+import { eq, and, inArray } from "drizzle-orm";
+import { sendPushNotification, PushPayload } from "./_core/webPush";
+
+export type PushEventType = "distribution" | "capital_call" | "nav_update";
+
+export interface SendPushOptions {
+  tenantId: number;
+  /** If provided, only notify these specific investor IDs */
+  investorIds?: number[];
+  eventType: PushEventType;
+  payload: PushPayload;
+}
+
+/**
+ * Fan-out push notification to all relevant subscriptions.
+ * Runs fire-and-forget — never throws.
+ */
+export async function sendPushToInvestors(opts: SendPushOptions): Promise<void> {
+  try {
+    const db = await getDb();
+    if (!db) return;
+
+    // Build the filter column based on event type
+    const eventCol =
+      opts.eventType === "distribution"
+        ? investorPushSubscriptions.notifyDistributions
+        : opts.eventType === "capital_call"
+        ? investorPushSubscriptions.notifyCapitalCalls
+        : investorPushSubscriptions.notifyNavUpdates;
+
+    // Build where conditions
+    const conditions = [
+      eq(investorPushSubscriptions.tenantId, opts.tenantId),
+      eq(eventCol, true),
+    ];
+    if (opts.investorIds && opts.investorIds.length > 0) {
+      conditions.push(inArray(investorPushSubscriptions.investorId, opts.investorIds));
+    }
+
+    const subs = await db
+      .select({
+        id: investorPushSubscriptions.id,
+        endpoint: investorPushSubscriptions.endpoint,
+        p256dh: investorPushSubscriptions.p256dh,
+        auth: investorPushSubscriptions.auth,
+      })
+      .from(investorPushSubscriptions)
+      .where(and(...conditions));
+
+    if (subs.length === 0) return;
+
+    const staleIds: number[] = [];
+
+    await Promise.allSettled(
+      subs.map(async (sub) => {
+        const { gone } = await sendPushNotification(
+          { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+          opts.payload
+        );
+        if (gone) staleIds.push(sub.id);
+      })
+    );
+
+    // Clean up expired subscriptions
+    if (staleIds.length > 0) {
+      await db
+        .delete(investorPushSubscriptions)
+        .where(inArray(investorPushSubscriptions.id, staleIds))
+        .catch(() => {});
+    }
+  } catch (err) {
+    console.error("[InvestorPush] sendPushToInvestors error:", err);
+  }
+}

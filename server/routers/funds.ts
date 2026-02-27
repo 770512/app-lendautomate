@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { generateCapitalCallNoticePdf } from "../capital-call-notice";
+import { sendPushToInvestors } from "../investorPush";
 import {
   addLoanToFund,
   calculateAndSaveNav,
@@ -566,6 +567,21 @@ export const fundsRouter = router({
         after: { status: "approved", paymentDate: input.paymentDate } as Record<string, unknown>,
         ipAddress: ctx.req.headers["x-forwarded-for"] as string,
       });
+      // Fire-and-forget push notification to all subscribed investors in this fund
+      const distSubs = await listSubscriptionsByFund(dist.fundId);
+      const distInvestorIds = distSubs.filter(s => s.status === "active").map(s => s.investorId);
+      const distFund = await getFundById(dist.fundId, ctx.user.tenantId);
+      sendPushToInvestors({
+        tenantId: ctx.user.tenantId,
+        investorIds: distInvestorIds,
+        eventType: "distribution",
+        payload: {
+          title: "Distribution Approved",
+          body: `A distribution of $${parseFloat(dist.totalAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been approved for ${distFund?.name ?? "your fund"}. Payment date: ${new Date(input.paymentDate).toLocaleDateString()}.`,
+          url: "/investor/dashboard",
+          tag: `distribution-${input.distributionId}`,
+        },
+      }).catch(() => {});
       return { success: true };
     }),
 
@@ -611,7 +627,25 @@ export const fundsRouter = router({
       // Always call calculateAndSaveNav (handles both inline calculation and DB persistence)
       const result = await calculateAndSaveNav(input.fundId, ctx.user.id, input.notes);
       // If result is the DB record, return it; otherwise compute inline
-      if (result && typeof result === "object" && "navPerUnit" in result) return result;
+      if (result && typeof result === "object" && "navPerUnit" in result) {
+        // Fire-and-forget push to investors who opted into NAV updates
+        const navSubs = await listSubscriptionsByFund(input.fundId);
+        const navInvestorIds = navSubs.filter(s => s.status === "active").map(s => s.investorId);
+        const navFund = await getFundById(input.fundId, ctx.user.tenantId);
+        const navVal = (result as { navPerUnit: string | number }).navPerUnit;
+        sendPushToInvestors({
+          tenantId: ctx.user.tenantId,
+          investorIds: navInvestorIds,
+          eventType: "nav_update",
+          payload: {
+            title: "NAV Updated",
+            body: `The NAV for ${navFund?.name ?? "your fund"} has been updated to $${parseFloat(String(navVal)).toFixed(4)} per unit.`,
+            url: "/investor/dashboard",
+            tag: `nav-${input.fundId}`,
+          },
+        }).catch(() => {});
+        return result;
+      }
       // Fallback: compute inline if totalAssets/totalLiabilities provided
       if (input.totalAssets !== undefined && input.totalLiabilities !== undefined) {
         const netAssets = input.totalAssets - input.totalLiabilities;

@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
-  FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download,
+  FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download, Bell, BellOff,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -117,6 +117,11 @@ export default function InvestorPortalDashboard() {
   const [stmtFromDate, setStmtFromDate] = useState(() => `${new Date().getFullYear()}-01-01`);
   const [stmtToDate, setStmtToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [emailingStmt, setEmailingStmt] = useState(false);
+  // Push notification state
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushGranted, setPushGranted] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
   // PWA install prompt
   const deferredPrompt = useRef<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
@@ -188,6 +193,90 @@ export default function InvestorPortalDashboard() {
     onSuccess: () => { toast.success("Preferences saved"); refetchPrefs(); },
     onError: (e) => toast.error(e.message),
   });
+  const { data: pushPrefs, refetch: refetchPushPrefs } = trpc.investorPortal.getPushPreferences.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "prefs" }
+  );
+  const subscribePushMutation = trpc.investorPortal.subscribePush.useMutation({
+    onSuccess: () => { toast.success("Push notifications enabled!"); refetchPushPrefs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const unsubscribePushMutation = trpc.investorPortal.unsubscribePush.useMutation({
+    onSuccess: () => { toast.success("Push notifications disabled"); refetchPushPrefs(); setPushSubscribed(false); },
+    onError: (e) => toast.error(e.message),
+  });
+  const updatePushPrefsMutation = trpc.investorPortal.updatePushPreferences.useMutation({
+    onSuccess: () => { toast.success("Push preferences saved"); refetchPushPrefs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  // Check push support and subscription status
+  useEffect(() => {
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    setPushSupported(true);
+    setPushGranted(Notification.permission === "granted");
+    // Check if already subscribed
+    navigator.serviceWorker.ready.then(async (reg) => {
+      const sub = await reg.pushManager.getSubscription();
+      setPushSubscribed(!!sub);
+    }).catch(() => {});
+  }, []);
+  // Helper: URL-safe base64 to Uint8Array (for VAPID key)
+  function urlBase64ToUint8Array(base64String: string): Uint8Array {
+    const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const rawData = window.atob(base64);
+    return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+  }
+  async function handleSubscribePush() {
+    if (!token) return;
+    setPushLoading(true);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        toast.error("Notification permission denied. Please enable it in your browser settings.");
+        return;
+      }
+      setPushGranted(true);
+      const reg = await navigator.serviceWorker.ready;
+      const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey),
+      });
+      const subJson = sub.toJSON();
+      await subscribePushMutation.mutateAsync({
+        token,
+        endpoint: sub.endpoint,
+        p256dh: subJson.keys?.p256dh ?? "",
+        auth: subJson.keys?.auth ?? "",
+        notifyDistributions: true,
+        notifyCapitalCalls: true,
+        notifyNavUpdates: false,
+      });
+      setPushSubscribed(true);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to enable push notifications");
+    } finally {
+      setPushLoading(false);
+    }
+  }
+  async function handleUnsubscribePush() {
+    if (!token) return;
+    setPushLoading(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await unsubscribePushMutation.mutateAsync({ token, endpoint: sub.endpoint });
+        await sub.unsubscribe();
+      }
+      setPushSubscribed(false);
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to disable push notifications");
+    } finally {
+      setPushLoading(false);
+    }
+  }
   const deleteDocMutation = trpc.investorPortal.deleteDocument.useMutation({
     onSuccess: () => { toast.success("Document removed"); refetchDocs(); },
     onError: (e) => toast.error(e.message),
@@ -799,6 +888,7 @@ export default function InvestorPortalDashboard() {
 
         {/* ── PREFERENCES TAB ── */}
         {activeTab === "prefs" && (
+          <>
           <Card className="bg-slate-800/60 border-slate-700">
             <CardHeader className="pb-3">
               <CardTitle className="text-white text-base">Notification Preferences</CardTitle>
@@ -840,6 +930,97 @@ export default function InvestorPortalDashboard() {
               })}
             </CardContent>
           </Card>
+
+          {/* Push Notification Card */}
+          {pushSupported && (
+            <Card className="bg-slate-800/60 border-slate-700 mt-4">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-violet-400" />
+                  <CardTitle className="text-white text-base">Push Notifications</CardTitle>
+                </div>
+                <CardDescription className="text-slate-400">
+                  Receive real-time alerts on your device — even when the portal is closed
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {!pushSubscribed ? (
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <div>
+                      <p className="text-white text-sm font-medium">Enable Push Notifications</p>
+                      <p className="text-slate-400 text-xs mt-0.5">
+                        Get instant alerts for distributions and capital calls on this device
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={handleSubscribePush}
+                      disabled={pushLoading}
+                      className="bg-violet-600 hover:bg-violet-700 text-white text-xs shrink-0"
+                    >
+                      <Bell className="h-3.5 w-3.5 mr-1" />
+                      {pushLoading ? "Enabling…" : "Enable"}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-4 py-3 border-b border-slate-700/40">
+                      <div className="flex items-center gap-2">
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 inline-block" />
+                        <p className="text-white text-sm font-medium">Push notifications active</p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handleUnsubscribePush}
+                        disabled={pushLoading}
+                        className="border-slate-600 text-slate-300 hover:bg-slate-700 text-xs shrink-0"
+                      >
+                        <BellOff className="h-3.5 w-3.5 mr-1" />
+                        {pushLoading ? "Disabling…" : "Disable"}
+                      </Button>
+                    </div>
+                    {([
+                      { field: "notifyDistributions" as const, label: "Distribution Alerts", desc: "When a distribution is approved" },
+                      { field: "notifyCapitalCalls" as const, label: "Capital Call Alerts", desc: "When a capital call is issued" },
+                      { field: "notifyNavUpdates" as const, label: "NAV Updates", desc: "When the fund NAV is updated" },
+                    ]).map(({ field, label, desc }) => {
+                      const currentSub = pushPrefs?.subscriptions?.[0];
+                      const isOn = currentSub ? (currentSub[field] ?? false) : false;
+                      return (
+                        <div key={field} className="flex items-start justify-between gap-4 py-3 border-b border-slate-700/40 last:border-0">
+                          <div>
+                            <p className="text-white text-sm font-medium">{label}</p>
+                            <p className="text-slate-400 text-xs mt-0.5">{desc}</p>
+                          </div>
+                          <button
+                            onClick={async () => {
+                              const reg = await navigator.serviceWorker.ready;
+                              const sub = await reg.pushManager.getSubscription();
+                              if (!sub || !token) return;
+                              const cur = currentSub ?? {};
+                              updatePushPrefsMutation.mutate({
+                                token, endpoint: sub.endpoint,
+                                notifyDistributions: field === "notifyDistributions" ? !isOn : (cur.notifyDistributions ?? true),
+                                notifyCapitalCalls: field === "notifyCapitalCalls" ? !isOn : (cur.notifyCapitalCalls ?? true),
+                                notifyNavUpdates: field === "notifyNavUpdates" ? !isOn : (cur.notifyNavUpdates ?? false),
+                              });
+                            }}
+                            disabled={updatePushPrefsMutation.isPending}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${isOn ? "bg-violet-500" : "bg-slate-600"}`}
+                            aria-checked={isOn} role="switch"
+                          >
+                            <span className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${isOn ? "translate-x-5" : "translate-x-0"}`} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+                </CardContent>
+            </Card>
+          )}
+          </>
         )}
 
         {/* ── STATEMENT TAB ── */}

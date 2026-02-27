@@ -2,9 +2,10 @@
  * LendAutomate Investor Portal — Service Worker
  * Strategy: Cache-first for static assets, network-first for API calls.
  * Provides offline shell so investors see the app even without connectivity.
+ * Also handles Web Push notifications.
  */
 
-const CACHE_VERSION = "ip-v1";
+const CACHE_VERSION = "ip-v2";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -19,7 +20,6 @@ const PRECACHE_URLS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(STATIC_CACHE).then((cache) => {
-      // Best-effort: don't fail install if some URLs are unavailable
       return Promise.allSettled(
         PRECACHE_URLS.map((url) =>
           cache.add(url).catch(() => {
@@ -109,4 +109,72 @@ self.addEventListener("fetch", (event) => {
     );
     return;
   }
+});
+
+// ── Push: receive and show notifications ─────────────────────────────────────
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let payload;
+  try {
+    payload = event.data.json();
+  } catch {
+    payload = { title: "Investor Portal", body: event.data.text() };
+  }
+
+  const {
+    title = "Investor Portal",
+    body = "",
+    icon = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/mnnNfkhxIptTWnWp.png",
+    badge = "https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/mnnNfkhxIptTWnWp.png",
+    url = "/investor/dashboard",
+    tag = "investor-portal",
+    data = {},
+  } = payload;
+
+  const options = {
+    body,
+    icon,
+    badge,
+    tag,
+    data: { url, ...data },
+    requireInteraction: false,
+    silent: false,
+    vibrate: [200, 100, 200],
+    actions: [
+      { action: "open", title: "View Portal" },
+      { action: "dismiss", title: "Dismiss" },
+    ],
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(title, options)
+  );
+});
+
+// ── Notification click: open the portal ──────────────────────────────────────
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  if (event.action === "dismiss") return;
+
+  const targetUrl = event.notification.data?.url || "/investor/dashboard";
+
+  event.waitUntil(
+    clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        // Focus an existing window if one is open
+        for (const client of clientList) {
+          if (client.url.includes("/investor") && "focus" in client) {
+            client.navigate(targetUrl);
+            return client.focus();
+          }
+        }
+        // Otherwise open a new window
+        if (clients.openWindow) {
+          return clients.openWindow(targetUrl);
+        }
+      })
+  );
 });

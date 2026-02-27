@@ -25,6 +25,8 @@ import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
 import crypto from "crypto";
+import { sendPushNotification } from "../_core/webPush";
+import { investorPushSubscriptions } from "../../drizzle/schema";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
 
@@ -889,6 +891,108 @@ export const investorPortalRouter = router({
       }
       return { success: true, sentTo: investor.email };
     }),
+  // ── Push subscription management ──────────────────────────────────────────
+
+  /** Register or update a Web Push subscription for the current investor session */
+  subscribePush: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      endpoint: z.string().url(),
+      p256dh: z.string(),
+      auth: z.string(),
+      notifyDistributions: z.boolean().optional(),
+      notifyCapitalCalls: z.boolean().optional(),
+      notifyNavUpdates: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { investor, params } = await requireInvestorSession(input.token);
+      // Upsert: delete existing endpoint for this investor then insert fresh
+      await db.delete(investorPushSubscriptions).where(
+        and(
+          eq(investorPushSubscriptions.investorId, investor.id),
+          eq(investorPushSubscriptions.endpoint, input.endpoint)
+        )
+      );
+      await db.insert(investorPushSubscriptions).values({
+        tenantId: params.tenantId,
+        investorId: investor.id,
+        endpoint: input.endpoint,
+        p256dh: input.p256dh,
+        auth: input.auth,
+        notifyDistributions: input.notifyDistributions ?? true,
+        notifyCapitalCalls: input.notifyCapitalCalls ?? true,
+        notifyNavUpdates: input.notifyNavUpdates ?? false,
+      });
+      return { subscribed: true };
+    }),
+
+  /** Remove a Web Push subscription (unsubscribe) */
+  unsubscribePush: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      endpoint: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { investor } = await requireInvestorSession(input.token);
+      await db.delete(investorPushSubscriptions).where(
+        and(
+          eq(investorPushSubscriptions.investorId, investor.id),
+          eq(investorPushSubscriptions.endpoint, input.endpoint)
+        )
+      );
+      return { unsubscribed: true };
+    }),
+
+  /** Get current push notification preferences for the investor */
+  getPushPreferences: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { investor } = await requireInvestorSession(input.token);
+      const subs = await db.select({
+        endpoint: investorPushSubscriptions.endpoint,
+        notifyDistributions: investorPushSubscriptions.notifyDistributions,
+        notifyCapitalCalls: investorPushSubscriptions.notifyCapitalCalls,
+        notifyNavUpdates: investorPushSubscriptions.notifyNavUpdates,
+      }).from(investorPushSubscriptions)
+        .where(eq(investorPushSubscriptions.investorId, investor.id))
+        .limit(10);
+      return { subscriptions: subs, count: subs.length };
+    }),
+
+  /** Update push notification preferences for a specific endpoint */
+  updatePushPreferences: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      endpoint: z.string(),
+      notifyDistributions: z.boolean(),
+      notifyCapitalCalls: z.boolean(),
+      notifyNavUpdates: z.boolean(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { investor } = await requireInvestorSession(input.token);
+      await db.update(investorPushSubscriptions)
+        .set({
+          notifyDistributions: input.notifyDistributions,
+          notifyCapitalCalls: input.notifyCapitalCalls,
+          notifyNavUpdates: input.notifyNavUpdates,
+        })
+        .where(
+          and(
+            eq(investorPushSubscriptions.investorId, investor.id),
+            eq(investorPushSubscriptions.endpoint, input.endpoint)
+          )
+        );
+      return { updated: true };
+    }),
+
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**
