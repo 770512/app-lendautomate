@@ -20,7 +20,7 @@ import {
 import { getInvestorPortalData } from "../funds.db";
 import { getDb } from "../db";
 import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations, investorPasskeys, investorWebAuthnChallenges } from "../../drizzle/schema";
-import { eq, and, desc, inArray, SQL } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, SQL } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
@@ -1282,6 +1282,58 @@ export const investorPortalRouter = router({
         .limit(input.limit)
         .offset(input.offset);
       return { notifications: rows };
+    }),
+
+  /** Count unread notifications (readAt IS NULL) for the badge */
+  getUnreadNotificationCount: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const db = getDb();
+      const investor = await validateInvestorToken(input.token);
+      if (!investor) return { count: 0 };
+      const rows = await db
+        .select({ id: investorNotifications.id })
+        .from(investorNotifications)
+        .where(
+          and(
+            eq(investorNotifications.investorId, investor.id),
+            isNull(investorNotifications.readAt)
+          )
+        );
+      return { count: rows.length };
+    }),
+
+  /** Mark one or all notifications as read */
+  markNotificationsRead: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      ids: z.array(z.number()).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const investor = await validateInvestorToken(input.token);
+      if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
+      const now = new Date();
+      if (input.ids && input.ids.length > 0) {
+        await db.update(investorNotifications)
+          .set({ readAt: now })
+          .where(
+            and(
+              eq(investorNotifications.investorId, investor.id),
+              inArray(investorNotifications.id, input.ids)
+            )
+          );
+      } else {
+        await db.update(investorNotifications)
+          .set({ readAt: now })
+          .where(
+            and(
+              eq(investorNotifications.investorId, investor.id),
+              isNull(investorNotifications.readAt)
+            )
+          );
+      }
+      return { ok: true };
     }),
 
 });

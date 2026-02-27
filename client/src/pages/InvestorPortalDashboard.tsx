@@ -327,10 +327,18 @@ export default function InvestorPortalDashboard() {
     { token: token ?? "", fromDate: stmtFromDate, toDate: stmtToDate },
     { enabled: !!token && activeTab === "statement" }
   );
-  const { data: notifHistory, isLoading: notifLoading } = trpc.investorPortal.getNotificationHistory.useQuery(
+  const { data: notifHistory, isLoading: notifLoading, refetch: refetchNotifHistory } = trpc.investorPortal.getNotificationHistory.useQuery(
     { token: token! },
     { enabled: !!token && activeTab === "notifications" }
   );
+  const { data: unreadNotifData, refetch: refetchUnreadCount } = trpc.investorPortal.getUnreadNotificationCount.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token, refetchInterval: 60_000 }
+  );
+  const unreadNotifCount = unreadNotifData?.count ?? 0;
+  const markNotificationsReadMut = trpc.investorPortal.markNotificationsRead.useMutation({
+    onSuccess: () => { refetchUnreadCount(); refetchNotifHistory(); },
+  });
   const emailStatementMutation = trpc.investorPortal.emailStatement.useMutation({
     onSuccess: (res) => toast.success(`Statement sent to ${res.sentTo}`),
     onError: (e) => toast.error(e.message),
@@ -539,6 +547,11 @@ export default function InvestorPortalDashboard() {
               {tab === "calls" && pendingCalls.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   {pendingCalls.length}
+                </span>
+              )}
+              {tab === "notifications" && unreadNotifCount > 0 && (
+                <span className="ml-1.5 inline-flex items-center justify-center min-w-[1rem] h-4 px-1 rounded-full text-[10px] font-bold bg-violet-500 text-white">
+                  {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
                 </span>
               )}
             </button>
@@ -1178,8 +1191,30 @@ export default function InvestorPortalDashboard() {
         {activeTab === "notifications" && (
           <Card className="bg-slate-800/60 border-slate-700">
             <CardHeader className="pb-3">
-              <CardTitle className="text-white text-base">Notification History</CardTitle>
-              <CardDescription className="text-slate-400">Last 30 alerts sent to your account</CardDescription>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-white text-base flex items-center gap-2">
+                    Notification History
+                    {unreadNotifCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-violet-500 text-white">
+                        {unreadNotifCount > 99 ? "99+" : unreadNotifCount}
+                      </span>
+                    )}
+                  </CardTitle>
+                  <CardDescription className="text-slate-400">Last 30 alerts sent to your account</CardDescription>
+                </div>
+                {unreadNotifCount > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-xs border-slate-600 text-slate-300 hover:text-white"
+                    onClick={() => token && markNotificationsReadMut.mutate({ token })}
+                    disabled={markNotificationsReadMut.isLoading}
+                  >
+                    Mark all read
+                  </Button>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
               {notifLoading ? (
@@ -1195,7 +1230,7 @@ export default function InvestorPortalDashboard() {
               ) : (
                 <div className="space-y-1">
                   {notifHistory.notifications.map(n => (
-                    <div key={n.id} className="flex items-start gap-3 py-3 border-b border-slate-700/40 last:border-0">
+                    <div key={n.id} className={`flex items-start gap-3 py-3 border-b border-slate-700/40 last:border-0 ${!n.readAt ? 'bg-violet-500/5 rounded-lg px-2' : ''}`}>
                       <div className={`mt-0.5 h-2 w-2 rounded-full shrink-0 ${
                         n.status === "sent" ? "bg-emerald-400" :
                         n.status === "failed" ? "bg-red-400" : "bg-slate-500"

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon } from "lucide-react";
+import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
@@ -15,6 +15,40 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
   const rawData = window.atob(base64);
   return Uint8Array.from([...rawData].map((c) => c.charCodeAt(0)));
+}
+
+function TestNotificationButton() {
+  const [sent, setSent] = useState(false);
+  const sendTestMut = trpc.lenderPush.sendTestNotification.useMutation({
+    onSuccess: () => {
+      setSent(true);
+      toast.success("Test notification sent! Check your device.");
+      setTimeout(() => setSent(false), 5000);
+    },
+    onError: (e) => toast.error(e.message ?? "Failed to send test notification"),
+  });
+  return (
+    <div className="flex items-center gap-4">
+      <Button
+        onClick={() => sendTestMut.mutate()}
+        disabled={sendTestMut.isPending || sent}
+        variant="outline"
+        className="gap-2"
+      >
+        {sendTestMut.isPending ? (
+          <Loader2 className="w-4 h-4 animate-spin" />
+        ) : sent ? (
+          <CheckCircle2 className="w-4 h-4 text-green-500" />
+        ) : (
+          <Send className="w-4 h-4" />
+        )}
+        {sent ? "Notification sent!" : "Send test notification"}
+      </Button>
+      {sent && (
+        <p className="text-xs text-muted-foreground">Look for a notification on this device in a few seconds.</p>
+      )}
+    </div>
+  );
 }
 
 export default function LenderNotificationSettings() {
@@ -249,6 +283,22 @@ export default function LenderNotificationSettings() {
               </p>
             </CardContent>
           )}
+        </Card>
+      )}
+
+      {/* Test notification button */}
+      {pushEnabled && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Send className="w-4 h-4" />
+              Test Notification
+            </CardTitle>
+            <CardDescription>Send a test push notification to verify your device subscription is working correctly.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <TestNotificationButton />
+          </CardContent>
         </Card>
       )}
 

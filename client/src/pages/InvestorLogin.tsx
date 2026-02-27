@@ -362,6 +362,21 @@ export default function InvestorLogin() {
                   </button>{" "}
                   first, then register a passkey in Settings.
                 </p>
+                <p className="text-slate-600 text-xs text-center mt-1">
+                  Lost access to your passkey?{" "}
+                  <button
+                    type="button"
+                    className="text-slate-400 hover:text-slate-300 underline"
+                    onClick={() => {
+                      setLoginMode("email");
+                      setOtpSent(false);
+                      setOtpCode("");
+                      toast.info("Enter your email to receive a one-time sign-in code.");
+                    }}
+                  >
+                    Sign in with email instead
+                  </button>
+                </p>
               </form>
             ) : !otpSent ? (
               /* ── Step 1: Request OTP ── */

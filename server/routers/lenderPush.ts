@@ -9,6 +9,7 @@ import { getDb } from "../db";
 import { lenderPushSubscriptions } from "../../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { ENV } from "../_core/env";
+import { sendPushNotification } from "../_core/webPush";
 
 export const lenderPushRouter = router({
   /** Subscribe the current user's device to push notifications */
@@ -102,5 +103,33 @@ export const lenderPushRouter = router({
   /** Returns the VAPID public key for the frontend to use when subscribing */
   getVapidPublicKey: protectedProcedure.query(() => {
     return { vapidPublicKey: ENV.vapidPublicKey ?? "" };
+  }),
+
+  /** Send a test push notification to the current user's subscribed devices */
+  sendTestNotification: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = getDb();
+    const subs = await db
+      .select()
+      .from(lenderPushSubscriptions)
+      .where(eq(lenderPushSubscriptions.userId, ctx.user.id));
+    if (!subs.length) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "No push subscription found. Enable notifications first." });
+    }
+    let sent = 0;
+    for (const sub of subs) {
+      const result = await sendPushNotification(
+        { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
+        {
+          title: "Test Notification",
+          body: "Push notifications are working correctly on this device.",
+          url: "/notifications",
+          icon: "/icons/icon-192.png",
+          badge: "/icons/icon-192.png",
+          tag: "test-notification",
+        }
+      );
+      if (result.ok) sent++;
+    }
+    return { sent, total: subs.length };
   }),
 });

@@ -2961,6 +2961,7 @@ export const investorNotifications = mysqlTable("investor_notifications", {
   status: mysqlEnum("status", ["sent", "failed", "skipped"]).default("sent").notNull(),
   errorMessage: text("errorMessage"),
   sentAt: timestamp("sentAt").defaultNow().notNull(),
+  readAt: timestamp("readAt"),
 }, (t) => [
   index("idx_inv_notif_tenantId").on(t.tenantId),
   index("idx_inv_notif_investorId").on(t.investorId),

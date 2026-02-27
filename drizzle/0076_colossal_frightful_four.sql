@@ -1,0 +1,1 @@
+ALTER TABLE `investor_notifications` ADD `readAt` timestamp;
