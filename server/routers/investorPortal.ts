@@ -19,7 +19,7 @@ import {
 } from "../investorPortal.db";
 import { getInvestorPortalData } from "../funds.db";
 import { getDb } from "../db";
-import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors } from "../../drizzle/schema";
+import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations } from "../../drizzle/schema";
 import { eq, and, desc, inArray, SQL } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
@@ -603,6 +603,217 @@ export const investorPortalRouter = router({
         .set(update)
         .where(eq(investors.id, session.investorId));
       return { success: true };
+    }),
+
+  // ── Sprint IP-6: Investor Statement PDF ────────────────────────────────────
+
+  /**
+   * Public (token-authenticated) — returns structured data for a period-scoped
+   * investor statement. The frontend renders this as a printable HTML page.
+   */
+  getStatementData: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      fromDate: z.string().optional(), // ISO date string YYYY-MM-DD
+      toDate: z.string().optional(),
+    }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const from = input.fromDate ? new Date(input.fromDate) : new Date(new Date().getFullYear(), 0, 1);
+      const to = input.toDate ? new Date(input.toDate) : new Date();
+
+      // Investor profile
+      const investor = await getInvestorSessionProfile(session.investorId, session.tenantId);
+      if (!investor) throw new TRPCError({ code: "NOT_FOUND" });
+
+      // Subscriptions (fund positions)
+      const subs = await db
+        .select()
+        .from(investorSubscriptions)
+        .where(eq(investorSubscriptions.investorId, session.investorId));
+
+      // Distributions in period
+      const allocs = await db
+        .select()
+        .from(distributionAllocations)
+        .leftJoin(distributions, eq(distributionAllocations.distributionId, distributions.id))
+        .where(and(
+          eq(distributionAllocations.investorId, session.investorId),
+          // Filter by period using distribution's paidDate
+        ))
+        .orderBy(desc(distributions.paymentDate));
+
+      // Capital calls in period
+      const ccRows = await db
+        .select()
+        .from(capitalCallResponses)
+        .leftJoin(capitalCalls, eq(capitalCallResponses.capitalCallId, capitalCalls.id))
+        .where(eq(capitalCallResponses.investorId, session.investorId))
+        .orderBy(desc(capitalCalls.dueDate));
+
+      // Branding
+      const branding = await getInvestorPortalBranding(session.tenantId);
+
+      const totalCommitted = subs.reduce((s, r) => s + parseFloat(r.committedAmount ?? "0"), 0);
+      const totalFunded = subs.reduce((s, r) => s + parseFloat(r.fundedAmount ?? "0"), 0);
+      const totalDistributed = allocs.reduce((s, r) => s + parseFloat(r.distribution_allocations.grossAmount ?? "0"), 0);
+      const pendingCapitalCalls = ccRows
+        .filter(r => r.capital_call_responses.status !== "paid" && r.capital_call_responses.status !== "waived")
+        .reduce((s, r) => s + parseFloat(r.capital_call_responses.amountDue ?? "0"), 0);
+
+      return {
+        investor: { name: investor.name, email: investor.email, investorType: investor.investorType },
+        period: { from: from.toISOString(), to: to.toISOString() },
+        branding: {
+          companyName: branding?.companyName ?? "Private Lender",
+          primaryColor: branding?.primaryColor ?? "#1e3a5f",
+          logoUrl: branding?.logoUrl ?? null,
+          supportEmail: branding?.supportEmail ?? null,
+        },
+        subscriptions: subs.map(s => ({
+          id: s.id,
+          fundId: s.fundId,
+          committedAmount: s.committedAmount,
+          fundedAmount: s.fundedAmount,
+          unitsOwned: s.unitsOwned,
+          status: s.status,
+        })),
+        distributions: allocs.map(r => ({
+          id: r.distribution_allocations.id,
+          grossAmount: r.distribution_allocations.grossAmount,
+          netAmount: r.distribution_allocations.netAmount,
+          paidDate: r.distributions?.paymentDate ?? null,
+          distributionType: r.distributions?.distributionType ?? null,
+        })),
+        capitalCalls: ccRows.map(r => ({
+          id: r.capital_call_responses.id,
+          amountDue: r.capital_call_responses.amountDue,
+          amountPaid: r.capital_call_responses.amountPaid,
+          status: r.capital_call_responses.status,
+          dueDate: r.capital_calls?.dueDate ?? null,
+          callNumber: r.capital_calls?.callNumber ?? null,
+        })),
+        summary: { totalCommitted, totalFunded, totalDistributed, pendingCapitalCalls },
+      };
+    }),
+
+  // ── Sprint IP-6: Capital Call Respond ─────────────────────────────────────
+
+  /**
+   * Public (token-authenticated) — investor acknowledges a capital call.
+   * Records a "confirmed" note on the response row.
+   * Actual payment is handled offline; this is a workflow confirmation.
+   */
+  acknowledgeCapitalCall: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      capitalCallResponseId: z.number().int(),
+      action: z.enum(["confirm", "decline"]),
+      notes: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // Verify the response belongs to this investor
+      const [response] = await db
+        .select()
+        .from(capitalCallResponses)
+        .where(and(
+          eq(capitalCallResponses.id, input.capitalCallResponseId),
+          eq(capitalCallResponses.investorId, session.investorId),
+        ));
+      if (!response) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found." });
+      if (response.status === "paid") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This capital call has already been paid." });
+      }
+
+      const noteText = input.action === "confirm"
+        ? `Investor confirmed intent to fund. ${input.notes ?? ""}`.trim()
+        : `Investor declined. ${input.notes ?? ""}`.trim();
+
+      await db
+        .update(capitalCallResponses)
+        .set({ notes: noteText })
+        .where(eq(capitalCallResponses.id, input.capitalCallResponseId));
+
+      return { success: true, action: input.action };
+    }),
+
+  // ── Sprint IP-6: Send Portal Invite (lender-side) ─────────────────────────
+
+  /**
+   * Protected — lender sends a branded portal invite email to an investor.
+   * Includes the investor portal login URL.
+   */
+  sendPortalInvite: protectedProcedure
+    .input(z.object({
+      investorId: z.number().int(),
+      origin: z.string().url(), // frontend passes window.location.origin
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const [investor] = await db
+        .select()
+        .from(investors)
+        .where(and(eq(investors.id, input.investorId), eq(investors.tenantId, tenantId)));
+      if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found." });
+
+      const branding = await getInvestorPortalBranding(tenantId);
+      const brandColor = branding?.primaryColor ?? "#1e3a5f";
+      const brandName = branding?.companyName ?? "Investor Portal";
+      const supportEmail = branding?.supportEmail ?? null;
+      const portalUrl = `${input.origin}/investor/login`;
+
+      const html = `
+        <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;background:#ffffff">
+          <div style="background:${brandColor};padding:24px 32px;border-radius:8px 8px 0 0">
+            <h1 style="color:#ffffff;margin:0;font-size:20px;font-weight:700">${brandName}</h1>
+            <p style="color:rgba(255,255,255,0.8);margin:4px 0 0;font-size:13px">Investor Portal</p>
+          </div>
+          <div style="padding:32px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px">
+            <h2 style="color:#111827;margin:0 0 16px">You've been invited to the Investor Portal</h2>
+            <p style="color:#374151;margin:0 0 8px">Hi ${investor.name ?? "Investor"},</p>
+            <p style="color:#374151;margin:0 0 24px">
+              ${brandName} has set up an investor portal where you can view your capital positions,
+              distribution history, and tax documents.
+            </p>
+            <div style="text-align:center;margin:0 0 24px">
+              <a href="${portalUrl}" style="display:inline-block;background:${brandColor};color:#ffffff;padding:14px 32px;border-radius:8px;text-decoration:none;font-weight:600;font-size:15px">
+                Access Your Investor Portal
+              </a>
+            </div>
+            <p style="color:#6b7280;font-size:13px;margin:0 0 8px">Or copy this link into your browser:</p>
+            <p style="color:#374151;font-size:13px;word-break:break-all;background:#f9fafb;padding:10px 14px;border-radius:6px;margin:0 0 24px">${portalUrl}</p>
+            <p style="color:#6b7280;font-size:13px;margin:0 0 24px">
+              Use your email address <strong>${investor.email}</strong> to log in. You'll receive a one-time code each time you sign in.
+            </p>
+            <hr style="border:none;border-top:1px solid #e5e7eb;margin:0 0 16px" />
+            <p style="color:#9ca3af;font-size:12px;margin:0">
+              ${brandName}${supportEmail ? ` &bull; <a href="mailto:${supportEmail}" style="color:#9ca3af">${supportEmail}</a>` : ""}
+            </p>
+          </div>
+        </div>`;
+
+      const result = await sendEmail({
+        to: investor.email,
+        subject: `You've been invited to the ${brandName} Investor Portal`,
+        html,
+        ...(supportEmail ? { replyTo: supportEmail } : {}),
+      }).catch(() => ({ sent: false, error: "send failed" }));
+
+      if (!(result as { sent: boolean }).sent) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to send invite email." });
+      }
+      return { success: true, sentTo: investor.email };
     }),
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────

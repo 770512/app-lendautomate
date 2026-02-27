@@ -112,8 +112,13 @@ function NavSparkline({ history, color }: {
 export default function InvestorPortalDashboard() {
   const [, navigate] = useLocation();
   const [token] = useState<string | null>(() => getStoredToken());
-  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs" | "statement">("overview");
   const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [stmtFromDate, setStmtFromDate] = useState(() => `${new Date().getFullYear()}-01-01`);
+  const [stmtToDate, setStmtToDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [ackCallId, setAckCallId] = useState<number | null>(null);
+  const [ackAction, setAckAction] = useState<"confirm" | "decline">("confirm");
+  const [ackNotes, setAckNotes] = useState("");
   const [docType, setDocType] = useState<"government_id" | "accreditation" | "tax_id" | "void_cheque" | "bank_statement" | "other">("government_id");
 
   useEffect(() => {
@@ -143,6 +148,17 @@ export default function InvestorPortalDashboard() {
   });
   const deleteDocMutation = trpc.investorPortal.deleteDocument.useMutation({
     onSuccess: () => { toast.success("Document removed"); refetchDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const { data: stmtData, isLoading: stmtLoading } = trpc.investorPortal.getStatementData.useQuery(
+    { token: token ?? "", fromDate: stmtFromDate, toDate: stmtToDate },
+    { enabled: !!token && activeTab === "statement" }
+  );
+  const ackCapitalCallMutation = trpc.investorPortal.acknowledgeCapitalCall.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.action === "confirm" ? "Capital call confirmed" : "Capital call declined");
+      setAckCallId(null);
+    },
     onError: (e) => toast.error(e.message),
   });
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -261,7 +277,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* Tab bar */}
         <div className="flex gap-1 mt-5 border-b border-slate-800">
-          {(["overview", "funds", "distributions", "calls", "tax", "documents", "prefs"] as const).map(tab => (
+          {(["overview", "funds", "distributions", "calls", "tax", "documents", "prefs", "statement"] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -272,7 +288,7 @@ export default function InvestorPortalDashboard() {
               }`}
               style={activeTab === tab ? { borderColor: accentColor, color: "white" } : {}}
             >
-              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab === "statement" ? "Statement" : tab.charAt(0).toUpperCase() + tab.slice(1)}
               {tab === "calls" && pendingCalls.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   {pendingCalls.length}
@@ -673,8 +689,16 @@ export default function InvestorPortalDashboard() {
                           <p className="text-emerald-400 text-xs mt-0.5">Paid: {fmt(parseFloat(c.amountPaid))}</p>
                         )}
                       </div>
-                      {(c.status === "pending" || c.status === "partial") && (
-                        <Clock className="h-4 w-4 text-amber-400 shrink-0" />
+                      {(c.status === "pending" || c.status === "partial") ? (
+                        <button
+                          onClick={() => { setAckCallId(c.id); setAckAction("confirm"); setAckNotes(""); }}
+                          className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium text-white"
+                          style={{ background: accentColor }}
+                        >
+                          Respond
+                        </button>
+                      ) : (
+                        <Clock className="h-4 w-4 text-slate-500 shrink-0" />
                       )}
                     </div>
                   ))}
@@ -727,6 +751,177 @@ export default function InvestorPortalDashboard() {
               })}
             </CardContent>
           </Card>
+        )}
+
+        {/* ── STATEMENT TAB ── */}
+        {activeTab === "statement" && (
+          <Card className="bg-slate-800/60 border-slate-700">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <CardTitle className="text-white text-base">Account Statement</CardTitle>
+                  <CardDescription className="text-slate-400">Period-scoped summary of contributions, distributions, and NAV</CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  className="text-white text-xs print:hidden"
+                  style={{ background: accentColor }}
+                  onClick={() => window.print()}
+                  disabled={stmtLoading || !stmtData}
+                >
+                  <FileText className="h-3.5 w-3.5 mr-1" />
+                  Download PDF
+                </Button>
+              </div>
+              <div className="flex items-center gap-3 mt-3 print:hidden">
+                <div className="flex items-center gap-2">
+                  <label className="text-slate-400 text-xs">From</label>
+                  <input
+                    type="date"
+                    value={stmtFromDate}
+                    onChange={e => setStmtFromDate(e.target.value)}
+                    className="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-white text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <label className="text-slate-400 text-xs">To</label>
+                  <input
+                    type="date"
+                    value={stmtToDate}
+                    onChange={e => setStmtToDate(e.target.value)}
+                    className="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-white text-xs"
+                  />
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {stmtLoading ? (
+                <div className="text-slate-400 text-sm py-8 text-center animate-pulse">Loading statement…</div>
+              ) : !stmtData ? (
+                <div className="text-slate-500 text-sm py-8 text-center">No statement data for this period.</div>
+              ) : (
+                <div className="space-y-6">
+                  {/* Summary row */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                      { label: "Opening Balance", value: fmt(parseFloat(stmtData.openingBalance ?? "0")) },
+                      { label: "Contributions", value: fmt(parseFloat(stmtData.contributions ?? "0")) },
+                      { label: "Distributions", value: fmt(parseFloat(stmtData.distributions ?? "0")) },
+                      { label: "Closing Balance", value: fmt(parseFloat(stmtData.closingBalance ?? "0")) },
+                    ].map(({ label, value }) => (
+                      <div key={label} className="bg-slate-700/40 rounded-lg p-3">
+                        <p className="text-slate-400 text-xs">{label}</p>
+                        <p className="text-white font-bold text-lg mt-0.5">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  {/* Distribution rows */}
+                  {stmtData.distributions && stmtData.distributions.length > 0 && (
+                    <div>
+                      <p className="text-slate-300 text-sm font-medium mb-2">Distributions in Period</p>
+                      <div className="space-y-2">
+                        {stmtData.distributions.map((d: { id: number; grossAmount: string; netAmount: string; paidDate: string | Date | null; distributionType: string | null }) => (
+                          <div key={d.id} className="flex items-center justify-between py-2 border-b border-slate-700/40 last:border-0">
+                            <div>
+                              <p className="text-white text-sm capitalize">{(d.distributionType ?? "distribution").replace(/_/g, " ")}</p>
+                              <p className="text-slate-400 text-xs">{fmtDate(d.paidDate)}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-emerald-400 font-semibold text-sm">{fmt(parseFloat(d.netAmount ?? "0"))}</p>
+                              {parseFloat(d.grossAmount) !== parseFloat(d.netAmount) && (
+                                <p className="text-slate-500 text-xs">Gross: {fmt(parseFloat(d.grossAmount ?? "0"))}</p>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {/* Capital calls */}
+                  {stmtData.capitalCalls && stmtData.capitalCalls.length > 0 && (
+                    <div>
+                      <p className="text-slate-300 text-sm font-medium mb-2">Capital Calls in Period</p>
+                      <div className="space-y-2">
+                        {stmtData.capitalCalls.map((c: { id: number; amountDue: string; amountPaid: string | null; status: string; paidDate: string | Date | null }) => (
+                          <div key={c.id} className="flex items-center justify-between py-2 border-b border-slate-700/40 last:border-0">
+                            <div>
+                              <p className="text-white text-sm">Capital Call</p>
+                              <p className="text-slate-400 text-xs">{fmtDate(c.paidDate)}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-white font-semibold text-sm">{fmt(parseFloat(c.amountDue ?? "0"))}</p>
+                              <Badge className={`text-[10px] px-1.5 py-0 ${statusColor(c.status)}`}>{c.status}</Badge>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── CAPITAL CALL RESPOND MODAL (inline) ── */}
+        {ackCallId !== null && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <Card className="bg-slate-800 border-slate-700 w-full max-w-md">
+              <CardHeader>
+                <CardTitle className="text-white text-base">
+                  {ackAction === "confirm" ? "Confirm Capital Call" : "Decline Capital Call"}
+                </CardTitle>
+                <CardDescription className="text-slate-400">Add a note for your fund manager (optional)</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setAckAction("confirm")}
+                    className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                      ackAction === "confirm" ? "bg-emerald-600 border-emerald-500 text-white" : "bg-slate-700 border-slate-600 text-slate-300"
+                    }`}
+                  >
+                    <CheckCircle className="h-4 w-4 inline mr-1" /> Confirm
+                  </button>
+                  <button
+                    onClick={() => setAckAction("decline")}
+                    className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                      ackAction === "decline" ? "bg-red-600 border-red-500 text-white" : "bg-slate-700 border-slate-600 text-slate-300"
+                    }`}
+                  >
+                    <XCircle className="h-4 w-4 inline mr-1" /> Decline
+                  </button>
+                </div>
+                <textarea
+                  value={ackNotes}
+                  onChange={e => setAckNotes(e.target.value)}
+                  placeholder="Optional note…"
+                  rows={3}
+                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm resize-none"
+                />
+                <div className="flex gap-3">
+                  <Button
+                    variant="outline"
+                    className="flex-1 border-slate-600 text-slate-300"
+                    onClick={() => setAckCallId(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    className="flex-1 text-white"
+                    style={{ background: accentColor }}
+                    disabled={ackCapitalCallMutation.isPending}
+                    onClick={() => {
+                      if (!token) return;
+                      ackCapitalCallMutation.mutate({ token, capitalCallResponseId: ackCallId, action: ackAction, notes: ackNotes || undefined });
+                    }}
+                  >
+                    {ackCapitalCallMutation.isPending ? "Submitting…" : "Submit Response"}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         )}
       </main>
       {/* ── Footer ── */}

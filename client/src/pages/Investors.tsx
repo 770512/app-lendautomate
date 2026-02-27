@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle } from "lucide-react";
+import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail } from "lucide-react";
 
 const KYC_COLORS: Record<string, string> = {
   approved: "bg-emerald-100 text-emerald-800",
@@ -111,6 +111,10 @@ export default function Investors() {
 
   const reviewDoc = trpc.investorPortal.reviewDocument.useMutation({
     onSuccess: () => { toast.success("Document reviewed"); setReviewingDoc(null); setReviewNotes(""); refetchDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const sendPortalInvite = trpc.investorPortal.sendPortalInvite.useMutation({
+    onSuccess: (res) => toast.success(`Portal invite sent to ${res.email}`),
     onError: (e) => toast.error(e.message),
   });
 
@@ -230,7 +234,19 @@ export default function Investors() {
                         <td className="px-4 py-3"><Badge className={STATUS_COLORS[inv.status] ?? ""}>{inv.status}</Badge></td>
                         <td className="px-4 py-3">{inv.taxCountry}</td>
                         <td className="px-4 py-3 text-right">
-                          <Button size="sm" variant="outline" onClick={() => setShowKycUpdate(inv.id)}>Update KYC</Button>
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1"
+                              disabled={sendPortalInvite.isPending}
+                              onClick={() => sendPortalInvite.mutate({ investorId: inv.id, origin: window.location.origin })}
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              Invite
+                            </Button>
+                            <Button size="sm" variant="outline" onClick={() => setShowKycUpdate(inv.id)}>Update KYC</Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
