@@ -1,0 +1,42 @@
+{
+  "name": "Investor Portal",
+  "short_name": "InvestorPortal",
+  "description": "Track your fund positions, distributions, and capital calls — anywhere, anytime.",
+  "start_url": "/investor/login",
+  "scope": "/investor/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a5f",
+  "categories": ["finance", "business"],
+  "icons": [
+    {
+      "src": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/mnnNfkhxIptTWnWp.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/NRrOitRZomZIibXD.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "My Portfolio",
+      "short_name": "Portfolio",
+      "description": "View your fund positions and NAV",
+      "url": "/investor/dashboard",
+      "icons": [
+        {
+          "src": "https://files.manuscdn.com/user_upload_by_module/session_file/310519663269621235/mnnNfkhxIptTWnWp.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "screenshots": [],
+  "prefer_related_applications": false
+}

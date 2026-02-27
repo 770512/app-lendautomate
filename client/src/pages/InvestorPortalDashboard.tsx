@@ -3,7 +3,7 @@
  * Populated with live capital positions, fund subscriptions, NAV history,
  * distribution history, and capital calls using getInvestorPortalData().
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
-  FileText, Upload, Trash2, CheckCircle, XCircle, Mail,
+  FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -117,6 +117,47 @@ export default function InvestorPortalDashboard() {
   const [stmtFromDate, setStmtFromDate] = useState(() => `${new Date().getFullYear()}-01-01`);
   const [stmtToDate, setStmtToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [emailingStmt, setEmailingStmt] = useState(false);
+  // PWA install prompt
+  const deferredPrompt = useRef<any>(null);
+  const [showInstallBanner, setShowInstallBanner] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
+  useEffect(() => {
+    // Detect iOS (Safari doesn't fire beforeinstallprompt)
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !(window as any).MSStream;
+    setIsIOS(ios);
+    // Check if already installed (standalone mode)
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches
+      || (window.navigator as any).standalone === true;
+    if (isStandalone) return; // already installed, don't show banner
+    // Check if user previously dismissed
+    const dismissed = sessionStorage.getItem('pwa_banner_dismissed');
+    if (dismissed) return;
+    if (ios) {
+      // Show iOS instructions banner after a short delay
+      const t = setTimeout(() => setShowInstallBanner(true), 3000);
+      return () => clearTimeout(t);
+    }
+    // Android / Chrome: listen for beforeinstallprompt
+    const handler = (e: Event) => {
+      e.preventDefault();
+      deferredPrompt.current = e;
+      setShowInstallBanner(true);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+  const handleInstall = async () => {
+    if (deferredPrompt.current) {
+      deferredPrompt.current.prompt();
+      const { outcome } = await deferredPrompt.current.userChoice;
+      deferredPrompt.current = null;
+      if (outcome === 'accepted') setShowInstallBanner(false);
+    }
+  };
+  const dismissInstallBanner = () => {
+    sessionStorage.setItem('pwa_banner_dismissed', '1');
+    setShowInstallBanner(false);
+  };
   const [ackCallId, setAckCallId] = useState<number | null>(null);
   const [ackAction, setAckAction] = useState<"confirm" | "decline">("confirm");
   const [ackNotes, setAckNotes] = useState("");
@@ -269,6 +310,40 @@ export default function InvestorPortalDashboard() {
         </div>
       </header>
 
+      {/* ── PWA install banner ── */}
+      {showInstallBanner && (
+        <div className="bg-slate-800 border-b border-slate-700 px-4 py-2.5 flex items-center gap-3">
+          <div className="rounded-lg p-1.5 bg-teal-900/50">
+            <Download className="h-4 w-4 text-teal-400" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-white text-xs font-medium">Install Investor Portal</p>
+            {isIOS ? (
+              <p className="text-slate-400 text-xs mt-0.5">
+                Tap <strong className="text-slate-300">Share</strong> then <strong className="text-slate-300">Add to Home Screen</strong> to install.
+              </p>
+            ) : (
+              <p className="text-slate-400 text-xs mt-0.5">Add to your home screen for quick access.</p>
+            )}
+          </div>
+          {!isIOS && (
+            <Button
+              size="sm"
+              className="text-xs bg-teal-600 hover:bg-teal-700 text-white shrink-0"
+              onClick={handleInstall}
+            >
+              Install
+            </Button>
+          )}
+          <button
+            onClick={dismissInstallBanner}
+            className="text-slate-500 hover:text-slate-300 p-1 shrink-0"
+            aria-label="Dismiss"
+          >
+            <XCircle className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {/* ── Pending capital call alert ── */}
       {pendingCalls.length > 0 && (
         <div className="bg-amber-900/30 border-b border-amber-700/40 px-6 py-2.5 flex items-center gap-2.5">
