@@ -547,6 +547,13 @@
       "when": 1772170853790,
       "tag": "0077_lazy_blockbuster",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "5",
+      "when": 1772171784996,
+      "tag": "0078_wandering_spiral",
+      "breakpoints": true
     }
   ]
 }

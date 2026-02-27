@@ -99,6 +99,8 @@ export async function sendPushToInvestors(opts: SendPushOptions): Promise<void> 
       filteredSubs = subs.filter(sub => {
         const pref = prefMap.get((sub as any).investorId);
         if (!pref) return true; // no per-fund pref = use global setting
+        // Respect snooze — skip if snoozedUntil is in the future
+        if (pref.snoozedUntil && new Date(pref.snoozedUntil) > new Date()) return false;
         const col = opts.eventType === "distribution"
           ? pref.notifyDistributions
           : opts.eventType === "capital_call"

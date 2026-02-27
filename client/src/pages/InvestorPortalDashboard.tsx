@@ -247,6 +247,14 @@ export default function InvestorPortalDashboard() {
     onSuccess: () => { refetchFundPrefs(); toast.success("Fund preference updated."); },
     onError: () => toast.error("Failed to update preference."),
   });
+  const snoozeMut = trpc.investorPortal.snoozeFundAlerts.useMutation({
+    onSuccess: (res) => { refetchFundPrefs(); toast.success(`Alerts snoozed until ${new Date(res.snoozedUntil).toLocaleDateString()}`); },
+    onError: () => toast.error("Failed to snooze alerts."),
+  });
+  const snoozeClearMut = trpc.investorPortal.clearFundSnooze.useMutation({
+    onSuccess: () => { refetchFundPrefs(); toast.success("Snooze cleared."); },
+    onError: () => toast.error("Failed to clear snooze."),
+  });
   const subscribePushMutation = trpc.investorPortal.subscribePush.useMutation({
     onSuccess: () => { toast.success("Push notifications enabled!"); refetchPushPrefs(); },
     onError: (e) => toast.error(e.message),
@@ -1237,29 +1245,62 @@ export default function InvestorPortalDashboard() {
                 <p className="text-slate-400 text-sm">No fund subscriptions found.</p>
               ) : (
                 <div className="space-y-3">
-                  {fundNotifPrefsData.funds.map((f) => (
-                    <div key={f.fundId} className="flex items-center justify-between py-2 border-b border-slate-700/50 last:border-0">
-                      <div>
-                        <p className="text-white text-sm font-medium">{f.fundName}</p>
-                        <p className="text-slate-400 text-xs">Fund alerts</p>
+                  {fundNotifPrefsData.funds.map((f) => {
+                    const snoozedUntil = f.prefs?.snoozedUntil ? new Date(f.prefs.snoozedUntil) : null;
+                    const isSnoozed = snoozedUntil && snoozedUntil > new Date();
+                    return (
+                    <div key={f.fundId} className="py-2 border-b border-slate-700/50 last:border-0">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-white text-sm font-medium">{f.fundName}</p>
+                          {isSnoozed ? (
+                            <p className="text-amber-400 text-xs">Snoozed until {snoozedUntil!.toLocaleDateString()}</p>
+                          ) : (
+                            <p className="text-slate-400 text-xs">Fund alerts</p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {(["distributions", "capitalCalls", "navUpdates"] as const).map((evtKey) => {
+                            const labels: Record<string, string> = { distributions: "Dist", capitalCalls: "Calls", navUpdates: "NAV" };
+                            const enabled = f.prefs?.[evtKey] !== false;
+                            return (
+                              <button
+                                key={evtKey}
+                                onClick={() => updateFundPrefMutation.mutate({ token: token ?? "", fundId: f.fundId, eventType: evtKey, enabled: !enabled })}
+                                className={`px-2 py-1 rounded text-xs font-medium transition-colors ${enabled ? "bg-indigo-600 text-white" : "bg-slate-700 text-slate-400"}`}
+                              >
+                                {labels[evtKey]}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        {(["distributions", "capitalCalls", "navUpdates"] as const).map((evtKey) => {
-                          const labels: Record<string, string> = { distributions: "Dist", capitalCalls: "Calls", navUpdates: "NAV" };
-                          const enabled = f.prefs?.[evtKey] !== false;
-                          return (
-                            <button
-                              key={evtKey}
-                              onClick={() => updateFundPrefMutation.mutate({ token: token ?? "", fundId: f.fundId, eventType: evtKey, enabled: !enabled })}
-                              className={`px-2 py-1 rounded text-xs font-medium transition-colors ${enabled ? "bg-indigo-600 text-white" : "bg-slate-700 text-slate-400"}`}
-                            >
-                              {labels[evtKey]}
-                            </button>
-                          );
-                        })}
+                      <div className="flex items-center gap-2 mt-1.5">
+                        {isSnoozed ? (
+                          <button
+                            onClick={() => token && snoozeClearMut.mutate({ token, fundId: f.fundId })}
+                            className="text-[10px] text-amber-400 hover:text-amber-300 underline"
+                          >
+                            Clear snooze
+                          </button>
+                        ) : (
+                          <>
+                            <span className="text-[10px] text-slate-500">Snooze:</span>
+                            {([7, 30] as const).map((days) => (
+                              <button
+                                key={days}
+                                onClick={() => token && snoozeMut.mutate({ token, fundId: f.fundId, days })}
+                                className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-400 hover:bg-amber-700 hover:text-amber-100 transition-colors"
+                              >
+                                {days}d
+                              </button>
+                            ))}
+                          </>
+                        )}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>

@@ -3084,6 +3084,7 @@ export const investorFundNotificationPrefs = mysqlTable("investor_fund_notificat
   notifyDistributions: boolean("notifyDistributions").default(true).notNull(),
   notifyCapitalCalls: boolean("notifyCapitalCalls").default(true).notNull(),
   notifyNavUpdates: boolean("notifyNavUpdates").default(false).notNull(),
+  snoozedUntil: timestamp("snoozedUntil"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

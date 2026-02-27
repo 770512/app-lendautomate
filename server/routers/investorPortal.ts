@@ -1388,6 +1388,58 @@ export const investorPortalRouter = router({
       }
       return { updated: true };
     }),
+  /** Snooze push alerts for a specific fund for 7 or 30 days */
+  snoozeFundAlerts: protectedProcedure
+    .input(z.object({
+      fundId: z.number().int(),
+      days: z.union([z.literal(7), z.literal(30)]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const investor = await db
+        .select({ id: investorPortalTokens.investorId, tenantId: investorPortalTokens.tenantId })
+        .from(investorPortalTokens)
+        .where(eq(investorPortalTokens.sessionToken, ctx.user.id as unknown as string))
+        .limit(1)
+        .then(r => r[0]);
+      if (!investor) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const snoozedUntil = new Date();
+      snoozedUntil.setDate(snoozedUntil.getDate() + input.days);
+      await db.insert(investorFundNotificationPrefs)
+        .values({
+          tenantId: investor.tenantId,
+          investorId: investor.id,
+          fundId: input.fundId,
+          snoozedUntil,
+        })
+        .onDuplicateKeyUpdate({ set: { snoozedUntil } });
+      return { snoozedUntil };
+    }),
+
+  /** Clear the snooze for a specific fund */
+  clearFundSnooze: protectedProcedure
+    .input(z.object({ fundId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const investor = await db
+        .select({ id: investorPortalTokens.investorId })
+        .from(investorPortalTokens)
+        .where(eq(investorPortalTokens.sessionToken, ctx.user.id as unknown as string))
+        .limit(1)
+        .then(r => r[0]);
+      if (!investor) throw new TRPCError({ code: "UNAUTHORIZED" });
+      await db.update(investorFundNotificationPrefs)
+        .set({ snoozedUntil: null })
+        .where(
+          and(
+            eq(investorFundNotificationPrefs.investorId, investor.id),
+            eq(investorFundNotificationPrefs.fundId, input.fundId),
+          )
+        );
+      return { cleared: true };
+    }),
+
+
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**

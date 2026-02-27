@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send } from "lucide-react";
+import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send, CheckCheck, Eye, EyeOff } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
@@ -56,9 +56,11 @@ export default function LenderNotificationSettings() {
   const [pushEnabled, setPushEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [currentEndpoint, setCurrentEndpoint] = useState<string | null>(null);
+  const [showPreview, setShowPreview] = useState<string | null>(null);
 
   const { data: prefs, refetch: refetchPrefs } = trpc.lenderPush.getPreferences.useQuery();
   const { data: vapidData } = trpc.lenderPush.getVapidPublicKey.useQuery();
+  const { data: historyData, refetch: refetchHistory } = trpc.lenderPush.getNotificationHistory.useQuery();
 
   const subscribeMut = trpc.lenderPush.subscribe.useMutation({
     onSuccess: () => { refetchPrefs(); },
@@ -69,6 +71,10 @@ export default function LenderNotificationSettings() {
   const updatePrefsMut = trpc.lenderPush.updatePreferences.useMutation({
     onSuccess: () => { toast.success("Preferences saved"); refetchPrefs(); },
     onError: () => toast.error("Failed to save preferences"),
+  });
+  const markAllReadMut = trpc.lenderPush.markNotificationsRead.useMutation({
+    onSuccess: () => { toast.success("All notifications marked as read"); refetchHistory(); },
+    onError: () => toast.error("Failed to mark notifications as read"),
   });
 
   useEffect(() => {
@@ -146,11 +152,38 @@ export default function LenderNotificationSettings() {
   };
 
   const events = [
-    { key: "notifyNewDeals" as const, label: "New Deal Submitted", description: "When a new loan application or deal is created" },
-    { key: "notifyLoanPayments" as const, label: "Loan Payment Received", description: "When a borrower payment is posted to a loan" },
-    { key: "notifyCapitalCallFunded" as const, label: "Capital Call Funded", description: "When an investor funds a capital call" },
-    { key: "notifyDocUploads" as const, label: "Document Uploaded", description: "When a document is uploaded to a deal or loan" },
+    {
+      key: "notifyNewDeals" as const,
+      label: "New Deal Submitted",
+      description: "When a new loan application or deal is created",
+      previewTitle: "New Deal Submitted",
+      previewBody: "A new loan deal has been submitted and is awaiting review in your pipeline.",
+    },
+    {
+      key: "notifyLoanPayments" as const,
+      label: "Loan Payment Received",
+      description: "When a borrower payment is posted to a loan",
+      previewTitle: "Loan Payment Received",
+      previewBody: "A borrower payment of $4,250.00 has been posted to Loan #1042.",
+    },
+    {
+      key: "notifyCapitalCallFunded" as const,
+      label: "Capital Call Funded",
+      description: "When an investor funds a capital call",
+      previewTitle: "Capital Call Funded",
+      previewBody: "An investor has funded $250,000 toward the Q1 capital call for Maple Growth Fund.",
+    },
+    {
+      key: "notifyDocUploads" as const,
+      label: "Document Uploaded",
+      description: "When a document is uploaded to a deal or loan",
+      previewTitle: "Document Uploaded",
+      previewBody: "A new document has been uploaded to Deal #2031: Appraisal Report.",
+    },
   ];
+
+  const notifications = historyData?.notifications ?? [];
+  const unreadCount = notifications.filter((n: any) => !n.readAt).length;
 
   return (
     <div className="max-w-2xl mx-auto py-8 px-4 space-y-6">
@@ -201,25 +234,53 @@ export default function LenderNotificationSettings() {
         </CardContent>
       </Card>
 
-      {/* Event toggles */}
+      {/* Event toggles with preview */}
       {pushEnabled && prefs && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Notification Events</CardTitle>
-            <CardDescription>Choose which events trigger a push notification.</CardDescription>
+            <CardDescription>
+              Choose which events trigger a push notification. Click the eye icon to preview what each notification looks like.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {events.map(({ key, label, description }) => (
-              <div key={key} className="flex items-start justify-between gap-4">
-                <div>
-                  <Label className="text-sm font-medium">{label}</Label>
-                  <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+            {events.map(({ key, label, description, previewTitle, previewBody }) => (
+              <div key={key}>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <Label className="text-sm font-medium">{label}</Label>
+                    <p className="text-xs text-muted-foreground mt-0.5">{description}</p>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <button
+                      onClick={() => setShowPreview(showPreview === key ? null : key)}
+                      className="text-muted-foreground hover:text-foreground transition-colors p-1 rounded"
+                      title={showPreview === key ? "Hide preview" : "Preview notification"}
+                    >
+                      {showPreview === key ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                    <Switch
+                      checked={!!prefs[key]}
+                      onCheckedChange={(v) => togglePref(key, v)}
+                      disabled={updatePrefsMut.isPending}
+                    />
+                  </div>
                 </div>
-                <Switch
-                  checked={!!prefs[key]}
-                  onCheckedChange={(v) => togglePref(key, v)}
-                  disabled={updatePrefsMut.isPending}
-                />
+                {showPreview === key && (
+                  <div className="mt-3 rounded-lg border border-border bg-muted/40 p-3 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <Bell className="w-4 h-4 text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-foreground">{previewTitle}</p>
+                        <p className="text-[10px] text-muted-foreground/60 flex-shrink-0">now</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{previewBody}</p>
+                      <p className="text-[10px] text-muted-foreground/50 mt-1">LendAutomate</p>
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </CardContent>
@@ -301,6 +362,73 @@ export default function LenderNotificationSettings() {
           </CardContent>
         </Card>
       )}
+
+      {/* Notification history with mark-all-read */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Bell className="w-4 h-4" />
+                Recent Notifications
+                {unreadCount > 0 && (
+                  <Badge className="bg-violet-600 text-white text-xs px-1.5 py-0.5 rounded-full">
+                    {unreadCount}
+                  </Badge>
+                )}
+              </CardTitle>
+              <CardDescription className="mt-1">Last 30 push alerts sent to your account.</CardDescription>
+            </div>
+            {unreadCount > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => markAllReadMut.mutate({})}
+                disabled={markAllReadMut.isPending}
+                className="gap-2 flex-shrink-0"
+              >
+                {markAllReadMut.isPending ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CheckCheck className="w-3.5 h-3.5" />
+                )}
+                Mark all read
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent>
+          {notifications.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <Bell className="w-8 h-8 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">No notifications yet.</p>
+              <p className="text-xs mt-1">Alerts will appear here when events occur.</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {notifications.map((n: any) => (
+                <div
+                  key={n.id}
+                  className={`flex items-start gap-3 p-3 rounded-lg transition-colors ${
+                    !n.readAt ? "bg-violet-50 dark:bg-violet-950/20" : "hover:bg-muted/40"
+                  }`}
+                >
+                  <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${!n.readAt ? "bg-violet-500" : "bg-transparent"}`} />
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm ${!n.readAt ? "font-semibold text-foreground" : "font-medium text-foreground/80"}`}>
+                      {n.title}
+                    </p>
+                    {n.body && <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{n.body}</p>}
+                    <p className="text-[10px] text-muted-foreground/60 mt-1">
+                      {new Date(n.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* iOS instructions */}
       {pushSupported && !pushEnabled && (

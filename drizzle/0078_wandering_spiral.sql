@@ -1,0 +1,1 @@
+ALTER TABLE `investor_fund_notification_prefs` ADD `snoozedUntil` timestamp;
