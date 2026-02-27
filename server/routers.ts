@@ -19,6 +19,7 @@ import { creditDecisioningRouter } from "./routers/creditDecisioning";
 import { brokerRouter } from "./routers/broker";
 import { brokerPortalRouter } from "./routers/brokerPortal";
 import { investorPortalRouter } from "./routers/investorPortal";
+import { lenderPushRouter } from "./routers/lenderPush";
 import { achRouter } from "./routers/ach";
 import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
@@ -2791,6 +2792,7 @@ export const appRouter = router({
   broker: brokerRouter,
   brokerPortal: brokerPortalRouter,
   investorPortal: investorPortalRouter,
+  lenderPush: lenderPushRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();

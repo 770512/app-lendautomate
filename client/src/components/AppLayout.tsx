@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -111,6 +111,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Roles & Permissions", href: "/roles", icon: Shield, adminOnly: true, productKey: "rolesPermissions" },
       { label: "Tenant Config", href: "/tenants", icon: Building2, adminOnly: true },
       { label: "Integrations", href: "/integrations", icon: Plug, adminOnly: true, productKey: "integrations" },
+      { label: "Notifications", href: "/notifications", icon: Bell, adminOnly: true },
       { label: "Doc Templates", href: "/doc-templates", icon: FileText, adminOnly: true },
       { label: "Tax Forms", href: "/tax-forms", icon: FileText, adminOnly: true, productKey: "taxForms" },
       { label: "Credit Decisioning", href: "/credit-decisioning", icon: Brain, adminOnly: true, productKey: "creditDecisioning" },

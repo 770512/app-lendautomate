@@ -3,6 +3,7 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { generateCapitalCallNoticePdf } from "../capital-call-notice";
 import { sendPushToInvestors } from "../investorPush";
+import { sendPushToLenderUsers } from "../lenderPush";
 import {
   addLoanToFund,
   calculateAndSaveNav,
@@ -440,6 +441,17 @@ export const fundsRouter = router({
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       const result = await recordCapitalCallPayment(input.responseId, input.amountPaid, input.paymentReference);
+      // Fire lender push notification for capital call funded (non-blocking)
+      sendPushToLenderUsers({
+        tenantId: ctx.user.tenantId,
+        eventType: "capital_call_funded",
+        payload: {
+          title: "Capital Call Payment Received",
+          body: `$${parseFloat(input.amountPaid).toLocaleString()} received for capital call response #${input.responseId}.`,
+          url: "/funds",
+          tag: `cc_funded_${input.responseId}`,
+        },
+      }).catch(() => {});
       return result;
     }),
   bulkMarkCapitalCallPaid: protectedProcedure

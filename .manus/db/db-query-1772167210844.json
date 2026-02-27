@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `investor_push_subscriptions` ADD `quietHoursEnabled` tinyint DEFAULT 0 NOT NULL;\nALTER TABLE `investor_push_subscriptions` ADD `quietHoursStart` int DEFAULT 22 NOT NULL;\nALTER TABLE `investor_push_subscriptions` ADD `quietHoursEnd` int DEFAULT 8 NOT NULL;\nALTER TABLE `lender_push_subscriptions` ADD `quietHoursEnabled` tinyint DEFAULT 0 NOT NULL;\nALTER TABLE `lender_push_subscriptions` ADD `quietHoursStart` int DEFAULT 22 NOT NULL;\nALTER TABLE `lender_push_subscriptions` ADD `quietHoursEnd` int DEFAULT 8 NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `investor_push_subscriptions` ADD `quietHoursEnabled` tinyint DEFAULT 0 NOT NULL;\nALTER TABLE `investor_push_subscriptions` ADD `quietHoursStart` int DEFAULT 22 NOT NULL;\nALTER TABLE `investor_push_subscriptions` ADD `quietHoursEnd` int DEFAULT 8 NOT NULL;\nALTER TABLE `lender_push_subscriptions` ADD `quietHoursEnabled` tinyint DEFAULT 0 NOT NULL;\nALTER TABLE `lender_push_subscriptions` ADD `quietHoursStart` int DEFAULT 22 NOT NULL;\nALTER TABLE `lender_push_subscriptions` ADD `quietHoursEnd` int DEFAULT 8 NOT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 5119
+}

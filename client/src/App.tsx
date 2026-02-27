@@ -39,6 +39,7 @@ import Reports from "@/pages/Reports";
 import Automation from "@/pages/Automation";
 import WorkflowBuilder from "@/pages/WorkflowBuilder";
 import IntegrationSettings from "@/pages/IntegrationSettings";
+import LenderNotificationSettings from "@/pages/LenderNotificationSettings";
 import DocTemplates from "@/pages/DocTemplates";
 import Documents from "@/pages/Documents";
 import TaxForms from "@/pages/TaxForms";
@@ -162,6 +163,7 @@ function Router() {
       <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
+      <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} />} />
       <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} />} />
       <Route path="/documents" component={() => <ProtectedRoute component={Documents} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />

@@ -12,9 +12,14 @@ import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
-  FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download, Bell, BellOff,
+  FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download, Bell, BellOff, Fingerprint,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  cachePortalData, getCachedPortalDataStale,
+  cacheStatement, getCachedStatementStale,
+  isOfflineCacheSupported, formatCacheAge,
+} from "@/lib/offlineCache";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -112,7 +117,7 @@ function NavSparkline({ history, color }: {
 export default function InvestorPortalDashboard() {
   const [, navigate] = useLocation();
   const [token] = useState<string | null>(() => getStoredToken());
-  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs" | "statement">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs" | "statement" | "notifications">("overview");
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [stmtFromDate, setStmtFromDate] = useState(() => `${new Date().getFullYear()}-01-01`);
   const [stmtToDate, setStmtToDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -122,6 +127,12 @@ export default function InvestorPortalDashboard() {
   const [pushGranted, setPushGranted] = useState(false);
   const [pushSubscribed, setPushSubscribed] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
+  // Offline / cache state
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [cachedPortalAge, setCachedPortalAge] = useState<string | null>(null);
+  const [cachedStmtAge, setCachedStmtAge] = useState<string | null>(null);
+  const [offlinePortalData, setOfflinePortalData] = useState<any>(null);
+  const [offlineStmtData, setOfflineStmtData] = useState<any>(null);
   // PWA install prompt
   const deferredPrompt = useRef<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
@@ -151,6 +162,37 @@ export default function InvestorPortalDashboard() {
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
+  // ── Online / offline listeners ───────────────────────────────────────────
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+  // ── Load stale cache when offline ─────────────────────────────────────────
+  useEffect(() => {
+    if (!isOffline || !token || !isOfflineCacheSupported()) return;
+    // Try to load cached portal data
+    getCachedPortalDataStale(token).then((cached) => {
+      if (cached) {
+        setOfflinePortalData(cached.data);
+        setCachedPortalAge(formatCacheAge(cached.cachedAt));
+      }
+    });
+  }, [isOffline, token]);
+  useEffect(() => {
+    if (!isOffline || !token || !isOfflineCacheSupported()) return;
+    getCachedStatementStale(token, stmtFromDate, stmtToDate).then((cached) => {
+      if (cached) {
+        setOfflineStmtData(cached.data);
+        setCachedStmtAge(formatCacheAge(cached.cachedAt));
+      }
+    });
+  }, [isOffline, token, stmtFromDate, stmtToDate]);
   const handleInstall = async () => {
     if (deferredPrompt.current) {
       deferredPrompt.current.prompt();
@@ -285,6 +327,10 @@ export default function InvestorPortalDashboard() {
     { token: token ?? "", fromDate: stmtFromDate, toDate: stmtToDate },
     { enabled: !!token && activeTab === "statement" }
   );
+  const { data: notifHistory, isLoading: notifLoading } = trpc.investorPortal.getNotificationHistory.useQuery(
+    { token: token! },
+    { enabled: !!token && activeTab === "notifications" }
+  );
   const emailStatementMutation = trpc.investorPortal.emailStatement.useMutation({
     onSuccess: (res) => toast.success(`Statement sent to ${res.sentTo}`),
     onError: (e) => toast.error(e.message),
@@ -327,7 +373,15 @@ export default function InvestorPortalDashboard() {
   );
   const { data: portal, isLoading, error: portalError } = trpc.investorPortal.getPortalData.useQuery(
     { token: token ?? "" },
-    { enabled: !!token, retry: false }
+    {
+      enabled: !!token && !isOffline,
+      retry: false,
+      onSuccess: (data) => {
+        if (token && isOfflineCacheSupported()) {
+          cachePortalData(token, data).catch(() => {});
+        }
+      },
+    }
   );
   const logoutMutation = trpc.investorPortal.logout.useMutation();
 
@@ -352,19 +406,20 @@ export default function InvestorPortalDashboard() {
   const accentColor = branding?.accentColor ?? "#0d9488";
   const companyName = branding?.companyName ?? "Investor Portal";
 
-  if (!token || isLoading) {
+   // When offline, fall back to cached portal data
+  const effectivePortal = portal ?? (isOffline ? offlinePortalData : null);
+  if (!token || (isLoading && !effectivePortal)) {
     return (
       <div className="min-h-screen bg-slate-900 flex items-center justify-center">
         <div className="text-slate-400 text-sm animate-pulse">Loading your account…</div>
       </div>
     );
   }
-
-  const summary = portal?.summary;
-  const subscriptions = portal?.subscriptions ?? [];
-  const distributions = portal?.distributions ?? [];
-  const capitalCalls = portal?.capitalCalls ?? [];
-  const navHistoryByFund = portal?.navHistoryByFund ?? {};
+  const summary = effectivePortal?.summary;
+  const subscriptions = effectivePortal?.subscriptions ?? [];
+  const distributions = effectivePortal?.distributions ?? [];
+  const capitalCalls = effectivePortal?.capitalCalls ?? [];
+  const navHistoryByFund = effectivePortal?.navHistoryByFund ?? {};
 
   const pendingCalls = capitalCalls.filter(c => c.status !== "paid" && c.status !== "waived");
 
@@ -399,6 +454,20 @@ export default function InvestorPortalDashboard() {
         </div>
       </header>
 
+      {/* ── Offline banner ── */}
+      {isOffline && (
+        <div className="bg-amber-900/80 border-b border-amber-700 px-6 py-2 flex items-center gap-2 text-amber-200 text-xs">
+          <svg className="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>
+            You are offline.{" "}
+            {cachedPortalAge
+              ? `Showing cached data from ${cachedPortalAge}.`
+              : "No cached data available — connect to the internet to load your portfolio."}
+          </span>
+        </div>
+      )}
       {/* ── PWA install banner ── */}
       {showInstallBanner && (
         <div className="bg-slate-800 border-b border-slate-700 px-4 py-2.5 flex items-center gap-3">
@@ -455,7 +524,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* Tab bar */}
         <div className="flex gap-1 mt-5 border-b border-slate-800">
-          {(["overview", "funds", "distributions", "calls", "tax", "documents", "prefs", "statement"] as const).map(tab => (
+          {(["overview", "funds", "distributions", "calls", "tax", "documents", "notifications", "prefs", "statement"] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -466,7 +535,7 @@ export default function InvestorPortalDashboard() {
               }`}
               style={activeTab === tab ? { borderColor: accentColor, color: "white" } : {}}
             >
-              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab === "statement" ? "Statement" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab === "statement" ? "Statement" : tab === "notifications" ? "Notifications" : tab.charAt(0).toUpperCase() + tab.slice(1)}
               {tab === "calls" && pendingCalls.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   {pendingCalls.length}
@@ -727,7 +796,6 @@ export default function InvestorPortalDashboard() {
             </CardContent>
           </Card>
         )}
-
         {/* ── TAX DOCUMENTS TAB ── */}
         {activeTab === "tax" && (
           <Card className="bg-slate-800/60 border-slate-700">
@@ -1015,14 +1083,142 @@ export default function InvestorPortalDashboard() {
                         </div>
                       );
                     })}
+                    {/* ── DND / Quiet Hours ── */}
+                    {pushSubscribed && (
+                      <div className="pt-3 border-t border-slate-700/40">
+                        <div className="flex items-start justify-between gap-4 py-2">
+                          <div>
+                            <p className="text-white text-sm font-medium flex items-center gap-1.5">
+                              <span>🌙</span> Do Not Disturb
+                            </p>
+                            <p className="text-slate-400 text-xs mt-0.5">Suppress push alerts during off-hours</p>
+                          </div>
+                          <button
+                            onClick={async () => {
+                              const reg = await navigator.serviceWorker.ready;
+                              const sub = await reg.pushManager.getSubscription();
+                              if (!sub || !token) return;
+                              const cur = pushPrefs?.subscriptions?.[0];
+                              updatePushPrefsMutation.mutate({
+                                token, endpoint: sub.endpoint,
+                                quietHoursEnabled: !(cur?.quietHoursEnabled ?? false),
+                              });
+                            }}
+                            disabled={updatePushPrefsMutation.isPending}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${pushPrefs?.subscriptions?.[0]?.quietHoursEnabled ? "bg-violet-500" : "bg-slate-600"}`}
+                            role="switch" aria-checked={!!pushPrefs?.subscriptions?.[0]?.quietHoursEnabled}
+                          >
+                            <span className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${pushPrefs?.subscriptions?.[0]?.quietHoursEnabled ? "translate-x-5" : "translate-x-0"}`} />
+                          </button>
+                        </div>
+                        {!!pushPrefs?.subscriptions?.[0]?.quietHoursEnabled && (
+                          <div className="grid grid-cols-2 gap-3 mt-3">
+                            <div>
+                              <p className="text-slate-400 text-xs mb-1">Quiet from</p>
+                              <select
+                                className="w-full rounded-md border border-slate-600 bg-slate-700 text-white px-2 py-1.5 text-xs"
+                                value={pushPrefs?.subscriptions?.[0]?.quietHoursStart ?? 22}
+                                onChange={async (e) => {
+                                  const reg = await navigator.serviceWorker.ready;
+                                  const sub = await reg.pushManager.getSubscription();
+                                  if (!sub || !token) return;
+                                  updatePushPrefsMutation.mutate({ token, endpoint: sub.endpoint, quietHoursStart: parseInt(e.target.value) });
+                                }}
+                              >
+                                {Array.from({ length: 24 }, (_, h) => (
+                                  <option key={h} value={h}>{h.toString().padStart(2, "0")}:00</option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <p className="text-slate-400 text-xs mb-1">Quiet until</p>
+                              <select
+                                className="w-full rounded-md border border-slate-600 bg-slate-700 text-white px-2 py-1.5 text-xs"
+                                value={pushPrefs?.subscriptions?.[0]?.quietHoursEnd ?? 8}
+                                onChange={async (e) => {
+                                  const reg = await navigator.serviceWorker.ready;
+                                  const sub = await reg.pushManager.getSubscription();
+                                  if (!sub || !token) return;
+                                  updatePushPrefsMutation.mutate({ token, endpoint: sub.endpoint, quietHoursEnd: parseInt(e.target.value) });
+                                }}
+                              >
+                                {Array.from({ length: 24 }, (_, h) => (
+                                  <option key={h} value={h}>{h.toString().padStart(2, "0")}:00</option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
                 </CardContent>
             </Card>
           )}
+
+          {/* Passkey Management Card */}
+          <Card className="bg-slate-800/60 border-slate-700 mt-4">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <Fingerprint className="h-4 w-4 text-teal-400" />
+                <CardTitle className="text-white text-base">Passkeys &amp; Biometric Login</CardTitle>
+              </div>
+              <CardDescription className="text-slate-400">
+                Sign in with Face ID, Touch ID, or your device PIN — no email code required
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PasskeyManager token={token} />
+            </CardContent>
+          </Card>
           </>
         )}
-
+        {/* ── NOTIFICATIONS TAB ── */}
+        {activeTab === "notifications" && (
+          <Card className="bg-slate-800/60 border-slate-700">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-white text-base">Notification History</CardTitle>
+              <CardDescription className="text-slate-400">Last 30 alerts sent to your account</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {notifLoading ? (
+                <div className="space-y-3">
+                  {[1,2,3].map(i => <div key={i} className="h-12 bg-slate-700/40 rounded animate-pulse" />)}
+                </div>
+              ) : !notifHistory?.notifications?.length ? (
+                <div className="text-center py-10">
+                  <Bell className="h-8 w-8 text-slate-600 mx-auto mb-3" />
+                  <p className="text-slate-500 text-sm">No notifications yet.</p>
+                  <p className="text-slate-600 text-xs mt-1">You'll see distribution alerts, capital calls, and other updates here.</p>
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {notifHistory.notifications.map(n => (
+                    <div key={n.id} className="flex items-start gap-3 py-3 border-b border-slate-700/40 last:border-0">
+                      <div className={`mt-0.5 h-2 w-2 rounded-full shrink-0 ${
+                        n.status === "sent" ? "bg-emerald-400" :
+                        n.status === "failed" ? "bg-red-400" : "bg-slate-500"
+                      }`} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-white text-sm font-medium truncate">{n.subject}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          <span className="text-slate-500 text-xs">{new Date(n.sentAt).toLocaleString()}</span>
+                          <span className="text-slate-600 text-xs">&bull;</span>
+                          <span className="text-slate-500 text-xs capitalize">{n.eventType.replace(/_/g, " ")}</span>
+                          {n.status === "failed" && (
+                            <Badge className="text-[10px] px-1 py-0 bg-red-900/40 text-red-400 border-red-800">Failed</Badge>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-slate-600 text-xs shrink-0">{n.sentTo}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
         {/* ── STATEMENT TAB ── */}
         {activeTab === "statement" && (
           <Card className="bg-slate-800/60 border-slate-700">
@@ -1079,19 +1275,30 @@ export default function InvestorPortalDashboard() {
               </div>
             </CardHeader>
             <CardContent>
-              {stmtLoading ? (
+              {stmtLoading && !isOffline ? (
                 <div className="text-slate-400 text-sm py-8 text-center animate-pulse">Loading statement…</div>
-              ) : !stmtData ? (
-                <div className="text-slate-500 text-sm py-8 text-center">No statement data for this period.</div>
-              ) : (
+              ) : !(stmtData ?? (isOffline ? offlineStmtData : null)) ? (
+                <div className="text-slate-500 text-sm py-8 text-center">
+                  {isOffline ? "No cached statement available. Connect to the internet to load your statement." : "No statement data for this period."}
+                </div>
+              ) : (() => {
+                const sd = stmtData ?? offlineStmtData;
+                if (!sd) return null;
+                return (
                 <div className="space-y-6">
+                  {/* Offline cache notice */}
+                  {isOffline && cachedStmtAge && (
+                    <div className="text-amber-400 text-xs bg-amber-900/30 rounded px-3 py-2">
+                      Showing cached statement from {cachedStmtAge}. Connect to internet to refresh.
+                    </div>
+                  )}
                   {/* Summary row */}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {[
-                      { label: "Opening Balance", value: fmt(parseFloat(stmtData.openingBalance ?? "0")) },
-                      { label: "Contributions", value: fmt(parseFloat(stmtData.contributions ?? "0")) },
-                      { label: "Distributions", value: fmt(parseFloat(stmtData.distributions ?? "0")) },
-                      { label: "Closing Balance", value: fmt(parseFloat(stmtData.closingBalance ?? "0")) },
+                      { label: "Opening Balance", value: fmt(parseFloat(sd.openingBalance ?? "0")) },
+                      { label: "Contributions", value: fmt(parseFloat(sd.contributions ?? "0")) },
+                      { label: "Distributions", value: fmt(parseFloat(sd.distributions ?? "0")) },
+                      { label: "Closing Balance", value: fmt(parseFloat(sd.closingBalance ?? "0")) },
                     ].map(({ label, value }) => (
                       <div key={label} className="bg-slate-700/40 rounded-lg p-3">
                         <p className="text-slate-400 text-xs">{label}</p>
@@ -1100,11 +1307,11 @@ export default function InvestorPortalDashboard() {
                     ))}
                   </div>
                   {/* Distribution rows */}
-                  {stmtData.distributions && stmtData.distributions.length > 0 && (
+                  {sd.distributions && sd.distributions.length > 0 && (
                     <div>
                       <p className="text-slate-300 text-sm font-medium mb-2">Distributions in Period</p>
                       <div className="space-y-2">
-                        {stmtData.distributions.map((d: { id: number; grossAmount: string; netAmount: string; paidDate: string | Date | null; distributionType: string | null }) => (
+                        {sd.distributions.map((d: { id: number; grossAmount: string; netAmount: string; paidDate: string | Date | null; distributionType: string | null }) => (
                           <div key={d.id} className="flex items-center justify-between py-2 border-b border-slate-700/40 last:border-0">
                             <div>
                               <p className="text-white text-sm capitalize">{(d.distributionType ?? "distribution").replace(/_/g, " ")}</p>
@@ -1122,11 +1329,11 @@ export default function InvestorPortalDashboard() {
                     </div>
                   )}
                   {/* Capital calls */}
-                  {stmtData.capitalCalls && stmtData.capitalCalls.length > 0 && (
+                  {sd.capitalCalls && sd.capitalCalls.length > 0 && (
                     <div>
                       <p className="text-slate-300 text-sm font-medium mb-2">Capital Calls in Period</p>
                       <div className="space-y-2">
-                        {stmtData.capitalCalls.map((c: { id: number; amountDue: string; amountPaid: string | null; status: string; paidDate: string | Date | null }) => (
+                        {sd.capitalCalls.map((c: { id: number; amountDue: string; amountPaid: string | null; status: string; paidDate: string | Date | null }) => (
                           <div key={c.id} className="flex items-center justify-between py-2 border-b border-slate-700/40 last:border-0">
                             <div>
                               <p className="text-white text-sm">Capital Call</p>
@@ -1142,7 +1349,8 @@ export default function InvestorPortalDashboard() {
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
             </CardContent>
           </Card>
         )}
@@ -1222,6 +1430,199 @@ export default function InvestorPortalDashboard() {
           )}
         </footer>
       )}
+    </div>
+  );
+}
+
+// ── PasskeyManager sub-component ─────────────────────────────────────────────
+function PasskeyManager({ token }: { token: string | null }) {
+  const [registering, setRegistering] = useState(false);
+  const [deviceLabel, setDeviceLabel] = useState("");
+
+  const webAuthnSupported = typeof window !== "undefined" &&
+    "PublicKeyCredential" in window;
+
+  const { data: passkeys, refetch: refetchPasskeys } = trpc.investorPortal.listPasskeys.useQuery(
+    { token: token! },
+    { enabled: !!token }
+  );
+
+  const registerChallengeMutation = trpc.investorPortal.passkeyRegisterChallenge.useMutation();
+  const registerVerifyMutation = trpc.investorPortal.passkeyRegisterVerify.useMutation();
+  const deletePasskeyMutation = trpc.investorPortal.deletePasskey.useMutation();
+
+  /** Convert base64url to Uint8Array */
+  function b64uToArr(b: string): Uint8Array {
+    const pad = "=".repeat((4 - (b.length % 4)) % 4);
+    const base64 = (b + pad).replace(/-/g, "+").replace(/_/g, "/");
+    return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+  }
+  /** Convert ArrayBuffer to base64url */
+  function arrToB64u(buf: ArrayBuffer): string {
+    const bytes = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < bytes.byteLength; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+  }
+
+  const handleRegisterPasskey = async () => {
+    if (!token) return;
+    setRegistering(true);
+    try {
+      // Step 1: Get registration challenge
+      const challengeData = await registerChallengeMutation.mutateAsync({ token });
+
+      // Step 2: Create credential via browser WebAuthn API
+      const credential = await navigator.credentials.create({
+        publicKey: {
+          challenge: b64uToArr(challengeData.challenge),
+          rp: { name: "Investor Portal", id: window.location.hostname },
+          user: {
+            id: b64uToArr(challengeData.userId),
+            name: challengeData.userName,
+            displayName: challengeData.userName,
+          },
+          pubKeyCredParams: [
+            { type: "public-key", alg: -7 },   // ES256
+            { type: "public-key", alg: -257 },  // RS256
+          ],
+          excludeCredentials: (challengeData.excludeCredentials ?? []).map(c => ({
+            id: b64uToArr(c.id),
+            type: "public-key" as const,
+          })),
+          authenticatorSelection: {
+            userVerification: "preferred",
+            residentKey: "preferred",
+          },
+          timeout: 60000,
+        },
+      }) as PublicKeyCredential | null;
+
+      if (!credential) { toast.error("Passkey registration was cancelled."); return; }
+
+      const resp = credential.response as AuthenticatorAttestationResponse;
+
+      // Extract public key from attestation (SPKI format)
+      let publicKey = "";
+      try {
+        const pk = resp.getPublicKey?.();
+        if (pk) publicKey = arrToB64u(pk);
+      } catch {
+        // getPublicKey not available in all browsers — store empty, server will handle
+      }
+
+      // Step 3: Verify and store
+      await registerVerifyMutation.mutateAsync({
+        token,
+        credentialId: arrToB64u(credential.rawId),
+        publicKey,
+        counter: 0,
+        deviceLabel: deviceLabel.trim() || getDefaultDeviceLabel(),
+        transports: (resp.getTransports?.() ?? []),
+      });
+
+      toast.success("Passkey registered! You can now sign in with biometrics.");
+      setDeviceLabel("");
+      refetchPasskeys();
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError") {
+        toast.error("Passkey registration was cancelled.");
+      } else if (err?.name === "InvalidStateError") {
+        toast.error("A passkey for this device is already registered.");
+      } else {
+        toast.error("Failed to register passkey. Please try again.");
+      }
+    } finally {
+      setRegistering(false);
+    }
+  };
+
+  const handleDeletePasskey = async (id: number, label: string) => {
+    if (!token) return;
+    if (!window.confirm(`Remove passkey "${label}"? You can always add it back.`)) return;
+    try {
+      await deletePasskeyMutation.mutateAsync({ token, passkeyId: id });
+      toast.success("Passkey removed.");
+      refetchPasskeys();
+    } catch {
+      toast.error("Failed to remove passkey.");
+    }
+  };
+
+  function getDefaultDeviceLabel(): string {
+    const ua = navigator.userAgent;
+    if (/iPhone/.test(ua)) return "iPhone";
+    if (/iPad/.test(ua)) return "iPad";
+    if (/Android/.test(ua)) return "Android Device";
+    if (/Mac/.test(ua)) return "Mac";
+    if (/Windows/.test(ua)) return "Windows PC";
+    return "My Device";
+  }
+
+  if (!webAuthnSupported) {
+    return (
+      <p className="text-slate-500 text-sm py-2">
+        Your browser does not support passkeys. Try Chrome, Safari 16+, or Edge.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Registered passkeys list */}
+      {passkeys && passkeys.length > 0 ? (
+        <div className="space-y-2">
+          {passkeys.map(pk => (
+            <div key={pk.id} className="flex items-center justify-between gap-3 py-2.5 border-b border-slate-700/40 last:border-0">
+              <div className="flex items-center gap-3">
+                <Fingerprint className="h-4 w-4 text-teal-400 shrink-0" />
+                <div>
+                  <p className="text-white text-sm font-medium">{pk.deviceLabel ?? "Passkey"}</p>
+                  <p className="text-slate-500 text-xs">
+                    Added {pk.createdAt ? new Date(pk.createdAt).toLocaleDateString() : "—"}
+                    {pk.lastUsedAt && ` · Last used ${new Date(pk.lastUsedAt).toLocaleDateString()}`}
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleDeletePasskey(pk.id, pk.deviceLabel ?? "Passkey")}
+                disabled={deletePasskeyMutation.isPending}
+                className="border-slate-600 text-slate-400 hover:text-red-400 hover:border-red-600 text-xs shrink-0"
+              >
+                <Trash2 className="h-3 w-3 mr-1" />
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="text-slate-400 text-sm py-2">No passkeys registered yet. Add one below to enable biometric login.</p>
+      )}
+
+      {/* Register new passkey */}
+      <div className="pt-2 space-y-3">
+        <div>
+          <label className="text-slate-300 text-xs font-medium block mb-1">Device label (optional)</label>
+          <input
+            type="text"
+            value={deviceLabel}
+            onChange={e => setDeviceLabel(e.target.value)}
+            placeholder={getDefaultDeviceLabel()}
+            className="w-full bg-slate-700/50 border border-slate-600 rounded-md px-3 py-1.5 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-teal-500"
+            maxLength={40}
+          />
+        </div>
+        <Button
+          onClick={handleRegisterPasskey}
+          disabled={registering}
+          className="bg-teal-600 hover:bg-teal-700 text-white text-sm flex items-center gap-2"
+        >
+          <Fingerprint className="h-4 w-4" />
+          {registering ? "Registering…" : "Add Passkey for This Device"}
+        </Button>
+      </div>
     </div>
   );
 }

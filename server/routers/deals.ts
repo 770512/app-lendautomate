@@ -20,6 +20,7 @@ import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { brokers, dealBrokerAssignments, tenantSettings, tenants } from "../../drizzle/schema";
 import { inArray } from "drizzle-orm";
+import { sendPushToLenderUsers } from "../lenderPush";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
 
@@ -223,6 +224,17 @@ export const dealsRouter = router({
           console.error("[DealCreate] Broker assignment failed:", e);
         }
       }
+      // Fire lender push notification for new deal (non-blocking)
+      sendPushToLenderUsers({
+        tenantId,
+        eventType: "new_deal",
+        payload: {
+          title: "New Deal Submitted",
+          body: `Deal #${loanNumber} has been submitted and is ready for review.`,
+          url: `/deals/${dealId}`,
+          tag: `new_deal_${dealId}`,
+        },
+      }).catch(() => {});
       return { success: true, dealId, loanNumber };
     }),
 

@@ -12,6 +12,7 @@ import {
   date,
   index,
   uniqueIndex,
+  tinyint,
 } from "drizzle-orm/mysql-core";
 
 // ─────────────────────────────────────────────
@@ -2980,6 +2981,9 @@ export const investorPushSubscriptions = mysqlTable("investor_push_subscriptions
   notifyDistributions: boolean("notifyDistributions").default(true).notNull(),
   notifyCapitalCalls: boolean("notifyCapitalCalls").default(true).notNull(),
   notifyNavUpdates: boolean("notifyNavUpdates").default(false).notNull(),
+  quietHoursEnabled: tinyint("quietHoursEnabled").default(0).notNull(),
+  quietHoursStart: int("quietHoursStart").default(22).notNull(), // 0-23 hour in user's local time
+  quietHoursEnd: int("quietHoursEnd").default(8).notNull(),   // 0-23 hour in user's local time
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -2988,3 +2992,66 @@ export const investorPushSubscriptions = mysqlTable("investor_push_subscriptions
 ]);
 export type InvestorPushSubscription = typeof investorPushSubscriptions.$inferSelect;
 export type InsertInvestorPushSubscription = typeof investorPushSubscriptions.$inferInsert;
+
+// ── WebAuthn / Passkey credentials for investor portal biometric login ────────
+export const investorPasskeys = mysqlTable("investor_passkeys", {
+  id: int("id").autoincrement().primaryKey(),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  credentialId: varchar("credentialId", { length: 512 }).notNull().unique(),
+  publicKey: text("publicKey").notNull(),
+  counter: int("counter").default(0).notNull(),
+  deviceLabel: varchar("deviceLabel", { length: 128 }).default("Passkey").notNull(),
+  aaguid: varchar("aaguid", { length: 64 }),
+  transports: varchar("transports", { length: 128 }),
+  lastUsedAt: timestamp("lastUsedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_passkeys_investorId").on(t.investorId),
+  index("idx_passkeys_tenantId").on(t.tenantId),
+  index("idx_passkeys_credentialId").on(t.credentialId),
+]);
+export type InvestorPasskey = typeof investorPasskeys.$inferSelect;
+export type InsertInvestorPasskey = typeof investorPasskeys.$inferInsert;
+
+// WebAuthn registration/authentication challenges (short-lived, one-time use)
+export const investorWebAuthnChallenges = mysqlTable("investor_webauthn_challenges", {
+  id: int("id").autoincrement().primaryKey(),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  challenge: varchar("challenge", { length: 256 }).notNull().unique(),
+  type: varchar("type", { length: 16 }).notNull(), // "registration" | "authentication"
+  expiresAt: timestamp("expiresAt").notNull(),
+  usedAt: timestamp("usedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_webauthn_challenges_investorId").on(t.investorId),
+  index("idx_webauthn_challenges_challenge").on(t.challenge),
+]);
+export type InvestorWebAuthnChallenge = typeof investorWebAuthnChallenges.$inferSelect;
+export type InsertInvestorWebAuthnChallenge = typeof investorWebAuthnChallenges.$inferInsert;
+
+// ── Lender Web Push subscriptions ────────────────────────────────────────────
+// Stores Web Push subscriptions for lender-side users (staff/admins).
+export const lenderPushSubscriptions = mysqlTable("lender_push_subscriptions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull().references(() => users.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: varchar("auth", { length: 512 }).notNull(),
+  notifyNewDeals: tinyint("notifyNewDeals").default(1).notNull(),
+  notifyLoanPayments: tinyint("notifyLoanPayments").default(1).notNull(),
+  notifyCapitalCallFunded: tinyint("notifyCapitalCallFunded").default(1).notNull(),
+  notifyDocUploads: tinyint("notifyDocUploads").default(0).notNull(),
+  quietHoursEnabled: tinyint("quietHoursEnabled").default(0).notNull(),
+  quietHoursStart: int("quietHoursStart").default(22).notNull(), // 0-23 hour in user's local time
+  quietHoursEnd: int("quietHoursEnd").default(8).notNull(),   // 0-23 hour in user's local time
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_lender_push_userId").on(t.userId),
+  index("idx_lender_push_tenantId").on(t.tenantId),
+]);
+export type LenderPushSubscription = typeof lenderPushSubscriptions.$inferSelect;
+export type InsertLenderPushSubscription = typeof lenderPushSubscriptions.$inferInsert;

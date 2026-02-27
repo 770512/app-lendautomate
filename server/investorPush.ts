@@ -29,6 +29,23 @@ export interface SendPushOptions {
  * Fan-out push notification to all relevant subscriptions.
  * Runs fire-and-forget — never throws.
  */
+
+/**
+ * Returns true if the current UTC hour falls within the quiet hours window.
+ * quietHoursStart and quietHoursEnd are stored as local-time hours (0-23).
+ * Since we don't store the investor's timezone, we use UTC as a best-effort proxy.
+ * Investors can adjust their window to compensate for timezone offset.
+ */
+function isInQuietHours(start: number, end: number): boolean {
+  const currentHour = new Date().getUTCHours();
+  if (start <= end) {
+    // e.g. 22:00 to 08:00 wraps midnight
+    return currentHour >= start || currentHour < end;
+  }
+  // e.g. 09:00 to 17:00 (no wrap)
+  return currentHour >= start && currentHour < end;
+}
+
 export async function sendPushToInvestors(opts: SendPushOptions): Promise<void> {
   try {
     const db = await getDb();

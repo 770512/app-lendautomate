@@ -10,6 +10,7 @@ import {
 } from "../loan-schedule.engine";
 import { notifyOwner } from "../_core/notification";
 import { notifyInvestorsOfLoanEvent } from "./investorPortal";
+import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb } from "../db";
 import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications } from "../../drizzle/schema";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";

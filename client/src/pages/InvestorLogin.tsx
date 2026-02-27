@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Building2, Lock, TrendingUp, Mail, KeyRound, Clock } from "lucide-react";
+import { Building2, Lock, TrendingUp, Mail, KeyRound, Clock, Fingerprint, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 
 /** Format remaining seconds as MM:SS */
@@ -22,8 +22,38 @@ function formatCountdown(seconds: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+/** Check if the browser supports WebAuthn */
+function isWebAuthnSupported(): boolean {
+  return typeof window !== "undefined" &&
+    "PublicKeyCredential" in window &&
+    typeof (window as any).PublicKeyCredential !== "undefined";
+}
+
+/** Convert base64url string to Uint8Array */
+function base64urlToUint8Array(base64url: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64url.length % 4)) % 4);
+  const base64 = (base64url + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+
+/** Convert ArrayBuffer to base64url string */
+function arrayBufferToBase64url(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+  return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+}
+
+type LoginMode = "email" | "passkey";
+
 export default function InvestorLogin() {
   const [, navigate] = useLocation();
+
+  // Login mode
+  const [loginMode, setLoginMode] = useState<LoginMode>("email");
+  const [webAuthnSupported, setWebAuthnSupported] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
 
   // OTP flow state
   const [email, setEmail] = useState("");
@@ -55,16 +85,87 @@ export default function InvestorLogin() {
     return () => { if (countdownRef.current) clearInterval(countdownRef.current); };
   }, [lockedUntilMs]);
 
+  // Detect WebAuthn support
+  useEffect(() => {
+    setWebAuthnSupported(isWebAuthnSupported());
+  }, []);
+
   // tRPC queries and mutations
   const { data: branding } = trpc.investorPortal.getBranding.useQuery({
     domain: typeof window !== "undefined" ? window.location.hostname : undefined,
   });
   const requestOtpMutation = trpc.investorPortal.requestOtp.useMutation();
   const verifyOtpMutation = trpc.investorPortal.verifyOtp.useMutation();
+  const passkeyAuthChallengeMutation = trpc.investorPortal.passkeyAuthChallenge.useMutation();
+  const passkeyAuthVerifyMutation = trpc.investorPortal.passkeyAuthVerify.useMutation();
 
   const brandColor = branding?.primaryColor ?? "#1e3a5f";
   const companyName = branding?.companyName ?? "Investor Portal";
   const portalEnabled = branding?.investorPortalEnabled ?? true;
+
+  // ── Passkey: Authenticate ──────────────────────────────────────────────
+  const handlePasskeyLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) { toast.error("Please enter your email address."); return; }
+    if (!isWebAuthnSupported()) {
+      toast.error("Your browser does not support passkey login. Please use the email code method.");
+      return;
+    }
+    setPasskeyLoading(true);
+    try {
+      const challengeData = await passkeyAuthChallengeMutation.mutateAsync({
+        email: email.trim(),
+        tenantDomain: window.location.hostname,
+      });
+      const credential = await navigator.credentials.get({
+        publicKey: {
+          challenge: base64urlToUint8Array(challengeData.challenge),
+          allowCredentials: challengeData.allowCredentials.map(c => ({
+            id: base64urlToUint8Array(c.id),
+            type: "public-key" as const,
+            transports: (c.transports ?? []) as AuthenticatorTransport[],
+          })),
+          timeout: 60000,
+          userVerification: "preferred",
+        },
+      }) as PublicKeyCredential | null;
+      if (!credential) { toast.error("Passkey authentication was cancelled."); return; }
+      const response = credential.response as AuthenticatorAssertionResponse;
+      const result = await passkeyAuthVerifyMutation.mutateAsync({
+        email: email.trim(),
+        credentialId: arrayBufferToBase64url(credential.rawId),
+        authenticatorData: arrayBufferToBase64url(response.authenticatorData),
+        clientDataJSON: arrayBufferToBase64url(response.clientDataJSON),
+        signature: arrayBufferToBase64url(response.signature),
+        userHandle: response.userHandle ? arrayBufferToBase64url(response.userHandle) : undefined,
+        tenantDomain: window.location.hostname,
+        rememberMe,
+      });
+      if (rememberMe) {
+        localStorage.setItem("investorToken", result.token);
+        sessionStorage.removeItem("investorToken");
+      } else {
+        sessionStorage.setItem("investorToken", result.token);
+        localStorage.removeItem("investorToken");
+      }
+      toast.success("Welcome back!");
+      navigate("/investor/portal");
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError") {
+        toast.error("Passkey authentication was cancelled or timed out.");
+      } else if (err instanceof TRPCClientError) {
+        if (err.data?.code === "NOT_FOUND") {
+          toast.error("No passkey found for this email. Sign in with email code first, then register a passkey in Settings.");
+        } else {
+          toast.error(err.message || "Passkey authentication failed.");
+        }
+      } else {
+        toast.error("Passkey authentication failed. Please try the email code method.");
+      }
+    } finally {
+      setPasskeyLoading(false);
+    }
+  };
 
   // Request OTP
   const handleRequestOtp = async (e: React.FormEvent) => {
@@ -150,6 +251,30 @@ export default function InvestorLogin() {
           <p className="text-slate-400 text-sm">Investor Portal</p>
         </div>
 
+        {/* Login mode toggle — only show if WebAuthn is supported */}
+        {webAuthnSupported && portalEnabled && (
+          <div className="flex rounded-lg bg-slate-800/60 p-1 gap-1 mb-2">
+            <button
+              type="button"
+              onClick={() => { setLoginMode("email"); setOtpSent(false); setOtpCode(""); }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-sm font-medium transition-colors ${
+                loginMode === "email" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-300"
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" /> Email Code
+            </button>
+            <button
+              type="button"
+              onClick={() => { setLoginMode("passkey"); setOtpSent(false); setOtpCode(""); }}
+              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-sm font-medium transition-colors ${
+                loginMode === "passkey" ? "bg-slate-700 text-white" : "text-slate-400 hover:text-slate-300"
+              }`}
+            >
+              <Fingerprint className="h-3.5 w-3.5" /> Passkey
+            </button>
+          </div>
+        )}
+
         {/* Portal disabled notice */}
         {!portalEnabled && (
           <div className="flex items-start gap-3 bg-amber-900/30 border border-amber-700/50 rounded-lg p-4">
@@ -178,20 +303,67 @@ export default function InvestorLogin() {
         <Card className="bg-slate-800/80 border-slate-700 shadow-2xl backdrop-blur-sm">
           <CardHeader className="pb-4">
             <CardTitle className="text-white text-lg flex items-center gap-2">
-              {otpSent ? (
+              {loginMode === "passkey" ? (
+                <><Fingerprint className="h-5 w-5" style={{ color: brandColor }} /> Biometric Sign In</>
+              ) : otpSent ? (
                 <><KeyRound className="h-5 w-5" style={{ color: brandColor }} /> Enter Your Code</>
               ) : (
                 <><Mail className="h-5 w-5" style={{ color: brandColor }} /> Sign In</>
               )}
             </CardTitle>
             <CardDescription className="text-slate-400">
-              {otpSent
-                ? `A 6-digit code was sent to ${email}. It expires in 10 minutes.`
-                : "Enter your registered email address to receive a one-time login code."}
+              {loginMode === "passkey"
+                ? "Sign in using Face ID, Touch ID, or your device PIN — no code required."
+                : otpSent
+                  ? `A 6-digit code was sent to ${email}. It expires in 10 minutes.`
+                  : "Enter your registered email address to receive a one-time login code."}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {!otpSent ? (
+            {loginMode === "passkey" ? (
+              /* ── Passkey login form ── */
+              <form onSubmit={handlePasskeyLogin} className="space-y-4">
+                <div>
+                  <Label className="text-slate-300">Email Address</Label>
+                  <Input
+                    type="email"
+                    className="mt-1 bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500 focus:border-teal-500"
+                    placeholder="your@email.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="email"
+                    disabled={!portalEnabled}
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="investor-remember-passkey"
+                    checked={rememberMe}
+                    onCheckedChange={(v) => setRememberMe(v === true)}
+                    className="border-slate-500 data-[state=checked]:bg-teal-600 data-[state=checked]:border-teal-600"
+                  />
+                  <label htmlFor="investor-remember-passkey" className="text-sm text-slate-400 cursor-pointer select-none">
+                    Remember me for 30 days
+                  </label>
+                </div>
+                <Button
+                  type="submit"
+                  className="w-full text-white flex items-center justify-center gap-2"
+                  style={{ background: portalEnabled ? brandColor : "#64748b" }}
+                  disabled={passkeyLoading || !portalEnabled}
+                >
+                  <Fingerprint className="h-4 w-4" />
+                  {passkeyLoading ? "Authenticating…" : "Sign in with Passkey"}
+                </Button>
+                <p className="text-slate-500 text-xs text-center">
+                  First time?{" "}
+                  <button type="button" className="text-teal-400 hover:text-teal-300 underline" onClick={() => setLoginMode("email")}>
+                    Sign in with email code
+                  </button>{" "}
+                  first, then register a passkey in Settings.
+                </p>
+              </form>
+            ) : !otpSent ? (
               /* ── Step 1: Request OTP ── */
               <form onSubmit={handleRequestOtp} className="space-y-4">
                 <div>
