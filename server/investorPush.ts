@@ -11,7 +11,7 @@
  * creating distributions, capital calls, or NAV updates.
  */
 import { getDb } from "./db";
-import { investorPushSubscriptions } from "../drizzle/schema";
+import { investorPushSubscriptions, investorFundNotificationPrefs } from "../drizzle/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { sendPushNotification, PushPayload } from "./_core/webPush";
 
@@ -21,6 +21,8 @@ export interface SendPushOptions {
   tenantId: number;
   /** If provided, only notify these specific investor IDs */
   investorIds?: number[];
+  /** If provided, check per-fund preferences before sending */
+  fundId?: number;
   eventType: PushEventType;
   payload: PushPayload;
 }
@@ -80,10 +82,36 @@ export async function sendPushToInvestors(opts: SendPushOptions): Promise<void> 
 
     if (subs.length === 0) return;
 
+    // Apply per-fund preferences if a fundId is provided
+    let filteredSubs = subs;
+    if (opts.fundId) {
+      const fundPrefs = await db
+        .select()
+        .from(investorFundNotificationPrefs)
+        .where(
+          and(
+            eq(investorFundNotificationPrefs.fundId, opts.fundId),
+            inArray(investorFundNotificationPrefs.investorId, subs.map(s => (s as any).investorId ?? 0).filter(Boolean))
+          )
+        );
+      // Build a map of investorId -> pref
+      const prefMap = new Map(fundPrefs.map(p => [p.investorId, p]));
+      filteredSubs = subs.filter(sub => {
+        const pref = prefMap.get((sub as any).investorId);
+        if (!pref) return true; // no per-fund pref = use global setting
+        const col = opts.eventType === "distribution"
+          ? pref.notifyDistributions
+          : opts.eventType === "capital_call"
+          ? pref.notifyCapitalCalls
+          : pref.notifyNavUpdates;
+        return col;
+      });
+    }
+
     const staleIds: number[] = [];
 
     await Promise.allSettled(
-      subs.map(async (sub) => {
+      filteredSubs.map(async (sub) => {
         const { gone } = await sendPushNotification(
           { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth },
           opts.payload

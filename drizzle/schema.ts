@@ -3056,3 +3056,39 @@ export const lenderPushSubscriptions = mysqlTable("lender_push_subscriptions", {
 ]);
 export type LenderPushSubscription = typeof lenderPushSubscriptions.$inferSelect;
 export type InsertLenderPushSubscription = typeof lenderPushSubscriptions.$inferInsert;
+
+// ── Lender-side notification history ─────────────────────────────────────────
+export const lenderNotifications = mysqlTable("lender_notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  type: varchar("type", { length: 64 }).notNull(),
+  title: varchar("title", { length: 255 }).notNull(),
+  body: text("body").notNull(),
+  url: varchar("url", { length: 512 }),
+  readAt: timestamp("readAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_lender_notif_userId").on(t.userId),
+  index("idx_lender_notif_tenantId").on(t.tenantId),
+]);
+export type LenderNotification = typeof lenderNotifications.$inferSelect;
+export type InsertLenderNotification = typeof lenderNotifications.$inferInsert;
+
+// ── Per-fund investor push notification preferences ───────────────────────────
+export const investorFundNotificationPrefs = mysqlTable("investor_fund_notification_prefs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  fundId: int("fundId").notNull().references(() => funds.id),
+  notifyDistributions: boolean("notifyDistributions").default(true).notNull(),
+  notifyCapitalCalls: boolean("notifyCapitalCalls").default(true).notNull(),
+  notifyNavUpdates: boolean("notifyNavUpdates").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  uniqueIndex("idx_fund_notif_prefs_unique").on(t.investorId, t.fundId),
+  index("idx_fund_notif_prefs_tenantId").on(t.tenantId),
+]);
+export type InvestorFundNotificationPref = typeof investorFundNotificationPrefs.$inferSelect;
+export type InsertInvestorFundNotificationPref = typeof investorFundNotificationPrefs.$inferInsert;

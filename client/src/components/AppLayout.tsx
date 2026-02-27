@@ -154,6 +154,7 @@ function SidebarGroup({
   unreadBorrowerMessages,
   pendingSubmissionsCount,
   pendingFeeAlertsCount,
+  unreadNotificationsCount,
   collapsed,
   onToggle,
   products,
@@ -170,6 +171,7 @@ function SidebarGroup({
   unreadBorrowerMessages: number;
   pendingSubmissionsCount: number;
   pendingFeeAlertsCount: number;
+  unreadNotificationsCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -218,6 +220,7 @@ function SidebarGroup({
                 const isBorrowerMessages = item.href === "/borrower-messages";
                 const isSubmissionsQueue = item.href === "/broker-submissions";
                 const isFeeAnalytics = item.href === "/fee-analytics";
+                const isNotifications = item.href === "/notifications";
 
                 return (
                   <button
@@ -274,7 +277,13 @@ function SidebarGroup({
                         {pendingFeeAlertsCount > 99 ? "99+" : pendingFeeAlertsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Violet badge: unread lender notifications */}
+                    {isNotifications && unreadNotificationsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-violet-500 text-white leading-none">
+                        {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -371,6 +380,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     enabled: !isSuperAdmin,
   });
   const unreadBorrowerMessages = portalStatsData?.unreadMessages ?? 0;
+  // Unread lender notifications — violet badge on Notifications link
+  const { data: unreadNotifsData } = trpc.lenderPush.getUnreadNotificationCount.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+    enabled: !isSuperAdmin,
+  });
+  const unreadNotificationsCount = unreadNotifsData?.count ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
@@ -466,6 +482,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               unreadBorrowerMessages={unreadBorrowerMessages}
               pendingSubmissionsCount={pendingSubmissionsCount}
               pendingFeeAlertsCount={pendingFeeAlertsCount}
+              unreadNotificationsCount={unreadNotificationsCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

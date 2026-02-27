@@ -590,7 +590,7 @@ export const fundsRouter = router({
         payload: {
           title: "Distribution Approved",
           body: `A distribution of $${parseFloat(dist.totalAmount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} has been approved for ${distFund?.name ?? "your fund"}. Payment date: ${new Date(input.paymentDate).toLocaleDateString()}.`,
-          url: "/investor/dashboard",
+          url: "/investor/dashboard?tab=distributions",
           tag: `distribution-${input.distributionId}`,
         },
       }).catch(() => {});
@@ -652,7 +652,7 @@ export const fundsRouter = router({
           payload: {
             title: "NAV Updated",
             body: `The NAV for ${navFund?.name ?? "your fund"} has been updated to $${parseFloat(String(navVal)).toFixed(4)} per unit.`,
-            url: "/investor/dashboard",
+            url: "/investor/dashboard?tab=positions",
             tag: `nav-${input.fundId}`,
           },
         }).catch(() => {});

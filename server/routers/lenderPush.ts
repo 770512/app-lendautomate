@@ -6,8 +6,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { lenderPushSubscriptions } from "../../drizzle/schema";
-import { eq, and } from "drizzle-orm";
+import { lenderPushSubscriptions, lenderNotifications } from "../../drizzle/schema";
+import { eq, and, isNull, desc } from "drizzle-orm";
 import { ENV } from "../_core/env";
 import { sendPushNotification } from "../_core/webPush";
 
@@ -132,4 +132,57 @@ export const lenderPushRouter = router({
     }
     return { sent, total: subs.length };
   }),
+
+  /** Get unread notification count for the sidebar badge */
+  getUnreadNotificationCount: protectedProcedure.query(async ({ ctx }) => {
+    const db = getDb();
+    const rows = await db
+      .select({ id: lenderNotifications.id })
+      .from(lenderNotifications)
+      .where(
+        and(
+          eq(lenderNotifications.userId, ctx.user.id),
+          isNull(lenderNotifications.readAt)
+        )
+      );
+    return { count: rows.length };
+  }),
+
+  /** Get last 30 notifications for the current user */
+  getNotificationHistory: protectedProcedure.query(async ({ ctx }) => {
+    const db = getDb();
+    const rows = await db
+      .select()
+      .from(lenderNotifications)
+      .where(eq(lenderNotifications.userId, ctx.user.id))
+      .orderBy(desc(lenderNotifications.createdAt))
+      .limit(30);
+    return { notifications: rows };
+  }),
+
+  /** Mark notifications as read */
+  markNotificationsRead: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const now = new Date();
+      if (input.ids && input.ids.length > 0) {
+        for (const id of input.ids) {
+          await db.update(lenderNotifications)
+            .set({ readAt: now })
+            .where(and(eq(lenderNotifications.id, id), eq(lenderNotifications.userId, ctx.user.id)));
+        }
+      } else {
+        // Mark all unread
+        await db.update(lenderNotifications)
+          .set({ readAt: now })
+          .where(
+            and(
+              eq(lenderNotifications.userId, ctx.user.id),
+              isNull(lenderNotifications.readAt)
+            )
+          );
+      }
+      return { marked: true };
+    }),
 });

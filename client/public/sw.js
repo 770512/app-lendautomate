@@ -152,7 +152,7 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// ── Notification click: open the portal ──────────────────────────────────────
+// ── Notification click: open the portal with deep-link tab switching ─────────
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
@@ -160,18 +160,30 @@ self.addEventListener("notificationclick", (event) => {
 
   const targetUrl = event.notification.data?.url || "/investor/dashboard";
 
+  // Extract tab deep-link param if present (e.g. ?tab=distributions)
+  let tabParam = null;
+  try {
+    const u = new URL(targetUrl, self.location.origin);
+    tabParam = u.searchParams.get("tab");
+  } catch (_) {}
+
   event.waitUntil(
     clients
       .matchAll({ type: "window", includeUncontrolled: true })
       .then((clientList) => {
-        // Focus an existing window if one is open
+        // Focus an existing investor portal window
         for (const client of clientList) {
           if (client.url.includes("/investor") && "focus" in client) {
-            client.navigate(targetUrl);
+            if (tabParam) {
+              // Post message so the React app can switch tabs without a full navigation
+              client.postMessage({ type: "PUSH_DEEP_LINK", tab: tabParam, url: targetUrl });
+            } else {
+              client.navigate(targetUrl);
+            }
             return client.focus();
           }
         }
-        // Otherwise open a new window
+        // No existing window — open a new one with the full URL
         if (clients.openWindow) {
           return clients.openWindow(targetUrl);
         }

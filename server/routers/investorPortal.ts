@@ -26,7 +26,7 @@ import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 import { sendPushNotification } from "../_core/webPush";
-import { investorPushSubscriptions } from "../../drizzle/schema";
+import { investorPushSubscriptions, investorFundNotificationPrefs } from "../../drizzle/schema";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
 
@@ -1336,6 +1336,58 @@ export const investorPortalRouter = router({
       return { ok: true };
     }),
 
+
+  // ── Per-fund notification preferences ────────────────────────────────────────
+  getFundNotificationPrefs: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const db = getDb();
+      const session = await db.select().from(investorPortalTokens)
+        .where(eq(investorPortalTokens.token, input.token)).limit(1);
+      if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const investorId = session[0].investorId;
+      const prefs = await db.select().from(investorFundNotificationPrefs)
+        .where(eq(investorFundNotificationPrefs.investorId, investorId));
+      return { prefs };
+    }),
+
+  updateFundNotificationPref: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      fundId: z.number(),
+      notifyDistributions: z.boolean().optional(),
+      notifyCapitalCalls: z.boolean().optional(),
+      notifyNavUpdates: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const session = await db.select().from(investorPortalTokens)
+        .where(eq(investorPortalTokens.token, input.token)).limit(1);
+      if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const investorId = session[0].investorId;
+      const tenantId = session[0].tenantId;
+      const existing = await db.select().from(investorFundNotificationPrefs)
+        .where(and(
+          eq(investorFundNotificationPrefs.investorId, investorId),
+          eq(investorFundNotificationPrefs.fundId, input.fundId)
+        )).limit(1);
+      const update: Record<string, boolean> = {};
+      if (input.notifyDistributions !== undefined) update.notifyDistributions = input.notifyDistributions;
+      if (input.notifyCapitalCalls !== undefined) update.notifyCapitalCalls = input.notifyCapitalCalls;
+      if (input.notifyNavUpdates !== undefined) update.notifyNavUpdates = input.notifyNavUpdates;
+      if (existing.length > 0) {
+        await db.update(investorFundNotificationPrefs).set(update)
+          .where(eq(investorFundNotificationPrefs.id, existing[0].id));
+      } else {
+        await db.insert(investorFundNotificationPrefs).values({
+          tenantId,
+          investorId,
+          fundId: input.fundId,
+          ...update,
+        });
+      }
+      return { updated: true };
+    }),
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**

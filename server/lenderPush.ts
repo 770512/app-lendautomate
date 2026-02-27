@@ -4,8 +4,8 @@
  * Mirrors investorPush.ts but targets the lender_push_subscriptions table.
  */
 import { getDb } from "./db";
-import { lenderPushSubscriptions } from "../drizzle/schema";
-import { eq, and } from "drizzle-orm";
+import { lenderPushSubscriptions, lenderNotifications } from "../drizzle/schema";
+import { eq, and, inArray } from "drizzle-orm";
 import { sendPushNotification } from "./_core/webPush";
 
 export type LenderPushEventType =
@@ -101,5 +101,19 @@ export async function sendPushToLenderUsers(opts: SendLenderPushOptions): Promis
   // Cleanup stale subscriptions
   for (const id of staleIds) {
     await db.delete(lenderPushSubscriptions).where(eq(lenderPushSubscriptions.id, id)).catch(() => {});
+  }
+
+  // Log notification to lender_notifications for all subscribed users (deduplicated by userId)
+  const notifiedUserIds = [...new Set(subs.map(s => s.userId))];
+  if (notifiedUserIds.length > 0) {
+    const rows = notifiedUserIds.map(userId => ({
+      tenantId: opts.tenantId,
+      userId,
+      type: opts.eventType,
+      title: opts.payload.title,
+      body: opts.payload.body,
+      url: opts.payload.url ?? null,
+    }));
+    await db.insert(lenderNotifications).values(rows).catch(() => {});
   }
 }

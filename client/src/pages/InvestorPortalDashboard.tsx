@@ -239,6 +239,14 @@ export default function InvestorPortalDashboard() {
     { token: token ?? "" },
     { enabled: !!token && activeTab === "prefs" }
   );
+  const { data: fundNotifPrefsData, refetch: refetchFundPrefs } = trpc.investorPortal.getFundNotificationPrefs.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "prefs" }
+  );
+  const updateFundPrefMutation = trpc.investorPortal.updateFundNotificationPref.useMutation({
+    onSuccess: () => { refetchFundPrefs(); toast.success("Fund preference updated."); },
+    onError: () => toast.error("Failed to update preference."),
+  });
   const subscribePushMutation = trpc.investorPortal.subscribePush.useMutation({
     onSuccess: () => { toast.success("Push notifications enabled!"); refetchPushPrefs(); },
     onError: (e) => toast.error(e.message),
@@ -392,6 +400,34 @@ export default function InvestorPortalDashboard() {
     }
   );
   const logoutMutation = trpc.investorPortal.logout.useMutation();
+
+  // ── Push deep-link: handle service worker PUSH_DEEP_LINK messages ────────────
+  useEffect(() => {
+    // Also handle ?tab= URL param on initial load (e.g. when SW opens a new window)
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    const tabMap: Record<string, typeof activeTab> = {
+      distributions: "distributions",
+      "capital-calls": "calls",
+      positions: "funds",
+      notifications: "notifications",
+      statement: "statement",
+      prefs: "prefs",
+    };
+    if (tabParam && tabMap[tabParam]) {
+      setActiveTab(tabMap[tabParam]);
+    }
+    // Listen for postMessage from service worker (when app is already open)
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "PUSH_DEEP_LINK" && event.data?.tab) {
+        const mapped = tabMap[event.data.tab as string];
+        if (mapped) setActiveTab(mapped);
+      }
+    };
+    navigator.serviceWorker?.addEventListener("message", handleSwMessage);
+    return () => navigator.serviceWorker?.removeEventListener("message", handleSwMessage);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Session expired
   useEffect(() => {
@@ -1183,6 +1219,49 @@ export default function InvestorPortalDashboard() {
             </CardHeader>
             <CardContent>
               <PasskeyManager token={token} />
+            </CardContent>
+          </Card>
+          {/* Per-Fund Notification Preferences Card */}
+          <Card className="bg-slate-800/60 border-slate-700 mt-4">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <Bell className="h-4 w-4 text-indigo-400" />
+                <CardTitle className="text-white text-base">Per-Fund Alert Preferences</CardTitle>
+              </div>
+              <CardDescription className="text-slate-400">
+                Choose which funds send you push notifications for distributions, capital calls, and NAV updates
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(!fundNotifPrefsData || fundNotifPrefsData.funds.length === 0) ? (
+                <p className="text-slate-400 text-sm">No fund subscriptions found.</p>
+              ) : (
+                <div className="space-y-3">
+                  {fundNotifPrefsData.funds.map((f) => (
+                    <div key={f.fundId} className="flex items-center justify-between py-2 border-b border-slate-700/50 last:border-0">
+                      <div>
+                        <p className="text-white text-sm font-medium">{f.fundName}</p>
+                        <p className="text-slate-400 text-xs">Fund alerts</p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {(["distributions", "capitalCalls", "navUpdates"] as const).map((evtKey) => {
+                          const labels: Record<string, string> = { distributions: "Dist", capitalCalls: "Calls", navUpdates: "NAV" };
+                          const enabled = f.prefs?.[evtKey] !== false;
+                          return (
+                            <button
+                              key={evtKey}
+                              onClick={() => updateFundPrefMutation.mutate({ token: token ?? "", fundId: f.fundId, eventType: evtKey, enabled: !enabled })}
+                              className={`px-2 py-1 rounded text-xs font-medium transition-colors ${enabled ? "bg-indigo-600 text-white" : "bg-slate-700 text-slate-400"}`}
+                            >
+                              {labels[evtKey]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
           </>
