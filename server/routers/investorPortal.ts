@@ -19,7 +19,7 @@ import {
 import { getInvestorPortalData } from "../funds.db";
 import { getDb } from "../db";
 import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors } from "../../drizzle/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, SQL } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
@@ -463,8 +463,46 @@ export const investorPortalRouter = router({
       return { success: true };
     }),
 
+   // ── Lender-side: all documents (tenant-wide) ────────────────────────────────
+  getAllLenderDocuments: protectedProcedure
+    .input(z.object({
+      status: z.enum(["pending", "approved", "rejected", "all"]).default("all"),
+      docType: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const baseWhere = eq(investorDocuments.tenantId, tenantId);
+      const statusWhere = input.status !== "all" ? eq(investorDocuments.status, input.status) : undefined;
+      const docTypeWhere = input.docType ? eq(investorDocuments.docType, input.docType as "government_id" | "accreditation" | "tax_id" | "void_cheque" | "bank_statement" | "other") : undefined;
+      const whereClause = statusWhere && docTypeWhere
+        ? and(baseWhere, statusWhere, docTypeWhere)
+        : statusWhere
+        ? and(baseWhere, statusWhere)
+        : docTypeWhere
+        ? and(baseWhere, docTypeWhere)
+        : baseWhere;
+      return db
+        .select({
+          id: investorDocuments.id,
+          investorId: investorDocuments.investorId,
+          investorName: investors.name,
+          investorEmail: investors.email,
+          docType: investorDocuments.docType,
+          fileName: investorDocuments.fileName,
+          fileUrl: investorDocuments.fileUrl,
+          status: investorDocuments.status,
+          reviewNotes: investorDocuments.reviewNotes,
+          reviewedAt: investorDocuments.reviewedAt,
+          uploadedAt: investorDocuments.uploadedAt,
+        })
+        .from(investorDocuments)
+        .leftJoin(investors, eq(investors.id, investorDocuments.investorId))
+        .where(whereClause)
+        .orderBy(desc(investorDocuments.uploadedAt));
+    }),
   // ── Lender-side: document review ──────────────────────────────────────────
-
   getLenderInvestorDocuments: protectedProcedure
     .input(z.object({ investorId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

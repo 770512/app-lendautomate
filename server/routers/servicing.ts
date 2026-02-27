@@ -1121,6 +1121,30 @@ export const servicingRouter = router({
       }
       return { success: true };
     }),
+  // ── Mark Loan Default / Foreclosure / Charged-Off ───────────────────────────
+  markLoanDefault: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      status: z.enum(["default", "foreclosure", "charged_off"]),
+      notes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const loan = await getLoanById(input.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+      await updateLoan(input.loanId, tenantId, { status: input.status });
+      // Notify investors (fire-and-forget)
+      notifyInvestorsOfLoanEvent({
+        loanId: input.loanId,
+        tenantId,
+        eventType: "loan_default",
+        loanNumber: loan.loanNumber ?? `LN-${input.loanId}`,
+        borrowerName: `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim(),
+        loanAmount: parseFloat(loan.originalPrincipal ?? "0"),
+      }).catch(() => {});
+      return { success: true };
+    }),
   // ── Generate Payoff Letter Dataa ──────────────────────────────────────────
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

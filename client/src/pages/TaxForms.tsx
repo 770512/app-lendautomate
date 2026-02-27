@@ -60,6 +60,8 @@ type TaxForm = {
   totalInterestPaid?: string | null;
   totalPrincipalPaid?: string | null;
   paymentCount?: number | null;
+  lenderTin?: string | null;
+  borrowerTin?: string | null;
   createdAt: Date;
   filedAt?: Date | null;
 };
@@ -190,6 +192,58 @@ function Form1099Preview({ form }: { form: TaxForm }) {
   );
 }
 
+// ─── Printable T5 Preview ────────────────────────────────────────────────────
+function FormT5Preview({ form }: { form: TaxForm }) {
+  return (
+    <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}>
+      <div className="text-center font-bold text-sm mb-2 border-b pb-2">
+        FORM T5 — Statement of Investment Income — Tax Year {form.taxYear}
+      </div>
+      <div className="text-[10px] text-gray-500 text-center mb-2">Canada Revenue Agency / Agence du revenu du Canada</div>
+      <div className="grid grid-cols-2 gap-4 mb-3">
+        <div>
+          <div className="font-bold">PAYER (LENDER)</div>
+          <div>{form.lenderName}</div>
+          {form.lenderTin && <div className="text-gray-500 text-[10px]">Business Number: {form.lenderTin}</div>}
+        </div>
+        <div>
+          <div className="font-bold">RECIPIENT (INVESTOR / BORROWER)</div>
+          <div>{form.borrowerName}</div>
+          {form.borrowerTin && <div className="text-gray-500 text-[10px]">SIN: {form.borrowerTin}</div>}
+        </div>
+      </div>
+      <table className="w-full border-collapse border border-gray-400 text-[11px]">
+        <tbody>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100 w-8">13</td>
+            <td className="border border-gray-400 p-1">Interest from Canadian sources</td>
+            <td className="border border-gray-400 p-1 text-right font-bold">${form.interestIncome ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">14</td>
+            <td className="border border-gray-400 p-1">Other income from Canadian sources</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">22</td>
+            <td className="border border-gray-400 p-1">Income tax deducted</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">26</td>
+            <td className="border border-gray-400 p-1">Other income from Canadian sources (Box 26)</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="mt-2 text-[10px] text-gray-500 text-center">
+        T5 — Statement of Investment Income. File with your T1 General return.
+        {form.status === "filed" && <span className="ml-2 text-green-700 font-bold">✓ FILED</span>}
+      </div>
+    </div>
+  );
+}
+
 // ─── Generate Single Form Dialog ──────────────────────────────────────────────
 function GenerateFormDialog({
   open,
@@ -200,7 +254,7 @@ function GenerateFormDialog({
   onClose: () => void;
   onSuccess: () => void;
 }) {
-  const [formType, setFormType] = useState<"1098" | "1099-INT">("1098");
+  const [formType, setFormType] = useState<"1098" | "1099-INT" | "T5">("1098");
   const [loanId, setLoanId] = useState("");
   const [taxYear, setTaxYear] = useState(String(new Date().getFullYear() - 1));
   const [borrowerTin, setBorrowerTin] = useState("");
@@ -214,8 +268,12 @@ function GenerateFormDialog({
     onSuccess: () => { toast.success("1099-INT generated"); onSuccess(); onClose(); },
     onError: (e) => toast.error(e.message),
   });
+  const genT5 = trpc.taxForms.generateT5.useMutation({
+    onSuccess: () => { toast.success("T5 generated"); onSuccess(); onClose(); },
+    onError: (e) => toast.error(e.message),
+  });
 
-  const loading = gen1098.isPending || gen1099.isPending;
+  const loading = gen1098.isPending || gen1099.isPending || genT5.isPending;
 
   const handleGenerate = () => {
     const lid = parseInt(loanId);
@@ -223,6 +281,8 @@ function GenerateFormDialog({
     if (!lid || !yr) { toast.error("Please enter a valid Loan ID and Tax Year"); return; }
     if (formType === "1098") {
       gen1098.mutate({ loanId: lid, taxYear: yr, borrowerTin, lenderTin });
+    } else if (formType === "T5") {
+      genT5.mutate({ loanId: lid, taxYear: yr, recipientSin: borrowerTin, payerBn: lenderTin });
     } else {
       gen1099.mutate({ loanId: lid, taxYear: yr, payerTin: lenderTin, recipientTin: borrowerTin });
     }
@@ -237,11 +297,12 @@ function GenerateFormDialog({
         <div className="space-y-4 py-2">
           <div>
             <Label>Form Type</Label>
-            <Select value={formType} onValueChange={(v) => setFormType(v as "1098" | "1099-INT")}>
+            <Select value={formType} onValueChange={(v) => setFormType(v as "1098" | "1099-INT" | "T5")}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="1098">Form 1098 — Mortgage Interest Statement</SelectItem>
                 <SelectItem value="1099-INT">Form 1099-INT — Interest Income</SelectItem>
+                <SelectItem value="T5">Form T5 — Canadian Interest Income</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -291,7 +352,7 @@ function PreviewDialog({ form, onClose }: { form: TaxForm | null; onClose: () =>
           <DialogTitle>Form {form.formType} Preview — {form.taxYear}</DialogTitle>
         </DialogHeader>
         <div className="overflow-auto max-h-[70vh] flex justify-center">
-          {form.formType === "1098" ? <Form1098Preview form={form} /> : <Form1099Preview form={form} />}
+          {form.formType === "1098" ? <Form1098Preview form={form} /> : form.formType === "T5" ? <FormT5Preview form={form} /> : <Form1099Preview form={form} />}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => window.print()}>
@@ -316,7 +377,7 @@ export default function TaxForms() {
 
   const { data: forms = [], refetch, isLoading } = trpc.taxForms.list.useQuery({
     taxYear: taxYear !== "all" ? parseInt(taxYear) : undefined,
-    formType: formType !== "all" ? formType as "1098" | "1099-INT" : undefined,
+    formType: formType !== "all" ? formType as "1098" | "1099-INT" | "T5" : undefined,
   });
 
   const markFiled = trpc.taxForms.markFiled.useMutation({
@@ -428,6 +489,7 @@ export default function TaxForms() {
             <SelectItem value="all">All Types</SelectItem>
             <SelectItem value="1098">1098 — Mortgage Interest</SelectItem>
             <SelectItem value="1099-INT">1099-INT — Interest Income</SelectItem>
+            <SelectItem value="T5">T5 — Canadian Interest Income</SelectItem>
           </SelectContent>
         </Select>
       </div>

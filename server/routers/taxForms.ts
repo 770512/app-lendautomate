@@ -64,7 +64,7 @@ export const taxFormsRouter = router({
   list: protectedProcedure
     .input(z.object({
       taxYear: z.number().optional(),
-      formType: z.enum(["1098", "1099-INT"]).optional(),
+      formType: z.enum(["1098", "1099-INT", "T5"]).optional(),
       status: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
@@ -433,5 +433,65 @@ export const taxFormsRouter = router({
         paymentCount: summary.paymentCount,
         form1098: existingForm ?? null,
       };
+    }),
+
+  // ── Generate T5 (Canadian Statement of Investment Income) ─────────────────────────
+  generateT5: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      taxYear: z.number().int().min(2000).max(2100),
+      recipientSin: z.string().max(20).optional(),
+      payerBn: z.string().max(20).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const [loan] = await db
+        .select()
+        .from(loans)
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      const [deal] = loan.dealId
+        ? await db.select().from(deals).where(eq(deals.id, loan.dealId))
+        : [null];
+      const [settings] = await db
+        .select()
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId));
+      const lenderName = (settings?.settings as any)?.companyName ?? "Private Lender";
+      const summary = await computeLoanTaxSummary(db, input.loanId, input.taxYear);
+      const [existing] = await db
+        .select()
+        .from(taxForms)
+        .where(and(
+          eq(taxForms.loanId, input.loanId),
+          eq(taxForms.taxYear, input.taxYear),
+          eq(taxForms.formType, "T5"),
+          eq(taxForms.tenantId, tenantId)
+        ));
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "A T5 for this loan and tax year already exists." });
+      const borrowerName = `${(deal as any)?.borrowerFirstName ?? ""} ${(deal as any)?.borrowerLastName ?? ""}`.trim() || loan.loanNumber;
+      const [inserted] = await db.insert(taxForms).values({
+        tenantId,
+        loanId: input.loanId,
+        taxYear: input.taxYear,
+        formType: "T5",
+        borrowerName,
+        // T5 Box 13: Interest from Canadian sources
+        interestIncome: fmt(summary.totalInterest),
+        lenderName,
+        lenderTin: input.payerBn ? `**-***${input.payerBn.slice(-4)}` : undefined,
+        borrowerTin: input.recipientSin ? `***-***-${input.recipientSin.slice(-3)}` : undefined,
+        totalInterestPaid: fmt(summary.totalInterest),
+        totalPrincipalPaid: fmt(summary.totalPrincipal),
+        paymentCount: summary.paymentCount,
+        generatedBy: ctx.user.id,
+        status: "ready",
+      });
+      const newId = (inserted as any).insertId;
+      const [form] = await db.select().from(taxForms).where(eq(taxForms.id, newId));
+      return form;
     }),
 });

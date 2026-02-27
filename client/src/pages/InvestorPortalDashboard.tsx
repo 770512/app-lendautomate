@@ -146,7 +146,7 @@ export default function InvestorPortalDashboard() {
     setUploadingDoc(true);
     try {
       const buf = await file.arrayBuffer();
-      const base64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const base64 = btoa(String.fromCharCode(...Array.from(new Uint8Array(buf))));
       await uploadDocMutation.mutateAsync({ token, docType, fileName: file.name, mimeType: file.type, base64Content: base64 });
     } finally {
       setUploadingDoc(false);

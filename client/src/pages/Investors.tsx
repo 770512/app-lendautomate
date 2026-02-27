@@ -8,8 +8,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle } from "lucide-react";
 
 const KYC_COLORS: Record<string, string> = {
   approved: "bg-emerald-100 text-emerald-800",
@@ -31,9 +33,50 @@ const ACCREDITED_COLORS: Record<string, string> = {
   expired: "bg-slate-100 text-slate-700",
 };
 
+const DOC_TYPE_LABELS: Record<string, string> = {
+  government_id: "Government ID",
+  accreditation: "Accreditation",
+  tax_id: "Tax ID",
+  void_cheque: "Void Cheque",
+  bank_statement: "Bank Statement",
+  other: "Other",
+};
+
+const DOC_STATUS_COLORS: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-800",
+  approved: "bg-emerald-100 text-emerald-800",
+  rejected: "bg-red-100 text-red-800",
+};
+
+// ─── Compliance Checklist ─────────────────────────────────────────────────────
+const REQUIRED_DOC_TYPES = ["government_id", "accreditation"];
+
+function ComplianceChecklist({ docs }: { docs: Array<{ docType: string; status: string }> }) {
+  return (
+    <div className="flex gap-3 flex-wrap">
+      {REQUIRED_DOC_TYPES.map((dt) => {
+        const doc = docs.find((d) => d.docType === dt);
+        const color = doc?.status === "approved"
+          ? "text-emerald-600"
+          : doc?.status === "pending"
+          ? "text-amber-600"
+          : "text-slate-400";
+        const Icon = doc?.status === "approved" ? CheckCircle2 : doc?.status === "pending" ? Clock : AlertCircle;
+        return (
+          <span key={dt} className={`flex items-center gap-1 text-xs font-medium ${color}`}>
+            <Icon className="h-3.5 w-3.5" />
+            {DOC_TYPE_LABELS[dt]}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function Investors() {
   const [search, setSearch] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
+  const [activeTab, setActiveTab] = useState("investors");
   const [showCreate, setShowCreate] = useState(false);
   const [showKycUpdate, setShowKycUpdate] = useState<number | null>(null);
   const [form, setForm] = useState({
@@ -42,9 +85,19 @@ export default function Investors() {
     taxCountry: "US", taxId: "", address: "", notes: "",
   });
 
+  // Documents tab state
+  const [docStatusFilter, setDocStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
+  const [reviewingDoc, setReviewingDoc] = useState<{ id: number; investorName: string | null; fileName: string | null } | null>(null);
+  const [reviewNotes, setReviewNotes] = useState("");
+
   const { data: investors, isLoading, refetch } = trpc.funds.listInvestors.useQuery({
     kycStatus: kycFilter === "all" ? undefined : kycFilter,
   });
+
+  const { data: allDocs, isLoading: docsLoading, refetch: refetchDocs } = trpc.investorPortal.getAllLenderDocuments.useQuery(
+    { status: docStatusFilter },
+    { enabled: activeTab === "documents" }
+  );
 
   const createInvestor = trpc.funds.createInvestor.useMutation({
     onSuccess: () => { toast.success("Investor created"); setShowCreate(false); refetch(); },
@@ -53,6 +106,11 @@ export default function Investors() {
 
   const updateInvestor = trpc.funds.updateInvestor.useMutation({
     onSuccess: () => { toast.success("Investor updated"); setShowKycUpdate(null); refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const reviewDoc = trpc.investorPortal.reviewDocument.useMutation({
+    onSuccess: () => { toast.success("Document reviewed"); setReviewingDoc(null); setReviewNotes(""); refetchDocs(); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -66,6 +124,8 @@ export default function Investors() {
     rejected: (investors ?? []).filter((i) => i.kycStatus === "rejected").length,
   };
 
+  const pendingDocCount = (allDocs ?? []).filter((d) => d.status === "pending").length;
+
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -76,94 +136,271 @@ export default function Investors() {
         </div>
         <div className="flex items-center gap-2">
           <PageHelpButton />
-          <Button onClick={() => setShowCreate(true)} className="gap-2"><Plus className="h-4 w-4" /> Add Investor</Button>
+          {activeTab === "investors" && (
+            <Button onClick={() => setShowCreate(true)} className="gap-2"><Plus className="h-4 w-4" /> Add Investor</Button>
+          )}
         </div>
       </div>
 
-      {/* KYC Summary Cards */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: "KYC Approved", count: kycCounts.approved, icon: CheckCircle2, color: "text-emerald-600" },
-          { label: "KYC Pending", count: kycCounts.pending, icon: Clock, color: "text-amber-600" },
-          { label: "KYC Rejected", count: kycCounts.rejected, icon: XCircle, color: "text-red-600" },
-        ].map((s) => (
-          <Card key={s.label}>
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className={`p-2 rounded-lg bg-muted ${s.color}`}><s.icon className="h-5 w-5" /></div>
-              <div>
-                <p className="text-xs text-muted-foreground">{s.label}</p>
-                <p className="text-lg font-bold text-foreground">{s.count}</p>
-              </div>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="investors" className="gap-2">
+            <Users className="h-4 w-4" /> Investors
+          </TabsTrigger>
+          <TabsTrigger value="documents" className="gap-2">
+            <FileText className="h-4 w-4" /> Documents
+            {pendingDocCount > 0 && (
+              <Badge className="ml-1 bg-amber-500 text-white text-[10px] px-1.5 py-0 h-4">{pendingDocCount}</Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        {/* ── Investors Tab ─────────────────────────────────────────────────── */}
+        <TabsContent value="investors" className="space-y-6 pt-4">
+          {/* KYC Summary Cards */}
+          <div className="grid grid-cols-3 gap-4">
+            {[
+              { label: "KYC Approved", count: kycCounts.approved, icon: CheckCircle2, color: "text-emerald-600" },
+              { label: "KYC Pending", count: kycCounts.pending, icon: Clock, color: "text-amber-600" },
+              { label: "KYC Rejected", count: kycCounts.rejected, icon: XCircle, color: "text-red-600" },
+            ].map((s) => (
+              <Card key={s.label}>
+                <CardContent className="p-4 flex items-center gap-3">
+                  <div className={`p-2 rounded-lg bg-muted ${s.color}`}><s.icon className="h-5 w-5" /></div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">{s.label}</p>
+                    <p className="text-lg font-bold text-foreground">{s.count}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Filters */}
+          <div className="flex gap-3">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input className="pl-9" placeholder="Search investors..." value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <Select value={kycFilter} onValueChange={setKycFilter}>
+              <SelectTrigger className="w-40"><SelectValue placeholder="KYC Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All KYC</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+                <SelectItem value="expired">Expired</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Investors Table */}
+          <Card>
+            <CardContent className="p-0">
+              {isLoading ? (
+                <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+              ) : !filtered.length ? (
+                <div className="py-16 text-center">
+                  <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                  <p className="text-muted-foreground font-medium">No investors found</p>
+                </div>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50">
+                    <tr className="text-muted-foreground text-xs">
+                      <th className="text-left px-4 py-3 font-medium">Name</th>
+                      <th className="text-left px-4 py-3 font-medium">Type</th>
+                      <th className="text-left px-4 py-3 font-medium">KYC</th>
+                      <th className="text-left px-4 py-3 font-medium">Accredited</th>
+                      <th className="text-left px-4 py-3 font-medium">Status</th>
+                      <th className="text-left px-4 py-3 font-medium">Tax Country</th>
+                      <th className="text-right px-4 py-3 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((inv) => (
+                      <tr key={inv.id} className="border-t hover:bg-muted/30">
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-foreground">{inv.name}</p>
+                          <p className="text-xs text-muted-foreground">{inv.email}</p>
+                        </td>
+                        <td className="px-4 py-3 capitalize">{inv.investorType.replace("_", " ")}</td>
+                        <td className="px-4 py-3"><Badge className={KYC_COLORS[inv.kycStatus] ?? ""}>{inv.kycStatus}</Badge></td>
+                        <td className="px-4 py-3"><Badge className={ACCREDITED_COLORS[inv.accreditedStatus ?? "pending_review"] ?? ""}>{(inv.accreditedStatus ?? "pending").replace("_", " ")}</Badge></td>
+                        <td className="px-4 py-3"><Badge className={STATUS_COLORS[inv.status] ?? ""}>{inv.status}</Badge></td>
+                        <td className="px-4 py-3">{inv.taxCountry}</td>
+                        <td className="px-4 py-3 text-right">
+                          <Button size="sm" variant="outline" onClick={() => setShowKycUpdate(inv.id)}>Update KYC</Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </CardContent>
           </Card>
-        ))}
-      </div>
+        </TabsContent>
 
-      {/* Filters */}
-      <div className="flex gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search investors..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <Select value={kycFilter} onValueChange={setKycFilter}>
-          <SelectTrigger className="w-40"><SelectValue placeholder="KYC Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All KYC</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
-            <SelectItem value="approved">Approved</SelectItem>
-            <SelectItem value="rejected">Rejected</SelectItem>
-            <SelectItem value="expired">Expired</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+        {/* ── Documents Tab ─────────────────────────────────────────────────── */}
+        <TabsContent value="documents" className="space-y-4 pt-4">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-muted-foreground">
+              Review KYC documents uploaded by investors through the investor portal.
+            </p>
+            <Select value={docStatusFilter} onValueChange={(v) => setDocStatusFilter(v as typeof docStatusFilter)}>
+              <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Documents</SelectItem>
+                <SelectItem value="pending">Pending Review</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-      {/* Investors Table */}
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
-          ) : !filtered.length ? (
-            <div className="py-16 text-center">
-              <Users className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground font-medium">No investors found</p>
+          <Card>
+            <CardContent className="p-0">
+              {docsLoading ? (
+                <div className="flex items-center justify-center py-16"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+              ) : !allDocs?.length ? (
+                <div className="py-16 text-center">
+                  <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                  <p className="text-muted-foreground font-medium">No documents found</p>
+                  <p className="text-muted-foreground text-sm mt-1">Investors can upload documents through the investor portal.</p>
+                </div>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50">
+                    <tr className="text-muted-foreground text-xs">
+                      <th className="text-left px-4 py-3 font-medium">Investor</th>
+                      <th className="text-left px-4 py-3 font-medium">Document Type</th>
+                      <th className="text-left px-4 py-3 font-medium">File</th>
+                      <th className="text-left px-4 py-3 font-medium">Compliance</th>
+                      <th className="text-left px-4 py-3 font-medium">Status</th>
+                      <th className="text-left px-4 py-3 font-medium">Uploaded</th>
+                      <th className="text-right px-4 py-3 font-medium">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {allDocs.map((doc) => {
+                      // Build per-investor doc list for compliance checklist
+                      const investorDocs = allDocs.filter((d) => d.investorId === doc.investorId);
+                      return (
+                        <tr key={doc.id} className="border-t hover:bg-muted/30">
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-foreground">{doc.investorName ?? "—"}</p>
+                            <p className="text-xs text-muted-foreground">{doc.investorEmail ?? ""}</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant="outline">{DOC_TYPE_LABELS[doc.docType] ?? doc.docType}</Badge>
+                          </td>
+                          <td className="px-4 py-3">
+                            <a
+                              href={doc.fileUrl ?? "#"}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-primary hover:underline text-xs"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              {doc.fileName ?? "View"}
+                            </a>
+                          </td>
+                          <td className="px-4 py-3">
+                            <ComplianceChecklist docs={investorDocs} />
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge className={DOC_STATUS_COLORS[doc.status] ?? ""}>{doc.status}</Badge>
+                            {doc.reviewNotes && (
+                              <p className="text-xs text-muted-foreground mt-0.5 max-w-[160px] truncate" title={doc.reviewNotes}>{doc.reviewNotes}</p>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground text-xs">
+                            {doc.uploadedAt ? new Date(doc.uploadedAt).toLocaleDateString() : "—"}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            {doc.status === "pending" ? (
+                              <div className="flex items-center justify-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="gap-1 border-emerald-500 text-emerald-700 hover:bg-emerald-50"
+                                  onClick={() => setReviewingDoc({ id: doc.id, investorName: doc.investorName, fileName: doc.fileName })}
+                                >
+                                  <ThumbsUp className="h-3 w-3" /> Review
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-xs text-muted-foreground"
+                                onClick={() => setReviewingDoc({ id: doc.id, investorName: doc.investorName, fileName: doc.fileName })}
+                              >
+                                Re-review
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* ── Review Document Dialog ─────────────────────────────────────────── */}
+      <Dialog open={reviewingDoc !== null} onOpenChange={() => { setReviewingDoc(null); setReviewNotes(""); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Review Document</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">{reviewingDoc?.investorName}</p>
+              <p className="text-xs text-muted-foreground">{reviewingDoc?.fileName}</p>
             </div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr className="text-muted-foreground text-xs">
-                  <th className="text-left px-4 py-3 font-medium">Name</th>
-                  <th className="text-left px-4 py-3 font-medium">Type</th>
-                  <th className="text-left px-4 py-3 font-medium">KYC</th>
-                  <th className="text-left px-4 py-3 font-medium">Accredited</th>
-                  <th className="text-left px-4 py-3 font-medium">Status</th>
-                  <th className="text-left px-4 py-3 font-medium">Tax Country</th>
-                  <th className="text-right px-4 py-3 font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((inv) => (
-                  <tr key={inv.id} className="border-t hover:bg-muted/30">
-                    <td className="px-4 py-3">
-                      <p className="font-medium text-foreground">{inv.name}</p>
-                      <p className="text-xs text-muted-foreground">{inv.email}</p>
-                    </td>
-                    <td className="px-4 py-3 capitalize">{inv.investorType.replace("_", " ")}</td>
-                    <td className="px-4 py-3"><Badge className={KYC_COLORS[inv.kycStatus] ?? ""}>{inv.kycStatus}</Badge></td>
-                    <td className="px-4 py-3"><Badge className={ACCREDITED_COLORS[inv.accreditedStatus ?? "pending_review"] ?? ""}>{(inv.accreditedStatus ?? "pending").replace("_", " ")}</Badge></td>
-                    <td className="px-4 py-3"><Badge className={STATUS_COLORS[inv.status] ?? ""}>{inv.status}</Badge></td>
-                    <td className="px-4 py-3">{inv.taxCountry}</td>
-                    <td className="px-4 py-3 text-right">
-                      <Button size="sm" variant="outline" onClick={() => setShowKycUpdate(inv.id)}>Update KYC</Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-      </Card>
+            <div className="space-y-1.5">
+              <Label>Review Notes (optional)</Label>
+              <Textarea
+                placeholder="Add notes for the investor or for your records..."
+                value={reviewNotes}
+                onChange={(e) => setReviewNotes(e.target.value)}
+                rows={3}
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setReviewingDoc(null); setReviewNotes(""); }}>Cancel</Button>
+            <Button
+              variant="outline"
+              className="border-red-500 text-red-700 hover:bg-red-50 gap-1"
+              disabled={reviewDoc.isPending}
+              onClick={() => {
+                if (!reviewingDoc) return;
+                reviewDoc.mutate({ documentId: reviewingDoc.id, status: "rejected", reviewNotes: reviewNotes || undefined });
+              }}
+            >
+              <ThumbsDown className="h-4 w-4" /> Reject
+            </Button>
+            <Button
+              className="gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+              disabled={reviewDoc.isPending}
+              onClick={() => {
+                if (!reviewingDoc) return;
+                reviewDoc.mutate({ documentId: reviewingDoc.id, status: "approved", reviewNotes: reviewNotes || undefined });
+              }}
+            >
+              {reviewDoc.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsUp className="h-4 w-4" />}
+              Approve
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Create Investor Dialog */}
+      {/* ── Create Investor Dialog ─────────────────────────────────────────── */}
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>Add Investor</DialogTitle></DialogHeader>
@@ -248,7 +485,7 @@ export default function Investors() {
         </DialogContent>
       </Dialog>
 
-      {/* KYC Update Dialog */}
+      {/* ── KYC Update Dialog ─────────────────────────────────────────────── */}
       <Dialog open={showKycUpdate !== null} onOpenChange={() => setShowKycUpdate(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Update KYC Status</DialogTitle></DialogHeader>
