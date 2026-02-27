@@ -815,6 +815,80 @@ export const investorPortalRouter = router({
       }
       return { success: true, sentTo: investor.email };
     }),
+
+  // ── Email Statement ────────────────────────────────────────────────────────
+  emailStatement: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      fromDate: z.string().optional(),
+      toDate: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const from = input.fromDate ? new Date(input.fromDate) : new Date(new Date().getFullYear(), 0, 1);
+      const to = input.toDate ? new Date(input.toDate) : new Date();
+      const investor = await getInvestorSessionProfile(session.investorId, session.tenantId);
+      if (!investor) throw new TRPCError({ code: "NOT_FOUND" });
+      const branding = await getInvestorPortalBranding(session.tenantId);
+      const companyName = branding?.companyName ?? "Private Lender";
+      const primaryColor = branding?.primaryColor ?? "#1e3a5f";
+      const supportEmail = branding?.supportEmail ?? null;
+      const subs = await db.select().from(investorSubscriptions)
+        .where(eq(investorSubscriptions.investorId, session.investorId));
+      const allocs = await db
+        .select()
+        .from(distributionAllocations)
+        .leftJoin(distributions, eq(distributionAllocations.distributionId, distributions.id))
+        .where(eq(distributionAllocations.investorId, session.investorId))
+        .orderBy(desc(distributions.paymentDate));
+      const totalCommitted = subs.reduce((s, r) => s + parseFloat(r.committedAmount ?? "0"), 0);
+      const totalFunded = subs.reduce((s, r) => s + parseFloat(r.fundedAmount ?? "0"), 0);
+      const totalDistributed = allocs.reduce((s, r) => s + parseFloat(r.distribution_allocations.grossAmount ?? "0"), 0);
+      const fmt = (n: number) =>
+        "$" + n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const distRows = allocs.slice(0, 20).map((r) => {
+        const d = r.distributions?.paymentDate
+          ? new Date(r.distributions.paymentDate).toLocaleDateString() : "\u2014";
+        const t = r.distributions?.distributionType ?? "\u2014";
+        const g = fmt(parseFloat(r.distribution_allocations.grossAmount ?? "0"));
+        const n = fmt(parseFloat(r.distribution_allocations.netAmount ?? "0"));
+        return `<tr style="border-bottom:1px solid #f0f0f0"><td style="padding:6px 8px">${d}</td><td style="padding:6px 8px">${t}</td><td style="padding:6px 8px;text-align:right">${g}</td><td style="padding:6px 8px;text-align:right">${n}</td></tr>`;
+      }).join("");
+      const distSection = allocs.length > 0
+        ? `<h3 style="margin:24px 0 8px">Distribution History</h3><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:${primaryColor};color:#fff"><th style="padding:8px;text-align:left">Date</th><th style="padding:8px;text-align:left">Type</th><th style="padding:8px;text-align:right">Gross</th><th style="padding:8px;text-align:right">Net</th></tr></thead><tbody>${distRows}</tbody></table>`
+        : "";
+      const contactLine = supportEmail
+        ? ` at <a href="mailto:${supportEmail}">${supportEmail}</a>` : "";
+      const html = [
+        `<!DOCTYPE html><html><head><meta charset="UTF-8"/></head>`,
+        `<body style="font-family:Arial,sans-serif;color:#1a1a1a;max-width:680px;margin:0 auto">`,
+        `<div style="background:${primaryColor};padding:24px 32px">`,
+        `<h1 style="color:#fff;margin:0;font-size:22px">${companyName}</h1>`,
+        `<p style="color:rgba(255,255,255,0.8);margin:4px 0 0">Investor Statement</p></div>`,
+        `<div style="padding:24px 32px">`,
+        `<p>Dear ${investor.name},</p>`,
+        `<p>Please find your investor statement for the period <strong>${from.toLocaleDateString()}</strong> to <strong>${to.toLocaleDateString()}</strong>.</p>`,
+        `<table style="width:100%;border-collapse:collapse;margin:16px 0;background:#f8f9fa;border-radius:8px">`,
+        `<tr><td style="padding:12px 16px;font-weight:600">Total Committed</td><td style="padding:12px 16px;text-align:right">${fmt(totalCommitted)}</td></tr>`,
+        `<tr><td style="padding:12px 16px;font-weight:600">Total Funded</td><td style="padding:12px 16px;text-align:right">${fmt(totalFunded)}</td></tr>`,
+        `<tr><td style="padding:12px 16px;font-weight:600">Total Distributions Received</td><td style="padding:12px 16px;text-align:right">${fmt(totalDistributed)}</td></tr>`,
+        `</table>${distSection}`,
+        `<p style="margin-top:24px;font-size:13px;color:#666">If you have any questions, please contact us${contactLine}.</p>`,
+        `</div></body></html>`,
+      ].join("");
+      const result = await sendEmail({
+        to: investor.email,
+        subject: `Your Investor Statement \u2014 ${from.toLocaleDateString()} to ${to.toLocaleDateString()}`,
+        html,
+        ...(supportEmail ? { replyTo: supportEmail } : {}),
+      }).catch(() => ({ sent: false, error: "send failed" }));
+      if (!(result as { sent: boolean }).sent) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to send statement email." });
+      }
+      return { success: true, sentTo: investor.email };
+    }),
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**

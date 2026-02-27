@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
-  FileText, Upload, Trash2, CheckCircle, XCircle,
+  FileText, Upload, Trash2, CheckCircle, XCircle, Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -116,6 +116,7 @@ export default function InvestorPortalDashboard() {
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [stmtFromDate, setStmtFromDate] = useState(() => `${new Date().getFullYear()}-01-01`);
   const [stmtToDate, setStmtToDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [emailingStmt, setEmailingStmt] = useState(false);
   const [ackCallId, setAckCallId] = useState<number | null>(null);
   const [ackAction, setAckAction] = useState<"confirm" | "decline">("confirm");
   const [ackNotes, setAckNotes] = useState("");
@@ -154,6 +155,19 @@ export default function InvestorPortalDashboard() {
     { token: token ?? "", fromDate: stmtFromDate, toDate: stmtToDate },
     { enabled: !!token && activeTab === "statement" }
   );
+  const emailStatementMutation = trpc.investorPortal.emailStatement.useMutation({
+    onSuccess: (res) => toast.success(`Statement sent to ${res.sentTo}`),
+    onError: (e) => toast.error(e.message),
+  });
+  async function handleEmailStatement() {
+    if (!token) return;
+    setEmailingStmt(true);
+    try {
+      await emailStatementMutation.mutateAsync({ token, fromDate: stmtFromDate, toDate: stmtToDate });
+    } finally {
+      setEmailingStmt(false);
+    }
+  }
   const ackCapitalCallMutation = trpc.investorPortal.acknowledgeCapitalCall.useMutation({
     onSuccess: (res) => {
       toast.success(res.action === "confirm" ? "Capital call confirmed" : "Capital call declined");
@@ -771,6 +785,20 @@ export default function InvestorPortalDashboard() {
                 >
                   <FileText className="h-3.5 w-3.5 mr-1" />
                   Download PDF
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-xs border-slate-600 text-slate-300 hover:bg-slate-700 print:hidden"
+                  onClick={handleEmailStatement}
+                  disabled={emailingStmt || stmtLoading || !stmtData}
+                >
+                  {emailingStmt ? (
+                    <span className="animate-spin mr-1">⏳</span>
+                  ) : (
+                    <Mail className="h-3.5 w-3.5 mr-1" />
+                  )}
+                  Email Statement
                 </Button>
               </div>
               <div className="flex items-center gap-3 mt-3 print:hidden">
