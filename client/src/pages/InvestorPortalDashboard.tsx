@@ -112,7 +112,7 @@ function NavSparkline({ history, color }: {
 export default function InvestorPortalDashboard() {
   const [, navigate] = useLocation();
   const [token] = useState<string | null>(() => getStoredToken());
-  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs">("overview");
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [docType, setDocType] = useState<"government_id" | "accreditation" | "tax_id" | "void_cheque" | "bank_statement" | "other">("government_id");
 
@@ -131,6 +131,14 @@ export default function InvestorPortalDashboard() {
   );
   const uploadDocMutation = trpc.investorPortal.uploadDocument.useMutation({
     onSuccess: () => { toast.success("Document uploaded successfully"); refetchDocs(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const { data: notifPrefs, refetch: refetchPrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "prefs" }
+  );
+  const updatePrefsMutation = trpc.investorPortal.updateNotificationPrefs.useMutation({
+    onSuccess: () => { toast.success("Preferences saved"); refetchPrefs(); },
     onError: (e) => toast.error(e.message),
   });
   const deleteDocMutation = trpc.investorPortal.deleteDocument.useMutation({
@@ -253,7 +261,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* Tab bar */}
         <div className="flex gap-1 mt-5 border-b border-slate-800">
-          {(["overview", "funds", "distributions", "calls", "tax", "documents"] as const).map(tab => (
+          {(["overview", "funds", "distributions", "calls", "tax", "documents", "prefs"] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -264,7 +272,7 @@ export default function InvestorPortalDashboard() {
               }`}
               style={activeTab === tab ? { borderColor: accentColor, color: "white" } : {}}
             >
-              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab.charAt(0).toUpperCase() + tab.slice(1)}
               {tab === "calls" && pendingCalls.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   {pendingCalls.length}
@@ -675,8 +683,52 @@ export default function InvestorPortalDashboard() {
             </CardContent>
           </Card>
         )}
-      </main>
 
+        {/* ── PREFERENCES TAB ── */}
+        {activeTab === "prefs" && (
+          <Card className="bg-slate-800/60 border-slate-700">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-white text-base">Notification Preferences</CardTitle>
+              <CardDescription className="text-slate-400">Choose which email notifications you receive from your fund manager</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-1">
+              {([
+                { key: "statusEmailsOptOut" as const, label: "All Email Notifications", desc: "Master switch — turn off to stop all investor emails", invert: true },
+                { key: "notifLoanFunded" as const, label: "Loan Funded", desc: "Receive an email when a loan in your portfolio is funded" },
+                { key: "notifLoanPaidOff" as const, label: "Loan Paid Off", desc: "Receive an email when a loan is fully repaid" },
+                { key: "notifLoanDefault" as const, label: "Loan Default", desc: "Receive an email when a loan enters default" },
+              ]).map(({ key, label, desc, invert }) => {
+                const rawVal = notifPrefs?.[key];
+                const isOn = invert ? !(rawVal ?? false) : (rawVal ?? true);
+                return (
+                  <div key={key} className="flex items-start justify-between gap-4 py-4 border-b border-slate-700/40 last:border-0">
+                    <div>
+                      <p className="text-white text-sm font-medium">{label}</p>
+                      <p className="text-slate-400 text-xs mt-0.5">{desc}</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        const update = invert ? { [key]: isOn } : { [key]: !isOn };
+                        updatePrefsMutation.mutate({ token: token ?? "", ...update });
+                      }}
+                      disabled={updatePrefsMutation.isPending}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus:outline-none ${
+                        isOn ? "bg-emerald-500" : "bg-slate-600"
+                      }`}
+                      aria-checked={isOn}
+                      role="switch"
+                    >
+                      <span className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${
+                        isOn ? "translate-x-5" : "translate-x-0"
+                      }`} />
+                    </button>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        )}
+      </main>
       {/* ── Footer ── */}
       {(branding?.footerText || branding?.supportEmail) && (
         <footer className="border-t border-slate-800 px-6 py-3 text-slate-600 text-xs text-center">

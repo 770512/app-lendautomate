@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `investors` ADD `notifLoanFunded` boolean DEFAULT true NOT NULL;\nALTER TABLE `investors` ADD `notifLoanPaidOff` boolean DEFAULT true NOT NULL;\nALTER TABLE `investors` ADD `notifLoanDefault` boolean DEFAULT true NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `investors` ADD `notifLoanFunded` boolean DEFAULT true NOT NULL;\nALTER TABLE `investors` ADD `notifLoanPaidOff` boolean DEFAULT true NOT NULL;\nALTER TABLE `investors` ADD `notifLoanDefault` boolean DEFAULT true NOT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3827
+}

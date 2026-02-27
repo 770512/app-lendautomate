@@ -56,7 +56,9 @@ export default function InvestorLogin() {
   }, [lockedUntilMs]);
 
   // tRPC queries and mutations
-  const { data: branding } = trpc.investorPortal.getBranding.useQuery({});
+  const { data: branding } = trpc.investorPortal.getBranding.useQuery({
+    domain: typeof window !== "undefined" ? window.location.hostname : undefined,
+  });
   const requestOtpMutation = trpc.investorPortal.requestOtp.useMutation();
   const verifyOtpMutation = trpc.investorPortal.verifyOtp.useMutation();
 

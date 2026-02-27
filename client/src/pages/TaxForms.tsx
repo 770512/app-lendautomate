@@ -397,6 +397,13 @@ export default function TaxForms() {
     },
     onError: (e) => toast.error(e.message),
   });
+  const batchGenerateT5 = trpc.taxForms.batchGenerateT5.useMutation({
+    onSuccess: (result) => {
+      toast.success(`T5 batch complete: ${result.generated} generated, ${result.skipped} skipped`);
+      refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const totalInterest = forms
     .filter((f) => f.formType === "1098")
@@ -422,6 +429,14 @@ export default function TaxForms() {
           >
             {batchGenerate.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
             Batch Generate 1098s
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => batchGenerateT5.mutate({ taxYear: parseInt(taxYear !== "all" ? taxYear : String(currentYear - 1)) })}
+            disabled={batchGenerateT5.isPending}
+          >
+            {batchGenerateT5.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
+            Batch Generate T5s
           </Button>
           <Button onClick={() => setShowGenerate(true)}>
             <Plus className="h-4 w-4 mr-2" /> New Form

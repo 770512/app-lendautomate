@@ -1030,6 +1030,10 @@ export const investors = mysqlTable("investors", {
   address: text("address"),
   notes: text("notes"),
   statusEmailsOptOut: boolean("statusEmailsOptOut").default(false).notNull(),
+  // Per-event notification preferences (true = opted in, false = opted out)
+  notifLoanFunded: boolean("notifLoanFunded").default(true).notNull(),
+  notifLoanPaidOff: boolean("notifLoanPaidOff").default(true).notNull(),
+  notifLoanDefault: boolean("notifLoanDefault").default(true).notNull(),
   status: mysqlEnum("status", ["active", "inactive", "suspended"]).default("active").notNull(),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

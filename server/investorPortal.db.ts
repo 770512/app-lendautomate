@@ -237,6 +237,9 @@ export async function getInvestorPortalBranding(tenantId: number) {
       investorPortalWelcomeMessage: tenantSettings.investorPortalWelcomeMessage,
       investorPortalSupportEmail: tenantSettings.investorPortalSupportEmail,
       investorPortalFooterText: tenantSettings.investorPortalFooterText,
+      investorPortalCustomDomain: tenantSettings.investorPortalCustomDomain,
+      investorPortalCustomDomainVerified: tenantSettings.investorPortalCustomDomainVerified,
+      investorPortalCustomDomainTxtRecord: tenantSettings.investorPortalCustomDomainTxtRecord,
     })
     .from(tenantSettings)
     .where(eq(tenantSettings.tenantId, tenantId))
@@ -256,7 +259,33 @@ export async function getInvestorPortalBranding(tenantId: number) {
     supportEmail: settings?.investorPortalSupportEmail ?? null,
     footerText: settings?.investorPortalFooterText ?? null,
     investorPortalEnabled: settings?.investorPortalEnabled ?? false,
+    customDomain: settings?.investorPortalCustomDomain ?? null,
+    customDomainVerified: settings?.investorPortalCustomDomainVerified ?? false,
+    customDomainTxtRecord: settings?.investorPortalCustomDomainTxtRecord ?? null,
   };
+}
+
+/**
+ * Resolve a tenant by its investor portal custom domain.
+ * Used by getBranding when the frontend passes window.location.hostname.
+ * Returns the tenantId if a verified custom domain matches, otherwise null.
+ */
+export async function resolveInvestorTenantByDomain(
+  domain: string
+): Promise<number | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const [row] = await db
+    .select({ tenantId: tenantSettings.tenantId })
+    .from(tenantSettings)
+    .where(
+      and(
+        sql`LOWER(${tenantSettings.investorPortalCustomDomain}) = LOWER(${domain.trim()})`,
+        eq(tenantSettings.investorPortalCustomDomainVerified, true)
+      )
+    )
+    .limit(1);
+  return row?.tenantId ?? null;
 }
 
 // ─── Access log ───────────────────────────────────────────────────────────────

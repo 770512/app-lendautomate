@@ -494,4 +494,64 @@ export const taxFormsRouter = router({
       const [form] = await db.select().from(taxForms).where(eq(taxForms.id, newId));
       return form;
     }),
+
+  // ── Batch Generate T5s (Canadian — all loans with interest payments) ─────────
+  batchGenerateT5: protectedProcedure
+    .input(z.object({ taxYear: z.number().int().min(2000).max(2100) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const allLoans = await db
+        .select()
+        .from(loans)
+        .where(eq(loans.tenantId, tenantId));
+      const [settings] = await db
+        .select()
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId));
+      const lenderName = (settings?.settings as any)?.companyName ?? "Private Lender";
+      let generated = 0;
+      let skipped = 0;
+      const errors: string[] = [];
+      for (const loan of allLoans) {
+        try {
+          const [existing] = await db
+            .select({ id: taxForms.id })
+            .from(taxForms)
+            .where(and(
+              eq(taxForms.loanId, loan.id),
+              eq(taxForms.taxYear, input.taxYear),
+              eq(taxForms.formType, "T5"),
+              eq(taxForms.tenantId, tenantId)
+            ));
+          if (existing) { skipped++; continue; }
+          const summary = await computeLoanTaxSummary(db, loan.id, input.taxYear);
+          if (summary.paymentCount === 0) { skipped++; continue; }
+          const [deal] = loan.dealId
+            ? await db.select().from(deals).where(eq(deals.id, loan.dealId))
+            : [null];
+          const borrowerName = `${(deal as any)?.borrowerFirstName ?? ""} ${(deal as any)?.borrowerLastName ?? ""}`.trim() || loan.loanNumber;
+          await db.insert(taxForms).values({
+            tenantId,
+            loanId: loan.id,
+            taxYear: input.taxYear,
+            formType: "T5",
+            borrowerName,
+            interestIncome: fmt(summary.totalInterest),
+            lenderName,
+            totalInterestPaid: fmt(summary.totalInterest),
+            totalPrincipalPaid: fmt(summary.totalPrincipal),
+            paymentCount: summary.paymentCount,
+            generatedBy: ctx.user.id,
+            status: "ready",
+          });
+          generated++;
+        } catch (e: any) {
+          errors.push(`Loan ${loan.loanNumber}: ${e.message}`);
+        }
+      }
+      return { generated, skipped, errors };
+    }),
 });

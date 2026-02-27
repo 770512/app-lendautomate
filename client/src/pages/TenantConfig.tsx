@@ -2595,6 +2595,7 @@ function InvestorPortalBrandingTab() {
     investorPortalAccentColor: "#0d9488",
     investorPortalLogoUrl: "",
     investorPortalFooterText: "",
+    investorPortalCustomDomain: "",
   });
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
@@ -2608,6 +2609,7 @@ function InvestorPortalBrandingTab() {
         investorPortalAccentColor: branding.accentColor ?? "#0d9488",
         investorPortalLogoUrl: branding.logoUrl ?? "",
         investorPortalFooterText: branding.footerText ?? "",
+        investorPortalCustomDomain: branding.customDomain ?? "",
       });
       setDirty(false);
     }
@@ -2634,6 +2636,7 @@ function InvestorPortalBrandingTab() {
       investorPortalAccentColor: /^#[0-9A-Fa-f]{6}$/.test(form.investorPortalAccentColor) ? form.investorPortalAccentColor : null,
       investorPortalLogoUrl: form.investorPortalLogoUrl || null,
       investorPortalFooterText: form.investorPortalFooterText || null,
+      investorPortalCustomDomain: form.investorPortalCustomDomain || null,
     });
   }
   if (isLoading) return (
@@ -2789,6 +2792,59 @@ function InvestorPortalBrandingTab() {
               View Portfolio
             </div>
           </div>
+        </CardContent>
+      </Card>
+      {/* Custom Domain */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">Custom Domain</CardTitle>
+          <CardDescription>
+            Serve the investor portal from your own subdomain (e.g.{" "}
+            <code className="text-xs bg-muted px-1 rounded">investors.yourcompany.com</code>).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div>
+            <Label>Custom Domain</Label>
+            <Input
+              className="mt-1.5 font-mono text-sm"
+              placeholder="investors.yourcompany.com"
+              value={form.investorPortalCustomDomain}
+              onChange={e => update("investorPortalCustomDomain", e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              Enter only the hostname — no <code>https://</code> prefix.
+            </p>
+          </div>
+          {branding?.customDomain && (
+            <div className="rounded-md border bg-muted/40 p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                {branding.customDomainVerified ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" /> Verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600">
+                    <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> Pending DNS verification
+                  </span>
+                )}
+              </div>
+              {!branding.customDomainVerified && branding.customDomainTxtRecord && (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">Add the following DNS TXT record to verify ownership:</p>
+                  <div className="rounded bg-background border px-3 py-2">
+                    <p className="text-xs text-muted-foreground">Name</p>
+                    <p className="text-xs font-mono">_lendautomate-verify.{branding.customDomain}</p>
+                    <p className="text-xs text-muted-foreground mt-1">Value</p>
+                    <p className="text-xs font-mono break-all">{branding.customDomainTxtRecord}</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    DNS changes can take up to 48 hours to propagate. Contact support once the record is added.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
       {/* Save + preview */}

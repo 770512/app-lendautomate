@@ -14,6 +14,7 @@ import {
   getInvestorByEmail,
   getInvestorSessionProfile,
   getInvestorPortalBranding,
+  resolveInvestorTenantByDomain,
   logInvestorAccess,
 } from "../investorPortal.db";
 import { getInvestorPortalData } from "../funds.db";
@@ -98,11 +99,19 @@ export const investorPortalRouter = router({
    * Public — returns investor portal branding for a given tenantId (or default tenant).
    */
   getBranding: publicProcedure
-    .input(z.object({ tenantId: z.number().int().positive().optional() }))
+    .input(z.object({
+      tenantId: z.number().int().positive().optional(),
+      domain: z.string().optional(), // pass window.location.hostname for custom domain resolution
+    }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) return null;
       let tenantId = input.tenantId;
+      // 1. Try to resolve by custom domain first
+      if (!tenantId && input.domain) {
+        tenantId = (await resolveInvestorTenantByDomain(input.domain)) ?? undefined;
+      }
+      // 2. Fall back to first tenant (single-tenant dev / default)
       if (!tenantId) {
         const [t] = await db.select({ id: tenants.id }).from(tenants).limit(1);
         tenantId = t?.id;
@@ -219,13 +228,14 @@ export const investorPortalRouter = router({
         });
       }
 
-      if (!result) {
+       if (!result || "locked" in result) {
         throw new TRPCError({
           code: "UNAUTHORIZED",
           message: "Invalid or expired code. Please request a new one.",
         });
       }
-
+      // TypeScript narrowing: result is now { investorId, tenantId }
+      const successResult = result as { investorId: number; tenantId: number };
       // Create session
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
@@ -236,31 +246,28 @@ export const investorPortalRouter = router({
         : 24 * 60 * 60 * 1000; // 24 hours
       const expiresAt = new Date(Date.now() + ttlMs);
 
-      await db.insert(investorSessions).values({
-        investorId: result.investorId,
-        tenantId: result.tenantId,
+       await db.insert(investorSessions).values({
+        investorId: successResult.investorId,
+        tenantId: successResult.tenantId,
         token,
         expiresAt,
       });
-
       // Get investor profile for access log
-      const investor = await getInvestorSessionProfile(result.investorId, result.tenantId);
-
+      const investor = await getInvestorSessionProfile(successResult.investorId, successResult.tenantId);
       // Write access log
       await logInvestorAccess({
-        tenantId: result.tenantId,
-        investorId: result.investorId,
+        tenantId: successResult.tenantId,
+        investorId: successResult.investorId,
         investorEmail: input.email,
         investorName: investor?.name ?? null,
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,
         sessionToken: token.slice(0, 16) + "...",
       });
-
       return {
         token,
-        investorId: result.investorId,
-        tenantId: result.tenantId,
+        investorId: successResult.investorId,
+        tenantId: successResult.tenantId,
         investorName: investor?.name ?? null,
       };
     }),
@@ -332,6 +339,7 @@ export const investorPortalRouter = router({
         investorPortalSupportEmail: z.string().email().nullable().optional(),
         investorPortalFooterText: z.string().max(500).nullable().optional(),
         investorPortalEnabled: z.boolean().optional(),
+        investorPortalCustomDomain: z.string().max(253).nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -543,9 +551,61 @@ export const investorPortalRouter = router({
         ));
       return { success: true };
     }),
-});
 
-// ── Investor Lifecycle Notification Helper ────────────────────────────────────
+  // ── Sprint IP-5b: Investor notification preferences ──────────────────────
+
+  /**
+   * Public (token-authenticated) — returns the investor's notification preferences.
+   */
+  getNotificationPrefs: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [row] = await db
+        .select({
+          statusEmailsOptOut: investors.statusEmailsOptOut,
+          notifLoanFunded: investors.notifLoanFunded,
+          notifLoanPaidOff: investors.notifLoanPaidOff,
+          notifLoanDefault: investors.notifLoanDefault,
+        })
+        .from(investors)
+        .where(eq(investors.id, session.investorId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND" });
+      return row;
+    }),
+
+  /**
+   * Public (token-authenticated) — updates the investor's notification preferences.
+   */
+  updateNotificationPrefs: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      statusEmailsOptOut: z.boolean().optional(),
+      notifLoanFunded: z.boolean().optional(),
+      notifLoanPaidOff: z.boolean().optional(),
+      notifLoanDefault: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { token: _t, ...prefs } = input;
+      const update: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(prefs)) {
+        if (v !== undefined) update[k] = v;
+      }
+      if (Object.keys(update).length === 0) return { success: true };
+      await db
+        .update(investors)
+        .set(update)
+        .where(eq(investors.id, session.investorId));
+      return { success: true };
+    }),
+});
+// ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**
  * Sends branded email notifications to all investors in a loan's fund(s)
  * when a lifecycle event occurs (funded, paid_off, default).
@@ -574,7 +634,15 @@ export async function notifyInvestorsOfLoanEvent(params: {
   if (subs.length === 0) return;
   const investorIds = Array.from(new Set(subs.map(s => s.investorId)));
   const investorRows = await db
-    .select({ id: investors.id, name: investors.name, email: investors.email })
+    .select({
+      id: investors.id,
+      name: investors.name,
+      email: investors.email,
+      statusEmailsOptOut: investors.statusEmailsOptOut,
+      notifLoanFunded: investors.notifLoanFunded,
+      notifLoanPaidOff: investors.notifLoanPaidOff,
+      notifLoanDefault: investors.notifLoanDefault,
+    })
     .from(investors)
     .where(inArray(investors.id, investorIds));
   const branding = await getInvestorPortalBranding(params.tenantId);
@@ -601,6 +669,11 @@ export async function notifyInvestorsOfLoanEvent(params: {
   const ev = eventLabels[params.eventType];
   for (const investor of investorRows) {
     if (!investor.email) continue;
+    // Respect global opt-out and per-event preferences
+    if (investor.statusEmailsOptOut) continue;
+    if (params.eventType === "loan_funded" && !investor.notifLoanFunded) continue;
+    if (params.eventType === "loan_paid_off" && !investor.notifLoanPaidOff) continue;
+    if (params.eventType === "loan_default" && !investor.notifLoanDefault) continue;
     const html = `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden">
       <div style="background:${brandColor};padding:24px 32px"><p style="margin:0;color:#fff;font-size:20px;font-weight:700">${brandName}</p></div>
       <div style="padding:32px">
