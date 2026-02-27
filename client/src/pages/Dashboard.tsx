@@ -111,6 +111,9 @@ export default function Dashboard() {
   );
   const esignOverdueDays = tenantSettingsData?.esignOverdueDays ?? 7;
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
+  const { data: pendingCCSummary } = trpc.funds.getPendingCapitalCallsSummary.useQuery();
+  const pendingCCCount = pendingCCSummary?.callCount ?? 0;
+  const pendingCCTotal = pendingCCSummary?.totalOutstanding ?? 0;
   const { data: agingDraws, isLoading: agingDrawsLoading } = trpc.draws.getAgingDraws.useQuery({ thresholdDays: 5 });
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
   const { data: highResistanceData } = trpc.dashboard.getHighResistanceEnvelopes.useQuery();
@@ -181,6 +184,15 @@ export default function Dashboard() {
       value: isLoading ? null : String(pendingSubmissions?.count ?? 0),
       description: "Broker submissions awaiting review",
       href: "/brokers",
+    },
+    {
+      label: "Pending Capital Calls",
+      icon: PhoneCall,
+      color: pendingCCCount > 0 ? "text-purple-600" : "text-slate-400",
+      bg: pendingCCCount > 0 ? "bg-purple-50" : "bg-slate-50",
+      value: isLoading ? null : String(pendingCCCount),
+      description: pendingCCCount > 0 ? `${formatCurrency(pendingCCTotal)} outstanding` : "No open capital calls",
+      href: pendingCCCount > 0 ? "/funds" : undefined,
     },
   ];
 
@@ -1209,6 +1221,27 @@ export default function Dashboard() {
                 <Button size="sm" variant="outline" className="text-xs border-red-300 text-red-700 hover:bg-red-100"
                   onClick={() => navigate("/loans/delinquent")}>
                   View
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+          {/* Pending Capital Calls Alert */}
+          {pendingCCCount > 0 && (
+            <Card className="border border-purple-200 shadow-sm bg-purple-50">
+              <CardContent className="p-4 flex items-start gap-3">
+                <PhoneCall className="w-5 h-5 text-purple-600 flex-shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold text-purple-800">
+                    {pendingCCCount} Pending Capital Call{pendingCCCount > 1 ? "s" : ""}
+                  </p>
+                  <p className="text-xs text-purple-700 mt-0.5">
+                    {formatCurrency(pendingCCTotal)} outstanding across{" "}
+                    {pendingCCSummary?.fundBreakdown.length ?? 0} fund{(pendingCCSummary?.fundBreakdown.length ?? 0) !== 1 ? "s" : ""}
+                  </p>
+                </div>
+                <Button size="sm" variant="outline" className="text-xs border-purple-300 text-purple-700 hover:bg-purple-100"
+                  onClick={() => navigate("/funds")}>
+                  View Funds
                 </Button>
               </CardContent>
             </Card>

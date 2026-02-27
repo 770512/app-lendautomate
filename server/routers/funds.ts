@@ -720,4 +720,49 @@ export const fundsRouter = router({
         filename: `capital-call-${capitalCall.callNumber}-${investor.name.replace(/\s+/g, "-")}.pdf`,
       };
     }),
+
+  // ── Pending Capital Calls Summary (dashboard widget) ──────────────────────
+  getPendingCapitalCallsSummary: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const { capitalCalls: cc, funds: fundsTable } = await import("../../drizzle/schema");
+      const { eq, and, sql, inArray } = await import("drizzle-orm");
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select({
+          id: cc.id,
+          fundId: cc.fundId,
+          fundName: fundsTable.name,
+          totalAmount: cc.totalAmount,
+          amountPaid: cc.amountPaid,
+          status: cc.status,
+          dueDate: cc.dueDate,
+          callNumber: cc.callNumber,
+        })
+        .from(cc)
+        .leftJoin(fundsTable, eq(cc.fundId, fundsTable.id))
+        .where(
+          and(
+            eq(cc.tenantId, ctx.user.tenantId),
+            sql`${cc.status} IN ('issued', 'partially_funded')`,
+          )
+        )
+        .orderBy(cc.dueDate);
+      const totalOutstanding = rows.reduce((sum, r) => {
+        const total = parseFloat(r.totalAmount ?? "0");
+        const paid = parseFloat(r.amountPaid ?? "0");
+        return sum + Math.max(0, total - paid);
+      }, 0);
+      const fundBreakdown = Object.values(
+        rows.reduce<Record<number, { fundId: number; fundName: string; outstanding: number; callCount: number }>>((acc, r) => {
+          const fid = r.fundId ?? 0;
+          if (!acc[fid]) acc[fid] = { fundId: fid, fundName: r.fundName ?? "Unknown Fund", outstanding: 0, callCount: 0 };
+          acc[fid].outstanding += Math.max(0, parseFloat(r.totalAmount ?? "0") - parseFloat(r.amountPaid ?? "0"));
+          acc[fid].callCount += 1;
+          return acc;
+        }, {})
+      );
+      return { totalOutstanding, callCount: rows.length, fundBreakdown };
+    }),
 });
