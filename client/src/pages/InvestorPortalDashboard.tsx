@@ -255,6 +255,14 @@ export default function InvestorPortalDashboard() {
     onSuccess: () => { refetchFundPrefs(); toast.success("Snooze cleared."); },
     onError: () => toast.error("Failed to clear snooze."),
   });
+  const snoozeAllMut = trpc.investorPortal.snoozeAllFunds.useMutation({
+    onSuccess: (res) => { refetchFundPrefs(); toast.success(`All fund alerts snoozed until ${new Date(res.snoozedUntil).toLocaleDateString()}`); },
+    onError: () => toast.error("Failed to snooze all funds."),
+  });
+  const clearAllSnoozesMut = trpc.investorPortal.clearAllFundSnoozes.useMutation({
+    onSuccess: () => { refetchFundPrefs(); toast.success("All snoozes cleared."); },
+    onError: () => toast.error("Failed to clear all snoozes."),
+  });
   const subscribePushMutation = trpc.investorPortal.subscribePush.useMutation({
     onSuccess: () => { toast.success("Push notifications enabled!"); refetchPushPrefs(); },
     onError: (e) => toast.error(e.message),
@@ -1232,9 +1240,33 @@ export default function InvestorPortalDashboard() {
           {/* Per-Fund Notification Preferences Card */}
           <Card className="bg-slate-800/60 border-slate-700 mt-4">
             <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-indigo-400" />
-                <CardTitle className="text-white text-base">Per-Fund Alert Preferences</CardTitle>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-indigo-400" />
+                  <CardTitle className="text-white text-base">Per-Fund Alert Preferences</CardTitle>
+                </div>
+                {fundNotifPrefsData && fundNotifPrefsData.funds.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] text-slate-500">Snooze all:</span>
+                    {([7, 30] as const).map((days) => (
+                      <button
+                        key={`snooze-all-${days}`}
+                        onClick={() => token && snoozeAllMut.mutate({ token, days })}
+                        disabled={snoozeAllMut.isPending}
+                        className="text-[10px] px-2 py-1 rounded bg-violet-600 text-white hover:bg-violet-700 transition-colors disabled:opacity-50"
+                      >
+                        {snoozeAllMut.isPending ? "..." : `${days}d`}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => token && clearAllSnoozesMut.mutate({ token })}
+                      disabled={clearAllSnoozesMut.isPending}
+                      className="text-[10px] px-2 py-1 rounded bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors disabled:opacity-50"
+                    >
+                      {clearAllSnoozesMut.isPending ? "..." : "Clear all"}
+                    </button>
+                  </div>
+                )}
               </div>
               <CardDescription className="text-slate-400">
                 Choose which funds send you push notifications for distributions, capital calls, and NAV updates

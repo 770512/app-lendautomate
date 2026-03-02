@@ -1342,8 +1342,8 @@ export const investorPortalRouter = router({
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
       const db = getDb();
-      const session = await db.select().from(investorPortalTokens)
-        .where(eq(investorPortalTokens.token, input.token)).limit(1);
+      const session = await db.select().from(investorSessions)
+        .where(eq(investorSessions.token, input.token)).limit(1);
       if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
       const investorId = session[0].investorId;
       const prefs = await db.select().from(investorFundNotificationPrefs)
@@ -1361,8 +1361,8 @@ export const investorPortalRouter = router({
     }))
     .mutation(async ({ input }) => {
       const db = getDb();
-      const session = await db.select().from(investorPortalTokens)
-        .where(eq(investorPortalTokens.token, input.token)).limit(1);
+      const session = await db.select().from(investorSessions)
+        .where(eq(investorSessions.token, input.token)).limit(1);
       if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
       const investorId = session[0].investorId;
       const tenantId = session[0].tenantId;
@@ -1391,15 +1391,16 @@ export const investorPortalRouter = router({
   /** Snooze push alerts for a specific fund for 7 or 30 days */
   snoozeFundAlerts: protectedProcedure
     .input(z.object({
+      token: z.string(),
       fundId: z.number().int(),
       days: z.union([z.literal(7), z.literal(30)]),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const investor = await db
-        .select({ id: investorPortalTokens.investorId, tenantId: investorPortalTokens.tenantId })
-        .from(investorPortalTokens)
-        .where(eq(investorPortalTokens.sessionToken, ctx.user.id as unknown as string))
+        .select({ id: investorSessions.investorId, tenantId: investorSessions.tenantId })
+        .from(investorSessions)
+        .where(eq(investorSessions.token, input.token))
         .limit(1)
         .then(r => r[0]);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -1418,13 +1419,13 @@ export const investorPortalRouter = router({
 
   /** Clear the snooze for a specific fund */
   clearFundSnooze: protectedProcedure
-    .input(z.object({ fundId: z.number().int() }))
+    .input(z.object({ token: z.string(), fundId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       const investor = await db
-        .select({ id: investorPortalTokens.investorId })
-        .from(investorPortalTokens)
-        .where(eq(investorPortalTokens.sessionToken, ctx.user.id as unknown as string))
+        .select({ id: investorSessions.investorId })
+        .from(investorSessions)
+        .where(eq(investorSessions.token, input.token))
         .limit(1)
         .then(r => r[0]);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -1436,6 +1437,72 @@ export const investorPortalRouter = router({
             eq(investorFundNotificationPrefs.fundId, input.fundId),
           )
         );
+      return { cleared: true };
+    }),
+
+  /** Snooze push alerts for ALL funds for 7 or 30 days */
+  snoozeAllFunds: protectedProcedure
+    .input(z.object({
+      token: z.string(),
+      days: z.union([z.literal(7), z.literal(30)]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const investor = await db
+        .select({ id: investorSessions.investorId, tenantId: investorSessions.tenantId })
+        .from(investorSessions)
+        .where(eq(investorSessions.token, input.token))
+        .limit(1)
+        .then(r => r[0]);
+      if (!investor) throw new TRPCError({ code: "UNAUTHORIZED" });
+      
+      const fundIds = await db
+        .select({ fundId: investorSubscriptions.fundId })
+        .from(investorSubscriptions)
+        .where(and(
+          eq(investorSubscriptions.investorId, investor.id),
+          isNull(investorSubscriptions.unsubscribedAt)
+        ))
+        .then(rows => rows.map(r => r.fundId));
+      
+      if (fundIds.length === 0) {
+        return { snoozedCount: 0, snoozedUntil: new Date() };
+      }
+      
+      const snoozedUntil = new Date();
+      snoozedUntil.setDate(snoozedUntil.getDate() + input.days);
+      
+      for (const fundId of fundIds) {
+        await db.insert(investorFundNotificationPrefs)
+          .values({
+            tenantId: investor.tenantId,
+            investorId: investor.id,
+            fundId,
+            snoozedUntil,
+          })
+          .onDuplicateKeyUpdate({ set: { snoozedUntil } });
+      }
+      
+      return { snoozedCount: fundIds.length, snoozedUntil };
+    }),
+
+  /** Clear snooze for ALL funds */
+  clearAllFundSnoozes: protectedProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const investor = await db
+        .select({ id: investorSessions.investorId })
+        .from(investorSessions)
+        .where(eq(investorSessions.token, input.token))
+        .limit(1)
+        .then(r => r[0]);
+      if (!investor) throw new TRPCError({ code: "UNAUTHORIZED" });
+      
+      await db.update(investorFundNotificationPrefs)
+        .set({ snoozedUntil: null })
+        .where(eq(investorFundNotificationPrefs.investorId, investor.id));
+      
       return { cleared: true };
     }),
 
