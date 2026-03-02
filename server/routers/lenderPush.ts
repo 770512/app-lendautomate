@@ -237,4 +237,20 @@ export const lenderPushRouter = router({
       }
       return { updated: true };
     }),
+
+  /** Unsubscribe from digest emails */
+  unsubscribeFromDigest: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    await db.update(lenderNotificationDigestPrefs)
+      .set({ digestFrequency: "disabled" })
+      .where(
+        and(
+          eq(lenderNotificationDigestPrefs.userId, ctx.user.id),
+          eq(lenderNotificationDigestPrefs.tenantId, tenantId)
+        )
+      );
+    return { unsubscribed: true };
+  }),
 });

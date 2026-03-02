@@ -60,14 +60,15 @@ export async function sendLenderNotificationDigests() {
       const emailContent = buildDigestEmail(
         user.userName || "Lender",
         user.digestFrequency as "daily" | "weekly",
-        unreadNotifications
+        unreadNotifications,
+        user.userEmail
       );
 
       // Send email
       try {
         await sendEmail({
           to: user.userEmail,
-          subject: `Your ${user.digestFrequency === "daily" ? "Daily" : "Weekly"} Notification Digest`,
+          subject: `Your ${user.digestFrequency === "daily" ? "Daily" : "Weekly"} Notification Digest from LendAutomate`,
           html: emailContent,
         });
 
@@ -119,9 +120,13 @@ function buildDigestEmail(
     body: string;
     url?: string | null;
     createdAt: Date;
-  }>
+  }>,
+  userEmail: string
 ): string {
   const frequencyLabel = frequency === "daily" ? "Daily" : "Weekly";
+  const appUrl = process.env.VITE_FRONTEND_URL || "https://app.lendautomate.com";
+  const preferencesUrl = `${appUrl}/settings/notifications`;
+  const unsubscribeUrl = `${appUrl}/api/digest/unsubscribe?email=${encodeURIComponent(userEmail)}&token=digest`;
 
   const notificationItems = notifications
     .map(
@@ -129,14 +134,14 @@ function buildDigestEmail(
     <tr style="border-bottom: 1px solid #e5e7eb;">
       <td style="padding: 16px 0;">
         <div style="margin-bottom: 4px;">
-          <strong style="color: #111827;">${notif.title}</strong>
-          <span style="color: #9ca3af; font-size: 12px; margin-left: 8px;">${notif.type}</span>
+          <strong style="color: #1e40af;">${escapeHtml(notif.title)}</strong>
+          <span style="color: #9ca3af; font-size: 12px; margin-left: 8px;">${escapeHtml(notif.type)}</span>
         </div>
-        <p style="margin: 0; color: #374151; font-size: 14px; line-height: 1.5;">${notif.body}</p>
+        <p style="margin: 0; color: #374151; font-size: 14px; line-height: 1.5;">${escapeHtml(notif.body)}</p>
         <p style="margin: 8px 0 0; color: #9ca3af; font-size: 12px;">
           ${new Date(notif.createdAt).toLocaleString()}
         </p>
-        ${notif.url ? `<a href="${notif.url}" style="color: #6366f1; text-decoration: none; font-size: 12px; margin-top: 8px; display: inline-block;">View →</a>` : ""}
+        ${notif.url ? `<a href="${escapeHtml(notif.url)}" style="color: #3b82f6; text-decoration: none; font-size: 12px; margin-top: 8px; display: inline-block; font-weight: 500;">View notification →</a>` : ""}
       </td>
     </tr>
   `
@@ -144,54 +149,97 @@ function buildDigestEmail(
     .join("");
 
   return `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #f9fafb; padding: 24px;">
-      <div style="background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);">
-        <!-- Header -->
-        <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 32px; text-align: center;">
-          <h1 style="margin: 0; color: white; font-size: 24px; font-weight: 700;">
-            ${frequencyLabel} Notification Digest
-          </h1>
-          <p style="margin: 8px 0 0; color: rgba(255, 255, 255, 0.9); font-size: 14px;">
-            You have ${notifications.length} unread notification${notifications.length !== 1 ? "s" : ""}
-          </p>
-        </div>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>LendAutomate - ${frequencyLabel} Notification Digest</title>
+      <style>
+        body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f9fafb; }
+        .container { max-width: 600px; margin: 0 auto; background: #f9fafb; padding: 24px; }
+        .email-wrapper { background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+        .header { background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%); padding: 32px; text-align: center; }
+        .logo { font-size: 24px; font-weight: 700; color: white; margin: 0 0 16px; letter-spacing: -0.5px; }
+        .logo-subtitle { color: rgba(255, 255, 255, 0.9); font-size: 14px; margin: 0; }
+        .content { padding: 32px; }
+        .greeting { margin: 0 0 24px; color: #374151; font-size: 14px; }
+        .digest-summary { margin: 0 0 24px; color: #374151; font-size: 14px; }
+        .notifications-table { width: 100%; border-collapse: collapse; margin: 24px 0; }
+        .cta-button { background: #3b82f6; color: white; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block; margin: 32px 0; }
+        .cta-button:hover { background: #2563eb; }
+        .footer { background: #f3f4f6; padding: 24px; text-align: center; border-top: 1px solid #e5e7eb; }
+        .footer-text { margin: 0; color: #6b7280; font-size: 12px; line-height: 1.6; }
+        .footer-link { color: #3b82f6; text-decoration: none; }
+        .footer-link:hover { text-decoration: underline; }
+        .divider { height: 1px; background: #e5e7eb; margin: 16px 0; }
+        .unsubscribe-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid #e5e7eb; }
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="email-wrapper">
+          <!-- Header with Logo -->
+          <div class="header">
+            <div class="logo">📊 LendAutomate</div>
+            <p class="logo-subtitle">Private Lending Platform</p>
+            <h1 style="margin: 16px 0 8px; color: white; font-size: 24px; font-weight: 700;">
+              ${frequencyLabel} Notification Digest
+            </h1>
+            <p style="margin: 0; color: rgba(255, 255, 255, 0.9); font-size: 14px;">
+              You have ${notifications.length} unread notification${notifications.length !== 1 ? "s" : ""}
+            </p>
+          </div>
 
-        <!-- Content -->
-        <div style="padding: 32px;">
-          <p style="margin: 0 0 24px; color: #374151; font-size: 14px;">
-            Hi ${userName},
-          </p>
-          <p style="margin: 0 0 24px; color: #374151; font-size: 14px;">
-            Here's a summary of your unread notifications from the past ${frequency === "daily" ? "day" : "week"}:
-          </p>
+          <!-- Main Content -->
+          <div class="content">
+            <p class="greeting">
+              Hi ${escapeHtml(userName)},
+            </p>
+            <p class="digest-summary">
+              Here's a summary of your unread notifications from the past ${frequency === "daily" ? "day" : "week"}. Stay informed about important updates to your loans and funds.
+            </p>
 
-          <!-- Notifications List -->
-          <div style="margin: 24px 0;">
-            <table style="width: 100%; border-collapse: collapse;">
+            <!-- Notifications List -->
+            <table class="notifications-table">
               <tbody>
                 ${notificationItems}
               </tbody>
             </table>
+
+            <!-- Call to Action -->
+            <div style="text-align: center;">
+              <a href="${appUrl}/notifications" class="cta-button">View All Notifications</a>
+            </div>
           </div>
 
-          <!-- CTA -->
-          <div style="margin: 32px 0 0; text-align: center;">
-            <a href="${process.env.VITE_FRONTEND_URL || "https://app.lendautomate.com"}/notifications" style="background: #6366f1; color: white; padding: 12px 24px; border-radius: 6px; text-decoration: none; font-weight: 600; display: inline-block;">
-              View All Notifications
-            </a>
+          <!-- Footer -->
+          <div class="footer">
+            <p class="footer-text">
+              You're receiving this because you have ${frequency} notification digests enabled.
+            </p>
+            <p class="footer-text">
+              <a href="${preferencesUrl}" class="footer-link">Manage notification preferences</a> • 
+              <a href="${unsubscribeUrl}" class="footer-link">Unsubscribe from digests</a>
+            </p>
+            <p class="footer-text" style="margin-top: 16px; color: #9ca3af;">
+              © ${new Date().getFullYear()} LendAutomate. All rights reserved.
+            </p>
           </div>
-        </div>
-
-        <!-- Footer -->
-        <div style="background: #f3f4f6; padding: 24px; text-align: center; border-top: 1px solid #e5e7eb;">
-          <p style="margin: 0; color: #6b7280; font-size: 12px;">
-            You're receiving this because you have ${frequency} notification digests enabled.
-            <a href="${process.env.VITE_FRONTEND_URL || "https://app.lendautomate.com"}/settings/notifications" style="color: #6366f1; text-decoration: none;">
-              Manage preferences
-            </a>
-          </p>
         </div>
       </div>
-    </div>
+    </body>
+    </html>
   `;
+}
+
+function escapeHtml(text: string): string {
+  const map: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  };
+  return text.replace(/[&<>"']/g, (char) => map[char]);
 }
