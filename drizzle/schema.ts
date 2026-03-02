@@ -3111,3 +3111,50 @@ export const lenderNotificationDigestPrefs = mysqlTable("lender_notification_dig
 ]);
 export type LenderNotificationDigestPref = typeof lenderNotificationDigestPrefs.$inferSelect;
 export type InsertLenderNotificationDigestPref = typeof lenderNotificationDigestPrefs.$inferInsert;
+
+
+// ── Email Delivery Events ────────────────────────────────────────────────────
+// Tracks email delivery events (sent, opened, clicked, bounced, etc.)
+export const emailDeliveryEvents = mysqlTable("email_delivery_events", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  campaignId: int("campaignId").references(() => emailCampaigns.id),
+  emailId: varchar("emailId", { length: 255 }).notNull(), // External email service ID
+  recipientEmail: varchar("recipientEmail", { length: 255 }).notNull(),
+  eventType: mysqlEnum("eventType", ["sent", "delivered", "opened", "clicked", "bounced", "complained", "unsubscribed"]).notNull(),
+  timestamp: timestamp("timestamp").notNull(),
+  metadata: json("metadata"), // Additional event data (bounce reason, click URL, etc.)
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_delivery_events_tenantId").on(t.tenantId),
+  index("idx_delivery_events_campaignId").on(t.campaignId),
+  index("idx_delivery_events_emailId").on(t.emailId),
+  index("idx_delivery_events_eventType").on(t.eventType),
+  index("idx_delivery_events_timestamp").on(t.timestamp),
+]);
+export type EmailDeliveryEvent = typeof emailDeliveryEvents.$inferSelect;
+export type InsertEmailDeliveryEvent = typeof emailDeliveryEvents.$inferInsert;
+
+// ── Email Campaigns ─────────────────────────────────────────────────────────
+// Tracks email campaigns (digest emails, notifications, etc.)
+export const emailCampaigns = mysqlTable("email_campaigns", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  campaignType: mysqlEnum("campaignType", ["digest", "notification", "reminder", "alert", "marketing"]).notNull(),
+  subject: varchar("subject", { length: 255 }).notNull(),
+  sentCount: int("sentCount").default(0).notNull(),
+  deliveredCount: int("deliveredCount").default(0).notNull(),
+  bounceCount: int("bounceCount").default(0).notNull(),
+  openCount: int("openCount").default(0).notNull(),
+  clickCount: int("clickCount").default(0).notNull(),
+  complaintCount: int("complaintCount").default(0).notNull(),
+  unsubscribeCount: int("unsubscribeCount").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_campaigns_tenantId").on(t.tenantId),
+  index("idx_campaigns_campaignType").on(t.campaignType),
+  index("idx_campaigns_createdAt").on(t.createdAt),
+]);
+export type EmailCampaign = typeof emailCampaigns.$inferSelect;
+export type InsertEmailCampaign = typeof emailCampaigns.$inferInsert;

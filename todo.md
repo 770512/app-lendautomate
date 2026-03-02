@@ -1433,3 +1433,17 @@
 - [ ] Frontend: Fee Analytics page with Fee Collection Summary section
 - [ ] Frontend: Last updated + Updated by in fee defaults dialog
 - [ ] Sprint 29 tests: 835+ passing, zero TS errors
+
+
+## Email Delivery Tracking (New Feature)
+
+- [ ] Schema: Create emailDeliveryEvents table (id, tenant_id, email_id, recipient_email, event_type, timestamp, metadata)
+- [ ] Schema: Create emailCampaigns table (id, tenant_id, campaign_type, subject, sent_count, bounce_count, open_count, click_count)
+- [ ] Migration: Apply schema changes to DB
+- [ ] Backend: Add webhook endpoint for email service callbacks (Resend/SendGrid)
+- [ ] Backend: Implement bounce rate calculation and tracking
+- [ ] Backend: Implement open rate tracking with pixel tracking
+- [ ] Backend: Add emailDelivery router (getStats, listEvents, getBounceRate, getOpenRate)
+- [ ] Frontend: Create email delivery analytics dashboard
+- [ ] Frontend: Add bounce/open rate metrics to admin settings
+- [ ] Tests: Email delivery tracking procedures

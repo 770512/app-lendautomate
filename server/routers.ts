@@ -26,6 +26,7 @@ import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
 import { drawsRouter } from "./routers/draws";
 import { superAdminRouter } from "./routers/superAdmin";
+import { emailDeliveryRouter } from "./routers/emailDelivery";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog } from "../drizzle/schema";
@@ -2793,6 +2794,7 @@ export const appRouter = router({
   brokerPortal: brokerPortalRouter,
   investorPortal: investorPortalRouter,
   lenderPush: lenderPushRouter,
+  emailDelivery: emailDeliveryRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
