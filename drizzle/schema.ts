@@ -3093,3 +3093,21 @@ export const investorFundNotificationPrefs = mysqlTable("investor_fund_notificat
 ]);
 export type InvestorFundNotificationPref = typeof investorFundNotificationPrefs.$inferSelect;
 export type InsertInvestorFundNotificationPref = typeof investorFundNotificationPrefs.$inferInsert;
+
+// ── Lender Notification Digest Preferences ──────────────────────────────────────
+// Stores digest email frequency preferences for lenders (daily, weekly, or disabled)
+export const lenderNotificationDigestPrefs = mysqlTable("lender_notification_digest_prefs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  digestFrequency: mysqlEnum("digestFrequency", ["daily", "weekly", "disabled"]).default("disabled").notNull(),
+  lastDigestSentAt: timestamp("lastDigestSentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  uniqueIndex("idx_digest_prefs_unique").on(t.userId, t.tenantId),
+  index("idx_digest_prefs_tenantId").on(t.tenantId),
+  index("idx_digest_prefs_frequency").on(t.digestFrequency),
+]);
+export type LenderNotificationDigestPref = typeof lenderNotificationDigestPrefs.$inferSelect;
+export type InsertLenderNotificationDigestPref = typeof lenderNotificationDigestPrefs.$inferInsert;

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send, CheckCheck, Eye, EyeOff } from "lucide-react";
+import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send, CheckCheck, Eye, EyeOff, Mail } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
@@ -430,6 +430,9 @@ export default function LenderNotificationSettings() {
         </CardContent>
       </Card>
 
+      {/* Email Digest Preferences */}
+      <DigestPreferencesSection />
+
       {/* iOS instructions */}
       {pushSupported && !pushEnabled && (
         <Card className="border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800">
@@ -448,5 +451,59 @@ export default function LenderNotificationSettings() {
         </Card>
       )}
     </div>
+  );
+}
+
+function DigestPreferencesSection() {
+  const { data: digestPref, refetch } = trpc.lenderPush.getDigestPreference.useQuery();
+  const updateMut = trpc.lenderPush.updateDigestPreference.useMutation({
+    onSuccess: () => {
+      toast.success("Digest preference updated");
+      refetch();
+    },
+    onError: () => toast.error("Failed to update digest preference"),
+  });
+
+  const digestOptions = [
+    { value: "disabled", label: "Disabled", description: "No email digests" },
+    { value: "daily", label: "Daily", description: "Receive digest every 24 hours" },
+    { value: "weekly", label: "Weekly", description: "Receive digest every 7 days" },
+  ];
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Mail className="w-4 h-4" />
+          Email Notification Digest
+        </CardTitle>
+        <CardDescription>
+          Receive periodic email summaries of your unread notifications instead of individual emails.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {digestOptions.map((option) => (
+          <div key={option.value} className="flex items-center gap-3 p-3 rounded-lg border border-muted cursor-pointer hover:bg-muted/50 transition-colors"
+            onClick={() => updateMut.mutate({ digestFrequency: option.value as any })}
+          >
+            <input
+              type="radio"
+              name="digest-frequency"
+              value={option.value}
+              checked={digestPref?.preference?.digestFrequency === option.value}
+              onChange={() => {}}
+              className="w-4 h-4"
+            />
+            <div className="flex-1">
+              <p className="font-medium text-sm">{option.label}</p>
+              <p className="text-xs text-muted-foreground">{option.description}</p>
+            </div>
+            {updateMut.isPending && digestPref?.preference?.digestFrequency === option.value && (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }

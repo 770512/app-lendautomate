@@ -6,7 +6,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { lenderPushSubscriptions, lenderNotifications } from "../../drizzle/schema";
+import { lenderPushSubscriptions, lenderNotifications, lenderNotificationDigestPrefs } from "../../drizzle/schema";
 import { eq, and, isNull, desc } from "drizzle-orm";
 import { ENV } from "../_core/env";
 import { sendPushNotification } from "../_core/webPush";
@@ -184,5 +184,57 @@ export const lenderPushRouter = router({
           );
       }
       return { marked: true };
+    }),
+
+  /** Get the current user's digest preference */
+  getDigestPreference: protectedProcedure.query(async ({ ctx }) => {
+    const db = getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const pref = await db
+      .select()
+      .from(lenderNotificationDigestPrefs)
+      .where(
+        and(
+          eq(lenderNotificationDigestPrefs.userId, ctx.user.id),
+          eq(lenderNotificationDigestPrefs.tenantId, tenantId)
+        )
+      )
+      .limit(1)
+      .then(r => r[0]);
+    return { preference: pref || { digestFrequency: "disabled", lastDigestSentAt: null } };
+  }),
+
+  /** Update the current user's digest preference */
+  updateDigestPreference: protectedProcedure
+    .input(z.object({
+      digestFrequency: z.enum(["daily", "weekly", "disabled"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const existing = await db
+        .select({ id: lenderNotificationDigestPrefs.id })
+        .from(lenderNotificationDigestPrefs)
+        .where(
+          and(
+            eq(lenderNotificationDigestPrefs.userId, ctx.user.id),
+            eq(lenderNotificationDigestPrefs.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+      if (existing.length > 0) {
+        await db.update(lenderNotificationDigestPrefs)
+          .set({ digestFrequency: input.digestFrequency })
+          .where(eq(lenderNotificationDigestPrefs.id, existing[0].id));
+      } else {
+        await db.insert(lenderNotificationDigestPrefs).values({
+          userId: ctx.user.id,
+          tenantId,
+          digestFrequency: input.digestFrequency,
+        });
+      }
+      return { updated: true };
     }),
 });
