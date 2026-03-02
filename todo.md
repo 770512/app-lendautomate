@@ -1501,3 +1501,15 @@
 - [ ] SOC 2 Type II Certification: Begin audit process for enterprise security compliance
 - [ ] Strategic Partnerships: Identify and approach 3-5 complementary platform partners (CRM, accounting, payment processors)
 - [ ] Feature 3: Notification sound toggle for investor preferences with audio playback test button
+
+
+## Bug Fixes - Help Slider Scrolling (URGENT)
+
+- [x] Fix help slider non-scrolling issue: Added h-screen max-h-screen to SheetContent and min-h-0 to Tabs/TabsContent
+- [x] Enable scrolling for all pages (fix applies globally to HelpPanel component)
+- [x] Verify video embeds don't overflow help slider container
+- [ ] Test help slider scrolling on Dashboard page
+- [ ] Test help slider scrolling on Leads page
+- [ ] Test help slider scrolling on Deals page
+- [ ] Test help slider scrolling on Servicing/Loans page
+- [ ] Test help slider scrolling on all other pages

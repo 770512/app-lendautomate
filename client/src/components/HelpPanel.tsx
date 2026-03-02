@@ -1242,7 +1242,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col">
+      <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col h-screen max-h-screen">
         {/* Header */}
         <SheetHeader className="px-5 pt-5 pb-4 border-b shrink-0">
           <div className="flex items-center gap-2">
@@ -1271,7 +1271,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
         </div>
 
         {/* Tabs: Guide / Videos */}
-        <Tabs defaultValue="guide" className="flex-1 flex flex-col overflow-hidden">
+        <Tabs defaultValue="guide" className="flex-1 flex flex-col overflow-hidden min-h-0">
           <TabsList className="mx-5 mt-3 mb-0 shrink-0 h-8 w-auto self-start">
             <TabsTrigger value="guide" className="text-xs h-6 px-3 gap-1.5">
               <BookOpen className="w-3 h-3" />
@@ -1289,7 +1289,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           </TabsList>
 
           {/* Guide Tab */}
-          <TabsContent value="guide" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col">
+          <TabsContent value="guide" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
             <ScrollArea className="flex-1 px-5 py-4">
               {/* Top-level page videos */}
               {!search && help.videos && help.videos.length > 0 && (
@@ -1352,7 +1352,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           </TabsContent>
 
           {/* Videos Tab */}
-          <TabsContent value="videos" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col">
+          <TabsContent value="videos" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
             <ScrollArea className="flex-1 px-5 py-4">
               {filteredVideos.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
