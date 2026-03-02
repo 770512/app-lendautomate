@@ -16,6 +16,8 @@ export const emailAnalyticsRouter = router({
     .input(
       z.object({
         campaignType: z.enum(["digest", "notification", "reminder", "alert", "marketing"]).optional(),
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
         limit: z.number().default(20),
         offset: z.number().default(0),
       })
@@ -31,6 +33,14 @@ export const emailAnalyticsRouter = router({
 
       if (input.campaignType) {
         query = query.where(eq(emailCampaigns.campaignType, input.campaignType));
+      }
+
+      if (input.startDate) {
+        query = query.where(gte(emailCampaigns.createdAt, input.startDate));
+      }
+
+      if (input.endDate) {
+        query = query.where(lte(emailCampaigns.createdAt, input.endDate));
       }
 
       const campaigns = await query
@@ -102,13 +112,25 @@ export const emailAnalyticsRouter = router({
       z.object({
         campaignId: z.number().optional(),
         days: z.number().default(30),
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
       })
     )
     .query(async ({ ctx, input }) => {
       const db = getDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - input.days);
+      
+      let startDate: Date;
+      let endDate: Date;
+
+      if (input.startDate && input.endDate) {
+        startDate = input.startDate;
+        endDate = input.endDate;
+      } else {
+        endDate = new Date();
+        startDate = new Date();
+        startDate.setDate(startDate.getDate() - input.days);
+      }
 
       let query = db
         .select({
@@ -157,14 +179,31 @@ export const emailAnalyticsRouter = router({
   /**
    * Get summary statistics for all campaigns
    */
-  getSummaryStats: protectedProcedure.query(async ({ ctx }) => {
-    const db = getDb();
-    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+  getSummaryStats: protectedProcedure
+    .input(
+      z.object({
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
-    const campaigns = await db
-      .select()
-      .from(emailCampaigns)
-      .where(eq(emailCampaigns.tenantId, tenantId));
+      let query = db
+        .select()
+        .from(emailCampaigns)
+        .where(eq(emailCampaigns.tenantId, tenantId));
+
+      if (input.startDate) {
+        query = query.where(gte(emailCampaigns.createdAt, input.startDate));
+      }
+
+      if (input.endDate) {
+        query = query.where(lte(emailCampaigns.createdAt, input.endDate));
+      }
+
+      const campaigns = await query;
 
     const totalSent = campaigns.reduce((sum, c) => sum + (c.sentCount || 0), 0);
     const totalDelivered = campaigns.reduce((sum, c) => sum + (c.deliveredCount || 0), 0);

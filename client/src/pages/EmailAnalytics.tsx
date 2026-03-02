@@ -8,20 +8,64 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 import { Mail, TrendingUp, AlertCircle, CheckCircle, Eye, Click } from "lucide-react";
 
 export default function EmailAnalytics() {
   const [campaignType, setCampaignType] = useState<"digest" | "notification" | "reminder" | "alert" | "marketing" | undefined>();
   const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [dateRangePreset, setDateRangePreset] = useState<"7d" | "30d" | "90d" | "custom" | "all">("30d");
+
+  // Calculate date range based on preset
+  const getDateRange = () => {
+    const today = new Date();
+    let start: Date | null = null;
+    let end: Date | null = null;
+
+    switch (dateRangePreset) {
+      case "7d":
+        start = new Date(today);
+        start.setDate(start.getDate() - 7);
+        end = today;
+        break;
+      case "30d":
+        start = new Date(today);
+        start.setDate(start.getDate() - 30);
+        end = today;
+        break;
+      case "90d":
+        start = new Date(today);
+        start.setDate(start.getDate() - 90);
+        end = today;
+        break;
+      case "custom":
+        start = startDate;
+        end = endDate;
+        break;
+      case "all":
+        start = null;
+        end = null;
+        break;
+    }
+    return { start, end };
+  };
+
+  const { start: rangeStart, end: rangeEnd } = getDateRange();
 
   // Fetch summary statistics
-  const { data: summaryStats, isLoading: summaryLoading } = trpc.emailAnalytics.getSummaryStats.useQuery();
+  const { data: summaryStats, isLoading: summaryLoading } = trpc.emailAnalytics.getSummaryStats.useQuery({
+    startDate: rangeStart || undefined,
+    endDate: rangeEnd || undefined,
+  });
 
   // Fetch campaigns list
   const { data: campaigns, isLoading: campaignsLoading } = trpc.emailAnalytics.listCampaigns.useQuery({
     campaignType,
+    startDate: rangeStart || undefined,
+    endDate: rangeEnd || undefined,
     limit: 20,
     offset: page * 20,
   });
@@ -30,6 +74,8 @@ export default function EmailAnalytics() {
   const { data: trends, isLoading: trendsLoading } = trpc.emailAnalytics.getDeliveryTrends.useQuery({
     campaignId: selectedCampaignId || undefined,
     days: 30,
+    startDate: rangeStart || undefined,
+    endDate: rangeEnd || undefined,
   });
 
   // Fetch campaign metrics if selected
@@ -75,6 +121,100 @@ export default function EmailAnalytics() {
         <h1 className="text-3xl font-bold">Email Analytics Dashboard</h1>
         <p className="text-gray-600 mt-2">Track email campaign performance, delivery metrics, and engagement</p>
       </div>
+
+      {/* Date Range Filter */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Filter by Date Range</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex flex-wrap gap-4 items-end">
+            <div className="flex gap-2">
+              <Button
+                variant={dateRangePreset === "7d" ? "default" : "outline"}
+                onClick={() => {
+                  setDateRangePreset("7d");
+                  setPage(0);
+                }}
+              >
+                Last 7 Days
+              </Button>
+              <Button
+                variant={dateRangePreset === "30d" ? "default" : "outline"}
+                onClick={() => {
+                  setDateRangePreset("30d");
+                  setPage(0);
+                }}
+              >
+                Last 30 Days
+              </Button>
+              <Button
+                variant={dateRangePreset === "90d" ? "default" : "outline"}
+                onClick={() => {
+                  setDateRangePreset("90d");
+                  setPage(0);
+                }}
+              >
+                Last 90 Days
+              </Button>
+              <Button
+                variant={dateRangePreset === "all" ? "default" : "outline"}
+                onClick={() => {
+                  setDateRangePreset("all");
+                  setPage(0);
+                }}
+              >
+                All Time
+              </Button>
+            </div>
+
+            {dateRangePreset === "custom" && (
+              <div className="flex gap-2">
+                <div>
+                  <label className="text-sm font-medium">Start Date</label>
+                  <input
+                    type="date"
+                    value={startDate ? startDate.toISOString().split("T")[0] : ""}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setStartDate(new Date(e.target.value));
+                        setPage(0);
+                      }
+                    }}
+                    className="px-3 py-2 border rounded"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">End Date</label>
+                  <input
+                    type="date"
+                    value={endDate ? endDate.toISOString().split("T")[0] : ""}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setEndDate(new Date(e.target.value));
+                        setPage(0);
+                      }
+                    }}
+                    className="px-3 py-2 border rounded"
+                  />
+                </div>
+              </div>
+            )}
+
+            {dateRangePreset !== "custom" && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setDateRangePreset("custom");
+                  setPage(0);
+                }}
+              >
+                Custom Range
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -124,8 +264,8 @@ export default function EmailAnalytics() {
         {/* Delivery Trend Chart */}
         <Card>
           <CardHeader>
-            <CardTitle>Delivery Trends (30 Days)</CardTitle>
-            <CardDescription>Email delivery events over time</CardDescription>
+            <CardTitle>Delivery Trends</CardTitle>
+            <CardDescription>Email delivery events over selected period</CardDescription>
           </CardHeader>
           <CardContent>
             {trends && trends.length > 0 ? (

@@ -1460,13 +1460,23 @@
 
 ## Email Analytics Dashboard (New Feature)
 
-- [ ] Backend: Add procedures to get campaign metrics
-- [ ] Backend: Add procedure to list campaigns with filters
-- [ ] Backend: Add procedure to get delivery trend data
-- [ ] Frontend: Create EmailAnalytics page component
-- [ ] Frontend: Add campaign metrics cards
-- [ ] Frontend: Add bounce/open/click rate charts
-- [ ] Frontend: Add delivery trend chart
-- [ ] Frontend: Add campaign list table
-- [ ] Frontend: Add campaign detail view
-- [ ] Tests: Email analytics procedures
+- [x] Backend: Add procedures to get campaign metrics
+- [x] Backend: Add procedure to list campaigns with filters
+- [x] Backend: Add procedure to get delivery trend data
+- [x] Frontend: Create EmailAnalytics page component
+- [x] Frontend: Add campaign metrics cards
+- [x] Frontend: Add bounce/open/click rate charts
+- [x] Frontend: Add delivery trend chart
+- [x] Frontend: Add campaign list table
+- [x] Frontend: Add campaign detail view
+- [x] Tests: Email analytics procedures
+
+## Date Range Filtering for Email Analytics
+
+- [ ] Backend: Update procedures to accept startDate and endDate parameters
+- [ ] Backend: Filter campaigns and events by date range
+- [ ] Frontend: Add date range picker component
+- [ ] Frontend: Add preset options (Last 7 days, Last 30 days, Last 90 days, Custom)
+- [ ] Frontend: Update charts to reflect selected date range
+- [ ] Frontend: Update summary stats to use date range
+- [ ] Tests: Date range filtering procedures
