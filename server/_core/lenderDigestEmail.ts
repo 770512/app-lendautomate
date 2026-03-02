@@ -13,7 +13,11 @@ import { eq, and, isNull, desc, ne } from "drizzle-orm";
 import { sendEmail } from "./email";
 
 export async function sendLenderNotificationDigests() {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) {
+    console.error("[LenderDigestEmail] Database not available");
+    return;
+  }
   const now = new Date();
 
   try {
@@ -41,16 +45,17 @@ export async function sendLenderNotificationDigests() {
       if (!shouldSend) continue;
 
       // Get unread notifications since last digest
+      const whereConditions = [
+        eq(lenderNotifications.userId, user.userId),
+        isNull(lenderNotifications.readAt),
+      ];
+      if (lastSent) {
+        whereConditions.push(desc(lenderNotifications.createdAt));
+      }
       const unreadNotifications = await db
         .select()
         .from(lenderNotifications)
-        .where(
-          and(
-            eq(lenderNotifications.userId, user.userId),
-            isNull(lenderNotifications.readAt),
-            lastSent ? desc(lenderNotifications.createdAt) : undefined
-          )
-        )
+        .where(and(...whereConditions))
         .orderBy(desc(lenderNotifications.createdAt))
         .limit(50);
 
@@ -73,7 +78,8 @@ export async function sendLenderNotificationDigests() {
         });
 
         // Update lastDigestSentAt
-        await db.update(lenderNotificationDigestPrefs)
+        await db
+          .update(lenderNotificationDigestPrefs)
           .set({ lastDigestSentAt: now })
           .where(
             and(

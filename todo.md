@@ -1488,3 +1488,16 @@
 - [x] Frontend: Implement CSV download functionality
 - [x] Frontend: Show loading state during export
 - [x] Tests: CSV export functionality
+
+
+## Critical Bug Fixes (v1.0 Release)
+
+- [x] Fix sendLenderNotificationDigests cron job: Changed `const db = getDb()` to `const db = await getDb()` to properly await database connection. This fixes the "db.select is not a function" error that was preventing digest emails from sending.
+- [ ] Investigate and fix TypeScript compiler memory issue (v8 heap error during full project build)
+- [ ] Verify cron job executes successfully after server restart and digest emails are sent
+
+## Strategic Initiatives (Post v1.0)
+
+- [ ] SOC 2 Type II Certification: Begin audit process for enterprise security compliance
+- [ ] Strategic Partnerships: Identify and approach 3-5 complementary platform partners (CRM, accounting, payment processors)
+- [ ] Feature 3: Notification sound toggle for investor preferences with audio playback test button
