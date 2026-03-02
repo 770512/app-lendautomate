@@ -1513,3 +1513,36 @@
 - [ ] Test help slider scrolling on Deals page
 - [ ] Test help slider scrolling on Servicing/Loans page
 - [ ] Test help slider scrolling on all other pages
+
+
+## Phase 1: Help Slider Testing & Comprehensive Help Sections
+
+- [ ] Test help slider scrolling on Dashboard page
+- [ ] Test help slider scrolling on Leads page
+- [ ] Test help slider scrolling on Deals page
+- [ ] Test help slider scrolling on Loans/Servicing page
+- [ ] Test help slider scrolling on Funds page
+- [ ] Test help slider scrolling on Investors page
+- [ ] Test help slider scrolling on Broker Portal
+- [ ] Test help slider scrolling on Borrower Portal
+- [ ] Test help slider scrolling on Tenant Configuration page
+- [ ] Add help sections to E-Sign Queue page
+- [ ] Add help sections to Reminder Analytics page
+- [ ] Add help sections to Fee Analytics page
+- [ ] Add help sections to Delinquent Loans page
+- [ ] Add help sections to Maturing Soon page
+- [ ] Add help sections to Super Admin page
+- [ ] Add help sections to all missing pages
+
+## Phase 2: Feature 3 - Notification Sound Toggle
+
+- [ ] Add sound_enabled field to investor preferences table
+- [ ] Add sound_url field to store custom notification sound
+- [ ] Create backend procedure to update sound preference
+- [ ] Create backend procedure to get sound preference
+- [ ] Add sound preference UI to investor preferences page
+- [ ] Add audio playback test button
+- [ ] Add sound selection dropdown with preset sounds
+- [ ] Implement frontend notification sound playback
+- [ ] Test sound playback on different browsers
+- [ ] Add tests for notification sound feature

@@ -1035,6 +1035,8 @@ export const investors = mysqlTable("investors", {
   notifLoanFunded: boolean("notifLoanFunded").default(true).notNull(),
   notifLoanPaidOff: boolean("notifLoanPaidOff").default(true).notNull(),
   notifLoanDefault: boolean("notifLoanDefault").default(true).notNull(),
+  notificationSoundEnabled: boolean("notificationSoundEnabled").default(true).notNull(),
+  notificationSoundType: varchar("notificationSoundType", { length: 50 }).default("default").notNull(),
   status: mysqlEnum("status", ["active", "inactive", "suspended"]).default("active").notNull(),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

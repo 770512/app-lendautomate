@@ -1,0 +1,2 @@
+ALTER TABLE `investors` ADD `notificationSoundEnabled` boolean DEFAULT true NOT NULL;--> statement-breakpoint
+ALTER TABLE `investors` ADD `notificationSoundType` varchar(50) DEFAULT 'default' NOT NULL;

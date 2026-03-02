@@ -27,6 +27,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ADDITIONAL_HELP_SECTIONS } from "./HelpPanel_Additional";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -166,6 +167,7 @@ function VideoCard({ video }: { video: VideoTutorial }) {
 // ─── Help Content Database ────────────────────────────────────────────────────
 
 const HELP_CONTENT: Record<string, PageHelp> = {
+  ...ADDITIONAL_HELP_SECTIONS,
   "/dashboard": {
     pageTitle: "Dashboard",
     summary: "Your central command center — see the health of your entire lending portfolio at a glance.",
