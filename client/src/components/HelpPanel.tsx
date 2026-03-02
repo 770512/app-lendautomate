@@ -1242,9 +1242,9 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col h-screen max-h-screen">
+      <SheetContent side="right" className="w-full sm:max-w-md p-0 flex flex-col h-screen max-h-screen gap-0">
         {/* Header */}
-        <SheetHeader className="px-5 pt-5 pb-4 border-b shrink-0">
+        <SheetHeader className="px-5 pt-5 pb-4 border-b shrink-0 gap-0 p-0">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
               <BookOpen className="w-4 h-4 text-primary" />
@@ -1271,8 +1271,8 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
         </div>
 
         {/* Tabs: Guide / Videos */}
-        <Tabs defaultValue="guide" className="flex-1 flex flex-col overflow-hidden min-h-0">
-          <TabsList className="mx-5 mt-3 mb-0 shrink-0 h-8 w-auto self-start">
+        <Tabs defaultValue="guide" className="flex-1 flex flex-col overflow-hidden min-h-0 gap-0">
+          <TabsList className="mx-5 mt-2 mb-2 shrink-0 h-8 w-auto self-start">
             <TabsTrigger value="guide" className="text-xs h-6 px-3 gap-1.5">
               <BookOpen className="w-3 h-3" />
               Guide
