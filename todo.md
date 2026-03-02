@@ -1450,10 +1450,23 @@
 
 ## Webhook Integration (Resend & SendGrid)
 
-- [ ] Create webhookHandler helper for signature verification
-- [ ] Implement Resend webhook endpoint (/api/webhooks/resend)
-- [ ] Implement SendGrid webhook endpoint (/api/webhooks/sendgrid)
-- [ ] Add webhook signature validation for security
-- [ ] Map email service event types to our event types
-- [ ] Write tests for webhook handlers
+- [x] Create webhookHandler helper for signature verification
+- [x] Implement Resend webhook endpoint (/api/webhooks/resend)
+- [x] Implement SendGrid webhook endpoint (/api/webhooks/sendgrid)
+- [x] Add webhook signature validation for security
+- [x] Map email service event types to our event types
+- [x] Write tests for webhook handlers
 - [ ] Add webhook configuration to integration settings
+
+## Email Analytics Dashboard (New Feature)
+
+- [ ] Backend: Add procedures to get campaign metrics
+- [ ] Backend: Add procedure to list campaigns with filters
+- [ ] Backend: Add procedure to get delivery trend data
+- [ ] Frontend: Create EmailAnalytics page component
+- [ ] Frontend: Add campaign metrics cards
+- [ ] Frontend: Add bounce/open/click rate charts
+- [ ] Frontend: Add delivery trend chart
+- [ ] Frontend: Add campaign list table
+- [ ] Frontend: Add campaign detail view
+- [ ] Tests: Email analytics procedures

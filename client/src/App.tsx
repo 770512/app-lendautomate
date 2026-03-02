@@ -70,6 +70,7 @@ import BrokerSubmissions from "@/pages/BrokerSubmissions";
 import ESignQueue from "@/pages/ESignQueue";
 import ReminderAnalytics from "@/pages/ReminderAnalytics";
 import FeeAnalytics from "@/pages/FeeAnalytics";
+import EmailAnalytics from "@/pages/EmailAnalytics";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -164,6 +165,7 @@ function Router() {
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
       <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} />} />
+      <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
       <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} />} />
       <Route path="/documents" component={() => <ProtectedRoute component={Documents} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />
