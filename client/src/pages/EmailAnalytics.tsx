@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { Mail, TrendingUp, AlertCircle, CheckCircle, Eye, Click } from "lucide-react";
+import { Mail, TrendingUp, AlertCircle, CheckCircle, Eye, Click, Download } from "lucide-react";
 
 export default function EmailAnalytics() {
   const [campaignType, setCampaignType] = useState<"digest" | "notification" | "reminder" | "alert" | "marketing" | undefined>();
@@ -18,6 +18,17 @@ export default function EmailAnalytics() {
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [dateRangePreset, setDateRangePreset] = useState<"7d" | "30d" | "90d" | "custom" | "all">("30d");
+  const [isExporting, setIsExporting] = useState(false);
+
+  // Export CSV mutation
+  const exportCSVMutation = trpc.emailAnalytics.exportCampaignsAsCSV.useQuery(
+    {
+      campaignType,
+      startDate: rangeStart || undefined,
+      endDate: rangeEnd || undefined,
+    },
+    { enabled: false }
+  );
 
   // Calculate date range based on preset
   const getDateRange = () => {
@@ -54,6 +65,35 @@ export default function EmailAnalytics() {
   };
 
   const { start: rangeStart, end: rangeEnd } = getDateRange();
+
+  // Handle CSV export
+  const handleExportCSV = async () => {
+    setIsExporting(true);
+    try {
+      const csvContent = await trpc.emailAnalytics.exportCampaignsAsCSV.query({
+        campaignType,
+        startDate: rangeStart || undefined,
+        endDate: rangeEnd || undefined,
+      });
+
+      if (csvContent) {
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        const filename = `email-campaigns-${new Date().toISOString().split("T")[0]}.csv`;
+        link.setAttribute("href", url);
+        link.setAttribute("download", filename);
+        link.style.visibility = "hidden";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+    } catch (error) {
+      console.error("Failed to export CSV:", error);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   // Fetch summary statistics
   const { data: summaryStats, isLoading: summaryLoading } = trpc.emailAnalytics.getSummaryStats.useQuery({
@@ -334,22 +374,32 @@ export default function EmailAnalytics() {
               <CardTitle>Email Campaigns</CardTitle>
               <CardDescription>View all campaigns and their performance metrics</CardDescription>
             </div>
-            <Select value={campaignType || ""} onValueChange={(val) => {
-              setCampaignType(val as any);
-              setPage(0);
-            }}>
-              <SelectTrigger className="w-[200px]">
-                <SelectValue placeholder="All Types" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">All Types</SelectItem>
-                <SelectItem value="digest">Digest</SelectItem>
-                <SelectItem value="notification">Notification</SelectItem>
-                <SelectItem value="reminder">Reminder</SelectItem>
-                <SelectItem value="alert">Alert</SelectItem>
-                <SelectItem value="marketing">Marketing</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex gap-2 items-end">
+              <Select value={campaignType || ""} onValueChange={(val) => {
+                setCampaignType(val as any);
+                setPage(0);
+              }}>
+                <SelectTrigger className="w-[200px]">
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All Types</SelectItem>
+                  <SelectItem value="digest">Digest</SelectItem>
+                  <SelectItem value="notification">Notification</SelectItem>
+                  <SelectItem value="reminder">Reminder</SelectItem>
+                  <SelectItem value="alert">Alert</SelectItem>
+                  <SelectItem value="marketing">Marketing</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                onClick={handleExportCSV}
+                disabled={isExporting}
+                className="gap-2"
+              >
+                <Download className="w-4 h-4" />
+                {isExporting ? "Exporting..." : "Export CSV"}
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>

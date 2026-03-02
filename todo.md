@@ -1473,10 +1473,18 @@
 
 ## Date Range Filtering for Email Analytics
 
-- [ ] Backend: Update procedures to accept startDate and endDate parameters
-- [ ] Backend: Filter campaigns and events by date range
-- [ ] Frontend: Add date range picker component
-- [ ] Frontend: Add preset options (Last 7 days, Last 30 days, Last 90 days, Custom)
-- [ ] Frontend: Update charts to reflect selected date range
-- [ ] Frontend: Update summary stats to use date range
-- [ ] Tests: Date range filtering procedures
+- [x] Backend: Update procedures to accept startDate and endDate parameters
+- [x] Backend: Filter campaigns and events by date range
+- [x] Frontend: Add date range picker component
+- [x] Frontend: Add preset options (Last 7 days, Last 30 days, Last 90 days, Custom)
+- [x] Frontend: Update charts to reflect selected date range
+- [x] Frontend: Update summary stats to use date range
+- [x] Tests: Date range filtering procedures
+
+## CSV Export for Email Analytics
+
+- [x] Backend: Add procedure to export campaigns with metrics as CSV
+- [x] Frontend: Add export button to campaigns table
+- [x] Frontend: Implement CSV download functionality
+- [x] Frontend: Show loading state during export
+- [x] Tests: CSV export functionality

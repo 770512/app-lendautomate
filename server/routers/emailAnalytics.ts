@@ -335,4 +335,82 @@ export const emailAnalyticsRouter = router({
         metadata: c.metadata ? JSON.parse(String(c.metadata)) : {},
       }));
     }),
+
+  /**
+   * Export campaigns with metrics as CSV
+   */
+  exportCampaignsAsCSV: protectedProcedure
+    .input(
+      z.object({
+        campaignType: z.enum(["digest", "notification", "reminder", "alert", "marketing"]).optional(),
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      let query = db
+        .select()
+        .from(emailCampaigns)
+        .where(eq(emailCampaigns.tenantId, tenantId));
+
+      if (input.campaignType) {
+        query = query.where(eq(emailCampaigns.campaignType, input.campaignType));
+      }
+
+      if (input.startDate) {
+        query = query.where(gte(emailCampaigns.createdAt, input.startDate));
+      }
+
+      if (input.endDate) {
+        query = query.where(lte(emailCampaigns.createdAt, input.endDate));
+      }
+
+      const campaigns = await query.orderBy(desc(emailCampaigns.createdAt));
+
+      // Format campaigns for CSV export
+      const csvData = campaigns.map(c => ({
+        "Campaign ID": c.id,
+        "Campaign Type": c.campaignType,
+        "Subject": c.subject,
+        "Sent": c.sentCount || 0,
+        "Delivered": c.deliveredCount || 0,
+        "Bounced": c.bounceCount || 0,
+        "Bounce Rate %": c.sentCount ? ((c.bounceCount || 0) / c.sentCount * 100).toFixed(2) : "0",
+        "Opened": c.openCount || 0,
+        "Open Rate %": c.deliveredCount ? ((c.openCount || 0) / c.deliveredCount * 100).toFixed(2) : "0",
+        "Clicked": c.clickCount || 0,
+        "Click Rate %": c.deliveredCount ? ((c.clickCount || 0) / c.deliveredCount * 100).toFixed(2) : "0",
+        "Complained": c.complaintCount || 0,
+        "Unsubscribed": c.unsubscribeCount || 0,
+        "Created At": c.createdAt ? new Date(c.createdAt).toISOString() : "",
+        "Updated At": c.updatedAt ? new Date(c.updatedAt).toISOString() : "",
+      }));
+
+      // Convert to CSV format
+      if (csvData.length === 0) {
+        return "";
+      }
+
+      const headers = Object.keys(csvData[0]);
+      const csvContent = [
+        headers.join(","),
+        ...csvData.map(row =>
+          headers
+            .map(header => {
+              const value = row[header as keyof typeof row];
+              const stringValue = String(value ?? "");
+              if (stringValue.includes(",") || stringValue.includes('"') || stringValue.includes("\n")) {
+                return `"${stringValue.replace(/"/g, '""')}"`;
+              }
+              return stringValue;
+            })
+            .join(",")
+        ),
+      ].join("\n");
+
+      return csvContent;
+    }),
 });
