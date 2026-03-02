@@ -1604,3 +1604,66 @@ export async function notifyInvestorsOfLoanEvent(params: {
     }).catch(() => {});
   }
 }
+
+// ─── Notification Sound Preferences ────────────────────────────────────────────
+
+export const investorNotificationSoundRouter = router({
+  getPreference: protectedProcedure
+    .input(z.object({ investorId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      const investor = await db
+        .select({
+          notificationSoundEnabled: investors.notificationSoundEnabled,
+          notificationSoundType: investors.notificationSoundType,
+        })
+        .from(investors)
+        .where(eq(investors.id, input.investorId))
+        .then(rows => rows[0]);
+
+      if (!investor) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Investor not found" });
+      }
+
+      return {
+        soundEnabled: investor.notificationSoundEnabled,
+        soundType: investor.notificationSoundType,
+      };
+    }),
+
+  updatePreference: protectedProcedure
+    .input(z.object({
+      investorId: z.number(),
+      soundEnabled: z.boolean(),
+      soundType: z.enum(["default", "chime", "bell", "alert"]),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      await db
+        .update(investors)
+        .set({
+          notificationSoundEnabled: input.soundEnabled,
+          notificationSoundType: input.soundType,
+        })
+        .where(eq(investors.id, input.investorId));
+
+      return {
+        success: true,
+        soundEnabled: input.soundEnabled,
+        soundType: input.soundType,
+      };
+    }),
+
+  getSoundOptions: publicProcedure.query(() => {
+    return [
+      { id: "default", name: "Default", description: "Standard notification sound" },
+      { id: "chime", name: "Chime", description: "Gentle chime sound" },
+      { id: "bell", name: "Bell", description: "Clear bell sound" },
+      { id: "alert", name: "Alert", description: "Urgent alert sound" },
+    ];
+  }),
+});

@@ -1534,12 +1534,12 @@
 - [ ] Add help sections to Super Admin page
 - [ ] Add help sections to all missing pages
 
-## Phase 2: Feature 3 - Notification Sound Toggle
+## Phase 2: Feature 3 - Notification Sound Toggle (PRIORITY)
 
-- [ ] Add sound_enabled field to investor preferences table
-- [ ] Add sound_url field to store custom notification sound
-- [ ] Create backend procedure to update sound preference
-- [ ] Create backend procedure to get sound preference
+- [x] Add notificationSoundEnabled field to investor preferences table
+- [x] Add notificationSoundType field to store sound type
+- [x] Create backend procedures (getPreference, updatePreference, getSoundOptions)
+- [x] Register investorNotificationSoundRouter in appRouter
 - [ ] Add sound preference UI to investor preferences page
 - [ ] Add audio playback test button
 - [ ] Add sound selection dropdown with preset sounds

@@ -18,7 +18,7 @@ import { collectionsRouter } from "./routers/collections";
 import { creditDecisioningRouter } from "./routers/creditDecisioning";
 import { brokerRouter } from "./routers/broker";
 import { brokerPortalRouter } from "./routers/brokerPortal";
-import { investorPortalRouter } from "./routers/investorPortal";
+import { investorPortalRouter, investorNotificationSoundRouter } from "./routers/investorPortal";
 import { lenderPushRouter } from "./routers/lenderPush";
 import { achRouter } from "./routers/ach";
 import { kycRouter } from "./routers/kyc";
@@ -2794,6 +2794,7 @@ export const appRouter = router({
   broker: brokerRouter,
   brokerPortal: brokerPortalRouter,
   investorPortal: investorPortalRouter,
+  investorNotificationSound: investorNotificationSoundRouter,
   lenderPush: lenderPushRouter,
   emailDelivery: emailDeliveryRouter,
   emailAnalytics: emailAnalyticsRouter,
