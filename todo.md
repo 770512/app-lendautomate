@@ -1437,13 +1437,23 @@
 
 ## Email Delivery Tracking (New Feature)
 
-- [ ] Schema: Create emailDeliveryEvents table (id, tenant_id, email_id, recipient_email, event_type, timestamp, metadata)
-- [ ] Schema: Create emailCampaigns table (id, tenant_id, campaign_type, subject, sent_count, bounce_count, open_count, click_count)
-- [ ] Migration: Apply schema changes to DB
+- [x] Schema: Create emailDeliveryEvents table (id, tenant_id, email_id, recipient_email, event_type, timestamp, metadata)
+- [x] Schema: Create emailCampaigns table (id, tenant_id, campaign_type, subject, sent_count, bounce_count, open_count, click_count)
+- [x] Migration: Apply schema changes to DB
 - [ ] Backend: Add webhook endpoint for email service callbacks (Resend/SendGrid)
-- [ ] Backend: Implement bounce rate calculation and tracking
-- [ ] Backend: Implement open rate tracking with pixel tracking
-- [ ] Backend: Add emailDelivery router (getStats, listEvents, getBounceRate, getOpenRate)
+- [x] Backend: Implement bounce rate calculation and tracking
+- [x] Backend: Implement open rate tracking with pixel tracking
+- [x] Backend: Add emailDelivery router (getStats, listEvents, getBounceRate, getOpenRate)
 - [ ] Frontend: Create email delivery analytics dashboard
 - [ ] Frontend: Add bounce/open rate metrics to admin settings
 - [ ] Tests: Email delivery tracking procedures
+
+## Webhook Integration (Resend & SendGrid)
+
+- [ ] Create webhookHandler helper for signature verification
+- [ ] Implement Resend webhook endpoint (/api/webhooks/resend)
+- [ ] Implement SendGrid webhook endpoint (/api/webhooks/sendgrid)
+- [ ] Add webhook signature validation for security
+- [ ] Map email service event types to our event types
+- [ ] Write tests for webhook handlers
+- [ ] Add webhook configuration to integration settings
