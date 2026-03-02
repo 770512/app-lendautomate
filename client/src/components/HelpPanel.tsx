@@ -1290,7 +1290,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
 
           {/* Guide Tab */}
           <TabsContent value="guide" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
-            <ScrollArea className="flex-1 px-5 py-4">
+            <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
               {/* Top-level page videos */}
               {!search && help.videos && help.videos.length > 0 && (
                 <div className="mb-4">
@@ -1353,7 +1353,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
 
           {/* Videos Tab */}
           <TabsContent value="videos" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
-            <ScrollArea className="flex-1 px-5 py-4">
+            <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
               {filteredVideos.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <Video className="w-10 h-10 text-muted-foreground/30 mb-3" />
