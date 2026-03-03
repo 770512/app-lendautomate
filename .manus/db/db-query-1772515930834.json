@@ -1,0 +1,274 @@
+{
+  "query": "-- Verify all indexes created\nSELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME, SEQ_IN_INDEX\nFROM information_schema.STATISTICS\nWHERE TABLE_SCHEMA = DATABASE()\n  AND TABLE_NAME IN (\n    'investor_statements',\n    'fund_performance_metrics',\n    'statement_schedules',\n    'statement_distributions',\n    'statement_capital_calls'\n  )\nORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Verify all indexes created\nSELECT TABLE_NAME, INDEX_NAME, COLUMN_NAME, SEQ_IN_INDEX\nFROM information_schema.STATISTICS\nWHERE TABLE_SCHEMA = DATABASE()\n  AND TABLE_NAME IN (\n    'investor_statements',\n    'fund_performance_metrics',\n    'statement_schedules',\n    'statement_distributions',\n    'statement_capital_calls'\n  )\nORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;",
+  "rows": [
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "PRIMARY",
+      "COLUMN_NAME": "id",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "idx_as_of_date",
+      "COLUMN_NAME": "asOfDate",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "idx_fund_date",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "idx_fund_date",
+      "COLUMN_NAME": "asOfDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "idx_tenant_date",
+      "COLUMN_NAME": "tenantId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "idx_tenant_date",
+      "COLUMN_NAME": "asOfDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "unique_fund_metrics_per_date",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "INDEX_NAME": "unique_fund_metrics_per_date",
+      "COLUMN_NAME": "asOfDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "PRIMARY",
+      "COLUMN_NAME": "id",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_fund_investor_date",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_fund_investor_date",
+      "COLUMN_NAME": "investorId",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_fund_investor_date",
+      "COLUMN_NAME": "statementDate",
+      "SEQ_IN_INDEX": "3"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_sent_at",
+      "COLUMN_NAME": "sentAt",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_statement_date",
+      "COLUMN_NAME": "statementDate",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_tenant_date",
+      "COLUMN_NAME": "tenantId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_tenant_date",
+      "COLUMN_NAME": "statementDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_tenant_fund_investor",
+      "COLUMN_NAME": "tenantId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_tenant_fund_investor",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_tenant_fund_investor",
+      "COLUMN_NAME": "investorId",
+      "SEQ_IN_INDEX": "3"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "idx_viewed_at",
+      "COLUMN_NAME": "viewedAt",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "unique_statement_per_period",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "unique_statement_per_period",
+      "COLUMN_NAME": "investorId",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "INDEX_NAME": "unique_statement_per_period",
+      "COLUMN_NAME": "statementDate",
+      "SEQ_IN_INDEX": "3"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "PRIMARY",
+      "COLUMN_NAME": "id",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_due_date",
+      "COLUMN_NAME": "dueDate",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_fund_date",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_fund_date",
+      "COLUMN_NAME": "capitalCallDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_investor_date",
+      "COLUMN_NAME": "investorId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_investor_date",
+      "COLUMN_NAME": "capitalCallDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_payment_status",
+      "COLUMN_NAME": "paymentStatus",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "INDEX_NAME": "idx_statement_id",
+      "COLUMN_NAME": "statementId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "PRIMARY",
+      "COLUMN_NAME": "id",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "idx_fund_date",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "idx_fund_date",
+      "COLUMN_NAME": "distributionDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "idx_investor_date",
+      "COLUMN_NAME": "investorId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "idx_investor_date",
+      "COLUMN_NAME": "distributionDate",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "idx_payment_status",
+      "COLUMN_NAME": "paymentStatus",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "INDEX_NAME": "idx_statement_id",
+      "COLUMN_NAME": "statementId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "INDEX_NAME": "PRIMARY",
+      "COLUMN_NAME": "id",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "INDEX_NAME": "idx_fund_active",
+      "COLUMN_NAME": "fundId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "INDEX_NAME": "idx_fund_active",
+      "COLUMN_NAME": "isActive",
+      "SEQ_IN_INDEX": "2"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "INDEX_NAME": "idx_next_scheduled",
+      "COLUMN_NAME": "nextScheduledAt",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "INDEX_NAME": "idx_tenant_active",
+      "COLUMN_NAME": "tenantId",
+      "SEQ_IN_INDEX": "1"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "INDEX_NAME": "idx_tenant_active",
+      "COLUMN_NAME": "isActive",
+      "SEQ_IN_INDEX": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "TABLE_NAME\tINDEX_NAME\tCOLUMN_NAME\tSEQ_IN_INDEX\nfund_performance_metrics\tPRIMARY\tid\t1\nfund_performance_metrics\tidx_as_of_date\tasOfDate\t1\nfund_performance_metrics\tidx_fund_date\tfundId\t1\nfund_performance_metrics\tidx_fund_date\tasOfDate\t2\nfund_performance_metrics\tidx_tenant_date\ttenantId\t1\nfund_performance_metrics\tidx_tenant_date\tasOfDate\t2\nfund_performance_metrics\tunique_fund_metrics_per_date\tfundId\t1\nfund_performance_metrics\tunique_fund_metrics_per_date\tasOfDate\t2\ninvestor_statements\tPRIMARY\tid\t1\ninvestor_statements\tidx_fund_investor_date\tfundId\t1\ninvestor_statements\tidx_fund_investor_date\tinvestorId\t2\ninvestor_statements\tidx_fund_investor_date\tstatementDate\t3\ninvestor_statements\tidx_sent_at\tsentAt\t1\ninvestor_statements\tidx_statement_date\tstatementDate\t1\ninvestor_statements\tidx_tenant_date\ttenantId\t1\ninvestor_statements\tidx_tenant_date\tstatementDate\t2\ninvestor_statements\tidx_tenant_fund_investor\ttenantId\t1\ninvestor_statements\tidx_tenant_fund_investor\tfundId\t2\ninvestor_statements\tidx_tenant_fund_investor\tinvestorId\t3\ninvestor_statements\tidx_viewed_at\tviewedAt\t1\ninvestor_statements\tunique_statement_per_period\tfundId\t1\ninvestor_statements\tunique_statement_per_period\tinvestorId\t2\ninvestor_statements\tunique_statement_per_period\tstatementDate\t3\nstatement_capital_calls\tPRIMARY\tid\t1\nstatement_capital_calls\tidx_due_date\tdueDate\t1\nstatement_capital_calls\tidx_fund_date\tfundId\t1\nstatement_capital_calls\tidx_fund_date\tcapitalCallDate\t2\nstatement_capital_calls\tidx_investor_date\tinvestorId\t1\nstatement_capital_calls\tidx_investor_date\tcapitalCallDate\t2\nstatement_capital_calls\tidx_payment_status\tpaymentStatus\t1\nstatement_capital_calls\tidx_statement_id\tstatementId\t1\nstatement_distributions\tPRIMARY\tid\t1\nstatement_distributions\tidx_fund_date\tfundId\t1\nstatement_distributions\tidx_fund_date\tdistributionDate\t2\nstatement_distributions\tidx_investor_date\tinvestorId\t1\nstatement_distributions\tidx_investor_date\tdistributionDate\t2\nstatement_distributions\tidx_payment_status\tpaymentStatus\t1\nstatement_distributions\tidx_statement_id\tstatementId\t1\nstatement_schedules\tPRIMARY\tid\t1\nstatement_schedules\tidx_fund_active\tfundId\t1\nstatement_schedules\tidx_fund_active\tisActive\t2\nstatement_schedules\tidx_next_scheduled\tnextScheduledAt\t1\nstatement_schedules\tidx_tenant_active\ttenantId\t1\nstatement_schedules\tidx_tenant_active\tisActive\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1636
+}

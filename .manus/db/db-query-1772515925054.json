@@ -1,0 +1,40 @@
+{
+  "query": "-- Verify all tables created\nSELECT TABLE_NAME, TABLE_SCHEMA, ENGINE, TABLE_ROWS\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA = DATABASE()\n  AND TABLE_NAME IN (\n    'investor_statements',\n    'fund_performance_metrics',\n    'statement_schedules',\n    'statement_distributions',\n    'statement_capital_calls'\n  )\nORDER BY TABLE_NAME;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Verify all tables created\nSELECT TABLE_NAME, TABLE_SCHEMA, ENGINE, TABLE_ROWS\nFROM information_schema.TABLES\nWHERE TABLE_SCHEMA = DATABASE()\n  AND TABLE_NAME IN (\n    'investor_statements',\n    'fund_performance_metrics',\n    'statement_schedules',\n    'statement_distributions',\n    'statement_capital_calls'\n  )\nORDER BY TABLE_NAME;",
+  "rows": [
+    {
+      "TABLE_NAME": "fund_performance_metrics",
+      "TABLE_SCHEMA": "oG9uRagPPwPnvxmgfgDpwX",
+      "ENGINE": "InnoDB",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "investor_statements",
+      "TABLE_SCHEMA": "oG9uRagPPwPnvxmgfgDpwX",
+      "ENGINE": "InnoDB",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "statement_capital_calls",
+      "TABLE_SCHEMA": "oG9uRagPPwPnvxmgfgDpwX",
+      "ENGINE": "InnoDB",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "statement_distributions",
+      "TABLE_SCHEMA": "oG9uRagPPwPnvxmgfgDpwX",
+      "ENGINE": "InnoDB",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "statement_schedules",
+      "TABLE_SCHEMA": "oG9uRagPPwPnvxmgfgDpwX",
+      "ENGINE": "InnoDB",
+      "TABLE_ROWS": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "TABLE_NAME\tTABLE_SCHEMA\tENGINE\tTABLE_ROWS\nfund_performance_metrics\toG9uRagPPwPnvxmgfgDpwX\tInnoDB\t0\ninvestor_statements\toG9uRagPPwPnvxmgfgDpwX\tInnoDB\t0\nstatement_capital_calls\toG9uRagPPwPnvxmgfgDpwX\tInnoDB\t0\nstatement_distributions\toG9uRagPPwPnvxmgfgDpwX\tInnoDB\t0\nstatement_schedules\toG9uRagPPwPnvxmgfgDpwX\tInnoDB\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1563
+}
