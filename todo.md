@@ -1540,9 +1540,9 @@
 - [x] Add notificationSoundType field to store sound type
 - [x] Create backend procedures (getPreference, updatePreference, getSoundOptions)
 - [x] Register investorNotificationSoundRouter in appRouter
-- [ ] Add sound preference UI to investor preferences page
-- [ ] Add audio playback test button
-- [ ] Add sound selection dropdown with preset sounds
-- [ ] Implement frontend notification sound playback
+- [x] Add sound preference UI to investor preferences page
+- [x] Add audio playback test button
+- [x] Add sound selection dropdown with preset sounds (Default Bell, Chime, Bell, Alert)
+- [x] Implement frontend notification sound playback
 - [ ] Test sound playback on different browsers
 - [ ] Add tests for notification sound feature

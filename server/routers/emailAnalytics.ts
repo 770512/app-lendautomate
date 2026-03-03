@@ -23,7 +23,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
       let query = db
@@ -73,7 +73,7 @@ export const emailAnalyticsRouter = router({
   getCampaignMetrics: protectedProcedure
     .input(z.object({ campaignId: z.number() }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const campaign = await db
         .select()
         .from(emailCampaigns)
@@ -117,7 +117,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       
       let startDate: Date;
@@ -187,7 +187,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
       let query = db
@@ -247,7 +247,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const bounces = await db
         .select()
         .from(emailDeliveryEvents)
@@ -281,7 +281,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const opens = await db
         .select()
         .from(emailDeliveryEvents)
@@ -314,7 +314,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const clicks = await db
         .select()
         .from(emailDeliveryEvents)
@@ -348,7 +348,7 @@ export const emailAnalyticsRouter = router({
       })
     )
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
       let query = db
