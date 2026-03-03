@@ -77,6 +77,10 @@ import AdminStatementGeneration from "@/pages/AdminStatementGeneration";
 import DeliveryAnalyticsDashboard from "@/pages/DeliveryAnalyticsDashboard";
 import InvestorPortalView from "@/pages/InvestorPortalView";
 import EmailTemplateCustomization from "@/pages/EmailTemplateCustomization";
+import LoanModifications from "@/pages/LoanModifications";
+import RefinancingInterface from "@/pages/RefinancingInterface";
+import RestructuringPlans from "@/pages/RestructuringPlans";
+import ModificationWorkflowDashboard from "@/pages/ModificationWorkflowDashboard";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -192,6 +196,10 @@ function Router() {
       <Route path="/delivery-analytics" component={() => <ProtectedRoute component={DeliveryAnalyticsDashboard} />} />
       <Route path="/investor-portal-view" component={() => <ProtectedRoute component={InvestorPortalView} />} />
       <Route path="/email-template-customization" component={() => <ProtectedRoute component={EmailTemplateCustomization} />} />
+      <Route path="/loan-modifications" component={() => <ProtectedRoute component={LoanModifications} />} />
+      <Route path="/refinancing" component={() => <ProtectedRoute component={RefinancingInterface} />} />
+      <Route path="/restructuring-plans" component={() => <ProtectedRoute component={RestructuringPlans} />} />
+      <Route path="/modification-workflow" component={() => <ProtectedRoute component={ModificationWorkflowDashboard} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />

@@ -22,7 +22,7 @@ import {
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { LayoutDashboard, LogOut, PanelLeft, Users, FileText, BarChart3, Send } from "lucide-react";
+import { LayoutDashboard, LogOut, PanelLeft, Users, FileText, BarChart3, Send, Wrench, TrendingUp, Calendar, ClipboardList } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -39,7 +39,11 @@ const getMenuItems = (userRole?: string) => {
     baseItems.push(
       { icon: FileText, label: "Investor Statements", path: "/investor-statements" },
       { icon: Send, label: "Statement Generation", path: "/statement-generation" },
-      { icon: BarChart3, label: "Delivery Analytics", path: "/delivery-analytics" }
+      { icon: BarChart3, label: "Delivery Analytics", path: "/delivery-analytics" },
+      { icon: Wrench, label: "Loan Modifications", path: "/loan-modifications", badge: 0 },
+      { icon: TrendingUp, label: "Refinancing", path: "/refinancing", badge: 0 },
+      { icon: Calendar, label: "Restructuring Plans", path: "/restructuring-plans", badge: 0 },
+      { icon: ClipboardList, label: "Modification Workflow", path: "/modification-workflow", badge: 0 }
     );
   }
 

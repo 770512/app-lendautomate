@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { trpc } from '@/lib/trpc';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth } from '@/_core/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -32,7 +32,7 @@ interface WorkflowItem {
   reason: string;
 }
 
-export function ModificationWorkflowDashboard() {
+export default function ModificationWorkflowDashboard() {
   const { user } = useAuth();
   const [selectedWorkflow, setSelectedWorkflow] = useState<any>(null);
   const [showApprovalDialog, setShowApprovalDialog] = useState(false);
@@ -180,7 +180,7 @@ export function ModificationWorkflowDashboard() {
             <div className="text-2xl font-bold text-orange-600">
               {pendingModifications.filter((m: any) => m.status === 'pending_approval' && new Date(m.createdAt).getTime() < Date.now() - 7 * 24 * 60 * 60 * 1000).length}
             </div>
-            <p className="text-xs text-gray-600 mt-1">Pending > 7 days</p>
+            <p className="text-xs text-gray-600 mt-1">Pending &gt; 7 days</p>
           </CardContent>
         </Card>
       </div>
