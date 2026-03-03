@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { AlertTriangle, RotateCcw, Pause, Play, CheckCircle, Clock } from 'lucide-react';
-import { useState } from 'react';
+
 
 interface DeploymentMonitoringUIWithRollbackProps {
   deploymentId: string;
