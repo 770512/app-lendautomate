@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TrendingUp, Download, RefreshCw } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PerformanceChart } from '@/components/investor-reporting/PerformanceChart';
 import { StatementMetricsCard } from '@/components/investor-reporting/StatementMetricsCard';

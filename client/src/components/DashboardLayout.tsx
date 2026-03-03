@@ -22,13 +22,14 @@ import {
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { usePendingModificationCounts } from "@/hooks/usePendingModificationCounts";
 import { LayoutDashboard, LogOut, PanelLeft, Users, FileText, BarChart3, Send, Wrench, TrendingUp, Calendar, ClipboardList } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
 
-const getMenuItems = (userRole?: string) => {
+const getMenuItems = (userRole?: string, pendingCounts?: any) => {
   const baseItems = [
     { icon: LayoutDashboard, label: "Page 1", path: "/" },
     { icon: Users, label: "Page 2", path: "/some-path" },
@@ -40,10 +41,10 @@ const getMenuItems = (userRole?: string) => {
       { icon: FileText, label: "Investor Statements", path: "/investor-statements" },
       { icon: Send, label: "Statement Generation", path: "/statement-generation" },
       { icon: BarChart3, label: "Delivery Analytics", path: "/delivery-analytics" },
-      { icon: Wrench, label: "Loan Modifications", path: "/loan-modifications", badge: 0 },
-      { icon: TrendingUp, label: "Refinancing", path: "/refinancing", badge: 0 },
-      { icon: Calendar, label: "Restructuring Plans", path: "/restructuring-plans", badge: 0 },
-      { icon: ClipboardList, label: "Modification Workflow", path: "/modification-workflow", badge: 0 }
+      { icon: Wrench, label: "Loan Modifications", path: "/loan-modifications", badge: pendingCounts?.modifications || 0 },
+      { icon: TrendingUp, label: "Refinancing", path: "/refinancing", badge: pendingCounts?.refinancing || 0 },
+      { icon: Calendar, label: "Restructuring Plans", path: "/restructuring-plans", badge: pendingCounts?.restructuring || 0 },
+      { icon: ClipboardList, label: "Modification Workflow", path: "/modification-workflow", badge: pendingCounts?.workflow || 0 }
     );
   }
 
@@ -65,6 +66,7 @@ export default function DashboardLayout({
     return saved ? parseInt(saved, 10) : DEFAULT_WIDTH;
   });
   const { loading, user } = useAuth();
+  const { counts: pendingCounts } = usePendingModificationCounts();
 
   useEffect(() => {
     localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString());
@@ -130,7 +132,7 @@ function DashboardLayoutContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const menuItems = getMenuItems(user?.role);
+  const menuItems = getMenuItems(user?.role, pendingCounts);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
 
