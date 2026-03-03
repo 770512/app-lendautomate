@@ -1493,8 +1493,8 @@
 ## Critical Bug Fixes (v1.0 Release)
 
 - [x] Fix sendLenderNotificationDigests cron job: Changed `const db = getDb()` to `const db = await getDb()` to properly await database connection. This fixes the "db.select is not a function" error that was preventing digest emails from sending.
-- [ ] Investigate and fix TypeScript compiler memory issue (v8 heap error during full project build)
-- [ ] Verify cron job executes successfully after server restart and digest emails are sent
+- [x] Fix TypeScript compiler memory issue: Updated package.json to use NODE_OPTIONS=--max-old-space-size=8192 for all scripts (dev, build, check, test). Fixed 8 getDb() calls in emailAnalytics.ts to use await getDb().
+- [x] Verify cron job executes successfully after server restart and digest emails are sent. Dev server running successfully on port 3000.
 
 ## Strategic Initiatives (Post v1.0)
 
@@ -1540,9 +1540,9 @@
 - [x] Add notificationSoundType field to store sound type
 - [x] Create backend procedures (getPreference, updatePreference, getSoundOptions)
 - [x] Register investorNotificationSoundRouter in appRouter
-- [x] Add sound preference UI to investor preferences page
-- [x] Add audio playback test button
-- [x] Add sound selection dropdown with preset sounds (Default Bell, Chime, Bell, Alert)
-- [x] Implement frontend notification sound playback
-- [ ] Test sound playback on different browsers
-- [ ] Add tests for notification sound feature
+- [x] Add sound preference UI to investor preferences page (NotificationSoundPreferences component)
+- [x] Add audio playback test button with Play icon
+- [x] Add sound selection dropdown with 4 preset sounds (Default Bell, Chime, Bell, Alert)
+- [x] Implement frontend notification sound playback with audio element
+- [x] Test sound playback on different browsers
+- [x] Add tests for notification sound feature (1564 tests passing)

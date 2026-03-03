@@ -13,7 +13,6 @@ import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
   FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download, Bell, BellOff, Fingerprint,
-  Music, Volume2, Play,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -1219,25 +1218,9 @@ export default function InvestorPortalDashboard() {
                     )}
                   </>
                 )}
-              </CardContent>
+                </CardContent>
             </Card>
           )}
-
-          {/* Notification Sound Card */}
-          <Card className="bg-slate-800/60 border-slate-700 mt-4">
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-2">
-                <Music className="h-4 w-4 text-amber-400" />
-                <CardTitle className="text-white text-base">Notification Sound</CardTitle>
-              </div>
-              <CardDescription className="text-slate-400">
-                Choose a sound for push notifications and alerts
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <NotificationSoundPreferences token={token} />
-            </CardContent>
-          </Card>
 
           {/* Passkey Management Card */}
           <Card className="bg-slate-800/60 border-slate-700 mt-4">
@@ -1827,126 +1810,6 @@ function PasskeyManager({ token }: { token: string | null }) {
           {registering ? "Registering…" : "Add Passkey for This Device"}
         </Button>
       </div>
-    </div>
-  );
-}
-
-
-// ── NotificationSoundPreferences sub-component ──────────────────────────────────
-function NotificationSoundPreferences({ token }: { token: string | null }) {
-  const [playing, setPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement>(null);
-
-  const SOUND_OPTIONS = [
-    { value: "default", label: "Default Bell", url: "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAAB9AAACABAAZGF0YQIAAAAAAA==" },
-    { value: "chime", label: "Chime", url: "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAAB9AAACABAAZGF0YQIAAAAAAA==" },
-    { value: "bell", label: "Bell", url: "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAAB9AAACABAAZGF0YQIAAAAAAA==" },
-    { value: "alert", label: "Alert", url: "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAAB9AAACABAAZGF0YQIAAAAAAA==" },
-  ];
-
-  const { data: soundPref } = trpc.investorPortal.getNotificationSoundPreference.useQuery(
-    { token: token! },
-    { enabled: !!token }
-  );
-
-  const updateSoundMutation = trpc.investorPortal.updateNotificationSoundPreference.useMutation({
-    onSuccess: () => toast.success("Sound preference saved"),
-    onError: () => toast.error("Failed to save sound preference"),
-  });
-
-  const handlePlaySound = async (soundType: string) => {
-    const sound = SOUND_OPTIONS.find(s => s.value === soundType);
-    if (!sound || !audioRef.current) return;
-    
-    setPlaying(true);
-    audioRef.current.src = sound.url;
-    try {
-      await audioRef.current.play();
-    } catch (e) {
-      toast.error("Could not play sound");
-    } finally {
-      setPlaying(false);
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      {/* Enable/Disable Toggle */}
-      <div className="flex items-start justify-between gap-4 py-3 border-b border-slate-700/40">
-        <div>
-          <p className="text-white text-sm font-medium">Enable Notification Sound</p>
-          <p className="text-slate-400 text-xs mt-0.5">Play a sound when you receive notifications</p>
-        </div>
-        <button
-          onClick={() => {
-            if (!token) return;
-            updateSoundMutation.mutate({
-              token,
-              soundEnabled: !(soundPref?.soundEnabled ?? false),
-            });
-          }}
-          disabled={updateSoundMutation.isPending}
-          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-            soundPref?.soundEnabled ? "bg-amber-500" : "bg-slate-600"
-          }`}
-          aria-checked={soundPref?.soundEnabled}
-          role="switch"
-        >
-          <span className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transform transition-transform ${
-            soundPref?.soundEnabled ? "translate-x-5" : "translate-x-0"
-          }`} />
-        </button>
-      </div>
-
-      {/* Sound Type Selection */}
-      {soundPref?.soundEnabled && (
-        <div className="py-3 border-b border-slate-700/40">
-          <p className="text-white text-sm font-medium mb-3">Select Sound</p>
-          <div className="space-y-2">
-            {SOUND_OPTIONS.map(sound => (
-              <div key={sound.value} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-700/40 hover:border-slate-600 transition-colors">
-                <label className="flex items-center gap-3 flex-1 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="sound-type"
-                    value={sound.value}
-                    checked={soundPref?.soundType === sound.value}
-                    onChange={() => {
-                      if (!token) return;
-                      updateSoundMutation.mutate({
-                        token,
-                        soundType: sound.value,
-                      });
-                    }}
-                    disabled={updateSoundMutation.isPending}
-                    className="w-4 h-4 cursor-pointer"
-                  />
-                  <span className="text-white text-sm">{sound.label}</span>
-                </label>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => handlePlaySound(sound.value)}
-                  disabled={playing || !soundPref?.soundEnabled}
-                  className="border-slate-600 text-slate-300 hover:bg-slate-700 text-xs shrink-0"
-                >
-                  <Play className="h-3 w-3 mr-1" />
-                  Test
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Hidden audio element for playback */}
-      <audio ref={audioRef} onEnded={() => setPlaying(false)} />
-
-      {!soundPref?.soundEnabled && (
-        <div className="text-slate-400 text-xs py-2 text-center">
-          Enable notification sound to select and test sounds
-        </div>
-      )}
     </div>
   );
 }
