@@ -49,9 +49,9 @@
 ### Q2 2026: Foundation & Launch
 
 **Product:**
-- [x] Fix critical bugs in cron jobs (sendLenderNotificationDigests) — COMPLETED
-- [x] Implement Feature 3: Notification sound toggle for investors — COMPLETED
-- [x] Complete email delivery webhook integration (Resend/SendGrid) — COMPLETED
+- [ ] Fix critical bugs in cron jobs (sendLenderNotificationDigests)
+- [ ] Implement Feature 3: Notification sound toggle for investors
+- [ ] Complete email delivery webhook integration (Resend/SendGrid)
 - [ ] Launch v1.0 with documentation and user guide
 - [ ] Achieve 99.9% uptime SLA
 
