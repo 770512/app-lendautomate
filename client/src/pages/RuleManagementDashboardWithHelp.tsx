@@ -2,11 +2,9 @@ import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ContextualHelp, HELP_TOPICS } from '@/components/help/ContextualHelp';
-import { AuditLogViewer } from '@/components/audit/AuditLogViewer';
-import { PerformanceMetricsDashboard } from '@/components/analytics/PerformanceMetricsDashboard';
-import { TemplateManagementUI } from '@/components/templates/TemplateManagementUI';
+import { ContextualHelp } from '@/components/help/ContextualHelp';
 import { AlertCircle, HelpCircle } from 'lucide-react';
+
 
 /**
  * Rule Management Dashboard with integrated help components
@@ -14,6 +12,16 @@ import { AlertCircle, HelpCircle } from 'lucide-react';
  */
 export default function RuleManagementDashboardWithHelp() {
   const [activeTab, setActiveTab] = useState('overview');
+
+  const HELP_TOPICS = {
+    ruleManagement: {
+      id: 'rule-management',
+      title: 'Rule Management',
+      description: 'Manage underwriting rules and approval logic',
+      content: 'Rules are evaluated in priority order to determine loan approvals.',
+      tips: ['Rules are evaluated in priority order', 'Use templates for quick setup', 'Monitor performance metrics'],
+    },
+  };
 
   return (
     <div className="space-y-6">
@@ -41,13 +49,13 @@ export default function RuleManagementDashboardWithHelp() {
 
       {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="overview" className="flex items-center gap-2">
             <span>Overview</span>
             <HelpCircle className="w-3 h-3 opacity-60" />
           </TabsTrigger>
-          <TabsTrigger value="audit" className="flex items-center gap-2">
-            <span>Audit Log</span>
+          <TabsTrigger value="help" className="flex items-center gap-2">
+            <span>Help & Guides</span>
             <HelpCircle className="w-3 h-3 opacity-60" />
           </TabsTrigger>
           <TabsTrigger value="performance" className="flex items-center gap-2">
