@@ -1,0 +1,524 @@
+{
+  "query": "-- Verify all 8 tables were created\nSELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION, TABLE_ROWS\nFROM INFORMATION_SCHEMA.TABLES\nWHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '%modification%' OR TABLE_NAME LIKE '%restructuring%' OR TABLE_NAME LIKE '%refinancing%'\nORDER BY TABLE_NAME;\n\n-- Check column count for each table\nSELECT \n  TABLE_NAME,\n  COUNT(*) as COLUMN_COUNT\nFROM INFORMATION_SCHEMA.COLUMNS\nWHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME LIKE '%modification%' OR TABLE_NAME LIKE '%restructuring%' OR TABLE_NAME LIKE '%refinancing%')\nGROUP BY TABLE_NAME\nORDER BY TABLE_NAME;\n\n-- Verify indexes\nSELECT \n  TABLE_NAME,\n  INDEX_NAME,\n  SEQ_IN_INDEX,\n  COLUMN_NAME,\n  NON_UNIQUE\nFROM INFORMATION_SCHEMA.STATISTICS\nWHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME LIKE '%modification%' OR TABLE_NAME LIKE '%restructuring%' OR TABLE_NAME LIKE '%refinancing%')\nORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute -- Verify all 8 tables were created\nSELECT TABLE_NAME, TABLE_TYPE, ENGINE, TABLE_COLLATION, TABLE_ROWS\nFROM INFORMATION_SCHEMA.TABLES\nWHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE '%modification%' OR TABLE_NAME LIKE '%restructuring%' OR TABLE_NAME LIKE '%refinancing%'\nORDER BY TABLE_NAME;\n\n-- Check column count for each table\nSELECT \n  TABLE_NAME,\n  COUNT(*) as COLUMN_COUNT\nFROM INFORMATION_SCHEMA.COLUMNS\nWHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME LIKE '%modification%' OR TABLE_NAME LIKE '%restructuring%' OR TABLE_NAME LIKE '%refinancing%')\nGROUP BY TABLE_NAME\nORDER BY TABLE_NAME;\n\n-- Verify indexes\nSELECT \n  TABLE_NAME,\n  INDEX_NAME,\n  SEQ_IN_INDEX,\n  COLUMN_NAME,\n  NON_UNIQUE\nFROM INFORMATION_SCHEMA.STATISTICS\nWHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME LIKE '%modification%' OR TABLE_NAME LIKE '%restructuring%' OR TABLE_NAME LIKE '%refinancing%')\nORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX;",
+  "rows": [
+    {
+      "TABLE_NAME": "loan_modification_documents",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "BASE TABLE",
+      "ENGINE": "InnoDB",
+      "TABLE_COLLATION": "utf8mb4_unicode_ci",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "TABLE_NAME",
+      "TABLE_TYPE": "INDEX_NAME",
+      "ENGINE": "SEQ_IN_INDEX",
+      "TABLE_COLLATION": "COLUMN_NAME",
+      "TABLE_ROWS": "NON_UNIQUE"
+    },
+    {
+      "TABLE_NAME": "loan_modification_documents",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "loan_modification_documents",
+      "TABLE_TYPE": "idx_document_type",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "documentType",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modification_documents",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modification_documents",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "loanModificationId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_created_at",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "createdAt",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_effective_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "effectiveDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_loan_mod_status_effective",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_loan_mod_status_effective",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "effectiveDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_tenant_loan",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_tenant_loan",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "loanId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_tenant_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_tenant_status",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_tenant_type",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_modifications",
+      "TABLE_TYPE": "idx_tenant_type",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "modificationType",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_activation_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "activationDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_restr_status_activation",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_restr_status_activation",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "activationDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_restructuring_type",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "restructuringType",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_tenant_loan",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "loan_restructuring_plans",
+      "TABLE_TYPE": "idx_tenant_loan",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "loanId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "idx_action",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "action",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "idx_audit_action_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "action",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "idx_audit_action_date",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "performedAt",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "idx_performed_at",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "performedAt",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_audit_log",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "loanModificationId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_notice_approval_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "investorApproval",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_notice_approval_status",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_sent_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "sentDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_tenant_investor",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_tenant_investor",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "investorId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_investor_notices",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "loanModificationId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_assigned_to",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "assignedTo",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_due_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "dueDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_tenant_modification",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "loanModificationId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_workflow_step_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "currentStep",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "modification_workflows",
+      "TABLE_TYPE": "idx_workflow_step_status",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_refi_status_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_refi_status_date",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "refinancingDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_refinancing_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "refinancingDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_tenant_new",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_tenant_new",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "newLoanId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_tenant_original",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "refinancing_transactions",
+      "TABLE_TYPE": "idx_tenant_original",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "originalLoanId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "PRIMARY",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "id",
+      "TABLE_ROWS": "0"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "idx_due_date",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "dueDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "idx_restr_pay_status_due",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "idx_restr_pay_status_due",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "dueDate",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "idx_status",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "status",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "idx_tenant_plan",
+      "ENGINE": "1",
+      "TABLE_COLLATION": "tenantId",
+      "TABLE_ROWS": "1"
+    },
+    {
+      "TABLE_NAME": "restructuring_payments",
+      "TABLE_TYPE": "idx_tenant_plan",
+      "ENGINE": "2",
+      "TABLE_COLLATION": "restructuringPlanId",
+      "TABLE_ROWS": "1"
+    }
+  ],
+  "messages": [
+    "TABLE_NAME\tCOLUMN_COUNT",
+    "loan_modification_documents\t11",
+    "loan_modifications\t26",
+    "loan_restructuring_plans\t34",
+    "modification_audit_log\t10",
+    "modification_investor_notices\t17",
+    "modification_workflows\t17",
+    "refinancing_transactions\t26",
+    "restructuring_payments\t13"
+  ],
+  "stdout": "TABLE_NAME\tTABLE_TYPE\tENGINE\tTABLE_COLLATION\tTABLE_ROWS\nloan_modification_documents\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nloan_modifications\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nloan_restructuring_plans\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nmodification_audit_log\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nmodification_investor_notices\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nmodification_workflows\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nrefinancing_transactions\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nrestructuring_payments\tBASE TABLE\tInnoDB\tutf8mb4_unicode_ci\t0\nTABLE_NAME\tCOLUMN_COUNT\nloan_modification_documents\t11\nloan_modifications\t26\nloan_restructuring_plans\t34\nmodification_audit_log\t10\nmodification_investor_notices\t17\nmodification_workflows\t17\nrefinancing_transactions\t26\nrestructuring_payments\t13\nTABLE_NAME\tINDEX_NAME\tSEQ_IN_INDEX\tCOLUMN_NAME\tNON_UNIQUE\nloan_modification_documents\tPRIMARY\t1\tid\t0\nloan_modification_documents\tidx_document_type\t1\tdocumentType\t1\nloan_modification_documents\tidx_tenant_modification\t1\ttenantId\t1\nloan_modification_documents\tidx_tenant_modification\t2\tloanModificationId\t1\nloan_modifications\tPRIMARY\t1\tid\t0\nloan_modifications\tidx_created_at\t1\tcreatedAt\t1\nloan_modifications\tidx_effective_date\t1\teffectiveDate\t1\nloan_modifications\tidx_loan_mod_status_effective\t1\tstatus\t1\nloan_modifications\tidx_loan_mod_status_effective\t2\teffectiveDate\t1\nloan_modifications\tidx_tenant_loan\t1\ttenantId\t1\nloan_modifications\tidx_tenant_loan\t2\tloanId\t1\nloan_modifications\tidx_tenant_status\t1\ttenantId\t1\nloan_modifications\tidx_tenant_status\t2\tstatus\t1\nloan_modifications\tidx_tenant_type\t1\ttenantId\t1\nloan_modifications\tidx_tenant_type\t2\tmodificationType\t1\nloan_restructuring_plans\tPRIMARY\t1\tid\t0\nloan_restructuring_plans\tidx_activation_date\t1\tactivationDate\t1\nloan_restructuring_plans\tidx_restr_status_activation\t1\tstatus\t1\nloan_restructuring_plans\tidx_restr_status_activation\t2\tactivationDate\t1\nloan_restructuring_plans\tidx_restructuring_type\t1\trestructuringType\t1\nloan_restructuring_plans\tidx_status\t1\tstatus\t1\nloan_restructuring_plans\tidx_tenant_loan\t1\ttenantId\t1\nloan_restructuring_plans\tidx_tenant_loan\t2\tloanId\t1\nmodification_audit_log\tPRIMARY\t1\tid\t0\nmodification_audit_log\tidx_action\t1\taction\t1\nmodification_audit_log\tidx_audit_action_date\t1\taction\t1\nmodification_audit_log\tidx_audit_action_date\t2\tperformedAt\t1\nmodification_audit_log\tidx_performed_at\t1\tperformedAt\t1\nmodification_audit_log\tidx_tenant_modification\t1\ttenantId\t1\nmodification_audit_log\tidx_tenant_modification\t2\tloanModificationId\t1\nmodification_investor_notices\tPRIMARY\t1\tid\t0\nmodification_investor_notices\tidx_notice_approval_status\t1\tinvestorApproval\t1\nmodification_investor_notices\tidx_notice_approval_status\t2\tstatus\t1\nmodification_investor_notices\tidx_sent_date\t1\tsentDate\t1\nmodification_investor_notices\tidx_status\t1\tstatus\t1\nmodification_investor_notices\tidx_tenant_investor\t1\ttenantId\t1\nmodification_investor_notices\tidx_tenant_investor\t2\tinvestorId\t1\nmodification_investor_notices\tidx_tenant_modification\t1\ttenantId\t1\nmodification_investor_notices\tidx_tenant_modification\t2\tloanModificationId\t1\nmodification_workflows\tPRIMARY\t1\tid\t0\nmodification_workflows\tidx_assigned_to\t1\tassignedTo\t1\nmodification_workflows\tidx_due_date\t1\tdueDate\t1\nmodification_workflows\tidx_status\t1\tstatus\t1\nmodification_workflows\tidx_tenant_modification\t1\ttenantId\t1\nmodification_workflows\tidx_tenant_modification\t2\tloanModificationId\t1\nmodification_workflows\tidx_workflow_step_status\t1\tcurrentStep\t1\nmodification_workflows\tidx_workflow_step_status\t2\tstatus\t1\nrefinancing_transactions\tPRIMARY\t1\tid\t0\nrefinancing_transactions\tidx_refi_status_date\t1\tstatus\t1\nrefinancing_transactions\tidx_refi_status_date\t2\trefinancingDate\t1\nrefinancing_transactions\tidx_refinancing_date\t1\trefinancingDate\t1\nrefinancing_transactions\tidx_status\t1\tstatus\t1\nrefinancing_transactions\tidx_tenant_new\t1\ttenantId\t1\nrefinancing_transactions\tidx_tenant_new\t2\tnewLoanId\t1\nrefinancing_transactions\tidx_tenant_original\t1\ttenantId\t1\nrefinancing_transactions\tidx_tenant_original\t2\toriginalLoanId\t1\nrestructuring_payments\tPRIMARY\t1\tid\t0\nrestructuring_payments\tidx_due_date\t1\tdueDate\t1\nrestructuring_payments\tidx_restr_pay_status_due\t1\tstatus\t1\nrestructuring_payments\tidx_restr_pay_status_due\t2\tdueDate\t1\nrestructuring_payments\tidx_status\t1\tstatus\t1\nrestructuring_payments\tidx_tenant_plan\t1\ttenantId\t1\nrestructuring_payments\tidx_tenant_plan\t2\trestructuringPlanId\t1\n",
+  "stderr": "",
+  "execution_time_ms": 2132
+}
