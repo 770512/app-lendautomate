@@ -40,6 +40,8 @@ export default function AdminStatementGeneration() {
   const [bulkSendTotal, setBulkSendTotal] = useState(0);
   const [isBulkSending, setIsBulkSending] = useState(false);
   const [bulkSendStatus, setBulkSendStatus] = useState<'idle' | 'sending' | 'completed' | 'failed'>('idle');
+  const [showEmailPreview, setShowEmailPreview] = useState(false);
+  const [previewData, setPreviewData] = useState<any>(null);
 
   // Fetch funds
   const { data: funds, isLoading: fundsLoading } = trpc.funds.list.useQuery(
@@ -158,6 +160,18 @@ export default function AdminStatementGeneration() {
     } catch (error) {
       console.error('Error generating statements:', error);
     }
+  };
+
+  const handleShowEmailPreview = async () => {
+    if (!selectedFund || !history || history.length === 0) {
+      alert('No statements available for preview');
+      return;
+    }
+
+    // Get first statement as preview sample
+    const sampleStatement = history[0];
+    setPreviewData(sampleStatement);
+    setShowEmailPreview(true);
   };
 
   const handleCreateSchedule = async () => {
@@ -346,6 +360,14 @@ export default function AdminStatementGeneration() {
                     {isGenerating ? 'Generating...' : 'Generate Statements'}
                   </Button>
                   <Button
+                    variant="outline"
+                    onClick={handleShowEmailPreview}
+                    disabled={!selectedFund || !history || history.length === 0}
+                  >
+                    <FileText className="w-4 h-4 mr-2" />
+                    Preview Email
+                  </Button>
+                  <Button
                     onClick={handleBulkSendStatements}
                     disabled={isBulkSending || !selectedFund || !history || history.length === 0}
                     className="flex-1"
@@ -499,6 +521,67 @@ export default function AdminStatementGeneration() {
           </TabsContent>
         </Tabs>
       )}
+
+      {/* Email Preview Dialog */}
+      <Dialog open={showEmailPreview} onOpenChange={setShowEmailPreview}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Email Preview</DialogTitle>
+            <DialogDescription>
+              This is how your email will appear to investors
+            </DialogDescription>
+          </DialogHeader>
+
+          {previewData && (
+            <div className="space-y-4">
+              {/* Subject Line */}
+              <div className="bg-gray-50 p-4 rounded-lg">
+                <p className="text-sm text-gray-600 mb-1">Subject:</p>
+                <p className="font-medium text-gray-900">
+                  Your {previewData.fundName} Statement - {format(parseISO(previewData.statementDate), 'MMM yyyy')}
+                </p>
+              </div>
+
+              {/* Email Body */}
+              <div className="border rounded-lg p-6 bg-white">
+                <div className="prose prose-sm max-w-none">
+                  <h2>Dear {previewData.investorName},</h2>
+                  <p>
+                    Please find attached your investment statement for {previewData.fundName} covering the period{' '}
+                    {format(parseISO(previewData.statementPeriodStart), 'MMM dd, yyyy')} to{' '}
+                    {format(parseISO(previewData.statementPeriodEnd), 'MMM dd, yyyy')}.
+                  </p>
+
+                  <h3>Statement Summary</h3>
+                  <ul>
+                    <li>Capital Contributed: ${previewData.capitalContributed?.toLocaleString('en-US', { maximumFractionDigits: 2 })}</li>
+                    <li>Distributions: ${previewData.capitalDistributed?.toLocaleString('en-US', { maximumFractionDigits: 2 })}</li>
+                    <li>Current NAV: ${previewData.currentNAV?.toLocaleString('en-US', { maximumFractionDigits: 2 })}</li>
+                    <li>Total Return: {previewData.totalReturn?.toFixed(2)}%</li>
+                    <li>IRR: {previewData.irr?.toFixed(2)}%</li>
+                  </ul>
+
+                  <p>If you have any questions, please contact us.</p>
+                  <p>
+                    Best regards,<br />
+                    Your Lending Team
+                  </p>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex gap-2 justify-end">
+                <Button variant="outline" onClick={() => setShowEmailPreview(false)}>
+                  Close
+                </Button>
+                <Button onClick={() => setShowEmailPreview(false)}>
+                  Looks Good - Send
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

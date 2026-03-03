@@ -30,6 +30,7 @@ import { emailDeliveryRouter } from "./routers/emailDelivery";
 import { emailAnalyticsRouter } from "./routers/emailAnalytics";
 import { investorReportingRouter } from "./routers/investorReporting";
 import { statementExportRouter } from "./routers/statementExport";
+import { emailTemplatesRouter } from "./routers/emailTemplates";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog } from "../drizzle/schema";
@@ -2802,6 +2803,7 @@ export const appRouter = router({
   emailAnalytics: emailAnalyticsRouter,
   investorReporting: investorReportingRouter,
   statementExport: statementExportRouter,
+  emailTemplates: emailTemplatesRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();

@@ -75,6 +75,8 @@ import InvestorStatementPortal from "@/pages/InvestorStatementPortal";
 import DistributionTrackingDashboard from "@/pages/DistributionTrackingDashboard";
 import AdminStatementGeneration from "@/pages/AdminStatementGeneration";
 import DeliveryAnalyticsDashboard from "@/pages/DeliveryAnalyticsDashboard";
+import InvestorPortalView from "@/pages/InvestorPortalView";
+import EmailTemplateCustomization from "@/pages/EmailTemplateCustomization";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -188,6 +190,8 @@ function Router() {
       <Route path="/statement-generation" component={() => <ProtectedRoute component={AdminStatementGeneration} />} />
       <Route path="/distribution-tracking" component={() => <ProtectedRoute component={DistributionTrackingDashboard} />} />
       <Route path="/delivery-analytics" component={() => <ProtectedRoute component={DeliveryAnalyticsDashboard} />} />
+      <Route path="/investor-portal-view" component={() => <ProtectedRoute component={InvestorPortalView} />} />
+      <Route path="/email-template-customization" component={() => <ProtectedRoute component={EmailTemplateCustomization} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />
