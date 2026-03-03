@@ -20,6 +20,8 @@ import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler } from 'chart.js';
 import { Line, Bar } from 'react-chartjs-2';
+import { HelpModal } from '@/components/HelpModal';
+import { HELP_CONTENT } from '@/const/helpContent';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler);
 
@@ -123,9 +125,15 @@ export default function DeliveryAnalyticsDashboard() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Delivery Analytics</h1>
-        <p className="text-gray-600 mt-2">Track statement delivery performance and investor engagement</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Delivery Analytics</h1>
+          <p className="text-gray-600 mt-2">Track statement delivery performance and investor engagement</p>
+        </div>
+        <HelpModal
+          title={HELP_CONTENT.deliveryAnalytics.title}
+          content={HELP_CONTENT.deliveryAnalytics.content}
+        />
       </div>
 
       {/* Filters */}

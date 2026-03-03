@@ -12,6 +12,8 @@ import { AlertCircle, Calendar, FileText, Send, Clock, CheckCircle, AlertTriangl
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
+import { HelpModal } from '@/components/HelpModal';
+import { HELP_CONTENT } from '@/const/helpContent';
 
 /**
  * AdminStatementGeneration Component
@@ -179,9 +181,15 @@ export default function AdminStatementGeneration() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Statement Generation</h1>
-        <p className="text-gray-600 mt-2">Generate, schedule, and manage investor statements</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Statement Generation</h1>
+          <p className="text-gray-600 mt-2">Generate, schedule, and manage investor statements</p>
+        </div>
+        <HelpModal
+          title={HELP_CONTENT.statementGeneration.title}
+          content={HELP_CONTENT.statementGeneration.content}
+        />
       </div>
 
       {/* Fund Selector */}

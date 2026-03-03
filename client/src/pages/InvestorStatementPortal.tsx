@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
+import { HelpModal } from '@/components/HelpModal';
+import { HELP_CONTENT } from '@/const/helpContent';
 
 /**
  * InvestorStatementPortal Component
@@ -201,11 +203,17 @@ export default function InvestorStatementPortal() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Investment Statements</h1>
-        <p className="text-gray-600 mt-2">
-          View and manage your investment statements from {funds.length} fund{funds.length !== 1 ? 's' : ''}
-        </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Investment Statements</h1>
+          <p className="text-gray-600 mt-2">
+            View and manage your investment statements from {funds.length} fund{funds.length !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <HelpModal
+          title={HELP_CONTENT.investorStatements.title}
+          content={HELP_CONTENT.investorStatements.content}
+        />
       </div>
 
       {/* Filters and Search */}
