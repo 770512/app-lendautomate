@@ -83,6 +83,9 @@ import RulePerformanceUIPageIntegrated from "@/pages/RulePerformanceUIPageIntegr
 import RuleManagementDashboardWithHelp from "@/pages/RuleManagementDashboardWithHelp";
 import AdminUserManagement from "@/pages/AdminUserManagement";
 import AdminActivityDashboard from "@/pages/AdminActivityDashboard";
+import AdminUserManagementIntegrated from "@/pages/AdminUserManagementIntegrated";
+import AdminActivityDashboardIntegrated from "@/pages/AdminActivityDashboardIntegrated";
+import APIKeyManagement from "@/pages/APIKeyManagement";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -252,8 +255,9 @@ function Router() {
       <Route path="/deployments/:id/monitoring" component={() => <ProtectedRoute component={DeploymentMonitoringUIWithRollback} />} />
       <Route path="/rule-management" component={() => <AdminProtectedRoute component={RuleManagementDashboardWithHelp} />} />
       <Route path="/rule-performance" component={() => <AdminProtectedRoute component={RulePerformanceUIPageIntegrated} />} />
-      <Route path="/admin/users" component={() => <AdminProtectedRoute component={AdminUserManagement} />} />
-      <Route path="/admin/activity" component={() => <AdminProtectedRoute component={AdminActivityDashboard} />} />
+      <Route path="/admin/users" component={() => <AdminProtectedRoute component={AdminUserManagementIntegrated} />} />
+      <Route path="/admin/activity" component={() => <AdminProtectedRoute component={AdminActivityDashboardIntegrated} />} />
+      <Route path="/admin/api-keys" component={() => <AdminProtectedRoute component={APIKeyManagement} />} />
       <Route path="/admin/rules-help" component={() => <AdminProtectedRoute component={RuleManagementDashboardWithHelp} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />

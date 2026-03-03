@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { protectedProcedure, router } from '../_core/trpc';
 import { TRPCError } from '@trpc/server';
+import { db } from '../db';
+import { users } from '../../drizzle/schema';
+import { eq, like, and, or, sql } from 'drizzle-orm';
 
 // Admin-only procedure wrapper
 const adminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
@@ -21,42 +24,39 @@ export const adminUsersRouter = router({
         role: z.enum(['admin', 'user']).optional(),
       })
     )
-    .query(async ({ input }) => {
-      // Mock implementation - replace with actual database query
-      const mockUsers = [
-        {
-          id: '1',
-          email: 'admin@lendautomate.com',
-          name: 'Admin User',
-          role: 'admin' as const,
-          createdAt: new Date('2025-01-01'),
-          lastLogin: new Date(),
-        },
-        {
-          id: '2',
-          email: 'user@lendautomate.com',
-          name: 'Regular User',
-          role: 'user' as const,
-          createdAt: new Date('2025-02-01'),
-          lastLogin: new Date(Date.now() - 86400000),
-        },
-      ];
-
-      let filtered = mockUsers;
+    .query(async ({ ctx, input }) => {
+      // Build where clause
+      const whereConditions = [];
+      if (ctx.user.tenantId) {
+        whereConditions.push(eq(users.tenantId, ctx.user.tenantId));
+      }
       if (input.search) {
-        filtered = filtered.filter(
-          (u) =>
-            u.email.toLowerCase().includes(input.search!.toLowerCase()) ||
-            u.name.toLowerCase().includes(input.search!.toLowerCase())
+        whereConditions.push(
+          or(
+            like(users.email, `%${input.search}%`),
+            like(users.name, `%${input.search}%`)
+          )
         );
       }
       if (input.role) {
-        filtered = filtered.filter((u) => u.role === input.role);
+        whereConditions.push(eq(users.role, input.role));
       }
 
+      const allUsers = await db
+        .select()
+        .from(users)
+        .where(and(...whereConditions))
+        .limit(input.take)
+        .offset(input.skip);
+
+      const totalResult = await db
+        .select({ count: sql`COUNT(*)` })
+        .from(users)
+        .where(and(...whereConditions));
+
       return {
-        users: filtered.slice(input.skip, input.skip + input.take),
-        total: filtered.length,
+        users: allUsers,
+        total: totalResult[0]?.count || 0,
       };
     }),
 
