@@ -22,6 +22,7 @@ import {
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
 import { LayoutDashboard, LogOut, PanelLeft, Users, Settings, BarChart3, Zap } from "lucide-react";
+import { useSidebarBadgeCounts } from "@/hooks/useSidebarBadgeCounts";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
@@ -183,6 +184,10 @@ function DashboardLayoutContent({
           <SidebarContent className="gap-0">
             <SidebarMenu className="px-2 py-1">
               {menuItems.map(item => {
+                // Role-based filtering: hide admin-only items for non-admin users
+                if (item.adminOnly && user?.role !== 'admin') {
+                  return null;
+                }
                 const isActive = location === item.path;
                 return (
                   <SidebarMenuItem key={item.path}>
