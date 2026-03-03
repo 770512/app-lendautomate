@@ -18,6 +18,10 @@ import {
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler } from 'chart.js';
+import { Line, Bar } from 'react-chartjs-2';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend, Filler);
 
 
 /**
@@ -233,14 +237,14 @@ export default function DeliveryAnalyticsDashboard() {
         </Card>
       </div>
 
-      {/* Delivery Trend Chart Placeholder */}
+      {/* Delivery Trend Chart */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <LineChart className="w-5 h-5" />
             Delivery Trend
           </CardTitle>
-          <CardDescription>Statement delivery status over time (Chart.js integration ready)</CardDescription>
+          <CardDescription>Statement delivery status over time</CardDescription>
         </CardHeader>
         <CardContent>
           {analyticsLoading ? (
@@ -250,25 +254,65 @@ export default function DeliveryAnalyticsDashboard() {
               <p className="text-gray-500">No data available</p>
             </div>
           ) : (
-            <div className="h-64 bg-gradient-to-br from-blue-50 to-indigo-50 rounded-lg flex items-center justify-center border border-blue-200">
-              <div className="text-center">
-                <LineChart className="w-12 h-12 text-blue-400 mx-auto mb-2" />
-                <p className="text-gray-600 font-medium">Line Chart Visualization</p>
-                <p className="text-sm text-gray-500 mt-1">Showing {chartData.length} data points</p>
-              </div>
+            <div className="h-64">
+              <Line
+                data={{
+                  labels: chartData.map((d: any) => d.date),
+                  datasets: [
+                    {
+                      label: 'Sent',
+                      data: chartData.map((d: any) => d.sent),
+                      borderColor: '#3b82f6',
+                      backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                      tension: 0.4,
+                      fill: true,
+                    },
+                    {
+                      label: 'Viewed',
+                      data: chartData.map((d: any) => d.viewed),
+                      borderColor: '#10b981',
+                      backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                      tension: 0.4,
+                      fill: true,
+                    },
+                    {
+                      label: 'Failed',
+                      data: chartData.map((d: any) => d.failed),
+                      borderColor: '#ef4444',
+                      backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                      tension: 0.4,
+                      fill: true,
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: {
+                    legend: {
+                      position: 'top' as const,
+                    },
+                  },
+                  scales: {
+                    y: {
+                      beginAtZero: true,
+                    },
+                  },
+                }}
+              />
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Fund Comparison Chart Placeholder */}
+      {/* Fund Comparison Chart */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <BarChart3 className="w-5 h-5" />
             Fund Comparison
           </CardTitle>
-          <CardDescription>Delivery performance by fund (Chart.js integration ready)</CardDescription>
+          <CardDescription>Delivery performance by fund</CardDescription>
         </CardHeader>
         <CardContent>
           {analyticsLoading ? (
@@ -278,12 +322,43 @@ export default function DeliveryAnalyticsDashboard() {
               <p className="text-gray-500">No data available</p>
             </div>
           ) : (
-            <div className="h-64 bg-gradient-to-br from-green-50 to-emerald-50 rounded-lg flex items-center justify-center border border-green-200">
-              <div className="text-center">
-                <BarChart3 className="w-12 h-12 text-green-400 mx-auto mb-2" />
-                <p className="text-gray-600 font-medium">Bar Chart Visualization</p>
-                <p className="text-sm text-gray-500 mt-1">Comparing {fundComparison.length} funds</p>
-              </div>
+            <div className="h-64">
+              <Bar
+                data={{
+                  labels: fundComparison.map((f: any) => f.name),
+                  datasets: [
+                    {
+                      label: 'Sent',
+                      data: fundComparison.map((f: any) => f.sent),
+                      backgroundColor: '#3b82f6',
+                    },
+                    {
+                      label: 'Viewed',
+                      data: fundComparison.map((f: any) => f.viewed),
+                      backgroundColor: '#10b981',
+                    },
+                    {
+                      label: 'Failed',
+                      data: fundComparison.map((f: any) => f.failed),
+                      backgroundColor: '#ef4444',
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  plugins: {
+                    legend: {
+                      position: 'top' as const,
+                    },
+                  },
+                  scales: {
+                    y: {
+                      beginAtZero: true,
+                    },
+                  },
+                }}
+              />
             </div>
           )}
         </CardContent>
