@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { router, protectedProcedure } from '../_core/trpc';
-import { db } from '../db';
+import { getDb } from '../db';
 import {
   investorStatements,
   fundPerformanceMetrics,
@@ -46,6 +46,8 @@ export const investorReportingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       try {
+        const db = await getDb();
+        if (!db) throw new Error('Database connection failed');
         const statementId = uuidv4();
 
         // Insert statement record
@@ -109,6 +111,8 @@ export const investorReportingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       try {
+        const db = await getDb();
+        if (!db) throw new Error('Database connection failed');
         const statementIds: string[] = [];
 
         // Insert all statements in batch
@@ -160,6 +164,8 @@ export const investorReportingRouter = router({
     )
     .query(async ({ input, ctx }) => {
       try {
+        const db = await getDb();
+        if (!db) throw new Error('Database connection failed');
         const statements = await db
           .select()
           .from(investorStatements)

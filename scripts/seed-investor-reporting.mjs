@@ -48,8 +48,13 @@ async function seedInvestorReporting() {
   try {
     console.log('🌱 Starting investor reporting seed...\n');
 
-    // Create connection
-    connection = await mysql.createConnection(config);
+    // Create connection with SSL for TiDB Cloud
+    const connectionConfig = {
+      ...config,
+      ssl: {},
+      enableKeepAlive: true,
+    };
+    connection = await mysql.createConnection(connectionConfig);
     console.log('✅ Connected to database\n');
 
     // Get sample data from existing tables
