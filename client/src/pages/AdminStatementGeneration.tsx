@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { AlertCircle, Calendar, FileText, Send, Clock, CheckCircle, AlertTriangle } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -34,6 +34,10 @@ export default function AdminStatementGeneration() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [scheduleFrequency, setScheduleFrequency] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
   const [scheduleDay, setScheduleDay] = useState('28');
+  const [bulkSendProgress, setBulkSendProgress] = useState(0);
+  const [bulkSendTotal, setBulkSendTotal] = useState(0);
+  const [isBulkSending, setIsBulkSending] = useState(false);
+  const [bulkSendStatus, setBulkSendStatus] = useState<'idle' | 'sending' | 'completed' | 'failed'>('idle');
 
   // Fetch funds
   const { data: funds, isLoading: fundsLoading } = trpc.funds.list.useQuery(

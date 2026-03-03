@@ -20,7 +20,7 @@ import {
   Repeat2
 } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/_core/hooks/useAuth';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
