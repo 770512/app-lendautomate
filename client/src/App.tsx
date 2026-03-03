@@ -76,6 +76,10 @@ import ModificationRecommendations from "@/pages/ModificationRecommendations";
 import ApprovalWorkflowDashboard from "@/pages/ApprovalWorkflowDashboard";
 import MobileModificationComparisonPage from "@/pages/MobileModificationComparison";
 import MobileComparisonWithGestures from "@/pages/MobileComparisonWithGestures";
+import DeploymentMonitoringUIWithRollback from "@/pages/DeploymentMonitoringUIWithRollback";
+import AlertThresholdSettings from "@/pages/AlertThresholdSettings";
+import RuleManagementDashboard from "@/pages/RuleManagementDashboard";
+import RulePerformanceUIPageIntegrated from "@/pages/RulePerformanceUIPageIntegrated";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -190,6 +194,10 @@ function Router() {
       <Route path="/approval-workflow" component={() => <ProtectedRoute component={ApprovalWorkflowDashboard} />} />
       <Route path="/mobile/modification-comparison" component={() => <ProtectedRoute component={MobileModificationComparisonPage} />} />
       <Route path="/mobile/comparison-gestures" component={() => <ProtectedRoute component={MobileComparisonWithGestures} />} />
+      <Route path="/admin/alert-thresholds" component={() => <ProtectedRoute component={AlertThresholdSettings} />} />
+      <Route path="/deployments/:id/monitoring" component={() => <ProtectedRoute component={DeploymentMonitoringUIWithRollback} />} />
+      <Route path="/rule-management" component={() => <ProtectedRoute component={RuleManagementDashboard} />} />
+      <Route path="/rule-performance" component={() => <ProtectedRoute component={RulePerformanceUIPageIntegrated} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />

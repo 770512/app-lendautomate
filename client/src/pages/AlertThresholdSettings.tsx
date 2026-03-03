@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Slider } from '@/components/ui/slider';
 import { Badge } from '@/components/ui/badge';
 import { CheckCircle, AlertTriangle, RotateCcw, Save } from 'lucide-react';
+import { useState, useEffect } from 'react';
 
 export interface AlertThresholdSettings {
   approvalRateMin: number;
@@ -23,7 +24,7 @@ const DEFAULT_THRESHOLDS: AlertThresholdSettings = {
   throughputMin: 100,
 };
 
-export function AlertThresholdSettings() {
+function AlertThresholdSettingsPage() {
   const [thresholds, setThresholds] = useState<AlertThresholdSettings>(DEFAULT_THRESHOLDS);
   const [hasChanges, setHasChanges] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -363,3 +364,5 @@ export function AlertThresholdSettings() {
     </div>
   );
 }
+
+export default AlertThresholdSettingsPage;

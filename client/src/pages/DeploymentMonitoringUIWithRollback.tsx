@@ -8,12 +8,13 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { AlertTriangle, RotateCcw, Pause, Play, CheckCircle, Clock } from 'lucide-react';
+import { useState } from 'react';
 
 interface DeploymentMonitoringUIWithRollbackProps {
   deploymentId: string;
 }
 
-export function DeploymentMonitoringUIWithRollback({ deploymentId }: DeploymentMonitoringUIWithRollbackProps) {
+function DeploymentMonitoringUIWithRollbackPage({ deploymentId = 'default' }: Partial<DeploymentMonitoringUIWithRollbackProps>) {
   const [rollbackDialogOpen, setRollbackDialogOpen] = useState(false);
   const [isRollingBack, setIsRollingBack] = useState(false);
   const [rollbackError, setRollbackError] = useState<string | null>(null);
@@ -339,3 +340,5 @@ export function DeploymentMonitoringUIWithRollback({ deploymentId }: DeploymentM
     </div>
   );
 }
+
+export default DeploymentMonitoringUIWithRollbackPage;
