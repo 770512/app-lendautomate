@@ -85,6 +85,58 @@ export default function AdminStatementGeneration() {
     },
   });
 
+  const bulkSendMutation = trpc.statementExport.bulkSendStatements.useMutation({
+    onSuccess: (result) => {
+      setBulkSendStatus('completed');
+      alert(`Successfully sent ${result.successCount} statements. Failed: ${result.failureCount}`);
+      setIsBulkSending(false);
+      setBulkSendProgress(0);
+      setBulkSendTotal(0);
+    },
+    onError: (error) => {
+      setBulkSendStatus('failed');
+      alert(`Error: ${error.message}`);
+      setIsBulkSending(false);
+    },
+  });
+
+  const handleBulkSendStatements = async () => {
+    if (!selectedFund) {
+      alert('Please select a fund');
+      return;
+    }
+
+    if (!history || history.length === 0) {
+      alert('No statements to send');
+      return;
+    }
+
+    setIsBulkSending(true);
+    setBulkSendStatus('sending');
+    setBulkSendTotal(history.length);
+    setBulkSendProgress(0);
+
+    try {
+      // Simulate progress updates
+      const progressInterval = setInterval(() => {
+        setBulkSendProgress((prev) => {
+          if (prev >= history.length - 1) {
+            clearInterval(progressInterval);
+            return history.length;
+          }
+          return prev + 1;
+        });
+      }, 300);
+
+      await bulkSendMutation.mutateAsync({
+        fundId: selectedFund,
+        statementIds: history.map((h: any) => h.id),
+      });
+    } catch (error) {
+      console.error('Error bulk sending statements:', error);
+    }
+  };
+
   const handleGenerateStatements = async () => {
     if (!selectedFund) {
       alert('Please select a fund');
@@ -257,6 +309,24 @@ export default function AdminStatementGeneration() {
                   </div>
                 </div>
 
+                {/* Progress Bar */}
+                {isBulkSending && (
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-medium">Sending statements...</span>
+                      <span className="text-gray-600">{bulkSendProgress} of {bulkSendTotal}</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2">
+                      <div
+                        className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                        style={{
+                          width: `${bulkSendTotal > 0 ? (bulkSendProgress / bulkSendTotal) * 100 : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {/* Action Buttons */}
                 <div className="flex gap-3">
                   <Button
@@ -267,9 +337,13 @@ export default function AdminStatementGeneration() {
                     <FileText className="w-4 h-4 mr-2" />
                     {isGenerating ? 'Generating...' : 'Generate Statements'}
                   </Button>
-                  <Button variant="outline" className="flex-1">
+                  <Button
+                    onClick={handleBulkSendStatements}
+                    disabled={isBulkSending || !selectedFund || !history || history.length === 0}
+                    className="flex-1"
+                  >
                     <Send className="w-4 h-4 mr-2" />
-                    Send to Investors
+                    {isBulkSending ? `Sending (${bulkSendProgress}/${bulkSendTotal})...` : 'Send to Investors'}
                   </Button>
                 </div>
               </CardContent>
