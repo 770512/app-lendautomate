@@ -9,7 +9,8 @@ import {
   statementCapitalCalls,
 } from '../../drizzle/schema_investor_reporting';
 import { eq, and, gte, lte, desc, asc } from 'drizzle-orm';
-import { v4 as uuidv4 } from 'uuid';
+// ID generation helper
+const generateId = () => `stmt_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
 /**
  * Investor Reporting Router
@@ -48,7 +49,7 @@ export const investorReportingRouter = router({
       try {
         const db = await getDb();
         if (!db) throw new Error('Database connection failed');
-        const statementId = uuidv4();
+        const statementId = generateId();
 
         // Insert statement record
         const statement = await db.insert(investorStatements).values({
@@ -117,7 +118,7 @@ export const investorReportingRouter = router({
 
         // Insert all statements in batch
         for (const stmt of input.statements) {
-          const statementId = uuidv4();
+          const statementId = generateId();
           statementIds.push(statementId);
 
           await db.insert(investorStatements).values({
@@ -296,7 +297,7 @@ export const investorReportingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       try {
-        const scheduleId = uuidv4();
+        const scheduleId = generateId();
 
         // Calculate next scheduled date based on frequency
         const now = new Date();
@@ -435,7 +436,7 @@ export const investorReportingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       try {
-        const distributionId = uuidv4();
+        const distributionId = generateId();
 
         await db.insert(statementDistributions).values({
           id: distributionId,
@@ -478,7 +479,7 @@ export const investorReportingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       try {
-        const capitalCallId = uuidv4();
+        const capitalCallId = generateId();
 
         await db.insert(statementCapitalCalls).values({
           id: capitalCallId,
