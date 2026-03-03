@@ -185,7 +185,7 @@ Provide a JSON response with:
     }),
 
   /**
-   * Get underwriting decision based on risk score and rules
+   * Get underwriting decision based on dynamic rules
    */
   getUnderwritingDecision: protectedProcedure
     .input(
@@ -195,42 +195,63 @@ Provide a JSON response with:
         loanAmount: z.number(),
         loanTerm: z.number(),
         creditScore: z.number().optional(),
+        employmentStatus: z.string().optional(),
+        loanPurpose: z.string().optional(),
       })
     )
     .query(async ({ input, ctx }) => {
       try {
-        // Apply underwriting rules
+        // Fetch all active rules ordered by priority
+        const rules = await db.query.underwritingRules.findMany({
+          where: (rules, { eq }) => eq(rules.isActive, true),
+          orderBy: (rules, { asc }) => [asc(rules.priority)],
+        });
+
         let decision: 'approved' | 'rejected' | 'manual_review' = 'manual_review';
-        let reason = '';
+        let reason = 'No matching rules found';
+        let matchedRuleId = '';
 
-        // Rule 1: Credit score threshold
-        if (input.creditScore && input.creditScore < 600) {
-          decision = 'rejected';
-          reason = 'Credit score below minimum threshold (600)';
-        }
+        // Evaluate rules in priority order
+        for (const rule of rules) {
+          const conditions = JSON.parse(rule.conditions || '{}');
+          let ruleMatches = true;
 
-        // Rule 2: Risk score thresholds
-        if (input.riskScore < 30) {
-          decision = 'approved';
-          reason = 'Low risk score - auto-approved';
-        } else if (input.riskScore > 80) {
-          decision = 'rejected';
-          reason = 'High risk score - auto-rejected';
-        } else if (input.riskScore >= 30 && input.riskScore <= 80) {
-          decision = 'manual_review';
-          reason = 'Medium risk score - requires manual review';
-        }
+          // Check all conditions
+          if (conditions.minRiskScore !== undefined && input.riskScore < conditions.minRiskScore) {
+            ruleMatches = false;
+          }
+          if (conditions.maxRiskScore !== undefined && input.riskScore > conditions.maxRiskScore) {
+            ruleMatches = false;
+          }
+          if (conditions.minCreditScore !== undefined && input.creditScore && input.creditScore < conditions.minCreditScore) {
+            ruleMatches = false;
+          }
+          if (conditions.maxLoanAmount !== undefined && input.loanAmount > conditions.maxLoanAmount) {
+            ruleMatches = false;
+          }
+          if (conditions.minLoanAmount !== undefined && input.loanAmount < conditions.minLoanAmount) {
+            ruleMatches = false;
+          }
+          if (conditions.minLoanTerm !== undefined && input.loanTerm < conditions.minLoanTerm) {
+            ruleMatches = false;
+          }
+          if (conditions.maxLoanTerm !== undefined && input.loanTerm > conditions.maxLoanTerm) {
+            ruleMatches = false;
+          }
+          if (conditions.employmentStatus && input.employmentStatus && !conditions.employmentStatus.includes(input.employmentStatus)) {
+            ruleMatches = false;
+          }
+          if (conditions.loanPurpose && input.loanPurpose && !conditions.loanPurpose.includes(input.loanPurpose)) {
+            ruleMatches = false;
+          }
 
-        // Rule 3: Loan amount limits
-        if (input.loanAmount > 500000) {
-          decision = 'manual_review';
-          reason = 'Loan amount exceeds automated approval limit';
-        }
-
-        // Rule 4: Loan term validation
-        if (input.loanTerm > 360) {
-          decision = 'rejected';
-          reason = 'Loan term exceeds maximum allowed (30 years)';
+          // If rule matches, apply decision
+          if (ruleMatches) {
+            decision = rule.ruleType as 'approved' | 'rejected' | 'manual_review';
+            reason = `Matched rule: ${rule.name}`;
+            matchedRuleId = rule.id;
+            break; // First matching rule wins
+          }
         }
 
         // Store decision
