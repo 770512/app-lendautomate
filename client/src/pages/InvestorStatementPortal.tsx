@@ -105,14 +105,66 @@ export default function InvestorStatementPortal() {
     setShowDetailModal(true);
   };
 
-  const handleDownloadPDF = (statement: any) => {
-    // TODO: Implement PDF download
-    console.log('Download PDF for statement:', statement.id);
+  const downloadPDFMutation = trpc.statementExport.downloadPDF.useMutation({
+    onSuccess: (data) => {
+      const link = document.createElement('a');
+      link.href = data.url;
+      link.download = data.filename;
+      link.click();
+    },
+    onError: (error) => {
+      alert(`Error downloading PDF: ${error.message}`);
+    },
+  });
+
+  const sendEmailMutation = trpc.statementExport.sendViaEmail.useMutation({
+    onSuccess: () => {
+      alert('Statement sent successfully!');
+    },
+    onError: (error) => {
+      alert(`Error sending email: ${error.message}`);
+    },
+  });
+
+  const handleDownloadPDF = async (statement: any) => {
+    try {
+      await downloadPDFMutation.mutateAsync({
+        statementId: statement.id,
+        fundName: statement.fundName,
+        investorName: statement.investorName,
+        statementDate: new Date(statement.statementDate),
+        statementPeriodStart: new Date(statement.statementPeriodStart),
+        statementPeriodEnd: new Date(statement.statementPeriodEnd),
+        capitalContributed: statement.capitalContributed,
+        capitalDistributed: statement.capitalDistributed,
+        currentNAV: statement.currentNAV,
+        totalReturn: statement.totalReturn,
+        irr: statement.irr,
+      });
+    } catch (error) {
+      console.error('Error downloading PDF:', error);
+    }
   };
 
-  const handleEmailStatement = (statement: any) => {
-    // TODO: Implement email functionality
-    console.log('Email statement:', statement.id);
+  const handleEmailStatement = async (statement: any) => {
+    try {
+      await sendEmailMutation.mutateAsync({
+        statementId: statement.id,
+        investorEmail: user?.email || '',
+        investorName: statement.investorName,
+        fundName: statement.fundName,
+        statementDate: new Date(statement.statementDate),
+        statementPeriodStart: new Date(statement.statementPeriodStart),
+        statementPeriodEnd: new Date(statement.statementPeriodEnd),
+        capitalContributed: statement.capitalContributed,
+        capitalDistributed: statement.capitalDistributed,
+        currentNAV: statement.currentNAV,
+        totalReturn: statement.totalReturn,
+        irr: statement.irr,
+      });
+    } catch (error) {
+      console.error('Error sending email:', error);
+    }
   };
 
   if (isLoading) {
