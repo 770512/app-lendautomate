@@ -71,6 +71,9 @@ import ESignQueue from "@/pages/ESignQueue";
 import ReminderAnalytics from "@/pages/ReminderAnalytics";
 import FeeAnalytics from "@/pages/FeeAnalytics";
 import EmailAnalytics from "@/pages/EmailAnalytics";
+import ModificationComparison from "@/pages/ModificationComparison";
+import ModificationRecommendations from "@/pages/ModificationRecommendations";
+import ApprovalWorkflowDashboard from "@/pages/ApprovalWorkflowDashboard";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -180,6 +183,9 @@ function Router() {
       <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
       <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
+      <Route path="/modification-comparison" component={() => <ProtectedRoute component={ModificationComparison} />} />
+      <Route path="/modification-recommendations" component={() => <ProtectedRoute component={ModificationRecommendations} />} />
+      <Route path="/approval-workflow" component={() => <ProtectedRoute component={ApprovalWorkflowDashboard} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />
