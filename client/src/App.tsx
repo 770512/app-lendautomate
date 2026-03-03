@@ -74,6 +74,8 @@ import EmailAnalytics from "@/pages/EmailAnalytics";
 import ModificationComparison from "@/pages/ModificationComparison";
 import ModificationRecommendations from "@/pages/ModificationRecommendations";
 import ApprovalWorkflowDashboard from "@/pages/ApprovalWorkflowDashboard";
+import MobileModificationComparisonPage from "@/pages/MobileModificationComparison";
+import MobileComparisonWithGestures from "@/pages/MobileComparisonWithGestures";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -186,6 +188,8 @@ function Router() {
       <Route path="/modification-comparison" component={() => <ProtectedRoute component={ModificationComparison} />} />
       <Route path="/modification-recommendations" component={() => <ProtectedRoute component={ModificationRecommendations} />} />
       <Route path="/approval-workflow" component={() => <ProtectedRoute component={ApprovalWorkflowDashboard} />} />
+      <Route path="/mobile/modification-comparison" component={() => <ProtectedRoute component={MobileModificationComparisonPage} />} />
+      <Route path="/mobile/comparison-gestures" component={() => <ProtectedRoute component={MobileComparisonWithGestures} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />
