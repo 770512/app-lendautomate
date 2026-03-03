@@ -71,21 +71,6 @@ import ESignQueue from "@/pages/ESignQueue";
 import ReminderAnalytics from "@/pages/ReminderAnalytics";
 import FeeAnalytics from "@/pages/FeeAnalytics";
 import EmailAnalytics from "@/pages/EmailAnalytics";
-import ModificationComparison from "@/pages/ModificationComparison";
-import ModificationRecommendations from "@/pages/ModificationRecommendations";
-import ApprovalWorkflowDashboard from "@/pages/ApprovalWorkflowDashboard";
-import MobileModificationComparisonPage from "@/pages/MobileModificationComparison";
-import MobileComparisonWithGestures from "@/pages/MobileComparisonWithGestures";
-import DeploymentMonitoringUIWithRollback from "@/pages/DeploymentMonitoringUIWithRollback";
-import AlertThresholdSettings from "@/pages/AlertThresholdSettings";
-import RuleManagementDashboard from "@/pages/RuleManagementDashboard";
-import RulePerformanceUIPageIntegrated from "@/pages/RulePerformanceUIPageIntegrated";
-import RuleManagementDashboardWithHelp from "@/pages/RuleManagementDashboardWithHelp";
-import AdminUserManagement from "@/pages/AdminUserManagement";
-import AdminActivityDashboard from "@/pages/AdminActivityDashboard";
-import AdminUserManagementIntegrated from "@/pages/AdminUserManagementIntegrated";
-import AdminActivityDashboardIntegrated from "@/pages/AdminActivityDashboardIntegrated";
-import APIKeyManagement from "@/pages/APIKeyManagement";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -159,57 +144,6 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
   );
 }
 
-/**
- * AdminProtectedRoute: Restricts access to admin-only pages
- * Checks user role and redirects non-admin users
- */
-function AdminProtectedRoute({ component: Component }: { component: React.ComponentType }) {
-  const { localUser } = useLocalAuth();
-  const [, navigate] = useLocation();
-
-  // OAuth session check
-  const meQuery = trpc.auth.me.useQuery(undefined, {
-    retry: false,
-    refetchOnWindowFocus: false,
-    enabled: !localUser,
-  });
-
-  const oauthUser = meQuery.data;
-  const isAuthenticated = !!localUser || !!oauthUser;
-  const isLoading = !localUser && meQuery.isLoading;
-  const isAdmin = localUser?.role === 'admin' || oauthUser?.role === 'admin';
-
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      navigate("/login");
-    }
-  }, [isLoading, isAuthenticated, navigate]);
-
-  // Redirect to dashboard if not admin
-  useEffect(() => {
-    if (!isLoading && isAuthenticated && !isAdmin) {
-      navigate("/dashboard");
-    }
-  }, [isLoading, isAuthenticated, isAdmin, navigate]);
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated || !isAdmin) return null;
-
-  return (
-    <AppLayout>
-      <Component />
-    </AppLayout>
-  );
-}
-
 function Router() {
   return (
     <Switch>
@@ -246,19 +180,6 @@ function Router() {
       <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
       <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
-      <Route path="/modification-comparison" component={() => <ProtectedRoute component={ModificationComparison} />} />
-      <Route path="/modification-recommendations" component={() => <ProtectedRoute component={ModificationRecommendations} />} />
-      <Route path="/approval-workflow" component={() => <ProtectedRoute component={ApprovalWorkflowDashboard} />} />
-      <Route path="/mobile/modification-comparison" component={() => <ProtectedRoute component={MobileModificationComparisonPage} />} />
-      <Route path="/mobile/comparison-gestures" component={() => <ProtectedRoute component={MobileComparisonWithGestures} />} />
-      <Route path="/admin/alert-thresholds" component={() => <ProtectedRoute component={AlertThresholdSettings} />} />
-      <Route path="/deployments/:id/monitoring" component={() => <ProtectedRoute component={DeploymentMonitoringUIWithRollback} />} />
-      <Route path="/rule-management" component={() => <AdminProtectedRoute component={RuleManagementDashboardWithHelp} />} />
-      <Route path="/rule-performance" component={() => <AdminProtectedRoute component={RulePerformanceUIPageIntegrated} />} />
-      <Route path="/admin/users" component={() => <AdminProtectedRoute component={AdminUserManagementIntegrated} />} />
-      <Route path="/admin/activity" component={() => <AdminProtectedRoute component={AdminActivityDashboardIntegrated} />} />
-      <Route path="/admin/api-keys" component={() => <AdminProtectedRoute component={APIKeyManagement} />} />
-      <Route path="/admin/rules-help" component={() => <AdminProtectedRoute component={RuleManagementDashboardWithHelp} />} />
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />
