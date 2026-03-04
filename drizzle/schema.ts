@@ -3160,3 +3160,193 @@ export const emailCampaigns = mysqlTable("email_campaigns", {
 ]);
 export type EmailCampaign = typeof emailCampaigns.$inferSelect;
 export type InsertEmailCampaign = typeof emailCampaigns.$inferInsert;
+
+
+// ── Performance Analytics ────────────────────────────────────────────────────
+// Tracks officer performance metrics and analytics for predictive coaching
+export const performanceAnalytics = mysqlTable("performance_analytics", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  officerId: int("officerId").notNull().references(() => users.id),
+  metricType: mysqlEnum("metricType", ["approval_speed", "quality_score", "bonus_earned", "error_rate", "rework_count"]).notNull(),
+  baseline: decimal("baseline", { precision: 10, scale: 2 }).notNull(),
+  current: decimal("current", { precision: 10, scale: 2 }).notNull(),
+  trend: decimal("trend", { precision: 5, scale: 2 }), // Percentage change
+  interventionType: mysqlEnum("interventionType", ["training", "mentorship", "coaching", "process_review", "none"]).default("none"),
+  interventionStatus: mysqlEnum("interventionStatus", ["recommended", "active", "completed", "declined"]).default("recommended"),
+  predictedImprovement: decimal("predictedImprovement", { precision: 5, scale: 2 }), // Expected improvement percentage
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_analytics_tenantId").on(t.tenantId),
+  index("idx_analytics_officerId").on(t.officerId),
+  index("idx_analytics_metricType").on(t.metricType),
+  index("idx_analytics_interventionStatus").on(t.interventionStatus),
+  uniqueIndex("idx_analytics_unique").on(t.tenantId, t.officerId, t.metricType),
+]);
+export type PerformanceAnalytic = typeof performanceAnalytics.$inferSelect;
+export type InsertPerformanceAnalytic = typeof performanceAnalytics.$inferInsert;
+
+// ── Coaching Interventions ──────────────────────────────────────────────────
+// Tracks coaching interventions recommended for officers
+export const coachingInterventions = mysqlTable("coaching_interventions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  officerId: int("officerId").notNull().references(() => users.id),
+  coachId: int("coachId").references(() => users.id), // Manager/coach assigned
+  interventionType: mysqlEnum("interventionType", ["training", "mentorship", "coaching", "process_review"]).notNull(),
+  recommendedTraining: varchar("recommendedTraining", { length: 255 }),
+  expectedImprovement: decimal("expectedImprovement", { precision: 5, scale: 2 }), // Expected improvement percentage
+  status: mysqlEnum("status", ["recommended", "accepted", "in_progress", "completed", "declined"]).default("recommended"),
+  startDate: timestamp("startDate"),
+  completionDate: timestamp("completionDate"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_interventions_tenantId").on(t.tenantId),
+  index("idx_interventions_officerId").on(t.officerId),
+  index("idx_interventions_coachId").on(t.coachId),
+  index("idx_interventions_status").on(t.status),
+]);
+export type CoachingIntervention = typeof coachingInterventions.$inferSelect;
+export type InsertCoachingIntervention = typeof coachingInterventions.$inferInsert;
+
+// ── Mentorship Programs ─────────────────────────────────────────────────────
+// Tracks mentorship relationships between officers
+export const mentorshipPrograms = mysqlTable("mentorship_programs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  mentorId: int("mentorId").notNull().references(() => users.id),
+  menteeId: int("menteeId").notNull().references(() => users.id),
+  status: mysqlEnum("status", ["active", "completed", "paused", "cancelled"]).default("active"),
+  focusArea: varchar("focusArea", { length: 255 }), // e.g., "Quality Improvement", "Speed Optimization"
+  startDate: timestamp("startDate").defaultNow().notNull(),
+  endDate: timestamp("endDate"),
+  expectedDuration: int("expectedDuration"), // Days
+  knowledgeTransferScore: decimal("knowledgeTransferScore", { precision: 5, scale: 2 }), // 0-100
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_mentorship_tenantId").on(t.tenantId),
+  index("idx_mentorship_mentorId").on(t.mentorId),
+  index("idx_mentorship_menteeId").on(t.menteeId),
+  index("idx_mentorship_status").on(t.status),
+  uniqueIndex("idx_mentorship_unique").on(t.tenantId, t.mentorId, t.menteeId),
+]);
+export type MentorshipProgram = typeof mentorshipPrograms.$inferSelect;
+export type InsertMentorshipProgram = typeof mentorshipPrograms.$inferInsert;
+
+// ── Mentorship Sessions ─────────────────────────────────────────────────────
+// Tracks individual mentorship sessions
+export const mentorshipSessions = mysqlTable("mentorship_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  programId: int("programId").notNull().references(() => mentorshipPrograms.id),
+  sessionDate: timestamp("sessionDate").notNull(),
+  duration: int("duration").notNull(), // Minutes
+  topic: varchar("topic", { length: 255 }).notNull(),
+  notes: text("notes"),
+  knowledgeTransferScore: decimal("knowledgeTransferScore", { precision: 5, scale: 2 }), // 0-100
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_sessions_programId").on(t.programId),
+  index("idx_sessions_sessionDate").on(t.sessionDate),
+]);
+export type MentorshipSession = typeof mentorshipSessions.$inferSelect;
+export type InsertMentorshipSession = typeof mentorshipSessions.$inferInsert;
+
+// ── Mentorship Feedback ─────────────────────────────────────────────────────
+// Tracks feedback on mentorship sessions
+export const mentorshipFeedback = mysqlTable("mentorship_feedback", {
+  id: int("id").autoincrement().primaryKey(),
+  sessionId: int("sessionId").notNull().references(() => mentorshipSessions.id),
+  feedbackType: mysqlEnum("feedbackType", ["mentor_to_mentee", "mentee_to_mentor", "manager_review"]).notNull(),
+  rating: int("rating").notNull(), // 1-5
+  comments: text("comments"),
+  createdBy: int("createdBy").notNull().references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_feedback_sessionId").on(t.sessionId),
+  index("idx_feedback_feedbackType").on(t.feedbackType),
+  index("idx_feedback_createdBy").on(t.createdBy),
+]);
+export type MentorshipFeedback = typeof mentorshipFeedback.$inferSelect;
+export type InsertMentorshipFeedback = typeof mentorshipFeedback.$inferInsert;
+
+// ── Bonus Payroll Batches ───────────────────────────────────────────────────
+// Tracks bonus payroll batch processing
+export const bonusPayrollBatches = mysqlTable("bonus_payroll_batches", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  batchDate: timestamp("batchDate").notNull(),
+  totalAmount: decimal("totalAmount", { precision: 15, scale: 2 }).notNull(),
+  totalTaxWithholding: decimal("totalTaxWithholding", { precision: 15, scale: 2 }).notNull(),
+  totalNetAmount: decimal("totalNetAmount", { precision: 15, scale: 2 }).notNull(),
+  status: mysqlEnum("status", ["draft", "pending_approval", "approved", "processing", "completed", "failed"]).default("draft"),
+  payrollIntegrationId: varchar("payrollIntegrationId", { length: 255 }), // Reference to external payroll system
+  payrollProvider: mysqlEnum("payrollProvider", ["adp", "guidepoint", "bamboohr", "rippling", "manual"]).default("manual"),
+  processedAt: timestamp("processedAt"),
+  notes: text("notes"),
+  createdBy: int("createdBy").notNull().references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_batches_tenantId").on(t.tenantId),
+  index("idx_batches_batchDate").on(t.batchDate),
+  index("idx_batches_status").on(t.status),
+  index("idx_batches_payrollProvider").on(t.payrollProvider),
+]);
+export type BonusPayrollBatch = typeof bonusPayrollBatches.$inferSelect;
+export type InsertBonusPayrollBatch = typeof bonusPayrollBatches.$inferInsert;
+
+// ── Bonus Payroll Items ─────────────────────────────────────────────────────
+// Individual bonus items in a payroll batch
+export const bonusPayrollItems = mysqlTable("bonus_payroll_items", {
+  id: int("id").autoincrement().primaryKey(),
+  batchId: int("batchId").notNull().references(() => bonusPayrollBatches.id),
+  officerId: int("officerId").notNull().references(() => users.id),
+  bonusAmount: decimal("bonusAmount", { precision: 15, scale: 2 }).notNull(),
+  federalTaxWithholding: decimal("federalTaxWithholding", { precision: 15, scale: 2 }).default(0),
+  stateTaxWithholding: decimal("stateTaxWithholding", { precision: 15, scale: 2 }).default(0),
+  ficaWithholding: decimal("ficaWithholding", { precision: 15, scale: 2 }).default(0),
+  totalTaxWithholding: decimal("totalTaxWithholding", { precision: 15, scale: 2 }).notNull(),
+  netAmount: decimal("netAmount", { precision: 15, scale: 2 }).notNull(),
+  status: mysqlEnum("status", ["pending", "approved", "processing", "completed", "failed", "reversed"]).default("pending"),
+  paymentMethod: mysqlEnum("paymentMethod", ["direct_deposit", "check", "wire_transfer"]).default("direct_deposit"),
+  processedAt: timestamp("processedAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_items_batchId").on(t.batchId),
+  index("idx_items_officerId").on(t.officerId),
+  index("idx_items_status").on(t.status),
+]);
+export type BonusPayrollItem = typeof bonusPayrollItems.$inferSelect;
+export type InsertBonusPayrollItem = typeof bonusPayrollItems.$inferInsert;
+
+// ── W2 Tax Records ──────────────────────────────────────────────────────────
+// Tracks W2 tax records for bonus payouts
+export const w2TaxRecords = mysqlTable("w2_tax_records", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  officerId: int("officerId").notNull().references(() => users.id),
+  taxYear: int("taxYear").notNull(),
+  grossBonusAmount: decimal("grossBonusAmount", { precision: 15, scale: 2 }).notNull(),
+  federalTaxWithheld: decimal("federalTaxWithheld", { precision: 15, scale: 2 }).notNull(),
+  stateTaxWithheld: decimal("stateTaxWithheld", { precision: 15, scale: 2 }).notNull(),
+  ficaWithheld: decimal("ficaWithheld", { precision: 15, scale: 2 }).notNull(),
+  totalTaxWithheld: decimal("totalTaxWithheld", { precision: 15, scale: 2 }).notNull(),
+  w2FormGenerated: boolean("w2FormGenerated").default(false),
+  w2FiledDate: timestamp("w2FiledDate"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_w2_tenantId").on(t.tenantId),
+  index("idx_w2_officerId").on(t.officerId),
+  index("idx_w2_taxYear").on(t.taxYear),
+  uniqueIndex("idx_w2_unique").on(t.tenantId, t.officerId, t.taxYear),
+]);
+export type W2TaxRecord = typeof w2TaxRecords.$inferSelect;
+export type InsertW2TaxRecord = typeof w2TaxRecords.$inferInsert;

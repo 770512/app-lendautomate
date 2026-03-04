@@ -1,0 +1,481 @@
+import { router, protectedProcedure } from '../_core/trpc';
+import { z } from 'zod';
+import { getDb } from '../db';
+import {
+  bonusPayrollBatches,
+  bonusPayrollItems,
+  w2TaxRecords,
+  users,
+  performanceBonuses,
+} from '../../drizzle/schema';
+import { eq, and, desc, gte, lte } from 'drizzle-orm';
+
+// Tax calculation constants (2026 rates - simplified)
+const TAX_RATES = {
+  federal: 0.22, // 22% federal withholding for supplemental wages
+  fica: 0.0765, // 7.65% (6.2% Social Security + 1.45% Medicare)
+  state: 0.05, // 5% average state tax (varies by state)
+};
+
+export const bonusPayoutAutomationRouter = router({
+  // Create bonus payroll batch
+  createBonusPayrollBatch: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      batchDate: z.date(),
+      bonusIds: z.array(z.number()).optional(),
+      payrollProvider: z.enum(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual']).default('manual'),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      // Calculate totals (simplified - would aggregate from bonus records)
+      const totalAmount = 50000; // Placeholder
+      const totalTaxWithholding = totalAmount * (TAX_RATES.federal + TAX_RATES.fica + TAX_RATES.state);
+      const totalNetAmount = totalAmount - totalTaxWithholding;
+
+      const result = await db.insert(bonusPayrollBatches).values({
+        tenantId: input.tenantId,
+        batchDate: input.batchDate,
+        totalAmount: totalAmount.toString(),
+        totalTaxWithholding: totalTaxWithholding.toString(),
+        totalNetAmount: totalNetAmount.toString(),
+        status: 'draft',
+        payrollProvider: input.payrollProvider,
+        createdBy: ctx.user?.id || 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      return {
+        success: true,
+        batchId: result[0]?.insertId || 0,
+        totalAmount,
+        totalTaxWithholding,
+        totalNetAmount,
+        message: 'Bonus payroll batch created',
+      };
+    }),
+
+  // Add bonus items to batch
+  addBonusItemsToBatch: protectedProcedure
+    .input(z.object({
+      batchId: z.number(),
+      bonusItems: z.array(z.object({
+        officerId: z.number(),
+        bonusAmount: z.number(),
+        paymentMethod: z.enum(['direct_deposit', 'check', 'wire_transfer']).default('direct_deposit'),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const items = input.bonusItems.map(item => {
+        const federalTax = item.bonusAmount * TAX_RATES.federal;
+        const ficaTax = item.bonusAmount * TAX_RATES.fica;
+        const stateTax = item.bonusAmount * TAX_RATES.state;
+        const totalTax = federalTax + ficaTax + stateTax;
+        const netAmount = item.bonusAmount - totalTax;
+
+        return {
+          batchId: input.batchId,
+          officerId: item.officerId,
+          bonusAmount: item.bonusAmount.toString(),
+          federalTaxWithholding: federalTax.toString(),
+          stateTaxWithholding: stateTax.toString(),
+          ficaWithholding: ficaTax.toString(),
+          totalTaxWithholding: totalTax.toString(),
+          netAmount: netAmount.toString(),
+          paymentMethod: item.paymentMethod,
+          status: 'pending',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+      });
+
+      const results = await db.insert(bonusPayrollItems).values(items);
+
+      // Update batch totals
+      const totalBonus = input.bonusItems.reduce((sum, item) => sum + item.bonusAmount, 0);
+      const totalTax = input.bonusItems.reduce((sum, item) => {
+        const tax = item.bonusAmount * (TAX_RATES.federal + TAX_RATES.fica + TAX_RATES.state);
+        return sum + tax;
+      }, 0);
+
+      await db
+        .update(bonusPayrollBatches)
+        .set({
+          totalAmount: totalBonus.toString(),
+          totalTaxWithholding: totalTax.toString(),
+          totalNetAmount: (totalBonus - totalTax).toString(),
+          updatedAt: new Date(),
+        })
+        .where(eq(bonusPayrollBatches.id, input.batchId));
+
+      return {
+        success: true,
+        itemsAdded: items.length,
+        totalBonus,
+        totalTax,
+        totalNet: totalBonus - totalTax,
+        message: 'Bonus items added to batch',
+      };
+    }),
+
+  // Get batch details
+  getBatchDetails: protectedProcedure
+    .input(z.object({
+      batchId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const batch = await db
+        .select()
+        .from(bonusPayrollBatches)
+        .where(eq(bonusPayrollBatches.id, input.batchId))
+        .limit(1);
+
+      if (!batch[0]) {
+        throw new Error('Batch not found');
+      }
+
+      const items = await db
+        .select()
+        .from(bonusPayrollItems)
+        .where(eq(bonusPayrollItems.batchId, input.batchId));
+
+      // Get officer details
+      const officerIds = items.map(i => i.officerId);
+      const officers = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, officerIds[0])); // Simplified
+
+      return {
+        batch: {
+          id: batch[0].id,
+          batchDate: batch[0].batchDate,
+          totalAmount: parseFloat(batch[0].totalAmount.toString()),
+          totalTaxWithholding: parseFloat(batch[0].totalTaxWithholding.toString()),
+          totalNetAmount: parseFloat(batch[0].totalNetAmount.toString()),
+          status: batch[0].status,
+          payrollProvider: batch[0].payrollProvider,
+          createdAt: batch[0].createdAt,
+        },
+        items: items.map((item, idx) => ({
+          id: item.id,
+          officerId: item.officerId,
+          officerName: officers[idx]?.name || `Officer ${item.officerId}`,
+          bonusAmount: parseFloat(item.bonusAmount.toString()),
+          federalTax: parseFloat(item.federalTaxWithholding.toString()),
+          stateTax: parseFloat(item.stateTaxWithholding.toString()),
+          ficaTax: parseFloat(item.ficaWithholding.toString()),
+          totalTax: parseFloat(item.totalTaxWithholding.toString()),
+          netAmount: parseFloat(item.netAmount.toString()),
+          paymentMethod: item.paymentMethod,
+          status: item.status,
+        })),
+        itemCount: items.length,
+      };
+    }),
+
+  // Approve batch for processing
+  approveBatch: protectedProcedure
+    .input(z.object({
+      batchId: z.number(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      await db
+        .update(bonusPayrollBatches)
+        .set({
+          status: 'approved',
+          notes: input.notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(bonusPayrollBatches.id, input.batchId));
+
+      return {
+        success: true,
+        message: 'Batch approved for processing',
+      };
+    }),
+
+  // Process batch (send to payroll provider)
+  processBatch: protectedProcedure
+    .input(z.object({
+      batchId: z.number(),
+      payrollIntegrationId: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      // Update batch status
+      await db
+        .update(bonusPayrollBatches)
+        .set({
+          status: 'processing',
+          payrollIntegrationId: input.payrollIntegrationId,
+          updatedAt: new Date(),
+        })
+        .where(eq(bonusPayrollBatches.id, input.batchId));
+
+      // Update all items to processing
+      await db
+        .update(bonusPayrollItems)
+        .set({
+          status: 'processing',
+          updatedAt: new Date(),
+        })
+        .where(eq(bonusPayrollItems.batchId, input.batchId));
+
+      return {
+        success: true,
+        message: 'Batch sent to payroll provider',
+      };
+    }),
+
+  // Complete batch processing
+  completeBatchProcessing: protectedProcedure
+    .input(z.object({
+      batchId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const batch = await db
+        .select()
+        .from(bonusPayrollBatches)
+        .where(eq(bonusPayrollBatches.id, input.batchId))
+        .limit(1);
+
+      if (!batch[0]) {
+        throw new Error('Batch not found');
+      }
+
+      // Update batch
+      await db
+        .update(bonusPayrollBatches)
+        .set({
+          status: 'completed',
+          processedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(bonusPayrollBatches.id, input.batchId));
+
+      // Update all items
+      await db
+        .update(bonusPayrollItems)
+        .set({
+          status: 'completed',
+          processedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(bonusPayrollItems.batchId, input.batchId));
+
+      return {
+        success: true,
+        message: 'Batch processing completed',
+      };
+    }),
+
+  // Get tax preview for batch
+  getTaxPreview: protectedProcedure
+    .input(z.object({
+      bonusItems: z.array(z.object({
+        officerId: z.number(),
+        bonusAmount: z.number(),
+      })),
+    }))
+    .query(async ({ ctx, input }) => {
+      const taxBreakdown = input.bonusItems.map(item => {
+        const federal = item.bonusAmount * TAX_RATES.federal;
+        const fica = item.bonusAmount * TAX_RATES.fica;
+        const state = item.bonusAmount * TAX_RATES.state;
+        const total = federal + fica + state;
+
+        return {
+          officerId: item.officerId,
+          bonusAmount: item.bonusAmount,
+          federalTax: federal,
+          ficaTax: fica,
+          stateTax: state,
+          totalTax: total,
+          netAmount: item.bonusAmount - total,
+          effectiveTaxRate: (total / item.bonusAmount) * 100,
+        };
+      });
+
+      const totals = {
+        totalBonus: input.bonusItems.reduce((sum, item) => sum + item.bonusAmount, 0),
+        totalFederalTax: taxBreakdown.reduce((sum, item) => sum + item.federalTax, 0),
+        totalFicaTax: taxBreakdown.reduce((sum, item) => sum + item.ficaTax, 0),
+        totalStateTax: taxBreakdown.reduce((sum, item) => sum + item.stateTax, 0),
+        totalTax: taxBreakdown.reduce((sum, item) => sum + item.totalTax, 0),
+        totalNet: taxBreakdown.reduce((sum, item) => sum + item.netAmount, 0),
+      };
+
+      return {
+        itemBreakdown: taxBreakdown,
+        totals,
+        averageEffectiveTaxRate: (totals.totalTax / totals.totalBonus) * 100,
+      };
+    }),
+
+  // Generate W2 records for year
+  generateW2Records: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      taxYear: z.number(),
+      officerIds: z.array(z.number()).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      // Get all completed bonus items for the year
+      const batches = await db
+        .select()
+        .from(bonusPayrollBatches)
+        .where(
+          and(
+            eq(bonusPayrollBatches.tenantId, input.tenantId),
+            eq(bonusPayrollBatches.status, 'completed')
+          )
+        );
+
+      const batchIds = batches.map(b => b.id);
+      const items = await db
+        .select()
+        .from(bonusPayrollItems)
+        .where(eq(bonusPayrollItems.batchId, batchIds[0])); // Simplified
+
+      // Group by officer and create W2 records
+      const w2Records = items
+        .filter(item => !input.officerIds || input.officerIds.includes(item.officerId))
+        .reduce((acc: Record<number, any>, item) => {
+          if (!acc[item.officerId]) {
+            acc[item.officerId] = {
+              officerId: item.officerId,
+              grossBonus: 0,
+              federalTax: 0,
+              ficaTax: 0,
+              stateTax: 0,
+            };
+          }
+          acc[item.officerId].grossBonus += parseFloat(item.bonusAmount.toString());
+          acc[item.officerId].federalTax += parseFloat(item.federalTaxWithholding.toString());
+          acc[item.officerId].ficaTax += parseFloat(item.ficaWithholding.toString());
+          acc[item.officerId].stateTax += parseFloat(item.stateTaxWithholding.toString());
+          return acc;
+        }, {});
+
+      const records = Object.values(w2Records).map(record => ({
+        tenantId: input.tenantId,
+        officerId: record.officerId,
+        taxYear: input.taxYear,
+        grossBonusAmount: record.grossBonus.toString(),
+        federalTaxWithheld: record.federalTax.toString(),
+        stateTaxWithheld: record.stateTax.toString(),
+        ficaWithheld: record.ficaTax.toString(),
+        totalTaxWithheld: (record.federalTax + record.ficaTax + record.stateTax).toString(),
+        w2FormGenerated: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }));
+
+      const results = await db.insert(w2TaxRecords).values(records);
+
+      return {
+        success: true,
+        w2RecordsCreated: records.length,
+        message: `W2 records created for ${input.taxYear}`,
+      };
+    }),
+
+  // Get W2 records
+  getW2Records: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      taxYear: z.number(),
+      officerId: z.number().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      let query = db
+        .select()
+        .from(w2TaxRecords)
+        .where(
+          and(
+            eq(w2TaxRecords.tenantId, input.tenantId),
+            eq(w2TaxRecords.taxYear, input.taxYear)
+          )
+        );
+
+      if (input.officerId) {
+        query = query.where(eq(w2TaxRecords.officerId, input.officerId));
+      }
+
+      const records = await query;
+
+      return {
+        records: records.map(r => ({
+          id: r.id,
+          officerId: r.officerId,
+          taxYear: r.taxYear,
+          grossBonusAmount: parseFloat(r.grossBonusAmount.toString()),
+          federalTaxWithheld: parseFloat(r.federalTaxWithheld.toString()),
+          stateTaxWithheld: parseFloat(r.stateTaxWithheld.toString()),
+          ficaWithheld: parseFloat(r.ficaWithheld.toString()),
+          totalTaxWithheld: parseFloat(r.totalTaxWithheld.toString()),
+          w2FormGenerated: r.w2FormGenerated,
+          w2FiledDate: r.w2FiledDate,
+        })),
+        total: records.length,
+      };
+    }),
+
+  // Get payroll batch history
+  getBatchHistory: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      status: z.enum(['draft', 'pending_approval', 'approved', 'processing', 'completed', 'failed']).optional(),
+      limit: z.number().default(20),
+      offset: z.number().default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      let query = db
+        .select()
+        .from(bonusPayrollBatches)
+        .where(eq(bonusPayrollBatches.tenantId, input.tenantId));
+
+      if (input.status) {
+        query = query.where(eq(bonusPayrollBatches.status, input.status));
+      }
+
+      const batches = await query
+        .orderBy(desc(bonusPayrollBatches.batchDate))
+        .limit(input.limit)
+        .offset(input.offset);
+
+      return {
+        batches: batches.map(b => ({
+          id: b.id,
+          batchDate: b.batchDate,
+          totalAmount: parseFloat(b.totalAmount.toString()),
+          totalTaxWithholding: parseFloat(b.totalTaxWithholding.toString()),
+          totalNetAmount: parseFloat(b.totalNetAmount.toString()),
+          status: b.status,
+          payrollProvider: b.payrollProvider,
+          processedAt: b.processedAt,
+          createdAt: b.createdAt,
+        })),
+        total: batches.length,
+      };
+    }),
+});

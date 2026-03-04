@@ -71,6 +71,9 @@ import ESignQueue from "@/pages/ESignQueue";
 import ReminderAnalytics from "@/pages/ReminderAnalytics";
 import FeeAnalytics from "@/pages/FeeAnalytics";
 import EmailAnalytics from "@/pages/EmailAnalytics";
+import { PerformanceAnalyticsDashboard } from "@/pages/PerformanceAnalyticsDashboard";
+import { MentorshipProgram } from "@/pages/MentorshipProgram";
+import { BonusPayoutAutomation } from "@/pages/BonusPayoutAutomation";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -210,6 +213,9 @@ function Router() {
       <Route path="/commissions" component={() => <ProtectedRoute component={CommissionLedger} />} />
       <Route path="/broker-portal/login" component={BrokerPortalLogin} />
       <Route path="/broker-portal" component={BrokerPortalApp} />
+      <Route path="/performance-analytics" component={() => <ProtectedRoute component={PerformanceAnalyticsDashboard} />} />
+      <Route path="/mentorship" component={() => <ProtectedRoute component={MentorshipProgram} />} />
+      <Route path="/bonus-payout" component={() => <ProtectedRoute component={BonusPayoutAutomation} />} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

@@ -1,0 +1,376 @@
+import { router, protectedProcedure } from '../_core/trpc';
+import { z } from 'zod';
+import { getDb } from '../db';
+import { performanceAnalytics, coachingInterventions, users } from '../../drizzle/schema';
+import { eq, and, desc, asc, gte, lte } from 'drizzle-orm';
+
+export const performanceAnalyticsDashboardRouter = router({
+  // Get performance analytics for an officer
+  getOfficerAnalytics: protectedProcedure
+    .input(z.object({
+      officerId: z.number(),
+      tenantId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      
+      const analytics = await db
+        .select()
+        .from(performanceAnalytics)
+        .where(
+          and(
+            eq(performanceAnalytics.tenantId, input.tenantId),
+            eq(performanceAnalytics.officerId, input.officerId)
+          )
+        );
+
+      const officer = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, input.officerId))
+        .limit(1);
+
+      return {
+        officer: officer[0] || null,
+        metrics: analytics.map(a => ({
+          id: a.id,
+          metricType: a.metricType,
+          baseline: parseFloat(a.baseline.toString()),
+          current: parseFloat(a.current.toString()),
+          trend: a.trend ? parseFloat(a.trend.toString()) : 0,
+          interventionType: a.interventionType,
+          interventionStatus: a.interventionStatus,
+          predictedImprovement: a.predictedImprovement ? parseFloat(a.predictedImprovement.toString()) : 0,
+          createdAt: a.createdAt,
+          updatedAt: a.updatedAt,
+        })),
+      };
+    }),
+
+  // Get predictive coaching recommendations
+  getPredictiveCoachingRecommendations: protectedProcedure
+    .input(z.object({
+      officerId: z.number(),
+      tenantId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      // Get performance analytics
+      const analytics = await db
+        .select()
+        .from(performanceAnalytics)
+        .where(
+          and(
+            eq(performanceAnalytics.tenantId, input.tenantId),
+            eq(performanceAnalytics.officerId, input.officerId)
+          )
+        );
+
+      // Generate recommendations based on metrics
+      const recommendations = analytics
+        .filter(a => a.trend && parseFloat(a.trend.toString()) < -5) // Declining metrics
+        .map(a => ({
+          metricType: a.metricType,
+          currentValue: parseFloat(a.current.toString()),
+          trend: parseFloat(a.trend.toString()),
+          recommendedIntervention: a.interventionType,
+          expectedImprovement: a.predictedImprovement ? parseFloat(a.predictedImprovement.toString()) : 0,
+          urgency: parseFloat(a.trend.toString()) < -10 ? 'high' : 'medium',
+          suggestedActions: getSuggestedActions(a.metricType),
+        }));
+
+      return {
+        officerId: input.officerId,
+        totalRecommendations: recommendations.length,
+        recommendations,
+        summary: {
+          hasUrgentIssues: recommendations.some(r => r.urgency === 'high'),
+          estimatedImprovementDays: 30,
+          recommendedCoachingHours: recommendations.length * 4,
+        },
+      };
+    }),
+
+  // Get intervention impact analysis
+  getInterventionImpactAnalysis: protectedProcedure
+    .input(z.object({
+      officerId: z.number(),
+      tenantId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const interventions = await db
+        .select()
+        .from(coachingInterventions)
+        .where(
+          and(
+            eq(coachingInterventions.tenantId, input.tenantId),
+            eq(coachingInterventions.officerId, input.officerId)
+          )
+        );
+
+      const completedInterventions = interventions.filter(i => i.status === 'completed');
+      const activeInterventions = interventions.filter(i => i.status === 'in_progress');
+
+      return {
+        officerId: input.officerId,
+        totalInterventions: interventions.length,
+        completed: completedInterventions.length,
+        active: activeInterventions.length,
+        pending: interventions.filter(i => i.status === 'recommended').length,
+        interventions: interventions.map(i => ({
+          id: i.id,
+          type: i.interventionType,
+          status: i.status,
+          expectedImprovement: i.expectedImprovement ? parseFloat(i.expectedImprovement.toString()) : 0,
+          startDate: i.startDate,
+          completionDate: i.completionDate,
+          notes: i.notes,
+        })),
+        averageImprovement: completedInterventions.length > 0
+          ? completedInterventions.reduce((sum, i) => sum + (i.expectedImprovement ? parseFloat(i.expectedImprovement.toString()) : 0), 0) / completedInterventions.length
+          : 0,
+      };
+    }),
+
+  // Get team performance comparison
+  getTeamPerformanceComparison: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      metricType: z.enum(['approval_speed', 'quality_score', 'bonus_earned', 'error_rate', 'rework_count']),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const teamAnalytics = await db
+        .select()
+        .from(performanceAnalytics)
+        .where(
+          and(
+            eq(performanceAnalytics.tenantId, input.tenantId),
+            eq(performanceAnalytics.metricType, input.metricType)
+          )
+        );
+
+      const officerIds = [...new Set(teamAnalytics.map(a => a.officerId))];
+      const officers = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, officerIds[0])); // Simplified - would need proper query in production
+
+      const metrics = teamAnalytics.map(a => ({
+        officerId: a.officerId,
+        current: parseFloat(a.current.toString()),
+        trend: a.trend ? parseFloat(a.trend.toString()) : 0,
+        interventionStatus: a.interventionStatus,
+      }));
+
+      const avgCurrent = metrics.reduce((sum, m) => sum + m.current, 0) / metrics.length;
+      const avgTrend = metrics.reduce((sum, m) => sum + m.trend, 0) / metrics.length;
+
+      return {
+        metricType: input.metricType,
+        teamSize: metrics.length,
+        averageMetric: avgCurrent,
+        averageTrend: avgTrend,
+        topPerformer: metrics.reduce((max, m) => m.current > max.current ? m : max),
+        needsIntervention: metrics.filter(m => m.interventionStatus !== 'completed').length,
+        metrics,
+      };
+    }),
+
+  // Create coaching intervention
+  createCoachingIntervention: protectedProcedure
+    .input(z.object({
+      officerId: z.number(),
+      tenantId: z.number(),
+      interventionType: z.enum(['training', 'mentorship', 'coaching', 'process_review']),
+      recommendedTraining: z.string().optional(),
+      expectedImprovement: z.number().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const result = await db.insert(coachingInterventions).values({
+        tenantId: input.tenantId,
+        officerId: input.officerId,
+        coachId: ctx.user?.id,
+        interventionType: input.interventionType,
+        recommendedTraining: input.recommendedTraining,
+        expectedImprovement: input.expectedImprovement ? input.expectedImprovement.toString() : null,
+        status: 'recommended',
+        notes: input.notes,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      return {
+        success: true,
+        interventionId: result[0]?.insertId || 0,
+        message: 'Coaching intervention created',
+      };
+    }),
+
+  // Update intervention status
+  updateInterventionStatus: protectedProcedure
+    .input(z.object({
+      interventionId: z.number(),
+      status: z.enum(['recommended', 'accepted', 'in_progress', 'completed', 'declined']),
+      completionDate: z.date().optional(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+
+      await db
+        .update(coachingInterventions)
+        .set({
+          status: input.status,
+          completionDate: input.completionDate,
+          notes: input.notes,
+          updatedAt: new Date(),
+        })
+        .where(eq(coachingInterventions.id, input.interventionId));
+
+      return {
+        success: true,
+        message: 'Intervention status updated',
+      };
+    }),
+
+  // Get configurable intervention settings
+  getInterventionSettings: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      // Return default intervention settings - can be customized per tenant
+      return {
+        interventionTypes: [
+          {
+            type: 'training',
+            description: 'Formal training courses',
+            estimatedDuration: 20,
+            estimatedCost: 500,
+          },
+          {
+            type: 'mentorship',
+            description: 'One-on-one mentorship',
+            estimatedDuration: 30,
+            estimatedCost: 0,
+          },
+          {
+            type: 'coaching',
+            description: 'Manager coaching sessions',
+            estimatedDuration: 10,
+            estimatedCost: 0,
+          },
+          {
+            type: 'process_review',
+            description: 'Process and workflow review',
+            estimatedDuration: 5,
+            estimatedCost: 0,
+          },
+        ],
+        thresholds: {
+          urgentTrendThreshold: -10, // Trigger urgent intervention if trend < -10%
+          interventionTrendThreshold: -5, // Trigger intervention if trend < -5%
+          minQualityScore: 80,
+          maxApprovalDays: 5,
+        },
+        autoRecommendationEnabled: true,
+        notificationEnabled: true,
+      };
+    }),
+
+  // Get officer improvement forecast
+  getImprovementForecast: protectedProcedure
+    .input(z.object({
+      officerId: z.number(),
+      tenantId: z.number(),
+      days: z.number().default(90),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+
+      const analytics = await db
+        .select()
+        .from(performanceAnalytics)
+        .where(
+          and(
+            eq(performanceAnalytics.tenantId, input.tenantId),
+            eq(performanceAnalytics.officerId, input.officerId)
+          )
+        );
+
+      const forecast = analytics.map(a => {
+        const current = parseFloat(a.current.toString());
+        const trend = a.trend ? parseFloat(a.trend.toString()) : 0;
+        const improvement = a.predictedImprovement ? parseFloat(a.predictedImprovement.toString()) : 0;
+        
+        // Simple linear forecast
+        const dailyImprovement = improvement / 30; // Spread over 30 days
+        const forecastedValue = current + (dailyImprovement * input.days);
+
+        return {
+          metricType: a.metricType,
+          current,
+          forecasted: forecastedValue,
+          improvement: forecastedValue - current,
+          confidence: 0.75, // 75% confidence
+          forecastDays: input.days,
+        };
+      });
+
+      return {
+        officerId: input.officerId,
+        forecastDays: input.days,
+        forecast,
+        summary: {
+          expectedOverallImprovement: forecast.reduce((sum, f) => sum + f.improvement, 0) / forecast.length,
+          metricsImproving: forecast.filter(f => f.improvement > 0).length,
+          metricsDecreasing: forecast.filter(f => f.improvement < 0).length,
+        },
+      };
+    }),
+});
+
+function getSuggestedActions(metricType: string): string[] {
+  const actions: Record<string, string[]> = {
+    approval_speed: [
+      'Review approval workflow for bottlenecks',
+      'Implement process automation',
+      'Provide efficiency training',
+      'Pair with high-performer mentor',
+    ],
+    quality_score: [
+      'Conduct quality audit',
+      'Provide targeted training',
+      'Increase review frequency',
+      'Implement peer review process',
+    ],
+    bonus_earned: [
+      'Analyze performance gaps',
+      'Set clear performance targets',
+      'Provide incentive coaching',
+      'Review compensation structure',
+    ],
+    error_rate: [
+      'Identify error patterns',
+      'Provide error prevention training',
+      'Implement additional checks',
+      'Conduct root cause analysis',
+    ],
+    rework_count: [
+      'Analyze rework causes',
+      'Improve initial quality',
+      'Provide quality training',
+      'Implement prevention measures',
+    ],
+  };
+
+  return actions[metricType] || ['Schedule coaching session', 'Review performance metrics'];
+}

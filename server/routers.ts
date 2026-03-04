@@ -28,6 +28,9 @@ import { drawsRouter } from "./routers/draws";
 import { superAdminRouter } from "./routers/superAdmin";
 import { emailDeliveryRouter } from "./routers/emailDelivery";
 import { emailAnalyticsRouter } from "./routers/emailAnalytics";
+import { performanceAnalyticsDashboardRouter } from "./routers/performanceAnalyticsDashboard";
+import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
+import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
 import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog } from "../drizzle/schema";
@@ -2798,6 +2801,9 @@ export const appRouter = router({
   lenderPush: lenderPushRouter,
   emailDelivery: emailDeliveryRouter,
   emailAnalytics: emailAnalyticsRouter,
+  performanceAnalytics: performanceAnalyticsDashboardRouter,
+  mentorship: mentorshipProgramRouter,
+  bonusPayoutAutomation: bonusPayoutAutomationRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
