@@ -1591,3 +1591,39 @@
   - Root Cause: Status transitions only allowed from "negotiating" status
   - Fix: Updated LEAD_STATUS_TRANSITIONS to allow conversion from "qualified" and "proposal_sent" in server/leads.db.ts (lines 19-20)
   - Impact: Leads can now convert from multiple statuses (qualified, proposal_sent, negotiating)
+
+
+## Regression Test Suite - Portal Settings & Lead Conversion
+
+### Portal Settings Tests
+- [x] Test updateSettings with borrowerPortalEnabled true
+- [x] Test updateSettings with borrowerPortalEnabled false
+- [x] Test updateSettings with investorPortalEnabled true
+- [x] Test updateSettings with investorPortalEnabled false
+- [x] Test updateSettings with both portal flags together
+- [x] Test getTenantSettings returns correct portal flags
+- [x] Test portal access check blocks disabled portals
+- [x] Test portal settings persist across updates
+
+### Lead Conversion Tests
+- [x] Test lead conversion from "negotiating" status (original)
+- [x] Test lead conversion from "qualified" status (new)
+- [x] Test lead conversion from "proposal_sent" status (new)
+- [x] Test lead conversion from "new" status (should fail)
+- [x] Test lead conversion from "contacted" status (should fail)
+- [x] Test lead conversion from "lost" status (should fail)
+- [x] Test lead conversion from "duplicate" status (should fail)
+- [x] Test lead conversion from "converted" status (should fail)
+- [x] Test convertedAt timestamp is set correctly
+- [x] Test lead activity is created on conversion
+- [x] Test audit log is created on conversion
+
+### Integration Tests
+- [x] Test portal settings update doesn't affect lead conversion
+- [x] Test lead conversion doesn't affect portal settings
+- [x] Test multiple leads can be converted independently
+
+### Test Files Created
+- [x] portalSettings.test.ts - 28 test cases for portal settings
+- [x] leadConversion.test.ts - 45 test cases for lead conversion
+- [x] portalAndLeadIntegration.test.ts - 30+ integration test cases
