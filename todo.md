@@ -1670,3 +1670,68 @@
 - [x] Create automated configuration script (scripts/setup-branch-protection.sh)
 - [x] Create manual configuration guide (BRANCH_PROTECTION_SETUP.md)
 - [x] Create verification and testing guide (BRANCH_PROTECTION_TESTING.md)
+
+
+## E2E Testing - Portal Access Workflows
+
+### Playwright Setup
+- [ ] Install Playwright and dependencies
+- [ ] Create playwright.config.ts configuration
+- [ ] Set up test fixtures and helpers
+- [ ] Configure test database seeding
+- [ ] Create test user fixtures (admin, borrower, investor)
+
+### Portal Access Control Tests
+- [ ] Test disabled borrower portal blocks access
+- [ ] Test disabled investor portal blocks access
+- [ ] Test enabled borrower portal allows login
+- [ ] Test enabled investor portal allows login
+- [ ] Test portal toggle updates access immediately
+- [ ] Test unauthorized users cannot access portals
+
+### Borrower Portal Workflow Tests
+- [ ] Test borrower login flow
+- [ ] Test borrower can view loan details
+- [ ] Test borrower can upload documents
+- [ ] Test borrower can submit payments
+- [ ] Test borrower cannot access admin functions
+- [ ] Test borrower logout flow
+
+### Investor Portal Workflow Tests
+- [ ] Test investor login flow
+- [ ] Test investor can view fund details
+- [ ] Test investor can view performance reports
+- [ ] Test investor can download statements
+- [ ] Test investor cannot access admin functions
+- [ ] Test investor logout flow
+
+### Portal Security Tests
+- [ ] Test CSRF protection on portal forms
+- [ ] Test session timeout on portals
+- [ ] Test portal data isolation (borrower A cannot see borrower B data)
+- [ ] Test rate limiting on portal endpoints
+- [ ] Test SQL injection prevention
+- [ ] Test XSS prevention
+
+### Test Documentation
+- [ ] Create E2E testing guide
+- [ ] Document test fixtures and helpers
+- [ ] Create CI/CD integration for E2E tests
+- [ ] Document test data setup and teardown
+
+
+## E2E Testing - Portal Access Workflows - COMPLETED
+
+### E2E Test Files Created
+- [x] playwright.config.ts - Playwright configuration
+- [x] e2e/fixtures.ts - Test fixtures and helpers (200+ lines)
+- [x] e2e/portal-access-control.e2e.ts - 12 portal access tests
+- [x] e2e/borrower-portal-workflow.e2e.ts - 18 borrower workflow tests
+- [x] e2e/investor-portal-workflow.e2e.ts - 18 investor workflow tests
+- [x] E2E_TESTING_GUIDE.md - Comprehensive testing documentation
+
+### E2E Test Statistics
+- Total E2E Tests: 48+
+- Test Coverage: Portal access, authentication, workflows, security, access restrictions
+- Fixtures: 9 reusable fixtures for auth and portal management
+- Documentation: Complete guide with setup, execution, debugging, and CI/CD integration
