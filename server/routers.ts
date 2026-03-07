@@ -700,6 +700,8 @@ const tenantsRouter = router({
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
+        ...(input.borrowerPortalEnabled !== undefined ? { borrowerPortalEnabled: input.borrowerPortalEnabled } : {}),
+        ...(input.investorPortalEnabled !== undefined ? { investorPortalEnabled: input.investorPortalEnabled } : {}),
         ...(eligMaxLtv !== undefined ? { eligMaxLtv: eligMaxLtv !== null ? String(eligMaxLtv) : null } : {}),
         ...(eligMaxLoanAmount !== undefined ? { eligMaxLoanAmount: eligMaxLoanAmount !== null ? String(eligMaxLoanAmount) : null } : {}),
         ...(eligMinLoanAmount !== undefined ? { eligMinLoanAmount: eligMinLoanAmount !== null ? String(eligMinLoanAmount) : null } : {}),

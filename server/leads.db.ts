@@ -16,8 +16,8 @@ import { getDb } from "./db";
 export const LEAD_STATUS_TRANSITIONS: Record<string, string[]> = {
   new: ["contacted", "qualified", "lost", "duplicate"],
   contacted: ["qualified", "proposal_sent", "lost", "duplicate"],
-  qualified: ["proposal_sent", "negotiating", "lost"],
-  proposal_sent: ["negotiating", "qualified", "lost"],
+  qualified: ["proposal_sent", "negotiating", "converted", "lost"],
+  proposal_sent: ["negotiating", "qualified", "converted", "lost"],
   negotiating: ["converted", "lost"],
   converted: [], // terminal
   lost: ["new"], // can be re-opened

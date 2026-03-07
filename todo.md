@@ -1577,3 +1577,17 @@
 - [ ] Backend: 9 procedures for batch processing, tax calculations, W2 generation, and payroll integration
 - [ ] Frontend: Payout automation dashboard with batch management, tax preview, and W2 reporting
 - [ ] Testing: Unit tests for tax calculations and payroll integration
+
+
+## Bug Fixes - QA Testing Round (Latest Build)
+
+### Critical Issues Found by QA Team
+- [x] Fix Portal Access Enablement Error - Cannot enable Borrower/Investor portals
+  - Root Cause: borrowerPortalEnabled and investorPortalEnabled fields not included in data object
+  - Fix: Added fields to updateSettings data object in server/routers.ts (lines 703-704)
+  - Impact: Users can now successfully enable/disable borrower and investor portals
+
+- [x] Fix Lead to Deal Conversion Failure - Leads not converting to deals
+  - Root Cause: Status transitions only allowed from "negotiating" status
+  - Fix: Updated LEAD_STATUS_TRANSITIONS to allow conversion from "qualified" and "proposal_sent" in server/leads.db.ts (lines 19-20)
+  - Impact: Leads can now convert from multiple statuses (qualified, proposal_sent, negotiating)
