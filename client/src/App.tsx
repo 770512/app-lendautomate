@@ -68,7 +68,8 @@ import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
 import BrokerPortalApp from "@/pages/BrokerPortalApp";
 import BrokerSubmissions from "@/pages/BrokerSubmissions";
 import ESignQueue from "@/pages/ESignQueue";
-// ReminderAnalytics and FeeAnalytics are in v1.1.0
+import ReminderAnalytics from "@/pages/ReminderAnalytics";
+import FeeAnalytics from "@/pages/FeeAnalytics";
 import EmailAnalytics from "@/pages/EmailAnalytics";
 import { PerformanceAnalyticsDashboard } from "@/pages/PerformanceAnalyticsDashboard";
 import { MentorshipProgram } from "@/pages/MentorshipProgram";
@@ -168,6 +169,8 @@ function Router() {
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
       <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} />} />
       <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
+      <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
+      <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
       <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} />} />
       <Route path="/documents" component={() => <ProtectedRoute component={Documents} />} />
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />
