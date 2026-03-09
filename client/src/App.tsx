@@ -68,8 +68,7 @@ import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
 import BrokerPortalApp from "@/pages/BrokerPortalApp";
 import BrokerSubmissions from "@/pages/BrokerSubmissions";
 import ESignQueue from "@/pages/ESignQueue";
-import ReminderAnalytics from "@/pages/ReminderAnalytics";
-import FeeAnalytics from "@/pages/FeeAnalytics";
+// ReminderAnalytics and FeeAnalytics are in v1.1.0
 import EmailAnalytics from "@/pages/EmailAnalytics";
 import { PerformanceAnalyticsDashboard } from "@/pages/PerformanceAnalyticsDashboard";
 import { MentorshipProgram } from "@/pages/MentorshipProgram";
@@ -181,8 +180,7 @@ function Router() {
       <Route path="/deals/:id" component={() => <ProtectedRoute component={DealDetail} />} />
       <Route path="/deals" component={() => <ProtectedRoute component={Deals} />} />
       <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} />} />
-      <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
-      <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
+      {/* ReminderAnalytics and FeeAnalytics are in v1.1.0 */}
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} />} />
