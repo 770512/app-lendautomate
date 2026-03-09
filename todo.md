@@ -294,6 +294,29 @@
 - [x] Add "Mark All Paid" button to Capital Calls tab in FundDetail.tsx
 - [x] Add confirmation dialog before bulk action
 
+## Feature: Connect Leads & Brokers to Real Data
+- [x] Update Leads page with tRPC queries to fetch real borrower data
+- [x] Add filtering and search functionality to Leads page
+- [x] Add statistics and metrics to Leads page
+- [x] Update Brokers page with tRPC queries to fetch real broker data
+- [x] Add filtering and search functionality to Brokers page
+- [x] Add statistics and metrics to Brokers page
+
+## Feature: Dashboard Metrics Widget
+- [x] Create reusable MetricsWidget component
+- [x] Add KPI cards (total AUM, active deals, delinquent loans, pending reminders)
+- [x] Implement role-based customization for metrics display
+- [x] Integrate MetricsWidget into Dashboard page
+- [x] Add real-time data updates to MetricsWidget
+
+## Feature: Payment Recording
+- [x] Create PaymentRecordingForm component
+- [x] Implement tRPC mutation for recording payments
+- [x] Add payment form to Loans detail page
+- [x] Update loan status after payment recording
+- [x] Implement borrower notification system for payments
+- [x] Add payment history display on Loans detail page
+
 ## Delinquency Drill-Down Page
 - [x] Add getDelinquentScheduleItems DB helper — overdue schedule rows joined with loan info
 - [x] Add servicing.getDelinquentItems tRPC procedure
