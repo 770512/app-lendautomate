@@ -29,6 +29,7 @@ import ESignTab from "@/components/ESignTab";
 import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
+import { LoanModificationRequest } from "@/components/LoanModificationRequest";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -635,6 +636,7 @@ export default function LoanDetail() {
           <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
           <TabsTrigger value="tax">Tax Summary</TabsTrigger>
           <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
+          <TabsTrigger value="modifications">Loan Modifications</TabsTrigger>
           {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
             <TabsTrigger value="draws">Construction Draws</TabsTrigger>
           )}
@@ -1078,6 +1080,11 @@ export default function LoanDetail() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Loan Modifications Tab */}
+        <TabsContent value="modifications">
+          <LoanModificationRequest loanId={loanId} loan={loan} />
         </TabsContent>
       </Tabs>
     </div>
