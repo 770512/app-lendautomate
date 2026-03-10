@@ -2,11 +2,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertCircle, BarChart3, Building2, Check, Copy, DollarSign, Download, ExternalLink, Loader2, TrendingUp } from "lucide-react";
+import { AlertCircle, Copy, DollarSign, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
-import { MetricsWidget } from "@/components/MetricsWidget";
 import { trpc } from "@/lib/trpc";
 
 const fmtNum = (v: number | string | null | undefined, dec = 2) =>
@@ -14,7 +13,6 @@ const fmtNum = (v: number | string | null | undefined, dec = 2) =>
 const fmtUSD = (v: number | string | null | undefined) => "$" + fmtNum(v);
 const fmtDate = (d: Date | string | null | undefined) => (d ? new Date(d).toLocaleDateString() : "—");
 
-// Status badge colour mapping for capital call responses
 const ccStatusVariant = (s: string): "default" | "secondary" | "destructive" | "outline" => {
   if (s === "paid") return "default";
   if (s === "partial") return "secondary";
@@ -36,14 +34,11 @@ export default function InvestorPortal() {
     }).catch(() => toast.error("Failed to copy link"));
   };
   
-  const [downloadingPdf, setDownloadingPdf] = useState<number | null>(null);
-  
-  // Use investor-specific endpoints instead of admin endpoints
+  // Use investor-specific endpoints
   const { data: investorList, isLoading: loadingList, error: listError } = trpc.investor.listMyInvestments.useQuery(
     {},
     {
       onError: (error: any) => {
-        // Handle 401 errors - redirect to login
         if (error?.data?.code === "UNAUTHORIZED") {
           toast.error("Session expired. Please log in again.");
           navigate("/login");
@@ -92,13 +87,7 @@ export default function InvestorPortal() {
   // Investor picker
   if (!selectedId) {
     return (
-      <>
-        <div className="bg-white border-b sticky top-0 z-10">
-          <div className="max-w-7xl mx-auto px-6 py-4">
-            <MetricsWidget compact={true} showTrends={false} />
-          </div>
-        </div>
-        <div className="p-6 space-y-6">
+      <div className="p-6 space-y-6">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold">Investor Portal</h1>
@@ -153,8 +142,7 @@ export default function InvestorPortal() {
             ))}
           </div>
         )}
-        </div>
-      </>
+      </div>
     );
   }
 
