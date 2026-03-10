@@ -1914,3 +1914,36 @@
 - [x] Frontend: Add subscription to notification types
 - [x] Frontend: Handle real-time notification events
 - [x] Testing: Unit tests for WebSocket functions (notificationWebSocket.test.ts)
+
+
+### Feature 6: Notification History & Search ✅
+- [x] Backend: Create notificationHistory.db.ts with search helpers
+- [x] Backend: Create notificationHistory router with 6 procedures
+- [x] Backend: Implement full-text search on title and message
+- [x] Backend: Add filtering by type, date range, read/archive status
+- [x] Backend: Implement CSV export functionality
+- [x] Frontend: Create NotificationHistory page component
+- [x] Frontend: Add search input with real-time filtering
+- [x] Frontend: Add filter UI (type, status, date range, limit)
+- [x] Frontend: Add CSV export button
+- [x] Frontend: Add pagination with next/previous buttons
+- [x] Frontend: Display statistics (total, unread, archived, by type)
+- [x] Testing: Unit tests for search and filtering (notificationHistory.test.ts)
+
+## Remaining Integration Tasks
+
+### Socket.io Server Integration
+- [ ] Install socket.io dependency in package.json
+- [ ] Update Express server initialization to include Socket.io
+- [ ] Wire WebSocket server into main.ts/index.ts
+- [ ] Add Socket.io middleware for CORS and authentication
+- [ ] Test WebSocket connection with client hook
+- [ ] Implement reconnection logic for production
+
+### Notification Delivery Pipeline
+- [ ] Connect notification creation events to WebSocket broadcasts
+- [ ] Implement digest cron job that sends emails
+- [ ] Add notification sound playback on new notifications
+- [ ] Integrate browser notifications with WebSocket events
+- [ ] Test end-to-end notification delivery flow
+- [ ] Add logging and monitoring for notification delivery
