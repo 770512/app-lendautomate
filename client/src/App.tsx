@@ -78,6 +78,7 @@ import { MentorshipProgram } from "@/pages/MentorshipProgram";
 import { BonusPayoutAutomation } from "@/pages/BonusPayoutAutomation";
 import { NotificationHistory } from "@/pages/NotificationHistory";
 import { AdminMetricsDashboard } from "@/pages/AdminMetricsDashboard";
+import AdminComplianceReports from "@/pages/AdminComplianceReports";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -176,6 +177,7 @@ function Router() {
       <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} />} />
       <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} />} />
       <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} />} />
+      <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={AdminComplianceReports} />} />
       <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
       <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
