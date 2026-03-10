@@ -31,6 +31,7 @@ import { KycTab } from "@/components/KycTab";
 import { OpenBankingTab } from "@/components/OpenBankingTab";
 import { SyndicationTab } from "@/components/SyndicationTab";
 import DrawSummaryCard from "@/components/DrawSummaryCard";
+import { AIScoresTab } from "@/components/AIScoresTab";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -501,6 +502,7 @@ export default function DealDetail() {
           <TabsTrigger value="open-banking">Open Banking</TabsTrigger>
           <TabsTrigger value="syndication">Syndication</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
+          <TabsTrigger value="ai-scores">AI Scores</TabsTrigger>
           <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
           <TabsTrigger value="fees" className="flex items-center gap-1">
             <DollarSign className="w-3.5 h-3.5" />
@@ -1058,6 +1060,11 @@ export default function DealDetail() {
             borrowerEmail={deal.borrowerEmail ?? undefined}
             coBorrowerName={(deal as any).coBorrowerName ?? undefined}
           />
+        </TabsContent>
+
+        {/* AI Scores Tab */}
+        <TabsContent value="ai-scores">
+          <AIScoresTab dealId={deal.id} borrowerId={deal.borrowerId} />
         </TabsContent>
 
         {/* Generated Docs Tab */}

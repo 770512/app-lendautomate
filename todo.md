@@ -2216,3 +2216,11 @@
 - [ ] Integrate alerts into analytics dashboard
 - [x] Write unit tests for alert functionality (40+ tests)
 - [ ] Test integration and create checkpoint
+
+
+## AI Scores Integration in Deal Workspace
+- [x] Create AIScoresTab component with credit, documents, and risk tabs
+- [x] Add AI Scores tab trigger to DealDetail.tsx
+- [x] Integrate AIScoresTab into deal detail page
+- [ ] Test AI Scores tab displays correctly in deal workspace
+- [ ] Create checkpoint with AI Scores integration
