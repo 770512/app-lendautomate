@@ -1888,3 +1888,29 @@
 - [ ] Frontend: Add "Restore" for archived notifications
 - [ ] Frontend: Add route /notification-history to App.tsx
 - [ ] Testing: Unit tests for search procedures
+
+
+## v1.2.0 Features - Completed
+
+### Feature 4: Email Digest Delivery ✅
+- [x] Backend: Create emailDigest.db.ts with digest helpers
+- [x] Backend: Create emailDigest router with 6 procedures
+- [x] Backend: Implement digest preferences management
+- [x] Frontend: Create EmailDigestSettings component
+- [x] Frontend: Add digest frequency selector (daily/weekly/disabled)
+- [x] Frontend: Add digest time picker (hourly intervals)
+- [x] Frontend: Add "Send Test Digest" button
+- [x] Frontend: Create EmailDigestPreview modal with HTML/text tabs
+- [x] Testing: Unit tests for digest procedures (emailDigest.test.ts)
+
+### Feature 5: WebSocket Real-Time Updates ✅
+- [x] Backend: Create notificationWebSocket.ts with Socket.io integration
+- [x] Backend: Implement WebSocket server initialization
+- [x] Backend: Create broadcast functions (user, tenant, multiple users)
+- [x] Backend: Create user/tenant room management
+- [x] Backend: Implement JWT authentication middleware
+- [x] Frontend: Create useNotificationWebSocket hook
+- [x] Frontend: Implement WebSocket connection with auto-reconnect
+- [x] Frontend: Add subscription to notification types
+- [x] Frontend: Handle real-time notification events
+- [x] Testing: Unit tests for WebSocket functions (notificationWebSocket.test.ts)
