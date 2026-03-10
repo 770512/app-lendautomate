@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Bell, Archive, Trash2, CheckCircle, ArrowRight } from "lucide-react";
+import { Bell, Archive, Trash2, CheckCircle, ArrowRight, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuTrigger,
@@ -226,6 +226,10 @@ export function NotificationsBell() {
         <DropdownMenuItem onClick={() => handleNavigate()}>
           <ArrowRight className="h-4 w-4 mr-2" />
           <span>View All Notifications</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate("/notification-settings")}>
+          <Settings className="h-4 w-4 mr-2" />
+          <span>Notification Settings</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

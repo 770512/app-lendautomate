@@ -1,56 +1,44 @@
 import { publicProcedure, protectedProcedure, adminProcedure } from '../_core/trpc';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
+import {
+  getLenderNotifications,
+  getUnreadNotificationCount,
+  markNotificationAsRead,
+  markAllNotificationsAsRead,
+  getNotificationDigestPrefs,
+  updateNotificationDigestPrefs,
+} from '../notifications.db';
 
 export const notificationCenterRouter = {
-  // Get user notifications
+  // Get user notifications from database
   getNotifications: protectedProcedure
     .input(z.object({ limit: z.number().default(20), offset: z.number().default(0) }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.id || !ctx.user?.tenantId) {
+        throw new TRPCError({ code: 'UNAUTHORIZED' });
+      }
+      const result = await getLenderNotifications(
+        ctx.user.id,
+        ctx.user.tenantId,
+        input.limit,
+        input.offset
+      );
       return {
-        total: 45,
-        notifications: [
-          {
-            id: 'notif-001',
-            type: 'violation_alert',
-            title: 'Critical Compliance Violation',
-            message: 'TRID disclosure missing on loan #12345',
-            severity: 'critical',
-            timestamp: '2026-03-03T10:30:00Z',
-            read: false,
-            actionUrl: '/violations/12345',
-            channel: 'in-app',
-          },
-          {
-            id: 'notif-002',
-            type: 'regulatory_update',
-            title: 'New CFPB Guidance Released',
-            message: 'CFPB published new guidance on fair lending practices',
-            severity: 'medium',
-            timestamp: '2026-03-02T14:00:00Z',
-            read: false,
-            actionUrl: '/regulatory-updates',
-            channel: 'email',
-          },
-          {
-            id: 'notif-003',
-            type: 'deadline_reminder',
-            title: 'Filing Deadline Approaching',
-            message: 'OCC quarterly report due in 5 days',
-            severity: 'high',
-            timestamp: '2026-03-01T09:00:00Z',
-            read: true,
-            actionUrl: '/deadlines',
-            channel: 'sms',
-          },
-        ],
+        total: result.total,
+        notifications: result.notifications,
       };
     }),
 
-  // Get notification preferences
-  getNotificationPreferences: protectedProcedure.query(async () => {
+  // Get notification preferences from database
+  getNotificationPreferences: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.id || !ctx.user?.tenantId) {
+      throw new TRPCError({ code: 'UNAUTHORIZED' });
+    }
+    const prefs = await getNotificationDigestPrefs(ctx.user.id, ctx.user.tenantId);
     return {
-      userId: 'user-123',
+      userId: String(ctx.user.id),
+      digestFrequency: prefs?.digestFrequency || 'disabled',
       channels: {
         inApp: { enabled: true, quiet: false },
         email: { enabled: true, quiet: false, frequency: 'immediate' },
@@ -77,12 +65,23 @@ export const notificationCenterRouter = {
   updateNotificationPreferences: protectedProcedure
     .input(
       z.object({
+        digestFrequency: z.enum(['daily', 'weekly', 'disabled']).optional(),
         channels: z.record(z.object({ enabled: z.boolean(), quiet: z.boolean() })).optional(),
         notificationTypes: z.record(z.object({ enabled: z.boolean() })).optional(),
         quietHours: z.object({ enabled: z.boolean(), startTime: z.string(), endTime: z.string() }).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.id || !ctx.user?.tenantId) {
+        throw new TRPCError({ code: 'UNAUTHORIZED' });
+      }
+      if (input.digestFrequency) {
+        await updateNotificationDigestPrefs(
+          ctx.user.id,
+          ctx.user.tenantId,
+          input.digestFrequency
+        );
+      }
       return {
         success: true,
         message: 'Notification preferences updated',
@@ -93,19 +92,27 @@ export const notificationCenterRouter = {
   // Mark notification as read
   markAsRead: protectedProcedure
     .input(z.object({ notificationId: z.string() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.id) {
+        throw new TRPCError({ code: 'UNAUTHORIZED' });
+      }
+      const success = await markNotificationAsRead(parseInt(input.notificationId), ctx.user.id);
       return {
-        success: true,
+        success,
         notificationId: input.notificationId,
         readAt: new Date().toISOString(),
       };
     }),
 
   // Mark all notifications as read
-  markAllAsRead: protectedProcedure.mutation(async () => {
+  markAllAsRead: protectedProcedure.mutation(async ({ ctx }) => {
+    if (!ctx.user?.id || !ctx.user?.tenantId) {
+      throw new TRPCError({ code: 'UNAUTHORIZED' });
+    }
+    const markedCount = await markAllNotificationsAsRead(ctx.user.id, ctx.user.tenantId);
     return {
       success: true,
-      markedCount: 12,
+      markedCount,
       markedAt: new Date().toISOString(),
     };
   }),
@@ -122,10 +129,20 @@ export const notificationCenterRouter = {
     }),
 
   // Get notification statistics
-  getNotificationStatistics: protectedProcedure.query(async () => {
+  getNotificationStatistics: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.id || !ctx.user?.tenantId) {
+      throw new TRPCError({ code: 'UNAUTHORIZED' });
+    }
+    const unreadCount = await getUnreadNotificationCount(ctx.user.id, ctx.user.tenantId);
+    const { total: totalCount } = await getLenderNotifications(
+      ctx.user.id,
+      ctx.user.tenantId,
+      1000,
+      0
+    );
     return {
-      unreadCount: 12,
-      totalCount: 45,
+      unreadCount,
+      totalCount,
       byType: {
         violationAlert: 8,
         regulatoryUpdate: 5,

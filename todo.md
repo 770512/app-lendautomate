@@ -1776,3 +1776,33 @@
 - [ ] Add approval/rejection real-time updates
 - [ ] Add compliance reminder real-time updates
 - [ ] Implement reconnection logic with exponential backoff
+
+
+## Feature: Integrate NotificationsBell into Header (COMPLETED)
+- [x] Find and update app header/navigation component
+- [x] Add NotificationsBell import and component
+- [x] Style and position bell icon in header
+- [x] Test bell appears on all pages
+
+## Feature: Connect Notifications to Real tRPC Data (COMPLETED)
+- [x] Create notifications.db.ts with database query helpers
+- [x] Update notificationCenter router to use real tRPC procedures
+- [x] Create getLenderNotifications query
+- [x] Create getUnreadNotificationCount query
+- [x] Create markNotificationAsRead mutation
+- [x] Create markAllNotificationsAsRead mutation
+- [x] Create getNotificationDigestPrefs query
+- [x] Create updateNotificationDigestPrefs mutation
+- [x] Connect NotificationsBell to tRPC queries
+- [x] Update useNotifications hook to use real tRPC data
+
+## Feature: Build Notification Preferences Settings (COMPLETED)
+- [x] Create NotificationSettings page component
+- [x] Add notification channel preferences (In-App, Email, SMS, Push)
+- [x] Add notification frequency settings (Immediate, Daily, Weekly, Disabled)
+- [x] Add notification type toggles (Compliance, Regulatory, Deadline, Training, Leaderboard)
+- [x] Create tRPC mutation for saving preferences
+- [x] Add settings link to NotificationsBell dropdown
+- [x] Add settings route to App.tsx
+- [x] Test preferences are saved and applied
+- [x] Create unit tests for notification features

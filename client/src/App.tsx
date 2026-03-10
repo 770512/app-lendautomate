@@ -74,6 +74,7 @@ import EmailAnalytics from "@/pages/EmailAnalytics";
 import { PerformanceAnalyticsDashboard } from "@/pages/PerformanceAnalyticsDashboard";
 import { MentorshipProgram } from "@/pages/MentorshipProgram";
 import { BonusPayoutAutomation } from "@/pages/BonusPayoutAutomation";
+import NotificationSettings from "@/pages/NotificationSettings";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -168,6 +169,7 @@ function Router() {
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} />} />
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
       <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} />} />
+      <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} />} />
       <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
       <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />

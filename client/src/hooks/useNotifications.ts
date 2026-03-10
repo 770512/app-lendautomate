@@ -1,96 +1,106 @@
 import { useState, useEffect, useCallback } from "react";
+import { trpc } from "@/lib/trpc";
 
-interface Notification {
+export interface Notification {
   id: string;
-  type: "system_alert" | "borrower_message" | "payment_confirmation" | "compliance_reminder";
+  type: string;
   title: string;
   message: string;
   timestamp: Date;
   read: boolean;
-  archived: boolean;
   actionUrl?: string;
 }
 
 /**
  * Hook for managing real-time notifications with polling
- * In production, this would connect to WebSocket or use Server-Sent Events (SSE)
+ * Connects to tRPC backend for real data
  */
 export function useNotifications(pollInterval = 30000) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Simulate fetching notifications from server
-  const fetchNotifications = useCallback(async () => {
-    try {
-      // In production, this would be a tRPC call:
-      // const data = await trpc.notifications.list.query();
-      // setNotifications(data);
-      
-      // For now, we'll just set connected status
-      setIsConnected(true);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to fetch notifications");
-      setIsConnected(false);
+  // Fetch notifications from tRPC
+  const { data: notificationsData, isLoading, refetch } = trpc.notificationCenter.getNotifications.useQuery(
+    { limit: 50, offset: 0 },
+    {
+      refetchInterval: pollInterval,
+      retry: false,
     }
-  }, []);
+  );
 
-  // Set up polling
+  // Get unread count from tRPC
+  const { data: statsData } = trpc.notificationCenter.getNotificationStatistics.useQuery(undefined, {
+    refetchInterval: pollInterval,
+    retry: false,
+  });
+
+  // Mark as read mutation
+  const markAsReadMutation = trpc.notificationCenter.markAsRead.useMutation({
+    onSuccess: () => {
+      refetch();
+    },
+  });
+
+  // Mark all as read mutation
+  const markAllAsReadMutation = trpc.notificationCenter.markAllAsRead.useMutation({
+    onSuccess: () => {
+      refetch();
+    },
+  });
+
+  // Delete notification mutation
+  const deleteNotificationMutation = trpc.notificationCenter.deleteNotification.useMutation({
+    onSuccess: () => {
+      refetch();
+    },
+  });
+
+  // Update notifications when data changes
   useEffect(() => {
-    // Initial fetch
-    fetchNotifications();
-
-    // Set up polling interval
-    const interval = setInterval(fetchNotifications, pollInterval);
-
-    return () => clearInterval(interval);
-  }, [fetchNotifications, pollInterval]);
+    if (notificationsData?.notifications) {
+      setNotifications(
+        notificationsData.notifications.map(n => ({
+          ...n,
+          timestamp: new Date(n.timestamp),
+        }))
+      );
+    }
+  }, [notificationsData]);
 
   // Mark notification as read
   const markAsRead = useCallback((id: string) => {
-    setNotifications(prev =>
-      prev.map(n => n.id === id ? { ...n, read: true } : n)
-    );
-    // In production, call tRPC mutation:
-    // await trpc.notifications.markAsRead.mutate({ id });
-  }, []);
+    markAsReadMutation.mutate({ notificationId: id });
+  }, [markAsReadMutation]);
 
-  // Archive notification
-  const archive = useCallback((id: string) => {
-    setNotifications(prev =>
-      prev.map(n => n.id === id ? { ...n, archived: true } : n)
-    );
-    // In production, call tRPC mutation:
-    // await trpc.notifications.archive.mutate({ id });
-  }, []);
+  // Mark all as read
+  const markAllAsRead = useCallback(() => {
+    markAllAsReadMutation.mutate();
+  }, [markAllAsReadMutation]);
 
   // Delete notification
   const deleteNotification = useCallback((id: string) => {
-    setNotifications(prev => prev.filter(n => n.id !== id));
-    // In production, call tRPC mutation:
-    // await trpc.notifications.delete.mutate({ id });
-  }, []);
+    deleteNotificationMutation.mutate({ notificationId: id });
+  }, [deleteNotificationMutation]);
 
   // Get unread count
-  const unreadCount = notifications.filter(n => !n.read && !n.archived).length;
+  const unreadCount = statsData?.unreadCount ?? 0;
 
   // Get recent notifications
   const recentNotifications = notifications
-    .filter(n => !n.archived)
-    .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+    .filter(n => !n.read)
     .slice(0, 10);
 
   return {
     notifications,
     recentNotifications,
     unreadCount,
-    isConnected,
+    isLoading,
     error,
     markAsRead,
-    archive,
+    markAllAsRead,
     deleteNotification,
-    refresh: fetchNotifications,
+    refresh: refetch,
+    totalCount: notificationsData?.total ?? 0,
   };
 }
 
