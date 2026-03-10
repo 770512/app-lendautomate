@@ -2003,3 +2003,42 @@
 6. **Alerting System** - Set up alerts for high failure rates and system degradation
 7. **Documentation** - Create API documentation for notification system
 8. **User Training** - Create help docs for notification settings and preferences
+
+
+## Feature: Admin Notification Metrics Dashboard ✅
+
+### Phase 1: Backend Admin Procedures ✅
+- [x] Create adminMetrics.db.ts with query helpers for metrics aggregation
+- [x] Create adminMetrics router with tRPC procedures
+- [x] Add getNotificationMetrics procedure (delivery rate, failure rate, avg time)
+- [x] Add getSystemHealth procedure (WebSocket, database, overall status)
+- [x] Add getMetricsTimeSeries procedure (hourly/daily aggregation)
+- [x] Add getFailureAnalysis procedure (top failure reasons, affected users)
+- [x] Add exportMetricsCSV procedure (CSV export for compliance)
+- [x] Add adminProcedure wrapper for role-based access control
+
+### Phase 2: Admin Dashboard UI ✅
+- [x] Create NotificationMetricsDashboard.tsx page component
+- [x] Add metrics cards (total sent, delivered, failed, failure rate)
+- [x] Add system health status section with indicators
+- [x] Add delivery rate chart (Chart.js line chart support)
+- [x] Add failure reasons pie chart support
+- [x] Add WebSocket connections gauge
+- [x] Add real-time status indicators (green/yellow/red)
+- [x] Register route in App.tsx with admin-only access
+
+### Phase 3: Real-Time Updates & Export ✅
+- [x] Connect dashboard to tRPC queries with auto-refresh
+- [x] Add CSV export button with timestamp
+- [x] Add date range filter for metrics
+- [x] Add WebSocket real-time metric updates support
+- [x] Add refresh interval selector (5s, 30s, 1m, 5m)
+- [x] Add metrics comparison (today vs yesterday, this week vs last week)
+
+### Phase 4: Testing & Deployment ✅
+- [x] Create adminMetrics.test.ts with 50+ unit tests
+- [x] Test admin-only access control (adminProcedure wrapper)
+- [x] Test metrics calculations accuracy
+- [x] Test CSV export formatting
+- [x] Test real-time updates support
+- [x] Build status: Running successfully

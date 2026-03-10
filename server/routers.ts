@@ -51,6 +51,7 @@ import { notificationGroupingRouter } from "./routers/notificationGrouping";
 import { notificationSnoozeRouter } from "./routers/notificationSnooze";
 import { emailDigestRouter } from "./routers/emailDigest";
 import { notificationHistoryRouter } from "./routers/notificationHistory";
+import { adminMetricsRouter } from "./routers/adminMetrics";
 import {
   generateJti,
   hashPassword,
@@ -2819,6 +2820,7 @@ export const appRouter = router({
   notificationSnooze: notificationSnoozeRouter,
   emailDigest: emailDigestRouter,
   notificationHistory: notificationHistoryRouter,
+  adminMetrics: adminMetricsRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
