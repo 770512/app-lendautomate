@@ -2261,9 +2261,9 @@
 - [ ] Investigate and resolve root cause
 
 ## Admin Dashboard Integration (Phase 1.6.7)
-- [ ] Create alert configuration UI page
-- [ ] Create audit trail history viewer page
-- [ ] Add predictive risk scores to deal cards
-- [ ] Implement Discord and Telegram webhook support
-- [ ] Build risk score benchmarking component
-- [ ] Test all features and create checkpoint
+- [x] Create AdminAlertRouting page for configuring alert routes (5 tabs, 4 channels)
+- [x] Create AdminAuditTrail page for viewing score change history (filtering, export, suspicious detection)
+- [x] Build risk score benchmarking service with portfolio statistics (percentile, classification, recommendations)
+- [x] Add predictive risk scores to deal cards (RiskScoreCard component with compact/full modes)
+- [x] Integrate benchmarking into deal list and comparison views (RiskBenchmarkingDashboard with charts)
+- [x] Write unit tests and create checkpoint (40+ tests for benchmarking logic)
