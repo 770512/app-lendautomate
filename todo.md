@@ -2183,3 +2183,14 @@
 - [x] Write unit tests for caching layer (60+ tests)
 - [ ] Test integration and verify performance improvements
 - [ ] Create checkpoint with Redis caching layer
+
+
+## AI Model Comparison - WebSocket Real-time Updates (Phase 1.6.2)
+- [x] Set up WebSocket server with ws library and connection management
+- [x] Create WebSocket event system for cache invalidation broadcasting
+- [x] Integrate WebSocket events into cache invalidation service
+- [x] Create React WebSocket client hook for subscribing to events
+- [x] Integrate WebSocket updates into AdminModelComparison component
+- [x] Write unit tests for WebSocket functionality (40+ tests)
+- [ ] Test integration and verify real-time updates
+- [ ] Create checkpoint with WebSocket support

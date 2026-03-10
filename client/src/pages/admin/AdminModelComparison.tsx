@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
+import { useWebSocket, WebSocketEventType } from "@/hooks/useWebSocket";
 import {
   Card,
   CardContent,
@@ -25,18 +26,76 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertCircle, TrendingUp, Zap, Target } from "lucide-react";
+import { AlertCircle, TrendingUp, Zap, Target, Wifi, WifiOff } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export function AdminModelComparison() {
   const [selectedModelIds, setSelectedModelIds] = useState<number[]>([]);
   const [comparisonName, setComparisonName] = useState("");
+  const [wsStatus, setWsStatus] = useState<string>("Connecting...");
+  const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
 
   // Queries
   const modelsQuery = trpc.modelComparison.listModels.useQuery({});
   const comparisonHistoryQuery = trpc.modelComparison.getComparisonHistory.useQuery({});
   const compareModelsMutation = trpc.modelComparison.compareModels.useMutation();
   const setProductionMutation = trpc.modelComparison.setAsProduction.useMutation();
+
+  // WebSocket connection
+  const ws = useWebSocket({
+    tenantId: 1, // Default tenant ID
+    userId: undefined,
+    eventTypes: [
+      WebSocketEventType.MODEL_CONFIG_INVALIDATED,
+      WebSocketEventType.MODEL_METRICS_INVALIDATED,
+      WebSocketEventType.COMPARISON_INVALIDATED,
+    ],
+    autoConnect: true,
+  });
+
+  // Update status based on WebSocket connection
+  useEffect(() => {
+    setWsStatus(ws.isConnected ? "Connected" : "Disconnected");
+  }, [ws.isConnected]);
+
+  // Listen for cache invalidation events
+  useEffect(() => {
+    const unsubscribeConfig = ws.on(
+      WebSocketEventType.MODEL_CONFIG_INVALIDATED,
+      (msg) => {
+        console.log("[AdminModelComparison] Model config invalidated:", msg.data);
+        setLastUpdate(new Date());
+        // Refresh models list
+        modelsQuery.refetch();
+      }
+    );
+
+    const unsubscribeMetrics = ws.on(
+      WebSocketEventType.MODEL_METRICS_INVALIDATED,
+      (msg) => {
+        console.log("[AdminModelComparison] Model metrics invalidated:", msg.data);
+        setLastUpdate(new Date());
+        // Refresh models list to get updated metrics
+        modelsQuery.refetch();
+      }
+    );
+
+    const unsubscribeComparison = ws.on(
+      WebSocketEventType.COMPARISON_INVALIDATED,
+      (msg) => {
+        console.log("[AdminModelComparison] Comparison invalidated:", msg.data);
+        setLastUpdate(new Date());
+        // Refresh comparison history
+        comparisonHistoryQuery.refetch();
+      }
+    );
+
+    return () => {
+      unsubscribeConfig();
+      unsubscribeMetrics();
+      unsubscribeComparison();
+    };
+  }, [ws, modelsQuery, comparisonHistoryQuery]);
 
   const models = modelsQuery.data || [];
   const comparisonHistory = comparisonHistoryQuery.data || [];
@@ -94,13 +153,36 @@ export function AdminModelComparison() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold">AI Model Comparison</h1>
-        <p className="text-muted-foreground">
-          Compare and evaluate different AI scoring models side-by-side
-        </p>
+      {/* Header with WebSocket Status */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">AI Model Comparison</h1>
+          <p className="text-muted-foreground">
+            Compare and evaluate different AI scoring models side-by-side
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {ws.isConnected ? (
+            <Badge className="bg-green-600 flex items-center gap-1">
+              <Wifi className="w-3 h-3" />
+              {wsStatus}
+            </Badge>
+          ) : (
+            <Badge variant="destructive" className="flex items-center gap-1">
+              <WifiOff className="w-3 h-3" />
+              {wsStatus}
+            </Badge>
+          )}
+        </div>
       </div>
+      {lastUpdate && (
+        <Alert>
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>
+            Last update: {lastUpdate.toLocaleTimeString()}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {/* Model Selection & Comparison */}
       <div className="grid gap-6 lg:grid-cols-3">
