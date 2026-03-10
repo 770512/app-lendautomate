@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Bell, Archive, Trash2, CheckCircle, ArrowRight, Settings } from "lucide-react";
+import { Bell, Archive, Trash2, CheckCircle, ArrowRight, Settings, CheckCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuTrigger,
@@ -73,6 +73,12 @@ export function NotificationsBell() {
   const handleMarkAsRead = (id: string) => {
     setNotifications(notifications.map(n =>
       n.id === id ? { ...n, read: true } : n
+    ));
+  };
+
+  const handleMarkAllAsRead = () => {
+    setNotifications(notifications.map(n =>
+      !n.archived ? { ...n, read: true } : n
     ));
   };
 
@@ -223,6 +229,12 @@ export function NotificationsBell() {
 
         {/* Footer */}
         <DropdownMenuSeparator />
+        {unreadCount > 0 && (
+          <DropdownMenuItem onClick={handleMarkAllAsRead}>
+            <CheckCheck className="h-4 w-4 mr-2" />
+            <span>Mark All as Read</span>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => handleNavigate()}>
           <ArrowRight className="h-4 w-4 mr-2" />
           <span>View All Notifications</span>

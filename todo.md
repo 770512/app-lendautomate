@@ -1806,3 +1806,10 @@
 - [x] Add settings route to App.tsx
 - [x] Test preferences are saved and applied
 - [x] Create unit tests for notification features
+
+
+## Feature: Mark All as Read Button (COMPLETED)
+- [x] Add handleMarkAllAsRead function to NotificationsBell
+- [x] Add Mark All as Read button to dropdown footer
+- [x] Only show button when there are unread notifications
+- [x] Use CheckCheck icon for visual consistency
