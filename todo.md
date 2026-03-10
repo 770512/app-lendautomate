@@ -2257,8 +2257,8 @@
 
 
 ## Bug Fixes & Production Issues
-- [x] Fix investor portal JavaScript error (minified error in index-D7Kh2bPo.js)
-- [x] Investigate and resolve root cause (truncated className attribute on line 226)
+- [x] Fix investor portal JavaScript error (missing trpc import in InvestorPortal.tsx)
+- [x] Investigate and resolve root cause (missing trpc import causing undefined reference error)
 
 ## Admin Dashboard Integration (Phase 1.6.7)
 - [x] Create AdminAlertRouting page for configuring alert routes (5 tabs, 4 channels)
