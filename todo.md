@@ -2267,3 +2267,16 @@
 - [x] Add predictive risk scores to deal cards (RiskScoreCard component with compact/full modes)
 - [x] Integrate benchmarking into deal list and comparison views (RiskBenchmarkingDashboard with charts)
 - [x] Write unit tests and create checkpoint (40+ tests for benchmarking logic)
+
+
+## LLM Integration - Groq (Free/Low-Cost)
+- [x] Set up Groq API account and get API key
+- [x] Add GROQ_API_KEY environment variable to env.ts
+- [x] Create groq.ts LLM adapter with OpenAI-compatible interface
+- [x] Create llmProvider.ts provider manager with fallback support
+- [x] Create comprehensive documentation (GROQ_INTEGRATION.md)
+- [ ] Test Groq integration with compliance chatbot
+- [ ] Test Groq integration with document analysis
+- [ ] Test Groq integration with credit scoring
+- [ ] Benchmark Groq vs Forge provider (cost/speed/quality)
+- [ ] Deploy Groq integration to production
