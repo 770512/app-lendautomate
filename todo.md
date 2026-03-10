@@ -2254,3 +2254,16 @@
 - [ ] Integrate all features into admin dashboard
 - [ ] Write unit tests for new features
 - [ ] Test integration and create checkpoint
+
+
+## Bug Fixes & Production Issues
+- [ ] Fix investor portal JavaScript error (minified error in index-D7Kh2bPo.js)
+- [ ] Investigate and resolve root cause
+
+## Admin Dashboard Integration (Phase 1.6.7)
+- [ ] Create alert configuration UI page
+- [ ] Create audit trail history viewer page
+- [ ] Add predictive risk scores to deal cards
+- [ ] Implement Discord and Telegram webhook support
+- [ ] Build risk score benchmarking component
+- [ ] Test all features and create checkpoint
