@@ -2257,8 +2257,8 @@
 
 
 ## Bug Fixes & Production Issues
-- [ ] Fix investor portal JavaScript error (minified error in index-D7Kh2bPo.js)
-- [ ] Investigate and resolve root cause
+- [x] Fix investor portal JavaScript error (minified error in index-D7Kh2bPo.js)
+- [x] Investigate and resolve root cause (truncated className attribute on line 226)
 
 ## Admin Dashboard Integration (Phase 1.6.7)
 - [x] Create AdminAlertRouting page for configuring alert routes (5 tabs, 4 channels)
