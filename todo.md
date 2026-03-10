@@ -2099,3 +2099,54 @@
 - [ ] Setup alerts for email delivery failures
 - [ ] Setup alerts for retry success rate
 - [ ] Setup alerts for bounce rate spikes
+
+
+## AI Roadmap - Phase 1: Credit Scoring + Document Analysis
+
+### Phase 1.1: AI Module Structure & Credit Scoring Engine
+- [ ] Create `/server/modules/ai/` directory structure
+- [ ] Create AI module types and interfaces (CreditScore, DocumentAnalysis, RiskAssessment)
+- [ ] Create AI configuration (LLM settings, model parameters, thresholds)
+- [ ] Implement Credit Scoring Engine using Claude LLM
+  - [ ] Analyze borrower financial profile
+  - [ ] Calculate creditworthiness score (0-100)
+  - [ ] Generate credit assessment report
+  - [ ] Add confidence scores and risk factors
+- [ ] Create tRPC procedures for credit scoring
+- [ ] Add 50+ unit tests for credit scoring
+
+### Phase 1.2: Document Analysis Service
+- [ ] Implement Document Analysis Service using Claude Vision API
+  - [ ] Extract data from bank statements
+  - [ ] Extract data from tax returns
+  - [ ] Extract data from pay stubs
+  - [ ] Extract data from property appraisals
+- [ ] Create document parsing helpers
+- [ ] Implement data validation and normalization
+- [ ] Create tRPC procedures for document analysis
+- [ ] Add 50+ unit tests for document analysis
+
+### Phase 1.3: Risk Assessment Module
+- [ ] Create Risk Assessment Engine combining scores
+- [ ] Implement risk rating logic (Low/Medium/High/Critical)
+- [ ] Create risk factors aggregation
+- [ ] Generate risk assessment report
+- [ ] Create tRPC procedures for risk assessment
+- [ ] Add 40+ unit tests for risk assessment
+
+### Phase 1.4: Admin Dashboard for AI Scores
+- [ ] Create AdminAIScores page component
+- [ ] Display credit scores with breakdown
+- [ ] Display document analysis results
+- [ ] Display risk assessment ratings
+- [ ] Add score override functionality
+- [ ] Add historical score tracking
+- [ ] Create audit trail for overrides
+- [ ] Add 30+ component tests
+
+### Phase 1.5: Testing & Deployment
+- [ ] Create comprehensive integration tests
+- [ ] Test Claude LLM integration
+- [ ] Test document parsing accuracy
+- [ ] Performance testing and optimization
+- [ ] Create checkpoint and deploy to production
