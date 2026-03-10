@@ -13,6 +13,7 @@ import {
 import { Bell, Mail, MessageSquare, Smartphone, Clock, AlertCircle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { NotificationSoundPreferences } from "@/components/NotificationSoundPreferences";
 
 export default function NotificationSettings() {
   const [digestFrequency, setDigestFrequency] = useState<"daily" | "weekly" | "disabled">("disabled");
@@ -52,7 +53,7 @@ export default function NotificationSettings() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-4xl">
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Notification Settings</h1>
@@ -254,6 +255,9 @@ export default function NotificationSettings() {
           {isSaving ? "Saving..." : "Save Preferences"}
         </Button>
       </div>
+
+      {/* Notification Sounds Section */}
+      <NotificationSoundPreferences />
     </div>
   );
 }

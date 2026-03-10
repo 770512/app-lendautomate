@@ -45,6 +45,8 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { notifyOwner } from "./_core/notification";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { notificationCenterRouter } from "./routers/notificationCenter";
+import { notificationSoundsRouter } from "./routers/notificationSounds";
 import {
   generateJti,
   hashPassword,
@@ -2807,6 +2809,8 @@ export const appRouter = router({
   performanceAnalytics: performanceAnalyticsDashboardRouter,
   mentorship: mentorshipProgramRouter,
   bonusPayoutAutomation: bonusPayoutAutomationRouter,
+  notificationCenter: notificationCenterRouter,
+  notificationSounds: notificationSoundsRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();

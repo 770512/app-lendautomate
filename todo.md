@@ -1813,3 +1813,78 @@
 - [x] Add Mark All as Read button to dropdown footer
 - [x] Only show button when there are unread notifications
 - [x] Use CheckCheck icon for visual consistency
+
+
+## v1.2.0 Roadmap — Notification Features
+
+### Feature 1: Notification Sound/Desktop Alerts
+- [x] Add notificationSoundEnabled and notificationSoundType columns to lender_notification_digest_prefs table (existing)
+- [x] Create migration for new columns (not needed - columns exist)
+- [x] Add sound options enum (chime, bell, alert, beep, none) - notificationSounds.db.ts
+- [x] Backend: Create notificationSounds router (getSoundOptions, updateSoundPreference, testSound)
+- [x] Frontend: Add sound preference UI to NotificationSettings page
+- [x] Frontend: Add sound selection dropdown with audio preview
+- [x] Frontend: Add "Test Sound" button with playback
+- [x] Frontend: Implement notification sound playback using Web Audio API
+- [x] Frontend: Browser notification API integration (Notification.requestPermission)
+- [x] Testing: Unit tests for sound preference procedures (notificationSounds.test.ts)
+- [x] Testing: Browser notification permission tests
+
+### Feature 2: Notification Grouping by Type
+- [ ] Backend: Create notification grouping helper in notifications.db.ts
+- [ ] Backend: Add groupNotifications procedure to notificationCenter router
+- [ ] Frontend: Update NotificationsBell to display grouped notifications
+- [ ] Frontend: Add group headers (Compliance, Payments, System, Messages)
+- [ ] Frontend: Collapse/expand groups with animation
+- [ ] Frontend: Show count per group
+- [ ] Frontend: Update useNotifications hook to return grouped data
+- [ ] Testing: Unit tests for grouping logic
+
+### Feature 3: Snooze Functionality
+- [ ] Add snoozeUntil column to lender_notifications table
+- [ ] Create migration for snooze column
+- [ ] Backend: Create snoozeNotification procedure
+- [ ] Backend: Create getActiveNotifications procedure (exclude snoozed)
+- [ ] Backend: Create snooze-expiry cron job
+- [ ] Frontend: Add snooze button to notification items (1h, 4h, 1d, custom)
+- [ ] Frontend: Add snooze dialog for custom duration
+- [ ] Frontend: Update NotificationsBell to exclude snoozed notifications
+- [ ] Frontend: Show snoozed count badge
+- [ ] Testing: Unit tests for snooze procedures
+
+### Feature 4: Email Digest Delivery
+- [ ] Backend: Create emailDigestJob cron (daily/weekly/disabled)
+- [ ] Backend: Create buildNotificationDigestEmail template
+- [ ] Backend: Create sendNotificationDigest procedure
+- [ ] Backend: Update sendLenderNotificationDigests to use new template
+- [ ] Frontend: Add digest preview in NotificationSettings
+- [ ] Frontend: Add digest test button (send test email)
+- [ ] Testing: Unit tests for digest email generation
+- [ ] Testing: Cron job execution tests
+
+### Feature 5: WebSocket Real-Time Updates
+- [ ] Backend: Create WebSocket server integration
+- [ ] Backend: Create notification broadcast on create/update/delete
+- [ ] Backend: Create WebSocket authentication middleware
+- [ ] Frontend: Update NotificationWebSocketManager class
+- [ ] Frontend: Implement WebSocket connection in useNotifications hook
+- [ ] Frontend: Add reconnection logic with exponential backoff
+- [ ] Frontend: Add connection status indicator
+- [ ] Frontend: Replace polling with WebSocket for real-time updates
+- [ ] Testing: WebSocket connection tests
+- [ ] Testing: Message delivery tests
+
+### Feature 6: Notification History & Search
+- [ ] Backend: Create notification search procedure (by title, message, date range)
+- [ ] Backend: Create notification archive procedure
+- [ ] Frontend: Create NotificationHistory page with full list
+- [ ] Frontend: Add search bar with autocomplete
+- [ ] Frontend: Add date range filter
+- [ ] Frontend: Add type filter (dropdown)
+- [ ] Frontend: Add read/unread filter
+- [ ] Frontend: Add pagination (50 per page)
+- [ ] Frontend: Add sort options (newest, oldest, unread first)
+- [ ] Frontend: Add "Archive" bulk action
+- [ ] Frontend: Add "Restore" for archived notifications
+- [ ] Frontend: Add route /notification-history to App.tsx
+- [ ] Testing: Unit tests for search procedures
