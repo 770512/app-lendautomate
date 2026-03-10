@@ -50,6 +50,7 @@ import { notificationSoundsRouter } from "./routers/notificationSounds";
 import { notificationGroupingRouter } from "./routers/notificationGrouping";
 import { notificationSnoozeRouter } from "./routers/notificationSnooze";
 import { emailDigestRouter } from "./routers/emailDigest";
+import { emailDigestRouter as newEmailDigestRouter } from "./routers/emailDigestRouter";
 import { notificationHistoryRouter } from "./routers/notificationHistory";
 import { adminMetricsRouter } from "./routers/adminMetrics";
 import {
@@ -2818,7 +2819,7 @@ export const appRouter = router({
   notificationSounds: notificationSoundsRouter,
   notificationGrouping: notificationGroupingRouter,
   notificationSnooze: notificationSnoozeRouter,
-  emailDigest: emailDigestRouter,
+  emailDigest: newEmailDigestRouter,
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
   onboarding: router({

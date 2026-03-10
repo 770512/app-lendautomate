@@ -2042,3 +2042,60 @@
 - [x] Test CSV export formatting
 - [x] Test real-time updates support
 - [x] Build status: Running successfully
+
+
+## Tier 1: Email Digest Launch (Priority)
+
+### Phase 1: Email Integration with Resend API
+- [ ] Add resend npm package to dependencies
+- [ ] Create server/email/resend.ts helper with send functions
+- [ ] Create server/email/templates/digestEmail.ts with HTML template
+- [ ] Update emailDigest.db.ts to use Resend API
+- [ ] Implement sendNotificationDigest procedure
+- [ ] Add delivery status tracking (sent, bounced, failed)
+- [ ] Add bounce handling and auto-disable for hard bounces
+- [ ] Create cron job for scheduled digest delivery
+- [ ] Add logging for audit trail
+- [ ] Write 50+ unit tests for email integration
+
+### Phase 2: Notification Retry Logic
+- [ ] Add notificationDeliveryLog table to schema
+- [ ] Add deliveryAttempts and lastAttemptAt columns to lenderNotifications
+- [ ] Create drizzle migration SQL
+- [ ] Create server/notifications/retryEngine.ts
+- [ ] Implement exponential backoff (1s, 5s, 30s)
+- [ ] Create retry cron job (runs every minute)
+- [ ] Update notification creation to log initial attempt
+- [ ] Add error handling for delivery failures
+- [ ] Add getRetryMetrics procedure for admin dashboard
+- [ ] Add retry success rate monitoring
+- [ ] Write 40+ unit tests for retry logic
+
+### Phase 3: User Preference Enforcement
+- [ ] Create server/notifications/preferenceEnforcement.ts
+- [ ] Add preference validation on notification creation
+- [ ] Check user preferences before sending notifications
+- [ ] Skip email if user has email disabled
+- [ ] Skip SMS if user has SMS disabled
+- [ ] Skip in-app if user has in-app disabled
+- [ ] Add preference audit trail to database
+- [ ] Log when notifications are skipped due to preferences
+- [ ] Update createNotification procedure
+- [ ] Update sendNotificationDigest procedure
+- [ ] Write 30+ unit tests for preference enforcement
+
+### Phase 4: Testing & Deployment
+- [ ] Run all unit tests (120+ new tests)
+- [ ] Integration testing for end-to-end flows
+- [ ] Manual testing with test accounts
+- [ ] Performance testing with 10,000+ notifications
+- [ ] Load test cron jobs
+- [ ] Create database migrations
+- [ ] Deploy to staging environment
+- [ ] Run smoke tests on staging
+- [ ] Get stakeholder approval
+- [ ] Deploy to production
+- [ ] Monitor metrics for 24 hours
+- [ ] Setup alerts for email delivery failures
+- [ ] Setup alerts for retry success rate
+- [ ] Setup alerts for bounce rate spikes
