@@ -1831,14 +1831,14 @@
 - [x] Testing: Browser notification permission tests
 
 ### Feature 2: Notification Grouping by Type
-- [ ] Backend: Create notification grouping helper in notifications.db.ts
-- [ ] Backend: Add groupNotifications procedure to notificationCenter router
-- [ ] Frontend: Update NotificationsBell to display grouped notifications
-- [ ] Frontend: Add group headers (Compliance, Payments, System, Messages)
-- [ ] Frontend: Collapse/expand groups with animation
-- [ ] Frontend: Show count per group
-- [ ] Frontend: Update useNotifications hook to return grouped data
-- [ ] Testing: Unit tests for grouping logic
+- [x] Backend: Create notification grouping helper in notificationGrouping.db.ts
+- [x] Backend: Add groupNotifications procedure to notificationGrouping router
+- [x] Frontend: Update NotificationsBell to display grouped notifications
+- [x] Frontend: Add group headers (Compliance, Payments, System, Messages)
+- [x] Frontend: Collapse/expand groups with animation
+- [x] Frontend: Show count per group
+- [x] Frontend: Create GroupedNotificationsList component with real tRPC data
+- [x] Testing: Unit tests for grouping logic (notificationGrouping.test.ts)
 
 ### Feature 3: Snooze Functionality
 - [ ] Add snoozeUntil column to lender_notifications table
