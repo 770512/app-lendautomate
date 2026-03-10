@@ -2282,3 +2282,14 @@
 - [ ] Benchmark Groq vs Forge provider (cost/speed/quality)
 - [ ] Deploy Groq integration to production
 - [ ] Set up usage monitoring and alerts
+
+
+## Groq Usage Optimization (Phase 2)
+- [x] Create LLM usage tracking service (logs provider, model, tokens, latency, cost)
+- [x] Implement A/B testing framework for Groq vs Forge comparison
+- [x] Create rate limiting middleware (30 req/min for Groq free tier)
+- [x] Add rate limit status to response headers
+- [x] Write tests for monitoring and rate limiting (9 tests passed)
+- [x] Document Groq optimization setup (GROQ_OPTIMIZATION.md)
+- [ ] Add usage metrics to database schema (optional)
+- [ ] Create dashboard UI for monitoring (optional)
