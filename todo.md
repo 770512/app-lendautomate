@@ -2144,7 +2144,29 @@
 - [ ] Create audit trail for overrides
 - [ ] Add 30+ component tests
 
-### Phase 1.5: Testing & Deployment
+### Phase 1.5: tRPC Integration & Admin Dashboard
+- [x] Create tRPC router for AI scoring (6 procedures)
+- [x] Create AIScoreDisplay React component
+- [x] Create AdminAIScores dashboard page
+- [x] Integrate AI scoring into deal origination workflow
+- [x] Add real-time scoring as user enters loan details
+- [x] Add score override functionality with audit trail
+- [x] Create checkpoint with complete AI Phase 1
+
+### Phase 1.6: AI Model Comparison Feature
+- [x] Design model comparison architecture
+- [x] Add model_comparison and model_scores tables to schema
+- [x] Create modelComparison.db.ts with database helpers (15 functions)
+- [x] Build ModelComparisonEngine service
+- [x] Create modelComparisonRouter.ts with tRPC procedures (8 procedures)
+- [x] Create AdminModelComparison.tsx component with UI
+- [x] Add model comparison route to App.tsx
+- [x] Add navigation link in AppLayout
+- [x] Write 50+ unit tests for model comparison
+- [ ] Test integration and verify no TypeScript errors
+- [ ] Create checkpoint with model comparison feature
+
+### Phase 1.7: Testing & Deployment
 - [ ] Create comprehensive integration tests
 - [ ] Test Claude LLM integration
 - [ ] Test document parsing accuracy

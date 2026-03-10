@@ -116,6 +116,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Tax Forms", href: "/tax-forms", icon: FileText, adminOnly: true, productKey: "taxForms" },
       { label: "Credit Decisioning", href: "/credit-decisioning", icon: Brain, adminOnly: true, productKey: "creditDecisioning" },
       { label: "Audit Log", href: "/audit", icon: Activity, adminOnly: true, productKey: "auditLog" },
+      { label: "Model Comparison", href: "/admin/model-comparison", icon: GitBranch, adminOnly: true },
       { label: "Setup Checklist", href: "/setup", icon: CheckSquare, adminOnly: true },
     ],
   },

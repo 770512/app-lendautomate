@@ -18,6 +18,7 @@ import {
   CheckCircle2, Loader2, Calculator
 } from "lucide-react";
 import { useLocalAuth } from "@/contexts/AuthContext";
+import { AIScoreDisplay } from "@/components/AIScoreDisplay";
 
 const STEPS = [
   { id: 1, title: "Borrower", description: "Borrower information", icon: User },
@@ -72,6 +73,7 @@ const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","
 export default function DealCreate() {
   const [, navigate] = useLocation();
   const [step, setStep] = useState(1);
+  const [borrowerId, setBorrowerId] = useState<string | null>(null);
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
@@ -492,7 +494,19 @@ export default function DealCreate() {
 
         {/* Step 4: Review */}
         {step === 4 && (
-          <Card>
+          <div className="space-y-6">
+            {/* AI Score Display */}
+            {borrowerId && (
+              <AIScoreDisplay
+                borrowerId={borrowerId}
+                loanAmount={parseFloat(watch("loanAmount") || "0")}
+                loanTerm={watch("termMonths") || 12}
+                loanType={watch("productType") || "bridge"}
+                propertyValue={watch("propertyValue") ? parseFloat(watch("propertyValue")) : undefined}
+              />
+            )}
+            
+            <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><FileText className="w-5 h-5 text-primary" /> Review & Create</CardTitle>
               <CardDescription>Confirm loan details before creating the workspace</CardDescription>
@@ -570,10 +584,11 @@ export default function DealCreate() {
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Calculator className="w-4 h-4" />
                   No fee defaults configured for the <span className="capitalize ml-1">{productType}</span> product — fees can be added manually after creation.
-                </div>
+                   </div>
               )}
             </CardContent>
           </Card>
+          </div>
         )}
 
         {/* Navigation Buttons */}
