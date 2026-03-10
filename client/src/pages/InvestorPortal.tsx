@@ -7,6 +7,7 @@ import { AlertCircle, BarChart3, Building2, Check, Copy, DollarSign, Download, E
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link } from "wouter";
+import { MetricsWidget } from "@/components/MetricsWidget";
 
 const fmtNum = (v: number | string | null | undefined, dec = 2) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Number(v ?? 0));
@@ -72,7 +73,13 @@ export default function InvestorPortal() {
   // Investor picker
   if (!selectedId) {
     return (
-      <div className="p-6 space-y-6">
+      <>
+        <div className="bg-white border-b sticky top-0 z-10">
+          <div className="max-w-7xl mx-auto px-6 py-4">
+            <MetricsWidget compact={true} showTrends={false} />
+          </div>
+        </div>
+        <div className="p-6 space-y-6">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold">Investor Portal</h1>
@@ -125,7 +132,8 @@ export default function InvestorPortal() {
             </div>
           )}
         </div>
-      </div>
+        </div>
+      </>
     );
   }
 
@@ -157,7 +165,13 @@ export default function InvestorPortal() {
   const pendingCCCount = (capitalCalls ?? []).filter(r => r.status === "pending" || r.status === "partial" || r.status === "overdue").length;
 
   return (
-    <div className="p-6 space-y-6">
+    <>
+      <div className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <MetricsWidget compact={true} showTrends={false} />
+        </div>
+      </div>
+      <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -472,6 +486,7 @@ export default function InvestorPortal() {
           </Card>
         </TabsContent>
       </Tabs>
-    </div>
+      </div>
+    </>
   );
 }

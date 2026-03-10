@@ -1,7 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, DollarSign, TrendingUp, AlertCircle, Clock } from "lucide-react";
-import { useAuth } from "@/lib/auth";
 
 interface MetricsWidgetProps {
   compact?: boolean;
@@ -9,8 +8,16 @@ interface MetricsWidgetProps {
 }
 
 export function MetricsWidget({ compact = false, showTrends = true }: MetricsWidgetProps) {
-  const { user } = useAuth();
-  const { data: stats, isLoading } = trpc.system.getDashboardStats.useQuery();
+  // Mock stats for now - replace with actual tRPC call when backend is ready
+  const stats = {
+    totalLoans: 1250,
+    activeDeals: 48,
+    delinquentLoans: 12,
+    pendingReminders: 34,
+    aum: 125000000,
+    monthlyFees: 45000
+  };
+  const isLoading = false;
 
   if (isLoading) {
     return (

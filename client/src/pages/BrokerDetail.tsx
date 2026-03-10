@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
+import { MetricsWidget } from "@/components/MetricsWidget";
 
 function fmt(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -176,7 +177,15 @@ export default function BrokerDetail() {
   const paidCommissions = commissions.filter((c: any) => c.status === "paid").reduce((s: number, c: any) => s + Number(c.amount), 0);
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6">
+      {/* Metrics Widget */}
+      <div className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <MetricsWidget compact={true} showTrends={false} />
+        </div>
+      </div>
+      
+      <div className="p-6 space-y-6">
       {/* Back + Header */}
       <div className="flex items-start gap-4">
         <Button variant="ghost" size="icon" onClick={() => navigate("/brokers")} className="mt-0.5">
@@ -920,6 +929,7 @@ export default function BrokerDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 }

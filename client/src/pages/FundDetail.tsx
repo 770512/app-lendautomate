@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { ArrowLeft, Calculator, ChevronDown, ChevronRight, DollarSign, Loader2, Plus, TrendingUp, Users } from "lucide-react";
+import { MetricsWidget } from "@/components/MetricsWidget";
 
 function fmt(val: string | number | null | undefined, decimals = 0) {
   const n = parseFloat(String(val ?? "0"));
@@ -112,7 +113,15 @@ export default function FundDetail() {
   const navHistory = navHistoryData ?? [];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6">
+      {/* Metrics Widget */}
+      <div className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-6 py-4">
+          <MetricsWidget compact={true} showTrends={false} />
+        </div>
+      </div>
+      
+      <div className="p-6 space-y-6">
       {/* Header */}
       <div className="flex items-start gap-4">
         <Button variant="ghost" size="icon" onClick={() => navigate("/funds")}><ArrowLeft className="h-4 w-4" /></Button>
@@ -621,6 +630,7 @@ export default function FundDetail() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 }

@@ -1693,3 +1693,30 @@
 - [x] Create automated configuration script (scripts/setup-branch-protection.sh)
 - [x] Create manual configuration guide (BRANCH_PROTECTION_SETUP.md)
 - [x] Create verification and testing guide (BRANCH_PROTECTION_TESTING.md)
+
+
+## Feature: MetricsWidget Integration
+- [ ] Integrate MetricsWidget into Funds detail page
+- [ ] Integrate MetricsWidget into Broker detail page
+- [ ] Integrate MetricsWidget into Investor portal page
+- [ ] Test role-based KPI visibility on all pages
+- [ ] Verify real-time data updates across pages
+
+## Feature: Automated Compliance Reporting
+- [ ] Create Reports page with report templates
+- [ ] Build monthly reconciliation report generator
+- [ ] Build investor statement report generator
+- [ ] Build regulatory filing report generator
+- [ ] Implement PDF export functionality
+- [ ] Implement Excel export functionality
+- [ ] Implement email distribution system
+- [ ] Add report scheduling and automation
+
+## Feature: Loan Modification Workflow
+- [ ] Create LoanModificationRequest form component
+- [ ] Build loan modification tRPC procedures
+- [ ] Create underwriting review workflow
+- [ ] Implement approval/rejection logic
+- [ ] Add notification system for all stakeholders
+- [ ] Create modification history display
+- [ ] Add borrower request tracking dashboard
