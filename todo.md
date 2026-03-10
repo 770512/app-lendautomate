@@ -2172,3 +2172,14 @@
 - [ ] Test document parsing accuracy
 - [ ] Performance testing and optimization
 - [ ] Create checkpoint and deploy to production
+
+
+## AI Model Comparison - Redis Caching Layer (Phase 1.6.1)
+- [x] Set up Redis client and connection configuration
+- [x] Create cache layer with TTL and invalidation strategies
+- [x] Integrate caching into model comparison database helpers
+- [x] Add cache invalidation on mutations
+- [x] Create cache management utilities and monitoring
+- [x] Write unit tests for caching layer (60+ tests)
+- [ ] Test integration and verify performance improvements
+- [ ] Create checkpoint with Redis caching layer
