@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Link } from "wouter";
 import { MetricsWidget } from "@/components/MetricsWidget";
 
+
 const fmtNum = (v: number | string | null | undefined, dec = 2) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }).format(Number(v ?? 0));
 const fmtUSD = (v: number | string | null | undefined) => "$" + fmtNum(v);
@@ -26,6 +27,7 @@ export default function InvestorPortal() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const portalUrl = `${window.location.origin}/investor/login`;
+  
   const handleCopy = () => {
     navigator.clipboard.writeText(portalUrl).then(() => {
       setCopied(true);
@@ -33,8 +35,10 @@ export default function InvestorPortal() {
       setTimeout(() => setCopied(false), 2000);
     }).catch(() => toast.error("Failed to copy link"));
   };
+  
   const [downloadingPdf, setDownloadingPdf] = useState<number | null>(null);
   const generatePdfMutation = trpc.funds.generateCapitalCallNoticePdf.useMutation();
+  
   const handleDownloadNotice = async (responseId: number, investorId: number) => {
     setDownloadingPdf(responseId);
     try {
@@ -60,6 +64,8 @@ export default function InvestorPortal() {
     { investorId: selectedId! },
     { enabled: !!selectedId }
   );
+
+
 
   if (loadingList) {
     return (
@@ -148,6 +154,7 @@ export default function InvestorPortal() {
   }
 
   const { investor, subscriptions, distributions, summary } = portal;
+
   // Extended fields returned by the enhanced getInvestorPortalData
   const capitalCalls = (portal as Record<string, unknown>).capitalCalls as Array<{
     id: number; capitalCallId: number; amountDue: string; amountPaid: string; status: string;
@@ -304,34 +311,20 @@ export default function InvestorPortal() {
                     <thead>
                       <tr className="border-b text-muted-foreground text-xs">
                         <th className="text-left py-2 pr-4">Fund</th>
-                        <th className="text-left py-2 pr-4">Type</th>
-                        <th className="text-left py-2 pr-4">Period</th>
-                        <th className="text-right py-2 pr-4">Gross</th>
-                        <th className="text-right py-2 pr-4">Net</th>
-                        <th className="text-center py-2 pr-4">DRIP</th>
-                        <th className="text-center py-2">Status</th>
+                        <th className="text-right py-2 pr-4">Distribution Date</th>
+                        <th className="text-right py-2 pr-4">Amount</th>
+                        <th className="text-right py-2 pr-4">Per Unit</th>
+                        <th className="text-center py-2">Type</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {distributions.map((alloc) => (
-                        <tr key={alloc.id} className="border-b hover:bg-muted/30">
-                          <td className="py-2 pr-4 font-medium">
-                            {alloc.distribution ? (fundNameMap[alloc.distribution.fundId] ?? `Fund #${alloc.distribution.fundId}`) : "—"}
-                          </td>
-                          <td className="py-2 pr-4">
-                            <Badge variant="outline">{alloc.distribution?.distributionType?.replace(/_/g, " ") ?? "—"}</Badge>
-                          </td>
-                          <td className="py-2 pr-4 text-muted-foreground text-xs">
-                            {alloc.distribution ? `${fmtDate(alloc.distribution.periodStart)} – ${fmtDate(alloc.distribution.periodEnd)}` : "—"}
-                          </td>
-                          <td className="py-2 pr-4 text-right">{fmtUSD(alloc.grossAmount)}</td>
-                          <td className="py-2 pr-4 text-right">{fmtUSD(alloc.netAmount)}</td>
-                          <td className="py-2 pr-4 text-center">
-                            <Badge variant={alloc.paymentMethod === "drip" ? "default" : "outline"}>{alloc.paymentMethod === "drip" ? "DRIP" : "Cash"}</Badge>
-                          </td>
-                          <td className="py-2 text-center">
-                            <Badge variant={alloc.status === "paid" ? "default" : "secondary"}>{alloc.status}</Badge>
-                          </td>
+                      {distributions.map((d) => (
+                        <tr key={d.id} className="border-b hover:bg-muted/30">
+                          <td className="py-2 pr-4 font-medium">{fundNameMap[d.fundId] ?? `Fund #${d.fundId}`}</td>
+                          <td className="py-2 pr-4 text-right">{fmtDate(d.distributionDate)}</td>
+                          <td className="py-2 pr-4 text-right font-medium">{fmtUSD(d.amountPerInvestor)}</td>
+                          <td className="py-2 pr-4 text-right">{fmtUSD(d.amountPerUnit)}</td>
+                          <td className="py-2 text-center"><Badge variant="outline">{d.distributionType}</Badge></td>
                         </tr>
                       ))}
                     </tbody>
@@ -345,58 +338,46 @@ export default function InvestorPortal() {
         {/* Capital Calls */}
         <TabsContent value="capital-calls" className="mt-4">
           <Card>
-            <CardHeader><CardTitle>Capital Call Notices</CardTitle></CardHeader>
+            <CardHeader><CardTitle>Capital Calls</CardTitle></CardHeader>
             <CardContent>
               {!capitalCalls || capitalCalls.length === 0 ? (
                 <p className="text-center text-muted-foreground py-8">No capital calls found.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b text-muted-foreground text-xs">
-                        <th className="text-left py-2 pr-4">Call #</th>
-                        <th className="text-left py-2 pr-4">Due Date</th>
-                        <th className="text-right py-2 pr-4">Amount Due</th>
-                        <th className="text-right py-2 pr-4">Amount Paid</th>
-                        <th className="text-right py-2 pr-4">Remaining</th>
-                        <th className="text-center py-2">Status</th>
-                        <th className="text-center py-2">Notice</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {capitalCalls.map((cc) => {
-                        const remaining = parseFloat(cc.amountDue) - parseFloat(cc.amountPaid);
-                        return (
-                          <tr key={cc.id} className="border-b hover:bg-muted/30">
-                            <td className="py-2 pr-4 font-medium">
-                              {cc.call ? `Call #${cc.call.callNumber}` : `CC #${cc.capitalCallId}`}
-                            </td>
-                            <td className="py-2 pr-4 text-muted-foreground">{fmtDate(cc.call?.dueDate)}</td>
-                            <td className="py-2 pr-4 text-right font-medium">{fmtUSD(cc.amountDue)}</td>
-                            <td className="py-2 pr-4 text-right text-green-600">{fmtUSD(cc.amountPaid)}</td>
-                            <td className={`py-2 pr-4 text-right font-semibold ${remaining > 0 ? "text-red-600" : "text-muted-foreground"}`}>
-                              {remaining > 0 ? fmtUSD(remaining) : "—"}
-                            </td>
-                            <td className="py-2 text-center">
-                              <Badge variant={ccStatusVariant(cc.status)}>{cc.status}</Badge>
-                            </td>
-                            <td className="py-2 text-center">
-                              <button
-                                onClick={() => handleDownloadNotice(cc.id, selectedId!)}
-                                disabled={downloadingPdf === cc.id}
-                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-50"
-                              >
-                                {downloadingPdf === cc.id
-                                  ? <Loader2 className="h-3 w-3 animate-spin" />
-                                  : <Download className="h-3 w-3" />}
-                                PDF
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div className="space-y-4">
+                  {capitalCalls.map((cc) => (
+                    <div key={cc.id} className="border rounded-lg p-4">
+                      <div className="flex items-start justify-between mb-2">
+                        <div>
+                          <p className="font-semibold">Call #{cc.call?.callNumber}</p>
+                          <p className="text-sm text-muted-foreground">{fundNameMap[cc.call?.id ?? 0] ?? "Unknown Fund"}</p>
+                        </div>
+                        <Badge variant={ccStatusVariant(cc.status)}>{cc.status}</Badge>
+                      </div>
+                      <div className="grid grid-cols-3 gap-4 text-sm mb-3">
+                        <div>
+                          <p className="text-muted-foreground">Due Date</p>
+                          <p className="font-medium">{fmtDate(cc.call?.dueDate)}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Amount Due</p>
+                          <p className="font-medium">{fmtUSD(cc.amountDue)}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Amount Paid</p>
+                          <p className="font-medium">{fmtUSD(cc.amountPaid)}</p>
+                        </div>
+                      </div>
+                      {cc.call?.description && <p className="text-sm text-muted-foreground mb-3">{cc.call.description}</p>}
+                      <button
+                        onClick={() => handleDownloadNotice(cc.id, investor.id)}
+                        disabled={downloadingPdf === cc.id}
+                        className="inline-flex items-center gap-2 text-sm text-primary hover:underline disabled:opacity-50"
+                      >
+                        {downloadingPdf === cc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                        Download Notice
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </CardContent>
@@ -406,41 +387,38 @@ export default function InvestorPortal() {
         {/* NAV History */}
         {navHistoryByFund && Object.keys(navHistoryByFund).length > 0 && (
           <TabsContent value="nav-history" className="mt-4">
-            <div className="space-y-4">
-              {Object.entries(navHistoryByFund).map(([fundId, history]) => (
-                <Card key={fundId}>
-                  <CardHeader>
-                    <CardTitle className="text-base">{fundNameMap[Number(fundId)] ?? `Fund #${fundId}`} — NAV History</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    {history.length === 0 ? (
-                      <p className="text-center text-muted-foreground py-4">No NAV history available.</p>
-                    ) : (
+            <Card>
+              <CardHeader><CardTitle>NAV History</CardTitle></CardHeader>
+              <CardContent>
+                <div className="space-y-6">
+                  {Object.entries(navHistoryByFund).map(([fundId, history]) => (
+                    <div key={fundId}>
+                      <h3 className="font-semibold mb-3">{fundNameMap[parseInt(fundId)] ?? `Fund #${fundId}`}</h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b text-muted-foreground text-xs">
-                              <th className="text-left py-2 pr-4">Date</th>
-                              <th className="text-right py-2 pr-4">NAV per Unit</th>
+                              <th className="text-left py-2 pr-4">Calculated At</th>
+                              <th className="text-right py-2 pr-4">NAV Per Unit</th>
                               <th className="text-right py-2">Total NAV</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {[...history].reverse().map((row, i) => (
+                            {history.map((h, i) => (
                               <tr key={i} className="border-b hover:bg-muted/30">
-                                <td className="py-2 pr-4 text-muted-foreground">{fmtDate(row.calculatedAt)}</td>
-                                <td className="py-2 pr-4 text-right font-medium">{fmtUSD(row.navPerUnit)}</td>
-                                <td className="py-2 text-right">{fmtUSD(row.totalNav)}</td>
+                                <td className="py-2 pr-4">{fmtDate(h.calculatedAt)}</td>
+                                <td className="py-2 pr-4 text-right font-medium">{fmtUSD(h.navPerUnit)}</td>
+                                <td className="py-2 text-right font-medium">{fmtUSD(h.totalNav)}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
         )}
 
@@ -450,36 +428,29 @@ export default function InvestorPortal() {
             <CardHeader><CardTitle>Investor Profile</CardTitle></CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-3">
-                  <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-wide">Contact</h3>
-                  {[
-                    ["Name", investor.name],
-                    ["Email", investor.email],
-                    ["Phone", investor.phone ?? "—"],
-                    ["Address", investor.address ?? "—"],
-                  ].map(([label, val]) => (
-                    <div key={label} className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">{label}</span>
-                      <span className="font-medium">{val}</span>
-                    </div>
-                  ))}
+                <div>
+                  <p className="text-sm text-muted-foreground">Name</p>
+                  <p className="font-medium">{investor.name}</p>
                 </div>
-                <div className="space-y-3">
-                  <h3 className="font-semibold text-xs text-muted-foreground uppercase tracking-wide">Compliance</h3>
-                  {[
-                    ["Investor Type", <span className="capitalize">{investor.investorType}</span>],
-                    ["Accredited", <Badge variant={investor.accreditedStatus === "accredited" ? "default" : "secondary"} className="text-xs">{investor.accreditedStatus}</Badge>],
-                    ["KYC Status", <Badge variant={investor.kycStatus === "approved" ? "default" : "secondary"} className="text-xs">{investor.kycStatus}</Badge>],
-                    ["KYC Approved", fmtDate(investor.kycApprovedAt)],
-                    ["KYC Expires", fmtDate(investor.kycExpiresAt)],
-                    ["Tax Country", investor.taxCountry],
-                    ["Withholding Rate", investor.withholdingRate ? `${(parseFloat(investor.withholdingRate) * 100).toFixed(1)}%` : "—"],
-                  ].map(([label, val]) => (
-                    <div key={String(label)} className="flex justify-between text-sm items-center">
-                      <span className="text-muted-foreground">{label}</span>
-                      <span className="font-medium">{val}</span>
-                    </div>
-                  ))}
+                <div>
+                  <p className="text-sm text-muted-foreground">Email</p>
+                  <p className="font-medium">{investor.email}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Investor Type</p>
+                  <p className="font-medium capitalize">{investor.investorType}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Status</p>
+                  <Badge variant={investor.status === "active" ? "default" : "secondary"}>{investor.status}</Badge>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">KYC Status</p>
+                  <Badge variant={investor.kycStatus === "approved" ? "default" : "secondary"}>{investor.kycStatus}</Badge>
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Accredited Status</p>
+                  <Badge variant={investor.accreditedStatus === "accredited" ? "default" : "secondary"}>{investor.accreditedStatus}</Badge>
                 </div>
               </div>
             </CardContent>
