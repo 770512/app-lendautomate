@@ -2245,3 +2245,12 @@
 - [x] Integrate alerts into AIScoresTab and deal workflow (alert checking functions)
 - [x] Write unit tests for new features (50+ tests in scoreAlerts.test.ts)
 - [ ] Test integration and create checkpoint
+
+
+## AI Scores - Advanced Features (Phase 1.6.6)
+- [x] Build alert routing service with PagerDuty and Slack integration (alertRoutingService.ts)
+- [x] Create score audit trail system with compliance logging (scoreAuditTrail.ts)
+- [x] Implement predictive risk scoring with historical analysis (predictiveRiskScoring.ts)
+- [ ] Integrate all features into admin dashboard
+- [ ] Write unit tests for new features
+- [ ] Test integration and create checkpoint
