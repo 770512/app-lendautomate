@@ -19,7 +19,7 @@ import {
 } from "./llm";
 
 const GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions";
-const DEFAULT_MODEL = "mixtral-8x7b-32768";
+const DEFAULT_MODEL = "llama-3.3-70b-versatile";
 
 export interface GroqConfig {
   apiKey?: string;
@@ -219,15 +219,15 @@ export async function invokeGroq(
 }
 
 export const GROQ_MODELS = {
-  MIXTRAL_8X7B: "mixtral-8x7b-32768",
-  LLAMA_2_70B: "llama-2-70b-chat",
-  LLAMA_3_8B: "llama-3-8b-8192",
-  LLAMA_3_70B: "llama-3-70b-8192",
+  LLAMA_3_3_70B: "llama-3.3-70b-versatile",
+  LLAMA_3_1_70B: "llama-3.1-70b-versatile",
+  LLAMA_3_1_8B: "llama-3.1-8b-instant",
+  GEMMA_2_9B: "gemma2-9b-it",
 } as const;
 
 export const GROQ_MODEL_RECOMMENDATIONS = {
-  chat: GROQ_MODELS.MIXTRAL_8X7B,
-  documentAnalysis: GROQ_MODELS.LLAMA_3_70B,
-  creditScoring: GROQ_MODELS.MIXTRAL_8X7B,
-  complianceReport: GROQ_MODELS.LLAMA_3_70B,
+  chat: GROQ_MODELS.LLAMA_3_3_70B,
+  documentAnalysis: GROQ_MODELS.LLAMA_3_3_70B,
+  creditScoring: GROQ_MODELS.LLAMA_3_3_70B,
+  complianceReport: GROQ_MODELS.LLAMA_3_3_70B,
 } as const;

@@ -20,7 +20,7 @@ export interface LLMProviderConfig {
 class LLMProviderManager {
   private primaryProvider: LLMProvider = "forge";
   private fallbackEnabled: boolean = true;
-  private groqModel: string = "mixtral-8x7b-32768";
+  private groqModel: string = "llama-3.3-70b-versatile";
   private forceProvider?: LLMProvider;
 
   constructor(config?: LLMProviderConfig) {
@@ -31,7 +31,7 @@ class LLMProviderManager {
     this.fallbackEnabled =
       config?.fallbackEnabled !== false &&
       process.env.LLM_FALLBACK_ENABLED !== "false";
-    this.groqModel = config?.groqModel || "mixtral-8x7b-32768";
+    this.groqModel = config?.groqModel || "llama-3.3-70b-versatile";
     this.forceProvider = config?.forceProvider;
   }
 
