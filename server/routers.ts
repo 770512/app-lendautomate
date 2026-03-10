@@ -48,6 +48,7 @@ import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { notificationCenterRouter } from "./routers/notificationCenter";
 import { notificationSoundsRouter } from "./routers/notificationSounds";
 import { notificationGroupingRouter } from "./routers/notificationGrouping";
+import { notificationSnoozeRouter } from "./routers/notificationSnooze";
 import {
   generateJti,
   hashPassword,
@@ -2813,6 +2814,7 @@ export const appRouter = router({
   notificationCenter: notificationCenterRouter,
   notificationSounds: notificationSoundsRouter,
   notificationGrouping: notificationGroupingRouter,
+  notificationSnooze: notificationSnoozeRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
