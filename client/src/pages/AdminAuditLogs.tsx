@@ -1,0 +1,445 @@
+/**
+ * Admin Audit Logs Dashboard
+ * Display and manage notification audit logs
+ */
+
+import React, { useState, useMemo } from "react";
+import { format } from "date-fns";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Download,
+  Search,
+  Filter,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import { trpc } from "@/lib/trpc";
+
+/**
+ * Audit log type options
+ */
+const AUDIT_LOG_TYPES = [
+  { value: "all", label: "All Types" },
+  { value: "preference_change", label: "Preference Changes" },
+  { value: "delivery_attempt", label: "Delivery Attempts" },
+  { value: "bounce_received", label: "Bounces Received" },
+  { value: "complaint_received", label: "Complaints Received" },
+  { value: "channel_disabled", label: "Channel Disabled" },
+  { value: "channel_enabled", label: "Channel Enabled" },
+  { value: "digest_sent", label: "Digest Sent" },
+  { value: "digest_failed", label: "Digest Failed" },
+  { value: "snooze_applied", label: "Snooze Applied" },
+  { value: "snooze_expired", label: "Snooze Expired" },
+  { value: "test_email_sent", label: "Test Email Sent" },
+  { value: "preference_reset", label: "Preference Reset" },
+];
+
+/**
+ * Get badge color for log type
+ */
+function getLogTypeBadgeColor(type: string): string {
+  const colorMap: Record<string, string> = {
+    preference_change: "bg-blue-100 text-blue-800",
+    delivery_attempt: "bg-green-100 text-green-800",
+    bounce_received: "bg-red-100 text-red-800",
+    complaint_received: "bg-orange-100 text-orange-800",
+    channel_disabled: "bg-red-100 text-red-800",
+    channel_enabled: "bg-green-100 text-green-800",
+    digest_sent: "bg-purple-100 text-purple-800",
+    digest_failed: "bg-red-100 text-red-800",
+    snooze_applied: "bg-yellow-100 text-yellow-800",
+    snooze_expired: "bg-gray-100 text-gray-800",
+    test_email_sent: "bg-blue-100 text-blue-800",
+    preference_reset: "bg-orange-100 text-orange-800",
+  };
+
+  return colorMap[type] || "bg-gray-100 text-gray-800";
+}
+
+/**
+ * Format log type for display
+ */
+function formatLogType(type: string): string {
+  return type
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+/**
+ * Admin Audit Logs Page
+ */
+export function AdminAuditLogs() {
+  const [selectedType, setSelectedType] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize] = useState(20);
+
+  // Fetch audit logs
+  const { data: logsData, isLoading, refetch } = trpc.auditLog.getAuditLogsByType.useQuery(
+    {
+      type: (selectedType as any) || "preference_change",
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      limit: 1000,
+    },
+    {
+      enabled: selectedType !== "all",
+    }
+  );
+
+  // Fetch statistics
+  const { data: statsData } = trpc.auditLog.getAuditLogStatistics.useQuery({
+    days: 7,
+  });
+
+  // Export mutation
+  const exportMutation = trpc.auditLog.exportAllAuditLogs.useMutation();
+
+  // Filter logs based on search query
+  const filteredLogs = useMemo(() => {
+    if (!logsData?.logs) return [];
+
+    return logsData.logs.filter((log: any) => {
+      const searchLower = searchQuery.toLowerCase();
+      return (
+        log.userId?.toLowerCase().includes(searchLower) ||
+        log.action?.toLowerCase().includes(searchLower) ||
+        JSON.stringify(log.details).toLowerCase().includes(searchLower)
+      );
+    });
+  }, [logsData?.logs, searchQuery]);
+
+  // Paginate logs
+  const paginatedLogs = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    return filteredLogs.slice(startIndex, startIndex + pageSize);
+  }, [filteredLogs, currentPage, pageSize]);
+
+  const totalPages = Math.ceil(filteredLogs.length / pageSize);
+
+  /**
+   * Handle export
+   */
+  const handleExport = async () => {
+    try {
+      const result = await exportMutation.mutateAsync({
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+      });
+
+      if (result.success && result.csv) {
+        // Create blob and download
+        const blob = new Blob([result.csv], { type: "text/csv" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = result.filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      console.error("Export failed:", error);
+    }
+  };
+
+  /**
+   * Handle refresh
+   */
+  const handleRefresh = () => {
+    refetch();
+    setCurrentPage(1);
+  };
+
+  /**
+   * Handle reset filters
+   */
+  const handleResetFilters = () => {
+    setSelectedType("all");
+    setSearchQuery("");
+    setStartDate("");
+    setEndDate("");
+    setCurrentPage(1);
+  };
+
+  return (
+    <div className="space-y-6 p-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Audit Logs</h1>
+          <p className="text-gray-600 mt-1">
+            View and manage notification audit logs for compliance and debugging
+          </p>
+        </div>
+        <Button onClick={handleExport} disabled={exportMutation.isPending}>
+          <Download className="mr-2 h-4 w-4" />
+          {exportMutation.isPending ? "Exporting..." : "Export CSV"}
+        </Button>
+      </div>
+
+      {/* Statistics Cards */}
+      {statsData?.stats && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Total Logs</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{statsData.stats.totalLogs}</div>
+              <p className="text-xs text-gray-600">Last 7 days</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Preference Changes</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{statsData.stats.preferenceChanges}</div>
+              <p className="text-xs text-gray-600">User updates</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Delivery Attempts</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{statsData.stats.deliveryAttempts}</div>
+              <p className="text-xs text-gray-600">Notifications sent</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Issues</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">
+                {statsData.stats.bouncesReceived + statsData.stats.complaintsReceived}
+              </div>
+              <p className="text-xs text-gray-600">Bounces + Complaints</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Filters */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Filters</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* Log Type Filter */}
+            <div>
+              <label className="text-sm font-medium">Log Type</label>
+              <Select value={selectedType} onValueChange={setSelectedType}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  {AUDIT_LOG_TYPES.map((type) => (
+                    <SelectItem key={type.value} value={type.value}>
+                      {type.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Start Date Filter */}
+            <div>
+              <label className="text-sm font-medium">Start Date</label>
+              <Input
+                type="date"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+
+            {/* End Date Filter */}
+            <div>
+              <label className="text-sm font-medium">End Date</label>
+              <Input
+                type="date"
+                value={endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </div>
+
+            {/* Search */}
+            <div>
+              <label className="text-sm font-medium">Search</label>
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-gray-400" />
+                <Input
+                  placeholder="Search logs..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="pl-8"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Filter Actions */}
+          <div className="flex gap-2">
+            <Button onClick={handleRefresh} variant="outline" size="sm">
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Refresh
+            </Button>
+            <Button onClick={handleResetFilters} variant="outline" size="sm">
+              <Filter className="mr-2 h-4 w-4" />
+              Reset Filters
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Logs Table */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Audit Logs</CardTitle>
+              <CardDescription>
+                Showing {paginatedLogs.length} of {filteredLogs.length} logs
+              </CardDescription>
+            </div>
+            <div className="text-sm text-gray-600">
+              Page {currentPage} of {totalPages || 1}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="text-center py-8">
+              <p className="text-gray-600">Loading audit logs...</p>
+            </div>
+          ) : paginatedLogs.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-gray-600">No audit logs found</p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Timestamp</TableHead>
+                      <TableHead>User ID</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead>Details</TableHead>
+                      <TableHead>IP Address</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedLogs.map((log: any, index: number) => (
+                      <TableRow key={index}>
+                        <TableCell className="text-sm">
+                          {log.createdAt
+                            ? format(new Date(log.createdAt), "MMM dd, yyyy HH:mm:ss")
+                            : "N/A"}
+                        </TableCell>
+                        <TableCell className="text-sm font-mono">{log.userId}</TableCell>
+                        <TableCell>
+                          <Badge className={getLogTypeBadgeColor(log.type)}>
+                            {formatLogType(log.type)}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">{log.action}</TableCell>
+                        <TableCell className="text-sm">
+                          <details>
+                            <summary className="cursor-pointer text-blue-600">
+                              View Details
+                            </summary>
+                            <pre className="mt-2 bg-gray-100 p-2 rounded text-xs overflow-auto max-w-xs">
+                              {JSON.stringify(log.details, null, 2)}
+                            </pre>
+                          </details>
+                        </TableCell>
+                        <TableCell className="text-sm">{log.ipAddress || "N/A"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between mt-4">
+                  <div className="text-sm text-gray-600">
+                    {(currentPage - 1) * pageSize + 1} -{" "}
+                    {Math.min(currentPage * pageSize, filteredLogs.length)} of{" "}
+                    {filteredLogs.length}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                      disabled={currentPage === 1}
+                      variant="outline"
+                      size="sm"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                      disabled={currentPage === totalPages}
+                      variant="outline"
+                      size="sm"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+export default AdminAuditLogs;

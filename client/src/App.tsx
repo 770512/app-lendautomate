@@ -40,6 +40,8 @@ import Automation from "@/pages/Automation";
 import WorkflowBuilder from "@/pages/WorkflowBuilder";
 import IntegrationSettings from "@/pages/IntegrationSettings";
 import LenderNotificationSettings from "@/pages/LenderNotificationSettings";
+import AdminAuditLogs from "@/pages/AdminAuditLogs";
+import NotificationSettings from "@/pages/NotificationSettings";
 import DocTemplates from "@/pages/DocTemplates";
 import Documents from "@/pages/Documents";
 import TaxForms from "@/pages/TaxForms";
@@ -74,7 +76,6 @@ import EmailAnalytics from "@/pages/EmailAnalytics";
 import { PerformanceAnalyticsDashboard } from "@/pages/PerformanceAnalyticsDashboard";
 import { MentorshipProgram } from "@/pages/MentorshipProgram";
 import { BonusPayoutAutomation } from "@/pages/BonusPayoutAutomation";
-import NotificationSettings from "@/pages/NotificationSettings";
 import { NotificationHistory } from "@/pages/NotificationHistory";
 import { AdminMetricsDashboard } from "@/pages/AdminMetricsDashboard";
 
@@ -174,6 +175,7 @@ function Router() {
       <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} />} />
       <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} />} />
       <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} />} />
+      <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} />} />
       <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
       <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
