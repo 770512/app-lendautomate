@@ -3464,3 +3464,149 @@ export const modelComparisons = mysqlTable("model_comparisons", {
 
 export type ModelComparison = typeof modelComparisons.$inferSelect;
 export type InsertModelComparison = typeof modelComparisons.$inferInsert;
+
+
+// ─────────────────────────────────────────────
+// ALERT THRESHOLDS & NOTIFICATIONS
+// ─────────────────────────────────────────────
+
+// Alert threshold configurations
+export const alertThresholds = mysqlTable("alert_thresholds", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  
+  // Cache hit rate threshold
+  cacheHitRateMin: decimal("cacheHitRateMin", { precision: 5, scale: 2 }).default("80"), // Minimum acceptable hit rate (%)
+  cacheHitRateEnabled: boolean("cacheHitRateEnabled").default(true),
+  
+  // Response time thresholds
+  responseTimeP95Max: int("responseTimeP95Max").default(500), // Maximum acceptable P95 response time (ms)
+  responseTimeP99Max: int("responseTimeP99Max").default(1000), // Maximum acceptable P99 response time (ms)
+  responseTimeEnabled: boolean("responseTimeEnabled").default(true),
+  
+  // Slow request threshold
+  slowRequestsMax: int("slowRequestsMax").default(10), // Maximum acceptable slow requests per period
+  slowRequestsEnabled: boolean("slowRequestsEnabled").default(true),
+  
+  // Alert frequency (to prevent alert spam)
+  alertCooldownMinutes: int("alertCooldownMinutes").default(60), // Minimum minutes between alerts of same type
+  
+  // Notification settings
+  emailRecipients: text("emailRecipients").notNull(), // Comma-separated email addresses
+  enableEmailNotifications: boolean("enableEmailNotifications").default(true),
+  
+  // Metadata
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_alert_thresholds_tenantId").on(t.tenantId),
+]);
+
+export type AlertThreshold = typeof alertThresholds.$inferSelect;
+export type InsertAlertThreshold = typeof alertThresholds.$inferInsert;
+
+// Alert history/log
+export const alertLogs = mysqlTable("alert_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  
+  // Alert type
+  alertType: mysqlEnum("alertType", [
+    "cache_hit_rate_low",
+    "response_time_high",
+    "slow_requests_high",
+  ]).notNull(),
+  
+  // Severity level
+  severity: mysqlEnum("severity", ["info", "warning", "critical"]).default("warning"),
+  
+  // Metric values that triggered alert
+  metricName: varchar("metricName", { length: 100 }).notNull(),
+  metricValue: decimal("metricValue", { precision: 10, scale: 2 }).notNull(),
+  thresholdValue: decimal("thresholdValue", { precision: 10, scale: 2 }).notNull(),
+  
+  // Message
+  message: text("message").notNull(),
+  
+  // Email notification status
+  emailSent: boolean("emailSent").default(false),
+  emailSentAt: timestamp("emailSentAt"),
+  emailError: text("emailError"),
+  
+  // Metadata
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_alert_logs_tenantId").on(t.tenantId),
+  index("idx_alert_logs_alertType").on(t.alertType),
+  index("idx_alert_logs_createdAt").on(t.createdAt),
+]);
+
+export type AlertLog = typeof alertLogs.$inferSelect;
+export type InsertAlertLog = typeof alertLogs.$inferInsert;
+
+// Alert notification history
+export const alertNotifications = mysqlTable("alert_notifications", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  
+  // Reference to alert log
+  alertLogId: int("alertLogId").notNull().references(() => alertLogs.id),
+  
+  // Recipient
+  recipientEmail: varchar("recipientEmail", { length: 255 }).notNull(),
+  
+  // Notification status
+  status: mysqlEnum("notificationStatus", ["pending", "sent", "failed", "bounced"]).default("pending"),
+  
+  // Retry information
+  attemptCount: int("attemptCount").default(0),
+  lastAttemptAt: timestamp("lastAttemptAt"),
+  
+  // Error tracking
+  errorMessage: text("errorMessage"),
+  
+  // Metadata
+  sentAt: timestamp("sentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_alert_notifications_tenantId").on(t.tenantId),
+  index("idx_alert_notifications_alertLogId").on(t.alertLogId),
+  index("idx_alert_notifications_status").on(t.status),
+]);
+
+export type AlertNotification = typeof alertNotifications.$inferSelect;
+export type InsertAlertNotification = typeof alertNotifications.$inferInsert;
+
+// Alert suppression rules (temporarily disable alerts)
+export const alertSuppressions = mysqlTable("alert_suppressions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  
+  // Alert type to suppress
+  alertType: mysqlEnum("suppressAlertType", [
+    "cache_hit_rate_low",
+    "response_time_high",
+    "slow_requests_high",
+  ]).notNull(),
+  
+  // Suppression period
+  startTime: timestamp("startTime").notNull(),
+  endTime: timestamp("endTime").notNull(),
+  
+  // Reason for suppression
+  reason: text("reason"),
+  
+  // Who created this suppression
+  createdBy: int("createdBy").references(() => users.id),
+  
+  // Metadata
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_alert_suppressions_tenantId").on(t.tenantId),
+  index("idx_alert_suppressions_alertType").on(t.alertType),
+  index("idx_alert_suppressions_endTime").on(t.endTime),
+]);
+
+export type AlertSuppression = typeof alertSuppressions.$inferSelect;
+export type InsertAlertSuppression = typeof alertSuppressions.$inferInsert;
