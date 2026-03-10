@@ -2224,3 +2224,15 @@
 - [x] Integrate AIScoresTab into deal detail page
 - [ ] Test AI Scores tab displays correctly in deal workspace
 - [ ] Create checkpoint with AI Scores integration
+
+
+## AI Scores Tab - Mock Data & Enhancements (Phase 1.6.5)
+- [ ] Create mock AI data generator with realistic credit scores and risk factors
+- [ ] Add ai_score_history table to schema for tracking score changes
+- [ ] Build score history tracking service
+- [ ] Create score history timeline visualization component
+- [ ] Build portfolio comparison service (average scores, percentiles)
+- [ ] Create portfolio comparison UI component
+- [ ] Integrate mock data, history, and comparison into AIScoresTab
+- [ ] Write unit tests for mock data and comparison features
+- [ ] Test integration and create checkpoint
