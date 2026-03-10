@@ -2236,3 +2236,12 @@
 - [ ] Integrate mock data, history, and comparison into AIScoresTab
 - [ ] Write unit tests for mock data and comparison features
 - [ ] Test integration and create checkpoint
+
+
+## AI Scores - Real-time Updates, Alerts & Comparative Analysis (Phase 1.6.5)
+- [x] Connect tRPC procedures to AIScoresTab for real-time score data
+- [x] Build score alert system with threshold checking and notifications (scoreAlertService.ts)
+- [x] Create comparative deal analysis component (comparativeDealAnalysis.ts)
+- [x] Integrate alerts into AIScoresTab and deal workflow (alert checking functions)
+- [x] Write unit tests for new features (50+ tests in scoreAlerts.test.ts)
+- [ ] Test integration and create checkpoint
