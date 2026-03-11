@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, TrendingUp, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Streamdown } from "streamdown";
+import { RiskAnalysisTab } from "./RiskAnalysisTab";
 
 interface DealStructuringPanelProps {
   dealId: number;
@@ -47,10 +48,11 @@ export function DealStructuringPanel({
   return (
     <div className="space-y-4">
       <Tabs value={selectedTab} onValueChange={setSelectedTab}>
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="alternatives">Alternatives</TabsTrigger>
           <TabsTrigger value="analysis">Analysis</TabsTrigger>
           <TabsTrigger value="recommendation">Recommendation</TabsTrigger>
+          <TabsTrigger value="risk">Risk Analysis</TabsTrigger>
         </TabsList>
 
         {/* Alternatives Tab */}
@@ -286,6 +288,16 @@ export function DealStructuringPanel({
                 <Streamdown>{recommendationData.recommendation}</Streamdown>
               </CardContent>
             </Card>
+          )}
+        </TabsContent>
+
+        {/* Risk Analysis Tab */}
+        <TabsContent value="risk" className="space-y-4">
+          {analysisData && (
+            <RiskAnalysisTab
+              currentRiskScore={analysisData.currentMetrics.riskScore}
+              currentMetrics={analysisData.currentMetrics}
+            />
           )}
         </TabsContent>
       </Tabs>
