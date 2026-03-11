@@ -5,8 +5,11 @@ import { Button } from '@/components/ui/button';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ScatterChart, Scatter } from 'recharts';
 import { TrendingUp, AlertCircle, CheckCircle, Clock } from 'lucide-react';
 // import { useAuth } from '@/lib/auth';
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';
 
 export function PerformanceAnalyticsDashboard() {
+  const helpTemplate = useHelpTemplate('performance-analytics-dashboard');
   // const { user } = useAuth();
   const [selectedOfficer, setSelectedOfficer] = useState<number | null>(null);
   const [selectedMetric, setSelectedMetric] = useState<string>('approval_speed');
@@ -120,6 +123,7 @@ export function PerformanceAnalyticsDashboard() {
 
   return (
     <div className="space-y-6">
+      <HelpSection template={helpTemplate} />
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Performance Analytics Dashboard</h1>

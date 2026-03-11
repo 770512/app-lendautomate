@@ -5,8 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';
 
 export function TrainingRecommendationsUI() {
+  const helpTemplate = useHelpTemplate('training-recommendations');
   const [selectedRecommendation, setSelectedRecommendation] = useState<string | null>(null);
 
   const recommendations = [
@@ -88,6 +91,7 @@ export function TrainingRecommendationsUI() {
 
   return (
     <div className="space-y-6">
+      <HelpSection template={helpTemplate} />
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Training Recommendations</h1>
         <div className="flex gap-2">

@@ -4,8 +4,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LineChart, Line } from 'recharts';
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';
 
 export function PerformanceLeaderboardsUI() {
+  const helpTemplate = useHelpTemplate('performance-leaderboards');
   const [period, setPeriod] = useState<'monthly' | 'quarterly' | 'annual'>('monthly');
   const [metric, setMetric] = useState<'bonus' | 'quality' | 'speed' | 'volume'>('bonus');
 
@@ -79,6 +82,7 @@ export function PerformanceLeaderboardsUI() {
 
   return (
     <div className="space-y-6">
+      <HelpSection template={helpTemplate} />
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Performance Leaderboards</h1>
         <Button>Export Report</Button>
