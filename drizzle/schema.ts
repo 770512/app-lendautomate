@@ -3686,3 +3686,78 @@ export const helpContentManagement = mysqlTable("help_content_management", {
 
 export type HelpContentManagement = typeof helpContentManagement.$inferSelect;
 export type InsertHelpContentManagement = typeof helpContentManagement.$inferInsert;
+
+// ─────────────────────────────────────────────
+// COPILOT USAGE ANALYTICS
+// ─────────────────────────────────────────────
+export const copilotUsageAnalytics = mysqlTable("copilot_usage_analytics", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  
+  // Context information
+  contextType: mysqlEnum("contextType", ["loan", "deal", "lead", "collection", "bulk"]).notNull(),
+  contextId: int("contextId"),
+  
+  // Prompt information
+  promptText: text("promptText").notNull(),
+  promptCategory: varchar("promptCategory", { length: 100 }), // e.g., "collection", "underwriting", "risk"
+  isSuggestedPrompt: boolean("isSuggestedPrompt").default(false).notNull(),
+  
+  // Response information
+  responseLength: int("responseLength").default(0),
+  responseTime: int("responseTime").default(0), // milliseconds
+  
+  // Quality metrics
+  userRating: tinyint("userRating"), // 1-5 star rating
+  wasUseful: boolean("wasUseful"), // Did user take action on response?
+  actionTaken: varchar("actionTaken", { length: 255 }), // e.g., "email_sent", "note_added"
+  
+  // Metadata
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_copilot_usage_tenantId").on(t.tenantId),
+  index("idx_copilot_usage_userId").on(t.userId),
+  index("idx_copilot_usage_contextType").on(t.contextType),
+  index("idx_copilot_usage_createdAt").on(t.createdAt),
+]);
+
+export type CopilotUsageAnalytic = typeof copilotUsageAnalytics.$inferSelect;
+export type InsertCopilotUsageAnalytic = typeof copilotUsageAnalytics.$inferInsert;
+
+// ─────────────────────────────────────────────
+// CUSTOM PROMPT LIBRARY
+// ─────────────────────────────────────────────
+export const customPromptLibrary = mysqlTable("custom_prompt_library", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  createdBy: int("createdBy").notNull().references(() => users.id),
+  
+  // Prompt information
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  promptText: text("promptText").notNull(),
+  
+  // Categorization
+  category: varchar("category", { length: 100 }).notNull(), // e.g., "collection", "underwriting", "risk"
+  contextType: mysqlEnum("contextType", ["loan", "deal", "lead", "collection", "bulk"]).notNull(),
+  
+  // Sharing and visibility
+  isPublic: boolean("isPublic").default(false).notNull(), // Shared with team
+  usageCount: int("usageCount").default(0).notNull(),
+  averageRating: decimal("averageRating", { precision: 3, scale: 2 }).default(0),
+  
+  // Metadata
+  tags: json("tags").$type<string[]>().default([]),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_prompt_library_tenantId").on(t.tenantId),
+  index("idx_prompt_library_createdBy").on(t.createdBy),
+  index("idx_prompt_library_category").on(t.category),
+  index("idx_prompt_library_contextType").on(t.contextType),
+  index("idx_prompt_library_isPublic").on(t.isPublic),
+]);
+
+export type CustomPromptLibrary = typeof customPromptLibrary.$inferSelect;
+export type InsertCustomPromptLibrary = typeof customPromptLibrary.$inferInsert;
