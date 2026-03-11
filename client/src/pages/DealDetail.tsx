@@ -35,6 +35,7 @@ import { SyndicationTab } from "@/components/SyndicationTab";
 import DrawSummaryCard from "@/components/DrawSummaryCard";
 import { AIScoresTab } from "@/components/AIScoresTab";
 import { FloatingCopilot } from "@/components/FloatingCopilot";
+import { DealCopilot } from "@/components/DealCopilot";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -99,6 +100,7 @@ export default function DealDetail() {
   const [editingTerms, setEditingTerms] = useState(false);
   const [termsEdit, setTermsEdit] = useState<Record<string, string>>({});
   const [activateLoanOpen, setActivateLoanOpen] = useState(false);
+  const [showCopilot, setShowCopilot] = useState(false);
   const [activateForm, setActivateForm] = useState({
     fundedDate: new Date().toISOString().slice(0, 10),
     firstPaymentDate: (() => {
@@ -347,6 +349,14 @@ export default function DealDetail() {
               </Button>
             )
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShowCopilot(true)}
+            className="border-blue-200 hover:bg-blue-50"
+          >
+            <Sparkles className="w-3 h-3 mr-1 text-blue-500" /> Ask AI
+          </Button>
         </div>
       </div>
 
@@ -507,6 +517,10 @@ export default function DealDetail() {
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="ai-scores">AI Scores</TabsTrigger>
           <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
+          <TabsTrigger value="copilot" className="flex items-center gap-1">
+            <Sparkles className="w-3.5 h-3.5 text-blue-500" />
+            Copilot
+          </TabsTrigger>
           <TabsTrigger value="fees" className="flex items-center gap-1">
             <DollarSign className="w-3.5 h-3.5" />
             Fees {(deal.otherFees ?? []).length > 0 ? `(${(deal.otherFees ?? []).length})` : ""}
@@ -1157,6 +1171,11 @@ export default function DealDetail() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* Copilot Tab */}
+        <TabsContent value="copilot">
+          <DealCopilot dealId={dealId} showTabs={true} />
         </TabsContent>
 
         <TabsContent value="overrides">

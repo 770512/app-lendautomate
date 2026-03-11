@@ -20,6 +20,8 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocalAuth } from "@/contexts/AuthContext";
+import { FloatingCopilot } from "@/components/FloatingCopilot";
+import { DealCopilot } from "@/components/DealCopilot";
 
 function EligibilityBadge({ status }: { status: string | null | undefined }) {
   if (!status || status === "pending") return null;
@@ -99,6 +101,7 @@ export default function Deals() {
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
+  const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
   const { user } = useAuth();
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
@@ -395,6 +398,14 @@ export default function Deals() {
                       Override
                     </button>
                   )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={(e) => { e.stopPropagation(); setSelectedDealId(deal.id); }}
+                    className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </Button>
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </div>
               </div>
@@ -454,6 +465,11 @@ export default function Deals() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Floating Copilot for Quick Deal Analysis */}
+      {selectedDealId && (
+        <FloatingCopilot dealId={selectedDealId} onClose={() => setSelectedDealId(null)} />
+      )}
     </div>
   );
 }
