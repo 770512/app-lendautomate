@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { Search, Sparkles } from 'lucide-react';
+import { useCopilotQuery } from '@/contexts/CopilotQueryContext';
 
 interface SimpleSearchBarProps {
   onAskClick?: (query: string) => void;
@@ -13,11 +14,17 @@ interface SimpleSearchBarProps {
 
 export function SimpleSearchBar({ onAskClick, className = '' }: SimpleSearchBarProps) {
   const [query, setQuery] = useState('');
+  const { submitQuery } = useCopilotQuery();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (query.trim() && onAskClick) {
-      onAskClick(query);
+    if (query.trim()) {
+      // Submit query to copilot context
+      submitQuery(query);
+      // Also call onAskClick if provided
+      if (onAskClick) {
+        onAskClick(query);
+      }
       setQuery('');
     }
   };

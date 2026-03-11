@@ -2751,3 +2751,18 @@
 - [ ] Verify all suggested prompts are visible
 - [ ] Verify chat input area is accessible
 - [ ] Verify Email and Letter tabs are accessible
+
+
+## Search Bar to Copilot Connection (COMPLETED)
+
+- [x] Create CopilotQueryContext for managing search queries and responses
+- [x] Add query state to FloatingCopilot (pendingMessage state)
+- [x] Implement onAskClick handler in SimpleSearchBar to trigger copilot
+- [x] Connect search bar query to CopilotQueryContext.submitQuery
+- [x] Add listener in FloatingCopilot to open window when query is submitted
+- [x] Wrap App with CopilotQueryProvider for global access
+- [x] Integrate SimpleSearchBar with useCopilotQuery hook
+- [x] FloatingCopilot automatically opens and displays pending message
+- [ ] Test end-to-end: search bar query → copilot opens → AI response displays
+- [ ] Test on different pages (deals, loans, collections, etc.)
+- [ ] Verify copilot window opens with correct context

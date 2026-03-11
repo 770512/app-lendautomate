@@ -3,11 +3,12 @@
  * A prominent, draggable chat window for AI assistance on deal pages
  */
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { X, Minimize2, Maximize2, MessageCircle, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DealCopilot } from '@/components/DealCopilot';
 import { cn } from '@/lib/utils';
+import { useCopilotQuery } from '@/contexts/CopilotQueryContext';
 
 const FLOATING_COPILOT_STORAGE_KEY = 'floating-copilot-state';
 
@@ -25,7 +26,9 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
   const [position, setPosition] = useState({ x: typeof window !== 'undefined' ? Math.max(10, window.innerWidth - 520) : 20, y: 100 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const windowRef = useRef<HTMLDivElement>(null);
+  const { pendingQuery, setPendingQuery, setIsProcessing } = useCopilotQuery();
 
   // Persist state to localStorage
   useEffect(() => {
@@ -84,6 +87,19 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
       document.removeEventListener('mouseup', handleMouseUp);
     };
   }, [isDragging, dragOffset]);
+
+  // Listen for pending queries from search bar
+  useEffect(() => {
+    if (pendingQuery) {
+      // Open copilot and set pending message
+      setIsOpen(true);
+      setIsMinimized(false);
+      setPendingMessage(pendingQuery.query);
+      // Clear the pending query after processing
+      setPendingQuery(null);
+      setIsProcessing(false);
+    }
+  }, [pendingQuery, setPendingQuery, setIsProcessing]);
 
   if (!isOpen) {
     return (

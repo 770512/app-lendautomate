@@ -6,6 +6,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { LocalAuthProvider, useLocalAuth } from "./contexts/AuthContext";
 import { CopilotProvider } from "./contexts/CopilotContext";
+import { CopilotQueryProvider } from "./contexts/CopilotQueryContext";
 import AppLayout from "./components/AppLayout";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -265,12 +266,14 @@ function App() {
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
         <LocalAuthProvider>
-          <CopilotProvider>
-            <TooltipProvider>
-              <Toaster richColors position="top-right" />
-              <Router />
-            </TooltipProvider>
-          </CopilotProvider>
+          <CopilotQueryProvider>
+            <CopilotProvider>
+              <TooltipProvider>
+                <Toaster richColors position="top-right" />
+                <Router />
+              </TooltipProvider>
+            </CopilotProvider>
+          </CopilotQueryProvider>
         </LocalAuthProvider>
       </ThemeProvider>
     </ErrorBoundary>
