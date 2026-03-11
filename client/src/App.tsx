@@ -80,6 +80,7 @@ import { NotificationHistory } from "@/pages/NotificationHistory";
 import { AdminMetricsDashboard } from "@/pages/AdminMetricsDashboard";
 import AdminComplianceReports from "@/pages/AdminComplianceReports";
 import { AdminModelComparison } from "@/pages/admin/AdminModelComparison";
+import { LLMMonitoringDashboard } from "@/pages/LLMMonitoringDashboard";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -180,6 +181,7 @@ function Router() {
       <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} />} />
       <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={AdminComplianceReports} />} />
       <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} />} />
+      <Route path="/admin/llm-monitoring" component={() => <ProtectedRoute component={LLMMonitoringDashboard} />} />
       <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
       <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
       <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />

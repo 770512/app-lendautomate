@@ -2292,4 +2292,18 @@
 - [x] Write tests for monitoring and rate limiting (9 tests passed)
 - [x] Document Groq optimization setup (GROQ_OPTIMIZATION.md)
 - [ ] Add usage metrics to database schema (optional)
-- [ ] Create dashboard UI for monitoring (optional)
+- [x] Create dashboard UI for monitoring (LLMMonitoringDashboard.tsx with real-time metrics)
+
+
+## Phase 3: Production Optimization & Help Section
+- [x] Create LLM monitoring dashboard with tRPC procedures (llmMonitoring.ts router)
+- [x] Build React components for usage stats visualization (LLMMonitoringDashboard.tsx)
+- [x] Add dashboard route to App.tsx (/admin/llm-monitoring)
+- [x] Implement real-time data refresh with auto-update (30s interval)
+- [ ] Integrate rate limiting into compliance chatbot procedure
+- [ ] Integrate rate limiting into document analysis procedure
+- [ ] Add A/B testing wrapper to LLM calls in production
+- [ ] Set up weekly comparison report generation
+- [ ] Audit all pages for help sections (107 pages missing help sections)
+- [ ] Remove dummy video placeholders (none found - email preview is correct)
+- [ ] Update help content on missing pages
