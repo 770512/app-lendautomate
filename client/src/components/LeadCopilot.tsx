@@ -1,67 +1,95 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
-import { AIChatBox } from "./AIChatBox";
-import { useLoanContext } from "@/hooks/useLoanContext";
+import { AIChatBox, type Message } from "./AIChatBox";
 
 interface LeadCopilotProps {
   leadId: number;
-  showTabs?: boolean;
 }
 
-export function LeadCopilot({ leadId, showTabs = false }: LeadCopilotProps) {
+export function LeadCopilot({ leadId }: LeadCopilotProps) {
   const { data: lead, isLoading: leadLoading } = trpc.leads.get.useQuery({ id: leadId });
   const { data: libraryPrompts } = trpc.promptLibrary.list.useQuery(
     { contextType: "lead", limit: 2 },
     { enabled: !!leadId }
   );
+  const chatMutation = trpc.copilot.chat.useMutation();
+
+  const [messages, setMessages] = useState<Message[]>([]);
+
+  // Build system message with lead context
+  const systemMessage = useMemo(() => {
+    if (!lead) return "";
+    return `You are an AI assistant helping with lead qualification, follow-up, and loan origination.
+
+Current Lead Information:
+- Name: ${lead.firstName} ${lead.lastName}
+- Email: ${lead.email || "N/A"}
+- Phone: ${lead.phone || "N/A"}
+- Company: ${lead.companyName || "N/A"}
+- Status: ${lead.status}
+- Priority: ${lead.priority || "N/A"}
+- Loan Amount: $${lead.loanAmount || "0"}
+- Property: ${lead.propertyAddress || "N/A"}
+- Property Type: ${lead.propertyType || "N/A"}
+- Loan Purpose: ${lead.loanPurpose || "N/A"}
+- Credit Score: ${lead.creditScore || "N/A"}
+- Debt-to-Income: ${lead.debtToIncomeRatio || "N/A"}%
+- Notes: ${lead.notes || "None"}
+- Created: ${lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : "N/A"}
+- Last Contact: ${lead.lastContact ? new Date(lead.lastContact).toLocaleDateString() : "N/A"}
+
+Provide guidance on lead qualification, next steps, and loan structuring recommendations.`;
+  }, [lead]);
+
+  // Initialize messages with system message when lead loads
+  const initialMessages = useMemo(() => {
+    if (systemMessage && messages.length === 0) {
+      return [{ role: "system" as const, content: systemMessage }];
+    }
+    return messages;
+  }, [systemMessage, messages]);
 
   const suggestedPrompts = [
-    "What are the key qualification factors for this lead?",
-    "What follow-up actions should I take with this lead?",
-    "How can I improve the proposal for this lead?",
-    "What is the risk assessment for this lead?",
-    "What are the next steps in the sales process?",
-  ];
-
-  const allPrompts = [
-    ...suggestedPrompts,
+    "Is this lead a good fit for our lending criteria?",
+    "What follow-up actions should we take with this lead?",
+    "What loan structure would work best for this borrower?",
+    "What are the key risks and mitigations for this deal?",
+    "How should we approach the next conversation with this lead?",
     ...(libraryPrompts?.map(p => p.promptText) ?? []),
   ];
 
-  const leadContext = lead
-    ? `Lead Information:
-- Name: ${lead.firstName} ${lead.lastName}
-- Company: ${lead.companyName || "N/A"}
-- Email: ${lead.email || "N/A"}
-- Phone: ${lead.phone || "N/A"}
-- Status: ${lead.status}
-- Priority: ${lead.priority}
-- Requested Amount: $${lead.requestedAmount || "0"}
-- Property Type: ${lead.propertyType || "N/A"}
-- Property Address: ${lead.propertyAddress || "N/A"}
-- Loan Purpose: ${lead.loanPurpose || "N/A"}
-- Timeline: ${lead.timeline || "N/A"}
-- Source: ${lead.source || "N/A"}
-- Notes: ${lead.notes || "None"}
-- Created: ${lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : "N/A"}
-- Last Activity: ${lead.lastActivity ? new Date(lead.lastActivity).toLocaleDateString() : "N/A"}`
-    : "";
+  const handleSendMessage = (content: string) => {
+    const userMessage: Message = { role: "user", content };
+    const updatedMessages = [...initialMessages, userMessage];
+    setMessages(updatedMessages);
+
+    chatMutation.mutate(
+      {
+        messages: updatedMessages,
+        contextType: "lead",
+        contextId: leadId,
+      },
+      {
+        onSuccess: (response) => {
+          const assistantMessage: Message = { role: "assistant", content: response };
+          setMessages([...updatedMessages, assistantMessage]);
+        },
+        onError: (error) => {
+          console.error("Chat error:", error);
+        },
+      }
+    );
+  };
 
   return (
     <AIChatBox
-      context={leadContext}
-      contextType="lead"
-      suggestedPrompts={allPrompts}
-      showTabs={showTabs}
-      isLoading={leadLoading}
-      onGenerateEmail={(email) => {
-        // Email generation logic
-        console.log("Generate email for lead:", leadId, email);
-      }}
-      onGenerateLetter={(letter) => {
-        // Letter generation logic
-        console.log("Generate letter for lead:", leadId, letter);
-      }}
+      messages={initialMessages}
+      onSendMessage={handleSendMessage}
+      isLoading={chatMutation.isPending || leadLoading}
+      placeholder="Ask about this lead..."
+      suggestedPrompts={suggestedPrompts}
+      height={400}
+      emptyStateMessage="Ask AI about lead qualification, loan structure, or next steps."
     />
   );
 }

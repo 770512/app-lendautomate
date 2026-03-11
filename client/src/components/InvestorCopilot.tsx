@@ -1,34 +1,27 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
-import { AIChatBox } from "./AIChatBox";
+import { AIChatBox, type Message } from "./AIChatBox";
 
 interface InvestorCopilotProps {
   investorId: number;
-  showTabs?: boolean;
 }
 
-export function InvestorCopilot({ investorId, showTabs = false }: InvestorCopilotProps) {
+export function InvestorCopilot({ investorId }: InvestorCopilotProps) {
   const { data: investor, isLoading: investorLoading } = trpc.investors.get.useQuery({ id: investorId });
   const { data: libraryPrompts } = trpc.promptLibrary.list.useQuery(
     { contextType: "investor", limit: 2 },
     { enabled: !!investorId }
   );
+  const chatMutation = trpc.copilot.chat.useMutation();
 
-  const suggestedPrompts = [
-    "What is this investor's investment profile and risk tolerance?",
-    "What follow-up actions are needed for this investor?",
-    "How can we improve our communication with this investor?",
-    "What are the KYC/AML compliance status and next steps?",
-    "What investment opportunities match this investor's criteria?",
-  ];
+  const [messages, setMessages] = useState<Message[]>([]);
 
-  const allPrompts = [
-    ...suggestedPrompts,
-    ...(libraryPrompts?.map(p => p.promptText) ?? []),
-  ];
-
-  const investorContext = investor
-    ? `Investor Information:
+  // Build system message with investor context
+  const systemMessage = useMemo(() => {
+    if (!investor) return "";
+    return `You are an AI assistant helping with investor management and communication. 
+    
+Current Investor Information:
 - Name: ${investor.firstName} ${investor.lastName}
 - Email: ${investor.email || "N/A"}
 - Phone: ${investor.phone || "N/A"}
@@ -42,24 +35,60 @@ export function InvestorCopilot({ investorId, showTabs = false }: InvestorCopilo
 - Investment Horizon: ${investor.investmentHorizon || "N/A"}
 - Notes: ${investor.notes || "None"}
 - Created: ${investor.createdAt ? new Date(investor.createdAt).toLocaleDateString() : "N/A"}
-- Last Activity: ${investor.lastActivity ? new Date(investor.lastActivity).toLocaleDateString() : "N/A"}`
-    : "";
+- Last Activity: ${investor.lastActivity ? new Date(investor.lastActivity).toLocaleDateString() : "N/A"}
+
+Provide helpful advice on investor communication, follow-up strategies, and investment opportunities.`;
+  }, [investor]);
+
+  // Initialize messages with system message when investor loads
+  const initialMessages = useMemo(() => {
+    if (systemMessage && messages.length === 0) {
+      return [{ role: "system" as const, content: systemMessage }];
+    }
+    return messages;
+  }, [systemMessage, messages]);
+
+  const suggestedPrompts = [
+    "What is this investor's investment profile and risk tolerance?",
+    "What follow-up actions are needed for this investor?",
+    "How can we improve our communication with this investor?",
+    "What are the KYC/AML compliance status and next steps?",
+    "What investment opportunities match this investor's criteria?",
+    ...(libraryPrompts?.map(p => p.promptText) ?? []),
+  ];
+
+  const handleSendMessage = (content: string) => {
+    const userMessage: Message = { role: "user", content };
+    const updatedMessages = [...initialMessages, userMessage];
+    setMessages(updatedMessages);
+
+    chatMutation.mutate(
+      {
+        messages: updatedMessages,
+        contextType: "investor",
+        contextId: investorId,
+      },
+      {
+        onSuccess: (response) => {
+          const assistantMessage: Message = { role: "assistant", content: response };
+          setMessages([...updatedMessages, assistantMessage]);
+        },
+        onError: (error) => {
+          console.error("Chat error:", error);
+        },
+      }
+    );
+  };
 
   return (
     <AIChatBox
-      context={investorContext}
-      contextType="investor"
-      suggestedPrompts={allPrompts}
-      showTabs={showTabs}
-      isLoading={investorLoading}
-      onGenerateEmail={(email) => {
-        // Email generation logic
-        console.log("Generate email for investor:", investorId, email);
-      }}
-      onGenerateLetter={(letter) => {
-        // Letter generation logic
-        console.log("Generate letter for investor:", investorId, letter);
-      }}
+      messages={initialMessages}
+      onSendMessage={handleSendMessage}
+      isLoading={chatMutation.isPending || investorLoading}
+      placeholder="Ask about this investor..."
+      suggestedPrompts={suggestedPrompts}
+      height={400}
+      emptyStateMessage="Ask AI about this investor's profile, communication strategy, or investment opportunities."
     />
   );
 }
