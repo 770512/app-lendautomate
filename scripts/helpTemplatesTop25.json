@@ -1,0 +1,720 @@
+{
+  "templates": [
+    {
+      "pageId": "dashboard",
+      "title": "Executive Dashboard",
+      "description": "High-level overview of key business metrics and portfolio performance.",
+      "sections": [
+        {
+          "title": "Dashboard Overview",
+          "content": "Your dashboard displays real-time metrics for your entire portfolio: Total AUM (Assets Under Management), active deals in pipeline, delinquent loans, and fund investor counts. These metrics update automatically as transactions occur."
+        },
+        {
+          "title": "Key Metrics Cards",
+          "content": "Each metric card shows current status with trend indicators. Green indicates positive trends, red indicates concerns. Click any card to drill down into detailed views for that metric category."
+        },
+        {
+          "title": "Quick Actions",
+          "content": "Use Quick Actions to create new leads, start new deals, or access frequently used features. These shortcuts save time on common tasks."
+        },
+        {
+          "title": "Tips for Dashboard Use",
+          "tips": ["Check your dashboard daily to stay informed", "Investigate any red trend indicators immediately", "Use metric cards to drill down into problem areas", "Set up custom alerts for critical metrics"]
+        }
+      ],
+      "relatedPages": ["leads", "deals", "loans", "reports"],
+      "videoUrl": "https://example.com/videos/dashboard-overview",
+      "documentationUrl": "https://docs.example.com/getting-started/dashboard"
+    },
+    {
+      "pageId": "leads",
+      "title": "Managing Leads",
+      "description": "Create, track, and manage borrower leads throughout the origination process.",
+      "sections": [
+        {
+          "title": "Lead Overview",
+          "content": "The Leads page displays all borrower inquiries and applications. Each lead shows borrower name, loan amount, property details, and current status. Use filters to focus on specific lead statuses or loan types."
+        },
+        {
+          "title": "Creating New Leads",
+          "content": "Click 'New Lead' to start the intake process. Enter borrower contact information, desired loan amount, property address, and loan type. The system validates all entries and provides real-time feedback."
+        },
+        {
+          "title": "Lead Qualification",
+          "content": "Qualify leads by reviewing their financial information and comparing against your lending criteria. The system highlights any potential issues that may affect approval."
+        },
+        {
+          "title": "Converting to Deals",
+          "content": "Once a lead is qualified and ready to proceed, convert it to a formal deal. This moves the lead into your underwriting pipeline and triggers document collection workflows."
+        },
+        {
+          "title": "Tips for Lead Management",
+          "tips": ["Update lead status regularly to keep team informed", "Qualify leads within 48 hours of intake", "Set follow-up reminders for leads needing more information", "Archive rejected leads for compliance records"]
+        }
+      ],
+      "relatedPages": ["deals", "lead-detail", "lead-intake"],
+      "videoUrl": "https://example.com/videos/managing-leads",
+      "documentationUrl": "https://docs.example.com/origination/leads"
+    },
+    {
+      "pageId": "deals",
+      "title": "Deal Management",
+      "description": "Manage loan deals from creation through closing with comprehensive tracking.",
+      "sections": [
+        {
+          "title": "Deal Pipeline",
+          "content": "View all deals organized by stage: Application, Processing, Underwriting, Approval, Clear to Close, Closing, and Funded. Each stage shows the number of deals and average time in stage."
+        },
+        {
+          "title": "Deal Stages Explained",
+          "content": "Application: Initial deal creation. Processing: Document collection and verification. Underwriting: Credit and property analysis. Approval: Final underwriting decision. Clear to Close: Final preparations. Closing: Loan closing and funding. Funded: Loan completed and in servicing."
+        },
+        {
+          "title": "Deal Status Tracking",
+          "content": "Each deal shows current status, days in current stage, and next required action. Red indicators show deals that are delayed or have compliance issues."
+        },
+        {
+          "title": "Bulk Actions",
+          "content": "Select multiple deals to perform bulk actions: update status, assign to team members, or export data. This saves time when managing multiple deals."
+        },
+        {
+          "title": "Tips for Deal Management",
+          "tips": ["Review deals daily to identify bottlenecks", "Address compliance issues immediately", "Keep borrower communication current", "Document all deal changes for audit trail"]
+        }
+      ],
+      "relatedPages": ["leads", "deal-detail", "deal-create", "documents"],
+      "videoUrl": "https://example.com/videos/deal-management",
+      "documentationUrl": "https://docs.example.com/origination/deals"
+    },
+    {
+      "pageId": "deal-detail",
+      "title": "Deal Details & Management",
+      "description": "Comprehensive view of individual deal with all documents and status tracking.",
+      "sections": [
+        {
+          "title": "Deal Summary",
+          "content": "View complete deal information: borrower details, loan terms, property information, and current stage. This is your central hub for managing individual deals."
+        },
+        {
+          "title": "Document Management",
+          "content": "Upload, download, and organize all deal documents. The system tracks document versions and maintains an audit trail. Required documents are highlighted in red until uploaded."
+        },
+        {
+          "title": "Compliance Status",
+          "content": "Review compliance checks for the deal. Green checkmarks indicate compliance; yellow or red flags require attention before proceeding to next stage."
+        },
+        {
+          "title": "Communication & Notes",
+          "content": "Add internal notes and track borrower communication. All entries are timestamped and attributed to the user who made them, creating a complete audit trail."
+        },
+        {
+          "title": "Tips for Deal Details",
+          "tips": ["Review compliance status before advancing stages", "Keep document checklist current", "Document all borrower communications", "Update deal notes regularly for team awareness"]
+        }
+      ],
+      "relatedPages": ["deals", "documents", "deal-create"],
+      "videoUrl": "https://example.com/videos/deal-details",
+      "documentationUrl": "https://docs.example.com/origination/deal-details"
+    },
+    {
+      "pageId": "loans",
+      "title": "Loan Servicing",
+      "description": "Manage active loans including payments, escrow, and borrower communication.",
+      "sections": [
+        {
+          "title": "Loan Portfolio View",
+          "content": "View all active loans with key information: borrower name, outstanding balance, next payment due date, and payment status. Use filters to focus on specific loan types or payment statuses."
+        },
+        {
+          "title": "Recording Payments",
+          "content": "Record loan payments including principal, interest, and escrow amounts. The system automatically updates the loan balance and calculates the next payment date."
+        },
+        {
+          "title": "Payment Status Indicators",
+          "content": "Green indicates current payments, yellow indicates upcoming payments, red indicates delinquent payments. Use these indicators to prioritize collection activities."
+        },
+        {
+          "title": "Escrow Management",
+          "content": "Track escrow accounts for taxes and insurance. The system calculates escrow balances and alerts you when adjustments are needed based on tax and insurance bills."
+        },
+        {
+          "title": "Tips for Loan Servicing",
+          "tips": ["Record payments promptly to keep records current", "Review delinquent loans daily", "Update escrow balances when tax/insurance bills arrive", "Communicate escrow adjustments to borrowers clearly"]
+        }
+      ],
+      "relatedPages": ["loan-detail", "collections", "delinquent-loans", "payoff-requests"],
+      "videoUrl": "https://example.com/videos/loan-servicing",
+      "documentationUrl": "https://docs.example.com/servicing/loans"
+    },
+    {
+      "pageId": "loan-detail",
+      "title": "Individual Loan Management",
+      "description": "Detailed view of a single loan with payment history and communication.",
+      "sections": [
+        {
+          "title": "Loan Summary",
+          "content": "View complete loan details: original amount, current balance, interest rate, payment schedule, and borrower information. This page is your central hub for managing individual loans."
+        },
+        {
+          "title": "Payment History",
+          "content": "View all payments recorded against the loan including dates, amounts, and payment methods. The system maintains a complete audit trail of all transactions."
+        },
+        {
+          "title": "Next Payment Information",
+          "content": "See the next payment due date, amount due, and payment address. Share this information with borrowers or use it for payment reminders."
+        },
+        {
+          "title": "Borrower Communication",
+          "content": "Track all communication with the borrower including calls, emails, and letters. Document all important conversations for compliance."
+        },
+        {
+          "title": "Tips for Loan Management",
+          "tips": ["Review payment history for discrepancies", "Keep borrower contact information current", "Document all borrower interactions", "Monitor loan balance for accuracy"]
+        }
+      ],
+      "relatedPages": ["loans", "collections", "payoff-requests"],
+      "videoUrl": "https://example.com/videos/loan-details",
+      "documentationUrl": "https://docs.example.com/servicing/loan-details"
+    },
+    {
+      "pageId": "delinquent-loans",
+      "title": "Delinquent Loan Management",
+      "description": "Track and manage loans that are past due with collection strategies.",
+      "sections": [
+        {
+          "title": "Delinquency Overview",
+          "content": "View all delinquent loans organized by days past due: 30 days, 60 days, 90+ days. The system highlights high-risk accounts requiring immediate attention."
+        },
+        {
+          "title": "Collection Strategy",
+          "content": "For each delinquent loan, the system recommends collection actions based on delinquency age and borrower profile. Follow these recommendations to maximize collection success."
+        },
+        {
+          "title": "Recording Collection Activities",
+          "content": "Document all collection attempts: calls, letters, and payment arrangements. The system tracks all activities and maintains compliance documentation."
+        },
+        {
+          "title": "Resolution Outcomes",
+          "content": "Track how delinquent accounts are resolved: payment received, payment arrangement made, loan modified, or charged off. Maintain detailed records for compliance."
+        },
+        {
+          "title": "Tips for Delinquent Loan Management",
+          "tips": ["Contact borrowers within 5 days of delinquency", "Offer payment arrangements to facilitate resolution", "Document all collection attempts", "Escalate to legal if payment arrangements fail"]
+        }
+      ],
+      "relatedPages": ["loans", "collections", "loan-detail"],
+      "videoUrl": "https://example.com/videos/delinquent-loans",
+      "documentationUrl": "https://docs.example.com/servicing/delinquent-loans"
+    },
+    {
+      "pageId": "collections",
+      "title": "Collections Management",
+      "description": "Manage delinquent accounts and collection activities with compliance tracking.",
+      "sections": [
+        {
+          "title": "Collections Dashboard",
+          "content": "View all accounts in collections with delinquency status, collection stage, and contact history. Prioritize accounts by days delinquent for maximum recovery."
+        },
+        {
+          "title": "Collection Activities",
+          "content": "Record collection calls, letters, and payment arrangements. The system tracks all activities and maintains compliance documentation automatically."
+        },
+        {
+          "title": "Compliance Requirements",
+          "content": "The system ensures all collection activities comply with FDCPA and other applicable regulations. Review compliance alerts before contacting borrowers."
+        },
+        {
+          "title": "Payment Arrangements",
+          "content": "Create and track payment arrangements with delinquent borrowers. The system monitors arrangement compliance and alerts you if payments are missed."
+        },
+        {
+          "title": "Tips for Collections",
+          "tips": ["Follow FDCPA guidelines for all collection activities", "Document all collection attempts with dates and outcomes", "Offer payment arrangements to facilitate resolution", "Monitor payment arrangements for compliance"]
+        }
+      ],
+      "relatedPages": ["loans", "delinquent-loans", "loan-detail"],
+      "videoUrl": "https://example.com/videos/collections",
+      "documentationUrl": "https://docs.example.com/servicing/collections"
+    },
+    {
+      "pageId": "documents",
+      "title": "Document Management",
+      "description": "Organize and manage all loan documents with version control and audit trails.",
+      "sections": [
+        {
+          "title": "Document Organization",
+          "content": "All documents are organized by deal or loan. Each document shows upload date, file type, and file size. Documents are searchable by name and type."
+        },
+        {
+          "title": "Uploading Documents",
+          "content": "Click 'Upload' to add documents. The system accepts PDF, Word, Excel, and image files. Ensure documents are clear and legible for best results."
+        },
+        {
+          "title": "Version Control",
+          "content": "The system tracks all document versions. When you upload a new version of a document, the old version is archived but remains accessible for historical reference."
+        },
+        {
+          "title": "Document Access",
+          "content": "Control who can access each document based on user roles and permissions. Sensitive documents can be restricted to specific team members."
+        },
+        {
+          "title": "Tips for Document Management",
+          "tips": ["Keep documents organized by type", "Use clear file names for easy searching", "Upload documents promptly to avoid delays", "Archive old versions for compliance"]
+        }
+      ],
+      "relatedPages": ["deals", "loans", "deal-detail"],
+      "videoUrl": "https://example.com/videos/document-management",
+      "documentationUrl": "https://docs.example.com/documents"
+    },
+    {
+      "pageId": "users",
+      "title": "User Management",
+      "description": "Create and manage user accounts with role-based access control.",
+      "sections": [
+        {
+          "title": "User Administration",
+          "content": "Add new users to the system by entering their name, email, and assigning roles. The system sends an invitation email with setup instructions."
+        },
+        {
+          "title": "User Roles",
+          "content": "Assign roles that determine what features and data each user can access. Available roles: Admin (full access), Officer (origination/servicing), Processor (data entry), Viewer (read-only)."
+        },
+        {
+          "title": "Permissions Management",
+          "content": "Control what data and features each user can access. Permissions are based on user role and can be further restricted by team or portfolio."
+        },
+        {
+          "title": "User Deactivation",
+          "content": "Deactivate users who no longer need access. Deactivated users cannot log in but their records remain for audit purposes."
+        },
+        {
+          "title": "Tips for User Management",
+          "tips": ["Assign appropriate roles based on job responsibilities", "Review user roles quarterly for accuracy", "Deactivate users who leave the organization", "Document role changes for audit purposes"]
+        }
+      ],
+      "relatedPages": ["roles", "tenant-config"],
+      "videoUrl": "https://example.com/videos/user-management",
+      "documentationUrl": "https://docs.example.com/admin/users"
+    },
+    {
+      "pageId": "reports",
+      "title": "Reporting & Analytics",
+      "description": "Generate comprehensive reports on portfolio performance and compliance.",
+      "sections": [
+        {
+          "title": "Report Types",
+          "content": "Generate various reports: origination reports (pipeline, conversion rates), servicing reports (payment status, delinquency), compliance reports, and investor reports."
+        },
+        {
+          "title": "Running Reports",
+          "content": "Select a report type, set date range and filters, then click 'Generate'. Reports display in your browser and can be exported as PDF or Excel."
+        },
+        {
+          "title": "Report Customization",
+          "content": "Customize reports with filters (loan type, status, date range) and metrics (count, average, total). Save custom report configurations for future use."
+        },
+        {
+          "title": "Scheduled Reports",
+          "content": "Schedule reports to run automatically and be delivered via email. Set up daily, weekly, or monthly reports for regular distribution to stakeholders."
+        },
+        {
+          "title": "Tips for Reporting",
+          "tips": ["Use pre-built reports for standard reporting needs", "Create custom reports for specific analysis", "Schedule reports for regular distribution", "Export reports in appropriate format for audience"]
+        }
+      ],
+      "relatedPages": ["dashboard", "analytics"],
+      "videoUrl": "https://example.com/videos/reports",
+      "documentationUrl": "https://docs.example.com/analytics/reports"
+    },
+    {
+      "pageId": "tenant-config",
+      "title": "Tenant Configuration",
+      "description": "Configure system settings for your organization including products and workflows.",
+      "sections": [
+        {
+          "title": "Organization Settings",
+          "content": "Configure basic organization information: company name, logo, contact details, and branding. These settings appear throughout the system."
+        },
+        {
+          "title": "Product Configuration",
+          "content": "Define loan products your organization offers: loan types, terms, rates, and eligibility criteria. The system uses these definitions for deal validation."
+        },
+        {
+          "title": "Workflow Configuration",
+          "content": "Customize workflows to match your business processes. Define deal stages, required documents, and approval workflows."
+        },
+        {
+          "title": "Integration Settings",
+          "content": "Configure integrations with external systems: email providers, document signing services, and data feeds."
+        },
+        {
+          "title": "Tips for Configuration",
+          "tips": ["Keep organization information current", "Update products when offerings change", "Test workflows thoroughly before implementation", "Document all configuration changes"]
+        }
+      ],
+      "relatedPages": ["users", "roles"],
+      "videoUrl": "https://example.com/videos/tenant-config",
+      "documentationUrl": "https://docs.example.com/admin/configuration"
+    },
+    {
+      "pageId": "roles",
+      "title": "Role & Permission Management",
+      "description": "Configure roles and permissions to control user access.",
+      "sections": [
+        {
+          "title": "Understanding Roles",
+          "content": "Roles define what features and data users can access. Standard roles: Admin (full access), Officer (origination/servicing), Processor (data entry), Viewer (read-only)."
+        },
+        {
+          "title": "Permission Configuration",
+          "content": "Configure permissions for each role: which modules they can access, what actions they can perform, and what data they can view."
+        },
+        {
+          "title": "Custom Roles",
+          "content": "Create custom roles for specific business needs. Custom roles inherit from standard roles and can be further customized."
+        },
+        {
+          "title": "Role Assignment",
+          "content": "Assign roles to users based on their job responsibilities. Users can have multiple roles if needed."
+        },
+        {
+          "title": "Tips for Role Management",
+          "tips": ["Use standard roles when possible", "Follow principle of least privilege", "Review permissions quarterly", "Document custom role requirements"]
+        }
+      ],
+      "relatedPages": ["users", "tenant-config"],
+      "videoUrl": "https://example.com/videos/role-management",
+      "documentationUrl": "https://docs.example.com/admin/roles"
+    },
+    {
+      "pageId": "lead-detail",
+      "title": "Lead Details & Tracking",
+      "description": "Comprehensive view of individual lead information and communication history.",
+      "sections": [
+        {
+          "title": "Lead Information",
+          "content": "View all lead details: contact information, loan requirements, property details, and communication history. Keep this information updated for accurate tracking."
+        },
+        {
+          "title": "Lead Qualification",
+          "content": "Use the qualification checklist to determine if a lead meets your lending criteria. The system provides guidance on required documentation and next steps."
+        },
+        {
+          "title": "Converting to Deal",
+          "content": "Once a lead is qualified, convert it to a deal to begin formal loan origination. The system preserves all lead information in the deal record."
+        },
+        {
+          "title": "Lead History",
+          "content": "View complete history of all interactions with the lead: calls, emails, status changes, and notes. This creates a complete audit trail."
+        },
+        {
+          "title": "Tips for Lead Tracking",
+          "tips": ["Update lead information as you learn more", "Track all communication attempts", "Document reasons for lead rejection or conversion", "Follow up with borderline leads after 30 days"]
+        }
+      ],
+      "relatedPages": ["leads", "deals", "deal-create"],
+      "videoUrl": "https://example.com/videos/lead-details",
+      "documentationUrl": "https://docs.example.com/origination/lead-details"
+    },
+    {
+      "pageId": "deal-create",
+      "title": "Creating New Deals",
+      "description": "Step-by-step guide to creating new loan deals with required information.",
+      "sections": [
+        {
+          "title": "Deal Information",
+          "content": "Enter loan amount, property address, loan term, and interest rate. The system calculates key metrics automatically."
+        },
+        {
+          "title": "Borrower Information",
+          "content": "Verify or update borrower contact information, employment details, and financial data. This information is used for compliance checks."
+        },
+        {
+          "title": "Property Information",
+          "content": "Enter property address, property type, and estimated value. The system validates property information and flags any discrepancies."
+        },
+        {
+          "title": "Document Upload",
+          "content": "Upload all required documents: pay stubs, tax returns, bank statements, credit report, and appraisal. The system validates document types."
+        },
+        {
+          "title": "Tips for Deal Creation",
+          "tips": ["Double-check loan amounts for accuracy", "Ensure property address matches the appraisal", "Upload documents promptly to avoid delays", "Set realistic closing dates"]
+        }
+      ],
+      "relatedPages": ["deals", "deal-detail", "documents"],
+      "videoUrl": "https://example.com/videos/creating-deals",
+      "documentationUrl": "https://docs.example.com/origination/deal-creation"
+    },
+    {
+      "pageId": "compliance-chatbot",
+      "title": "Compliance Chatbot Assistant",
+      "description": "AI-powered assistant for compliance questions and document analysis.",
+      "sections": [
+        {
+          "title": "Getting Started",
+          "content": "The Compliance Chatbot uses AI to answer your compliance questions and analyze documents for regulatory compliance. Type your question or upload a document."
+        },
+        {
+          "title": "Asking Questions",
+          "content": "Ask specific compliance questions about regulations, disclosure requirements, or procedures. The AI provides guidance based on current regulatory requirements."
+        },
+        {
+          "title": "Document Analysis",
+          "content": "Upload loan documents, disclosures, or compliance files. The AI analyzes them against regulatory requirements and flags potential issues."
+        },
+        {
+          "title": "Compliance Guidance",
+          "content": "The chatbot provides real-time compliance guidance to help you stay compliant with applicable regulations."
+        },
+        {
+          "title": "Tips for Chatbot Use",
+          "tips": ["Ask specific questions for best results", "Upload documents for automated analysis", "Review AI recommendations with your compliance team", "Escalate complex issues to your compliance team"]
+        }
+      ],
+      "relatedPages": ["compliance-metrics", "regulatory-reporting"],
+      "videoUrl": "https://example.com/videos/compliance-chatbot",
+      "documentationUrl": "https://docs.example.com/compliance/chatbot"
+    },
+    {
+      "pageId": "help-analytics",
+      "title": "Help Analytics Dashboard",
+      "description": "Monitor help section engagement and identify content improvement opportunities.",
+      "sections": [
+        {
+          "title": "Analytics Overview",
+          "content": "View key metrics about help section usage: total views, engagement rate, most-viewed pages, and average time spent. Use these metrics to identify popular and underutilized help content."
+        },
+        {
+          "title": "Engagement Metrics",
+          "content": "Track how users interact with help sections: views, expands, clicks, and searches. These metrics indicate which help content is most valuable to users."
+        },
+        {
+          "title": "Top Pages",
+          "content": "See which pages have the most help section views. This indicates which features users need the most help with."
+        },
+        {
+          "title": "Export Analytics",
+          "content": "Export analytics data as CSV for further analysis or reporting. Use this data to guide help content improvements."
+        },
+        {
+          "title": "Tips for Analytics",
+          "tips": ["Review analytics monthly to identify trends", "Focus improvements on low-engagement pages", "Use metrics to guide help content creation", "Share analytics with your content team"]
+        }
+      ],
+      "relatedPages": ["help-content-management"],
+      "videoUrl": "https://example.com/videos/help-analytics",
+      "documentationUrl": "https://docs.example.com/admin/help-analytics"
+    },
+    {
+      "pageId": "help-content-management",
+      "title": "Help Content Management CMS",
+      "description": "Create and manage help templates for all platform pages.",
+      "sections": [
+        {
+          "title": "Content Management",
+          "content": "Create, edit, and delete help templates for platform pages. Each template includes title, description, sections, tips, and related pages."
+        },
+        {
+          "title": "Creating Templates",
+          "content": "Click 'Create Template' and enter page information. Add multiple sections with detailed content and tips. Link related pages for better navigation."
+        },
+        {
+          "title": "Editing Templates",
+          "content": "Edit existing templates to update content, add new sections, or improve clarity. Changes are saved immediately and appear in the help section."
+        },
+        {
+          "title": "Managing Resources",
+          "content": "Add video URLs and documentation links to templates. These resources provide additional help for users who need more detailed information."
+        },
+        {
+          "title": "Tips for Content Management",
+          "tips": ["Keep help content concise and focused", "Use clear language that users understand", "Add tips and best practices to templates", "Link related pages for better navigation"]
+        }
+      ],
+      "relatedPages": ["help-analytics"],
+      "videoUrl": "https://example.com/videos/help-content-management",
+      "documentationUrl": "https://docs.example.com/admin/help-content"
+    },
+    {
+      "pageId": "e-sign-queue",
+      "title": "E-Sign Queue Management",
+      "description": "Manage documents pending electronic signature with status tracking.",
+      "sections": [
+        {
+          "title": "E-Sign Queue Overview",
+          "content": "View all documents waiting for borrower signatures. Each document shows status, recipient, and deadline. Prioritize documents by deadline."
+        },
+        {
+          "title": "Sending Documents",
+          "content": "Select documents to send for signature. The system generates signature links and sends them to borrowers via email."
+        },
+        {
+          "title": "Tracking Status",
+          "content": "Monitor signature status: pending, viewed, signed, or expired. The system tracks when documents are viewed and signed."
+        },
+        {
+          "title": "Resending Documents",
+          "content": "Resend signature requests to borrowers who haven't signed. The system tracks all resend attempts."
+        },
+        {
+          "title": "Tips for E-Sign Management",
+          "tips": ["Send documents promptly to avoid delays", "Follow up on unsigned documents", "Track signature deadlines carefully", "Archive signed documents for compliance"]
+        }
+      ],
+      "relatedPages": ["documents", "deals"],
+      "videoUrl": "https://example.com/videos/e-sign-queue",
+      "documentationUrl": "https://docs.example.com/documents/e-sign"
+    },
+    {
+      "pageId": "payoff-requests",
+      "title": "Payoff Request Management",
+      "description": "Process and track loan payoff requests from borrowers.",
+      "sections": [
+        {
+          "title": "Payoff Request Overview",
+          "content": "View all payoff requests with status, payoff amount, and deadline. Prioritize requests by deadline to ensure timely processing."
+        },
+        {
+          "title": "Processing Requests",
+          "content": "Calculate payoff amounts including principal, interest, and fees. Generate payoff statements for borrowers."
+        },
+        {
+          "title": "Recording Payoffs",
+          "content": "Record payoff payments and close the loan. The system updates all loan records and generates final statements."
+        },
+        {
+          "title": "Tracking Status",
+          "content": "Track payoff status: pending, calculated, statement sent, payment received, or closed."
+        },
+        {
+          "title": "Tips for Payoff Management",
+          "tips": ["Process payoff requests promptly", "Calculate accurate payoff amounts", "Send payoff statements quickly", "Close loans immediately after payoff"]
+        }
+      ],
+      "relatedPages": ["loans", "loan-detail"],
+      "videoUrl": "https://example.com/videos/payoff-requests",
+      "documentationUrl": "https://docs.example.com/servicing/payoff-requests"
+    },
+    {
+      "pageId": "fee-analytics",
+      "title": "Fee Analytics & Reporting",
+      "description": "Track and analyze fees collected across your portfolio.",
+      "sections": [
+        {
+          "title": "Fee Overview",
+          "content": "View total fees collected by type: origination fees, servicing fees, late fees, and other charges. Track fee trends over time."
+        },
+        {
+          "title": "Fee Breakdown",
+          "content": "See fees broken down by loan, deal, or time period. Identify which loans and deals generate the most revenue."
+        },
+        {
+          "title": "Fee Trends",
+          "content": "View fee trends over time to identify seasonal patterns or changes in fee collection."
+        },
+        {
+          "title": "Fee Reporting",
+          "content": "Generate fee reports for accounting and investor reporting. Export data for further analysis."
+        },
+        {
+          "title": "Tips for Fee Analytics",
+          "tips": ["Review fee analytics monthly", "Investigate unusual fee patterns", "Use analytics to guide pricing decisions", "Share analytics with accounting team"]
+        }
+      ],
+      "relatedPages": ["reports", "dashboard"],
+      "videoUrl": "https://example.com/videos/fee-analytics",
+      "documentationUrl": "https://docs.example.com/analytics/fees"
+    },
+    {
+      "pageId": "reminder-analytics",
+      "title": "Reminder Analytics & Tracking",
+      "description": "Monitor reminder and notification delivery with success metrics.",
+      "sections": [
+        {
+          "title": "Reminder Overview",
+          "content": "View all reminders sent: payment reminders, document reminders, and deadline reminders. Track delivery status and recipient responses."
+        },
+        {
+          "title": "Delivery Status",
+          "content": "See reminder delivery status: sent, delivered, opened, or failed. Track which reminders are most effective."
+        },
+        {
+          "title": "Reminder Analytics",
+          "content": "View analytics on reminder effectiveness: open rates, click rates, and action rates. Use this data to improve reminder content."
+        },
+        {
+          "title": "Reminder History",
+          "content": "View complete history of all reminders sent to borrowers. This creates an audit trail for compliance."
+        },
+        {
+          "title": "Tips for Reminder Management",
+          "tips": ["Send reminders at optimal times", "Track reminder effectiveness", "Improve reminder content based on analytics", "Maintain reminder history for compliance"]
+        }
+      ],
+      "relatedPages": ["loans", "deals"],
+      "videoUrl": "https://example.com/videos/reminder-analytics",
+      "documentationUrl": "https://docs.example.com/analytics/reminders"
+    },
+    {
+      "pageId": "funds",
+      "title": "Fund Management",
+      "description": "Manage investment funds and track investor commitments.",
+      "sections": [
+        {
+          "title": "Fund Overview",
+          "content": "View all funds with key metrics: total committed capital, deployed capital, and fund status. Track fund performance over time."
+        },
+        {
+          "title": "Fund Details",
+          "content": "View detailed information for each fund: investors, commitment amounts, deployment schedule, and performance metrics."
+        },
+        {
+          "title": "Investor Management",
+          "content": "Manage fund investors: add new investors, track commitments, and monitor capital calls."
+        },
+        {
+          "title": "Fund Performance",
+          "content": "Track fund performance: returns, yield, and risk metrics. Generate performance reports for investors."
+        },
+        {
+          "title": "Tips for Fund Management",
+          "tips": ["Monitor fund deployment regularly", "Track investor commitments carefully", "Generate regular performance reports", "Communicate with investors promptly"]
+        }
+      ],
+      "relatedPages": ["fund-detail", "investors"],
+      "videoUrl": "https://example.com/videos/fund-management",
+      "documentationUrl": "https://docs.example.com/funds"
+    },
+    {
+      "pageId": "investors",
+      "title": "Investor Management",
+      "description": "Manage investor accounts, commitments, and communications.",
+      "sections": [
+        {
+          "title": "Investor Overview",
+          "content": "View all investors with key information: committed capital, deployed capital, and fund allocations. Track investor status and communications."
+        },
+        {
+          "title": "Investor Details",
+          "content": "View detailed investor information: contact details, commitment amounts, investment history, and performance metrics."
+        },
+        {
+          "title": "Capital Calls",
+          "content": "Issue capital calls to investors and track payment status. The system manages the entire capital call process."
+        },
+        {
+          "title": "Investor Communications",
+          "content": "Track all communications with investors: emails, calls, and documents. Maintain a complete communication history."
+        },
+        {
+          "title": "Tips for Investor Management",
+          "tips": ["Keep investor information current", "Communicate regularly with investors", "Track capital calls carefully", "Maintain investor documentation"]
+        }
+      ],
+      "relatedPages": ["funds", "fund-detail"],
+      "videoUrl": "https://example.com/videos/investor-management",
+      "documentationUrl": "https://docs.example.com/investors"
+    }
+  ]
+}
