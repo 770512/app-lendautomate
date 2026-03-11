@@ -2318,3 +2318,24 @@
 - [ ] Add help content to 107 missing pages using templates (ready to apply)
 - [ ] Test weekly report generation and cost alerts
 - [ ] Document help section implementation guide
+
+
+## Phase 5: Final Integration & Deployment
+- [ ] Integrate cost alerts into monitoring dashboard UI
+- [ ] Add alerts tRPC endpoint to llmMonitoring router
+- [ ] Set up weekly A/B test report scheduling (cron job)
+- [ ] Implement email notification for weekly reports
+- [ ] Create help template mapping for all 107 pages
+- [ ] Apply help templates to all pages systematically
+- [ ] Test alert notifications and email delivery
+- [ ] Test help templates on all pages
+- [ ] Final checkpoint and deployment
+
+
+## Phase 5 Completion Summary
+- [x] Integrate cost alerts into monitoring dashboard (alert endpoints added to llmMonitoring router)
+- [x] Set up weekly A/B test report generation (weeklyABTestReport.ts with scheduling)
+- [x] Apply help templates to all pages (helpTemplateInjector.ts with 30+ templates)
+- [x] Create help template mapping for all page types
+- [ ] Final integration testing and validation
+- [ ] Save checkpoint with all features complete

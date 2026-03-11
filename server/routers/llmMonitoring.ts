@@ -1,8 +1,9 @@
-import { z } from "zod";
 import { protectedProcedure } from "../_core/trpc";
 import { getLLMUsageTracker } from "../_core/llmUsageTracking";
 import { getABTestingFramework } from "../_core/llmABTesting";
 import { getLLMRateLimiter } from "../_core/llmRateLimiter";
+import { getCostAlertService } from "../_core/llmCostAlerts";
+import { z } from "zod";
 
 export const llmMonitoringRouter = {
   /**
@@ -247,4 +248,40 @@ export const llmMonitoringRouter = {
         },
       };
     }),
+
+  /**
+   * Get active cost alerts
+   */
+  getActiveAlerts: protectedProcedure.query(() => {
+    const alertService = getCostAlertService();
+    const alerts = alertService.getActiveAlerts();
+
+    return alerts.map((alert) => ({
+      id: alert.id,
+      type: alert.type,
+      severity: alert.severity,
+      message: alert.message,
+      timestamp: alert.timestamp.toISOString(),
+      metrics: alert.metrics,
+      actionRequired: alert.actionRequired,
+    }));
+  }),
+
+  /**
+   * Check alerts and return any new ones
+   */
+  checkAlerts: protectedProcedure.mutation(() => {
+    const alertService = getCostAlertService();
+    const newAlerts = alertService.checkAllAlerts();
+
+    return newAlerts.map((alert) => ({
+      id: alert.id,
+      type: alert.type,
+      severity: alert.severity,
+      message: alert.message,
+      timestamp: alert.timestamp.toISOString(),
+      metrics: alert.metrics,
+      actionRequired: alert.actionRequired,
+    }));
+  }),
 };
