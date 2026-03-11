@@ -168,6 +168,7 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
               height="100%"
               showTabs={false}
               className="h-full"
+              pendingMessage={pendingMessage}
             />
           ) : (
             <div className="h-full flex items-center justify-center text-gray-500">

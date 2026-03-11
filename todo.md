@@ -2766,3 +2766,17 @@
 - [ ] Test end-to-end: search bar query → copilot opens → AI response displays
 - [ ] Test on different pages (deals, loans, collections, etc.)
 - [ ] Verify copilot window opens with correct context
+
+
+## Pending Message Auto-Submit to DealCopilot (COMPLETED)
+
+- [x] Modify DealCopilot to accept pendingMessage prop
+- [x] Add useEffect to detect pendingMessage changes
+- [x] Implement auto-submit logic to send message to copilot.sendMessage
+- [x] Display loading state while processing query (via copilotMutation.isPending)
+- [x] Show AI response in chat window automatically (via setMessages)
+- [x] pendingMessage cleared automatically after submission
+- [x] Pass pendingMessage from FloatingCopilot to DealCopilot
+- [ ] Test: Search bar query → copilot opens → message auto-submits → response displays
+- [ ] Verify on different deal pages
+- [ ] Test error handling for failed queries

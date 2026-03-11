@@ -3,7 +3,7 @@
  * Integrates AIChatBox with deal context for AI-powered deal analysis
  */
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { AIChatBox, type Message } from './AIChatBox';
 import { useDealContext } from '@/hooks/useDealContext';
 import { trpc } from '@/lib/trpc';
@@ -18,6 +18,7 @@ export interface DealCopilotProps {
   className?: string;
   height?: string | number;
   showTabs?: boolean;
+  pendingMessage?: string | null;
 }
 
 export function DealCopilot({
@@ -25,6 +26,7 @@ export function DealCopilot({
   className,
   height = '600px',
   showTabs = true,
+  pendingMessage = null,
 }: DealCopilotProps) {
   const { dealContext, isLoading: contextLoading } = useDealContext(dealId);
   const [messages, setMessages] = useState<Message[]>([
@@ -75,6 +77,13 @@ export function DealCopilot({
     },
     [dealId, messages, copilotMutation]
   );
+
+  // Auto-submit pending message from search bar
+  useEffect(() => {
+    if (pendingMessage && pendingMessage.trim()) {
+      handleSendMessage(pendingMessage);
+    }
+  }, [pendingMessage, handleSendMessage]);
 
   const handleCopyResponse = useCallback(() => {
     if (lastResponse) {
