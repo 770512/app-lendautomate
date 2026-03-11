@@ -1,249 +1,210 @@
-import { router, protectedProcedure, publicProcedure } from '../_core/trpc';
-import { z } from 'zod';
-import { db } from '../db';
-
-/**
- * Help Analytics Router
- * 
- * Tracks and reports on help section usage across the platform
- * Provides insights into which help sections are most useful
- */
-
-const HelpAnalyticsEventSchema = z.object({
-  pageId: z.string(),
-  pageName: z.string(),
-  templateType: z.string(),
-  eventType: z.enum(['view', 'expand', 'collapse', 'click_link', 'watch_video', 'read_docs']),
-  linkClicked: z.string().optional(),
-  duration: z.number().optional(),
-});
+import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { z } from "zod";
+import {
+  trackHelpAnalytic,
+  getHelpAnalyticsByTenant,
+  getHelpMetrics,
+  getTopHelpPages,
+  getHelpContent,
+  getAllHelpContent,
+  getHelpContentByPage,
+  createHelpContent,
+  updateHelpContent,
+  deleteHelpContent,
+  toggleHelpContentActive,
+} from "../db.help";
 
 export const helpAnalyticsRouter = router({
-  /**
-   * Track a help section interaction event
-   */
-  trackHelpAnalytics: protectedProcedure
-    .input(HelpAnalyticsEventSchema)
+  // Track help section view/interaction
+  trackEvent: protectedProcedure
+    .input(
+      z.object({
+        pageId: z.string(),
+        helpSectionId: z.string(),
+        eventType: z.enum(["view", "expand", "click", "close", "search"]),
+        timeSpent: z.number().optional(),
+        searchQuery: z.string().optional(),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
-      try {
-        // Store analytics event in database
-        // This would typically be stored in a help_analytics_events table
-        const event = {
-          tenant_id: ctx.user.tenantId,
-          user_id: ctx.user.id,
-          page_id: input.pageId,
-          page_name: input.pageName,
-          template_type: input.templateType,
-          event_type: input.eventType,
-          link_clicked: input.linkClicked,
-          duration: input.duration,
-          created_at: new Date(),
-        };
-
-        // In a real implementation, this would be:
-        // await db.insert(helpAnalyticsEvents).values(event);
-        
-        console.log('[HelpAnalytics] Event tracked:', {
-          user: ctx.user.id,
-          page: input.pageName,
-          event: input.eventType,
-        });
-
-        return { success: true };
-      } catch (error) {
-        console.error('[HelpAnalytics] Error tracking event:', error);
-        return { success: false, error: 'Failed to track analytics' };
-      }
+      await trackHelpAnalytic({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        pageId: input.pageId,
+        helpSectionId: input.helpSectionId,
+        eventType: input.eventType,
+        timeSpent: input.timeSpent || 0,
+        searchQuery: input.searchQuery,
+        ipAddress: ctx.ipAddress,
+        userAgent: ctx.userAgent,
+      });
+      return { success: true };
     }),
 
-  /**
-   * Get analytics for a specific page
-   */
-  getHelpAnalytics: protectedProcedure
-    .input(z.object({ pageId: z.string().optional() }))
+  // Get help analytics metrics (admin only)
+  getMetrics: adminProcedure
+    .input(
+      z.object({
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
+      })
+    )
     .query(async ({ ctx, input }) => {
-      try {
-        // Query analytics for the specified page or all pages
-        // This would typically query from help_analytics_events table
-        
-        const analytics = {
-          pageId: input.pageId,
-          totalViews: 0,
-          totalExpands: 0,
-          totalCollapses: 0,
-          totalLinkClicks: 0,
-          totalVideoWatches: 0,
-          totalDocReads: 0,
-          averageSessionDuration: 0,
-          uniqueUsers: 0,
-          lastUpdated: new Date(),
-        };
-
-        return analytics;
-      } catch (error) {
-        console.error('[HelpAnalytics] Error fetching analytics:', error);
-        return null;
-      }
+      return getHelpMetrics(ctx.user.tenantId, input.startDate, input.endDate);
     }),
 
-  /**
-   * Get aggregate analytics across all pages
-   */
-  getAggregateHelpAnalytics: protectedProcedure
-    .query(async ({ ctx }) => {
-      try {
-        // Query aggregate analytics across all pages
-        const aggregateAnalytics = {
-          totalPages: 0,
-          totalViews: 0,
-          totalInteractions: 0,
-          mostViewedPages: [],
-          leastViewedPages: [],
-          averageEngagementRate: 0,
-          topTemplateTypes: [],
-          lastUpdated: new Date(),
-        };
-
-        return aggregateAnalytics;
-      } catch (error) {
-        console.error('[HelpAnalytics] Error fetching aggregate analytics:', error);
-        return null;
-      }
-    }),
-
-  /**
-   * Get help analytics trends over time
-   */
-  getHelpAnalyticsTrends: protectedProcedure
-    .input(z.object({ days: z.number().default(30) }))
+  // Get top help pages (admin only)
+  getTopPages: adminProcedure
+    .input(z.object({ limit: z.number().default(10) }))
     .query(async ({ ctx, input }) => {
-      try {
-        // Query trends over the specified number of days
-        const trends = {
-          period: `Last ${input.days} days`,
-          dailyViews: [],
-          dailyInteractions: [],
-          growthRate: 0,
-          peakDay: null,
-          peakHour: null,
-        };
-
-        return trends;
-      } catch (error) {
-        console.error('[HelpAnalytics] Error fetching trends:', error);
-        return null;
-      }
+      return getTopHelpPages(ctx.user.tenantId, input.limit);
     }),
 
-  /**
-   * Get recommendations for improving help sections
-   * Based on analytics data and user engagement patterns
-   */
-  getHelpRecommendations: protectedProcedure
+  // Get all analytics records (admin only)
+  getAllAnalytics: adminProcedure
+    .input(
+      z.object({
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      return getHelpAnalyticsByTenant(ctx.user.tenantId, input.startDate, input.endDate);
+    }),
+
+  // Export analytics to CSV (admin only)
+  exportAnalyticsCSV: adminProcedure
+    .input(
+      z.object({
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const records = await getHelpAnalyticsByTenant(ctx.user.tenantId, input.startDate, input.endDate);
+      
+      // Generate CSV header
+      const headers = ["ID", "Page", "Help Section", "Event Type", "Time Spent (s)", "Search Query", "User ID", "Created At"];
+      const rows = records.map(r => [
+        r.id,
+        r.pageId,
+        r.helpSectionId,
+        r.eventType,
+        r.timeSpent || 0,
+        r.searchQuery || "",
+        r.userId || "",
+        r.createdAt?.toISOString() || "",
+      ]);
+      
+      const csv = [headers, ...rows].map(row => row.map(cell => `"${cell}"`).join(",")).join("\n");
+      
+      return {
+        csv,
+        filename: `help-analytics-${new Date().toISOString().split("T")[0]}.csv`,
+      };
+    }),
+
+  // ─────────────────────────────────────────────
+  // HELP CONTENT MANAGEMENT (Admin only)
+  // ─────────────────────────────────────────────
+
+  // Get help content for a specific page
+  getContent: protectedProcedure
+    .input(
+      z.object({
+        pageId: z.string(),
+        templateId: z.string(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      return getHelpContent(ctx.user.tenantId, input.pageId, input.templateId);
+    }),
+
+  // Get all help content (admin only)
+  getAllContent: adminProcedure
     .query(async ({ ctx }) => {
-      try {
-        const recommendations = {
-          pagesNeedingHelp: [
-            {
-              pageName: 'ComplianceChatbot',
-              reason: 'Low engagement rate (15%)',
-              suggestion: 'Add video tutorial and quickstart guide',
-            },
-            {
-              pageName: 'DocumentAnalysis',
-              reason: 'High abandonment rate (45%)',
-              suggestion: 'Simplify help content and add step-by-step guide',
-            },
-          ],
-          highPerformingPages: [
-            {
-              pageName: 'Dashboard',
-              reason: 'High engagement (78%)',
-              suggestion: 'Use as template for other pages',
-            },
-          ],
-          suggestedImprovements: [
-            'Add video tutorials to 5 lowest-performing pages',
-            'Create quick-reference guides for complex workflows',
-            'Add contextual tooltips to form fields',
-            'Implement live chat support for help sections',
-          ],
-        };
-
-        return recommendations;
-      } catch (error) {
-        console.error('[HelpAnalytics] Error generating recommendations:', error);
-        return null;
-      }
+      return getAllHelpContent(ctx.user.tenantId);
     }),
 
-  /**
-   * Get help section performance comparison
-   */
-  getHelpPerformanceComparison: protectedProcedure
-    .query(async ({ ctx }) => {
-      try {
-        const comparison = {
-          pages: [
-            {
-              name: 'Dashboard',
-              views: 1250,
-              engagementRate: 0.78,
-              avgTimeSpent: 45,
-              helpfulRating: 4.2,
-            },
-            {
-              name: 'Deals',
-              views: 980,
-              engagementRate: 0.65,
-              avgTimeSpent: 38,
-              helpfulRating: 3.8,
-            },
-            {
-              name: 'Loans',
-              views: 750,
-              engagementRate: 0.55,
-              avgTimeSpent: 32,
-              helpfulRating: 3.5,
-            },
-          ],
-          averageEngagementRate: 0.66,
-          averageTimeSpent: 38,
-          averageHelpfulRating: 3.8,
-        };
-
-        return comparison;
-      } catch (error) {
-        console.error('[HelpAnalytics] Error fetching performance comparison:', error);
-        return null;
-      }
+  // Get help content by page (admin only)
+  getContentByPage: adminProcedure
+    .input(z.object({ pageId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      return getHelpContentByPage(ctx.user.tenantId, input.pageId);
     }),
 
-  /**
-   * Export help analytics report
-   */
-  exportHelpAnalyticsReport: protectedProcedure
-    .input(z.object({ 
-      format: z.enum(['csv', 'json', 'pdf']).default('csv'),
-      dateRange: z.object({
-        startDate: z.date(),
-        endDate: z.date(),
-      }).optional(),
-    }))
+  // Create help content (admin only)
+  createContent: adminProcedure
+    .input(
+      z.object({
+        templateId: z.string(),
+        pageId: z.string(),
+        title: z.string(),
+        description: z.string().optional(),
+        tips: z.array(z.string()).optional(),
+        shortcuts: z.array(z.object({ key: z.string(), description: z.string() })).optional(),
+        relatedResources: z.array(z.object({ title: z.string(), url: z.string(), type: z.string() })).optional(),
+        videoUrl: z.string().optional(),
+        videoTitle: z.string().optional(),
+        documentationUrl: z.string().optional(),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
-      try {
-        // Generate and export analytics report
-        const report = {
-          format: input.format,
-          fileName: `help-analytics-${new Date().toISOString().split('T')[0]}.${input.format}`,
-          url: '/api/exports/help-analytics.csv', // Placeholder URL
-          generatedAt: new Date(),
-        };
+      const result = await createHelpContent({
+        tenantId: ctx.user.tenantId,
+        templateId: input.templateId,
+        pageId: input.pageId,
+        title: input.title,
+        description: input.description,
+        tips: input.tips || [],
+        shortcuts: input.shortcuts || [],
+        relatedResources: input.relatedResources || [],
+        videoUrl: input.videoUrl,
+        videoTitle: input.videoTitle,
+        documentationUrl: input.documentationUrl,
+        createdBy: ctx.user.id,
+        updatedBy: ctx.user.id,
+      });
+      return { success: true, id: (result as any).insertId };
+    }),
 
-        return report;
-      } catch (error) {
-        console.error('[HelpAnalytics] Error exporting report:', error);
-        return null;
-      }
+  // Update help content (admin only)
+  updateContent: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        title: z.string().optional(),
+        description: z.string().optional(),
+        tips: z.array(z.string()).optional(),
+        shortcuts: z.array(z.object({ key: z.string(), description: z.string() })).optional(),
+        relatedResources: z.array(z.object({ title: z.string(), url: z.string(), type: z.string() })).optional(),
+        videoUrl: z.string().optional(),
+        videoTitle: z.string().optional(),
+        documentationUrl: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...data } = input;
+      await updateHelpContent(id, {
+        ...data,
+        updatedBy: ctx.user.id,
+      });
+      return { success: true };
+    }),
+
+  // Delete help content (admin only)
+  deleteContent: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      await deleteHelpContent(input.id);
+      return { success: true };
+    }),
+
+  // Toggle help content active status (admin only)
+  toggleContentActive: adminProcedure
+    .input(z.object({ id: z.number(), isActive: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      await toggleHelpContentActive(input.id, input.isActive);
+      return { success: true };
     }),
 });

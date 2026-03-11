@@ -1,33 +1,83 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { HelpCircle, X, BookOpen } from 'lucide-react';
+import { trpc } from '@/lib/trpc';
 
 interface HelpSectionProps {
   title: string;
   content: string;
+  pageId?: string;
+  helpSectionId?: string;
   videoUrl?: string;
   documentationUrl?: string;
   collapsible?: boolean;
 }
 
 /**
- * HelpSection Component
+ * HelpSection Component with Analytics Tracking
  * 
- * Provides contextual help information for each page.
+ * Provides contextual help information for each page with engagement tracking.
  * Features:
  * - Collapsible help content
  * - Optional video tutorial link
  * - Optional documentation link
+ * - Analytics tracking (views, expands, clicks, time spent)
  * - Clean, accessible UI
  * - Responsive design
  */
 export const HelpSection: React.FC<HelpSectionProps> = ({
   title,
   content,
+  pageId = 'unknown',
+  helpSectionId = 'default',
   videoUrl,
   documentationUrl,
   collapsible = true,
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(!collapsible);
+  const expandTimeRef = useRef<number>(0);
+  const trackEventMutation = trpc.helpAnalytics.trackEvent.useMutation();
+
+  // Track initial view
+  useEffect(() => {
+    trackEventMutation.mutate({
+      pageId,
+      helpSectionId,
+      eventType: 'view',
+    });
+  }, [pageId, helpSectionId]);
+
+  // Track expand/collapse
+  const handleToggle = (newState: boolean) => {
+    setIsExpanded(newState);
+    
+    if (newState) {
+      expandTimeRef.current = Date.now();
+      trackEventMutation.mutate({
+        pageId,
+        helpSectionId,
+        eventType: 'expand',
+      });
+    } else {
+      // Calculate time spent
+      const timeSpent = expandTimeRef.current ? Math.round((Date.now() - expandTimeRef.current) / 1000) : 0;
+      trackEventMutation.mutate({
+        pageId,
+        helpSectionId,
+        eventType: 'close',
+        timeSpent,
+      });
+    }
+  };
+
+  // Track link clicks
+  const handleLinkClick = (type: 'video' | 'docs') => {
+    trackEventMutation.mutate({
+      pageId,
+      helpSectionId,
+      eventType: 'click',
+      searchQuery: type === 'video' ? 'video_tutorial' : 'documentation',
+    });
+  };
 
   return (
     <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
@@ -36,7 +86,7 @@ export const HelpSection: React.FC<HelpSectionProps> = ({
           <HelpCircle className="w-5 h-5 text-blue-600 mt-1 flex-shrink-0" />
           <div className="flex-1">
             <button
-              onClick={() => collapsible && setIsExpanded(!isExpanded)}
+              onClick={() => collapsible && handleToggle(!isExpanded)}
               className="text-left w-full"
             >
               <h3 className="text-lg font-semibold text-blue-900 hover:text-blue-700 transition-colors">
@@ -56,6 +106,7 @@ export const HelpSection: React.FC<HelpSectionProps> = ({
                       href={videoUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => handleLinkClick('video')}
                       className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium text-sm transition-colors"
                     >
                       <svg
@@ -73,6 +124,7 @@ export const HelpSection: React.FC<HelpSectionProps> = ({
                       href={documentationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => handleLinkClick('docs')}
                       className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 font-medium text-sm transition-colors"
                     >
                       <BookOpen className="w-4 h-4" />
@@ -87,7 +139,7 @@ export const HelpSection: React.FC<HelpSectionProps> = ({
         
         {collapsible && (
           <button
-            onClick={() => setIsExpanded(!isExpanded)}
+            onClick={() => handleToggle(!isExpanded)}
             className="text-blue-600 hover:text-blue-800 transition-colors ml-2"
             aria-label={isExpanded ? 'Collapse help' : 'Expand help'}
           >

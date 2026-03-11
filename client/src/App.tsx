@@ -81,6 +81,8 @@ import { AdminMetricsDashboard } from "@/pages/AdminMetricsDashboard";
 import AdminComplianceReports from "@/pages/AdminComplianceReports";
 import { AdminModelComparison } from "@/pages/admin/AdminModelComparison";
 import { LLMMonitoringDashboard } from "@/pages/LLMMonitoringDashboard";
+import HelpAnalyticsDashboard from "@/pages/HelpAnalyticsDashboard";
+import HelpContentManagementCMS from "@/pages/HelpContentManagementCMS";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -231,6 +233,8 @@ function Router() {
       <Route path="/performance-analytics" component={() => <ProtectedRoute component={PerformanceAnalyticsDashboard} />} />
       <Route path="/mentorship" component={() => <ProtectedRoute component={MentorshipProgram} />} />
       <Route path="/bonus-payout" component={() => <ProtectedRoute component={BonusPayoutAutomation} />} />
+      <Route path="/help-analytics" component={() => <ProtectedRoute component={HelpAnalyticsDashboard} />} />
+      <Route path="/help-content-management" component={() => <ProtectedRoute component={HelpContentManagementCMS} />} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

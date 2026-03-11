@@ -3610,3 +3610,79 @@ export const alertSuppressions = mysqlTable("alert_suppressions", {
 
 export type AlertSuppression = typeof alertSuppressions.$inferSelect;
 export type InsertAlertSuppression = typeof alertSuppressions.$inferInsert;
+
+
+// ─────────────────────────────────────────────
+// HELP ANALYTICS
+// ─────────────────────────────────────────────
+export const helpAnalytics = mysqlTable("help_analytics", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  
+  // Help section information
+  pageId: varchar("pageId", { length: 100 }).notNull(), // e.g., "dashboard", "leads", "deals"
+  helpSectionId: varchar("helpSectionId", { length: 100 }).notNull(), // e.g., "default", "admin", "compliance"
+  
+  // Event tracking
+  eventType: mysqlEnum("eventType", ["view", "expand", "click", "close", "search"]).notNull(),
+  
+  // Engagement metrics
+  timeSpent: int("timeSpent").default(0), // seconds
+  searchQuery: varchar("searchQuery", { length: 255 }),
+  
+  // Metadata
+  ipAddress: varchar("ipAddress", { length: 45 }),
+  userAgent: text("userAgent"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_help_analytics_tenantId").on(t.tenantId),
+  index("idx_help_analytics_userId").on(t.userId),
+  index("idx_help_analytics_pageId").on(t.pageId),
+  index("idx_help_analytics_eventType").on(t.eventType),
+  index("idx_help_analytics_createdAt").on(t.createdAt),
+]);
+
+export type HelpAnalytic = typeof helpAnalytics.$inferSelect;
+export type InsertHelpAnalytic = typeof helpAnalytics.$inferInsert;
+
+// ─────────────────────────────────────────────
+// HELP CONTENT MANAGEMENT
+// ─────────────────────────────────────────────
+export const helpContentManagement = mysqlTable("help_content_management", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  
+  // Template identification
+  templateId: varchar("templateId", { length: 100 }).notNull(), // e.g., "default", "admin", "compliance"
+  pageId: varchar("pageId", { length: 100 }).notNull(), // e.g., "dashboard", "leads", "deals"
+  
+  // Content
+  title: varchar("title", { length: 255 }).notNull(),
+  description: text("description"),
+  tips: json("tips").$type<string[]>().default([]), // Array of tip strings
+  shortcuts: json("shortcuts").$type<Array<{ key: string; description: string }>>().default([]),
+  relatedResources: json("relatedResources").$type<Array<{ title: string; url: string; type: string }>>().default([]),
+  
+  // Media
+  videoUrl: varchar("videoUrl", { length: 500 }),
+  videoTitle: varchar("videoTitle", { length: 255 }),
+  documentationUrl: varchar("documentationUrl", { length: 500 }),
+  
+  // Status
+  isActive: boolean("isActive").default(true).notNull(),
+  
+  // Metadata
+  createdBy: int("createdBy").references(() => users.id),
+  updatedBy: int("updatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_help_content_tenantId").on(t.tenantId),
+  index("idx_help_content_templateId").on(t.templateId),
+  index("idx_help_content_pageId").on(t.pageId),
+  index("idx_help_content_isActive").on(t.isActive),
+]);
+
+export type HelpContentManagement = typeof helpContentManagement.$inferSelect;
+export type InsertHelpContentManagement = typeof helpContentManagement.$inferInsert;
