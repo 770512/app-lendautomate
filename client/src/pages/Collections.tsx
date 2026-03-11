@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from 'react';
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
@@ -27,7 +27,9 @@ import {
   TrendingDown, Users, Calendar,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
-import { HelpSection } from '@/components/HelpSection';;
+import { HelpSection } from '@/components/HelpSection';
+import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { LoanCopilot } from '@/components/LoanCopilot';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -445,6 +447,7 @@ export default function Collections() {
   const helpTemplate = useHelpTemplate('loans');
   const [showOpenCase, setShowOpenCase] = useState(false);
   const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
+  const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
@@ -589,7 +592,10 @@ export default function Collections() {
                 </TableHeader>
                 <TableBody>
                   {cases.map((c) => (
-                    <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedCaseId(c.id)}>
+                    <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => {
+                      setSelectedCaseId(c.id);
+                      setSelectedLoanId(c.loanId);
+                    }}>
                       <TableCell className="font-medium">
                         {[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}
                       </TableCell>
@@ -635,6 +641,13 @@ export default function Collections() {
       {showOpenCase && <OpenCaseDialog onClose={() => setShowOpenCase(false)} />}
       {selectedCaseId !== null && (
         <CaseDetailDialog caseId={selectedCaseId} onClose={() => setSelectedCaseId(null)} />
+      )}
+
+      {/* Floating Loan Copilot */}
+      {selectedLoanId !== null && (
+        <FloatingCopilot loanId={selectedLoanId}>
+          <LoanCopilot loanId={selectedLoanId} showTabs={false} />
+        </FloatingCopilot>
       )}
     </div>
   );
