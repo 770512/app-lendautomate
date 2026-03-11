@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Mail, FileText, Clock, CheckCircle, Download, Bell } from 'lucide-react';
+import { Mail, FileText, Clock, CheckCircle, Download, Bell } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function BorrowerCommunicationPortalUI() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const [activeTab, setActiveTab] = useState('notifications');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Borrower Communication Portal</h1>
         <p className="text-gray-600 mt-2">Transparent compliance communication with read receipts and acknowledgment tracking</p>

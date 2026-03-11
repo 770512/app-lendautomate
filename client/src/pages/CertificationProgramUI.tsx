@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CheckCircle, Award, TrendingUp, Calendar } from 'lucide-react';
+import { CheckCircle, Award, TrendingUp, Calendar } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function CertificationProgramUI() {
+  const helpTemplate = useHelpTemplate('default');
   const [activeTab, setActiveTab] = useState('overview');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Compliance Certification Program</h1>
         <p className="text-gray-600 mt-2">Tiered certification with public verification for loan officers</p>

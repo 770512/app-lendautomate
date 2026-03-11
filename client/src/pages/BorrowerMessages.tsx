@@ -8,11 +8,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   MessageSquare, Search, CheckCheck, Reply, ExternalLink,
   Inbox, ArrowRight, RefreshCw,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
 export default function BorrowerMessages() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -64,6 +67,7 @@ export default function BorrowerMessages() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>

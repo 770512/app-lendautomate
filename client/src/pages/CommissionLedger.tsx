@@ -10,7 +10,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { DollarSign, Search, CheckCircle, Clock, XCircle, Download, BarChart3 } from "lucide-react";
+import { DollarSign, Search, CheckCircle, Clock, XCircle, Download, BarChart3 } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
@@ -32,6 +34,7 @@ function fmt(n: number) {
 }
 
 export default function CommissionLedger() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -63,6 +66,7 @@ export default function CommissionLedger() {
 
   return (
     <div className="p-6 space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

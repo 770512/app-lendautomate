@@ -15,7 +15,9 @@ import {
 import {
   ArrowLeft, Building2, Mail, Phone, Globe, MapPin, DollarSign,
   Users, Pencil, AlertCircle, ExternalLink, UserPlus, FileText,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 
@@ -65,6 +67,7 @@ type NewBrokerForm = {
 };
 
 export default function BrokerageDetail() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [, navigate] = useLocation();
   const [, params] = useRoute("/brokerages/:id");
   const id = Number(params?.id);
@@ -149,7 +152,8 @@ export default function BrokerageDetail() {
   if (isLoading) {
     return (
       <div className="p-6">
-        <div className="animate-pulse space-y-4">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <div className="animate-pulse space-y-4">
           <div className="h-8 w-48 bg-muted rounded" />
           <div className="h-32 bg-muted rounded" />
         </div>

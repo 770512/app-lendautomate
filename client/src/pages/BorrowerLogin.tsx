@@ -8,7 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Building2, Lock, FileText, Mail, KeyRound, Clock } from "lucide-react";
+import { Building2, Lock, FileText, Mail, KeyRound, Clock } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 
 /** Format remaining seconds as MM:SS */
@@ -19,6 +21,7 @@ function formatCountdown(seconds: number): string {
 }
 
 export default function BorrowerLogin() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const [, navigate] = useLocation();
   const search = useSearch();
   const [loanNumber, setLoanNumber] = useState(() => {
@@ -131,6 +134,7 @@ export default function BorrowerLogin() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
           {branding?.logoUrl ? (

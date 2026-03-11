@@ -16,7 +16,9 @@ import {
   DollarSign,
   Loader2,
   Search,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 function fmt(val: number | string | null | undefined) {
   const n = parseFloat(String(val ?? "0"));
@@ -77,6 +79,7 @@ const TIER_CONFIG: Record<DpdTier, {
 const TIER_ORDER: DpdTier[] = ["0-30", "31-60", "61-90", "90+"];
 
 export default function DelinquentLoans() {
+  const helpTemplate = useHelpTemplate('loans');
   const [search, setSearch] = useState("");
   const [activeTier, setActiveTier] = useState<DpdTier | null>(null);
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
@@ -149,6 +152,7 @@ export default function DelinquentLoans() {
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center gap-3">
         <Link href="/dashboard">

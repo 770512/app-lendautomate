@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CheckCircle, AlertCircle, FileText, Download, HelpCircle } from 'lucide-react';
+import { CheckCircle, AlertCircle, FileText, Download, HelpCircle } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function BorrowerCompliancePortalUI() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const [activeTab, setActiveTab] = useState('status');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Your Loan Compliance Status</h1>
         <p className="text-gray-600 mt-2">Transparent view of your loan's compliance and your loan officer's certifications</p>

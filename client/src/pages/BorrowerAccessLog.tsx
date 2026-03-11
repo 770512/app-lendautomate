@@ -12,7 +12,9 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { Search, Mail, MessageSquare, ChevronLeft, ChevronRight, Shield, Download } from "lucide-react";
+import { Search, Mail, MessageSquare, ChevronLeft, ChevronRight, Shield, Download } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const PAGE_SIZE = 25;
 
@@ -29,6 +31,7 @@ function relativeTime(ts: number): string {
 }
 
 export default function BorrowerAccessLog() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -84,6 +87,7 @@ export default function BorrowerAccessLog() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">

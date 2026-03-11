@@ -4,11 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Briefcase, Mail, CheckCircle2, Loader2 } from "lucide-react";
+import { Briefcase, Mail, CheckCircle2, Loader2 } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
 export default function BrokerPortalLogin() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [, navigate] = useLocation();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -50,7 +53,8 @@ export default function BrokerPortalLogin() {
   if (token) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <Card className="w-full max-w-md">
           <CardContent className="pt-8 pb-8 text-center">
             {validateToken.isLoading ? (
               <div className="flex flex-col items-center gap-3">
