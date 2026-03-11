@@ -37,6 +37,7 @@ import { AIScoresTab } from "@/components/AIScoresTab";
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
+import { AuditTrailViewer } from "@/components/AuditTrailViewer";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -520,6 +521,10 @@ export default function DealDetail() {
           <TabsTrigger value="structuring" className="flex items-center gap-1">
             <Zap className="w-3.5 h-3.5 text-amber-500" />
             Structuring
+          </TabsTrigger>
+          <TabsTrigger value="audit-trail" className="flex items-center gap-1">
+            <History className="w-3.5 h-3.5 text-purple-500" />
+            Audit Trail
           </TabsTrigger>
           <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
           <TabsTrigger value="copilot" className="flex items-center gap-1">
@@ -1092,6 +1097,11 @@ export default function DealDetail() {
         {/* Deal Structuring Tab */}
         <TabsContent value="structuring">
           <DealStructuringPanel dealId={deal.id} />
+        </TabsContent>
+
+        {/* Audit Trail Tab */}
+        <TabsContent value="audit-trail">
+          <AuditTrailViewer dealId={deal.id} />
         </TabsContent>
 
         {/* Generated Docs Tab */}
