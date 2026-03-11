@@ -11,9 +11,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail } from "lucide-react"
+import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail, Sparkles } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { InvestorCopilot } from '@/components/InvestorCopilot';
 
 const KYC_COLORS: Record<string, string> = {
   approved: "bg-emerald-100 text-emerald-800",
@@ -91,6 +93,7 @@ export default function Investors() {
   const [docStatusFilter, setDocStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [reviewingDoc, setReviewingDoc] = useState<{ id: number; investorName: string | null; fileName: string | null } | null>(null);
   const [reviewNotes, setReviewNotes] = useState("");
+  const [selectedInvestorId, setSelectedInvestorId] = useState<number | null>(null);
 
   const { data: investors, isLoading, refetch } = trpc.funds.listInvestors.useQuery({
     kycStatus: kycFilter === "all" ? undefined : kycFilter,
@@ -237,6 +240,15 @@ export default function Investors() {
                         <td className="px-4 py-3">{inv.taxCountry}</td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1 border-blue-200 hover:bg-blue-50"
+                              onClick={() => setSelectedInvestorId(inv.id)}
+                            >
+                              <Sparkles className="h-3.5 w-3.5 text-blue-500" />
+                              Ask AI
+                            </Button>
                             <Button
                               size="sm"
                               variant="outline"
@@ -537,6 +549,11 @@ export default function Investors() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Floating Copilot for Investor Analysis */}
+      {selectedInvestorId && (
+        <FloatingCopilot investorId={selectedInvestorId} onClose={() => setSelectedInvestorId(null)} />
+      )}
     </div>
   );
 }

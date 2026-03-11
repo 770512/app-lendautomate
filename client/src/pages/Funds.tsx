@@ -10,9 +10,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, TrendingUp, Users, DollarSign, Building2, Loader2, BarChart3 } from "lucide-react"
+import { Plus, TrendingUp, Users, DollarSign, Building2, Loader2, BarChart3, Sparkles } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { FundCopilot } from '@/components/FundCopilot';
 
 const FUND_TYPE_LABELS: Record<string, string> = {
   mortgage_fund: "Mortgage Fund",
@@ -41,6 +43,7 @@ export default function Funds() {
     name: "", description: "", fundType: "mortgage_fund", currency: "USD",
     jurisdiction: "US", targetSize: "", inceptionDate: new Date().toISOString().slice(0, 10),
   });
+  const [selectedFundId, setSelectedFundId] = useState<number | null>(null);
 
   const { data: funds, isLoading, refetch } = trpc.funds.listFunds.useQuery({ });
   const { data: stats } = trpc.funds.getStats.useQuery();
@@ -182,9 +185,18 @@ export default function Funds() {
                       </div>
                     );
                   })()}
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground pt-1">
-                    <BarChart3 className="h-3 w-3" />
-                    <span>Inception: {new Date(fund.inceptionDate).toLocaleDateString()}</span>
+                  <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground pt-1">
+                    <div className="flex items-center gap-1">
+                      <BarChart3 className="h-3 w-3" />
+                      <span>Inception: {new Date(fund.inceptionDate).toLocaleDateString()}</span>
+                    </div>
+                    <button
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSelectedFundId(fund.id); }}
+                      className="p-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors"
+                      title="Ask AI about this fund"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </CardContent>
               </Card>
@@ -258,6 +270,11 @@ export default function Funds() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Floating Copilot for Fund Analysis */}
+      {selectedFundId && (
+        <FloatingCopilot fundId={selectedFundId} onClose={() => setSelectedFundId(null)} />
+      )}
     </div>
   );
 }
