@@ -10,12 +10,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Bell, Mail, MessageSquare, Smartphone, Clock, AlertCircle } from "lucide-react";
+import { Bell, Mail, MessageSquare, Smartphone, Clock, AlertCircle } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { NotificationSoundPreferences } from "@/components/NotificationSoundPreferences";
 
 export default function NotificationSettings() {
+  const helpTemplate = useHelpTemplate('notifications');
   const [digestFrequency, setDigestFrequency] = useState<"daily" | "weekly" | "disabled">("disabled");
   const [isSaving, setIsSaving] = useState(false);
 
@@ -44,7 +47,8 @@ export default function NotificationSettings() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="animate-pulse space-y-4">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <div className="animate-pulse space-y-4">
           <div className="h-10 bg-muted rounded-lg w-1/3"></div>
           <div className="h-64 bg-muted rounded-lg"></div>
         </div>

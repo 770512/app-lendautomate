@@ -2383,4 +2383,6 @@
 - [x] Batch-integrate pages 34-53 with help sections (11 pages added, 9 already had help)
 - [x] Batch-integrate pages 54-73 with help sections (14 pages added, 5 already had help, 1 failed)
 - [x] Fix InvestorLogin.tsx help section placement
-- [x] Save checkpoint with batch 4 integration complete
+- [x] Batch-integrate pages 74-93 with help sections (15 pages added, 3 already had help, 2 failed)
+- [x] Fix Leads.tsx help section placement
+- [x] Save checkpoint with batch 5 integration complete

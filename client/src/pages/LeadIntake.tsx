@@ -15,7 +15,9 @@ import { useLocation } from "wouter";
 import {
   Building2, User, Phone, Mail, DollarSign, MapPin,
   TrendingUp, Tag, ChevronRight, ChevronLeft, CheckCircle2, Loader2
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const schema = z.object({
   firstName: z.string().min(1, "First name is required").max(100),
@@ -76,6 +78,7 @@ const LOAN_PURPOSES = [
 ];
 
 export default function LeadIntake() {
+  const helpTemplate = useHelpTemplate('leads');
   const [step, setStep] = useState(1);
   const [submitted, setSubmitted] = useState(false);
   const [, navigate] = useLocation();
@@ -137,7 +140,8 @@ export default function LeadIntake() {
   if (submitted) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <Card className="max-w-md w-full text-center shadow-lg">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <Card className="max-w-md w-full text-center shadow-lg">
           <CardContent className="pt-10 pb-8 px-8">
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 className="w-8 h-8 text-green-600" />

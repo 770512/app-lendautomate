@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Building2, Lock, Mail, AlertCircle, Loader2 } from "lucide-react";
+import { Building2, Lock, Mail, AlertCircle, Loader2 } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { getLoginUrl } from "@/const";
 
 const loginSchema = z.object({
@@ -21,6 +23,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export default function Login() {
+  const helpTemplate = useHelpTemplate('auth');
   const [, navigate] = useLocation();
   const { setLocalAuth, localUser } = useLocalAuth();
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +64,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Background pattern */}
       <div className="absolute inset-0 opacity-5 pointer-events-none"
         style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "40px 40px" }} />

@@ -26,7 +26,9 @@ import {
   AlertTriangle,
   Clock,
   FileText,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 function fmt(val: number | null | undefined) {
   const n = Number(val ?? 0);
@@ -118,6 +120,7 @@ function ExtendDialog({ loan, open, onClose, onSuccess }: ExtendDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Extend Maturity — {loan.loanNumber}</DialogTitle>
@@ -282,6 +285,7 @@ function PayoffDialog({ loan, open, onClose }: PayoffDialogProps) {
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function MaturingSoon() {
+  const helpTemplate = useHelpTemplate('loans');
   const [search, setSearch] = useState("");
   const [extendTarget, setExtendTarget] = useState<{ id: number; loanNumber: string; maturityDate: Date | string } | null>(null);
   const [payoffTarget, setPayoffTarget] = useState<{ id: number; loanNumber: string; maturityDate: Date | string } | null>(null);

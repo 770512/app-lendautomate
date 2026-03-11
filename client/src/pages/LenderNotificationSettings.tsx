@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send, CheckCheck, Eye, EyeOff, Mail } from "lucide-react";
+import { Bell, BellOff, Smartphone, Loader2, CheckCircle2, AlertCircle, Moon, Send, CheckCheck, Eye, EyeOff, Mail } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
@@ -29,6 +31,7 @@ function TestNotificationButton() {
   });
   return (
     <div className="flex items-center gap-4">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <Button
         onClick={() => sendTestMut.mutate()}
         disabled={sendTestMut.isPending || sent}
@@ -52,6 +55,7 @@ function TestNotificationButton() {
 }
 
 export default function LenderNotificationSettings() {
+  const helpTemplate = useHelpTemplate('notifications');
   const [pushSupported, setPushSupported] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [loading, setLoading] = useState(false);

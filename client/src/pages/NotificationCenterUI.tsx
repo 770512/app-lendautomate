@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, Mail, MessageSquare, Smartphone, Clock, Settings } from 'lucide-react';
+import { Bell, Mail, MessageSquare, Smartphone, Clock, Settings } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function NotificationCenterUI() {
+  const helpTemplate = useHelpTemplate('notifications');
   const [activeTab, setActiveTab] = useState('all');
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">

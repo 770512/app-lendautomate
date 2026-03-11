@@ -13,7 +13,9 @@ import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
   DollarSign, Calendar, User, ChevronRight, Loader2,
   TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // ─── Status Config ───────────────────────────────────────────────────────────
 
@@ -102,6 +104,7 @@ function LeadCard({ lead, onClick }: { lead: any; onClick: () => void }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function Leads() {
+  const helpTemplate = useHelpTemplate('leads');
   const [, navigate] = useLocation();
   const [view, setView] = useState<"kanban" | "table">("kanban");
   const [search, setSearch] = useState("");

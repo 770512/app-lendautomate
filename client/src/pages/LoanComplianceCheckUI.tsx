@@ -4,14 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertCircle, CheckCircle, Clock, AlertTriangle, TrendingUp } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock, AlertTriangle, TrendingUp } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function LoanComplianceCheckUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedLoan, setSelectedLoan] = useState('LOAN-001');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Loan Compliance Integration</h1>
         <p className="text-gray-600 mt-2">Real-time compliance checking during loan origination</p>

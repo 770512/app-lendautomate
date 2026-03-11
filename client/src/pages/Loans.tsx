@@ -14,7 +14,9 @@ import {
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
   Search, Eye, FileText, Download,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const STATUS_COLORS: Record<string, string> = {
   active: "bg-emerald-100 text-emerald-800",
@@ -59,6 +61,7 @@ function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
 }
 
 export default function Loans() {
+  const helpTemplate = useHelpTemplate('loans');
   const [status, setStatus] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
@@ -84,6 +87,7 @@ export default function Loans() {
 
   return (
     <div className="p-6 space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
