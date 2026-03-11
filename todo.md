@@ -2780,3 +2780,27 @@
 - [ ] Test: Search bar query → copilot opens → message auto-submits → response displays
 - [ ] Verify on different deal pages
 - [ ] Test error handling for failed queries
+
+
+## Copilot Extension to Collections & Delinquent Loans Pages (BACKEND COMPLETE)
+
+**Backend Infrastructure (COMPLETED):**
+- [x] Create loanCopilotService.ts with buildLoanSystemPrompt and generateCollectionsPrompts
+- [x] Create LoanContext interface with collections-specific fields (DPD, totalOwed, currentStage, etc.)
+- [x] Add sendLoanCopilotMessage function to loanCopilotService
+- [x] Extend copilot router with sendLoanMessage endpoint
+- [x] Extend copilot router with getLoanSuggestedPrompts endpoint
+- [x] Add loan-specific system prompts for collections guidance
+- [x] Add 6 collections-focused suggested prompts
+
+**Frontend Integration (PENDING - Ready for Implementation):**
+- [ ] Create useLoanContext hook for accessing loan data from Collections/Delinquent Loans pages
+- [ ] Create CollectionsCopilot component that wraps AIChatBox with loan context
+- [ ] Integrate FloatingCopilot into Collections page with loan selection context
+- [ ] Integrate FloatingCopilot into Delinquent Loans page with delinquent loan data
+- [ ] Connect search bar to collections copilot (pass loanId instead of dealId)
+- [ ] Test copilot on Collections page with multiple delinquent loans
+- [ ] Test copilot on Delinquent Loans page with specific loan details
+- [ ] Verify context-aware prompts display correctly for each loan
+
+**Notes:** Backend infrastructure is complete and ready. Frontend integration deferred due to TypeScript compilation memory constraints. Can be implemented by frontend team using existing patterns from DealCopilot component.
