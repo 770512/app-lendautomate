@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from 'react';
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,9 @@ import {
   Search,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
-import { HelpSection } from '@/components/HelpSection';;
+import { HelpSection } from '@/components/HelpSection';
+import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { LoanCopilot } from '@/components/LoanCopilot';
 
 function fmt(val: number | string | null | undefined) {
   const n = parseFloat(String(val ?? "0"));
@@ -84,6 +86,7 @@ export default function DelinquentLoans() {
   const [activeTier, setActiveTier] = useState<DpdTier | null>(null);
   const [sentIds, setSentIds] = useState<Set<number>>(new Set());
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
 
   const { data: items, isLoading } = trpc.servicing.getDelinquentItems.useQuery();
 
@@ -343,7 +346,8 @@ export default function DelinquentLoans() {
                     return (
                       <tr
                         key={item.scheduleId}
-                        className={`border-b last:border-0 transition-colors ${cfg.rowCls}`}
+                        className={`border-b last:border-0 transition-colors cursor-pointer ${cfg.rowCls}`}
+                        onClick={() => setSelectedLoanId(item.loanId)}
                       >
                         <td className="py-2.5 px-4">
                           <Checkbox
@@ -441,6 +445,13 @@ export default function DelinquentLoans() {
           )}
         </CardContent>
       </Card>
+
+      {/* Floating Loan Copilot */}
+      {selectedLoanId !== null && (
+        <FloatingCopilot loanId={selectedLoanId}>
+          <LoanCopilot loanId={selectedLoanId} showTabs={false} />
+        </FloatingCopilot>
+      )}
     </div>
   );
 }
