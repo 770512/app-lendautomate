@@ -14,7 +14,9 @@ import { toast } from "sonner";
 import {
   Plus, Trash2, Edit2, CheckCircle2, XCircle, AlertTriangle,
   Zap, Star, ToggleLeft, ToggleRight, ChevronDown, ChevronUp,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Rule = {
@@ -79,6 +81,7 @@ function RuleRow({
 }) {
   return (
     <div className="grid grid-cols-12 gap-2 items-center p-2 bg-muted/30 rounded-lg border border-border/50">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="col-span-3">
         <Select value={rule.field} onValueChange={(v) => onChange({ ...rule, field: v })}>
           <SelectTrigger className="h-8 text-xs">
@@ -322,6 +325,7 @@ function ScorecardEditorDialog({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function CreditDecisioning() {
+  const helpTemplate = useHelpTemplate('default');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<Scorecard | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);

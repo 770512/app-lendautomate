@@ -15,14 +15,18 @@ import {
   Package,
   Download,
   RefreshCw,
-} from 'lucide-react';
+} from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function ComplianceMetricsDashboardUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedViolation, setSelectedViolation] = useState<string | null>(null);
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="flex justify-between items-start mb-8">

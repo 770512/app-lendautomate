@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertCircle, CheckCircle, Clock, TrendingUp } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock, TrendingUp } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function ComplianceEscalationUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('pending');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Compliance Escalation Management</h1>
         <p className="text-gray-600 mt-2">Intelligent routing of violations based on severity and expertise</p>

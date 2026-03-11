@@ -4,14 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { GripVertical, Trash2, Settings, Plus } from 'lucide-react';
+import { GripVertical, Trash2, Settings, Plus } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function DashboardCustomizationUI() {
+  const helpTemplate = useHelpTemplate('admin');
   const [activeTab, setActiveTab] = useState('customize');
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Dashboard Customization</h1>
         <p className="text-gray-600 mt-2">Create custom compliance dashboards with drag-and-drop widgets</p>

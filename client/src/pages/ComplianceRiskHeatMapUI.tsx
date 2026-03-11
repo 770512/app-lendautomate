@@ -4,14 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { TrendingDown, AlertTriangle, MapPin } from 'lucide-react';
+import { TrendingDown, AlertTriangle, MapPin } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function ComplianceRiskHeatMapUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('map');
   const [selectedState, setSelectedState] = useState<string | null>(null);
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Compliance Risk Heat Map</h1>
         <p className="text-gray-600 mt-2">Geographic visualization of compliance violations with drill-down analysis</p>

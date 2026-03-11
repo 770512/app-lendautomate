@@ -5,9 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { MessageCircle, Send, BookOpen, AlertCircle, Save, Loader } from 'lucide-react';
+import { MessageCircle, Send, BookOpen, AlertCircle, Save, Loader } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function ComplianceChatbotUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('chat');
   const [messages, setMessages] = useState<Array<{ role: string; content: string; timestamp: string }>>([
     {
@@ -55,6 +58,7 @@ export default function ComplianceChatbotUI() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8">
