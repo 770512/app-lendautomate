@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Building2, AlertCircle, Loader2, CheckCircle2 } from "lucide-react";
+import { Building2, AlertCircle, Loader2, CheckCircle2 } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const registerSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
@@ -21,6 +23,7 @@ const registerSchema = z.object({
 type RegisterForm = z.infer<typeof registerSchema>;
 
 export default function Register() {
+  const helpTemplate = useHelpTemplate('auth');
   const [, navigate] = useLocation();
   const [success, setSuccess] = useState(false);
 
@@ -44,6 +47,7 @@ export default function Register() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="absolute inset-0 opacity-5 pointer-events-none"
         style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "40px 40px" }} />
 

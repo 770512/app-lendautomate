@@ -1,5 +1,7 @@
 import { Link } from "wouter";
-import { CheckCircle2, Circle, ArrowRight, Building2, Users, LayoutGrid, Mail, CreditCard, Rocket } from "lucide-react";
+import { CheckCircle2, Circle, ArrowRight, Building2, Users, LayoutGrid, Mail, CreditCard, Rocket } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +16,7 @@ const STEP_ICONS: Record<string, React.ReactNode> = {
 };
 
 export default function OnboardingChecklist() {
+  const helpTemplate = useHelpTemplate('default');
   const { data, isLoading, refetch } = trpc.onboarding.getChecklistStatus.useQuery(undefined, {
     refetchOnWindowFocus: true,
   });
@@ -26,6 +29,7 @@ export default function OnboardingChecklist() {
 
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>

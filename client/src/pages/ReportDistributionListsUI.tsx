@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Copy, Trash2, Mail, Users, Clock, CheckCircle } from 'lucide-react';
+import { Copy, Trash2, Mail, Users, Clock, CheckCircle } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function ReportDistributionListsUI() {
+  const helpTemplate = useHelpTemplate('reports');
   const [activeTab, setActiveTab] = useState('lists');
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">

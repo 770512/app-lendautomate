@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { TrendingDown, TrendingUp, AlertTriangle, CheckCircle } from 'lucide-react';
+import { TrendingDown, TrendingUp, AlertTriangle, CheckCircle } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function PredictiveComplianceScoringUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('dashboard');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Predictive Compliance Scoring</h1>
         <p className="text-gray-600 mt-2">ML-based risk prediction from historical patterns</p>

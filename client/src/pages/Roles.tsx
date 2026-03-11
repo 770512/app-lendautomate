@@ -13,7 +13,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Plus, Shield, Lock, Loader2, ChevronDown, ChevronRight } from "lucide-react";
+import { Plus, Shield, Lock, Loader2, ChevronDown, ChevronRight } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const createRoleSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -45,6 +47,7 @@ function RoleCard({ role, onManagePermissions }: {
 }) {
   return (
     <Card className="border shadow-sm">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -75,6 +78,7 @@ function RoleCard({ role, onManagePermissions }: {
 }
 
 export default function Roles() {
+  const helpTemplate = useHelpTemplate('admin');
   const { localUser } = useLocalAuth();
   const [createOpen, setCreateOpen] = useState(false);
   const [permissionsOpen, setPermissionsOpen] = useState(false);

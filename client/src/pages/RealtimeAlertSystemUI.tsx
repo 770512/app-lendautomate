@@ -13,13 +13,17 @@ import {
   Clock,
   CheckCircle,
   AlertCircle,
-} from 'lucide-react';
+} from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function RealtimeAlertSystemUI() {
+  const helpTemplate = useHelpTemplate('notifications');
   const [activeTab, setActiveTab] = useState('alerts');
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8">

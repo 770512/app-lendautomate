@@ -4,14 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertCircle, CheckCircle, Clock, FileText, Send } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock, FileText, Send } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function RegulatoryReportingDashboardUI() {
+  const helpTemplate = useHelpTemplate('compliance');
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedSubmission, setSelectedSubmission] = useState<string | null>(null);
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Regulatory Reporting Dashboard</h1>
         <p className="text-gray-600 mt-2">Automated CFPB/OCC submissions with pre-filled forms and validation</p>

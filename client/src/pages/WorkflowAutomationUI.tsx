@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Plus, Edit2, Trash2, Play, Copy, Download } from 'lucide-react';
+import { Plus, Edit2, Trash2, Play, Copy, Download } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function WorkflowAutomationUI() {
+  const helpTemplate = useHelpTemplate('default');
   const [activeTab, setActiveTab] = useState('workflows');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Compliance Workflow Automation</h1>
         <p className="text-gray-600 mt-2">Create automated workflows triggered by compliance events</p>

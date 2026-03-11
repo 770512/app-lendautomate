@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Trophy, Flame, Star, Award, TrendingUp } from 'lucide-react';
+import { Trophy, Flame, Star, Award, TrendingUp } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function TrainingGamificationUI() {
+  const helpTemplate = useHelpTemplate('default');
   const [activeTab, setActiveTab] = useState('overview');
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div>
         <h1 className="text-3xl font-bold">Compliance Training Gamification</h1>
         <p className="text-gray-600 mt-2">Points, badges, and leaderboards to increase staff engagement</p>

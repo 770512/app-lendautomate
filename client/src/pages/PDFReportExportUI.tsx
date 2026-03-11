@@ -13,9 +13,12 @@ import {
   AlertCircle,
   BarChart3,
   Settings,
-} from 'lucide-react';
+} from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function PDFReportExportUI() {
+  const helpTemplate = useHelpTemplate('reports');
   const [activeTab, setActiveTab] = useState('generate');
   const [selectedTemplate, setSelectedTemplate] = useState('template-full');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -29,6 +32,7 @@ export default function PDFReportExportUI() {
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-6xl mx-auto">
         {/* Header */}
         <div className="mb-8">

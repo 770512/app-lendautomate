@@ -9,7 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight } from "lucide-react";
+import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // ── Deal stage pipeline definition ───────────────────────────────────────────
 const PIPELINE_STAGES = [
@@ -52,6 +54,7 @@ interface AddRuleForm {
 }
 
 export default function WorkflowBuilder() {
+  const helpTemplate = useHelpTemplate('default');
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "" });
@@ -97,7 +100,8 @@ export default function WorkflowBuilder() {
 
   return (
     <>
-    <div className="p-6 space-y-6">
+    {helpTemplate && <HelpSection {...helpTemplate} />}
+      <div className="p-6 space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>

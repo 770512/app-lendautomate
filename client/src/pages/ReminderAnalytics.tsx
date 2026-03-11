@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, TrendingUp, AlertCircle } from "lucide-react";
+import { Calendar, TrendingUp, AlertCircle } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 /**
  * Reminder Analytics Page
  * Displays reminder metrics and performance
  */
 export default function ReminderAnalytics() {
+  const helpTemplate = useHelpTemplate('analytics');
   const [dateRange, setDateRange] = useState("30days");
 
   // Mock data for display
@@ -35,6 +38,7 @@ export default function ReminderAnalytics() {
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

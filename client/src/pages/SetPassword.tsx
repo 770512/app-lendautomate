@@ -6,9 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle, Eye, EyeOff, Loader2, Lock, AlertCircle } from "lucide-react";
+import { CheckCircle, Eye, EyeOff, Loader2, Lock, AlertCircle } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function SetPassword() {
+  const helpTemplate = useHelpTemplate('auth');
   const [, navigate] = useLocation();
   const [token, setToken] = useState<string>("");
   const [password, setPassword] = useState("");
@@ -65,7 +68,8 @@ export default function SetPassword() {
   if (!token) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md bg-slate-900 border-slate-800">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <Card className="w-full max-w-md bg-slate-900 border-slate-800">
           <CardContent className="pt-6">
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />

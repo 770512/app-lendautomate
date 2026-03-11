@@ -2385,4 +2385,7 @@
 - [x] Fix InvestorLogin.tsx help section placement
 - [x] Batch-integrate pages 74-93 with help sections (15 pages added, 3 already had help, 2 failed)
 - [x] Fix Leads.tsx help section placement
-- [x] Save checkpoint with batch 5 integration complete
+- [x] Batch-integrate pages 94-125 with help sections (25 pages added, 4 already had help, 3 failed)
+- [x] Help section deployment complete - 98/125 pages (78% coverage)
+- [x] Build verified and passing
+- [x] Save checkpoint with batch 6 integration complete (FINAL DEPLOYMENT)

@@ -37,7 +37,9 @@ import {
   Clock,
   XCircle,
   DollarSign,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 type PayoffStatus = "pending" | "quoted" | "accepted" | "cancelled" | "completed";
 
@@ -213,6 +215,7 @@ function StatusDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Update Payoff Request Status</DialogTitle>
@@ -257,6 +260,7 @@ function StatusDialog({
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 export default function PayoffRequests() {
+  const helpTemplate = useHelpTemplate('loans');
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<PayoffStatus | "all">("all");
   const [editingId, setEditingId] = useState<number | null>(null);
