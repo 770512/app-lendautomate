@@ -85,6 +85,7 @@ import { AdminModelComparison } from "@/pages/admin/AdminModelComparison";
 import { LLMMonitoringDashboard } from "@/pages/LLMMonitoringDashboard";
 import HelpAnalyticsDashboard from "@/pages/HelpAnalyticsDashboard";
 import HelpContentManagementCMS from "@/pages/HelpContentManagementCMS";
+import PromptLibrary from "@/pages/PromptLibrary";
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -194,6 +195,7 @@ function Router() {
       <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />
       <Route path="/collections" component={() => <ProtectedRoute component={Collections} />} />
       <Route path="/credit-decisioning" component={() => <ProtectedRoute component={CreditDecisioning} />} />
+      <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} />} />
       <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} />} />
       <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} />} />
       <Route path="/leads" component={() => <ProtectedRoute component={Leads} />} />

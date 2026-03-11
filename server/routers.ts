@@ -57,6 +57,7 @@ import { notificationHistoryRouter } from "./routers/notificationHistory";
 import { adminMetricsRouter } from "./routers/adminMetrics";
 import { helpAnalyticsRouter } from "./routers/helpAnalytics";
 import { copilotRouter } from "./routers/copilot";
+import { promptLibraryRouter } from "./routers/promptLibrary";
 import {
   generateJti,
   hashPassword,
@@ -2827,6 +2828,7 @@ export const appRouter = router({
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
+  promptLibrary: promptLibraryRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
