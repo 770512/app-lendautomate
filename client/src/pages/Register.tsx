@@ -46,9 +46,7 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="absolute inset-0 opacity-5 pointer-events-none"
+    <div className="min-h-screen bg-gradient-to-br from-[oklch(0.18_0.04_240)] via-[oklch(0.22_0.05_240)] to-[oklch(0.28_0.07_240)] flex items-center justify-center p-4"><div className="absolute inset-0 opacity-5 pointer-events-none"
         style={{ backgroundImage: "radial-gradient(circle at 2px 2px, white 1px, transparent 0)", backgroundSize: "40px 40px" }} />
 
       <div className="w-full max-w-md relative z-10">

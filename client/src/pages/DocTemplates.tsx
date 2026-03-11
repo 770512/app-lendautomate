@@ -102,9 +102,7 @@ function MergeFieldPanel({ onInsert }: { onInsert: (field: string) => void }) {
   if (!catalogue) return null;
 
   return (
-    <div className="border rounded-xl overflow-hidden text-sm">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="bg-muted/50 px-3 py-2 border-b">
+    <div className="border rounded-xl overflow-hidden text-sm"><div className="bg-muted/50 px-3 py-2 border-b">
         <p className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Merge Fields</p>
         <p className="text-xs text-muted-foreground mt-0.5">Click to copy · Use {"{{fieldName}}"} in template</p>
       </div>

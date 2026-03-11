@@ -139,9 +139,7 @@ export default function LeadIntake() {
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <Card className="max-w-md w-full text-center shadow-lg">
+      <div className="min-h-screen bg-background flex items-center justify-center p-6"><Card className="max-w-md w-full text-center shadow-lg">
           <CardContent className="pt-10 pb-8 px-8">
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 className="w-8 h-8 text-green-600" />

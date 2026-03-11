@@ -32,7 +32,6 @@ function EligibilityBadge({ status }: { status: string | null | undefined }) {
   if (!cfg) return null;
   return (
     <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border font-medium ${cfg.className}`}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
       {cfg.icon}{cfg.label}
     </span>
   );

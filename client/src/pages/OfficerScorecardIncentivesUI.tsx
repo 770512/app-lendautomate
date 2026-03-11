@@ -21,9 +21,7 @@ export default function OfficerScorecardIncentivesUI() {
   const [activeTab, setActiveTab] = useState('scorecards');
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 md:p-8">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="max-w-7xl mx-auto">
+    <div className="min-h-screen bg-gray-50 p-4 md:p-8"><div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
           <div className="flex items-center justify-between mb-4">

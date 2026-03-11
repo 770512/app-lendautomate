@@ -13,9 +13,7 @@ export default function BorrowerCompliancePortalUI() {
   const [activeTab, setActiveTab] = useState('status');
 
   return (
-    <div className="space-y-6 p-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div>
+    <div className="space-y-6 p-6"><div>
         <h1 className="text-3xl font-bold">Your Loan Compliance Status</h1>
         <p className="text-gray-600 mt-2">Transparent view of your loan's compliance and your loan officer's certifications</p>
       </div>

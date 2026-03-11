@@ -52,9 +52,7 @@ export default function BrokerPortalLogin() {
 
   if (token) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <Card className="w-full max-w-md">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4"><Card className="w-full max-w-md">
           <CardContent className="pt-8 pb-8 text-center">
             {validateToken.isLoading ? (
               <div className="flex flex-col items-center gap-3">

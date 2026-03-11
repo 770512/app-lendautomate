@@ -159,9 +159,7 @@ export default function DealCreate() {
   const prevStep = () => setStep(s => Math.max(s - 1, 1));
 
   return (
-    <div className="max-w-3xl mx-auto py-8 px-4">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Header */}
+    <div className="max-w-3xl mx-auto py-8 px-4">{/* Header */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-foreground">New Loan Application</h1>
         <p className="text-muted-foreground mt-1">Create a new deal and origination workspace</p>

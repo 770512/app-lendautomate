@@ -141,9 +141,7 @@ export default function Documents() {
   }
 
   return (
-    <div className="space-y-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Header */}
+    <div className="space-y-6">{/* Header */}
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Document Tracker</h1>

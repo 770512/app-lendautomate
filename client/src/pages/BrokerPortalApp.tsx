@@ -165,9 +165,7 @@ function DealSubmissionForm({ token, onSuccess, resumeDraft }: { token: string; 
   });
 
   return (
-    <div className="space-y-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Step indicator */}
+    <div className="space-y-6">{/* Step indicator */}
       <div className="flex items-center gap-2">
         {[1, 2, 3].map((s) => (
           <div key={s} className="flex items-center gap-2">

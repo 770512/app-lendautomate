@@ -13,9 +13,7 @@ export default function WorkflowAutomationUI() {
   const [activeTab, setActiveTab] = useState('workflows');
 
   return (
-    <div className="space-y-6 p-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div>
+    <div className="space-y-6 p-6"><div>
         <h1 className="text-3xl font-bold">Compliance Workflow Automation</h1>
         <p className="text-gray-600 mt-2">Create automated workflows triggered by compliance events</p>
       </div>

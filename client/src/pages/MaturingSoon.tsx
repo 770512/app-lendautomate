@@ -119,9 +119,7 @@ function ExtendDialog({ loan, open, onClose, onSuccess }: ExtendDialogProps) {
   })();
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <DialogContent className="max-w-md">
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}><DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Extend Maturity — {loan.loanNumber}</DialogTitle>
         </DialogHeader>

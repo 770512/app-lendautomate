@@ -124,9 +124,7 @@ const AGE_FILTERS: { value: AgeFilter; label: string; color: string; activeColor
 function statusBadge(status: string, isOverdue: boolean) {
   if (isOverdue && (status === "sent" || status === "delivered")) {
     return (
-      <Badge className="bg-red-100 text-red-700 border-red-200 gap-1">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <AlertTriangle className="w-3 h-3" />
+      <Badge className="bg-red-100 text-red-700 border-red-200 gap-1"><AlertTriangle className="w-3 h-3" />
         Overdue
       </Badge>
     );

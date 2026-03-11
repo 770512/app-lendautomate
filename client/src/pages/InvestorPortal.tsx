@@ -68,9 +68,7 @@ export default function InvestorPortal() {
     const error = listError || portalError;
     if ((error as any)?.data?.code === "UNAUTHORIZED") {
       return (
-        <div className="p-6 text-center">
-          {helpTemplate && <HelpSection {...helpTemplate} />}
-      <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+        <div className="p-6 text-center"><AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Session Expired</h2>
           <p className="text-muted-foreground mb-4">Your session has expired. Please log in again to continue.</p>
           <Link href="/login" className="text-primary underline">Go to login</Link>

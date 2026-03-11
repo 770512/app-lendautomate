@@ -30,9 +30,7 @@ function TestNotificationButton() {
     onError: (e) => toast.error(e.message ?? "Failed to send test notification"),
   });
   return (
-    <div className="flex items-center gap-4">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <Button
+    <div className="flex items-center gap-4"><Button
         onClick={() => sendTestMut.mutate()}
         disabled={sendTestMut.isPending || sent}
         variant="outline"

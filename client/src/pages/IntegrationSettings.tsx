@@ -70,9 +70,7 @@ type Integration = {
 function StatusBadge({ status, isConfigured }: { status: string; isConfigured: boolean }) {
   if (!isConfigured) {
     return (
-      <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <AlertCircle className="w-3 h-3 mr-1" /> Not Configured
+      <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40"><AlertCircle className="w-3 h-3 mr-1" /> Not Configured
       </Badge>
     );
   }

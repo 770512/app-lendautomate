@@ -193,9 +193,7 @@ export default function BrokerSubmissions() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Bulk action bar */}
+    <div className="p-6 max-w-7xl mx-auto">{/* Bulk action bar */}
       {selectedIds.size > 0 && (
         <div className="flex items-center gap-3 mb-4 px-4 py-2.5 bg-primary/5 border border-primary/20 rounded-lg">
           <CheckSquare className="h-4 w-4 text-primary" />

@@ -116,9 +116,7 @@ export default function FundDetail() {
   const navHistory = navHistoryData ?? [];
 
   return (
-    <div className="space-y-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Metrics Widget */}
+    <div className="space-y-6">{/* Metrics Widget */}
       <div className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-6 py-4">
           <MetricsWidget compact={true} showTrends={false} />

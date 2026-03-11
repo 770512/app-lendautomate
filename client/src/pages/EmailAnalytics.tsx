@@ -158,9 +158,7 @@ export default function EmailAnalytics() {
   }
 
   return (
-    <div className="space-y-8 p-8">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Header */}
+    <div className="space-y-8 p-8">{/* Header */}
       <div>
         <h1 className="text-3xl font-bold">Email Analytics Dashboard</h1>
         <p className="text-gray-600 mt-2">Track email campaign performance, delivery metrics, and engagement</p>

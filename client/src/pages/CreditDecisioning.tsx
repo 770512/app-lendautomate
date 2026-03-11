@@ -80,9 +80,7 @@ function RuleRow({
   onDelete: () => void;
 }) {
   return (
-    <div className="grid grid-cols-12 gap-2 items-center p-2 bg-muted/30 rounded-lg border border-border/50">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="col-span-3">
+    <div className="grid grid-cols-12 gap-2 items-center p-2 bg-muted/30 rounded-lg border border-border/50"><div className="col-span-3">
         <Select value={rule.field} onValueChange={(v) => onChange({ ...rule, field: v })}>
           <SelectTrigger className="h-8 text-xs">
             <SelectValue />

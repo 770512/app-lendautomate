@@ -46,9 +46,7 @@ export default function NotificationSettings() {
 
   if (isLoading) {
     return (
-      <div className="space-y-6">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="animate-pulse space-y-4">
+      <div className="space-y-6"><div className="animate-pulse space-y-4">
           <div className="h-10 bg-muted rounded-lg w-1/3"></div>
           <div className="h-64 bg-muted rounded-lg"></div>
         </div>

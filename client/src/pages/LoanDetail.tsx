@@ -254,9 +254,7 @@ export default function LoanDetail() {
 
   if (isLoading) {
     return (
-      <div className="p-6 space-y-4">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <Skeleton className="h-8 w-64" />
+      <div className="p-6 space-y-4"><Skeleton className="h-8 w-64" />
         <Skeleton className="h-48 w-full" />
         <Skeleton className="h-96 w-full" />
       </div>

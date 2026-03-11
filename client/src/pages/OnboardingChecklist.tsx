@@ -28,9 +28,7 @@ export default function OnboardingChecklist() {
   const allDone = data?.allDone ?? false;
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Header */}
+    <div className="p-6 max-w-3xl mx-auto space-y-6">{/* Header */}
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Setup Checklist</h1>

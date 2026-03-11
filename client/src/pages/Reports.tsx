@@ -78,9 +78,7 @@ function Delta({ current, prior, format = "num", invertColor = false }: DeltaPro
   else absStr = num(Math.abs(diff));
 
   return (
-    <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${colorClass}`}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <Icon className="w-3 h-3" />
+    <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${colorClass}`}><Icon className="w-3 h-3" />
       {absStr}
       {relPct !== null && <span className="opacity-70">({Math.abs(relPct).toFixed(0)}%)</span>}
     </span>

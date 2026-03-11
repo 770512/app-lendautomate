@@ -89,9 +89,7 @@ function OpenCaseDialog({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Dialog open onOpenChange={onClose}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <DialogContent className="max-w-md">
+    <Dialog open onOpenChange={onClose}><DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Open Collection Case</DialogTitle>
         </DialogHeader>

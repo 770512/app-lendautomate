@@ -13,9 +13,7 @@ export default function ComplianceBenchmarkingUI() {
   const [activeTab, setActiveTab] = useState('overview');
 
   return (
-    <div className="space-y-6 p-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div>
+    <div className="space-y-6 p-6"><div>
         <h1 className="text-3xl font-bold">Compliance Benchmarking Dashboard</h1>
         <p className="text-gray-600 mt-2">Compare your compliance metrics against industry averages and peers</p>
       </div>

@@ -14,9 +14,7 @@ export default function MobileComplianceAppUI() {
   const [offlineMode, setOfflineMode] = useState(false);
 
   return (
-    <div className="space-y-6 p-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div>
+    <div className="space-y-6 p-6"><div>
         <h1 className="text-3xl font-bold">Mobile Compliance Officer App</h1>
         <p className="text-gray-600 mt-2">iOS/Android app for real-time alerts and offline loan approval</p>
       </div>

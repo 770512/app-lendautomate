@@ -214,9 +214,7 @@ function StatusDialog({
   });
 
   return (
-    <Dialog open onOpenChange={onClose}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <DialogContent className="max-w-md">
+    <Dialog open onOpenChange={onClose}><DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Update Payoff Request Status</DialogTitle>
         </DialogHeader>

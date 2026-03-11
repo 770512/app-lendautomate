@@ -155,9 +155,7 @@ export default function BorrowerPortal() {
 
   if (loanLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="space-y-3 w-80">
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center"><div className="space-y-3 w-80">
           <Skeleton className="h-8 w-full bg-slate-700" />
           <Skeleton className="h-32 w-full bg-slate-700" />
           <Skeleton className="h-32 w-full bg-slate-700" />

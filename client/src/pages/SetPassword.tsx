@@ -67,9 +67,7 @@ export default function SetPassword() {
 
   if (!token) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <Card className="w-full max-w-md bg-slate-900 border-slate-800">
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4"><Card className="w-full max-w-md bg-slate-900 border-slate-800">
           <CardContent className="pt-6">
             <Alert variant="destructive">
               <AlertCircle className="h-4 w-4" />

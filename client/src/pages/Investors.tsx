@@ -55,9 +55,7 @@ const REQUIRED_DOC_TYPES = ["government_id", "accreditation"];
 
 function ComplianceChecklist({ docs }: { docs: Array<{ docType: string; status: string }> }) {
   return (
-    <div className="flex gap-3 flex-wrap">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {REQUIRED_DOC_TYPES.map((dt) => {
+    <div className="flex gap-3 flex-wrap">{REQUIRED_DOC_TYPES.map((dt) => {
         const doc = docs.find((d) => d.docType === dt);
         const color = doc?.status === "approved"
           ? "text-emerald-600"

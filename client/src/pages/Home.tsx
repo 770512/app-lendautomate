@@ -20,9 +20,7 @@ export default function Home() {
   // const { theme, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen flex flex-col">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <main>
+    <div className="min-h-screen flex flex-col"><main>
         {/* Example: lucide-react for icons */}
         <Loader2 className="animate-spin" />
         Example Page

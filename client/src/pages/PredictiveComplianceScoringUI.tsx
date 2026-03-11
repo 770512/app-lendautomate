@@ -13,9 +13,7 @@ export default function PredictiveComplianceScoringUI() {
   const [activeTab, setActiveTab] = useState('dashboard');
 
   return (
-    <div className="space-y-6 p-6">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div>
+    <div className="space-y-6 p-6"><div>
         <h1 className="text-3xl font-bold">Predictive Compliance Scoring</h1>
         <p className="text-gray-600 mt-2">ML-based risk prediction from historical patterns</p>
       </div>

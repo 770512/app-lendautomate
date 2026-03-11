@@ -26,9 +26,7 @@ export default function MobileComplianceDashboard() {
   const [selectedAlert, setSelectedAlert] = useState<string | null>(null);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Mobile Header */}
+    <div className="min-h-screen bg-gray-50">{/* Mobile Header */}
       <div className="sticky top-0 z-40 bg-white border-b border-gray-200 shadow-sm">
         <div className="flex items-center justify-between p-4">
           <div className="flex items-center gap-3">

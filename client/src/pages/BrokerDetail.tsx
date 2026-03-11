@@ -156,9 +156,7 @@ export default function BrokerDetail() {
 
   if (isLoading) {
     return (
-      <div className="p-6">
-        {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="animate-pulse space-y-4">
+      <div className="p-6"><div className="animate-pulse space-y-4">
           <div className="h-8 bg-muted rounded w-48" />
           <div className="h-32 bg-muted rounded" />
         </div>

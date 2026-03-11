@@ -83,9 +83,7 @@ function StatusBadge({ status }: { status: string }) {
 // ─── Printable 1098 Preview ───────────────────────────────────────────────────
 function Form1098Preview({ form }: { form: TaxForm }) {
   return (
-    <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <div className="text-center font-bold text-sm mb-2 border-b pb-2">
+    <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}><div className="text-center font-bold text-sm mb-2 border-b pb-2">
         FORM 1098 — Mortgage Interest Statement — Tax Year {form.taxYear}
       </div>
       <div className="grid grid-cols-2 gap-4 mb-3">

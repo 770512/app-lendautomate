@@ -34,9 +34,7 @@ function PortalPreview({
   footerText: string | null;
 }) {
   return (
-    <div className="rounded-xl overflow-hidden border border-border shadow-sm" style={{ fontFamily: "sans-serif" }}>
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      {/* Portal header */}
+    <div className="rounded-xl overflow-hidden border border-border shadow-sm" style={{ fontFamily: "sans-serif" }}>{/* Portal header */}
       <div className="flex items-center gap-3 px-5 py-4" style={{ background: primaryColor }}>
         {logoUrl ? (
           <img src={logoUrl} alt={companyName} className="h-8 w-auto max-w-[120px] object-contain" />

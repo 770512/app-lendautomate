@@ -46,9 +46,7 @@ function RoleCard({ role, onManagePermissions }: {
   onManagePermissions: (roleId: number, roleName: string) => void;
 }) {
   return (
-    <Card className="border shadow-sm">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
-      <CardContent className="p-4">
+    <Card className="border shadow-sm"><CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
