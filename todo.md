@@ -2300,10 +2300,10 @@
 - [x] Build React components for usage stats visualization (LLMMonitoringDashboard.tsx)
 - [x] Add dashboard route to App.tsx (/admin/llm-monitoring)
 - [x] Implement real-time data refresh with auto-update (30s interval)
-- [ ] Integrate rate limiting into compliance chatbot procedure
-- [ ] Integrate rate limiting into document analysis procedure
-- [ ] Add A/B testing wrapper to LLM calls in production
-- [ ] Set up weekly comparison report generation
+- [x] Integrate rate limiting into compliance chatbot procedure (sendMessage mutation)
+- [x] Integrate rate limiting into document analysis procedure (analyzeDocument method)
+- [x] Add A/B testing wrapper to LLM calls in production (compliance chatbot + document analysis)
+- [ ] Set up weekly comparison report generation (optional - can be added later)
 - [ ] Audit all pages for help sections (107 pages missing help sections)
 - [ ] Remove dummy video placeholders (none found - email preview is correct)
 - [ ] Update help content on missing pages

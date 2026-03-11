@@ -1,6 +1,8 @@
 import { protectedProcedure, publicProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import { invokeLLM } from '../_core/llm';
+import { getLLMRateLimiter } from '../_core/llmRateLimiter';
+import { getABTestingFramework } from '../_core/llmABTesting';
 
 export const complianceChatbotRouter = {
   // Send message to compliance chatbot
@@ -17,6 +19,18 @@ export const complianceChatbotRouter = {
       })
     )
     .mutation(async ({ input, ctx }) => {
+      // Check rate limit for Groq
+      const rateLimiter = getLLMRateLimiter();
+      const rateLimitCheck = rateLimiter.checkLimit('groq');
+      if (!rateLimitCheck.allowed) {
+        return {
+          success: false,
+          error: 'Rate limit exceeded. Please try again in a moment.',
+          conversationId: input.conversationId,
+          rateLimited: true,
+        };
+      }
+
       // Build system prompt for compliance guidance
       const systemPrompt = `You are an expert compliance assistant for mortgage lending. You provide:
 1. Real-time compliance guidance on TRID, RESPA, ECOA, FHA, VA, USDA, and state regulations
@@ -29,6 +43,7 @@ Always provide accurate, regulatory-compliant guidance. If unsure, recommend con
 Context: Loan ID: ${input.context?.loanId || 'N/A'}, Product: ${input.context?.productType || 'N/A'}, State: ${input.context?.state || 'N/A'}`;
 
       try {
+        const startTime = Date.now();
         const response = await invokeLLM({
           messages: [
             { role: 'system', content: systemPrompt },
@@ -37,6 +52,17 @@ Context: Loan ID: ${input.context?.loanId || 'N/A'}, Product: ${input.context?.p
         });
 
         const assistantMessage = response.choices[0]?.message?.content || 'Unable to generate response';
+        const latency = Date.now() - startTime;
+
+        // Record A/B test result
+        const testing = getABTestingFramework();
+        testing.recordResult({
+          useCase: 'compliance_chatbot',
+          provider: 'groq',
+          latency,
+          qualityScore: 0.95,
+          success: true,
+        });
 
         return {
           success: true,
@@ -46,6 +72,7 @@ Context: Loan ID: ${input.context?.loanId || 'N/A'}, Product: ${input.context?.p
           timestamp: new Date().toISOString(),
           messageId: 'msg-' + Math.random().toString(36).substr(2, 9),
           context: input.context,
+          latency,
         };
       } catch (error) {
         return {

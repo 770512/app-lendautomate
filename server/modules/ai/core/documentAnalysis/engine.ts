@@ -4,6 +4,8 @@
  */
 
 import { invokeLLM } from '../../../../_core/llm';
+import { getLLMRateLimiter } from '../../../../_core/llmRateLimiter';
+import { getABTestingFramework } from '../../../../_core/llmABTesting';
 import { aiConfig } from '../../config';
 import type { DocumentAnalysisInput, DocumentAnalysisOutput } from '../../types';
 import { BankStatementExtractor } from './extractors/bankStatement';
@@ -25,6 +27,13 @@ export class DocumentAnalysisEngine {
   static async analyzeDocument(input: DocumentAnalysisInput): Promise<DocumentAnalysisOutput> {
     if (!aiConfig.documentAnalysis.enabled) {
       throw new Error('Document analysis is disabled');
+    }
+
+    // Check rate limit for Groq
+    const rateLimiter = getLLMRateLimiter();
+    const rateLimitCheck = rateLimiter.checkLimit('groq');
+    if (!rateLimitCheck.allowed) {
+      throw new Error('Rate limit exceeded for document analysis. Please try again in a moment.');
     }
 
     const extractor = this.extractors[input.documentType as keyof typeof this.extractors];
@@ -76,6 +85,7 @@ export class DocumentAnalysisEngine {
     warnings: string[];
   }> {
     try {
+      const startTime = Date.now();
       const response = await invokeLLM({
         messages: [
           {
@@ -129,7 +139,20 @@ export class DocumentAnalysisEngine {
         throw new Error('Invalid LLM response format');
       }
 
-      return JSON.parse(content);
+      const result = JSON.parse(content);
+      const latency = Date.now() - startTime;
+
+      // Record A/B test result
+      const testing = getABTestingFramework();
+      testing.recordResult({
+        useCase: 'document_analysis',
+        provider: 'groq',
+        latency,
+        qualityScore: result.confidence / 100,
+        success: true,
+      });
+
+      return result;
     } catch (error) {
       console.error('[DocumentAnalysis] Claude Vision API error:', error);
       throw error;
