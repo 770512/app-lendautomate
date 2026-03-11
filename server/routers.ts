@@ -17,6 +17,7 @@ import { scheduledReportsRouter } from "./routers/scheduledReports";
 import { collectionsRouter } from "./routers/collections";
 import { creditDecisioningRouter } from "./routers/creditDecisioning";
 import { brokerRouter } from "./routers/broker";
+import { brokerPortalRouter } from "./routers/brokerPortal";
 import { investorPortalRouter } from "./routers/investorPortal";
 import { llmMonitoringRouter } from "./routers/llmMonitoring";
 import { investorNotificationSoundRouter } from "./routers/investorPortal";
