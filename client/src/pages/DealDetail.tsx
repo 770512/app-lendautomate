@@ -34,7 +34,7 @@ import { OpenBankingTab } from "@/components/OpenBankingTab";
 import { SyndicationTab } from "@/components/SyndicationTab";
 import DrawSummaryCard from "@/components/DrawSummaryCard";
 import { AIScoresTab } from "@/components/AIScoresTab";
-import { DealCopilot } from "@/components/DealCopilot";
+import { FloatingCopilot } from "@/components/FloatingCopilot";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -506,10 +506,6 @@ export default function DealDetail() {
           <TabsTrigger value="syndication">Syndication</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="ai-scores">AI Scores</TabsTrigger>
-          <TabsTrigger value="copilot" className="flex items-center gap-1">
-            <Sparkles className="w-3.5 h-3.5" />
-            Copilot
-          </TabsTrigger>
           <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
           <TabsTrigger value="fees" className="flex items-center gap-1">
             <DollarSign className="w-3.5 h-3.5" />
@@ -1074,11 +1070,6 @@ export default function DealDetail() {
           <AIScoresTab dealId={deal.id} borrowerId={deal.borrowerId} />
         </TabsContent>
 
-        {/* Copilot Tab */}
-        <TabsContent value="copilot">
-          <DealCopilot dealId={deal.id} height="700px" />
-        </TabsContent>
-
         {/* Generated Docs Tab */}
         <TabsContent value="gen-docs">
           <Card>
@@ -1525,6 +1516,9 @@ export default function DealDetail() {
         loanNumber={deal.loanNumber ?? undefined}
         onGenerated={() => utils.deals.get.invalidate({ id: dealId })}
       />
+
+      {/* Floating Copilot */}
+      <FloatingCopilot dealId={dealId} />
     </div>
   );
 }

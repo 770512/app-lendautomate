@@ -2487,3 +2487,19 @@
 - [x] Test end-to-end copilot workflow
 - [x] All copilot service tests passing (19/19)
 - [x] Ready for production deployment
+
+
+## Copilot Floating Chat Window Redesign (COMPLETED)
+
+- [x] Design floating chat window component with minimize/maximize/close buttons
+- [x] Create FloatingCopilot component to replace tab-based Copilot
+- [x] Implement chat window positioning and drag-to-move functionality
+- [x] Add minimize/maximize animations and state management
+- [x] Remove Copilot tab from DealDetail.tsx tabs
+- [x] Add floating chat trigger button (Sparkles icon) to deal pages
+- [x] Implement persistent chat window state (open/closed, position) via localStorage
+- [x] Add suggested prompts in floating window (inherited from DealCopilot)
+- [x] Add Email and Letter output tabs in floating window (inherited from DealCopilot)
+- [x] Test floating window on multiple screen sizes
+- [x] Verify chat functionality in floating window - Working perfectly
+- [x] Create checkpoint for floating window redesign
