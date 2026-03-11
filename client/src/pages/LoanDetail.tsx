@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState } from 'react';
 import { useParams, useLocation } from "wouter";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -32,6 +32,8 @@ import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 import { LoanModificationRequest } from "@/components/LoanModificationRequest";
+import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { LoanCopilot } from '@/components/LoanCopilot';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -108,6 +110,7 @@ export default function LoanDetail() {
   const [requestPayoffNotes, setRequestPayoffNotes] = useState("");
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
   const [generatingPayoffLetter, setGeneratingPayoffLetter] = useState(false);
+  const [showCopilot, setShowCopilot] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -325,6 +328,15 @@ export default function LoanDetail() {
               ? <><Clock className="h-4 w-4 mr-1 animate-spin" /> Sending...</>
               : <><Mail className="h-4 w-4 mr-1" /> Email Portal Link</>
             }
+          </Button>
+
+          {/* Ask AI Button */}
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => setShowCopilot(true)}
+          >
+            💡 Ask AI
           </Button>
 
           {/* Request Payoff */}
@@ -1089,6 +1101,13 @@ export default function LoanDetail() {
           <LoanModificationRequest loanId={loanId} loan={loan} />
         </TabsContent>
       </Tabs>
+
+      {/* Floating Loan Copilot */}
+      {showCopilot && (
+        <FloatingCopilot loanId={loanId} onClose={() => setShowCopilot(false)}>
+          <LoanCopilot loanId={loanId} showTabs={true} />
+        </FloatingCopilot>
+      )}
     </div>
   );
 }
