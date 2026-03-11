@@ -2503,3 +2503,25 @@
 - [x] Test floating window on multiple screen sizes
 - [x] Verify chat functionality in floating window - Working perfectly
 - [x] Create checkpoint for floating window redesign
+
+
+## Floating Copilot Extension to Collections & Delinquent Loans (PLANNED)
+
+**Status:** Deferred due to TypeScript compilation complexity. Recommend implementing as separate feature after stabilizing current build.
+
+**Implementation Plan:**
+1. Create LoanCopilot component with loan-specific context (payment history, delinquency status, recovery strategies)
+2. Create useLoanContext hook for loan data injection
+3. Add collections-specific suggested prompts (payment strategies, borrower outreach, recovery actions)
+4. Integrate FloatingCopilot into Collections page with loan selection context
+5. Integrate FloatingCopilot into Delinquent Loans page with delinquent loan data
+6. Add loan-specific system prompts for collections guidance
+7. Test copilot on Collections page with delinquent loan data
+8. Test copilot on Delinquent Loans page with loan details
+9. Verify context-aware prompts display correctly
+10. Create checkpoint for Collections/Delinquent Loans copilot extension
+
+**Technical Notes:**
+- Requires careful handling of AIChatBox component imports to avoid circular dependencies
+- Consider using lazy loading or dynamic imports for loan-specific components
+- May need to refactor component structure to support both deal and loan contexts
