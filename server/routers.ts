@@ -56,6 +56,7 @@ import { emailDigestRouter as newEmailDigestRouter } from "./routers/emailDigest
 import { notificationHistoryRouter } from "./routers/notificationHistory";
 import { adminMetricsRouter } from "./routers/adminMetrics";
 import { helpAnalyticsRouter } from "./routers/helpAnalytics";
+import { copilotRouter } from "./routers/copilot";
 import {
   generateJti,
   hashPassword,
@@ -2827,6 +2828,7 @@ export const appRouter = router({
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
+  copilot: copilotRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
