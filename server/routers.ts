@@ -31,6 +31,7 @@ import { superAdminRouter } from "./routers/superAdmin";
 import { emailDeliveryRouter } from "./routers/emailDelivery";
 import { emailAnalyticsRouter } from "./routers/emailAnalytics";
 import { performanceAnalyticsDashboardRouter } from "./routers/performanceAnalyticsDashboard";
+import { dealStructuringRouter } from "./routers/dealStructuring";
 
 import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
@@ -2789,6 +2790,7 @@ export const appRouter = router({
   setup: setupRouter,
   leads: leadsRouter,
   deals: dealsRouter,
+  dealStructuring: dealStructuringRouter,
   servicing: servicingRouter,
   funds: fundsRouter,
   borrower: borrowerRouter,

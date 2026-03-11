@@ -36,6 +36,7 @@ import DrawSummaryCard from "@/components/DrawSummaryCard";
 import { AIScoresTab } from "@/components/AIScoresTab";
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
+import { DealStructuringPanel } from "@/components/DealStructuringPanel";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -516,6 +517,10 @@ export default function DealDetail() {
           <TabsTrigger value="syndication">Syndication</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="ai-scores">AI Scores</TabsTrigger>
+          <TabsTrigger value="structuring" className="flex items-center gap-1">
+            <Zap className="w-3.5 h-3.5 text-amber-500" />
+            Structuring
+          </TabsTrigger>
           <TabsTrigger value="gen-docs">Gen Docs ({(generatedDocsData ?? []).length})</TabsTrigger>
           <TabsTrigger value="copilot" className="flex items-center gap-1">
             <Sparkles className="w-3.5 h-3.5 text-blue-500" />
@@ -1082,6 +1087,11 @@ export default function DealDetail() {
         {/* AI Scores Tab */}
         <TabsContent value="ai-scores">
           <AIScoresTab dealId={deal.id} borrowerId={deal.borrowerId} />
+        </TabsContent>
+
+        {/* Deal Structuring Tab */}
+        <TabsContent value="structuring">
+          <DealStructuringPanel dealId={deal.id} />
         </TabsContent>
 
         {/* Generated Docs Tab */}
