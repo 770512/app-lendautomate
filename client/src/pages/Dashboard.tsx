@@ -217,6 +217,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
