@@ -55,7 +55,7 @@ Provide guidance on lead qualification, next steps, and loan structuring recomme
     "What loan structure would work best for this borrower?",
     "What are the key risks and mitigations for this deal?",
     "How should we approach the next conversation with this lead?",
-    ...(libraryPrompts?.map(p => p.promptText) ?? []),
+    ...(libraryPrompts?.prompts?.map(p => p.promptText) ?? []),
   ];
 
   const handleSendMessage = (content: string) => {

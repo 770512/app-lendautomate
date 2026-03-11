@@ -54,7 +54,7 @@ Provide helpful advice on investor communication, follow-up strategies, and inve
     "How can we improve our communication with this investor?",
     "What are the KYC/AML compliance status and next steps?",
     "What investment opportunities match this investor's criteria?",
-    ...(libraryPrompts?.map(p => p.promptText) ?? []),
+    ...(libraryPrompts?.prompts?.map(p => p.promptText) ?? []),
   ];
 
   const handleSendMessage = (content: string) => {

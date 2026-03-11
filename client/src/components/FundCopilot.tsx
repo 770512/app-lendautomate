@@ -55,7 +55,7 @@ Provide strategic advice on fund performance, capital allocation, investor commu
     "What are the key performance metrics and benchmarks?",
     "What capital calls or distributions are recommended?",
     "How can we improve fund performance and investor satisfaction?",
-    ...(libraryPrompts?.map(p => p.promptText) ?? []),
+    ...(libraryPrompts?.prompts?.map(p => p.promptText) ?? []),
   ];
 
   const handleSendMessage = (content: string) => {
