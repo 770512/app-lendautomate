@@ -11,7 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail } from "lucide-react";
+import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const KYC_COLORS: Record<string, string> = {
   approved: "bg-emerald-100 text-emerald-800",
@@ -54,6 +56,7 @@ const REQUIRED_DOC_TYPES = ["government_id", "accreditation"];
 function ComplianceChecklist({ docs }: { docs: Array<{ docType: string; status: string }> }) {
   return (
     <div className="flex gap-3 flex-wrap">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {REQUIRED_DOC_TYPES.map((dt) => {
         const doc = docs.find((d) => d.docType === dt);
         const color = doc?.status === "approved"
@@ -74,6 +77,7 @@ function ComplianceChecklist({ docs }: { docs: Array<{ docType: string; status: 
 }
 
 export default function Investors() {
+  const helpTemplate = useHelpTemplate('investors');
   const [search, setSearch] = useState("");
   const [kycFilter, setKycFilter] = useState("all");
   const [activeTab, setActiveTab] = useState("investors");

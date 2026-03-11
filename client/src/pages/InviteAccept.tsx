@@ -11,7 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import {
   Building2, User, Globe, CheckCircle2, ArrowRight, ArrowLeft,
   Loader2, AlertCircle, Lock, Briefcase
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // Extract token from URL query param
 function useQueryParam(key: string): string | null {
@@ -36,6 +38,7 @@ const COUNTRIES = [
 ];
 
 export default function InviteAccept() {
+  const helpTemplate = useHelpTemplate('default');
   const [, navigate] = useLocation();
   const token = useQueryParam("token");
   const [step, setStep] = useState(1);
@@ -118,7 +121,8 @@ export default function InviteAccept() {
   if (!token) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 flex items-center justify-center p-4">
-        <Card className="w-full max-w-md border-slate-700 bg-slate-800/80 text-white">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <Card className="w-full max-w-md border-slate-700 bg-slate-800/80 text-white">
           <CardHeader className="text-center">
             <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-3" />
             <CardTitle className="text-white">Invalid Invitation Link</CardTitle>

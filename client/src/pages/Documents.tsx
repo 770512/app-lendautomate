@@ -26,7 +26,9 @@ import {
   FileText, Search, CheckCircle2, Clock, XCircle, AlertTriangle,
   FileCheck, FileX, FileQuestion, Download, Eye, RefreshCw,
   Filter, ChevronLeft, ChevronRight,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 
@@ -52,6 +54,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 const PAGE_SIZE = 25;
 
 export default function Documents() {
+  const helpTemplate = useHelpTemplate('default');
   const [, navigate] = useLocation();
   const [statusFilter, setStatusFilter] = useState<DocStatus>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -139,6 +142,7 @@ export default function Documents() {
 
   return (
     <div className="space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-start justify-between">
         <div>

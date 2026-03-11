@@ -12,7 +12,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Building2, Lock, TrendingUp, Mail, KeyRound, Clock, Fingerprint, Smartphone } from "lucide-react";
+import { Building2, Lock, TrendingUp, Mail, KeyRound, Clock, Fingerprint, Smartphone } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 
 /** Format remaining seconds as MM:SS */
@@ -48,6 +50,7 @@ function arrayBufferToBase64url(buffer: ArrayBuffer): string {
 type LoginMode = "email" | "passkey";
 
 export default function InvestorLogin() {
+  const helpTemplate = useHelpTemplate('investors');
   const [, navigate] = useLocation();
 
   // Login mode
@@ -234,6 +237,7 @@ export default function InvestorLogin() {
       className="min-h-screen flex flex-col items-center justify-center p-4"
       style={{ background: `linear-gradient(135deg, ${brandColor}22 0%, #0f172a 60%)`, backgroundColor: "#0f172a" }}
     >
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="w-full max-w-md space-y-6">
         {/* Header */}
         <div className="text-center space-y-2">

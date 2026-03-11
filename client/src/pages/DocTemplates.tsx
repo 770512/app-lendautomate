@@ -8,7 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Plus, FileText, Edit2, Trash2, Copy, Eye, ChevronDown, ChevronUp } from "lucide-react";
+import { Loader2, Plus, FileText, Edit2, Trash2, Copy, Eye, ChevronDown, ChevronUp } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -101,6 +103,7 @@ function MergeFieldPanel({ onInsert }: { onInsert: (field: string) => void }) {
 
   return (
     <div className="border rounded-xl overflow-hidden text-sm">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="bg-muted/50 px-3 py-2 border-b">
         <p className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Merge Fields</p>
         <p className="text-xs text-muted-foreground mt-0.5">Click to copy · Use {"{{fieldName}}"} in template</p>
@@ -280,6 +283,7 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function DocTemplates() {
+  const helpTemplate = useHelpTemplate('default');
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<any>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);

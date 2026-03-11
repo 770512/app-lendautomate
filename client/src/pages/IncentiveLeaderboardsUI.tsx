@@ -4,14 +4,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Trophy, TrendingUp, Award, Users, Target } from 'lucide-react';
+import { Trophy, TrendingUp, Award, Users, Target } from 'lucide-react'
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function IncentiveLeaderboardsUI() {
+  const helpTemplate = useHelpTemplate('default');
   const [activeTab, setActiveTab] = useState('monthly');
   const [selectedMetric, setSelectedMetric] = useState('overall');
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">

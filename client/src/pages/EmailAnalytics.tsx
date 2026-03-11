@@ -9,9 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { Mail, TrendingUp, AlertCircle, CheckCircle, Eye, Click, Download } from "lucide-react";
+import { Mail, TrendingUp, AlertCircle, CheckCircle, Eye, Click, Download } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 export default function EmailAnalytics() {
+  const helpTemplate = useHelpTemplate('analytics');
   const [campaignType, setCampaignType] = useState<"digest" | "notification" | "reminder" | "alert" | "marketing" | undefined>();
   const [selectedCampaignId, setSelectedCampaignId] = useState<number | null>(null);
   const [page, setPage] = useState(0);
@@ -156,6 +159,7 @@ export default function EmailAnalytics() {
 
   return (
     <div className="space-y-8 p-8">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div>
         <h1 className="text-3xl font-bold">Email Analytics Dashboard</h1>

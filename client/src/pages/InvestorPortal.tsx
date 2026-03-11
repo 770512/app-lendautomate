@@ -2,7 +2,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertCircle, Copy, DollarSign, Loader2 } from "lucide-react";
+import { AlertCircle, Copy, DollarSign, Loader2 } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
@@ -21,6 +23,7 @@ const ccStatusVariant = (s: string): "default" | "secondary" | "destructive" | "
 };
 
 export default function InvestorPortal() {
+  const helpTemplate = useHelpTemplate('investors');
   const [, navigate] = useLocation();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
@@ -66,7 +69,8 @@ export default function InvestorPortal() {
     if ((error as any)?.data?.code === "UNAUTHORIZED") {
       return (
         <div className="p-6 text-center">
-          <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+          {helpTemplate && <HelpSection {...helpTemplate} />}
+      <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Session Expired</h2>
           <p className="text-muted-foreground mb-4">Your session has expired. Please log in again to continue.</p>
           <Link href="/login" className="text-primary underline">Go to login</Link>

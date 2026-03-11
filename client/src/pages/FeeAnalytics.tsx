@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { DollarSign, TrendingUp, AlertCircle } from "lucide-react";
+import { DollarSign, TrendingUp, AlertCircle } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 /**
  * Fee Analytics Page
  * Displays fee metrics, breakdown by category, and trends
  */
 export default function FeeAnalytics() {
+  const helpTemplate = useHelpTemplate('analytics');
   const [period, setPeriod] = useState("monthly");
 
   // Mock data for display
@@ -35,6 +38,7 @@ export default function FeeAnalytics() {
 
   return (
     <div className="space-y-6 p-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

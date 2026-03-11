@@ -35,7 +35,9 @@ import {
   TestTube2,
   ChevronDown,
   ChevronUp,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // ─── Types (mirrored from server catalogue) ───────────────────────────────────
 type IntegrationField = {
@@ -69,7 +71,8 @@ function StatusBadge({ status, isConfigured }: { status: string; isConfigured: b
   if (!isConfigured) {
     return (
       <Badge variant="outline" className="text-muted-foreground border-muted-foreground/40">
-        <AlertCircle className="w-3 h-3 mr-1" /> Not Configured
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <AlertCircle className="w-3 h-3 mr-1" /> Not Configured
       </Badge>
     );
   }
@@ -425,6 +428,7 @@ const STATIC_CATALOGUE: Array<{ key: string; name: string; description: string; 
 ];
 
 export default function IntegrationSettings() {
+  const helpTemplate = useHelpTemplate('admin');
   const { data: integrations, refetch, isLoading, error } = trpc.integrations.list.useQuery(undefined, {
     retry: 1,
   });

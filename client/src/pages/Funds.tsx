@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, TrendingUp, Users, DollarSign, Building2, Loader2, BarChart3 } from "lucide-react";
+import { Plus, TrendingUp, Users, DollarSign, Building2, Loader2, BarChart3 } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const FUND_TYPE_LABELS: Record<string, string> = {
   mortgage_fund: "Mortgage Fund",
@@ -33,6 +35,7 @@ function fmt(val: string | number | null | undefined, decimals = 0) {
 }
 
 export default function Funds() {
+  const helpTemplate = useHelpTemplate('funds');
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({
     name: "", description: "", fundType: "mortgage_fund", currency: "USD",
@@ -62,6 +65,7 @@ export default function Funds() {
 
   return (
     <div className="p-6 space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

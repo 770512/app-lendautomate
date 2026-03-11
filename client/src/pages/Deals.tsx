@@ -11,7 +11,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -30,6 +32,7 @@ function EligibilityBadge({ status }: { status: string | null | undefined }) {
   if (!cfg) return null;
   return (
     <span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border font-medium ${cfg.className}`}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {cfg.icon}{cfg.label}
     </span>
   );
@@ -85,6 +88,7 @@ function StageTag({ stage }: { stage: string }) {
 }
 
 export default function Deals() {
+  const helpTemplate = useHelpTemplate('deals');
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [stageFilter, setStageFilter] = useState<string>("all");
