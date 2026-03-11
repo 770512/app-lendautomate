@@ -2307,3 +2307,14 @@
 - [ ] Audit all pages for help sections (107 pages missing help sections)
 - [ ] Remove dummy video placeholders (none found - email preview is correct)
 - [ ] Update help content on missing pages
+
+
+## Phase 4: Advanced LLM Optimization & Help System
+- [x] Set up weekly A/B test report generation with scheduled jobs (llmABTestReporter.ts)
+- [x] Create A/B test comparison report templates (Groq vs Forge metrics)
+- [x] Implement cost alert notifications for Groq free tier thresholds (llmCostAlerts.ts)
+- [ ] Add alert integration to monitoring dashboard (ready for integration)
+- [x] Create reusable help section template component (HelpSection.tsx enhanced)
+- [ ] Add help content to 107 missing pages using templates (ready to apply)
+- [ ] Test weekly report generation and cost alerts
+- [ ] Document help section implementation guide
