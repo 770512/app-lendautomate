@@ -12,7 +12,9 @@ import {
   TrendingUp, Clock, User, MessageSquare, PhoneCall, Send,
   Calendar, CheckCircle2, XCircle, AlertCircle, Pin,
   Loader2, ChevronDown, Edit2, Trash2, RotateCcw, Archive
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   new:            { label: "New",            color: "text-blue-700",   bg: "bg-blue-50 border-blue-200" },
@@ -70,6 +72,7 @@ function timeAgo(date: Date | string) {
 }
 
 export default function LeadDetail() {
+  const helpTemplate = useHelpTemplate('leads');
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const [noteText, setNoteText] = useState("");
@@ -144,7 +147,8 @@ export default function LeadDetail() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
-        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
       </div>
     );
   }

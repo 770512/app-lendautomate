@@ -1,0 +1,375 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { toast } from "sonner";
+import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight } from "lucide-react";
+
+// ── Deal stage pipeline definition ───────────────────────────────────────────
+const PIPELINE_STAGES = [
+  { key: "application",         label: "Application",         color: "bg-slate-500" },
+  { key: "processing",          label: "Processing",          color: "bg-blue-500" },
+  { key: "underwriting",        label: "Underwriting",        color: "bg-violet-500" },
+  { key: "approved",            label: "Approved",            color: "bg-emerald-500" },
+  { key: "conditional_approval",label: "Conditional",         color: "bg-yellow-500" },
+  { key: "clear_to_close",      label: "Clear to Close",      color: "bg-orange-500" },
+  { key: "closing",             label: "Closing",             color: "bg-pink-500" },
+  { key: "funded",              label: "Funded",              color: "bg-green-600" },
+];
+
+const ACTION_OPTIONS = [
+  { value: "notify_owner",              label: "Notify Owner",              icon: Bell,       desc: "Send a push notification to the platform owner" },
+  { value: "send_borrower_portal_invite", label: "Send Borrower Portal Invite", icon: UserPlus, desc: "Auto-generate a borrower portal access link" },
+  { value: "create_loan_from_deal",     label: "Create Loan from Deal",     icon: FileText,   desc: "Auto-create a loan record when deal is funded" },
+];
+
+const ACTION_COLORS: Record<string, string> = {
+  notify_owner: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
+  send_borrower_portal_invite: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
+  create_loan_from_deal: "bg-orange-500/10 text-orange-600 border-orange-500/20",
+};
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+interface WorkflowRule {
+  id: number;
+  name: string;
+  trigger: string;
+  action: string;
+  isActive: boolean;
+  triggerConfig: Record<string, any>;
+}
+
+interface AddRuleForm {
+  stage: string;
+  action: string;
+  name: string;
+}
+
+export default function WorkflowBuilder() {
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "" });
+
+  // ── Data ───────────────────────────────────────────────────────────────────
+  const { data: rulesData, refetch } = trpc.automation.listRules.useQuery();
+  const stageRules: WorkflowRule[] = ((rulesData ?? []) as any[]).filter((r: any) => r.trigger === "deal_stage_change") as WorkflowRule[];
+
+  // ── Mutations ──────────────────────────────────────────────────────────────
+  const createRule = trpc.automation.createRule.useMutation({
+    onSuccess: () => { toast.success("Workflow rule created"); refetch(); setAddDialogOpen(false); setForm({ stage: "approved", action: "send_borrower_portal_invite", name: "" }); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deleteRule = trpc.automation.deleteRule.useMutation({
+    onSuccess: () => { toast.success("Rule deleted"); refetch(); setDeleteId(null); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const toggleRule = trpc.automation.updateRule.useMutation({
+    onSuccess: () => refetch(),
+    onError: (e) => toast.error(e.message),
+  });
+
+  const runNow = trpc.automation.runRules.useMutation({
+    onSuccess: (data: any) => toast.success(`Workflow engine ran — ${data?.executed ?? 0} actions executed`),
+    onError: (e) => toast.error(e.message),
+  });
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  const getRulesForStage = (stageKey: string) =>
+    stageRules.filter((r) => (r.triggerConfig as any)?.stage === stageKey);
+
+  const handleCreate = () => {
+    if (!form.name.trim()) { toast.error("Please enter a rule name"); return; }
+    createRule.mutate({
+      name: form.name,
+      trigger: "deal_stage_change",
+      action: form.action as any,
+      triggerConfig: { stage: form.stage },
+    });
+  };
+
+  return (
+    <>
+    <div className="p-6 space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Workflow Builder</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Configure automated actions that fire when deals move between pipeline stages.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => runNow.mutate()} disabled={runNow.isPending}>
+              <Zap className="h-4 w-4 mr-1" />
+              {runNow.isPending ? "Running…" : "Run All Now"}
+            </Button>
+            <Button size="sm" onClick={() => setAddDialogOpen(true)}>
+              <Plus className="h-4 w-4 mr-1" />
+              Add Rule
+            </Button>
+            <PageHelpButton />
+          </div>
+        </div>
+
+        {/* Pipeline Visual */}
+        <div className="bg-card border rounded-xl p-6 space-y-4">
+          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Deal Pipeline</h2>
+          <div className="overflow-x-auto">
+            <div className="flex items-start gap-0 min-w-max">
+              {PIPELINE_STAGES.map((stage, idx) => {
+                const rules = getRulesForStage(stage.key);
+                return (
+                  <div key={stage.key} className="flex items-start">
+                    {/* Stage node */}
+                    <div className="flex flex-col items-center gap-2 w-36">
+                      {/* Stage pill */}
+                      <div className={`w-full rounded-lg px-3 py-2 text-white text-center text-xs font-semibold shadow-sm ${stage.color}`}>
+                        {stage.label}
+                      </div>
+                      {/* Rules attached to this stage */}
+                      <div className="w-full space-y-1.5">
+                        {rules.map((rule) => {
+                          const actionOpt = ACTION_OPTIONS.find(a => a.value === rule.action);
+                          const Icon = actionOpt?.icon ?? Zap;
+                          return (
+                            <div
+                              key={rule.id}
+                              className={`flex items-start gap-1.5 rounded-md border px-2 py-1.5 text-xs ${ACTION_COLORS[rule.action] ?? "bg-muted text-muted-foreground"} ${!rule.isActive ? "opacity-40" : ""}`}
+                            >
+                              <Icon className="h-3 w-3 mt-0.5 shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <div className="font-medium truncate">{rule.name}</div>
+                                <div className="text-[10px] opacity-70 truncate">{actionOpt?.label}</div>
+                              </div>
+                              <div className="flex flex-col gap-0.5 shrink-0">
+                                <Switch
+                                  checked={rule.isActive}
+                                  onCheckedChange={(v) => toggleRule.mutate({ id: rule.id, isActive: v })}
+                                  className="scale-50 origin-right"
+                                />
+                                <button
+                                  onClick={() => setDeleteId(rule.id)}
+                                  className="text-red-400 hover:text-red-600 transition-colors"
+                                >
+                                  <Trash2 className="h-2.5 w-2.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {/* Add button for this stage */}
+                        <button
+                          onClick={() => { setForm(f => ({ ...f, stage: stage.key })); setAddDialogOpen(true); }}
+                          className="w-full flex items-center justify-center gap-1 rounded-md border border-dashed border-muted-foreground/30 py-1 text-[10px] text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                        >
+                          <Plus className="h-2.5 w-2.5" />
+                          Add
+                        </button>
+                      </div>
+                    </div>
+                    {/* Arrow between stages */}
+                    {idx < PIPELINE_STAGES.length - 1 && (
+                      <div className="flex items-start pt-2.5 px-1">
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/40" />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Rules Table */}
+        <div className="bg-card border rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Stage Automation Rules ({stageRules.length})</h2>
+          </div>
+          {stageRules.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <Zap className="h-10 w-10 mb-3 opacity-20" />
+              <p className="text-sm font-medium">No workflow rules configured</p>
+              <p className="text-xs mt-1">Add a rule to automate actions when deals change stages.</p>
+              <Button size="sm" className="mt-4" onClick={() => setAddDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-1" /> Add First Rule
+              </Button>
+            </div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-xs text-muted-foreground uppercase tracking-wider">
+                <tr>
+                  <th className="px-6 py-3 text-left">Rule Name</th>
+                  <th className="px-6 py-3 text-left">Trigger Stage</th>
+                  <th className="px-6 py-3 text-left">Action</th>
+                  <th className="px-6 py-3 text-left">Status</th>
+                  <th className="px-6 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {stageRules.map((rule) => {
+                  const stageInfo = PIPELINE_STAGES.find(s => s.key === (rule.triggerConfig as any)?.stage);
+                  const actionOpt = ACTION_OPTIONS.find(a => a.value === rule.action);
+                  const Icon = actionOpt?.icon ?? Zap;
+                  return (
+                    <tr key={rule.id} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-6 py-3 font-medium">{rule.name}</td>
+                      <td className="px-6 py-3">
+                        {stageInfo ? (
+                          <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium text-white ${stageInfo.color}`}>
+                            <ArrowRight className="h-3 w-3" />
+                            {stageInfo.label}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">{(rule.triggerConfig as any)?.stage ?? "—"}</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-3">
+                        <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${ACTION_COLORS[rule.action] ?? "bg-muted"}`}>
+                          <Icon className="h-3 w-3" />
+                          {actionOpt?.label ?? rule.action}
+                        </span>
+                      </td>
+                      <td className="px-6 py-3">
+                        <div className="flex items-center gap-2">
+                          <Switch
+                            checked={rule.isActive}
+                            onCheckedChange={(v) => toggleRule.mutate({ id: rule.id, isActive: v })}
+                          />
+                          <span className={`text-xs ${rule.isActive ? "text-emerald-600" : "text-muted-foreground"}`}>
+                            {rule.isActive ? "Active" : "Paused"}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-3 text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                          onClick={() => setDeleteId(rule.id)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+
+        {/* Action Reference */}
+        <div className="bg-card border rounded-xl p-6">
+          <h2 className="text-sm font-semibold mb-4">Available Actions</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {ACTION_OPTIONS.map((action) => {
+              const Icon = action.icon;
+              return (
+                <div key={action.value} className={`flex items-start gap-3 rounded-lg border p-4 ${ACTION_COLORS[action.value] ?? "bg-muted"}`}>
+                  <Icon className="h-5 w-5 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="font-semibold text-sm">{action.label}</div>
+                    <div className="text-xs mt-0.5 opacity-80">{action.desc}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Add Rule Dialog */}
+      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Workflow Rule</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label>Rule Name</Label>
+              <Input
+                placeholder="e.g. Auto-invite borrower on approval"
+                value={form.name}
+                onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Trigger Stage</Label>
+              <Select value={form.stage} onValueChange={(v) => setForm(f => ({ ...f, stage: v }))}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PIPELINE_STAGES.map(s => (
+                    <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">The action fires when a deal reaches this stage.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Action</Label>
+              <Select value={form.action} onValueChange={(v) => setForm(f => ({ ...f, action: v }))}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ACTION_OPTIONS.map(a => (
+                    <SelectItem key={a.value} value={a.value}>{a.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {form.action && (
+                <p className="text-xs text-muted-foreground">
+                  {ACTION_OPTIONS.find(a => a.value === form.action)?.desc}
+                </p>
+              )}
+            </div>
+            {/* Preview */}
+            <div className="rounded-lg bg-muted/40 border p-3 flex items-center gap-3 text-sm">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+              <span>
+                When a deal reaches <strong>{PIPELINE_STAGES.find(s => s.key === form.stage)?.label}</strong>,
+                automatically <strong>{ACTION_OPTIONS.find(a => a.value === form.action)?.label?.toLowerCase()}</strong>.
+              </span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleCreate} disabled={createRule.isPending}>
+              {createRule.isPending ? "Creating…" : "Create Rule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirm Dialog */}
+      <Dialog open={deleteId !== null} onOpenChange={(o) => !o && setDeleteId(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Rule</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">This workflow rule will be permanently deleted and will no longer fire.</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteId(null)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              onClick={() => deleteId && deleteRule.mutate({ id: deleteId })}
+              disabled={deleteRule.isPending}
+            >
+              {deleteRule.isPending ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

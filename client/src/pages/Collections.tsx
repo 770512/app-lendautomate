@@ -25,7 +25,9 @@ import {
   AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
   TrendingDown, Users, Calendar,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -88,6 +90,7 @@ function OpenCaseDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={onClose}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Open Collection Case</DialogTitle>
@@ -441,6 +444,7 @@ function StrategiesPanel() {
 // ─── Main Collections Page ────────────────────────────────────────────────────
 
 export default function Collections() {
+  const helpTemplate = useHelpTemplate('loans');
   const [showOpenCase, setShowOpenCase] = useState(false);
   const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
   const [statusFilter, setStatusFilter] = useState<string>("all");

@@ -16,7 +16,9 @@ import { Switch } from "@/components/ui/switch";
 import {
   Building2, User, Users, DollarSign, FileText, ChevronRight, ChevronLeft,
   CheckCircle2, Loader2, Calculator
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { AIScoreDisplay } from "@/components/AIScoreDisplay";
 
@@ -71,6 +73,7 @@ const PRODUCT_DEFAULTS: Record<string, { rate: string; term: number; paymentType
 const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"];
 
 export default function DealCreate() {
+  const helpTemplate = useHelpTemplate('deals');
   const [, navigate] = useLocation();
   const [step, setStep] = useState(1);
   const [borrowerId, setBorrowerId] = useState<string | null>(null);
@@ -157,6 +160,7 @@ export default function DealCreate() {
 
   return (
     <div className="max-w-3xl mx-auto py-8 px-4">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-foreground">New Loan Application</h1>

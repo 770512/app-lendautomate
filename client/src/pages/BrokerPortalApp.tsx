@@ -16,7 +16,9 @@ import {
   Plus, Loader2, CheckCircle2, Clock, ChevronRight, Medal, Download,
   Bell, X, Paperclip, Trash2, Search, AlertTriangle, BarChart2, FileEdit, AlertCircle,
   Eye, CheckCheck, XCircle, ArrowRightLeft, Send, User, Pencil, Save
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
 import { toast } from "sonner";
@@ -164,6 +166,7 @@ function DealSubmissionForm({ token, onSuccess, resumeDraft }: { token: string; 
 
   return (
     <div className="space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Step indicator */}
       <div className="flex items-center gap-2">
         {[1, 2, 3].map((s) => (
@@ -497,6 +500,7 @@ function OnboardingChecklist({
 
 // ─── Main Portal App ──────────────────────────────────────────────────────────
 export default function BrokerPortalApp() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [, navigate] = useLocation();
   const [token, setToken] = useState<string | null>(null);
   const [submitOpen, setSubmitOpen] = useState(false);

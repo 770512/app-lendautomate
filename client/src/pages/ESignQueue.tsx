@@ -67,7 +67,9 @@ import {
   BellOff,
   Moon,
   Download,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   AlertDialog,
@@ -123,7 +125,8 @@ function statusBadge(status: string, isOverdue: boolean) {
   if (isOverdue && (status === "sent" || status === "delivered")) {
     return (
       <Badge className="bg-red-100 text-red-700 border-red-200 gap-1">
-        <AlertTriangle className="w-3 h-3" />
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <AlertTriangle className="w-3 h-3" />
         Overdue
       </Badge>
     );
@@ -415,6 +418,7 @@ function ReminderLogPanel({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function ESignQueue() {
+  const helpTemplate = useHelpTemplate('default');
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";

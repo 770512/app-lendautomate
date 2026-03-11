@@ -20,7 +20,9 @@ import {
   ArrowLeft, UserCheck, Building2, Phone, Mail,
   FileText, DollarSign, Pencil, AlertTriangle, ClipboardList, ChevronDown, ShieldOff,
   Activity, LogIn, LogOut, Send, RefreshCw, UserPlus, Settings, ShieldX, Link2, Mail as MailIcon, MailX,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 import { MetricsWidget } from "@/components/MetricsWidget";
@@ -49,6 +51,7 @@ const SUB_STATUS_COLORS: Record<string, string> = {
 };
 
 export default function BrokerDetail() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [, navigate] = useLocation();
   const [, params] = useRoute("/brokers/:id");
   const id = Number(params?.id);
@@ -154,7 +157,8 @@ export default function BrokerDetail() {
   if (isLoading) {
     return (
       <div className="p-6">
-        <div className="animate-pulse space-y-4">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <div className="animate-pulse space-y-4">
           <div className="h-8 bg-muted rounded w-48" />
           <div className="h-32 bg-muted rounded" />
         </div>

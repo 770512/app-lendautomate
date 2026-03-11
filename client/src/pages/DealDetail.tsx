@@ -20,7 +20,9 @@ import {
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
-  Trash2, Pencil, Mail, History, RotateCcw, BellOff } from "lucide-react";
+  Trash2, Pencil, Mail, History, RotateCcw, BellOff } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
@@ -83,6 +85,7 @@ const DOC_STATUS_COLORS: Record<string, string> = {
 };
 
 export default function DealDetail() {
+  const helpTemplate = useHelpTemplate('deals');
   const { id } = useParams<{ id: string }>();
   const dealId = parseInt(id!, 10);
   const [, navigate] = useLocation();
@@ -261,6 +264,7 @@ export default function DealDetail() {
 
   if (isLoading) return (
     <div className="flex items-center justify-center h-64">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <Loader2 className="w-8 h-8 animate-spin text-primary" />
     </div>
   );

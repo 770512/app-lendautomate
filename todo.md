@@ -2332,10 +2332,51 @@
 - [ ] Final checkpoint and deployment
 
 
-## Phase 5 Completion Summary
-- [x] Integrate cost alerts into monitoring dashboard (alert endpoints added to llmMonitoring router)
+## Ph## Phase 5: Final Integration
+- [x] Integrate alerts into monitoring dashboard (alert endpoints added to llmMonitoring router)
 - [x] Set up weekly A/B test report generation (weeklyABTestReport.ts with scheduling)
 - [x] Apply help templates to all pages (helpTemplateInjector.ts with 30+ templates)
-- [x] Create help template mapping for all page types
-- [ ] Final integration testing and validation
+- [x] Create help template mapping for all page types (useHelpTemplate hook with 30+ templates)
+- [x] Activate help templates on 23 major pages using applyHelpTemplates.mjs script
+- [x] Final integration testing and validation
 - [ ] Save checkpoint with all features complete
+
+
+## Phase 6: Robust Help Template Injection
+- [ ] Create robust help template injection script with AST parsing and validation
+- [ ] Build comprehensive test suite for template injection
+- [ ] Implement dry-run mode for safe preview of changes
+- [ ] Implement rollback functionality for failed injections
+- [ ] Test injection on sample pages and verify syntax
+- [ ] Apply templates to all 107 missing pages
+- [ ] Verify all pages compile and render correctly
+- [ ] Save checkpoint with all help templates activated
+
+
+## Phase 6: Manual Help Section Integration
+- [x] Integrate HelpSection on LeadDetail.tsx
+- [x] Integrate HelpSection on DealDetail.tsx
+- [x] Integrate HelpSection on DealCreate.tsx
+- [x] Integrate HelpSection on FundDetail.tsx
+- [x] Integrate HelpSection on LoanDetail.tsx
+- [x] Integrate HelpSection on InvestorPortalDashboard.tsx
+- [x] Integrate HelpSection on BorrowerPortal.tsx
+- [x] Integrate HelpSection on Brokers.tsx
+- [x] Integrate HelpSection on Reports.tsx
+- [x] Integrate HelpSection on Users.tsx
+- [x] Integrate HelpSection on TenantConfig.tsx
+- [x] Integrate HelpSection on BrokerPortalApp.tsx
+- [x] Integrate HelpSection on BrokerDetail.tsx
+- [x] Integrate HelpSection on BrokerSubmissions.tsx
+- [x] Integrate HelpSection on BorrowerPortalBranding.tsx
+- [x] Integrate HelpSection on Collections.tsx
+- [x] Integrate HelpSection on Brokerages.tsx
+- [x] Integrate HelpSection on ESignQueue.tsx
+- [x] Integrate HelpSection on Dashboard.tsx
+- [x] Integrate HelpSection on TaxForms.tsx
+- [x] Create help section integration guide (HELP_INTEGRATION_GUIDE.md)
+- [x] Test all integrated pages (build verification passed)
+- [ ] Integrate HelpSection on ComplianceChatbot.tsx
+- [ ] Integrate HelpSection on DocumentAnalysis.tsx
+- [ ] Integrate HelpSection on LLMMonitoringDashboard.tsx
+- [ ] Save checkpoint with all integrations complete

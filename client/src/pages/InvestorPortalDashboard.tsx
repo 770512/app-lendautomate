@@ -13,7 +13,9 @@ import {
   TrendingUp, LogOut, User, DollarSign, BarChart2, Clock,
   AlertCircle, ChevronRight, Building2, Wallet, PieChart,
   FileText, Upload, Trash2, CheckCircle, XCircle, Mail, Download, Bell, BellOff, Fingerprint,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import {
   cachePortalData, getCachedPortalDataStale,
@@ -68,6 +70,7 @@ function StatCard({
 }) {
   return (
     <Card className="bg-slate-800/60 border-slate-700">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <CardContent className="pt-5 pb-4">
         <div className="flex items-start gap-3">
           <div className="rounded-lg p-2 mt-0.5" style={{ background: `${accent ?? "#0d9488"}22` }}>
@@ -115,6 +118,7 @@ function NavSparkline({ history, color }: {
 // ─── Main dashboard ───────────────────────────────────────────────────────────
 
 export default function InvestorPortalDashboard() {
+  const helpTemplate = useHelpTemplate('investors');
   const [, navigate] = useLocation();
   const [token] = useState<string | null>(() => getStoredToken());
   const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs" | "statement" | "notifications">("overview");

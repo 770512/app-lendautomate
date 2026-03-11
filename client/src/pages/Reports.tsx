@@ -17,7 +17,9 @@ import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
   Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
@@ -77,6 +79,7 @@ function Delta({ current, prior, format = "num", invertColor = false }: DeltaPro
 
   return (
     <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${colorClass}`}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <Icon className="w-3 h-3" />
       {absStr}
       {relPct !== null && <span className="opacity-70">({Math.abs(relPct).toFixed(0)}%)</span>}
@@ -727,6 +730,7 @@ function ConstructionDrawsReportTab() {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function Reports() {
+  const helpTemplate = useHelpTemplate('analytics');
   const currentYear = new Date().getFullYear();
   const [fromDate, setFromDate] = useState(`${currentYear}-01-01`);
   const [toDate, setToDate] = useState(`${currentYear}-12-31`);

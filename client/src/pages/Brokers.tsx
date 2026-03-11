@@ -17,7 +17,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { UserCheck, Plus, Search, MoreVertical, Pencil, Trash2, ExternalLink, Mail, MailX, ChevronDown, Upload, Download, FileText } from "lucide-react";
+import { UserCheck, Plus, Search, MoreVertical, Pencil, Trash2, ExternalLink, Mail, MailX, ChevronDown, Upload, Download, FileText } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
 
@@ -35,6 +37,7 @@ type BrokerForm = {
 };
 
 export default function Brokers() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -300,6 +303,7 @@ export default function Brokers() {
 
   return (
     <div className="p-6 space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

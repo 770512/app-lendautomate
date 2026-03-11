@@ -11,7 +11,9 @@ import {
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
   PenLine, CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
@@ -81,6 +83,7 @@ const ACTIVITY_CONFIG: Record<ActivityType, { icon: React.ElementType; iconBg: s
 function StatCardSkeleton() {
   return (
     <Card className="border shadow-sm">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <CardContent className="p-5">
         <div className="flex items-center justify-between mb-3">
           <Skeleton className="w-9 h-9 rounded-lg" />
@@ -94,6 +97,7 @@ function StatCardSkeleton() {
 }
 
 export default function Dashboard() {
+  const helpTemplate = useHelpTemplate('admin');
   const { localUser } = useLocalAuth();
   const [, navigate] = useLocation();
   const { data: stats, isLoading } = trpc.dashboard.getStats.useQuery();

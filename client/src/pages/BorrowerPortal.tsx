@@ -16,7 +16,9 @@ import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
   Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Bar, BarChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { toast } from "sonner";
 
@@ -57,6 +59,7 @@ const DOC_STATUS_COLORS: Record<string, string> = {
 };
 
 export default function BorrowerPortal() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const [, navigate] = useLocation();
   const token = sessionStorage.getItem("borrower_token") ?? localStorage.getItem("borrower_token") ?? "";
   const [activeTab, setActiveTab] = useState("overview");
@@ -153,7 +156,8 @@ export default function BorrowerPortal() {
   if (loanLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
-        <div className="space-y-3 w-80">
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <div className="space-y-3 w-80">
           <Skeleton className="h-8 w-full bg-slate-700" />
           <Skeleton className="h-32 w-full bg-slate-700" />
           <Skeleton className="h-32 w-full bg-slate-700" />

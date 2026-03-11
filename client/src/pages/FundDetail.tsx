@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Calculator, ChevronDown, ChevronRight, DollarSign, Loader2, Plus, TrendingUp, Users } from "lucide-react";
+import { ArrowLeft, Calculator, ChevronDown, ChevronRight, DollarSign, Loader2, Plus, TrendingUp, Users } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { MetricsWidget } from "@/components/MetricsWidget";
 
 function fmt(val: string | number | null | undefined, decimals = 0) {
@@ -30,6 +32,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function FundDetail() {
+  const helpTemplate = useHelpTemplate('funds');
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const fundId = parseInt(id ?? "0");
@@ -114,6 +117,7 @@ export default function FundDetail() {
 
   return (
     <div className="space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Metrics Widget */}
       <div className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-6 py-4">

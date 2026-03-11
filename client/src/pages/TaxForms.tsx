@@ -38,7 +38,9 @@ import {
   Plus,
   Printer,
   AlertTriangle,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type TaxForm = {
@@ -82,6 +84,7 @@ function StatusBadge({ status }: { status: string }) {
 function Form1098Preview({ form }: { form: TaxForm }) {
   return (
     <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="text-center font-bold text-sm mb-2 border-b pb-2">
         FORM 1098 — Mortgage Interest Statement — Tax Year {form.taxYear}
       </div>
@@ -367,6 +370,7 @@ function PreviewDialog({ form, onClose }: { form: TaxForm | null; onClose: () =>
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function TaxForms() {
+  const helpTemplate = useHelpTemplate('default');
   const [taxYear, setTaxYear] = useState<string>(String(new Date().getFullYear() - 1));
   const [formType, setFormType] = useState<string>("all");
   const [showGenerate, setShowGenerate] = useState(false);

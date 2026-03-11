@@ -14,7 +14,9 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Building2, Plus, Search, MoreVertical, Pencil, Trash2, Users, Upload, Download, AlertCircle, CheckCircle2, XCircle } from "lucide-react";
+import { Building2, Plus, Search, MoreVertical, Pencil, Trash2, Users, Upload, Download, AlertCircle, CheckCircle2, XCircle } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { useForm } from "react-hook-form";
@@ -91,6 +93,7 @@ ABC Mortgage Brokers,New York,NY,US,contact@abc.com,+1-555-0100,https://abc.com,
 XYZ Lending Group,Los Angeles,CA,US,info@xyz.com,+1-555-0200,,MB-67890,FLAT,2500,`;
 
 export default function Brokerages() {
+  const helpTemplate = useHelpTemplate('brokers');
   const [, navigate] = useLocation();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -208,6 +211,7 @@ export default function Brokerages() {
 
   return (
     <div className="p-6 space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

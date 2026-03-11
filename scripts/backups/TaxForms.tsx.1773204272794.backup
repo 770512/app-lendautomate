@@ -1,0 +1,617 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import {
+  FileText,
+  Download,
+  CheckCircle,
+  RefreshCw,
+  Trash2,
+  Plus,
+  Printer,
+  AlertTriangle,
+} from "lucide-react";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+type TaxForm = {
+  id: number;
+  loanId: number;
+  taxYear: number;
+  formType: string;
+  borrowerName: string;
+  lenderName: string;
+  status: string;
+  mortgageInterestReceived?: string | null;
+  outstandingPrincipal?: string | null;
+  originationDate?: string | null;
+  pointsPaid?: string | null;
+  mortgageInsurancePremiums?: string | null;
+  propertyAddress?: string | null;
+  interestIncome?: string | null;
+  federalIncomeTaxWithheld?: string | null;
+  totalInterestPaid?: string | null;
+  totalPrincipalPaid?: string | null;
+  paymentCount?: number | null;
+  lenderTin?: string | null;
+  borrowerTin?: string | null;
+  createdAt: Date;
+  filedAt?: Date | null;
+};
+
+// ─── Status badge ─────────────────────────────────────────────────────────────
+function StatusBadge({ status }: { status: string }) {
+  const map: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+    draft:     { label: "Draft",     variant: "secondary" },
+    ready:     { label: "Ready",     variant: "default" },
+    filed:     { label: "Filed",     variant: "outline" },
+    corrected: { label: "Corrected", variant: "destructive" },
+  };
+  const cfg = map[status] ?? { label: status, variant: "secondary" as const };
+  return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
+}
+
+// ─── Printable 1098 Preview ───────────────────────────────────────────────────
+function Form1098Preview({ form }: { form: TaxForm }) {
+  return (
+    <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}>
+      <div className="text-center font-bold text-sm mb-2 border-b pb-2">
+        FORM 1098 — Mortgage Interest Statement — Tax Year {form.taxYear}
+      </div>
+      <div className="grid grid-cols-2 gap-4 mb-3">
+        <div>
+          <div className="font-bold">LENDER / RECIPIENT</div>
+          <div>{form.lenderName}</div>
+          <div className="text-gray-500 text-[10px]">TIN: {form.lenderName ? "On file" : "—"}</div>
+        </div>
+        <div>
+          <div className="font-bold">BORROWER / PAYER</div>
+          <div>{form.borrowerName}</div>
+        </div>
+      </div>
+      <table className="w-full border-collapse border border-gray-400 text-[11px]">
+        <tbody>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100 w-8">1</td>
+            <td className="border border-gray-400 p-1">Mortgage interest received from payer(s)/borrower(s)</td>
+            <td className="border border-gray-400 p-1 text-right font-bold">${form.mortgageInterestReceived ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">2</td>
+            <td className="border border-gray-400 p-1">Outstanding mortgage principal</td>
+            <td className="border border-gray-400 p-1 text-right">${form.outstandingPrincipal ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">3</td>
+            <td className="border border-gray-400 p-1">Mortgage origination date</td>
+            <td className="border border-gray-400 p-1 text-right">{form.originationDate ?? "—"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">4</td>
+            <td className="border border-gray-400 p-1">Refund of overpaid interest</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">5</td>
+            <td className="border border-gray-400 p-1">Mortgage insurance premiums</td>
+            <td className="border border-gray-400 p-1 text-right">${form.mortgageInsurancePremiums ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">6</td>
+            <td className="border border-gray-400 p-1">Points paid on purchase of principal residence</td>
+            <td className="border border-gray-400 p-1 text-right">${form.pointsPaid ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">8</td>
+            <td className="border border-gray-400 p-1">Address of property securing mortgage</td>
+            <td className="border border-gray-400 p-1 text-right">{form.propertyAddress ?? "—"}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="mt-2 text-[10px] text-gray-500 text-center">
+        This is an important tax document. Copy A — For Internal Revenue Service Center.
+        {form.status === "filed" && <span className="ml-2 text-green-700 font-bold">✓ FILED</span>}
+      </div>
+    </div>
+  );
+}
+
+// ─── Printable 1099-INT Preview ───────────────────────────────────────────────
+function Form1099Preview({ form }: { form: TaxForm }) {
+  return (
+    <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}>
+      <div className="text-center font-bold text-sm mb-2 border-b pb-2">
+        FORM 1099-INT — Interest Income — Tax Year {form.taxYear}
+      </div>
+      <div className="grid grid-cols-2 gap-4 mb-3">
+        <div>
+          <div className="font-bold">PAYER (LENDER)</div>
+          <div>{form.lenderName}</div>
+        </div>
+        <div>
+          <div className="font-bold">RECIPIENT (BORROWER)</div>
+          <div>{form.borrowerName}</div>
+        </div>
+      </div>
+      <table className="w-full border-collapse border border-gray-400 text-[11px]">
+        <tbody>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100 w-8">1</td>
+            <td className="border border-gray-400 p-1">Interest income</td>
+            <td className="border border-gray-400 p-1 text-right font-bold">${form.interestIncome ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">2</td>
+            <td className="border border-gray-400 p-1">Early withdrawal penalty</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">3</td>
+            <td className="border border-gray-400 p-1">Interest on U.S. Savings Bonds and Treasury obligations</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">4</td>
+            <td className="border border-gray-400 p-1">Federal income tax withheld</td>
+            <td className="border border-gray-400 p-1 text-right">${form.federalIncomeTaxWithheld ?? "0.00"}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="mt-2 text-[10px] text-gray-500 text-center">
+        This is an important tax document. Copy A — For Internal Revenue Service Center.
+        {form.status === "filed" && <span className="ml-2 text-green-700 font-bold">✓ FILED</span>}
+      </div>
+    </div>
+  );
+}
+
+// ─── Printable T5 Preview ────────────────────────────────────────────────────
+function FormT5Preview({ form }: { form: TaxForm }) {
+  return (
+    <div className="font-mono text-xs border border-gray-400 p-4 bg-white text-black" style={{ width: "680px" }}>
+      <div className="text-center font-bold text-sm mb-2 border-b pb-2">
+        FORM T5 — Statement of Investment Income — Tax Year {form.taxYear}
+      </div>
+      <div className="text-[10px] text-gray-500 text-center mb-2">Canada Revenue Agency / Agence du revenu du Canada</div>
+      <div className="grid grid-cols-2 gap-4 mb-3">
+        <div>
+          <div className="font-bold">PAYER (LENDER)</div>
+          <div>{form.lenderName}</div>
+          {form.lenderTin && <div className="text-gray-500 text-[10px]">Business Number: {form.lenderTin}</div>}
+        </div>
+        <div>
+          <div className="font-bold">RECIPIENT (INVESTOR / BORROWER)</div>
+          <div>{form.borrowerName}</div>
+          {form.borrowerTin && <div className="text-gray-500 text-[10px]">SIN: {form.borrowerTin}</div>}
+        </div>
+      </div>
+      <table className="w-full border-collapse border border-gray-400 text-[11px]">
+        <tbody>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100 w-8">13</td>
+            <td className="border border-gray-400 p-1">Interest from Canadian sources</td>
+            <td className="border border-gray-400 p-1 text-right font-bold">${form.interestIncome ?? "0.00"}</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">14</td>
+            <td className="border border-gray-400 p-1">Other income from Canadian sources</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">22</td>
+            <td className="border border-gray-400 p-1">Income tax deducted</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+          <tr className="border border-gray-400">
+            <td className="border border-gray-400 p-1 font-bold bg-gray-100">26</td>
+            <td className="border border-gray-400 p-1">Other income from Canadian sources (Box 26)</td>
+            <td className="border border-gray-400 p-1 text-right">$0.00</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="mt-2 text-[10px] text-gray-500 text-center">
+        T5 — Statement of Investment Income. File with your T1 General return.
+        {form.status === "filed" && <span className="ml-2 text-green-700 font-bold">✓ FILED</span>}
+      </div>
+    </div>
+  );
+}
+
+// ─── Generate Single Form Dialog ──────────────────────────────────────────────
+function GenerateFormDialog({
+  open,
+  onClose,
+  onSuccess,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [formType, setFormType] = useState<"1098" | "1099-INT" | "T5">("1098");
+  const [loanId, setLoanId] = useState("");
+  const [taxYear, setTaxYear] = useState(String(new Date().getFullYear() - 1));
+  const [borrowerTin, setBorrowerTin] = useState("");
+  const [lenderTin, setLenderTin] = useState("");
+
+  const gen1098 = trpc.taxForms.generate1098.useMutation({
+    onSuccess: () => { toast.success("1098 generated"); onSuccess(); onClose(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const gen1099 = trpc.taxForms.generate1099.useMutation({
+    onSuccess: () => { toast.success("1099-INT generated"); onSuccess(); onClose(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const genT5 = trpc.taxForms.generateT5.useMutation({
+    onSuccess: () => { toast.success("T5 generated"); onSuccess(); onClose(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const loading = gen1098.isPending || gen1099.isPending || genT5.isPending;
+
+  const handleGenerate = () => {
+    const lid = parseInt(loanId);
+    const yr = parseInt(taxYear);
+    if (!lid || !yr) { toast.error("Please enter a valid Loan ID and Tax Year"); return; }
+    if (formType === "1098") {
+      gen1098.mutate({ loanId: lid, taxYear: yr, borrowerTin, lenderTin });
+    } else if (formType === "T5") {
+      genT5.mutate({ loanId: lid, taxYear: yr, recipientSin: borrowerTin, payerBn: lenderTin });
+    } else {
+      gen1099.mutate({ loanId: lid, taxYear: yr, payerTin: lenderTin, recipientTin: borrowerTin });
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Generate Tax Form</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label>Form Type</Label>
+            <Select value={formType} onValueChange={(v) => setFormType(v as "1098" | "1099-INT" | "T5")}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1098">Form 1098 — Mortgage Interest Statement</SelectItem>
+                <SelectItem value="1099-INT">Form 1099-INT — Interest Income</SelectItem>
+                <SelectItem value="T5">Form T5 — Canadian Interest Income</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Loan ID</Label>
+              <Input placeholder="e.g. 42" value={loanId} onChange={(e) => setLoanId(e.target.value)} />
+            </div>
+            <div>
+              <Label>Tax Year</Label>
+              <Input placeholder={String(new Date().getFullYear() - 1)} value={taxYear} onChange={(e) => setTaxYear(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Borrower TIN (last 4)</Label>
+              <Input placeholder="1234" maxLength={4} value={borrowerTin} onChange={(e) => setBorrowerTin(e.target.value)} />
+            </div>
+            <div>
+              <Label>Lender TIN (last 4)</Label>
+              <Input placeholder="5678" maxLength={4} value={lenderTin} onChange={(e) => setLenderTin(e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Interest and principal amounts are computed automatically from the loan's payment history.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleGenerate} disabled={loading}>
+            {loading ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Plus className="h-4 w-4 mr-2" />}
+            Generate
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Preview Dialog ───────────────────────────────────────────────────────────
+function PreviewDialog({ form, onClose }: { form: TaxForm | null; onClose: () => void }) {
+  if (!form) return null;
+  return (
+    <Dialog open={!!form} onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>Form {form.formType} Preview — {form.taxYear}</DialogTitle>
+        </DialogHeader>
+        <div className="overflow-auto max-h-[70vh] flex justify-center">
+          {form.formType === "1098" ? <Form1098Preview form={form} /> : form.formType === "T5" ? <FormT5Preview form={form} /> : <Form1099Preview form={form} />}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer className="h-4 w-4 mr-2" /> Print
+          </Button>
+          <Button onClick={onClose}>Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+export default function TaxForms() {
+  const [taxYear, setTaxYear] = useState<string>(String(new Date().getFullYear() - 1));
+  const [formType, setFormType] = useState<string>("all");
+  const [showGenerate, setShowGenerate] = useState(false);
+  const [previewForm, setPreviewForm] = useState<TaxForm | null>(null);
+
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: 5 }, (_, i) => String(currentYear - 1 - i));
+
+  const { data: forms = [], refetch, isLoading } = trpc.taxForms.list.useQuery({
+    taxYear: taxYear !== "all" ? parseInt(taxYear) : undefined,
+    formType: formType !== "all" ? formType as "1098" | "1099-INT" | "T5" : undefined,
+  });
+
+  const markFiled = trpc.taxForms.markFiled.useMutation({
+    onSuccess: () => { toast.success("Form marked as filed"); refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deleteForm = trpc.taxForms.delete.useMutation({
+    onSuccess: () => { toast.success("Form deleted"); refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const batchGenerate = trpc.taxForms.batchGenerate1098.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Batch complete: ${result.generated} generated, ${result.skipped} skipped`);
+      refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const batchGenerateT5 = trpc.taxForms.batchGenerateT5.useMutation({
+    onSuccess: (result) => {
+      toast.success(`T5 batch complete: ${result.generated} generated, ${result.skipped} skipped`);
+      refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const totalInterest = forms
+    .filter((f) => f.formType === "1098")
+    .reduce((sum, f) => sum + parseFloat(f.mortgageInterestReceived ?? "0"), 0);
+
+  const filedCount = forms.filter((f) => f.status === "filed").length;
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Tax Forms</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Generate, review, and file IRS 1098 and 1099-INT forms from loan payment history.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => batchGenerate.mutate({ taxYear: parseInt(taxYear !== "all" ? taxYear : String(currentYear - 1)) })}
+            disabled={batchGenerate.isPending}
+          >
+            {batchGenerate.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
+            Batch Generate 1098s
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => batchGenerateT5.mutate({ taxYear: parseInt(taxYear !== "all" ? taxYear : String(currentYear - 1)) })}
+            disabled={batchGenerateT5.isPending}
+          >
+            {batchGenerateT5.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
+            Batch Generate T5s
+          </Button>
+          <Button onClick={() => setShowGenerate(true)}>
+            <Plus className="h-4 w-4 mr-2" /> New Form
+          </Button>
+          <PageHelpButton />
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-4 gap-4">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total Forms</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{forms.length}</div>
+            <div className="text-xs text-muted-foreground">Tax year {taxYear !== "all" ? taxYear : "all"}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">1098 Forms</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{forms.filter((f) => f.formType === "1098").length}</div>
+            <div className="text-xs text-muted-foreground">Mortgage interest</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Total Interest Reported</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">${totalInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+            <div className="text-xs text-muted-foreground">Across all 1098s</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">Filed</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-green-600">{filedCount}</div>
+            <div className="text-xs text-muted-foreground">of {forms.length} forms</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-3 items-center">
+        <Select value={taxYear} onValueChange={setTaxYear}>
+          <SelectTrigger className="w-36">
+            <SelectValue placeholder="Tax Year" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Years</SelectItem>
+            {years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={formType} onValueChange={setFormType}>
+          <SelectTrigger className="w-44">
+            <SelectValue placeholder="Form Type" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Types</SelectItem>
+            <SelectItem value="1098">1098 — Mortgage Interest</SelectItem>
+            <SelectItem value="1099-INT">1099-INT — Interest Income</SelectItem>
+            <SelectItem value="T5">T5 — Canadian Interest Income</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Table */}
+      <Card>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="p-8 text-center text-muted-foreground">Loading tax forms…</div>
+          ) : forms.length === 0 ? (
+            <div className="p-12 text-center">
+              <FileText className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+              <div className="font-medium">No tax forms yet</div>
+              <div className="text-sm text-muted-foreground mt-1">
+                Click "Batch Generate 1098s" to create forms for all loans, or "New Form" for a single loan.
+              </div>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Form</TableHead>
+                  <TableHead>Tax Year</TableHead>
+                  <TableHead>Borrower</TableHead>
+                  <TableHead>Loan ID</TableHead>
+                  <TableHead className="text-right">Interest</TableHead>
+                  <TableHead className="text-right">Principal</TableHead>
+                  <TableHead>Payments</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {forms.map((form) => (
+                  <TableRow key={form.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-blue-500" />
+                        <span className="font-medium">{form.formType}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>{form.taxYear}</TableCell>
+                    <TableCell>{form.borrowerName}</TableCell>
+                    <TableCell className="text-muted-foreground">#{form.loanId}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      ${parseFloat(form.totalInterestPaid ?? "0").toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      ${parseFloat(form.totalPrincipalPaid ?? "0").toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </TableCell>
+                    <TableCell>{form.paymentCount ?? 0}</TableCell>
+                    <TableCell><StatusBadge status={form.status} /></TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex gap-1 justify-end">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPreviewForm(form as TaxForm)}
+                          title="Preview / Print"
+                        >
+                          <Printer className="h-4 w-4" />
+                        </Button>
+                        {form.status !== "filed" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => markFiled.mutate({ id: form.id })}
+                            title="Mark as Filed"
+                          >
+                            <CheckCircle className="h-4 w-4 text-green-600" />
+                          </Button>
+                        )}
+                        {form.status !== "filed" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => deleteForm.mutate({ id: form.id })}
+                            title="Delete"
+                          >
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* IRS disclaimer */}
+      <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+        <span>
+          These forms are generated from payment history data in LendAutomate. Always verify amounts with your tax advisor before filing with the IRS. LendAutomate does not file forms electronically on your behalf.
+        </span>
+      </div>
+
+      {/* Dialogs */}
+      <GenerateFormDialog
+        open={showGenerate}
+        onClose={() => setShowGenerate(false)}
+        onSuccess={() => refetch()}
+      />
+      <PreviewDialog form={previewForm} onClose={() => setPreviewForm(null)} />
+    </div>
+  );
+}

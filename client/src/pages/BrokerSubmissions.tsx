@@ -8,7 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown, Mail, MailX, X } from "lucide-react";
+import { Search, Eye, ChevronLeft, ChevronRight, RefreshCw, FileText, ExternalLink, CheckSquare, RotateCcw, Paperclip, Trash2, Download, CheckCircle2, FileDown, Mail, MailX, X } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Link } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -25,6 +27,7 @@ const fmt = (n: number | null | undefined) =>
   n != null ? `$${Number(n).toLocaleString()}` : "—";
 
 export default function BrokerSubmissions() {
+  const helpTemplate = useHelpTemplate('brokers');
   const utils = trpc.useUtils();
 
   const [page, setPage] = useState(1);
@@ -191,6 +194,7 @@ export default function BrokerSubmissions() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Bulk action bar */}
       {selectedIds.size > 0 && (
         <div className="flex items-center gap-3 mb-4 px-4 py-2.5 bg-primary/5 border border-primary/20 rounded-lg">

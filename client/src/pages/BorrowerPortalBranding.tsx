@@ -13,7 +13,9 @@ import { Switch } from "@/components/ui/switch";
 import {
   Building2, Upload, Palette, Eye, Save, RotateCcw, Mail, Globe,
   CheckCircle, AlertCircle, ExternalLink, Smartphone, AlertTriangle, MessageSquare, Eye as EyeIcon, EyeOff,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -33,6 +35,7 @@ function PortalPreview({
 }) {
   return (
     <div className="rounded-xl overflow-hidden border border-border shadow-sm" style={{ fontFamily: "sans-serif" }}>
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       {/* Portal header */}
       <div className="flex items-center gap-3 px-5 py-4" style={{ background: primaryColor }}>
         {logoUrl ? (
@@ -105,6 +108,7 @@ function OtpEmailPreview({ primaryColor, companyName, logoUrl, supportEmail }: {
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 export default function BorrowerPortalBranding() {
+  const helpTemplate = useHelpTemplate('borrowers');
   const utils = trpc.useUtils();
   const { user } = useAuth();
   const { data: branding, isLoading } = trpc.borrower.getBranding.useQuery({});

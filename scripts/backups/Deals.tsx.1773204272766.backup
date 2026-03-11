@@ -1,0 +1,456 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { PageHelpButton } from "@/components/PageHelpButton";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
+  Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert,
+} from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { useLocalAuth } from "@/contexts/AuthContext";
+import { useHelpTemplate } from "@/hooks/useHelpTemplate";
+
+function EligibilityBadge({ status }: { status: string | null | undefined }) {
+  if (!status || status === "pending") return null;
+  const map: Record<string, { label: string; icon: React.ReactNode; className: string }> = {
+    eligible:   { label: "Eligible",   icon: <ShieldCheck className="w-3 h-3" />, className: "bg-emerald-100 text-emerald-700 border-emerald-200" },
+    ineligible: { label: "Ineligible", icon: <ShieldX className="w-3 h-3" />,     className: "bg-red-100 text-red-700 border-red-200" },
+    overridden: { label: "Override",   icon: <ShieldAlert className="w-3 h-3" />, className: "bg-amber-100 text-amber-700 border-amber-200" },
+  };
+  const cfg = map[status];
+  if (!cfg) return null;
+  return (<span className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border font-medium ${cfg.className}`}>
+      {cfg.icon}{cfg.label}
+    </span>
+  );
+}
+
+function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
+  if (!rows.length) return;
+  const headers = Object.keys(rows[0]);
+  const lines = [
+    headers.join(","),
+    ...rows.map(r =>
+      headers.map(h => {
+        const v = r[h] ?? "";
+        const s = String(v).replace(/"/g, '""');
+        return /[,"\n]/.test(s) ? `"${s}"` : s;
+      }).join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+const STAGES = [
+  { key: "application",          label: "Application",          color: "bg-slate-100 text-slate-700 border-slate-200" },
+  { key: "processing",           label: "Processing",           color: "bg-blue-100 text-blue-700 border-blue-200" },
+  { key: "underwriting",         label: "Underwriting",         color: "bg-purple-100 text-purple-700 border-purple-200" },
+  { key: "approved",             label: "Approved",             color: "bg-green-100 text-green-700 border-green-200" },
+  { key: "conditional_approval", label: "Conditional",          color: "bg-yellow-100 text-yellow-700 border-yellow-200" },
+  { key: "clear_to_close",       label: "Clear to Close",       color: "bg-teal-100 text-teal-700 border-teal-200" },
+  { key: "closing",              label: "Closing",              color: "bg-orange-100 text-orange-700 border-orange-200" },
+  { key: "funded",               label: "Funded",               color: "bg-emerald-100 text-emerald-700 border-emerald-200" },
+  { key: "withdrawn",            label: "Withdrawn",            color: "bg-gray-100 text-gray-500 border-gray-200" },
+  { key: "declined",             label: "Declined",             color: "bg-red-100 text-red-600 border-red-200" },
+];
+
+const PRODUCT_COLORS: Record<string, string> = {
+  bridge:       "bg-blue-50 text-blue-700",
+  construction: "bg-orange-50 text-orange-700",
+  rehab:        "bg-purple-50 text-purple-700",
+  commercial:   "bg-teal-50 text-teal-700",
+};
+
+function StageTag({ stage }: { stage: string }) {
+  const s = STAGES.find(x => x.key === stage);
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${s?.color ?? "bg-gray-100 text-gray-600"}`}>
+      {s?.label ?? stage}
+    </span>
+  );
+}
+
+export default function Deals() {
+  const [, navigate] = useLocation();
+  const [search, setSearch] = useState("");
+  const [stageFilter, setStageFilter] = useState<string>("all");
+  const [productFilter, setProductFilter] = useState<string>("all");
+  const [eligibilityFilter, setEligibilityFilter] = useState<string>("all");
+  const [loFilter, setLoFilter] = useState<string>("all");
+  const [uwFilter, setUwFilter] = useState<string>("all");
+  const [myDealsOnly, setMyDealsOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
+  const [justification, setJustification] = useState("");
+  const { user } = useAuth();
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
+  const utils = trpc.useUtils();
+  const overrideMutation = trpc.deals.overrideEligibility.useMutation({
+    onSuccess: () => {
+      toast.success("Eligibility override applied");
+      utils.deals.list.invalidate();
+      setOverrideDeal(null);
+      setJustification("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const { data: pipeline } = trpc.deals.pipeline.useQuery();
+  const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
+  const { data: dealsData, isLoading } = trpc.deals.list.useQuery({
+    page,
+    limit: 20,
+    search: search || undefined,
+    stage: stageFilter !== "all" ? stageFilter : undefined,
+    productType: productFilter !== "all" ? productFilter : undefined,
+    eligibilityStatus: eligibilityFilter !== "all" ? eligibilityFilter : undefined,
+    assignedLO: myDealsOnly ? (user as any)?.id : loFilter !== "all" ? Number(loFilter) : undefined,
+    assignedUW: myDealsOnly ? (user as any)?.id : uwFilter !== "all" ? Number(uwFilter) : undefined,
+    sortBy: "createdAt",
+    sortDir: "desc",
+  });
+
+  const deals = dealsData?.data ?? [];
+  const total = dealsData?.total ?? 0;
+  const totalPages = Math.ceil(total / 20);
+
+  // Pipeline summary stats
+  const pipelineMap = Object.fromEntries((pipeline ?? []).map(p => [p.stage, p.count]));
+  const activeCount = (pipeline ?? []).filter(p => !["funded","withdrawn","declined"].includes(p.stage)).reduce((s, p) => s + p.count, 0);
+  const fundedCount = pipelineMap["funded"] ?? 0;
+  const totalLoanVolume = deals.reduce((s, d) => s + parseFloat(String(d.loanAmount ?? "0")), 0);
+
+  return (
+    <div className="p-6 max-w-full">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Loan Pipeline</h1>
+          <p className="text-muted-foreground text-sm mt-0.5">Manage and track all loan origination deals</p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={deals.length === 0}
+            onClick={() => exportToCsv(`deals-${new Date().toISOString().slice(0, 10)}.csv`, deals.map(d => ({
+              "Deal #": d.loanNumber ?? "",
+              "Borrower": `${d.borrowerFirstName} ${d.borrowerLastName}`,
+              "Product": d.productType ?? "",
+              "Stage": d.stage ?? "",
+              "Loan Amount ($)": d.loanAmount ?? "0",
+              "Rate (%)": d.interestRate ?? "0",
+              "Term (mo)": d.termMonths ?? "",
+              "Property Address": d.propertyAddress ?? "",
+              "Created": d.createdAt ? new Date(d.createdAt).toLocaleDateString() : "",
+            })))}
+          >
+            <Download className="w-4 h-4 mr-1.5" /> Export CSV
+          </Button>
+          <Button onClick={() => navigate("/deals/new")}>
+            <Plus className="w-4 h-4 mr-2" /> New Deal
+          </Button>
+          <PageHelpButton />
+        </div>
+      </div>
+
+      {/* Summary Stats */}
+      <div className="grid grid-cols-4 gap-4 mb-6">
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Active Deals</p>
+                <p className="text-2xl font-bold text-foreground">{activeCount}</p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                <TrendingUp className="w-5 h-5 text-primary" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Funded (All Time)</p>
+                <p className="text-2xl font-bold text-emerald-600">{fundedCount}</p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center">
+                <DollarSign className="w-5 h-5 text-emerald-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Pipeline Volume</p>
+                <p className="text-2xl font-bold text-foreground">${(totalLoanVolume / 1_000_000).toFixed(1)}M</p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center">
+                <Building2 className="w-5 h-5 text-blue-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs text-muted-foreground font-medium">Total Deals</p>
+                <p className="text-2xl font-bold text-foreground">{total}</p>
+              </div>
+              <div className="w-10 h-10 rounded-full bg-purple-50 flex items-center justify-center">
+                <Clock className="w-5 h-5 text-purple-600" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Pipeline Stage Bar */}
+      <div className="grid grid-cols-5 gap-2 mb-6">
+        {STAGES.filter(s => !["withdrawn","declined"].includes(s.key)).map(s => (
+          <button
+            key={s.key}
+            onClick={() => setStageFilter(stageFilter === s.key ? "all" : s.key)}
+            className={`rounded-lg border p-3 text-left transition-all hover:shadow-sm ${
+              stageFilter === s.key ? "ring-2 ring-primary shadow-sm" : ""
+            } ${s.color}`}
+          >
+            <p className="text-xs font-medium">{s.label}</p>
+            <p className="text-xl font-bold mt-0.5">{pipelineMap[s.key] ?? 0}</p>
+          </button>
+        ))}
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-3 mb-4">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="Search by name, email, loan #..."
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1); }}
+            className="pl-9"
+          />
+        </div>
+        <Select value={productFilter} onValueChange={v => { setProductFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-44"><SelectValue placeholder="Product type" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Products</SelectItem>
+            <SelectItem value="bridge">Bridge</SelectItem>
+            <SelectItem value="construction">Construction</SelectItem>
+            <SelectItem value="rehab">Rehab</SelectItem>
+            <SelectItem value="commercial">Commercial</SelectItem>
+            {(customProducts ?? []).filter(p => p.isEnabled).map(p => (
+              <SelectItem key={p.code} value={p.code}>{p.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={stageFilter} onValueChange={v => { setStageFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-44"><SelectValue placeholder="Stage" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Stages</SelectItem>
+            {STAGES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={myDealsOnly ? "all" : loFilter} onValueChange={v => { setLoFilter(v); setMyDealsOnly(false); setPage(1); }} disabled={myDealsOnly}>
+          <SelectTrigger className="w-36"><SelectValue placeholder="Loan Officer" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All LOs</SelectItem>
+            {staffList.map(u => (
+              <SelectItem key={u.id} value={String(u.id)}>{u.name || u.email}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={myDealsOnly ? "all" : uwFilter} onValueChange={v => { setUwFilter(v); setMyDealsOnly(false); setPage(1); }} disabled={myDealsOnly}>
+          <SelectTrigger className="w-36"><SelectValue placeholder="Underwriter" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All UWs</SelectItem>
+            {staffList.map(u => (
+              <SelectItem key={u.id} value={String(u.id)}>{u.name || u.email}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <button
+          onClick={() => { setMyDealsOnly(v => !v); setLoFilter("all"); setUwFilter("all"); setPage(1); }}
+          className={`text-xs px-3 py-1.5 rounded-full border font-medium transition-colors whitespace-nowrap ${
+            myDealsOnly
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-background text-muted-foreground hover:bg-muted border-border"
+          }`}
+        >
+          My Deals
+        </button>
+        <div className="flex gap-1.5 items-center">
+          {(["all", "ineligible", "eligible", "overridden"] as const).map(v => (
+            <button
+              key={v}
+              onClick={() => { setEligibilityFilter(v); setPage(1); }}
+              className={`text-xs px-2.5 py-1 rounded-full border font-medium transition-colors ${
+                eligibilityFilter === v
+                  ? v === "ineligible" ? "bg-red-600 text-white border-red-600"
+                    : v === "eligible" ? "bg-emerald-600 text-white border-emerald-600"
+                    : v === "overridden" ? "bg-amber-500 text-white border-amber-500"
+                    : "bg-primary text-primary-foreground border-primary"
+                  : "bg-background text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {v === "all" ? "All" : v.charAt(0).toUpperCase() + v.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Deal List */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-16">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      ) : deals.length === 0 ? (
+        <div className="text-center py-16 border rounded-lg bg-muted/20">
+          <Building2 className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
+          <p className="font-medium text-foreground">No deals found</p>
+          <p className="text-sm text-muted-foreground mt-1">Create your first deal to get started</p>
+          <Button className="mt-4" onClick={() => navigate("/deals/new")}>
+            <Plus className="w-4 h-4 mr-2" /> New Deal
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {deals.map(deal => (
+            <button
+              key={deal.id}
+              onClick={() => navigate(`/deals/${deal.id}`)}
+              className="w-full text-left border rounded-lg p-4 hover:shadow-sm hover:border-primary/30 transition-all bg-card"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-4 flex-1 min-w-0">
+                  <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <User className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="font-semibold text-foreground truncate">
+                        {deal.borrowerFirstName} {deal.borrowerLastName}
+                      </p>
+                      <span className="text-xs text-muted-foreground font-mono">{deal.loanNumber}</span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      {deal.propertyAddress && (
+                        <p className="text-xs text-muted-foreground truncate max-w-xs">{deal.propertyAddress}</p>
+                      )}
+                      {(deal as any).loName && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                          <span className="inline-block w-1 h-1 rounded-full bg-muted-foreground/40" />
+                          LO: <span className="font-medium text-foreground/70">{(deal as any).loName}</span>
+                        </span>
+                      )}
+                      {(deal as any).uwName && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                          <span className="inline-block w-1 h-1 rounded-full bg-muted-foreground/40" />
+                          UW: <span className="font-medium text-foreground/70">{(deal as any).uwName}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right hidden sm:block">
+                    <p className="font-semibold text-primary">${parseFloat(String(deal.loanAmount)).toLocaleString()}</p>
+                    <p className="text-xs text-muted-foreground">{deal.interestRate ? `${deal.interestRate}%` : ""} {deal.termMonths ? `/ ${deal.termMonths}mo` : ""}</p>
+                  </div>
+                  <EligibilityBadge status={(deal as any).eligibilityStatus} />
+                  <Badge variant="outline" className={`text-xs capitalize ${PRODUCT_COLORS[deal.productType] ?? ""}`}>
+                    {deal.productType}
+                  </Badge>
+                  <StageTag stage={deal.stage} />
+                  {(deal as any).eligibilityStatus === "ineligible" && (user as any)?.role === "admin" && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setOverrideDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                      className="text-xs px-2 py-0.5 rounded border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors font-medium"
+                    >
+                      Override
+                    </button>
+                  )}
+                  <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                </div>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between mt-4">
+          <p className="text-sm text-muted-foreground">Showing {((page - 1) * 20) + 1}–{Math.min(page * 20, total)} of {total}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</Button>
+            <Button variant="outline" size="sm" disabled={page === totalPages} onClick={() => setPage(p => p + 1)}>Next</Button>
+          </div>
+        </div>
+      )}
+
+      {/* Eligibility Override Dialog */}
+      <Dialog open={!!overrideDeal} onOpenChange={(open) => { if (!open) { setOverrideDeal(null); setJustification(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-600" />
+              Override Eligibility
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              You are overriding the eligibility check for deal <span className="font-mono font-medium text-foreground">{overrideDeal?.loanNumber}</span>.
+              This action is logged in the audit trail.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="justification">Justification <span className="text-red-500">*</span></Label>
+              <Textarea
+                id="justification"
+                placeholder="Provide a detailed reason for overriding this eligibility failure (min 10 characters)..."
+                value={justification}
+                onChange={(e) => setJustification(e.target.value)}
+                rows={4}
+              />
+              <p className="text-xs text-muted-foreground">{justification.length}/10 characters minimum</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setOverrideDeal(null); setJustification(""); }}>Cancel</Button>
+            <Button
+              variant="default"
+              className="bg-amber-600 hover:bg-amber-700"
+              disabled={justification.length < 10 || overrideMutation.isPending}
+              onClick={() => overrideDeal && overrideMutation.mutate({ dealId: overrideDeal.id, justification })}
+            >
+              {overrideMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Confirm Override
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

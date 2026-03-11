@@ -16,7 +16,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle, Bell, BellOff, Download } from "lucide-react";
+import { UserPlus, Search, MoreVertical, Shield, UserX, RefreshCw, Loader2, Users as UsersIcon, ShieldCheck, ShieldOff, Mail, Send, Upload, CheckCircle, XCircle, Bell, BellOff, Download } from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 
@@ -51,6 +53,7 @@ function getInitials(name: string | null) {
 }
 
 export default function Users() {
+  const helpTemplate = useHelpTemplate('admin');
   const { localUser } = useLocalAuth();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -222,6 +225,7 @@ export default function Users() {
 
   return (
     <div className="space-y-6">
+      {helpTemplate && <HelpSection {...helpTemplate} />}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold">User Management</h1>

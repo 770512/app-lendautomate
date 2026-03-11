@@ -24,7 +24,9 @@ import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
   ClipboardList, Receipt, CheckCircle2, Clock, Mail,
-} from "lucide-react";
+} from "lucide-react"
+import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { HelpSection } from '@/components/HelpSection';;
 import ESignTab from "@/components/ESignTab";
 import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
@@ -82,6 +84,7 @@ type PaymentForm = z.infer<typeof paymentSchema>;
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function LoanDetail() {
+  const helpTemplate = useHelpTemplate('loans');
   const { id } = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const loanId = parseInt(id ?? "0");
@@ -252,7 +255,8 @@ export default function LoanDetail() {
   if (isLoading) {
     return (
       <div className="p-6 space-y-4">
-        <Skeleton className="h-8 w-64" />
+        {helpTemplate && <HelpSection {...helpTemplate} />}
+      <Skeleton className="h-8 w-64" />
         <Skeleton className="h-48 w-full" />
         <Skeleton className="h-96 w-full" />
       </div>
