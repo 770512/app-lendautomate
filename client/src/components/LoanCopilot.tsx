@@ -5,7 +5,8 @@ import { trpc } from '@/lib/trpc';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { Sparkles, Copy, Mail, FileText } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Sparkles, Copy, Mail, FileText, BookOpen } from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface LoanCopilotProps {
@@ -35,6 +36,16 @@ export function LoanCopilot({
 
   const { data: promptsData } = trpc.copilot.getLoanSuggestedPrompts.useQuery(
     { loanId },
+    { enabled: loanId > 0 }
+  );
+
+  // Fetch prompts from the Prompt Library for loan context
+  const { data: libraryPromptsData } = trpc.promptLibrary.list.useQuery(
+    {
+      contextType: 'loan',
+      isPublic: true,
+      limit: 5,
+    },
     { enabled: loanId > 0 }
   );
 
@@ -99,12 +110,19 @@ export function LoanCopilot({
   }, [lastResponse, loanContext?.loanNumber, loanContext?.borrowerName, loanContext?.currentDpd, loanContext?.totalOwed]);
 
   const suggestedPrompts = useMemo(() => {
-    return promptsData?.prompts || [
+    const backendPrompts = promptsData?.prompts || [
       'What is the best collection strategy for this loan?',
       'Draft a collection letter for this borrower',
       'What payment plan would work for this situation?',
     ];
-  }, [promptsData]);
+
+    // Add library prompts to suggestions
+    const libraryPrompts = (libraryPromptsData?.prompts || [])
+      .map((p: any) => p.promptText)
+      .slice(0, 2); // Limit to 2 library prompts to avoid clutter
+
+    return [...backendPrompts, ...libraryPrompts];
+  }, [promptsData, libraryPromptsData]);
 
   if (contextLoading) {
     return (
@@ -140,6 +158,12 @@ export function LoanCopilot({
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-500" />
             <CardTitle className="text-lg">Loan Copilot</CardTitle>
+            {libraryPromptsData?.prompts && libraryPromptsData.prompts.length > 0 && (
+              <Badge variant="secondary" className="ml-2 text-xs">
+                <BookOpen className="w-3 h-3 mr-1" />
+                {libraryPromptsData.prompts.length} saved
+              </Badge>
+            )}
           </div>
           <div className="text-xs text-gray-500">
             Loan #{loanContext.loanNumber} • {loanContext.borrowerName}
