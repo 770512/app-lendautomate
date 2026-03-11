@@ -83,7 +83,6 @@ const ACTIVITY_CONFIG: Record<ActivityType, { icon: React.ElementType; iconBg: s
 function StatCardSkeleton() {
   return (
     <Card className="border shadow-sm">
-      {helpTemplate && <HelpSection {...helpTemplate} />}
       <CardContent className="p-5">
         <div className="flex items-center justify-between mb-3">
           <Skeleton className="w-9 h-9 rounded-lg" />
