@@ -12,10 +12,12 @@ import { useLocation } from "wouter";
 import {
   Plus, Search, LayoutGrid, List, Phone, Mail,
   DollarSign, Calendar, User, ChevronRight, Loader2,
-  TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter
+  TrendingUp, AlertCircle, Clock, CheckCircle2, XCircle, Filter, Sparkles
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { LeadCopilot } from '@/components/LeadCopilot';
 
 // ─── Status Config ───────────────────────────────────────────────────────────
 
@@ -56,7 +58,7 @@ function timeAgo(date: Date | string) {
 
 // ─── Lead Card (Kanban) ───────────────────────────────────────────────────────
 
-function LeadCard({ lead, onClick }: { lead: any; onClick: () => void }) {
+function LeadCard({ lead, onClick, onCopilot }: { lead: any; onClick: () => void; onCopilot?: () => void }) {
   return (
     <div
       onClick={onClick}
@@ -90,12 +92,23 @@ function LeadCard({ lead, onClick }: { lead: any; onClick: () => void }) {
           <Clock className="w-3 h-3" />
           {timeAgo(lead.createdAt)}
         </div>
-        {lead.assigneeName && (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <User className="w-3 h-3" />
-            {lead.assigneeName.split(" ")[0]}
-          </div>
-        )}
+        <div className="flex items-center gap-1">
+          {onCopilot && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onCopilot(); }}
+              className="p-1 text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors"
+              title="Ask AI about this lead"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {lead.assigneeName && (
+            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+              <User className="w-3 h-3" />
+              {lead.assigneeName.split(" ")[0]}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -111,6 +124,7 @@ export default function Leads() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [priorityFilter, setPriorityFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [selectedLeadId, setSelectedLeadId] = useState<number | null>(null);
 
   const { data: pipeline } = trpc.leads.pipeline.useQuery();
 
@@ -262,6 +276,7 @@ export default function Leads() {
                         key={lead.id}
                         lead={lead}
                         onClick={() => navigate(`/leads/${lead.id}`)}
+                        onCopilot={() => setSelectedLeadId(lead.id)}
                       />
                     ))}
                     {colLeads.length === 0 && (
@@ -293,6 +308,7 @@ export default function Leads() {
                         key={lead.id}
                         lead={lead}
                         onClick={() => navigate(`/leads/${lead.id}`)}
+                        onCopilot={() => setSelectedLeadId(lead.id)}
                       />
                     ))}
                     {colLeads.length === 0 && (
@@ -380,6 +396,11 @@ export default function Leads() {
           </div>
         )}
       </div>
+
+      {/* Floating Copilot for Quick Lead Analysis */}
+      {selectedLeadId && (
+        <FloatingCopilot leadId={selectedLeadId} onClose={() => setSelectedLeadId(null)} />
+      )}
     </div>
   );
 }

@@ -11,10 +11,12 @@ import {
   ArrowLeft, Phone, Mail, Building2, DollarSign, MapPin,
   TrendingUp, Clock, User, MessageSquare, PhoneCall, Send,
   Calendar, CheckCircle2, XCircle, AlertCircle, Pin,
-  Loader2, ChevronDown, Edit2, Trash2, RotateCcw, Archive
+  Loader2, ChevronDown, Edit2, Trash2, RotateCcw, Archive, Sparkles
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { LeadCopilot } from '@/components/LeadCopilot';
+import { FloatingCopilot } from '@/components/FloatingCopilot';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string }> = {
   new:            { label: "New",            color: "text-blue-700",   bg: "bg-blue-50 border-blue-200" },
@@ -82,6 +84,7 @@ export default function LeadDetail() {
   const [showLogActivity, setShowLogActivity] = useState(false);
   const [showAddNote, setShowAddNote] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showCopilot, setShowCopilot] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -263,6 +266,14 @@ export default function LeadDetail() {
                 <Archive className="w-4 h-4 mr-1" /> Archive
               </Button>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setShowCopilot(true)}
+              className="border-blue-200 hover:bg-blue-50"
+            >
+              <Sparkles className="w-3 h-3 mr-1 text-blue-500" /> Ask AI
+            </Button>
             {lead.deletedAt && (
               <Button
                 size="sm"
@@ -595,6 +606,11 @@ export default function LeadDetail() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Floating Copilot for Lead Analysis */}
+      {showCopilot && (
+        <FloatingCopilot leadId={parseInt(id!)} onClose={() => setShowCopilot(false)} />
       )}
     </div>
   );
