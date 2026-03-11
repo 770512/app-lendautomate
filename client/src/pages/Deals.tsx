@@ -22,6 +22,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
+import { DealStructuringPanel } from "@/components/DealStructuringPanel";
 
 function EligibilityBadge({ status }: { status: string | null | undefined }) {
   if (!status || status === "pending") return null;
@@ -102,6 +103,7 @@ export default function Deals() {
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
   const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
+  const [structuringDealId, setStructuringDealId] = useState<number | null>(null);
   const { user } = useAuth();
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
@@ -406,6 +408,14 @@ export default function Deals() {
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                   </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={(e) => { e.stopPropagation(); setStructuringDealId(deal.id); }}
+                    className="text-xs"
+                  >
+                    Optimize
+                  </Button>
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </div>
               </div>
@@ -463,6 +473,19 @@ export default function Deals() {
               Confirm Override
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Deal Structuring Modal */}
+      <Dialog open={!!structuringDealId} onOpenChange={(open) => { if (!open) setStructuringDealId(null); }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-amber-600" />
+              Deal Structuring Analysis
+            </DialogTitle>
+          </DialogHeader>
+          {structuringDealId && <DealStructuringPanel dealId={structuringDealId} />}
         </DialogContent>
       </Dialog>
 

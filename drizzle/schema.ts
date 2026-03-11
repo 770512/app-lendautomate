@@ -3761,3 +3761,36 @@ export const customPromptLibrary = mysqlTable("custom_prompt_library", {
 
 export type CustomPromptLibrary = typeof customPromptLibrary.$inferSelect;
 export type InsertCustomPromptLibrary = typeof customPromptLibrary.$inferInsert;
+
+
+// ─────────────────────────────────────────────
+// DEAL STRUCTURING AUDIT TRAIL
+// ─────────────────────────────────────────────
+export const dealStructuringAuditTrail = mysqlTable("deal_structuring_audit_trail", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  userId: int("userId").notNull().references(() => users.id),
+  
+  // Structure changes
+  changeType: mysqlEnum("changeType", ["principal_modified", "rate_modified", "term_modified", "structure_applied", "recommendation_viewed"]).notNull(),
+  previousValue: json("previousValue"), // Previous structure parameters
+  newValue: json("newValue"), // New structure parameters
+  
+  // AI recommendation context
+  recommendationType: varchar("recommendationType", { length: 100 }), // e.g., "conservative", "mezzanine", "extended_term"
+  approvalOddsImprovement: decimal("approvalOddsImprovement", { precision: 5, scale: 2 }), // Percentage improvement
+  
+  // Metadata
+  reason: text("reason"), // Why the change was made
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_structuring_audit_tenantId").on(t.tenantId),
+  index("idx_structuring_audit_dealId").on(t.dealId),
+  index("idx_structuring_audit_userId").on(t.userId),
+  index("idx_structuring_audit_changeType").on(t.changeType),
+  index("idx_structuring_audit_createdAt").on(t.createdAt),
+]);
+
+export type DealStructuringAuditTrail = typeof dealStructuringAuditTrail.$inferSelect;
+export type InsertDealStructuringAuditTrail = typeof dealStructuringAuditTrail.$inferInsert;
