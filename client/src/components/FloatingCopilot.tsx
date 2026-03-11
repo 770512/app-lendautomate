@@ -13,13 +13,16 @@ const FLOATING_COPILOT_STORAGE_KEY = 'floating-copilot-state';
 
 interface FloatingCopilotProps {
   dealId?: number;
+  context?: Record<string, any>;
+  initialMessage?: string;
+  onMessageSent?: () => void;
   className?: string;
 }
 
-export function FloatingCopilot({ dealId, className }: FloatingCopilotProps) {
+export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent, className }: FloatingCopilotProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [position, setPosition] = useState({ x: 20, y: 100 });
+  const [position, setPosition] = useState({ x: typeof window !== 'undefined' ? Math.max(10, window.innerWidth - 520) : 20, y: 100 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const windowRef = useRef<HTMLDivElement>(null);
@@ -100,7 +103,7 @@ export function FloatingCopilot({ dealId, className }: FloatingCopilotProps) {
   return (
     <div
       ref={windowRef}
-      className="fixed z-50 w-96 bg-white rounded-lg shadow-2xl border border-gray-200 overflow-hidden"
+      className="fixed z-50 w-[500px] bg-white rounded-lg shadow-2xl border border-gray-200 overflow-hidden flex flex-col"
       style={{
         left: `${position.x}px`,
         top: `${position.y}px`,
@@ -142,7 +145,7 @@ export function FloatingCopilot({ dealId, className }: FloatingCopilotProps) {
 
       {/* Content */}
       {!isMinimized && (
-        <div className="h-96 overflow-hidden bg-white">
+        <div className="flex-1 min-h-[400px] max-h-[600px] overflow-y-auto bg-white">
           {dealId ? (
             <DealCopilot
               dealId={dealId}

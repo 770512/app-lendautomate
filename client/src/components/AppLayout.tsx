@@ -17,6 +17,7 @@ import {
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell,
 } from "lucide-react";
+import { SimpleSearchBar } from "./SimpleSearchBar";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
@@ -554,6 +555,15 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               className="h-7 w-auto object-contain"
             />
           </div>
+          <SimpleSearchBar className="flex-1" />
+          <button onClick={openHelp} className="text-muted-foreground hover:text-foreground" title="Help">
+            <HelpCircle className="w-5 h-5" />
+          </button>
+        </header>
+
+        {/* Top bar (desktop) */}
+        <header className="hidden lg:flex items-center gap-4 px-6 py-4 border-b bg-card">
+          <SimpleSearchBar className="flex-1" />
           <button onClick={openHelp} className="text-muted-foreground hover:text-foreground" title="Help">
             <HelpCircle className="w-5 h-5" />
           </button>

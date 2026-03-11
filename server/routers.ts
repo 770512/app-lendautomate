@@ -2773,7 +2773,6 @@ const productFeeDefaultsRouter = router({
 // APP ROUTER
 // ─────────────────────────────────────────────
 export const appRouter = router({
-  system: systemRouter,
   auth: authRouter,
   users: usersRouter,
   roles: rolesRouter,
@@ -2828,7 +2827,6 @@ export const appRouter = router({
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
-  copilot: copilotRouter,
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();

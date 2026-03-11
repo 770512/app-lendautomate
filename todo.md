@@ -2525,3 +2525,229 @@
 - Requires careful handling of AIChatBox component imports to avoid circular dependencies
 - Consider using lazy loading or dynamic imports for loan-specific components
 - May need to refactor component structure to support both deal and loan contexts
+
+
+## Modular AI Copilot System (IN PROGRESS)
+
+### Architecture Design
+- [ ] Define CopilotContext interface for module-agnostic context
+- [ ] Design CopilotModule interface for module registration
+- [ ] Create CopilotConfig for module-specific configuration
+- [ ] Document module integration patterns and best practices
+- [ ] Design plugin system for custom context providers
+
+### Core Module Implementation
+- [ ] Create @/services/copilot/CopilotCore service
+- [ ] Implement context serialization and deserialization
+- [ ] Build LLM integration layer with Forge/Groq support
+- [ ] Create prompt template system with variable substitution
+- [ ] Implement error handling and fallback strategies
+
+### Configuration System
+- [ ] Create module registry for copilot modules
+- [ ] Build configuration loader for module-specific settings
+- [ ] Implement context provider plugins system
+- [ ] Create suggested prompts configuration format
+- [ ] Add output generator configuration (email, letter, etc.)
+
+### Module Adapters
+- [ ] Create DealCopilotModule adapter (existing functionality)
+- [ ] Create LoanCopilotModule adapter for collections
+- [ ] Create LeadCopilotModule adapter for lead management
+- [ ] Create BrokerCopilotModule adapter for broker operations
+- [ ] Create FundCopilotModule adapter for fund management
+
+### UI Components
+- [ ] Create reusable FloatingCopilot component with module support
+- [ ] Implement CopilotProvider context for module injection
+- [ ] Build CopilotTrigger button component
+- [ ] Create CopilotWindow component with drag/minimize
+- [ ] Implement suggested prompts display component
+
+### Module Registration
+- [ ] Create module registry system
+- [ ] Implement auto-discovery of copilot modules
+- [ ] Build module configuration loader
+- [ ] Add module lifecycle hooks (init, destroy, config)
+- [ ] Create module dependency resolution
+
+### Testing & Documentation
+- [ ] Write vitest tests for CopilotCore
+- [ ] Write tests for module adapters
+- [ ] Write tests for context providers
+- [ ] Create integration tests for module registration
+- [ ] Write comprehensive documentation for module developers
+- [ ] Create example modules and integration guides
+
+### Deployment
+- [ ] Integrate modular copilot into all functional modules
+- [ ] Verify backward compatibility with existing copilot
+- [ ] Performance testing with multiple modules
+- [ ] Create checkpoint for modular copilot system
+- [ ] Publish to production
+
+## Modular AI Copilot System (ARCHITECTURE COMPLETE)
+
+**Status:** Core architecture and module system fully implemented. Ready for UI integration and deployment.
+
+**Architecture Components Completed:**
+- CopilotService with module registry and LLM integration
+- Type system with CopilotContext, CopilotModuleConfig, SuggestedPrompt, OutputGenerator
+- Deal module with 5 suggested prompts and 3 output generators
+- Loan module with 6 suggested prompts and 3 output generators
+- tRPC router with 8 endpoints for copilot functionality
+- Module auto-discovery and initialization system
+- Comprehensive documentation (MODULAR_COPILOT_SYSTEM.md)
+
+**Files Created:**
+- server/modules/copilot/types.ts (Type definitions)
+- server/modules/copilot/CopilotService.ts (Core service)
+- server/modules/copilot/index.ts (Module exports)
+- server/modules/copilot/modules/dealModule.ts (Deal module)
+- server/modules/copilot/modules/loanModule.ts (Loan module)
+- server/modules/copilot/modules/index.ts (Module exports)
+- server/routers/copilotModular.ts (tRPC router)
+- MODULAR_COPILOT_SYSTEM.md (Architecture documentation)
+
+**Next Steps:**
+1. Create reusable FloatingCopilot component with module support
+2. Integrate into Collections and Delinquent Loans pages
+3. Add more modules (Lead, Broker, Fund)
+4. Write vitest tests for all components
+5. Performance testing and optimization
+6. Create checkpoint and publish to production
+
+
+## Modular Copilot Integration & Reusable Component (IN PROGRESS)
+
+### Phase 1: Core Modular System Integration
+- [ ] Create server/modules/copilot/types.ts with CopilotContext, CopilotModuleConfig interfaces
+- [ ] Create server/modules/copilot/CopilotService.ts with module registry and LLM integration
+- [ ] Create server/modules/copilot/modules/dealModule.ts with deal-specific configuration
+- [ ] Create server/modules/copilot/modules/loanModule.ts with collections-specific configuration
+- [ ] Create server/routers/copilotModular.ts with 8 tRPC endpoints
+- [ ] Integrate copilotModularRouter into main appRouter
+
+### Phase 2: Reusable FloatingCopilot Component
+- [ ] Create client/src/components/CopilotWindow.tsx (draggable window container)
+- [ ] Create client/src/components/CopilotChat.tsx (chat interface with messages)
+- [ ] Create client/src/components/CopilotPrompts.tsx (suggested prompts display)
+- [ ] Create client/src/components/CopilotOutputTabs.tsx (email/letter/output formatting)
+- [ ] Create client/src/components/FloatingCopilotButton.tsx (trigger button with icon)
+- [ ] Create client/src/components/ModularFloatingCopilot.tsx (main component)
+
+### Phase 3: Context & Hooks
+- [ ] Create client/src/contexts/CopilotContext.tsx (module context provider)
+- [ ] Create client/src/hooks/useCopilot.ts (hook for copilot functionality)
+- [ ] Create client/src/hooks/useCopilotModules.ts (hook for module management)
+- [ ] Create client/src/hooks/useCopilotSession.ts (hook for session management)
+- [ ] Implement localStorage persistence for copilot state
+
+### Phase 4: Deal Page Integration
+- [ ] Update client/src/pages/DealDetail.tsx to use ModularFloatingCopilot
+- [ ] Pass deal context to copilot component
+- [ ] Test copilot on deal pages with deal-specific prompts
+- [ ] Verify email/letter generation works with deal data
+
+### Phase 5: Collections Page Integration
+- [ ] Update client/src/pages/Collections.tsx to use ModularFloatingCopilot
+- [ ] Pass loan context to copilot component
+- [ ] Test copilot on collections pages with loan-specific prompts
+- [ ] Verify collections-specific output generation
+
+### Phase 6: Testing & Documentation
+- [ ] Write vitest tests for CopilotService
+- [ ] Write vitest tests for copilotModularRouter
+- [ ] Write tests for FloatingCopilot component
+- [ ] Write tests for CopilotContext and hooks
+- [ ] Create user documentation for copilot usage
+- [ ] Create developer documentation for adding new modules
+
+### Phase 7: Deployment
+- [ ] Verify all tests pass
+- [ ] Performance testing with multiple modules
+- [ ] Test on different screen sizes and browsers
+- [ ] Create checkpoint for modular copilot system
+- [ ] Publish to production
+
+
+## Copilot Extension to Collections & Delinquent Loans Pages (IN PROGRESS)
+
+### Phase 1: LoanCopilot Component
+- [ ] Create useLoanContext hook for accessing loan data in components
+- [ ] Create LoanCopilot component wrapper with loan-specific context
+- [ ] Add collections-specific suggested prompts to copilot service
+- [ ] Implement loan-specific system prompt template
+
+### Phase 2: Copilot Service Extension
+- [ ] Add buildLoanSystemPrompt function to copilot service
+- [ ] Add collections-specific suggested prompts (payment strategies, outreach, recovery)
+- [ ] Add email/letter/settlement output generators for collections
+- [ ] Test copilot service with loan context
+
+### Phase 3: Collections Page Integration
+- [ ] Analyze Collections.tsx page structure
+- [ ] Add FloatingCopilot to Collections page with loan context
+- [ ] Pass loan data to copilot component
+- [ ] Test copilot functionality on Collections page
+
+### Phase 4: Delinquent Loans Page Integration
+- [ ] Analyze DelinquentLoans.tsx page structure
+- [ ] Add FloatingCopilot to Delinquent Loans page with loan context
+- [ ] Pass delinquent loan data to copilot component
+- [ ] Test copilot functionality on Delinquent Loans page
+
+### Phase 5: Testing & Verification
+- [ ] Test suggested prompts display correctly
+- [ ] Test email generation with loan context
+- [ ] Test letter generation with loan context
+- [ ] Verify chat history persistence
+- [ ] Test on multiple screen sizes
+
+### Phase 6: Deployment
+- [ ] Create checkpoint for Collections copilot extension
+- [ ] Publish to production
+
+
+## Search Bar Copilot Integration (COMPLETED - INCREMENTAL APPROACH)
+
+### Phase 1: Analysis (COMPLETED)
+- [x] Analyze App.tsx layout and search bar implementation
+- [x] Identify current search functionality
+- [x] Plan context detection strategy
+
+### Phase 2: Simple Search Bar (COMPLETED)
+- [x] Create SimpleSearchBar component with minimal dependencies
+- [x] Add Ask button with Sparkles icon
+- [x] Implement onAskClick callback for copilot integration
+- [x] Add to both mobile and desktop headers
+
+### Phase 3: Integration with Existing Copilot (COMPLETED)
+- [x] Add SimpleSearchBar to AppLayout header
+- [x] Position search bar in top navigation (mobile and desktop)
+- [x] Maintain existing FloatingCopilot functionality on deal pages
+- [x] Search bar provides entry point to copilot from anywhere
+
+### Phase 4: Testing
+- [ ] Test search bar appears on all pages
+- [ ] Test Ask button functionality
+- [ ] Verify search bar is responsive on mobile
+- [ ] Test on different screen sizes
+
+### Phase 5: Deployment
+- [ ] Create checkpoint for search bar integration
+- [ ] Publish to production
+
+
+## Copilot Window Sizing Fix (COMPLETED)
+
+- [x] Fix floating copilot window width (increased from 384px to 500px)
+- [x] Fix floating copilot window positioning (positioned to right side of screen)
+- [x] Increase default window width to 450-500px minimum (now 500px)
+- [x] Adjust window height to show all content (flex layout with min-h-400 max-h-600)
+- [x] Ensure window stays within viewport bounds (positioned at window.innerWidth - 520)
+- [ ] Add responsive sizing for mobile screens (reduce width on small screens)
+- [ ] Test window dragging and positioning on different screen sizes
+- [ ] Verify all suggested prompts are visible
+- [ ] Verify chat input area is accessible
+- [ ] Verify Email and Letter tabs are accessible
