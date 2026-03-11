@@ -1,16 +1,21 @@
-import { db } from "./db";
-import { helpAnalytics, helpContentManagement, HelpAnalytic, InsertHelpAnalytic, HelpContentManagement, InsertHelpContentManagement } from "../drizzle/schema";
+import { getDb } from "./db";
+import { helpAnalytics, helpContentManagement } from "../drizzle/schema";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
+import type { InsertHelpAnalytic, InsertHelpContentManagement } from "../drizzle/schema";
 
 // ─────────────────────────────────────────────
 // HELP ANALYTICS QUERIES
 // ─────────────────────────────────────────────
 
 export async function trackHelpAnalytic(data: InsertHelpAnalytic) {
+  const db = await getDb();
+  if (!db) throw new Error('Database connection failed');
   return db.insert(helpAnalytics).values(data);
 }
 
 export async function getHelpAnalyticsByTenant(tenantId: number, startDate?: Date, endDate?: Date) {
+  const db = await getDb();
+  if (!db) return [];
   let query = db.select().from(helpAnalytics).where(eq(helpAnalytics.tenantId, tenantId));
   
   if (startDate && endDate) {
@@ -26,6 +31,8 @@ export async function getHelpAnalyticsByTenant(tenantId: number, startDate?: Dat
 }
 
 export async function getHelpAnalyticsByPage(tenantId: number, pageId: string) {
+  const db = await getDb();
+  if (!db) return [];
   return db
     .select()
     .from(helpAnalytics)
@@ -34,6 +41,8 @@ export async function getHelpAnalyticsByPage(tenantId: number, pageId: string) {
 }
 
 export async function getHelpMetrics(tenantId: number, startDate?: Date, endDate?: Date) {
+  const db = await getDb();
+  if (!db) return { totalViews: 0, totalExpands: 0, totalClicks: 0, totalSearches: 0, totalTimeSpent: 0, engagementRate: 0, pageMetrics: [] };
   let query = db.select().from(helpAnalytics).where(eq(helpAnalytics.tenantId, tenantId));
   
   if (startDate && endDate) {
@@ -79,6 +88,8 @@ export async function getHelpMetrics(tenantId: number, startDate?: Date, endDate
 }
 
 export async function getTopHelpPages(tenantId: number, limit: number = 10) {
+  const db = await getDb();
+  if (!db) return [];
   const records = await db
     .select()
     .from(helpAnalytics)
@@ -103,6 +114,8 @@ export async function getTopHelpPages(tenantId: number, limit: number = 10) {
 // ─────────────────────────────────────────────
 
 export async function getHelpContent(tenantId: number, pageId: string, templateId: string) {
+  const db = await getDb();
+  if (!db) return null;
   return db
     .select()
     .from(helpContentManagement)
@@ -118,6 +131,8 @@ export async function getHelpContent(tenantId: number, pageId: string, templateI
 }
 
 export async function getAllHelpContent(tenantId: number) {
+  const db = await getDb();
+  if (!db) return [];
   return db
     .select()
     .from(helpContentManagement)
@@ -126,6 +141,8 @@ export async function getAllHelpContent(tenantId: number) {
 }
 
 export async function getHelpContentByPage(tenantId: number, pageId: string) {
+  const db = await getDb();
+  if (!db) return [];
   return db
     .select()
     .from(helpContentManagement)
@@ -134,17 +151,25 @@ export async function getHelpContentByPage(tenantId: number, pageId: string) {
 }
 
 export async function createHelpContent(data: InsertHelpContentManagement) {
+  const db = await getDb();
+  if (!db) throw new Error('Database connection failed');
   return db.insert(helpContentManagement).values(data);
 }
 
 export async function updateHelpContent(id: number, data: Partial<InsertHelpContentManagement>) {
+  const db = await getDb();
+  if (!db) throw new Error('Database connection failed');
   return db.update(helpContentManagement).set(data).where(eq(helpContentManagement.id, id));
 }
 
 export async function deleteHelpContent(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error('Database connection failed');
   return db.delete(helpContentManagement).where(eq(helpContentManagement.id, id));
 }
 
 export async function toggleHelpContentActive(id: number, isActive: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error('Database connection failed');
   return db.update(helpContentManagement).set({ isActive }).where(eq(helpContentManagement.id, id));
 }

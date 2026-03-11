@@ -2402,7 +2402,7 @@
 - [x] Add video and documentation link management to CMS
 - [x] Integrate analytics tracking into HelpSection component (track views, expands, clicks, time spent)
 - [x] Add routes to App.tsx for help analytics and CMS pages
-- [ ] Integrate helpAnalyticsRouter into main tRPC router
+- [x] Integrate helpAnalyticsRouter into main tRPC router
 - [ ] Add navigation links to admin sidebar for both features
 - [ ] Implement role-based access control (admin-only for analytics, super-admin for CMS)
 - [ ] Fix TypeScript compilation errors (1316 errors to resolve)
