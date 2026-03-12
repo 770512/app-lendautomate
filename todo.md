@@ -2786,3 +2786,9 @@
 - [ ] Mobile-responsive onboarding modal with touch-friendly button sizing
 - [ ] Server-side cron check + email notification when onboarding completion < 70%
 - [ ] Role-based tour paths for Loan Officers, Admins, and Investors
+
+## Role-Selector Onboarding Step
+- [x] Add role-selector step to OnboardingWizard (Loan Officer / Admin / Investor)
+- [x] Personalise module defaults based on selected role
+- [x] Persist selected role to localStorage and apply to tour filtering
+- [x] Show role-specific welcome message and recommended first actions
