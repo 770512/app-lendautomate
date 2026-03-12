@@ -1,0 +1,8 @@
+{
+  "query": "SET FOREIGN_KEY_CHECKS = 0;\nTRUNCATE TABLE deal_structuring_audit_trail;\nTRUNCATE TABLE audit_trail;\nTRUNCATE TABLE deal_notes;\nTRUNCATE TABLE deal_conditions;\nTRUNCATE TABLE deal_documents;\nTRUNCATE TABLE servicing_draws;\nTRUNCATE TABLE servicing_loans;\nTRUNCATE TABLE generated_documents;\nTRUNCATE TABLE deals;\nTRUNCATE TABLE leads;\nTRUNCATE TABLE users;\nSET FOREIGN_KEY_CHECKS = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SET FOREIGN_KEY_CHECKS = 0;\nTRUNCATE TABLE deal_structuring_audit_trail;\nTRUNCATE TABLE audit_trail;\nTRUNCATE TABLE deal_notes;\nTRUNCATE TABLE deal_conditions;\nTRUNCATE TABLE deal_documents;\nTRUNCATE TABLE servicing_draws;\nTRUNCATE TABLE servicing_loans;\nTRUNCATE TABLE generated_documents;\nTRUNCATE TABLE deals;\nTRUNCATE TABLE leads;\nTRUNCATE TABLE users;\nSET FOREIGN_KEY_CHECKS = 1;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1146 (42S02) at line 3: Table 'og9uragppwpnvxmgfgdpwx.audit_trail' doesn't exist"
+  ]
+}

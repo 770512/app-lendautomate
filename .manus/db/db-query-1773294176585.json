@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO users (email, name, openId, role) VALUES\n('admin@lendautomate.com', 'Admin User', 'admin-001', 'admin'),\n('officer@lendautomate.com', 'John Officer', 'officer-001', 'user'),\n('underwriter@lendautomate.com', 'Sarah Underwriter', 'underwriter-001', 'user');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute INSERT INTO users (email, name, openId, role) VALUES\n('admin@lendautomate.com', 'Admin User', 'admin-001', 'admin'),\n('officer@lendautomate.com', 'John Officer', 'officer-001', 'user'),\n('underwriter@lendautomate.com', 'Sarah Underwriter', 'underwriter-001', 'user');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1533
+}

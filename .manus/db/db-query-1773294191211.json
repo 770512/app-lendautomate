@@ -1,0 +1,70 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='deals' LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='deals' LIMIT 20;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "tenantId"
+    },
+    {
+      "COLUMN_NAME": "leadId"
+    },
+    {
+      "COLUMN_NAME": "loanNumber"
+    },
+    {
+      "COLUMN_NAME": "borrowerFirstName"
+    },
+    {
+      "COLUMN_NAME": "borrowerLastName"
+    },
+    {
+      "COLUMN_NAME": "borrowerEmail"
+    },
+    {
+      "COLUMN_NAME": "borrowerPhone"
+    },
+    {
+      "COLUMN_NAME": "borrowerCompany"
+    },
+    {
+      "COLUMN_NAME": "coBorrowerName"
+    },
+    {
+      "COLUMN_NAME": "propertyAddress"
+    },
+    {
+      "COLUMN_NAME": "propertyCity"
+    },
+    {
+      "COLUMN_NAME": "propertyState"
+    },
+    {
+      "COLUMN_NAME": "propertyZip"
+    },
+    {
+      "COLUMN_NAME": "propertyType"
+    },
+    {
+      "COLUMN_NAME": "propertyValue"
+    },
+    {
+      "COLUMN_NAME": "productType"
+    },
+    {
+      "COLUMN_NAME": "loanPurpose"
+    },
+    {
+      "COLUMN_NAME": "loanAmount"
+    },
+    {
+      "COLUMN_NAME": "interestRate"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\ntenantId\nleadId\nloanNumber\nborrowerFirstName\nborrowerLastName\nborrowerEmail\nborrowerPhone\nborrowerCompany\ncoBorrowerName\npropertyAddress\npropertyCity\npropertyState\npropertyZip\npropertyType\npropertyValue\nproductType\nloanPurpose\nloanAmount\ninterestRate\n",
+  "stderr": "",
+  "execution_time_ms": 1530
+}

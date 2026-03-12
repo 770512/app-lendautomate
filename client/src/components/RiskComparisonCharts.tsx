@@ -51,6 +51,19 @@ export function RiskComparisonCharts({
   structures,
   currentMetrics,
 }: RiskComparisonChartsProps) {
+  // Safety check for empty structures - CRITICAL FIX
+  if (!structures || structures.length === 0) {
+    return (
+      <Card className="bg-yellow-50 border-yellow-200">
+        <CardContent className="pt-6">
+          <p className="text-sm text-yellow-800">
+            No structure data available. Please ensure the deal has been analyzed.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
   // Prepare data for Default Probability Comparison Chart
   const defaultProbData = structures.map((s) => ({
     name: s.type,
@@ -74,6 +87,30 @@ export function RiskComparisonCharts({
     "DSCR Health": Math.min(parseFloat((s.dscr * 100).toFixed(0)), 100), // Cap at 100
     "LTV Efficiency": Math.max(100 - parseFloat(s.ltv.toFixed(1)), 0), // Lower LTV is better
   }));
+
+  // Helper functions to safely find best structures
+  const findBestForRiskReduction = () => {
+    return structures.reduce((best, current) => 
+      (current.currentDefaultProb - current.newDefaultProb) > 
+      (best.currentDefaultProb - best.newDefaultProb) ? current : best
+    );
+  };
+
+  const findHighestApprovalOdds = () => {
+    return structures.reduce((best, current) =>
+      current.approvalOdds > best.approvalOdds ? current : best
+    );
+  };
+
+  const findLowestLTV = () => {
+    return structures.reduce((best, current) =>
+      current.ltv < best.ltv ? current : best
+    );
+  };
+
+  const bestRiskReduction = findBestForRiskReduction();
+  const bestApprovalOdds = findHighestApprovalOdds();
+  const lowestLTV = findLowestLTV();
 
   // Custom tooltip for default probability chart
   const DefaultProbTooltip = (props: any) => {
@@ -231,23 +268,12 @@ export function RiskComparisonCharts({
             <div className="bg-white p-4 rounded-lg border border-blue-200">
               <p className="text-sm text-gray-600 mb-2">Best for Default Risk Reduction</p>
               <p className="text-lg font-semibold text-blue-700">
-                {structures.reduce((best, current) => 
-                  (current.currentDefaultProb - current.newDefaultProb) > 
-                  (best.currentDefaultProb - best.newDefaultProb) ? current : best
-                ).type}
+                {bestRiskReduction.type}
               </p>
               <p className="text-xs text-gray-500 mt-1">
                 Reduces default by{" "}
                 {(
-                  (structures.reduce((best, current) => 
-                    (current.currentDefaultProb - current.newDefaultProb) > 
-                    (best.currentDefaultProb - best.newDefaultProb) ? current : best
-                  ).currentDefaultProb -
-                    structures.reduce((best, current) => 
-                      (current.currentDefaultProb - current.newDefaultProb) > 
-                      (best.currentDefaultProb - best.newDefaultProb) ? current : best
-                    ).newDefaultProb) *
-                  100
+                  (bestRiskReduction.currentDefaultProb - bestRiskReduction.newDefaultProb) * 100
                 ).toFixed(1)}
                 %
               </p>
@@ -256,32 +282,20 @@ export function RiskComparisonCharts({
             <div className="bg-white p-4 rounded-lg border border-green-200">
               <p className="text-sm text-gray-600 mb-2">Highest Approval Odds</p>
               <p className="text-lg font-semibold text-green-700">
-                {structures.reduce((best, current) => 
-                  current.approvalOdds > best.approvalOdds ? current : best
-                ).type}
+                {bestApprovalOdds.type}
               </p>
               <p className="text-xs text-gray-500 mt-1">
-                {(
-                  structures.reduce((best, current) => 
-                    current.approvalOdds > best.approvalOdds ? current : best
-                  ).approvalOdds * 100
-                ).toFixed(0)}
-                % approval probability
+                {(bestApprovalOdds.approvalOdds * 100).toFixed(0)}% approval probability
               </p>
             </div>
 
             <div className="bg-white p-4 rounded-lg border border-purple-200">
               <p className="text-sm text-gray-600 mb-2">Lowest LTV</p>
               <p className="text-lg font-semibold text-purple-700">
-                {structures.reduce((best, current) => 
-                  current.ltv < best.ltv ? current : best
-                ).type}
+                {lowestLTV.type}
               </p>
               <p className="text-xs text-gray-500 mt-1">
-                {structures.reduce((best, current) => 
-                  current.ltv < best.ltv ? current : best
-                ).ltv.toFixed(1)}
-                % LTV ratio
+                {lowestLTV.ltv.toFixed(1)}% LTV ratio
               </p>
             </div>
           </div>
