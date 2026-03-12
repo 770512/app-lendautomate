@@ -2780,3 +2780,9 @@
 - [ ] Test: Search bar query → copilot opens → message auto-submits → response displays
 - [ ] Verify on different deal pages
 - [ ] Test error handling for failed queries
+
+## Sprint: Mobile, TS Fixes, Notifications, Role-Based Onboarding
+- [ ] Fix TypeScript implicit any errors in workflowTriggers.ts (lines 272, 284)
+- [ ] Mobile-responsive onboarding modal with touch-friendly button sizing
+- [ ] Server-side cron check + email notification when onboarding completion < 70%
+- [ ] Role-based tour paths for Loan Officers, Admins, and Investors

@@ -1,4 +1,4 @@
-import { router, adminProcedure, protectedProcedure } from './index';
+import { router, adminProcedure, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 
 export interface Certification {

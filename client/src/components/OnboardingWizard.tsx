@@ -117,17 +117,17 @@ export function OnboardingWizard({ tenantName: initialName, onComplete }: Onboar
   const isLoading = completeMutation.isPending || inviteMutation.isPending;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div className="w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden max-h-[95dvh] flex flex-col">
         {/* Header */}
-        <div className="px-8 pt-8 pb-6 border-b border-slate-800">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-violet-600/20 flex items-center justify-center">
-              <Rocket className="w-5 h-5 text-violet-400" />
+        <div className="px-5 sm:px-8 pt-5 sm:pt-8 pb-4 sm:pb-6 border-b border-slate-800 shrink-0">
+          <div className="flex items-center gap-3 mb-4 sm:mb-6">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-violet-600/20 flex items-center justify-center shrink-0">
+              <Rocket className="w-4 h-4 sm:w-5 sm:h-5 text-violet-400" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-white">Welcome to LendAutomate</h1>
-              <p className="text-slate-400 text-sm">Let's get your platform set up in a few quick steps</p>
+              <h1 className="text-base sm:text-lg font-bold text-white">Welcome to LendAutomate</h1>
+              <p className="text-slate-400 text-xs sm:text-sm">Let's get your platform set up in a few quick steps</p>
             </div>
           </div>
           {/* Step indicators */}
@@ -142,8 +142,8 @@ export function OnboardingWizard({ tenantName: initialName, onComplete }: Onboar
           </div>
         </div>
 
-        {/* Step content */}
-        <div className="px-8 py-6 min-h-[320px]">
+        {/* Step content — scrollable on mobile */}
+        <div className="px-5 sm:px-8 py-5 sm:py-6 min-h-[260px] sm:min-h-[320px] overflow-y-auto flex-1">
           {/* Step 1: Company */}
           {step === 1 && (
             <div className="space-y-5">
@@ -299,31 +299,30 @@ export function OnboardingWizard({ tenantName: initialName, onComplete }: Onboar
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-8 pb-8 flex items-center justify-between">
+        {/* Footer — touch-friendly on mobile */}
+        <div className="px-5 sm:px-8 pb-5 sm:pb-8 pt-3 border-t border-slate-800 shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 sm:justify-between">
           <Button
             variant="ghost"
-            size="sm"
-            className="text-slate-400"
+            className="text-slate-400 h-11 sm:h-9 text-sm sm:text-xs justify-center"
             onClick={() => step > 1 ? setStep((s) => s - 1) : undefined}
             disabled={step === 1}
           >
             <ArrowLeft className="w-4 h-4 mr-1" />Back
           </Button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             {step < 4 && (
-              <Button variant="ghost" size="sm" className="text-slate-500 text-xs"
+              <Button variant="ghost" className="text-slate-500 text-sm sm:text-xs h-11 sm:h-9 justify-center"
                 onClick={() => setStep((s) => s + 1)}>
                 Skip this step
               </Button>
             )}
             {step < 4 ? (
-              <Button size="sm" onClick={() => setStep((s) => s + 1)} className="gap-2 bg-violet-600 hover:bg-violet-700">
+              <Button onClick={() => setStep((s) => s + 1)} className="gap-2 bg-violet-600 hover:bg-violet-700 h-11 sm:h-9 text-sm sm:text-xs">
                 Continue<ArrowRight className="w-4 h-4" />
               </Button>
             ) : (
-              <Button size="sm" onClick={handleFinish} disabled={isLoading}
-                className="gap-2 bg-violet-600 hover:bg-violet-700 min-w-[140px]">
+              <Button onClick={handleFinish} disabled={isLoading}
+                className="gap-2 bg-violet-600 hover:bg-violet-700 min-w-[140px] h-11 sm:h-9 text-sm sm:text-xs">
                 {isLoading ? <><Loader2 className="w-4 h-4 animate-spin" />Setting up...</> : <><Rocket className="w-4 h-4" />Launch Platform</>}
               </Button>
             )}

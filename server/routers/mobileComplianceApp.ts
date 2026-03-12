@@ -1,4 +1,4 @@
-import { router, protectedProcedure, adminProcedure } from './index';
+import { router, protectedProcedure, adminProcedure } from '../_core/trpc';
 import { z } from 'zod';
 
 export interface MobileAlert {

@@ -1,4 +1,4 @@
-import { router, adminProcedure, publicProcedure } from './index';
+import { router, adminProcedure, publicProcedure } from '../_core/trpc';
 import { z } from 'zod';
 
 export const apiDocumentationRouter = router({

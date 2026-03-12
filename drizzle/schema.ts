@@ -3794,3 +3794,25 @@ export const dealStructuringAuditTrail = mysqlTable("deal_structuring_audit_trai
 
 export type DealStructuringAuditTrail = typeof dealStructuringAuditTrail.$inferSelect;
 export type InsertDealStructuringAuditTrail = typeof dealStructuringAuditTrail.$inferInsert;
+
+// ─────────────────────────────────────────────
+// ONBOARDING ANALYTICS STATS
+// ─────────────────────────────────────────────
+export const onboardingStats = mysqlTable("onboarding_stats", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").references(() => tenants.id),
+  userId: int("userId").references(() => users.id),
+  tourName: varchar("tourName", { length: 100 }).notNull(),
+  sessionsStarted: int("sessionsStarted").default(0).notNull(),
+  sessionsCompleted: int("sessionsCompleted").default(0).notNull(),
+  sessionsSkipped: int("sessionsSkipped").default(0).notNull(),
+  stepDropOff: json("stepDropOff"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_onboarding_stats_tenantId").on(t.tenantId),
+  index("idx_onboarding_stats_userId").on(t.userId),
+  index("idx_onboarding_stats_tourName").on(t.tourName),
+  index("idx_onboarding_stats_createdAt").on(t.createdAt),
+]);
+export type OnboardingStats = typeof onboardingStats.$inferSelect;
+export type InsertOnboardingStats = typeof onboardingStats.$inferInsert;

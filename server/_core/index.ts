@@ -12,6 +12,7 @@ import { startSnoozeExpiryCron } from "../esign-snooze-expiry-cron";
 import { startFeeReminderCron } from "../fee-reminder-cron";
 import { startAccessLogPurgeCron } from "../access-log-purge-cron";
 import { startLenderDigestCron } from "../lender-digest-cron";
+import { startOnboardingAlertCron } from "../onboarding-alert-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -100,6 +101,7 @@ startSnoozeExpiryCron();
 startFeeReminderCron();
 startAccessLogPurgeCron();
 startLenderDigestCron();
+startOnboardingAlertCron();
 
 // Export server for testing
 export { startServer };

@@ -32,6 +32,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ADDITIONAL_HELP_SECTIONS } from "./HelpPanel_Additional";
+import { useAuth } from "@/_core/hooks/useAuth";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1219,7 +1220,8 @@ function collectVideos(help: PageHelp): VideoTutorial[] {
 
 // ─── Tour Definitions ────────────────────────────────────────────────────────
 
-const AVAILABLE_TOURS = [
+// All tours with role visibility: 'all' | 'admin' | 'user'
+const ALL_TOURS = [
   {
     id: "dashboard-tour",
     name: "Dashboard Overview",
@@ -1227,6 +1229,7 @@ const AVAILABLE_TOURS = [
     steps: 5,
     icon: "🏠",
     storageKey: "tour_dashboard_completed",
+    roles: ["all"],
   },
   {
     id: "leads-tour",
@@ -1235,6 +1238,7 @@ const AVAILABLE_TOURS = [
     steps: 4,
     icon: "👤",
     storageKey: "tour_leads_completed",
+    roles: ["all"],
   },
   {
     id: "deals-tour",
@@ -1243,6 +1247,7 @@ const AVAILABLE_TOURS = [
     steps: 5,
     icon: "📋",
     storageKey: "tour_deals_completed",
+    roles: ["all"],
   },
   {
     id: "deal-structuring-tour",
@@ -1251,6 +1256,7 @@ const AVAILABLE_TOURS = [
     steps: 6,
     icon: "📊",
     storageKey: "tour_structuring_completed",
+    roles: ["all"],
   },
   {
     id: "workspace-tour",
@@ -1259,6 +1265,7 @@ const AVAILABLE_TOURS = [
     steps: 4,
     icon: "📁",
     storageKey: "tour_workspace_completed",
+    roles: ["all"],
   },
   {
     id: "servicing-tour",
@@ -1267,10 +1274,55 @@ const AVAILABLE_TOURS = [
     steps: 4,
     icon: "💰",
     storageKey: "tour_servicing_completed",
+    roles: ["all"],
+  },
+  {
+    id: "admin-users-tour",
+    name: "User & Team Management",
+    description: "Invite team members, assign roles, and manage access permissions.",
+    steps: 4,
+    icon: "👥",
+    storageKey: "tour_admin_users_completed",
+    roles: ["admin", "super_admin"],
+  },
+  {
+    id: "admin-reports-tour",
+    name: "Reports & Analytics",
+    description: "Generate portfolio reports, KPI dashboards, and export data.",
+    steps: 4,
+    icon: "📈",
+    storageKey: "tour_admin_reports_completed",
+    roles: ["admin", "super_admin"],
+  },
+  {
+    id: "admin-automation-tour",
+    name: "Automation & Workflows",
+    description: "Configure automation rules, workflow triggers, and scheduled tasks.",
+    steps: 5,
+    icon: "⚙️",
+    storageKey: "tour_admin_automation_completed",
+    roles: ["admin", "super_admin"],
+  },
+  {
+    id: "investor-portal-tour",
+    name: "Investor Portal Setup",
+    description: "Configure the investor portal, capital calls, and fund reporting.",
+    steps: 4,
+    icon: "🏦",
+    storageKey: "tour_investor_portal_completed",
+    roles: ["admin", "super_admin"],
   },
 ];
 
 function ToursTab({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  const userRole = user?.role ?? "user";
+
+  // Filter tours based on user role
+  const AVAILABLE_TOURS = ALL_TOURS.filter((t) =>
+    t.roles.includes("all") || t.roles.includes(userRole)
+  );
+
   const [completedTours, setCompletedTours] = useState<Record<string, boolean>>(() => {
     const result: Record<string, boolean> = {};
     for (const tour of AVAILABLE_TOURS) {

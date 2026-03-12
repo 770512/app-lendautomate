@@ -1,4 +1,4 @@
-import { router, adminProcedure } from './index';
+import { router, adminProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import crypto from 'crypto';
 

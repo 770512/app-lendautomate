@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from './index';
+import { router, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 
 export const riskPredictionAIRouter = router({
