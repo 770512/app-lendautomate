@@ -3832,6 +3832,12 @@ export const copilotConversations = mysqlTable("copilot_conversations", {
   messages: json("messages").notNull().$type<Array<{ role: string; content: string }>>(),
   /** Total number of user turns in the conversation */
   turnCount: int("turnCount").notNull().default(0),
+  /** Whether this conversation is visible to all team members in the same tenant */
+  sharedWithTenant: boolean("sharedWithTenant").notNull().default(false),
+  /** User who last toggled sharing on (for attribution in shared view) */
+  sharedByUserId: int("sharedByUserId").references(() => users.id),
+  /** Timestamp when sharing was last toggled on */
+  sharedAt: timestamp("sharedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

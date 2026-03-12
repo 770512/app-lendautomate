@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `copilot_conversations` ADD `sharedWithTenant` boolean DEFAULT false NOT NULL;\nALTER TABLE `copilot_conversations` ADD `sharedByUserId` int;\nALTER TABLE `copilot_conversations` ADD `sharedAt` timestamp;\nALTER TABLE `copilot_conversations` ADD CONSTRAINT `copilot_conversations_sharedByUserId_users_id_fk` FOREIGN KEY (`sharedByUserId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `copilot_conversations` ADD `sharedWithTenant` boolean DEFAULT false NOT NULL;\nALTER TABLE `copilot_conversations` ADD `sharedByUserId` int;\nALTER TABLE `copilot_conversations` ADD `sharedAt` timestamp;\nALTER TABLE `copilot_conversations` ADD CONSTRAINT `copilot_conversations_sharedByUserId_users_id_fk` FOREIGN KEY (`sharedByUserId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 4235
+}

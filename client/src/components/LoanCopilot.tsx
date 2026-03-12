@@ -6,7 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import {
+  Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw,
+  Share2, Users, Download, Search, X, ChevronDown, ChevronRight,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface LoanCopilotProps {
@@ -17,7 +21,6 @@ export interface LoanCopilotProps {
   pendingMessage?: string | null;
 }
 
-/** Initial system message for a given loanId */
 function makeSystemMessage(loanId: number): Message {
   return {
     role: 'system',
@@ -25,6 +28,157 @@ function makeSystemMessage(loanId: number): Message {
   };
 }
 
+// ── Search Panel ──────────────────────────────────────────────────────────────
+function ConversationSearchPanel({
+  onClose,
+  onSelectConversation,
+}: {
+  onClose: () => void;
+  onSelectConversation: (msgs: Message[], ownerName: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query), 400);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const { data, isFetching } = trpc.copilot.searchConversations.useQuery(
+    { query: debouncedQuery },
+    { enabled: debouncedQuery.length >= 2 }
+  );
+
+  return (
+    <div className="p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold flex items-center gap-1">
+          <Search className="w-4 h-4" /> Search Conversations
+        </h3>
+        <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={onClose}>
+          <X className="w-3 h-3" />
+        </Button>
+      </div>
+      <Input
+        placeholder="Search all loan conversations…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="h-8 text-sm"
+        autoFocus
+      />
+      {isFetching && (
+        <p className="text-xs text-muted-foreground">Searching…</p>
+      )}
+      {data && data.results.length === 0 && debouncedQuery.length >= 2 && !isFetching && (
+        <p className="text-xs text-muted-foreground">No conversations found for "{debouncedQuery}"</p>
+      )}
+      {data && data.results.length > 0 && (
+        <div className="space-y-2 max-h-64 overflow-y-auto">
+          {data.results.map((r) => (
+            <button
+              key={r.id}
+              className="w-full text-left p-2 rounded border hover:bg-accent transition-colors"
+              onClick={() => {
+                onSelectConversation(
+                  r.snippet ? [{ role: 'assistant', content: r.snippet }] : [],
+                  r.ownerName
+                );
+                onClose();
+              }}
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs font-medium">
+                  Loan #{r.contextId} · {r.ownerName}
+                  {r.isOwn && <Badge variant="secondary" className="ml-1 text-xs">You</Badge>}
+                  {r.sharedWithTenant && <Badge variant="outline" className="ml-1 text-xs">Shared</Badge>}
+                </span>
+                <span className="text-xs text-muted-foreground">{r.turnCount} turns</span>
+              </div>
+              {r.snippet && (
+                <p className="text-xs text-muted-foreground line-clamp-2">{r.snippet}</p>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Team Conversations Panel ──────────────────────────────────────────────────
+function TeamConversationsPanel({
+  loanId,
+  onClose,
+  onLoadConversation,
+}: {
+  loanId: number;
+  onClose: () => void;
+  onLoadConversation: (msgs: Message[], ownerName: string) => void;
+}) {
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const { data, isLoading } = trpc.copilot.getSharedConversations.useQuery({ loanId });
+
+  return (
+    <div className="p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold flex items-center gap-1">
+          <Users className="w-4 h-4" /> Team Conversations
+        </h3>
+        <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={onClose}>
+          <X className="w-3 h-3" />
+        </Button>
+      </div>
+      {isLoading && <p className="text-xs text-muted-foreground">Loading…</p>}
+      {!isLoading && (!data?.conversations || data.conversations.length === 0) && (
+        <p className="text-xs text-muted-foreground">
+          No shared conversations yet. Share your conversation to collaborate with teammates.
+        </p>
+      )}
+      {data?.conversations && data.conversations.length > 0 && (
+        <div className="space-y-2 max-h-72 overflow-y-auto">
+          {data.conversations.map((c) => (
+            <div key={c.id} className="border rounded p-2">
+              <div className="flex items-center justify-between">
+                <button
+                  className="flex items-center gap-1 text-xs font-medium hover:underline"
+                  onClick={() => setExpanded(expanded === c.id ? null : c.id)}
+                >
+                  {expanded === c.id ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                  {c.sharedByName} · {c.turnCount} turns
+                </button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs"
+                  onClick={() => {
+                    onLoadConversation(c.messages as Message[], c.sharedByName);
+                    onClose();
+                  }}
+                >
+                  Load
+                </Button>
+              </div>
+              {expanded === c.id && (
+                <div className="mt-2 space-y-1 max-h-40 overflow-y-auto">
+                  {(c.messages as Message[])
+                    .filter((m) => m.role !== 'system')
+                    .map((m, i) => (
+                      <div key={i} className={`text-xs p-1 rounded ${m.role === 'user' ? 'bg-blue-50 text-blue-900' : 'bg-gray-50 text-gray-800'}`}>
+                        <span className="font-semibold">{m.role === 'user' ? 'Officer' : 'AI'}: </span>
+                        <span className="line-clamp-2">{m.content}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main LoanCopilot ──────────────────────────────────────────────────────────
 export function LoanCopilot({
   loanId,
   className,
@@ -38,54 +192,103 @@ export function LoanCopilot({
   const [lastResponse, setLastResponse] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'chat' | 'email' | 'letter'>('chat');
   const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [isShared, setIsShared] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [showTeam, setShowTeam] = useState(false);
 
-  // ── Persistence: load saved conversation ──────────────────────────────────
+  // ── Load saved conversation ───────────────────────────────────────────────
   const { data: savedConversation, isLoading: historyLoading } =
     trpc.copilot.getLoanConversation.useQuery(
       { loanId },
       { enabled: loanId > 0, staleTime: Infinity }
     );
 
-  // Restore saved messages once (only on first load)
   useEffect(() => {
     if (historyLoading || historyLoaded) return;
     setHistoryLoaded(true);
     if (savedConversation?.conversation?.messages?.length) {
       const saved = savedConversation.conversation.messages as Message[];
-      // Ensure system message is always first
       const hasSystem = saved.some((m) => m.role === 'system');
       setMessages(hasSystem ? saved : [makeSystemMessage(loanId), ...saved]);
-      // Restore lastResponse from the last assistant message
       const lastAssistant = [...saved].reverse().find((m) => m.role === 'assistant');
       if (lastAssistant) setLastResponse(lastAssistant.content);
+      setConversationId(savedConversation.conversation.id ?? null);
+      setIsShared(savedConversation.conversation.sharedWithTenant ?? false);
     }
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
 
-  // ── Persistence: save after each assistant reply ──────────────────────────
+  // ── Auto-save after each reply ────────────────────────────────────────────
   const saveConversation = trpc.copilot.saveLoanConversation.useMutation({
-    onError: () => {
-      // Silent fail — don't disrupt the user experience for a background save
+    onSuccess: (data) => {
+      if (data?.id) setConversationId(data.id);
     },
   });
 
-  // Track whether we need to save (only after new messages arrive)
   const prevMessageCount = useRef(messages.length);
   useEffect(() => {
     if (!historyLoaded) return;
     if (messages.length <= prevMessageCount.current) return;
     prevMessageCount.current = messages.length;
-    // Only save if there's at least one user turn
     const hasUserTurn = messages.some((m) => m.role === 'user');
     if (!hasUserTurn) return;
     saveConversation.mutate({ loanId, messages });
   }, [messages, historyLoaded, loanId, saveConversation]);
+
+  // ── Share toggle ──────────────────────────────────────────────────────────
+  const toggleShare = trpc.copilot.toggleShareConversation.useMutation({
+    onSuccess: (data) => {
+      setIsShared(data.sharedWithTenant);
+      toast.success(data.sharedWithTenant ? 'Conversation shared with team' : 'Conversation unshared');
+    },
+    onError: (e) => toast.error(`Share failed: ${e.message}`),
+  });
+
+  const handleToggleShare = useCallback(() => {
+    if (!conversationId) {
+      toast.error('Save a conversation first before sharing');
+      return;
+    }
+    toggleShare.mutate({ conversationId });
+  }, [conversationId, toggleShare]);
+
+  // ── PDF export ────────────────────────────────────────────────────────────
+  const exportPdf = trpc.copilot.exportConversationPdf.useMutation({
+    onSuccess: (data) => {
+      if (!data.base64Pdf) return;
+      // Decode base64 and trigger browser download
+      const binary = atob(data.base64Pdf);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = data.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success('PDF exported successfully');
+    },
+    onError: (e) => toast.error(`Export failed: ${e.message}`),
+  });
+
+  const handleExportPdf = useCallback(() => {
+    if (!conversationId) {
+      toast.error('No conversation to export yet');
+      return;
+    }
+    exportPdf.mutate({
+      conversationId,
+      loanNumber: loanContext?.loanNumber,
+      borrowerName: loanContext?.borrowerName,
+    });
+  }, [conversationId, exportPdf, loanContext]);
 
   // ── Suggested prompts ─────────────────────────────────────────────────────
   const { data: promptsData } = trpc.copilot.getLoanSuggestedPrompts.useQuery(
     { loanId },
     { enabled: loanId > 0 }
   );
-
   const { data: libraryPromptsData } = trpc.promptLibrary.list.useQuery(
     { contextType: 'loan', isPublic: true, limit: 5 },
     { enabled: loanId > 0 }
@@ -98,9 +301,7 @@ export function LoanCopilot({
       setMessages((prev) => [...prev, assistantMessage]);
       setLastResponse(response.response);
     },
-    onError: (error) => {
-      toast.error(`Error: ${error.message}`);
-    },
+    onError: (error) => toast.error(`Error: ${error.message}`),
   });
 
   const handleSendMessage = useCallback(
@@ -113,21 +314,30 @@ export function LoanCopilot({
   );
 
   useEffect(() => {
-    if (pendingMessage && pendingMessage.trim()) {
-      handleSendMessage(pendingMessage);
-    }
+    if (pendingMessage && pendingMessage.trim()) handleSendMessage(pendingMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingMessage]);
 
-  // ── Clear conversation ────────────────────────────────────────────────────
+  // ── Clear ─────────────────────────────────────────────────────────────────
   const handleClearConversation = useCallback(() => {
     const fresh = [makeSystemMessage(loanId)];
     setMessages(fresh);
     setLastResponse('');
-    // Persist the cleared state
     saveConversation.mutate({ loanId, messages: fresh });
     toast.success('Conversation cleared');
   }, [loanId, saveConversation]);
+
+  // ── Load a team conversation into the chat view (read-only preview) ───────
+  const handleLoadTeamConversation = useCallback(
+    (msgs: Message[], ownerName: string) => {
+      const hasSystem = msgs.some((m) => m.role === 'system');
+      setMessages(hasSystem ? msgs : [makeSystemMessage(loanId), ...msgs]);
+      const lastAssistant = [...msgs].reverse().find((m) => m.role === 'assistant');
+      if (lastAssistant) setLastResponse(lastAssistant.content);
+      toast.info(`Loaded ${ownerName}'s conversation`);
+    },
+    [loanId]
+  );
 
   // ── Copy / generate helpers ───────────────────────────────────────────────
   const handleCopyResponse = useCallback(() => {
@@ -159,9 +369,7 @@ export function LoanCopilot({
       'Draft a collection letter for this borrower',
       'What payment plan would work for this situation?',
     ];
-    const libraryPrompts = (libraryPromptsData?.prompts || [])
-      .map((p: any) => p.promptText)
-      .slice(0, 2);
+    const libraryPrompts = (libraryPromptsData?.prompts || []).map((p: any) => p.promptText).slice(0, 2);
     return [...backendPrompts, ...libraryPrompts];
   }, [promptsData, libraryPromptsData]);
 
@@ -199,53 +407,118 @@ export function LoanCopilot({
 
   return (
     <Card className={className}>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
+      {/* ── Header ── */}
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-blue-500" />
-            <CardTitle className="text-lg">Loan Copilot</CardTitle>
+            <CardTitle className="text-base">Loan Copilot</CardTitle>
             {libraryPromptsData?.prompts && libraryPromptsData.prompts.length > 0 && (
-              <Badge variant="secondary" className="ml-2 text-xs">
+              <Badge variant="secondary" className="text-xs">
                 <BookOpen className="w-3 h-3 mr-1" />
-                {libraryPromptsData.prompts.length} saved
+                {libraryPromptsData.prompts.length}
               </Badge>
             )}
             {turnCount > 0 && (
-              <Badge variant="outline" className="ml-1 text-xs text-muted-foreground">
+              <Badge variant="outline" className="text-xs text-muted-foreground">
                 {turnCount} turn{turnCount !== 1 ? 's' : ''}
               </Badge>
             )}
+            {isShared && (
+              <Badge variant="default" className="text-xs bg-green-600">
+                <Share2 className="w-3 h-3 mr-1" /> Shared
+              </Badge>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">
-              Loan #{loanContext.loanNumber} · {loanContext.borrowerName}
-            </span>
+          <div className="flex items-center gap-1">
+            {/* Search */}
+            <Button
+              size="sm" variant="ghost" className="h-7 px-2 text-xs"
+              onClick={() => { setShowSearch(!showSearch); setShowTeam(false); }}
+              title="Search conversations"
+            >
+              <Search className="w-3 h-3" />
+            </Button>
+            {/* Team conversations */}
+            <Button
+              size="sm" variant="ghost" className="h-7 px-2 text-xs"
+              onClick={() => { setShowTeam(!showTeam); setShowSearch(false); }}
+              title="Team conversations"
+            >
+              <Users className="w-3 h-3" />
+            </Button>
+            {/* Share toggle */}
+            <Button
+              size="sm"
+              variant={isShared ? 'default' : 'outline'}
+              className={`h-7 px-2 text-xs ${isShared ? 'bg-green-600 hover:bg-green-700' : ''}`}
+              onClick={handleToggleShare}
+              disabled={toggleShare.isPending || !conversationId}
+              title={isShared ? 'Unshare conversation' : 'Share with team'}
+            >
+              <Share2 className="w-3 h-3 mr-1" />
+              {isShared ? 'Shared' : 'Share'}
+            </Button>
+            {/* Export PDF */}
+            <Button
+              size="sm" variant="outline" className="h-7 px-2 text-xs"
+              onClick={handleExportPdf}
+              disabled={exportPdf.isPending || !conversationId}
+              title="Export as PDF"
+            >
+              {exportPdf.isPending ? (
+                <span className="text-xs">Exporting…</span>
+              ) : (
+                <><Download className="w-3 h-3 mr-1" />PDF</>
+              )}
+            </Button>
+            {/* Clear */}
             {turnCount > 0 && (
               <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs text-muted-foreground"
+                size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground"
                 onClick={handleClearConversation}
                 title="Clear conversation"
               >
-                <RotateCcw className="w-3 h-3 mr-1" />
-                Clear
+                <RotateCcw className="w-3 h-3" />
               </Button>
             )}
           </div>
         </div>
+        <div className="text-xs text-muted-foreground mt-1">
+          Loan #{loanContext.loanNumber} · {loanContext.borrowerName}
+        </div>
       </CardHeader>
 
+      {/* ── Slide-in panels ── */}
+      {showSearch && (
+        <div className="border-b bg-muted/30">
+          <ConversationSearchPanel
+            onClose={() => setShowSearch(false)}
+            onSelectConversation={handleLoadTeamConversation}
+          />
+        </div>
+      )}
+      {showTeam && (
+        <div className="border-b bg-muted/30">
+          <TeamConversationsPanel
+            loanId={loanId}
+            onClose={() => setShowTeam(false)}
+            onLoadConversation={handleLoadTeamConversation}
+          />
+        </div>
+      )}
+
+      {/* ── Chat / Email / Letter tabs ── */}
       <CardContent className="p-0">
         {showTabs ? (
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'chat' | 'email' | 'letter')}>
             <TabsList className="w-full rounded-none border-b">
               <TabsTrigger value="chat" className="flex-1">Chat</TabsTrigger>
               <TabsTrigger value="email" className="flex-1">
-                <Mail className="w-4 h-4 mr-2" />Email
+                <Mail className="w-4 h-4 mr-1" />Email
               </TabsTrigger>
               <TabsTrigger value="letter" className="flex-1">
-                <FileText className="w-4 h-4 mr-2" />Letter
+                <FileText className="w-4 h-4 mr-1" />Letter
               </TabsTrigger>
             </TabsList>
 

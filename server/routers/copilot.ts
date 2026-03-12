@@ -7,7 +7,7 @@ import { protectedProcedure, router } from '../_core/trpc';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, copilotConversations } from '../../drizzle/schema';
+import { deals, loans, copilotConversations, users } from '../../drizzle/schema';
 import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 
@@ -367,8 +367,262 @@ Help draft professional borrower communications when requested.`;
           id: row.id,
           messages: row.messages as Array<{ role: string; content: string }>,
           turnCount: row.turnCount,
+          sharedWithTenant: row.sharedWithTenant,
           updatedAt: row.updatedAt,
         },
+      };
+    }),
+  /**
+   * Toggle sharedWithTenant on a conversation.
+   * Only the owner of the conversation can share/unshare it.
+   */
+  toggleShareConversation: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const rows = await db
+        .select()
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.id, input.conversationId),
+            eq(copilotConversations.userId, ctx.user.id),
+            eq(copilotConversations.tenantId, ctx.user.tenantId)
+          )
+        )
+        .limit(1);
+
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
+      const current = rows[0];
+      const newShared = !current.sharedWithTenant;
+
+      await db
+        .update(copilotConversations)
+        .set({
+          sharedWithTenant: newShared,
+          sharedByUserId: newShared ? ctx.user.id : null,
+          sharedAt: newShared ? new Date() : null,
+        })
+        .where(eq(copilotConversations.id, input.conversationId));
+
+      return { success: true, sharedWithTenant: newShared };
+    }),
+
+  /**
+   * Get all conversations shared with the current user's tenant for a given loan.
+   * Returns conversations from all team members who have shared their chat.
+   */
+  getSharedConversations: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const rows = await db
+        .select({
+          id: copilotConversations.id,
+          userId: copilotConversations.userId,
+          messages: copilotConversations.messages,
+          turnCount: copilotConversations.turnCount,
+          sharedAt: copilotConversations.sharedAt,
+          updatedAt: copilotConversations.updatedAt,
+          sharedByName: users.name,
+        })
+        .from(copilotConversations)
+        .innerJoin(users, eq(copilotConversations.sharedByUserId, users.id))
+        .where(
+          and(
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.contextType, 'loan'),
+            eq(copilotConversations.contextId, input.loanId),
+            eq(copilotConversations.sharedWithTenant, true)
+          )
+        )
+        .orderBy(copilotConversations.sharedAt);
+
+      return {
+        conversations: rows.map((r) => ({
+          id: r.id,
+          userId: r.userId,
+          sharedByName: r.sharedByName ?? 'Team Member',
+          messages: r.messages as Array<{ role: string; content: string }>,
+          turnCount: r.turnCount,
+          sharedAt: r.sharedAt,
+          updatedAt: r.updatedAt,
+        })),
+      };
+    }),
+
+  /**
+   * Export a conversation as a formatted PDF.
+   * Returns a base64-encoded PDF string for the client to download.
+   */
+  exportConversationPdf: protectedProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        loanNumber: z.string().optional(),
+        borrowerName: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      // Fetch conversation — allow owner or any tenant member if shared
+      const rows = await db
+        .select()
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.id, input.conversationId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId)
+          )
+        )
+        .limit(1);
+
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
+      const conv = rows[0];
+
+      // Only owner or tenant members can export shared conversations
+      if (conv.userId !== ctx.user.id && !conv.sharedWithTenant) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'Conversation is not shared' });
+      }
+
+      const messages = conv.messages as Array<{ role: string; content: string }>;
+      const exportedAt = new Date().toLocaleString();
+      const loanRef = input.loanNumber ? `Loan #${input.loanNumber}` : `Loan ID ${conv.contextId}`;
+      const borrowerRef = input.borrowerName || 'Borrower';
+
+      // Build markdown content for PDF
+      const lines: string[] = [
+        `# Copilot Conversation Export`,
+        ``,
+        `**${loanRef}** · ${borrowerRef}`,
+        `Exported: ${exportedAt}`,
+        `Total turns: ${conv.turnCount}`,
+        ``,
+        `---`,
+        ``,
+      ];
+
+      messages
+        .filter((m) => m.role !== 'system')
+        .forEach((m) => {
+          const label = m.role === 'user' ? '**Loan Officer**' : '**AI Copilot**';
+          lines.push(`### ${label}`);
+          lines.push(m.content);
+          lines.push('');
+        });
+
+      lines.push('---');
+      lines.push(`*Generated by LendAutomate Copilot*`);
+
+      const markdownContent = lines.join('\n');
+
+      // Write markdown to temp file and convert to PDF using manus-md-to-pdf
+      const { execSync } = await import('child_process');
+      const { writeFileSync, readFileSync, unlinkSync } = await import('fs');
+      const { join } = await import('path');
+      const { tmpdir } = await import('os');
+
+      const tmpMd = join(tmpdir(), `copilot-${conv.id}-${Date.now()}.md`);
+      const tmpPdf = tmpMd.replace('.md', '.pdf');
+
+      try {
+        writeFileSync(tmpMd, markdownContent, 'utf8');
+        execSync(`manus-md-to-pdf "${tmpMd}" "${tmpPdf}"`, { timeout: 30000 });
+        const pdfBuffer = readFileSync(tmpPdf);
+        const base64Pdf = pdfBuffer.toString('base64');
+        return {
+          success: true,
+          base64Pdf,
+          filename: `copilot-${loanRef.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${Date.now()}.pdf`,
+        };
+      } finally {
+        try { unlinkSync(tmpMd); } catch {}
+        try { unlinkSync(tmpPdf); } catch {}
+      }
+    }),
+
+  /**
+   * Full-text search across all copilot conversations for the current tenant.
+   * Searches the messages JSON column for the given query string.
+   */
+  searchConversations: protectedProcedure
+    .input(
+      z.object({
+        query: z.string().min(2).max(200),
+        contextType: z.enum(['loan', 'deal']).optional().default('loan'),
+        limit: z.number().int().min(1).max(50).optional().default(20),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      // MySQL JSON_SEARCH for full-text match inside the messages array
+      // We use a raw SQL fragment for the JSON search
+      const { sql } = await import('drizzle-orm');
+
+      const rows = await db
+        .select({
+          id: copilotConversations.id,
+          userId: copilotConversations.userId,
+          contextType: copilotConversations.contextType,
+          contextId: copilotConversations.contextId,
+          messages: copilotConversations.messages,
+          turnCount: copilotConversations.turnCount,
+          sharedWithTenant: copilotConversations.sharedWithTenant,
+          updatedAt: copilotConversations.updatedAt,
+          ownerName: users.name,
+        })
+        .from(copilotConversations)
+        .innerJoin(users, eq(copilotConversations.userId, users.id))
+        .where(
+          and(
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.contextType, input.contextType),
+            // Only own conversations OR shared ones
+            sql`(${copilotConversations.userId} = ${ctx.user.id} OR ${copilotConversations.sharedWithTenant} = TRUE)`,
+            // JSON_SEARCH: case-insensitive substring match inside messages array
+            sql`JSON_SEARCH(LOWER(JSON_EXTRACT(${copilotConversations.messages}, '$[*].content')), 'one', ${`%${input.query.toLowerCase()}%`}) IS NOT NULL`
+          )
+        )
+        .orderBy(copilotConversations.updatedAt)
+        .limit(input.limit);
+
+      return {
+        results: rows.map((r) => {
+          const msgs = r.messages as Array<{ role: string; content: string }>;
+          // Find the first message snippet that contains the query
+          const queryLower = input.query.toLowerCase();
+          const matchingMsg = msgs.find(
+            (m) => m.role !== 'system' && m.content.toLowerCase().includes(queryLower)
+          );
+          const snippet = matchingMsg
+            ? matchingMsg.content.slice(0, 200) + (matchingMsg.content.length > 200 ? '…' : '')
+            : '';
+
+          return {
+            id: r.id,
+            contextId: r.contextId,
+            contextType: r.contextType,
+            turnCount: r.turnCount,
+            sharedWithTenant: r.sharedWithTenant,
+            updatedAt: r.updatedAt,
+            ownerName: r.ownerName ?? 'Team Member',
+            isOwn: r.userId === ctx.user.id,
+            snippet,
+          };
+        }),
+        total: rows.length,
       };
     }),
 

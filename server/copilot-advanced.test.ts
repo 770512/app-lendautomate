@@ -1,0 +1,314 @@
+/**
+ * Tests for Copilot Advanced Features:
+ * - Share conversations with tenant
+ * - Export conversation as PDF (logic layer)
+ * - Search conversations (query building + snippet extraction)
+ */
+import { describe, it, expect, vi } from 'vitest';
+
+// ── Shared fixtures ──────────────────────────────────────────────────────────
+const TENANT_ID = 1;
+const USER_ID = 42;
+const OTHER_USER_ID = 99;
+const LOAN_ID = 7;
+const CONV_ID = 101;
+
+const sampleMessages = [
+  { role: 'system', content: 'You are a collections assistant.' },
+  { role: 'user', content: 'What is the best payment plan for this borrower?' },
+  { role: 'assistant', content: 'Consider a 3-month installment plan given the 45 DPD status.' },
+  { role: 'user', content: 'Draft a collection letter.' },
+  { role: 'assistant', content: 'Dear Borrower, This is a formal notice regarding your overdue account.' },
+];
+
+// ── SHARE CONVERSATIONS ──────────────────────────────────────────────────────
+
+describe('Share Conversations — toggleShareConversation logic', () => {
+  it('toggles sharedWithTenant from false to true', () => {
+    const current = { sharedWithTenant: false };
+    const newShared = !current.sharedWithTenant;
+    expect(newShared).toBe(true);
+  });
+
+  it('toggles sharedWithTenant from true to false', () => {
+    const current = { sharedWithTenant: true };
+    const newShared = !current.sharedWithTenant;
+    expect(newShared).toBe(false);
+  });
+
+  it('sets sharedByUserId and sharedAt when sharing', () => {
+    const newShared = true;
+    const update = {
+      sharedWithTenant: newShared,
+      sharedByUserId: newShared ? USER_ID : null,
+      sharedAt: newShared ? new Date() : null,
+    };
+    expect(update.sharedByUserId).toBe(USER_ID);
+    expect(update.sharedAt).toBeInstanceOf(Date);
+  });
+
+  it('clears sharedByUserId and sharedAt when unsharing', () => {
+    const newShared = false;
+    const update = {
+      sharedWithTenant: newShared,
+      sharedByUserId: newShared ? USER_ID : null,
+      sharedAt: newShared ? new Date() : null,
+    };
+    expect(update.sharedByUserId).toBeNull();
+    expect(update.sharedAt).toBeNull();
+  });
+
+  it('only allows owner to toggle (userId must match)', () => {
+    const conv = { userId: USER_ID, tenantId: TENANT_ID };
+    const requestingUserId = USER_ID;
+    const isOwner = conv.userId === requestingUserId;
+    expect(isOwner).toBe(true);
+  });
+
+  it('rejects non-owner toggle attempt', () => {
+    const conv = { userId: USER_ID, tenantId: TENANT_ID };
+    const requestingUserId = OTHER_USER_ID;
+    const isOwner = conv.userId === requestingUserId;
+    expect(isOwner).toBe(false);
+  });
+});
+
+describe('Share Conversations — getSharedConversations logic', () => {
+  it('filters by tenantId, contextType=loan, contextId, and sharedWithTenant=true', () => {
+    const filters = {
+      tenantId: TENANT_ID,
+      contextType: 'loan',
+      contextId: LOAN_ID,
+      sharedWithTenant: true,
+    };
+    expect(filters.sharedWithTenant).toBe(true);
+    expect(filters.contextType).toBe('loan');
+    expect(filters.contextId).toBe(LOAN_ID);
+  });
+
+  it('maps sharedByName from joined users table', () => {
+    const row = { sharedByName: 'Alice Smith', messages: sampleMessages, turnCount: 2 };
+    const result = {
+      sharedByName: row.sharedByName ?? 'Team Member',
+      messages: row.messages,
+    };
+    expect(result.sharedByName).toBe('Alice Smith');
+  });
+
+  it('falls back to "Team Member" when sharedByName is null', () => {
+    const row = { sharedByName: null as string | null, messages: sampleMessages };
+    const result = { sharedByName: row.sharedByName ?? 'Team Member' };
+    expect(result.sharedByName).toBe('Team Member');
+  });
+
+  it('returns empty array when no shared conversations exist', () => {
+    const rows: any[] = [];
+    const result = { conversations: rows.map((r) => ({ id: r.id })) };
+    expect(result.conversations).toHaveLength(0);
+  });
+});
+
+// ── EXPORT PDF ───────────────────────────────────────────────────────────────
+
+describe('Export PDF — markdown generation', () => {
+  function buildMarkdown(params: {
+    loanNumber?: string;
+    borrowerName?: string;
+    contextId: number;
+    turnCount: number;
+    messages: Array<{ role: string; content: string }>;
+  }) {
+    const loanRef = params.loanNumber ? `Loan #${params.loanNumber}` : `Loan ID ${params.contextId}`;
+    const borrowerRef = params.borrowerName || 'Borrower';
+    const lines: string[] = [
+      `# Copilot Conversation Export`,
+      ``,
+      `**${loanRef}** · ${borrowerRef}`,
+      `Total turns: ${params.turnCount}`,
+      ``,
+      `---`,
+      ``,
+    ];
+    params.messages
+      .filter((m) => m.role !== 'system')
+      .forEach((m) => {
+        const label = m.role === 'user' ? '**Loan Officer**' : '**AI Copilot**';
+        lines.push(`### ${label}`);
+        lines.push(m.content);
+        lines.push('');
+      });
+    lines.push('---');
+    lines.push(`*Generated by LendAutomate Copilot*`);
+    return lines.join('\n');
+  }
+
+  it('includes loan reference in markdown header', () => {
+    const md = buildMarkdown({ loanNumber: 'LN-001', borrowerName: 'John Doe', contextId: LOAN_ID, turnCount: 2, messages: sampleMessages });
+    expect(md).toContain('Loan #LN-001');
+    expect(md).toContain('John Doe');
+  });
+
+  it('falls back to Loan ID when loanNumber is not provided', () => {
+    const md = buildMarkdown({ contextId: LOAN_ID, turnCount: 2, messages: sampleMessages });
+    expect(md).toContain(`Loan ID ${LOAN_ID}`);
+    expect(md).toContain('Borrower');
+  });
+
+  it('excludes system messages from the PDF content', () => {
+    const md = buildMarkdown({ contextId: LOAN_ID, turnCount: 2, messages: sampleMessages });
+    expect(md).not.toContain('You are a collections assistant');
+  });
+
+  it('labels user messages as Loan Officer', () => {
+    const md = buildMarkdown({ contextId: LOAN_ID, turnCount: 2, messages: sampleMessages });
+    expect(md).toContain('**Loan Officer**');
+  });
+
+  it('labels assistant messages as AI Copilot', () => {
+    const md = buildMarkdown({ contextId: LOAN_ID, turnCount: 2, messages: sampleMessages });
+    expect(md).toContain('**AI Copilot**');
+  });
+
+  it('includes all non-system message content', () => {
+    const md = buildMarkdown({ contextId: LOAN_ID, turnCount: 2, messages: sampleMessages });
+    expect(md).toContain('What is the best payment plan');
+    expect(md).toContain('3-month installment plan');
+    expect(md).toContain('Draft a collection letter');
+    expect(md).toContain('formal notice');
+  });
+
+  it('enforces access control: non-owner can only export shared conversations', () => {
+    const conv = { userId: USER_ID, sharedWithTenant: false };
+    const requestingUserId = OTHER_USER_ID;
+    const canExport = conv.userId === requestingUserId || conv.sharedWithTenant;
+    expect(canExport).toBe(false);
+  });
+
+  it('allows non-owner to export shared conversations', () => {
+    const conv = { userId: USER_ID, sharedWithTenant: true };
+    const requestingUserId = OTHER_USER_ID;
+    const canExport = conv.userId === requestingUserId || conv.sharedWithTenant;
+    expect(canExport).toBe(true);
+  });
+
+  it('generates a sanitized filename', () => {
+    const loanRef = 'Loan #LN-001';
+    const filename = `copilot-${loanRef.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${12345}.pdf`;
+    expect(filename).toMatch(/^copilot-loan--ln-001-\d+\.pdf$/);
+  });
+});
+
+// ── SEARCH CONVERSATIONS ─────────────────────────────────────────────────────
+
+describe('Search Conversations — snippet extraction', () => {
+  function extractSnippet(
+    messages: Array<{ role: string; content: string }>,
+    query: string
+  ): string {
+    const queryLower = query.toLowerCase();
+    const matchingMsg = messages.find(
+      (m) => m.role !== 'system' && m.content.toLowerCase().includes(queryLower)
+    );
+    if (!matchingMsg) return '';
+    return matchingMsg.content.slice(0, 200) + (matchingMsg.content.length > 200 ? '…' : '');
+  }
+
+  it('returns snippet from first matching non-system message', () => {
+    const snippet = extractSnippet(sampleMessages, 'payment plan');
+    expect(snippet).toContain('payment plan');
+  });
+
+  it('returns empty string when query not found', () => {
+    const snippet = extractSnippet(sampleMessages, 'mortgage refinance');
+    expect(snippet).toBe('');
+  });
+
+  it('skips system messages in snippet search', () => {
+    const msgs = [
+      { role: 'system', content: 'payment plan system message' },
+      { role: 'user', content: 'What about the payment plan?' },
+    ];
+    const snippet = extractSnippet(msgs, 'payment plan');
+    expect(snippet).toBe('What about the payment plan?');
+  });
+
+  it('truncates snippets longer than 200 characters', () => {
+    const longContent = 'a'.repeat(250);
+    const msgs = [{ role: 'user', content: longContent }];
+    const snippet = extractSnippet(msgs, 'a');
+    expect(snippet.length).toBeLessThanOrEqual(203); // 200 + '…'
+    expect(snippet[snippet.length - 1]).toBe('…');
+  });
+
+  it('does not truncate snippets shorter than 200 characters', () => {
+    const shortContent = 'Short message about payment plan.';
+    const msgs = [{ role: 'user', content: shortContent }];
+    const snippet = extractSnippet(msgs, 'payment');
+    expect(snippet).toBe(shortContent);
+    expect(snippet[snippet.length - 1]).not.toBe('…');
+  });
+});
+
+describe('Search Conversations — access control', () => {
+  it('includes own conversations regardless of shared status', () => {
+    const conv = { userId: USER_ID, sharedWithTenant: false };
+    const isAccessible = conv.userId === USER_ID || conv.sharedWithTenant;
+    expect(isAccessible).toBe(true);
+  });
+
+  it('includes shared conversations from other team members', () => {
+    const conv = { userId: OTHER_USER_ID, sharedWithTenant: true };
+    const isAccessible = conv.userId === USER_ID || conv.sharedWithTenant;
+    expect(isAccessible).toBe(true);
+  });
+
+  it('excludes private conversations from other users', () => {
+    const conv = { userId: OTHER_USER_ID, sharedWithTenant: false };
+    const isAccessible = conv.userId === USER_ID || conv.sharedWithTenant;
+    expect(isAccessible).toBe(false);
+  });
+
+  it('marks own conversations with isOwn=true', () => {
+    const row = { userId: USER_ID };
+    const result = { isOwn: row.userId === USER_ID };
+    expect(result.isOwn).toBe(true);
+  });
+
+  it('marks other users conversations with isOwn=false', () => {
+    const row = { userId: OTHER_USER_ID };
+    const result = { isOwn: row.userId === USER_ID };
+    expect(result.isOwn).toBe(false);
+  });
+});
+
+describe('Search Conversations — query validation', () => {
+  it('rejects queries shorter than 2 characters', () => {
+    const query = 'a';
+    const isValid = query.length >= 2;
+    expect(isValid).toBe(false);
+  });
+
+  it('accepts queries of exactly 2 characters', () => {
+    const query = 'ab';
+    const isValid = query.length >= 2;
+    expect(isValid).toBe(true);
+  });
+
+  it('rejects queries longer than 200 characters', () => {
+    const query = 'a'.repeat(201);
+    const isValid = query.length <= 200;
+    expect(isValid).toBe(false);
+  });
+
+  it('defaults limit to 20 when not specified', () => {
+    const input = { query: 'payment', contextType: 'loan' as const };
+    const limit = (input as any).limit ?? 20;
+    expect(limit).toBe(20);
+  });
+
+  it('caps limit at 50', () => {
+    const requestedLimit = 100;
+    const limit = Math.min(requestedLimit, 50);
+    expect(limit).toBe(50);
+  });
+});

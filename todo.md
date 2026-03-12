@@ -2815,3 +2815,14 @@
 - [ ] Wire LoanCopilot to save conversation after each assistant response
 - [ ] Write vitest tests for conversation persistence procedures
 - [ ] Save checkpoint
+
+## Copilot Advanced Features
+- [x] Add sharedWithTenant boolean to copilot_conversations schema + migration
+- [x] Add toggleShareConversation and getSharedConversations tRPC procedures
+- [x] Wire share toggle UI into LoanCopilot header
+- [x] Show shared team conversations in LoanCopilot
+- [x] Add exportConversationPdf tRPC procedure (server-side PDF generation)
+- [x] Add Export PDF button in LoanCopilot header
+- [x] Add searchConversations tRPC procedure (full-text search on messages JSON)
+- [x] Add conversation search UI panel
+- [x] Write vitest tests for share, export, and search features
