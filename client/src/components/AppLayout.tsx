@@ -18,6 +18,7 @@ import {
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
+import { ProfileSettingsModal } from "@/components/ProfileSettingsModal";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
