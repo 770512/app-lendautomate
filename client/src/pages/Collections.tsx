@@ -29,7 +29,6 @@ import {
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
-import { LoanCopilot } from '@/components/LoanCopilot';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -645,9 +644,7 @@ export default function Collections() {
 
       {/* Floating Loan Copilot */}
       {selectedLoanId !== null && (
-        <FloatingCopilot loanId={selectedLoanId}>
-          <LoanCopilot loanId={selectedLoanId} showTabs={false} />
-        </FloatingCopilot>
+        <FloatingCopilot loanId={selectedLoanId} />
       )}
     </div>
   );

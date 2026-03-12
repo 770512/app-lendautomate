@@ -2792,3 +2792,14 @@
 - [x] Personalise module defaults based on selected role
 - [x] Persist selected role to localStorage and apply to tour filtering
 - [x] Show role-specific welcome message and recommended first actions
+
+## Modular Copilot - Backend & UI Integration (IN PROGRESS)
+- [x] Add sendLoanMessage procedure to copilotRouter (loan context, system prompt, LLM call)
+- [x] Add getLoanSuggestedPrompts procedure to copilotRouter (stage-aware loan prompts)
+- [x] Register copilotRouter in appRouter as `copilot:`
+- [x] Update FloatingCopilot to support moduleType prop (deal | loan) with LoanCopilot rendering
+- [x] Fix FloatingCopilot children prop / loanId rendering for Collections & DelinquentLoans
+- [x] Verify Collections page copilot works end-to-end
+- [x] Verify DelinquentLoans page copilot works end-to-end
+- [x] Write vitest tests for new loan copilot procedures
+- [ ] Save checkpoint for modular copilot integration

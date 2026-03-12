@@ -1,34 +1,53 @@
 /**
  * Floating Copilot Chat Window
- * A prominent, draggable chat window for AI assistance on deal pages
+ * A prominent, draggable chat window for AI assistance.
+ * Supports both deal (underwriting) and loan (collections) module types.
  */
 
-import { useState, useRef, useEffect, useCallback } from 'react';
-import { X, Minimize2, Maximize2, MessageCircle, Sparkles } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { X, Minimize2, Maximize2, Sparkles, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DealCopilot } from '@/components/DealCopilot';
+import { LoanCopilot } from '@/components/LoanCopilot';
 import { cn } from '@/lib/utils';
 import { useCopilotQuery } from '@/contexts/CopilotQueryContext';
 
 const FLOATING_COPILOT_STORAGE_KEY = 'floating-copilot-state';
 
 interface FloatingCopilotProps {
+  /** Deal ID — renders DealCopilot when provided */
   dealId?: number;
-  context?: Record<string, any>;
+  /** Loan ID — renders LoanCopilot when provided */
+  loanId?: number;
+  context?: Record<string, unknown>;
   initialMessage?: string;
   onMessageSent?: () => void;
   className?: string;
 }
 
-export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent, className }: FloatingCopilotProps) {
+export function FloatingCopilot({
+  dealId,
+  loanId,
+  context,
+  initialMessage,
+  onMessageSent,
+  className,
+}: FloatingCopilotProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [position, setPosition] = useState({ x: typeof window !== 'undefined' ? Math.max(10, window.innerWidth - 520) : 20, y: 100 });
+  const [position, setPosition] = useState({
+    x: typeof window !== 'undefined' ? Math.max(10, window.innerWidth - 520) : 20,
+    y: 100,
+  });
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const windowRef = useRef<HTMLDivElement>(null);
   const { pendingQuery, setPendingQuery, setIsProcessing } = useCopilotQuery();
+
+  // Determine module type and title
+  const moduleType: 'deal' | 'loan' | 'none' = dealId ? 'deal' : loanId ? 'loan' : 'none';
+  const moduleTitle = moduleType === 'loan' ? 'Loan Copilot' : 'Deal Copilot';
 
   // Persist state to localStorage
   useEffect(() => {
@@ -39,7 +58,7 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
         setIsOpen(savedIsOpen);
         setIsMinimized(savedIsMinimized);
         setPosition(savedPosition);
-      } catch (e) {
+      } catch {
         // Ignore parse errors
       }
     }
@@ -47,60 +66,49 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
 
   // Save state to localStorage
   useEffect(() => {
-    localStorage.setItem(FLOATING_COPILOT_STORAGE_KEY, JSON.stringify({ isOpen, isMinimized, position }));
+    localStorage.setItem(
+      FLOATING_COPILOT_STORAGE_KEY,
+      JSON.stringify({ isOpen, isMinimized, position })
+    );
   }, [isOpen, isMinimized, position]);
 
   // Handle drag start
   const handleMouseDown = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).closest('button, textarea, input')) return;
-    
     setIsDragging(true);
     const rect = windowRef.current?.getBoundingClientRect();
     if (rect) {
-      setDragOffset({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-      });
+      setDragOffset({ x: e.clientX - rect.left, y: e.clientY - rect.top });
     }
   };
 
-  // Handle drag move
+  // Handle drag move / end
   useEffect(() => {
     if (!isDragging) return;
-
     const handleMouseMove = (e: MouseEvent) => {
-      setPosition({
-        x: e.clientX - dragOffset.x,
-        y: e.clientY - dragOffset.y,
-      });
+      setPosition({ x: e.clientX - dragOffset.x, y: e.clientY - dragOffset.y });
     };
-
-    const handleMouseUp = () => {
-      setIsDragging(false);
-    };
-
+    const handleMouseUp = () => setIsDragging(false);
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
-
     return () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
     };
   }, [isDragging, dragOffset]);
 
-  // Listen for pending queries from search bar
+  // Listen for pending queries from the search bar
   useEffect(() => {
     if (pendingQuery) {
-      // Open copilot and set pending message
       setIsOpen(true);
       setIsMinimized(false);
       setPendingMessage(pendingQuery.query);
-      // Clear the pending query after processing
       setPendingQuery(null);
       setIsProcessing(false);
     }
   }, [pendingQuery, setPendingQuery, setIsProcessing]);
 
+  // Trigger button (collapsed state)
   if (!isOpen) {
     return (
       <button
@@ -109,7 +117,7 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
           'fixed bottom-6 right-6 z-40 p-3 rounded-full bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-lg hover:shadow-xl transition-all hover:scale-110',
           className
         )}
-        title="Open AI Copilot"
+        title={`Open ${moduleTitle}`}
       >
         <Sparkles className="w-6 h-6" />
       </button>
@@ -129,11 +137,11 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
       {/* Header */}
       <div
         onMouseDown={handleMouseDown}
-        className="bg-gradient-to-r from-blue-600 to-blue-700 text-white p-4 flex items-center justify-between cursor-grab active:cursor-grabbing"
+        className="bg-gradient-to-r from-blue-600 to-blue-700 text-white p-4 flex items-center justify-between cursor-grab active:cursor-grabbing select-none"
       >
         <div className="flex items-center gap-2">
           <Sparkles className="w-5 h-5" />
-          <h3 className="font-semibold">Deal Copilot</h3>
+          <h3 className="font-semibold">{moduleTitle}</h3>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -142,11 +150,7 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
             onClick={() => setIsMinimized(!isMinimized)}
             className="text-white hover:bg-blue-600"
           >
-            {isMinimized ? (
-              <Maximize2 className="w-4 h-4" />
-            ) : (
-              <Minimize2 className="w-4 h-4" />
-            )}
+            {isMinimized ? <Maximize2 className="w-4 h-4" /> : <Minimize2 className="w-4 h-4" />}
           </Button>
           <Button
             variant="ghost"
@@ -162,9 +166,17 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
       {/* Content */}
       {!isMinimized && (
         <div className="flex-1 min-h-[400px] max-h-[600px] overflow-y-auto bg-white">
-          {dealId ? (
+          {moduleType === 'deal' && dealId ? (
             <DealCopilot
               dealId={dealId}
+              height="100%"
+              showTabs={false}
+              className="h-full"
+              pendingMessage={pendingMessage}
+            />
+          ) : moduleType === 'loan' && loanId ? (
+            <LoanCopilot
+              loanId={loanId}
               height="100%"
               showTabs={false}
               className="h-full"
@@ -174,17 +186,17 @@ export function FloatingCopilot({ dealId, context, initialMessage, onMessageSent
             <div className="h-full flex items-center justify-center text-gray-500">
               <div className="text-center p-4">
                 <MessageCircle className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">Open a deal to use Copilot</p>
+                <p className="text-sm">Open a deal or loan to use Copilot</p>
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* Minimized State */}
+      {/* Minimised bar */}
       {isMinimized && (
         <div className="bg-gray-50 p-3 text-center text-sm text-gray-600 border-t">
-          Click maximize to expand
+          Click maximise to expand
         </div>
       )}
     </div>

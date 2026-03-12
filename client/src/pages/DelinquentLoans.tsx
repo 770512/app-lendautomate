@@ -20,7 +20,6 @@ import {
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
-import { LoanCopilot } from '@/components/LoanCopilot';
 
 function fmt(val: number | string | null | undefined) {
   const n = parseFloat(String(val ?? "0"));
@@ -448,9 +447,7 @@ export default function DelinquentLoans() {
 
       {/* Floating Loan Copilot */}
       {selectedLoanId !== null && (
-        <FloatingCopilot loanId={selectedLoanId}>
-          <LoanCopilot loanId={selectedLoanId} showTabs={false} />
-        </FloatingCopilot>
+        <FloatingCopilot loanId={selectedLoanId} />
       )}
     </div>
   );

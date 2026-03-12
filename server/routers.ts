@@ -38,7 +38,7 @@ import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats, loans } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
@@ -2833,6 +2833,31 @@ export const appRouter = router({
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
   promptLibrary: promptLibraryRouter,
+  copilot: copilotRouter,
+  loans: router({
+    getById: protectedProcedure
+      .input(z.object({ loanId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        const tenantId = ctx.user.tenantId;
+        if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+        const rows = await db.select().from(loans).where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId))).limit(1);
+        if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Loan not found' });
+        const loan = rows[0];
+        return {
+          id: loan.id,
+          loanNumber: loan.loanNumber,
+          borrowerName: `${loan.borrowerFirstName ?? ''} ${loan.borrowerLastName ?? ''}`.trim() || 'Borrower',
+          borrowerEmail: loan.borrowerEmail ?? '',
+          currentDpd: loan.daysDelinquent ?? 0,
+          totalOwed: parseFloat(loan.currentPrincipal ?? '0') + parseFloat(loan.accruedInterest ?? '0'),
+          paymentHistory: loan.lastPaymentAmount ? `Last payment: $${parseFloat(loan.lastPaymentAmount).toLocaleString()}` : 'No recent payments',
+          currentStage: loan.status,
+          recoveryStrategy: null,
+        };
+      }),
+  }),
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
