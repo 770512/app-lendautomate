@@ -25,7 +25,11 @@ import {
   Clock,
   Video,
   ExternalLink,
+  RotateCcw,
+  CheckCircle2,
+  Compass,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ADDITIONAL_HELP_SECTIONS } from "./HelpPanel_Additional";
 
@@ -1213,6 +1217,163 @@ function collectVideos(help: PageHelp): VideoTutorial[] {
   return videos;
 }
 
+// ─── Tour Definitions ────────────────────────────────────────────────────────
+
+const AVAILABLE_TOURS = [
+  {
+    id: "dashboard-tour",
+    name: "Dashboard Overview",
+    description: "Learn the key metrics, pipeline summary, and quick actions on your dashboard.",
+    steps: 5,
+    icon: "🏠",
+    storageKey: "tour_dashboard_completed",
+  },
+  {
+    id: "leads-tour",
+    name: "Lead Management",
+    description: "How to capture, qualify, and convert leads into deals.",
+    steps: 4,
+    icon: "👤",
+    storageKey: "tour_leads_completed",
+  },
+  {
+    id: "deals-tour",
+    name: "Deal Pipeline",
+    description: "Navigate deal stages, conditions, documents, and stage transitions.",
+    steps: 5,
+    icon: "📋",
+    storageKey: "tour_deals_completed",
+  },
+  {
+    id: "deal-structuring-tour",
+    name: "Deal Structuring & Risk",
+    description: "Use the AI structuring panel, risk analysis, and comparison charts.",
+    steps: 6,
+    icon: "📊",
+    storageKey: "tour_structuring_completed",
+  },
+  {
+    id: "workspace-tour",
+    name: "Workspace & Documents",
+    description: "Upload, organise, and manage deal documents and conditions.",
+    steps: 4,
+    icon: "📁",
+    storageKey: "tour_workspace_completed",
+  },
+  {
+    id: "servicing-tour",
+    name: "Loan Servicing",
+    description: "Track active loans, record payments, and manage delinquencies.",
+    steps: 4,
+    icon: "💰",
+    storageKey: "tour_servicing_completed",
+  },
+];
+
+function ToursTab({ onClose }: { onClose: () => void }) {
+  const [completedTours, setCompletedTours] = useState<Record<string, boolean>>(() => {
+    const result: Record<string, boolean> = {};
+    for (const tour of AVAILABLE_TOURS) {
+      result[tour.id] = localStorage.getItem(tour.storageKey) === "true";
+    }
+    return result;
+  });
+
+  const handleRestartTour = (tour: typeof AVAILABLE_TOURS[0]) => {
+    // Clear the completion flag so the tour can be re-triggered
+    localStorage.removeItem(tour.storageKey);
+    // Also clear the general onboarding seen flag so the welcome modal shows
+    localStorage.removeItem(`onboarding_tour_${tour.id}_seen`);
+    setCompletedTours((prev) => ({ ...prev, [tour.id]: false }));
+    toast.success(`"${tour.name}" tour reset! Navigate to the relevant page to start it.`, {
+      duration: 4000,
+    });
+    onClose();
+  };
+
+  const handleResetAll = () => {
+    for (const tour of AVAILABLE_TOURS) {
+      localStorage.removeItem(tour.storageKey);
+      localStorage.removeItem(`onboarding_tour_${tour.id}_seen`);
+    }
+    // Also reset the main onboarding wizard
+    localStorage.removeItem("onboarding_wizard_completed");
+    localStorage.removeItem("onboarding_wizard_skipped");
+    setCompletedTours({});
+    toast.success("All tours reset! Refresh the page to restart the full onboarding experience.", {
+      duration: 5000,
+    });
+    onClose();
+  };
+
+  const completedCount = Object.values(completedTours).filter(Boolean).length;
+
+  return (
+    <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
+      {/* Progress summary */}
+      <div className="mb-5 rounded-lg bg-primary/5 border border-primary/15 p-4">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs font-semibold text-primary uppercase tracking-wide">Your Progress</p>
+          <span className="text-xs text-muted-foreground">{completedCount}/{AVAILABLE_TOURS.length} completed</span>
+        </div>
+        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+          <div
+            className="h-1.5 rounded-full bg-primary transition-all"
+            style={{ width: `${(completedCount / AVAILABLE_TOURS.length) * 100}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Tour list */}
+      <div className="space-y-3 mb-5">
+        {AVAILABLE_TOURS.map((tour) => {
+          const isDone = completedTours[tour.id];
+          return (
+            <div
+              key={tour.id}
+              className="flex items-start gap-3 p-3 rounded-lg border bg-card hover:bg-muted/30 transition-colors"
+            >
+              <span className="text-xl mt-0.5 shrink-0">{tour.icon}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="text-sm font-medium truncate">{tour.name}</p>
+                  {isDone && (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{tour.description}</p>
+                <p className="text-xs text-muted-foreground/60 mt-1">{tour.steps} steps</p>
+              </div>
+              <button
+                onClick={() => handleRestartTour(tour)}
+                className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                title={isDone ? "Restart this tour" : "Start this tour"}
+              >
+                <RotateCcw className="w-3 h-3" />
+                {isDone ? "Restart" : "Start"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Reset all */}
+      <div className="rounded-lg border border-dashed border-muted-foreground/30 p-4 text-center">
+        <Compass className="w-6 h-6 text-muted-foreground/40 mx-auto mb-2" />
+        <p className="text-xs text-muted-foreground mb-3">Want to restart the full onboarding experience from scratch?</p>
+        <button
+          onClick={handleResetAll}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-muted-foreground/30 text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors"
+        >
+          <RotateCcw className="w-3 h-3" />
+          Reset All Tours
+        </button>
+      </div>
+      <div className="h-6" />
+    </ScrollArea>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 interface HelpPanelProps {
@@ -1272,7 +1433,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           </div>
         </div>
 
-        {/* Tabs: Guide / Videos */}
+        {/* Tabs: Guide / Videos / Tours */}
         <Tabs defaultValue="guide" className="flex-1 flex flex-col overflow-hidden min-h-0 gap-0">
           <TabsList className="mx-5 mt-2 mb-2 shrink-0 h-8 w-auto self-start">
             <TabsTrigger value="guide" className="text-xs h-6 px-3 gap-1.5">
@@ -1287,6 +1448,10 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                   {allVideos.length}
                 </span>
               )}
+            </TabsTrigger>
+            <TabsTrigger value="tours" className="text-xs h-6 px-3 gap-1.5">
+              <Compass className="w-3 h-3" />
+              Tours
             </TabsTrigger>
           </TabsList>
 
@@ -1375,6 +1540,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
               )}
               <div className="h-6" />
             </ScrollArea>
+          </TabsContent>
+
+          {/* Tours Tab */}
+          <TabsContent value="tours" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
+            <ToursTab onClose={onClose} />
           </TabsContent>
         </Tabs>
 

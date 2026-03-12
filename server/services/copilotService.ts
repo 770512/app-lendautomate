@@ -38,7 +38,7 @@ export interface DealContext {
   }>;
 }
 
-export interface CopilotMessage extends Message {
+export interface CopilotMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
@@ -125,14 +125,22 @@ export async function sendCopilotMessage(
       messages,
     });
 
-    const assistantMessage = response.choices[0]?.message?.content || 'Unable to generate response';
+    const rawContent = response.choices[0]?.message?.content;
+    const assistantMessage = typeof rawContent === 'string' ? rawContent : 'Unable to generate response';
+
+    const rawUsage = response.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number; inputTokens?: number; outputTokens?: number; totalTokens?: number; } | undefined;
+    const usage = rawUsage ? {
+      inputTokens: rawUsage.inputTokens ?? rawUsage.prompt_tokens ?? 0,
+      outputTokens: rawUsage.outputTokens ?? rawUsage.completion_tokens ?? 0,
+      totalTokens: rawUsage.totalTokens ?? rawUsage.total_tokens ?? 0,
+    } : undefined;
 
     return {
       success: true,
       message: assistantMessage,
       conversationId: `conv-${dealContext.dealId}-${Date.now()}`,
       timestamp: new Date(),
-      usage: response.usage,
+      usage,
     };
   } catch (error) {
     console.error('Copilot error:', error);

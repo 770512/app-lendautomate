@@ -2,7 +2,9 @@ import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
+import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Clock, GraduationCap, TrendingDown, SkipForward, BarChart3 } from "lucide-react";
+import { getOnboardingDropOffStats } from "@/lib/onboardingAnalytics";
+import { useMemo } from "react";
 import { formatDistanceToNow } from "date-fns";
 
 function StatCard({
@@ -31,6 +33,7 @@ function StatCard({
 
 export default function SuperAdminDashboard() {
   const { data: stats, isLoading } = trpc.superAdmin.getDashboardStats.useQuery();
+  const onboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
 
   return (
     <SuperAdminLayout>
@@ -159,6 +162,122 @@ export default function SuperAdminDashboard() {
                   </div>
                 </CardContent>
               </Card>
+            </div>
+
+            {/* Onboarding Analytics */}
+            <div className="mb-8">
+              <div className="flex items-center gap-2 mb-4">
+                <GraduationCap className="w-4 h-4 text-violet-400" />
+                <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Onboarding Analytics</h2>
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Total Sessions</p>
+                        <p className="text-3xl font-bold text-white mt-1">{onboardingStats.totalSessions}</p>
+                        <p className="text-xs text-slate-500 mt-1">unique onboarding starts</p>
+                      </div>
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-violet-600">
+                        <BarChart3 className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Completion Rate</p>
+                        <p className="text-3xl font-bold text-white mt-1">{onboardingStats.completionRate}%</p>
+                        <p className="text-xs text-slate-500 mt-1">{onboardingStats.completedSessions} completed</p>
+                      </div>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        onboardingStats.completionRate >= 70 ? 'bg-emerald-600' :
+                        onboardingStats.completionRate >= 40 ? 'bg-amber-600' : 'bg-red-600'
+                      }`}>
+                        <CheckCircle2 className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Skipped</p>
+                        <p className="text-3xl font-bold text-white mt-1">{onboardingStats.skippedSessions}</p>
+                        <p className="text-xs text-slate-500 mt-1">users skipped onboarding</p>
+                      </div>
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-amber-600">
+                        <SkipForward className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Highest Drop-off</p>
+                        {onboardingStats.dropOffByStep.length > 0 ? (() => {
+                          const worst = onboardingStats.dropOffByStep[0];
+                          return (
+                            <>
+                              <p className="text-lg font-bold text-white mt-1 truncate max-w-[120px]" title={worst.stepId}>{worst.stepId}</p>
+                              <p className="text-xs text-red-400 mt-1">{worst.dropOffRate}% drop-off</p>
+                            </>
+                          );
+                        })() : (
+                          <p className="text-sm text-slate-500 mt-2">No data yet</p>
+                        )}
+                      </div>
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-red-600">
+                        <TrendingDown className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+              {onboardingStats.dropOffByStep.length > 0 ? (
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm text-slate-300 font-medium">Step-by-Step Drop-off Analysis</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
+                      {onboardingStats.dropOffByStep.map((step) => (
+                        <div key={step.stepId} className="flex items-center gap-3">
+                          <span className="text-xs text-slate-400 w-36 flex-shrink-0 truncate" title={step.stepId}>{step.stepId}</span>
+                          <div className="flex-1 bg-slate-800 rounded-full h-2 overflow-hidden">
+                            <div
+                              className={`h-2 rounded-full transition-all ${
+                                step.dropOffRate >= 60 ? 'bg-red-500' :
+                                step.dropOffRate >= 30 ? 'bg-amber-500' : 'bg-emerald-500'
+                              }`}
+                              style={{ width: `${step.dropOffRate}%` }}
+                            />
+                          </div>
+                          <span className={`text-xs font-medium w-12 text-right flex-shrink-0 ${
+                            step.dropOffRate >= 60 ? 'text-red-400' :
+                            step.dropOffRate >= 30 ? 'text-amber-400' : 'text-emerald-400'
+                          }`}>{step.dropOffRate}%</span>
+                          <span className="text-xs text-slate-500 w-20 text-right flex-shrink-0">{step.completions}/{step.views} done</span>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="py-8 text-center">
+                    <GraduationCap className="w-8 h-8 text-slate-600 mx-auto mb-2" />
+                    <p className="text-sm text-slate-500">No onboarding data collected yet.</p>
+                    <p className="text-xs text-slate-600 mt-1">Data appears here once users begin the onboarding flow.</p>
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             {/* Recent Audit Log */}

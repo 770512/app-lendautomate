@@ -1,12 +1,8 @@
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { type ReactNode, useState, useEffect } from "react";
+import { type ReactNode, useState } from "react";
 import { HelpPanel, HelpButton } from "@/components/HelpPanel";
 import { HelpProvider, useHelp } from "@/contexts/HelpContext";
-import { OnboardingProvider, useOnboarding } from "@/contexts/OnboardingContext";
-import { OnboardingFlow } from "@/components/OnboardingFlow";
-import { onboardingSteps } from "@/config/onboarding-tours";
-import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -314,28 +310,12 @@ function saveCollapsed(state: Record<string, boolean>) {
   try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(state)); } catch { /* noop */ }
 }
 
-function AppLayoutInnerContent({ children }: { children: ReactNode }) {
+function AppLayoutInner({ children }: { children: ReactNode }) {
   const { localUser, clearLocalAuth } = useLocalAuth();
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
   const { helpOpen, openHelp, closeHelp } = useHelp();
-  const { showOnboarding, completeOnboarding } = useOnboarding();
-  const [displayOnboarding, setDisplayOnboarding] = useState(false);
-
-  // Show onboarding only on dashboard after first login
-  useEffect(() => {
-    if (showOnboarding && location === '/dashboard') {
-      setDisplayOnboarding(true);
-    }
-  }, [showOnboarding, location]);
-
-  // Setup keyboard shortcuts
-  useKeyboardShortcuts({
-    onHelp: openHelp,
-    onToggleSidebar: () => setSidebarOpen(!sidebarOpen),
-    onEscape: closeHelp,
-  });
 
   // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {
@@ -446,17 +426,6 @@ function AppLayoutInnerContent({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      {/* User onboarding flow — shown for first-time users */}
-      {displayOnboarding && (
-        <OnboardingFlow
-          steps={onboardingSteps}
-          onComplete={() => {
-            completeOnboarding();
-            setDisplayOnboarding(false);
-          }}
-          showOnboarding={displayOnboarding}
-        />
-      )}
       {/* Onboarding wizard overlay — shown for new tenants on first login */}
       {showWizard && (
         <OnboardingWizard
@@ -608,14 +577,6 @@ function AppLayoutInnerContent({ children }: { children: ReactNode }) {
       {/* Global Help Panel */}
       <HelpPanel open={helpOpen} onClose={closeHelp} />
     </div>
-  );
-}
-
-function AppLayoutInner({ children }: { children: ReactNode }) {
-  return (
-    <OnboardingProvider>
-      <AppLayoutInnerContent>{children}</AppLayoutInnerContent>
-    </OnboardingProvider>
   );
 }
 
