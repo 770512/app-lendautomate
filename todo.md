@@ -2850,3 +2850,14 @@
 - [ ] Monitor onboarding adoption metrics
 - [ ] Set up support ticket tracking for help requests
 - [ ] Create admin dashboard for onboarding analytics
+
+
+## Analytics Tracking & Video Tutorials (v1.1)
+
+- [ ] Implement analytics tracking for tour completion rates
+- [ ] Track help article views and search queries
+- [ ] Create analytics dashboard to visualize onboarding metrics
+- [ ] Add video tutorial configuration system
+- [ ] Create video tutorial embeds for Dashboard, Leads, Deal Structuring
+- [ ] Integrate contextual help tooltips on complex form fields (LTV, DSCR)
+- [ ] Test analytics data collection and reporting
