@@ -143,9 +143,9 @@ export const GuidedTour: React.FC<GuidedTourProps> = ({
       <div
         className="fixed z-50 bg-white rounded-lg shadow-xl p-6 max-w-sm pointer-events-auto"
         style={{
-          top: `${tooltipPosition.top}px`,
-          left: `${tooltipPosition.left}px`,
-          transform: 'translate(-50%, -50%)',
+          top: highlightElement ? `${tooltipPosition.top}px` : '50%',
+          left: highlightElement ? `${tooltipPosition.left}px` : '50%',
+          transform: highlightElement ? 'translate(-50%, -50%)' : 'translate(-50%, -50%)',
         }}
       >
         {/* Close button */}
