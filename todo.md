@@ -2803,3 +2803,15 @@
 - [x] Verify DelinquentLoans page copilot works end-to-end
 - [x] Write vitest tests for new loan copilot procedures
 - [ ] Save checkpoint for modular copilot integration
+
+## Copilot - useLoanContext Wire, Copy Button, Conversation Persistence
+- [x] Wire useLoanContext to trpc.loans.getById (fix input param name)
+- [ ] Verify LoanCopilot loads real loan data end-to-end in Collections page
+- [x] Add Copy-to-Clipboard button on LoanCopilot assistant messages
+- [ ] Add copilot_conversations table to DB schema (loanId, userId, messages JSON, updatedAt)
+- [ ] Add migration SQL and apply via webdev_execute_sql
+- [ ] Add copilot.saveLoanConversation and copilot.getLoanConversation tRPC procedures
+- [ ] Wire LoanCopilot to load saved conversation on mount
+- [ ] Wire LoanCopilot to save conversation after each assistant response
+- [ ] Write vitest tests for conversation persistence procedures
+- [ ] Save checkpoint

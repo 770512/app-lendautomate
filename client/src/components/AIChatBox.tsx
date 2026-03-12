@@ -2,9 +2,10 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-import { Loader2, Send, User, Sparkles } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { Loader2, Send, User, Sparkles, Copy, Check } from "lucide-react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Streamdown } from "streamdown";
+import { toast } from "sonner";
 
 /**
  * Message type matching server-side LLM Message interface
@@ -13,6 +14,19 @@ export type Message = {
   role: "system" | "user" | "assistant";
   content: string;
 };
+
+/** Hook for copy-to-clipboard with a transient checkmark */
+function useCopyToClipboard(timeout = 1500) {
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const copy = useCallback((text: string, index: number) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedIndex(index);
+      toast.success('Copied to clipboard');
+      setTimeout(() => setCopiedIndex(null), timeout);
+    }).catch(() => toast.error('Failed to copy'));
+  }, [timeout]);
+  return { copiedIndex, copy };
+}
 
 export type AIChatBoxProps = {
   /**
@@ -125,6 +139,7 @@ export function AIChatBox({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputAreaRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { copiedIndex, copy } = useCopyToClipboard();
 
   // Filter out system messages
   const displayMessages = messages.filter((msg) => msg.role !== "system");
@@ -254,16 +269,27 @@ export function AIChatBox({
 
                     <div
                       className={cn(
-                        "max-w-[80%] rounded-lg px-4 py-2.5",
+                        "max-w-[80%] rounded-lg px-4 py-2.5 group relative",
                         message.role === "user"
                           ? "bg-primary text-primary-foreground"
                           : "bg-muted text-foreground"
                       )}
                     >
                       {message.role === "assistant" ? (
-                        <div className="prose prose-sm dark:prose-invert max-w-none">
-                          <Streamdown>{message.content}</Streamdown>
-                        </div>
+                        <>
+                          <div className="prose prose-sm dark:prose-invert max-w-none">
+                            <Streamdown>{message.content}</Streamdown>
+                          </div>
+                          <button
+                            onClick={() => copy(message.content, index)}
+                            title="Copy to clipboard"
+                            className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground"
+                          >
+                            {copiedIndex === index
+                              ? <Check className="size-3.5 text-green-500" />
+                              : <Copy className="size-3.5" />}
+                          </button>
+                        </>
                       ) : (
                         <p className="whitespace-pre-wrap text-sm">
                           {message.content}

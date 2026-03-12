@@ -7,8 +7,8 @@ import { protectedProcedure, router } from '../_core/trpc';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans } from '../../drizzle/schema';
-import { eq } from 'drizzle-orm';
+import { deals, loans, copilotConversations } from '../../drizzle/schema';
+import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 
 export const copilotRouter = router({
@@ -277,6 +277,99 @@ Help draft professional borrower communications when requested.`;
         if (error instanceof TRPCError) throw error;
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Failed to get loan suggested prompts' });
       }
+    }),
+
+  /**
+   * Save (upsert) a loan copilot conversation for the current user.
+   * Creates a new record on first save; updates messages and turnCount on subsequent saves.
+   */
+  saveLoanConversation: protectedProcedure
+    .input(
+      z.object({
+        loanId: z.number().int().positive(),
+        messages: z.array(
+          z.object({
+            role: z.enum(['system', 'user', 'assistant']),
+            content: z.string(),
+          })
+        ),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const turnCount = input.messages.filter(m => m.role === 'user').length;
+
+      // Check if a conversation already exists for this user + loan
+      const existing = await db
+        .select({ id: copilotConversations.id })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.userId, ctx.user.id),
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.contextType, 'loan'),
+            eq(copilotConversations.contextId, input.loanId)
+          )
+        )
+        .limit(1);
+
+      if (existing.length > 0) {
+        await db
+          .update(copilotConversations)
+          .set({ messages: input.messages, turnCount })
+          .where(eq(copilotConversations.id, existing[0].id));
+        return { success: true, id: existing[0].id, action: 'updated' as const };
+      } else {
+        const [result] = await db.insert(copilotConversations).values({
+          tenantId: ctx.user.tenantId,
+          userId: ctx.user.id,
+          contextType: 'loan',
+          contextId: input.loanId,
+          messages: input.messages,
+          turnCount,
+        });
+        return { success: true, id: (result as any).insertId as number, action: 'created' as const };
+      }
+    }),
+
+  /**
+   * Load the saved copilot conversation for the current user and loan.
+   * Returns null if no conversation exists yet.
+   */
+  getLoanConversation: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const rows = await db
+        .select()
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.userId, ctx.user.id),
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.contextType, 'loan'),
+            eq(copilotConversations.contextId, input.loanId)
+          )
+        )
+        .limit(1);
+
+      if (!rows.length) return { conversation: null };
+
+      const row = rows[0];
+      return {
+        conversation: {
+          id: row.id,
+          messages: row.messages as Array<{ role: string; content: string }>,
+          turnCount: row.turnCount,
+          updatedAt: row.updatedAt,
+        },
+      };
     }),
 
   /**

@@ -3816,3 +3816,29 @@ export const onboardingStats = mysqlTable("onboarding_stats", {
 ]);
 export type OnboardingStats = typeof onboardingStats.$inferSelect;
 export type InsertOnboardingStats = typeof onboardingStats.$inferInsert;
+
+// ─────────────────────────────────────────────
+// COPILOT CONVERSATION PERSISTENCE
+// ─────────────────────────────────────────────
+export const copilotConversations = mysqlTable("copilot_conversations", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  /** The entity this conversation is about: 'loan' | 'deal' */
+  contextType: varchar("contextType", { length: 20 }).notNull().default("loan"),
+  /** ID of the loan or deal */
+  contextId: int("contextId").notNull(),
+  /** Full message history as JSON array of {role, content} objects */
+  messages: json("messages").notNull().$type<Array<{ role: string; content: string }>>(),
+  /** Total number of user turns in the conversation */
+  turnCount: int("turnCount").notNull().default(0),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_copilot_conv_tenantId").on(t.tenantId),
+  index("idx_copilot_conv_userId").on(t.userId),
+  index("idx_copilot_conv_contextType_contextId").on(t.contextType, t.contextId),
+  index("idx_copilot_conv_updatedAt").on(t.updatedAt),
+]);
+export type CopilotConversation = typeof copilotConversations.$inferSelect;
+export type InsertCopilotConversation = typeof copilotConversations.$inferInsert;
