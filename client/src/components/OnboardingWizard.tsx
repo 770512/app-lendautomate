@@ -150,6 +150,7 @@ export function OnboardingWizard({ tenantName: initialName, onComplete }: Onboar
 
   const completeMutation = trpc.onboarding.complete.useMutation();
   const inviteMutation = trpc.onboarding.inviteUser.useMutation();
+  const reportStatsMutation = trpc.onboarding.reportStats.useMutation();
   const utils = trpc.useUtils();
 
   const roleOption = ROLE_OPTIONS.find((r) => r.id === selectedRole);
@@ -181,6 +182,16 @@ export function OnboardingWizard({ tenantName: initialName, onComplete }: Onboar
         localStorage.setItem("onboarding_role", selectedRole);
         localStorage.setItem("onboarding_completed_at", new Date().toISOString());
       }
+      // Report wizard completion stats to server
+      try {
+        await reportStatsMutation.mutateAsync({
+          tourName: `wizard_${selectedRole ?? "unknown"}`,
+          sessionsStarted: 1,
+          sessionsCompleted: 1,
+          sessionsSkipped: 0,
+          stepDropOff: {},
+        });
+      } catch { /* non-critical — don't block completion */ }
       await utils.onboarding.getStatus.invalidate();
       toast.success("Setup complete! Welcome to LendAutomate.");
       onComplete();

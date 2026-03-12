@@ -316,6 +316,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
   const { helpOpen, openHelp, closeHelp } = useHelp();
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {
@@ -529,7 +530,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={() => toast.info("Profile settings coming soon")}>
+              <DropdownMenuItem onClick={() => setProfileOpen(true)}>
                 <Settings className="w-4 h-4 mr-2" />Profile Settings
               </DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -576,6 +577,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
       </div>
       {/* Global Help Panel */}
       <HelpPanel open={helpOpen} onClose={closeHelp} />
+      <ProfileSettingsModal
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        userName={displayUser?.name}
+        userEmail={displayUser?.email}
+        userRole={localUser?.role}
+      />
     </div>
   );
 }

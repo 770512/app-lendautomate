@@ -28,6 +28,10 @@ import {
   RotateCcw,
   CheckCircle2,
   Compass,
+  Sparkles,
+  Zap,
+  Bug,
+  Star,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -1426,6 +1430,100 @@ function ToursTab({ onClose }: { onClose: () => void }) {
   );
 }
 
+// ─── What's New Tab ─────────────────────────────────────────────────────────
+
+const CHANGELOG: Array<{
+  version: string;
+  date: string;
+  type: "feature" | "improvement" | "fix";
+  title: string;
+  description: string;
+}> = [
+  { version: "v1.4.0", date: "Mar 2026", type: "feature", title: "Role-Based Onboarding Wizard", description: "New 5-step setup wizard with role selector (Loan Officer, Admin, Investor) that personalises module defaults and tour recommendations." },
+  { version: "v1.4.0", date: "Mar 2026", type: "feature", title: "What's New Changelog Panel", description: "This panel! Stay informed about new features and improvements without re-running the full onboarding tour." },
+  { version: "v1.4.0", date: "Mar 2026", type: "feature", title: "Profile Settings with Change Role", description: "Update your role preference anytime from the sidebar user menu to re-trigger module defaults and tour recommendations." },
+  { version: "v1.3.0", date: "Feb 2026", type: "feature", title: "Onboarding Analytics Dashboard", description: "Super Admins can now view tour completion rates, step drop-off analysis, and session trends in the Admin panel." },
+  { version: "v1.3.0", date: "Feb 2026", type: "feature", title: "Daily Onboarding Alert Cron", description: "Automated daily check that notifies admins when the onboarding completion rate drops below 70%." },
+  { version: "v1.3.0", date: "Feb 2026", type: "improvement", title: "Mobile-Responsive Onboarding Modal", description: "Onboarding wizard now scales properly on mobile devices with 44px touch-friendly buttons and stacked layout." },
+  { version: "v1.2.0", date: "Feb 2026", type: "feature", title: "Guided Tours in Help Panel", description: "Six interactive guided tours (Dashboard, Leads, Deal Structuring, Workspace, Servicing, Documents) accessible from the Tours tab." },
+  { version: "v1.2.0", date: "Feb 2026", type: "feature", title: "Contextual Form Help Tooltips", description: "30+ inline help tooltips on complex lending fields (LTV, DSCR, DTI) to reduce support tickets for technical concepts." },
+  { version: "v1.2.0", date: "Feb 2026", type: "feature", title: "Video Tutorial Library", description: "12 video tutorials covering all major features, accessible from the Videos tab in this Help panel." },
+  { version: "v1.1.0", date: "Jan 2026", type: "feature", title: "Interactive Risk Comparison Charts", description: "Three interactive charts (Bar, Line, Radar) comparing default probability, approval odds, and LTV across all loan structure alternatives." },
+  { version: "v1.1.0", date: "Jan 2026", type: "fix", title: "Risk Analysis Error Fix", description: "Fixed runtime crash on Deal Detail page caused by unprotected .reduce() calls on empty structure arrays." },
+  { version: "v1.0.0", date: "Dec 2025", type: "feature", title: "Platform Launch", description: "Initial release of LendAutomate — Private Lending Platform with deal origination, loan servicing, fund management, and e-sign workflows." },
+];
+
+const TYPE_CONFIG = {
+  feature: { label: "New", icon: Star, color: "bg-blue-100 text-blue-700 border-blue-200" },
+  improvement: { label: "Improved", icon: Zap, color: "bg-amber-100 text-amber-700 border-amber-200" },
+  fix: { label: "Fixed", icon: Bug, color: "bg-green-100 text-green-700 border-green-200" },
+};
+
+function WhatsNewTab() {
+  const [filter, setFilter] = useState<"all" | "feature" | "improvement" | "fix">("all");
+  const filtered = filter === "all" ? CHANGELOG : CHANGELOG.filter((c) => c.type === filter);
+
+  return (
+    <ScrollArea className="flex-1 px-5 py-4 h-full overflow-hidden">
+      {/* Filter buttons */}
+      <div className="flex gap-1.5 mb-4 flex-wrap">
+        {(["all", "feature", "improvement", "fix"] as const).map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            className={`text-xs px-2.5 py-1 rounded-full border transition-colors capitalize ${
+              filter === f
+                ? "bg-primary text-primary-foreground border-primary"
+                : "bg-background text-muted-foreground border-border hover:bg-muted"
+            }`}
+          >
+            {f === "all" ? "All Updates" : f === "feature" ? "New Features" : f === "improvement" ? "Improvements" : "Bug Fixes"}
+          </button>
+        ))}
+      </div>
+
+      {/* Changelog entries grouped by version */}
+      {(() => {
+        const versions = [...new Set(filtered.map((c) => c.version))];
+        return versions.map((version) => {
+          const entries = filtered.filter((c) => c.version === version);
+          const date = entries[0]?.date ?? "";
+          return (
+            <div key={version} className="mb-6">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded">{version}</span>
+                <span className="text-xs text-muted-foreground">{date}</span>
+                <div className="flex-1 h-px bg-border" />
+              </div>
+              <div className="space-y-3">
+                {entries.map((entry, i) => {
+                  const cfg = TYPE_CONFIG[entry.type];
+                  const Icon = cfg.icon;
+                  return (
+                    <div key={i} className="flex gap-3 p-3 rounded-lg border bg-card hover:bg-muted/30 transition-colors">
+                      <div className={`mt-0.5 w-5 h-5 rounded flex items-center justify-center shrink-0 border ${cfg.color}`}>
+                        <Icon className="w-3 h-3" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-medium">{entry.title}</span>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded border font-medium ${cfg.color}`}>{cfg.label}</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{entry.description}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        });
+      })()}
+      <div className="h-6" />
+    </ScrollArea>
+  );
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 interface HelpPanelProps {
@@ -1504,6 +1602,10 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
             <TabsTrigger value="tours" className="text-xs h-6 px-3 gap-1.5">
               <Compass className="w-3 h-3" />
               Tours
+            </TabsTrigger>
+            <TabsTrigger value="whats-new" className="text-xs h-6 px-3 gap-1.5">
+              <Sparkles className="w-3 h-3" />
+              What's New
             </TabsTrigger>
           </TabsList>
 
@@ -1597,6 +1699,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           {/* Tours Tab */}
           <TabsContent value="tours" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
             <ToursTab onClose={onClose} />
+          </TabsContent>
+
+          {/* What's New Tab */}
+          <TabsContent value="whats-new" className="flex-1 overflow-hidden mt-0 data-[state=active]:flex data-[state=active]:flex-col min-h-0">
+            <WhatsNewTab />
           </TabsContent>
         </Tabs>
 

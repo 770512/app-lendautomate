@@ -38,7 +38,7 @@ import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
 import { getLoanStats } from "./servicing.db";
 import { getDb } from "./db";
-import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog } from "../drizzle/schema";
+import { eSignEnvelopes, dealDocuments, deals, tenantProducts, tenants, users, platformConfig, tenantSubscriptions, subscriptionPlans, tenantSettings, brokerDealSubmissions, feeReceiptLog, feeReminderLog, onboardingStats } from "../drizzle/schema";
 import { randomBytes, createHash } from "crypto";
 import { sendEmail, buildUserInviteEmail, buildInviteReminderEmail, type EmailAttachment } from "./_core/email";
 import { and, eq, inArray as drizzleInArray, desc, asc, or, like, gte, lte, sql as drizzleSql } from "drizzle-orm";
@@ -2924,6 +2924,58 @@ export const appRouter = router({
         }
         return { success: true };
       }),
+    reportStats: protectedProcedure
+      .input(z.object({
+        tourName: z.string().min(1).max(100),
+        sessionsStarted: z.number().int().min(0).default(0),
+        sessionsCompleted: z.number().int().min(0).default(0),
+        sessionsSkipped: z.number().int().min(0).default(0),
+        stepDropOff: z.record(z.string(), z.number()).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) return { success: false };
+        // Upsert: update existing row for this tenant+user+tourName, or insert new
+        const existing = await db.select({ id: onboardingStats.id })
+          .from(onboardingStats)
+          .where(and(
+            ctx.user.tenantId ? eq(onboardingStats.tenantId, ctx.user.tenantId) : drizzleSql`1=1`,
+            eq(onboardingStats.userId, ctx.user.id),
+            eq(onboardingStats.tourName, input.tourName),
+          ))
+          .limit(1);
+        if (existing.length > 0) {
+          await db.update(onboardingStats)
+            .set({
+              sessionsStarted: drizzleSql`${onboardingStats.sessionsStarted} + ${input.sessionsStarted}`,
+              sessionsCompleted: drizzleSql`${onboardingStats.sessionsCompleted} + ${input.sessionsCompleted}`,
+              sessionsSkipped: drizzleSql`${onboardingStats.sessionsSkipped} + ${input.sessionsSkipped}`,
+              stepDropOff: input.stepDropOff ?? null,
+            })
+            .where(eq(onboardingStats.id, existing[0].id));
+        } else {
+          await db.insert(onboardingStats).values({
+            tenantId: ctx.user.tenantId ?? null,
+            userId: ctx.user.id,
+            tourName: input.tourName,
+            sessionsStarted: input.sessionsStarted,
+            sessionsCompleted: input.sessionsCompleted,
+            sessionsSkipped: input.sessionsSkipped,
+            stepDropOff: input.stepDropOff ?? null,
+          });
+        }
+        return { success: true };
+      }),
+    getDropOffStats: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) return { rows: [] };
+      const rows = await db.select()
+        .from(onboardingStats)
+        .where(eq(onboardingStats.tenantId, ctx.user.tenantId))
+        .orderBy(desc(onboardingStats.createdAt))
+        .limit(100);
+      return { rows };
+    }),
     resendInvite: protectedProcedure
       .input(z.object({ userId: z.number(), origin: z.string().url() }))
       .mutation(async ({ ctx, input }) => {
