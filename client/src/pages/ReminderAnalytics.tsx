@@ -81,6 +81,7 @@ export default function ReminderAnalytics() {
   const [days, setDays] = useState(30);
   const [csvFetching, setCsvFetching] = useState(false);
   const [showSnoozeOverlay, setShowSnoozeOverlay] = useState(true);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const { data, isLoading, refetch, isFetching } = trpc.esign.getReminderAnalytics.useQuery(
     { days }, { staleTime: 60_000 }
@@ -122,8 +123,10 @@ export default function ReminderAnalytics() {
     setCsvFetching(true);
     try {
       const result = await fetchCsv();
-      if (result.data) {
-        const blob = new Blob([result.data as string], { type: "text/csv" });
+      const rawData = result.data as unknown;
+      if (rawData) {
+        const csvText = typeof rawData === "string" ? rawData : (rawData as any)?.csv ?? "";
+        const blob = new Blob([csvText], { type: "text/csv" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -273,9 +276,19 @@ export default function ReminderAnalytics() {
                   const avgPct      = rollingAvg !== undefined
                     ? Math.min(100, Math.round((rollingAvg / maxDailyTotal) * 100))
                     : null;
+                  const isSelected  = selectedDate === d.date;
 
                   return (
-                    <div key={d.date} className="flex items-center gap-2 text-sm">
+                    <div
+                      key={d.date}
+                      className={`flex items-center gap-2 text-sm rounded cursor-pointer transition-colors px-1 -mx-1 ${
+                        isSelected
+                          ? "bg-primary/10 ring-1 ring-primary/30"
+                          : "hover:bg-muted/50"
+                      }`}
+                      onClick={() => setSelectedDate(isSelected ? null : d.date)}
+                      title={isSelected ? "Click to clear filter" : `Filter leaderboard to ${d.date}`}
+                    >
                       {/* Date */}
                       <span className="w-24 text-muted-foreground shrink-0 text-xs">{d.date}</span>
 
@@ -353,7 +366,25 @@ export default function ReminderAnalytics() {
       {/* Top envelopes */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Most Reminded Envelopes</CardTitle>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-base">
+              Most Reminded Envelopes
+              {selectedDate && (
+                <span className="ml-2 text-sm font-normal text-muted-foreground">
+                  — {selectedDate}
+                </span>
+              )}
+            </CardTitle>
+            {selectedDate && (
+              <button
+                onClick={() => setSelectedDate(null)}
+                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+              >
+                <span className="inline-block w-3 h-3 rounded-full bg-primary/20 text-primary text-center leading-3">×</span>
+                Clear filter
+              </button>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -368,7 +399,14 @@ export default function ReminderAnalytics() {
             </p>
           ) : (
             <div className="space-y-3">
-              {(data!.topEnvelopes as any[]).map((env: any, idx: number) => (
+              {(data!.topEnvelopes as any[])
+              .filter((env: any) => {
+                if (!selectedDate) return true;
+                // Filter to envelopes that had a reminder on the selected date
+                const dates: string[] = env.reminderDates ?? [];
+                return dates.some((rd) => rd.startsWith(selectedDate));
+              })
+              .map((env: any, idx: number) => (
                 <div
                   key={env.id ?? idx}
                   className="flex items-center justify-between py-2 border-b last:border-0"

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ import {
   ChevronUp,
   Clock,
   RefreshCw,
+  X,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -220,6 +222,13 @@ function IntegrationCard({
   const [expanded, setExpanded] = useState(false);
   const [webhookTestResult, setWebhookTestResult] = useState<{ success: boolean; status: string; message: string } | null>(null);
   const [showEventLog, setShowEventLog] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<{
+    id: number;
+    eventType: string;
+    envelopeId: string | null;
+    payload: unknown;
+    receivedAt: Date;
+  } | null>(null);
 
   const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
     { provider: "dropbox_sign" },
@@ -469,7 +478,12 @@ function IntegrationCard({
               ) : (
                 <div className="divide-y divide-border/30">
                   {webhookEventLog.data.map((evt) => (
-                    <div key={evt.id} className="flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20">
+                    <button
+                      key={evt.id}
+                      className="w-full flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20 cursor-pointer text-left transition-colors"
+                      onClick={() => setSelectedEvent(evt)}
+                      title="Click to view full payload"
+                    >
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-medium whitespace-nowrap">
                         {evt.eventType}
                       </span>
@@ -481,7 +495,7 @@ function IntegrationCard({
                       <span className="ml-auto text-muted-foreground whitespace-nowrap">
                         {new Date(evt.receivedAt).toLocaleString()}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -496,6 +510,51 @@ function IntegrationCard({
         onClose={() => setConfigOpen(false)}
         onSaved={onRefresh}
       />
+
+      {/* Webhook event payload drawer */}
+      <Sheet open={!!selectedEvent} onOpenChange={(v) => !v && setSelectedEvent(null)}>
+        <SheetContent side="right" className="w-full sm:max-w-xl overflow-y-auto">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="flex items-center gap-2 text-base">
+              <span className="inline-flex items-center px-2 py-0.5 rounded bg-primary/10 text-primary font-mono text-sm">
+                {selectedEvent?.eventType}
+              </span>
+              Webhook Payload
+            </SheetTitle>
+            <SheetDescription className="text-xs">
+              {selectedEvent?.envelopeId && (
+                <span className="font-mono">Envelope: {selectedEvent.envelopeId}</span>
+              )}
+              {selectedEvent?.receivedAt && (
+                <span className="ml-2 text-muted-foreground">
+                  · {new Date(selectedEvent.receivedAt).toLocaleString()}
+                </span>
+              )}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="rounded-md bg-muted/50 border border-border/40 overflow-auto max-h-[70vh]">
+            {selectedEvent?.payload ? (
+              <pre className="p-4 text-xs font-mono whitespace-pre-wrap break-all text-foreground">
+                {JSON.stringify(selectedEvent.payload, null, 2)}
+              </pre>
+            ) : (
+              <div className="p-6 text-center text-xs text-muted-foreground">
+                No raw payload stored for this event.
+              </div>
+            )}
+          </div>
+          <div className="mt-4 flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => {
+              if (selectedEvent?.payload) {
+                navigator.clipboard.writeText(JSON.stringify(selectedEvent.payload, null, 2));
+                toast.success("Payload copied to clipboard");
+              }
+            }}>
+              Copy JSON
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

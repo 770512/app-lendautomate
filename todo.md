@@ -2956,3 +2956,8 @@
 - [ ] webhook_events DB table for Dropbox Sign events
 - [ ] Store verified Dropbox Sign webhook events in webhook_events table
 - [ ] Show last 20 webhook events in Integrations panel for Dropbox Sign
+
+## Sprint — Webhook Drawer, Chart Drill-down, SMS Test
+- [ ] Webhook event detail drawer in IntegrationSettings event log
+- [ ] Reminder Analytics chart bar click drill-down filter
+- [ ] Borrower Portal SMS OTP test send button
