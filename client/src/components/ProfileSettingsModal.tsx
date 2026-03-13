@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { User, Briefcase, Shield, TrendingUp, CheckCircle2, RefreshCw } from "lucide-react";
+import { User, Briefcase, Shield, TrendingUp, CheckCircle2, RefreshCw, Loader2 } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 
 interface ProfileSettingsModalProps {
   open: boolean;
@@ -48,18 +49,38 @@ const ROLE_OPTIONS = [
 ];
 
 export function ProfileSettingsModal({ open, onClose, userName, userEmail, userRole }: ProfileSettingsModalProps) {
-  const savedRole = typeof window !== "undefined" ? (localStorage.getItem("onboarding_role") ?? "loan_officer") : "loan_officer";
-  const [selectedRole, setSelectedRole] = useState<string>(savedRole);
+  // Seed initial value from localStorage (fast) — overridden by server value once loaded
+  const localRole = typeof window !== "undefined" ? (localStorage.getItem("onboarding_role") ?? "loan_officer") : "loan_officer";
+  const [selectedRole, setSelectedRole] = useState<string>(localRole);
+  const [serverRole, setServerRole] = useState<string>(localRole);
   const [saving, setSaving] = useState(false);
+
+  // Fetch persisted role from server when modal opens
+  const { data: myRoleData, isLoading: roleLoading } = trpc.onboarding.getMyRole.useQuery(undefined, {
+    enabled: open,
+    staleTime: 0,
+  });
+
+  // Once server data arrives, override the local selection
+  useEffect(() => {
+    if (myRoleData?.onboardingRole) {
+      setSelectedRole(myRoleData.onboardingRole);
+      setServerRole(myRoleData.onboardingRole);
+      localStorage.setItem("onboarding_role", myRoleData.onboardingRole);
+    }
+  }, [myRoleData]);
+
+  const updateRoleMutation = trpc.onboarding.updateRole.useMutation();
 
   const handleSaveRole = async () => {
     setSaving(true);
     try {
-      // Persist to localStorage (client-side role preference)
+      // Persist to server (cross-device)
+      await updateRoleMutation.mutateAsync({ role: selectedRole });
+      // Keep localStorage in sync for instant reads
       localStorage.setItem("onboarding_role", selectedRole);
       localStorage.setItem("role_updated_at", new Date().toISOString());
-      // Small delay to simulate save
-      await new Promise((r) => setTimeout(r, 600));
+      setServerRole(selectedRole);
       toast.success(`Role updated to ${ROLE_OPTIONS.find((r) => r.id === selectedRole)?.label ?? selectedRole}. Your tour recommendations have been updated.`);
       onClose();
     } catch {
@@ -78,6 +99,7 @@ export function ProfileSettingsModal({ open, onClose, userName, userEmail, userR
   };
 
   const currentRoleOption = ROLE_OPTIONS.find((r) => r.id === selectedRole);
+  const isDirty = selectedRole !== serverRole;
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -112,11 +134,14 @@ export function ProfileSettingsModal({ open, onClose, userName, userEmail, userR
 
         {/* Role Selector */}
         <div className="space-y-3">
-          <div>
-            <h4 className="text-sm font-semibold">Your Role</h4>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Choose your role to personalise your tour recommendations and module defaults.
-            </p>
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="text-sm font-semibold">Your Role</h4>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Choose your role to personalise your tour recommendations and module defaults.
+              </p>
+            </div>
+            {roleLoading && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground shrink-0" />}
           </div>
           <div className="space-y-2">
             {ROLE_OPTIONS.map((role) => {
@@ -180,8 +205,13 @@ export function ProfileSettingsModal({ open, onClose, userName, userEmail, userR
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSaveRole} disabled={saving || selectedRole === savedRole}>
-            {saving ? "Saving…" : "Save Changes"}
+          <Button onClick={handleSaveRole} disabled={saving || !isDirty}>
+            {saving ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                Saving…
+              </>
+            ) : "Save Changes"}
           </Button>
         </div>
       </DialogContent>

@@ -90,6 +90,7 @@ export const users = mysqlTable("users", {
   invitedAt: timestamp("invitedAt"),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
   drawEmailNotificationsEnabled: boolean("drawEmailNotificationsEnabled").default(true).notNull(),
+  onboardingRole: varchar("onboardingRole", { length: 50 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

@@ -3161,6 +3161,29 @@ export const appRouter = router({
         }).catch(() => { /* non-critical */ });
         return { success: true, email: user.email };
       }),
+    // ── Role persistence ──────────────────────────────────────────────────────
+    updateRole: protectedProcedure
+      .input(z.object({
+        role: z.string().min(1).max(50),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const db = await getDb();
+        if (!db) return { success: false };
+        await db.update(users)
+          .set({ onboardingRole: input.role })
+          .where(eq(users.id, ctx.user.id));
+        return { success: true };
+      }),
+    getMyRole: protectedProcedure.query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return { onboardingRole: null };
+      const [row] = await db
+        .select({ onboardingRole: users.onboardingRole })
+        .from(users)
+        .where(eq(users.id, ctx.user.id))
+        .limit(1);
+      return { onboardingRole: row?.onboardingRole ?? null };
+    }),
   }),
   myProducts: router({
     get: protectedProcedure.query(async ({ ctx }) => {

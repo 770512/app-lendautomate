@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLocation } from "wouter";
+import { useHelp } from "@/contexts/HelpContext";
 import {
   Sheet,
   SheetContent,
@@ -1534,6 +1535,8 @@ interface HelpPanelProps {
 export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [location] = useLocation();
   const [search, setSearch] = useState("");
+  const [activeTab, setActiveTab] = useState("guide");
+  const { unreadCount, markChangelogRead } = useHelp();
   const help = getHelpForPath(location);
   const allVideos = collectVideos(help);
 
@@ -1584,7 +1587,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
         </div>
 
         {/* Tabs: Guide / Videos / Tours */}
-        <Tabs defaultValue="guide" className="flex-1 flex flex-col overflow-hidden min-h-0 gap-0">
+        <Tabs value={activeTab} onValueChange={(v) => { setActiveTab(v); if (v === "whats-new") markChangelogRead(); }} className="flex-1 flex flex-col overflow-hidden min-h-0 gap-0">
           <TabsList className="mx-5 mt-2 mb-2 shrink-0 h-8 w-auto self-start">
             <TabsTrigger value="guide" className="text-xs h-6 px-3 gap-1.5">
               <BookOpen className="w-3 h-3" />
@@ -1606,6 +1609,11 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
             <TabsTrigger value="whats-new" className="text-xs h-6 px-3 gap-1.5">
               <Sparkles className="w-3 h-3" />
               What's New
+              {unreadCount > 0 && (
+                <span className="ml-0.5 inline-flex items-center justify-center min-w-[16px] h-4 rounded-full bg-red-500 text-white text-[10px] font-bold px-1">
+                  {unreadCount}
+                </span>
+              )}
             </TabsTrigger>
           </TabsList>
 
@@ -1737,14 +1745,22 @@ interface HelpButtonProps {
 }
 
 export function HelpButton({ onClick, className = "" }: HelpButtonProps) {
+  const { unreadCount } = useHelp();
   return (
     <button
       onClick={onClick}
       title="Open page help"
-      className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors w-full ${className}`}
+      className={`relative flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent transition-colors w-full ${className}`}
     >
-      <HelpCircle className="w-4 h-4 shrink-0" />
-      <span>Help & Guide</span>
+      <span className="relative shrink-0">
+        <HelpCircle className="w-4 h-4" />
+        {unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 inline-flex items-center justify-center min-w-[14px] h-3.5 rounded-full bg-red-500 text-white text-[9px] font-bold px-0.5 leading-none">
+            {unreadCount}
+          </span>
+        )}
+      </span>
+      <span>Help &amp; Guide</span>
     </button>
   );
 }

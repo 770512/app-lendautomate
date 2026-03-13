@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `onboardingRole` varchar(50);

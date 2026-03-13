@@ -2881,3 +2881,10 @@
 - [x] Wire onboarding.reportStats in handleFinish
 - [x] Add Change Role option in Profile Settings
 - [x] Add Whats New changelog panel to Help & Guide
+
+## Onboarding & UX Polish - Round 2
+- [x] Add onboarding_role column to users table and updateRole tRPC procedure
+- [x] Wire ProfileSettingsModal to call trpc.onboarding.updateRole on save
+- [x] Seed onboarding_role from server on ProfileSettingsModal open
+- [x] Badge Help button with unread What's New count (localStorage last-seen version)
+- [x] Add step drop-off bar chart to Super Admin onboarding analytics dashboard

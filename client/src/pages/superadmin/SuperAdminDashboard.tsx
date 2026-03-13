@@ -6,6 +6,9 @@ import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Cl
 import { getOnboardingDropOffStats } from "@/lib/onboardingAnalytics";
 import { useMemo } from "react";
 import { formatDistanceToNow } from "date-fns";
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
+} from "recharts";
 
 function StatCard({
   title, value, sub, icon: Icon, color,
@@ -31,9 +34,53 @@ function StatCard({
   );
 }
 
+// Aggregate stepDropOff JSON blobs from multiple onboarding_stats rows
+function aggregateDropOff(
+  rows: Array<{ stepDropOff: unknown; sessionsStarted?: number }>
+): Array<{ step: string; dropOff: number; completions: number; views: number }> {
+  const stepViews: Record<string, number> = {};
+  const stepCompletions: Record<string, number> = {};
+  for (const row of rows) {
+    const blob = row.stepDropOff as Record<string, { views?: number; completions?: number }> | null;
+    if (!blob || typeof blob !== "object") continue;
+    for (const [stepId, val] of Object.entries(blob)) {
+      stepViews[stepId] = (stepViews[stepId] ?? 0) + (val?.views ?? 0);
+      stepCompletions[stepId] = (stepCompletions[stepId] ?? 0) + (val?.completions ?? 0);
+    }
+  }
+  return Object.entries(stepViews)
+    .map(([step, views]) => {
+      const completions = stepCompletions[step] ?? 0;
+      const dropOff = views > 0 ? Math.round(((views - completions) / views) * 100) : 0;
+      return { step, dropOff, completions, views };
+    })
+    .sort((a, b) => b.dropOff - a.dropOff);
+}
+
 export default function SuperAdminDashboard() {
   const { data: stats, isLoading } = trpc.superAdmin.getDashboardStats.useQuery();
-  const onboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
+  const localOnboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
+  const { data: serverDropOffData } = trpc.onboarding.getDropOffStats.useQuery();
+
+  const serverChartData = useMemo(() => {
+    if (serverDropOffData?.rows && serverDropOffData.rows.length > 0) {
+      return aggregateDropOff(serverDropOffData.rows);
+    }
+    return null;
+  }, [serverDropOffData]);
+
+  // Prefer server totals; fall back to localStorage stats
+  const onboardingStats = useMemo(() => {
+    if (serverDropOffData?.rows && serverDropOffData.rows.length > 0) {
+      const rows = serverDropOffData.rows;
+      const totalSessions = rows.reduce((s, r) => s + (r.sessionsStarted ?? 0), 0);
+      const completedSessions = rows.reduce((s, r) => s + (r.sessionsCompleted ?? 0), 0);
+      const skippedSessions = rows.reduce((s, r) => s + (r.sessionsSkipped ?? 0), 0);
+      const completionRate = totalSessions > 0 ? Math.round((completedSessions / totalSessions) * 100) : 0;
+      return { totalSessions, completedSessions, skippedSessions, completionRate, dropOffByStep: localOnboardingStats.dropOffByStep };
+    }
+    return localOnboardingStats;
+  }, [serverDropOffData, localOnboardingStats]);
 
   return (
     <SuperAdminLayout>
@@ -240,10 +287,62 @@ export default function SuperAdminDashboard() {
                   </CardContent>
                 </Card>
               </div>
-              {onboardingStats.dropOffByStep.length > 0 ? (
+{/* Bar chart: server data (preferred) or progress-bar list fallback */}
+              {serverChartData && serverChartData.length > 0 ? (
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardHeader className="pb-1">
+                    <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
+                      Step Drop-off Rate
+                      <Badge className="bg-violet-900/50 text-violet-400 border-violet-700 text-[10px] ml-auto">Live — server data</Badge>
+                    </CardTitle>
+                    <p className="text-xs text-slate-500 mt-0.5">Percentage of users who started each step but did not complete it</p>
+                  </CardHeader>
+                  <CardContent className="pt-2">
+                    <ResponsiveContainer width="100%" height={220}>
+                      <BarChart data={serverChartData} margin={{ top: 4, right: 8, left: -20, bottom: 40 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                        <XAxis
+                          dataKey="step"
+                          tick={{ fill: "#94a3b8", fontSize: 11 }}
+                          angle={-35}
+                          textAnchor="end"
+                          interval={0}
+                        />
+                        <YAxis
+                          tick={{ fill: "#94a3b8", fontSize: 11 }}
+                          domain={[0, 100]}
+                          tickFormatter={(v) => `${v}%`}
+                        />
+                        <Tooltip
+                          contentStyle={{ background: "#0f172a", border: "1px solid #334155", borderRadius: 8 }}
+                          labelStyle={{ color: "#e2e8f0", fontWeight: 600 }}
+                          formatter={(value: number, _name: string, entry) => [
+                            `${value}% drop-off (${entry.payload.completions}/${entry.payload.views} completed)`,
+                            "Drop-off",
+                          ]}
+                        />
+                        <Bar dataKey="dropOff" radius={[4, 4, 0, 0]}>
+                          {serverChartData.map((entry, index) => (
+                            <Cell
+                              key={`cell-${index}`}
+                              fill={
+                                entry.dropOff >= 60 ? "#ef4444" :
+                                entry.dropOff >= 30 ? "#f59e0b" : "#10b981"
+                              }
+                            />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </CardContent>
+                </Card>
+              ) : onboardingStats.dropOffByStep.length > 0 ? (
                 <Card className="bg-slate-900 border-slate-800">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-sm text-slate-300 font-medium">Step-by-Step Drop-off Analysis</CardTitle>
+                    <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
+                      Step-by-Step Drop-off Analysis
+                      <Badge className="bg-slate-800 text-slate-400 border-slate-700 text-[10px] ml-auto">Local data</Badge>
+                    </CardTitle>
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-3">
@@ -274,7 +373,7 @@ export default function SuperAdminDashboard() {
                   <CardContent className="py-8 text-center">
                     <GraduationCap className="w-8 h-8 text-slate-600 mx-auto mb-2" />
                     <p className="text-sm text-slate-500">No onboarding data collected yet.</p>
-                    <p className="text-xs text-slate-600 mt-1">Data appears here once users begin the onboarding flow.</p>
+                    <p className="text-xs text-slate-600 mt-1">Data appears here once users complete the onboarding wizard.</p>
                   </CardContent>
                 </Card>
               )}
