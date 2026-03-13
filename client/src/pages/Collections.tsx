@@ -347,7 +347,7 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
 
 // ─── Strategy Manager ─────────────────────────────────────────────────────────
 
-function StrategiesPanel() {
+const StrategiesPanel = memo(function StrategiesPanel() {
   const { data: strategies = [], isLoading } = trpc.collections.strategies.list.useQuery();
   const utils = trpc.useUtils();
   const [showForm, setShowForm] = useState(false);
@@ -441,10 +441,8 @@ function StrategiesPanel() {
       </div>
     </div>
   );
-}
-
+});
 // ─── Main Collections Page ────────────────────────────────────────────────────
-
 // ─── CollectionCaseRow ───────────────────────────────────────────────────────
 // Extracted row component so we can call hooks (usePrefetchOnHover) per row.
 
@@ -580,6 +578,10 @@ export default function Collections() {
       prev.size === cases.length ? new Set() : new Set(cases.map((c) => c.loanId))
     );
   }, [cases]);
+  const handleOpenCase = useCallback((caseId: number, loanId: number) => {
+    setSelectedCaseId(caseId);
+    setSelectedLoanId(loanId);
+  }, []);
   const sharedLoanIds = useMemo(
     () => new Set(sharedData?.loanIds ?? []),
     [sharedData]
@@ -746,7 +748,7 @@ export default function Collections() {
                       sharedLoanIds={sharedLoanIds}
                       selectedRows={selectedRows}
                       toggleRow={toggleRow}
-                      onOpen={(caseId, loanId) => { setSelectedCaseId(caseId); setSelectedLoanId(loanId); }}
+                      onOpen={handleOpenCase}
                     />
                   ))}
                 </TableBody>
