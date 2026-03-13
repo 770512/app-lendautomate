@@ -27,6 +27,7 @@ import {
   TrendingDown, Users, Calendar,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
+import { usePrefetchOnHover } from '@/hooks/usePrefetchOnHover';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -444,6 +445,86 @@ function StrategiesPanel() {
 
 // ─── Main Collections Page ────────────────────────────────────────────────────
 
+// ─── CollectionCaseRow ───────────────────────────────────────────────────────
+// Extracted row component so we can call hooks (usePrefetchOnHover) per row.
+
+type CaseItem = {
+  id: number;
+  loanId: number;
+  loanNumber?: string | null;
+  borrowerFirstName?: string | null;
+  borrowerLastName?: string | null;
+  currentDpd: number;
+  currentStage: string;
+  status: string;
+  totalOwed?: string | number | null;
+  totalCollected?: string | number | null;
+  assigneeName?: string | null;
+};
+
+function CollectionCaseRow({
+  c,
+  sharedLoanIds,
+  selectedRows,
+  toggleRow,
+  onOpen,
+}: {
+  c: CaseItem;
+  sharedLoanIds: Set<number>;
+  selectedRows: Set<number>;
+  toggleRow: (loanId: number, e: React.MouseEvent) => void;
+  onOpen: (caseId: number, loanId: number) => void;
+}) {
+  const prefetch = usePrefetchOnHover("LoanDetail", 300);
+  return (
+    <TableRow
+      className="cursor-pointer hover:bg-muted/50"
+      onClick={() => onOpen(c.id, c.loanId)}
+      onMouseEnter={prefetch.onMouseEnter}
+      onMouseLeave={prefetch.onMouseLeave}
+    >
+      <TableCell onClick={(e) => toggleRow(c.loanId, e)}>
+        <Checkbox checked={selectedRows.has(c.loanId)} aria-label={`Select loan ${c.loanId}`} />
+      </TableCell>
+      <TableCell className="font-medium">
+        <div className="flex items-center gap-2">
+          <span>{[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}</span>
+          {sharedLoanIds.has(c.loanId) && (
+            <Badge variant="outline" className="text-xs px-1 py-0 h-5 border-blue-300 text-blue-600 bg-blue-50 gap-1 inline-flex items-center">
+              <TeamIcon className="w-3 h-3" />
+              AI Notes
+            </Badge>
+          )}
+        </div>
+      </TableCell>
+      <TableCell className="text-muted-foreground text-sm">{c.loanNumber ?? `#${c.loanId}`}</TableCell>
+      <TableCell>
+        <span className={`font-bold ${c.currentDpd >= 60 ? "text-red-600" : c.currentDpd >= 30 ? "text-orange-600" : "text-yellow-600"}`}>
+          {c.currentDpd}
+        </span>
+      </TableCell>
+      <TableCell>
+        <Badge className={`text-xs ${STAGE_COLORS[c.currentStage]}`}>
+          {c.currentStage.replace(/_/g, " ")}
+        </Badge>
+      </TableCell>
+      <TableCell>
+        <Badge className={`text-xs ${STATUS_COLORS[c.status]}`}>
+          {c.status.replace(/_/g, " ")}
+        </Badge>
+      </TableCell>
+      <TableCell className="text-sm">{fmt(c.totalOwed)}</TableCell>
+      <TableCell className="text-sm text-green-700">{fmt(c.totalCollected)}</TableCell>
+      <TableCell className="text-sm text-muted-foreground">{c.assigneeName ?? "—"}</TableCell>
+      <TableCell>
+        <Button size="sm" variant="ghost" className="h-7">
+          <ChevronRight className="w-4 h-4" />
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 export default function Collections() {
   const helpTemplate = useHelpTemplate('loans');
   const [showOpenCase, setShowOpenCase] = useState(false);
@@ -663,49 +744,14 @@ export default function Collections() {
                 </TableHeader>
                 <TableBody>
                   {cases.map((c) => (
-                    <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => {
-                      setSelectedCaseId(c.id);
-                      setSelectedLoanId(c.loanId);
-                    }}>
-                      <TableCell onClick={(e) => toggleRow(c.loanId, e)}>
-                        <Checkbox checked={selectedRows.has(c.loanId)} aria-label={`Select loan ${c.loanId}`} />
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          <span>{[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}</span>
-                          {sharedLoanIds.has(c.loanId) && (
-                            <Badge variant="outline" className="text-xs px-1 py-0 h-5 border-blue-300 text-blue-600 bg-blue-50 gap-1 inline-flex items-center">
-                              <TeamIcon className="w-3 h-3" />
-                              AI Notes
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">{c.loanNumber ?? `#${c.loanId}`}</TableCell>
-                      <TableCell>
-                        <span className={`font-bold ${c.currentDpd >= 60 ? "text-red-600" : c.currentDpd >= 30 ? "text-orange-600" : "text-yellow-600"}`}>
-                          {c.currentDpd}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={`text-xs ${STAGE_COLORS[c.currentStage]}`}>
-                          {c.currentStage.replace(/_/g," ")}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge className={`text-xs ${STATUS_COLORS[c.status]}`}>
-                          {c.status.replace(/_/g," ")}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm">{fmt(c.totalOwed)}</TableCell>
-                      <TableCell className="text-sm text-green-700">{fmt(c.totalCollected)}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{c.assigneeName ?? "—"}</TableCell>
-                      <TableCell>
-                        <Button size="sm" variant="ghost" className="h-7">
-                          <ChevronRight className="w-4 h-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
+                    <CollectionCaseRow
+                      key={c.id}
+                      c={c}
+                      sharedLoanIds={sharedLoanIds}
+                      selectedRows={selectedRows}
+                      toggleRow={toggleRow}
+                      onOpen={(caseId, loanId) => { setSelectedCaseId(caseId); setSelectedLoanId(loanId); }}
+                    />
                   ))}
                 </TableBody>
               </Table>

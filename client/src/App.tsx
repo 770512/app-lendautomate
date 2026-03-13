@@ -199,39 +199,39 @@ function Router() {
       <Route path="/investor/login" component={InvestorLogin} />
       <Route path="/investor/portal" component={InvestorPortalDashboard} />
       <Route path="/investor" component={InvestorLogin} />
-      <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} />} />
-      <Route path="/borrower-portal-branding" component={() => <ProtectedRoute component={BorrowerPortalBranding} />} />
-      <Route path="/borrower-access-log" component={() => <ProtectedRoute component={BorrowerAccessLog} />} />
+      <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />
+      <Route path="/borrower-portal-branding" component={() => <ProtectedRoute component={BorrowerPortalBranding} skeleton={<FormSkeleton />} />} />
+      <Route path="/borrower-access-log" component={() => <ProtectedRoute component={BorrowerAccessLog} skeleton={<TableSkeleton />} />} />
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} skeleton={<CardGridSkeleton />} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} skeleton={<TableSkeleton />} />} />
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} skeleton={<TableSkeleton />} />} />
-      <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} />} />
+      <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} skeleton={<FormSkeleton />} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} skeleton={<TableSkeleton />} />} />
-      <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} />} />
-      <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} />} />
-      <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} />} />
-      <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} />} />
-      <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} />} />
-      <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} />} />
-      <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={AdminComplianceReports} />} />
-      <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} />} />
+      <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} skeleton={<FormSkeleton />} />} />
+      <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} skeleton={<FormSkeleton />} />} />
+      <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} skeleton={<FormSkeleton />} />} />
+      <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/metrics" component={() => <ProtectedRoute component={AdminMetricsDashboard} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/admin/audit-logs" component={() => <ProtectedRoute component={AdminAuditLogs} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/compliance-reports" component={() => <ProtectedRoute component={AdminComplianceReports} skeleton={<TableSkeleton />} />} />
+      <Route path="/admin/model-comparison" component={() => <ProtectedRoute component={AdminModelComparison} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/admin/llm-monitoring" component={() => <ProtectedRoute component={LLMMonitoringDashboard} skeleton={<AnalyticsSkeleton />} />} />
-      <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} />} />
-      <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} />} />
-      <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} />} />
-      <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} />} />
-      <Route path="/documents" component={() => <ProtectedRoute component={Documents} />} />
-      <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} />} />
+      <Route path="/email-analytics" component={() => <ProtectedRoute component={EmailAnalytics} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/reminder-analytics" component={() => <ProtectedRoute component={ReminderAnalytics} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/fee-analytics" component={() => <ProtectedRoute component={FeeAnalytics} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/doc-templates" component={() => <ProtectedRoute component={DocTemplates} skeleton={<TableSkeleton />} />} />
+      <Route path="/documents" component={() => <ProtectedRoute component={Documents} skeleton={<TableSkeleton />} />} />
+      <Route path="/tax-forms" component={() => <ProtectedRoute component={TaxForms} skeleton={<TableSkeleton />} />} />
       <Route path="/collections" component={() => <ProtectedRoute component={Collections} skeleton={<TableSkeleton />} />} />
-      <Route path="/credit-decisioning" component={() => <ProtectedRoute component={CreditDecisioning} />} />
-      <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} />} />
-      <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} />} />
+      <Route path="/credit-decisioning" component={() => <ProtectedRoute component={CreditDecisioning} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} skeleton={<TableSkeleton />} />} />
+      <Route path="/leads/new" component={() => <ProtectedRoute component={LeadIntake} skeleton={<FormSkeleton />} />} />
       <Route path="/leads/:id" component={() => <ProtectedRoute component={LeadDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/leads" component={() => <ProtectedRoute component={Leads} skeleton={<TableSkeleton />} />} />
       <Route path="/deals/new" component={() => <ProtectedRoute component={DealCreate} skeleton={<FormSkeleton />} />} />
       <Route path="/deals/:id" component={() => <ProtectedRoute component={DealDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/deals" component={() => <ProtectedRoute component={Deals} skeleton={<TableSkeleton />} />} />
-      <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} />} />
+      <Route path="/esign-queue" component={() => <ProtectedRoute component={ESignQueue} skeleton={<TableSkeleton />} />} />
       {/* ReminderAnalytics and FeeAnalytics are in v1.1.0 */}
       <Route path="/loans/delinquent" component={() => <ProtectedRoute component={DelinquentLoans} skeleton={<TableSkeleton />} />} />
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} skeleton={<TableSkeleton />} />} />
@@ -241,34 +241,34 @@ function Router() {
       <Route path="/funds/:id" component={() => <ProtectedRoute component={FundDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/funds" component={() => <ProtectedRoute component={Funds} skeleton={<CardGridSkeleton />} />} />
       <Route path="/investors" component={() => <ProtectedRoute component={Investors} skeleton={<TableSkeleton />} />} />
-      <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} />} />
+      <Route path="/investor-portal" component={() => <ProtectedRoute component={InvestorPortal} skeleton={<CardGridSkeleton />} />} />
       <Route path="/reports" component={() => <ProtectedRoute component={Reports} skeleton={<AnalyticsSkeleton />} />} />
-      <Route path="/automation" component={() => <ProtectedRoute component={Automation} />} />
-      <Route path="/workflow-builder" component={() => <ProtectedRoute component={WorkflowBuilder} />} />
-      <Route path="/super-admin/tenants/:id" component={() => <ProtectedRoute component={TenantDetail} />} />
-      <Route path="/super-admin/tenants" component={() => <ProtectedRoute component={TenantManagement} />} />
-      <Route path="/super-admin/users" component={() => <ProtectedRoute component={UserManagement} />} />
-      <Route path="/super-admin/subscriptions" component={() => <ProtectedRoute component={SubscriptionManagement} />} />
-      <Route path="/super-admin/monitoring" component={() => <ProtectedRoute component={PlatformMonitoring} />} />
-      <Route path="/super-admin/config" component={() => <ProtectedRoute component={PlatformConfig} />} />
-      <Route path="/super-admin/support" component={() => <ProtectedRoute component={SupportTools} />} />
-      <Route path="/super-admin/copilot-audit" component={() => <ProtectedRoute component={CopilotAuditLog} />} />
-      <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} />} />
+      <Route path="/automation" component={() => <ProtectedRoute component={Automation} skeleton={<TableSkeleton />} />} />
+      <Route path="/workflow-builder" component={() => <ProtectedRoute component={WorkflowBuilder} skeleton={<FormSkeleton />} />} />
+      <Route path="/super-admin/tenants/:id" component={() => <ProtectedRoute component={TenantDetail} skeleton={<DetailSkeleton />} />} />
+      <Route path="/super-admin/tenants" component={() => <ProtectedRoute component={TenantManagement} skeleton={<TableSkeleton />} />} />
+      <Route path="/super-admin/users" component={() => <ProtectedRoute component={UserManagement} skeleton={<TableSkeleton />} />} />
+      <Route path="/super-admin/subscriptions" component={() => <ProtectedRoute component={SubscriptionManagement} skeleton={<TableSkeleton />} />} />
+      <Route path="/super-admin/monitoring" component={() => <ProtectedRoute component={PlatformMonitoring} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/super-admin/config" component={() => <ProtectedRoute component={PlatformConfig} skeleton={<FormSkeleton />} />} />
+      <Route path="/super-admin/support" component={() => <ProtectedRoute component={SupportTools} skeleton={<TableSkeleton />} />} />
+      <Route path="/super-admin/copilot-audit" component={() => <ProtectedRoute component={CopilotAuditLog} skeleton={<TableSkeleton />} />} />
+      <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} skeleton={<CardGridSkeleton />} />} />
       <Route path="/invite/accept" component={InviteAccept} />
       <Route path="/set-password" component={SetPassword} />
       <Route path="/setup" component={() => <ProtectedRoute component={OnboardingChecklist} skeleton={<FormSkeleton />} />} />
       <Route path="/brokers/:id" component={() => <ProtectedRoute component={BrokerDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/brokers" component={() => <ProtectedRoute component={Brokers} skeleton={<TableSkeleton />} />} />
-      <Route path="/broker-submissions" component={() => <ProtectedRoute component={BrokerSubmissions} />} />
-      <Route path="/brokerages" component={() => <ProtectedRoute component={Brokerages} />} />
+      <Route path="/broker-submissions" component={() => <ProtectedRoute component={BrokerSubmissions} skeleton={<TableSkeleton />} />} />
+      <Route path="/brokerages" component={() => <ProtectedRoute component={Brokerages} skeleton={<TableSkeleton />} />} />
       <Route path="/commissions" component={() => <ProtectedRoute component={CommissionLedger} skeleton={<TableSkeleton />} />} />
       <Route path="/broker-portal/login" component={BrokerPortalLogin} />
       <Route path="/broker-portal" component={BrokerPortalApp} />
       <Route path="/performance-analytics" component={() => <ProtectedRoute component={PerformanceAnalyticsDashboard} skeleton={<AnalyticsSkeleton />} />} />
-      <Route path="/mentorship" component={() => <ProtectedRoute component={MentorshipProgram} />} />
-      <Route path="/bonus-payout" component={() => <ProtectedRoute component={BonusPayoutAutomation} />} />
+      <Route path="/mentorship" component={() => <ProtectedRoute component={MentorshipProgram} skeleton={<CardGridSkeleton />} />} />
+      <Route path="/bonus-payout" component={() => <ProtectedRoute component={BonusPayoutAutomation} skeleton={<TableSkeleton />} />} />
       <Route path="/help-analytics" component={() => <ProtectedRoute component={HelpAnalyticsDashboard} skeleton={<AnalyticsSkeleton />} />} />
-      <Route path="/help-content-management" component={() => <ProtectedRoute component={HelpContentManagementCMS} />} />
+      <Route path="/help-content-management" component={() => <ProtectedRoute component={HelpContentManagementCMS} skeleton={<TableSkeleton />} />} />
       <Route path="/" component={() => {
         const [, nav] = useLocation();
         const { localUser } = useLocalAuth();

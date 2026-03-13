@@ -2861,3 +2861,8 @@
 - [x] Add Vite plugin to inject modulepreload for vendor chunks and prefetch for FloatingCopilot chunk
 - [x] Build page-specific skeleton components (TableSkeleton, CardGridSkeleton, DetailSkeleton, FormSkeleton)
 - [x] Wire page-specific skeletons as Suspense fallbacks per route type in App.tsx
+
+## Performance Polish - Prefetch, Skeletons, Lighthouse CI
+- [ ] Add 300ms hover prefetch hook to Collections loan rows for LoanDetail chunk
+- [ ] Assign skeletons to all remaining unassigned routes in App.tsx
+- [ ] Add Lighthouse CI config and pre-deploy script
