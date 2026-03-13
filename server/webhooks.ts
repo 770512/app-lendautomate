@@ -20,7 +20,7 @@ import {
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 import { getDb } from "./db";
-import { integrationSettings } from "../drizzle/schema";
+import { integrationSettings, webhookEvents, eSignEnvelopes } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { decryptValue } from "./routers/integrations";
 
@@ -248,6 +248,30 @@ webhookRouter.post("/dropbox-sign", async (req: Request, res: Response) => {
     const eventType: string = payload?.event?.event_type ?? "unknown";
     const signatureRequestId: string = payload?.signature_request?.signature_request_id ?? "";
     console.log(`[Dropbox Sign] Received event: ${eventType} for request ${signatureRequestId}`);
+
+    // Persist verified event for audit log (non-fatal — do not block acknowledgement)
+    try {
+      const db2 = await getDb();
+      if (db2) {
+        let tenantId: number | null = null;
+        if (signatureRequestId) {
+          const rows = await db2.select({ tenantId: eSignEnvelopes.tenantId })
+            .from(eSignEnvelopes)
+            .where(eq(eSignEnvelopes.externalEnvelopeId, signatureRequestId))
+            .limit(1);
+          if (rows.length) tenantId = rows[0].tenantId;
+        }
+        await db2.insert(webhookEvents).values({
+          tenantId: tenantId ?? undefined,
+          provider: "dropbox_sign",
+          eventType,
+          envelopeId: signatureRequestId || null,
+          payload,
+        });
+      }
+    } catch (logErr) {
+      console.warn("[Dropbox Sign] Could not persist webhook event to DB", logErr);
+    }
 
     // Dropbox Sign requires this exact response body to acknowledge receipt
     return res.status(200).send("Hello API Event Received");

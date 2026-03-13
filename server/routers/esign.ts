@@ -9,7 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { eq, and, desc, inArray, gte, lte, sql, sql as drizzleSql } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog, users } from "../../drizzle/schema";
+import { eSignEnvelopes, integrationSettings, borrowerNotifications, brokers, dealBrokerAssignments, tenantSettings, esignReminderLog, users, emailDeliveryEvents } from "../../drizzle/schema";
 import { sendEmail } from "../_core/email";
 import { logBrokerActivity } from "../broker-activity";
 
@@ -1062,11 +1062,55 @@ export const esignRouter = router({
         entry.total += Number(r.count);
       }
 
+      // 2. Fetch snooze/clear-snooze counts per day
+      const snoozeRows = await db
+        .select({
+          date: sql<string>`DATE(${esignReminderLog.createdAt})`,
+          errorMessage: esignReminderLog.errorMessage,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, rangeStart),
+          lte(esignReminderLog.createdAt, rangeEnd),
+          sql`${esignReminderLog.success} = 0`,
+          sql`(${esignReminderLog.errorMessage} LIKE '[SNOOZED]%' OR ${esignReminderLog.errorMessage} LIKE '[CLEAR_SNOOZE]%')`,
+        ))
+        .groupBy(sql`DATE(${esignReminderLog.createdAt})`, esignReminderLog.errorMessage);
+      const snoozeMap = new Map<string, { snooze: number; clearSnooze: number }>();
+      for (const row of snoozeRows) {
+        const key = row.date;
+        if (!snoozeMap.has(key)) snoozeMap.set(key, { snooze: 0, clearSnooze: 0 });
+        const entry = snoozeMap.get(key)!;
+        if ((row.errorMessage ?? "").startsWith("[SNOOZED]")) entry.snooze += Number(row.count);
+        else if ((row.errorMessage ?? "").startsWith("[CLEAR_SNOOZE]")) entry.clearSnooze += Number(row.count);
+      }
+      // 3. Fetch email-opened counts per day
+      const openedRows = await db
+        .select({
+          date: sql<string>`DATE(${emailDeliveryEvents.createdAt})`,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(emailDeliveryEvents)
+        .where(and(
+          eq(emailDeliveryEvents.tenantId, tenantId),
+          gte(emailDeliveryEvents.createdAt, rangeStart),
+          lte(emailDeliveryEvents.createdAt, rangeEnd),
+          eq(emailDeliveryEvents.eventType, "opened"),
+        ))
+        .groupBy(sql`DATE(${emailDeliveryEvents.createdAt})`);
+      const openedMap = new Map<string, number>();
+      for (const row of openedRows) openedMap.set(row.date, Number(row.count));
       // Build CSV
       const rows = Array.from(dayMap.values()).sort((a, b) => a.date.localeCompare(b.date));
       const periodLine = input?.periodLabel ? `"Period: ${input.periodLabel}"` : null;
-      const header = "Date,Manual Reminders,Auto-Scheduled Reminders,Total";
-      const lines = rows.map(r => `${r.date},${r.manual},${r.auto},${r.total}`);
+      const header = "Date,Manual Reminders,Auto-Scheduled Reminders,Total,Opened,Snoozed,Cleared";
+      const lines = rows.map(r => {
+        const snooze = snoozeMap.get(r.date) ?? { snooze: 0, clearSnooze: 0 };
+        const opened = openedMap.get(r.date) ?? 0;
+        return `${r.date},${r.manual},${r.auto},${r.total},${opened},${snooze.snooze},${snooze.clearSnooze}`;
+      });
       const csvParts = periodLine ? [periodLine, header, ...lines] : [header, ...lines];
       const csv = csvParts.join("\n");
       return { csv };

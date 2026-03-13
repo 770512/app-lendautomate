@@ -3878,3 +3878,21 @@ export const copilotExportLogs = mysqlTable("copilot_export_logs", {
 export type CopilotExportLog = typeof copilotExportLogs.$inferSelect;
 export type InsertCopilotExportLog = typeof copilotExportLogs.$inferInsert;
 
+
+// ─── Webhook Events Log ───────────────────────────────────────────────────────
+// Stores verified incoming webhook events (e.g. Dropbox Sign) for audit/debug.
+export const webhookEvents = mysqlTable("webhook_events", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").references(() => tenants.id),
+  provider: varchar("provider", { length: 50 }).notNull().default("dropbox_sign"),
+  eventType: varchar("eventType", { length: 100 }).notNull(),
+  envelopeId: varchar("envelopeId", { length: 255 }),
+  payload: json("payload"),
+  receivedAt: timestamp("receivedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_webhook_events_tenantId").on(t.tenantId),
+  index("idx_webhook_events_provider").on(t.provider),
+  index("idx_webhook_events_receivedAt").on(t.receivedAt),
+]);
+export type WebhookEvent = typeof webhookEvents.$inferSelect;
+export type InsertWebhookEvent = typeof webhookEvents.$inferInsert;

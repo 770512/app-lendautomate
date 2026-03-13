@@ -35,6 +35,8 @@ import {
   TestTube2,
   ChevronDown,
   ChevronUp,
+  Clock,
+  RefreshCw,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -217,6 +219,12 @@ function IntegrationCard({
   const [configOpen, setConfigOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [webhookTestResult, setWebhookTestResult] = useState<{ success: boolean; status: string; message: string } | null>(null);
+  const [showEventLog, setShowEventLog] = useState(false);
+
+  const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
+    { provider: "dropbox_sign" },
+    { enabled: integration.key === "dropbox_sign" && showEventLog }
+  );
 
   const testDropboxWebhook = trpc.integrations.testDropboxWebhook.useMutation({
     onSuccess: (data) => {
@@ -426,6 +434,61 @@ function IntegrationCard({
           </CardContent>
         )}
       </Card>
+
+      {/* Webhook Event Log — Dropbox Sign only */}
+      {integration.key === "dropbox_sign" && (
+        <div className="mt-1 px-1">
+          <button
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors py-1"
+            onClick={() => setShowEventLog((v) => !v)}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            {showEventLog ? "Hide" : "Show"} Recent Webhook Events
+            {showEventLog ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+          {showEventLog && (
+            <div className="mt-2 border border-border/50 rounded-md overflow-hidden">
+              <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border-b border-border/40">
+                <span className="text-xs font-medium text-muted-foreground">Last 20 verified events</span>
+                <button
+                  onClick={() => webhookEventLog.refetch()}
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                  title="Refresh"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${webhookEventLog.isFetching ? "animate-spin" : ""}`} />
+                </button>
+              </div>
+              {webhookEventLog.isLoading ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                </div>
+              ) : !webhookEventLog.data || webhookEventLog.data.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">
+                  No webhook events received yet. Configure your Dropbox Sign webhook URL to start receiving events.
+                </div>
+              ) : (
+                <div className="divide-y divide-border/30">
+                  {webhookEventLog.data.map((evt) => (
+                    <div key={evt.id} className="flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-medium whitespace-nowrap">
+                        {evt.eventType}
+                      </span>
+                      {evt.envelopeId && (
+                        <span className="text-muted-foreground font-mono truncate max-w-[180px]" title={evt.envelopeId}>
+                          {evt.envelopeId.slice(0, 12)}…
+                        </span>
+                      )}
+                      <span className="ml-auto text-muted-foreground whitespace-nowrap">
+                        {new Date(evt.receivedAt).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <ConfigureDialog
         integration={integration}

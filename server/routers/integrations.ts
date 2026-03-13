@@ -2,7 +2,8 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "../db";
-import { integrationSettings } from "../../drizzle/schema";
+import { integrationSettings, webhookEvents } from "../../drizzle/schema";
+import { desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import crypto from "crypto";
 
@@ -778,6 +779,25 @@ export const integrationsRouter = router({
         status: "failed" as const,
         message: "HMAC verification failed unexpectedly. This may indicate a server-side issue.",
       };
+    }),
+
+  /** List recent verified webhook events for the tenant (last 20, newest first) */
+  listWebhookEvents: protectedProcedure
+    .input(z.object({ provider: z.string().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      const conditions: ReturnType<typeof eq>[] = [eq(webhookEvents.tenantId, tenantId)];
+      if (input?.provider) conditions.push(eq(webhookEvents.provider, input.provider));
+      const rows = await db
+        .select()
+        .from(webhookEvents)
+        .where(and(...conditions))
+        .orderBy(desc(webhookEvents.receivedAt))
+        .limit(20);
+      return rows;
     }),
 
   /** Delete / clear an integration's credentials */

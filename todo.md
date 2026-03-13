@@ -2949,3 +2949,10 @@
 - [x] Add snooze summary stat card to Reminder Analytics (snooze vs clear ratio)
 - [x] Add Send Test Event button to Dropbox Sign integration panel
 - [x] Inline HMAC verification result display on test event
+
+## Sprint — OTP Countdown, CSV Export, Webhook Event Log
+- [ ] OTP lockout countdown in Borrower Portal OTP entry screen
+- [ ] Reminder Analytics CSV export button for daily volume table
+- [ ] webhook_events DB table for Dropbox Sign events
+- [ ] Store verified Dropbox Sign webhook events in webhook_events table
+- [ ] Show last 20 webhook events in Integrations panel for Dropbox Sign
