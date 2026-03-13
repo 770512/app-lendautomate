@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
   Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw,
-  Share2, Users, Download, Search, X, ChevronDown, ChevronRight,
+  Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -196,6 +196,9 @@ export function LoanCopilot({
   const [isShared, setIsShared] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
+  const [tags, setTags] = useState<string[]>([]);
+  const [showTagInput, setShowTagInput] = useState(false);
+  const [tagInput, setTagInput] = useState('');
 
   // ── Load saved conversation ───────────────────────────────────────────────
   const { data: savedConversation, isLoading: historyLoading } =
@@ -215,6 +218,7 @@ export function LoanCopilot({
       if (lastAssistant) setLastResponse(lastAssistant.content);
       setConversationId(savedConversation.conversation.id ?? null);
       setIsShared(savedConversation.conversation.sharedWithTenant ?? false);
+      setTags((savedConversation.conversation as any).tags ?? []);
     }
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
 
@@ -234,6 +238,33 @@ export function LoanCopilot({
     if (!hasUserTurn) return;
     saveConversation.mutate({ loanId, messages });
   }, [messages, historyLoaded, loanId, saveConversation]);
+
+  // ── Tag update ────────────────────────────────────────────────────────────
+  const updateTags = trpc.copilot.updateConversationTags.useMutation({
+    onSuccess: (data) => {
+      setTags(data.tags);
+      toast.success('Tags updated');
+    },
+    onError: (e) => toast.error(`Tag update failed: ${e.message}`),
+  });
+
+  const handleAddTag = useCallback(() => {
+    const t = tagInput.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 30);
+    if (!t || tags.includes(t) || tags.length >= 3) return;
+    if (!conversationId) { toast.error('Save a conversation first'); return; }
+    const next = [...tags, t];
+    setTags(next);
+    setTagInput('');
+    setShowTagInput(false);
+    updateTags.mutate({ conversationId, tags: next });
+  }, [tagInput, tags, conversationId, updateTags]);
+
+  const handleRemoveTag = useCallback((tag: string) => {
+    if (!conversationId) return;
+    const next = tags.filter((t) => t !== tag);
+    setTags(next);
+    updateTags.mutate({ conversationId, tags: next });
+  }, [tags, conversationId, updateTags]);
 
   // ── Share toggle ──────────────────────────────────────────────────────────
   const toggleShare = trpc.copilot.toggleShareConversation.useMutation({
@@ -486,6 +517,47 @@ export function LoanCopilot({
         </div>
         <div className="text-xs text-muted-foreground mt-1">
           Loan #{loanContext.loanNumber} · {loanContext.borrowerName}
+        </div>
+        {/* ── Tag row ── */}
+        <div className="flex items-center gap-1 flex-wrap mt-1">
+          <Tag className="w-3 h-3 text-muted-foreground" />
+          {tags.map((tag) => (
+            <Badge
+              key={tag}
+              variant="secondary"
+              className="text-xs px-1.5 py-0 h-5 gap-1 cursor-pointer hover:bg-destructive/20"
+              onClick={() => handleRemoveTag(tag)}
+              title="Click to remove tag"
+            >
+              {tag}
+              <X className="w-2.5 h-2.5" />
+            </Badge>
+          ))}
+          {tags.length < 3 && conversationId && (
+            showTagInput ? (
+              <div className="flex items-center gap-1">
+                <Input
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleAddTag(); if (e.key === 'Escape') { setShowTagInput(false); setTagInput(''); } }}
+                  placeholder="add-tag"
+                  className="h-5 text-xs w-24 px-1"
+                  autoFocus
+                />
+                <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={handleAddTag}>
+                  <Plus className="w-3 h-3" />
+                </Button>
+              </div>
+            ) : (
+              <Button
+                size="sm" variant="ghost" className="h-5 px-1 text-xs text-muted-foreground"
+                onClick={() => setShowTagInput(true)}
+                title="Add tag (max 3)"
+              >
+                <Plus className="w-3 h-3 mr-0.5" />tag
+              </Button>
+            )
+          )}
         </div>
       </CardHeader>
 

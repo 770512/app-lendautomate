@@ -1,0 +1,217 @@
+import { useState } from 'react';
+import { SuperAdminLayout } from '@/components/SuperAdminLayout';
+import { trpc } from '@/lib/trpc';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from '@/components/ui/table';
+import { FileDown, Search, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+
+const PAGE_SIZE = 25;
+
+export default function CopilotAuditLog() {
+  const [page, setPage] = useState(1);
+  const [userFilter, setUserFilter] = useState('');
+
+  const { data, isLoading, isFetching } = trpc.copilot.getExportAuditLog.useQuery(
+    { page, limit: PAGE_SIZE },
+    { keepPreviousData: true }
+  );
+
+  const logs = data?.logs ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Client-side filter by user name/email (server already scopes to tenant)
+  const filtered = userFilter.trim()
+    ? logs.filter(
+        (l) =>
+          l.userName?.toLowerCase().includes(userFilter.toLowerCase()) ||
+          l.userEmail?.toLowerCase().includes(userFilter.toLowerCase())
+      )
+    : logs;
+
+  const handleExportCsv = () => {
+    const header = ['ID', 'User', 'Email', 'Loan/Deal', 'Filename', 'Turns', 'Exported At'];
+    const rows = logs.map((l) => [
+      l.id,
+      l.userName ?? '',
+      l.userEmail ?? '',
+      `${l.contextType} #${l.contextId}`,
+      l.filename,
+      l.turnCount,
+      new Date(l.exportedAt).toLocaleString(),
+    ]);
+    const csv = [header, ...rows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `copilot-export-audit-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <SuperAdminLayout>
+      <div className="p-6 space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+              <FileDown className="w-6 h-6 text-violet-400" />
+              Copilot PDF Export Audit Log
+            </h1>
+            <p className="text-slate-400 text-sm mt-1">
+              Compliance record of all AI conversation exports across the platform
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            disabled={logs.length === 0}
+            className="border-slate-700 text-slate-300 hover:text-white"
+          >
+            <Download className="w-4 h-4 mr-2" />
+            Export CSV
+          </Button>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-3 gap-4">
+          <Card className="bg-slate-900 border-slate-800">
+            <CardContent className="p-4">
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Total Exports</p>
+              <p className="text-3xl font-bold text-white mt-1">{total.toLocaleString()}</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900 border-slate-800">
+            <CardContent className="p-4">
+              <p className="text-xs text-slate-400 uppercase tracking-wide">This Page</p>
+              <p className="text-3xl font-bold text-white mt-1">{filtered.length}</p>
+            </CardContent>
+          </Card>
+          <Card className="bg-slate-900 border-slate-800">
+            <CardContent className="p-4">
+              <p className="text-xs text-slate-400 uppercase tracking-wide">Unique Users</p>
+              <p className="text-3xl font-bold text-white mt-1">
+                {new Set(logs.map((l) => l.userId)).size}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Filter */}
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+            <Input
+              placeholder="Filter by user name or email…"
+              value={userFilter}
+              onChange={(e) => setUserFilter(e.target.value)}
+              className="pl-9 bg-slate-900 border-slate-700 text-slate-200 placeholder:text-slate-500"
+            />
+          </div>
+          {isFetching && (
+            <span className="text-xs text-slate-500 animate-pulse">Refreshing…</span>
+          )}
+        </div>
+
+        {/* Table */}
+        <Card className="bg-slate-900 border-slate-800">
+          <CardHeader className="pb-3 border-b border-slate-800">
+            <CardTitle className="text-sm font-medium text-slate-300">Export Records</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="p-8 text-center text-slate-500 text-sm">Loading audit log…</div>
+            ) : filtered.length === 0 ? (
+              <div className="p-8 text-center text-slate-500 text-sm">
+                No export records found.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-800 hover:bg-transparent">
+                    <TableHead className="text-slate-400 text-xs">ID</TableHead>
+                    <TableHead className="text-slate-400 text-xs">User</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Context</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Filename</TableHead>
+                    <TableHead className="text-slate-400 text-xs text-right">Turns</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Exported At</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((log) => (
+                    <TableRow
+                      key={log.id}
+                      className="border-slate-800 hover:bg-slate-800/50 transition-colors"
+                    >
+                      <TableCell className="text-slate-500 text-xs font-mono">#{log.id}</TableCell>
+                      <TableCell>
+                        <div>
+                          <p className="text-sm text-slate-200 font-medium">{log.userName}</p>
+                          <p className="text-xs text-slate-500">{log.userEmail}</p>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant="outline"
+                          className="text-xs border-slate-700 text-slate-400"
+                        >
+                          {log.contextType} #{log.contextId}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-400 font-mono max-w-48 truncate">
+                        {log.filename}
+                      </TableCell>
+                      <TableCell className="text-right text-sm text-slate-300">
+                        {log.turnCount}
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-400">
+                        {new Date(log.exportedAt).toLocaleString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between text-sm text-slate-400">
+            <span>
+              Page {page} of {totalPages} · {total} total records
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="border-slate-700 text-slate-400"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page === totalPages}
+                className="border-slate-700 text-slate-400"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </SuperAdminLayout>
+  );
+}

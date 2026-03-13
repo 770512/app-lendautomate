@@ -3838,6 +3838,8 @@ export const copilotConversations = mysqlTable("copilot_conversations", {
   sharedByUserId: int("sharedByUserId").references(() => users.id),
   /** Timestamp when sharing was last toggled on */
   sharedAt: timestamp("sharedAt"),
+  /** User-defined tags for filtering/search, max 3, e.g. ['payment-plan', 'legal-hold', 'settled'] */
+  tags: json("tags").$type<string[]>().default([]),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -3848,3 +3850,28 @@ export const copilotConversations = mysqlTable("copilot_conversations", {
 ]);
 export type CopilotConversation = typeof copilotConversations.$inferSelect;
 export type InsertCopilotConversation = typeof copilotConversations.$inferInsert;
+
+// ─────────────────────────────────────────────
+// COPILOT EXPORT LOGS
+// ─────────────────────────────────────────────
+export const copilotExportLogs = mysqlTable("copilot_export_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  conversationId: int("conversationId").notNull().references(() => copilotConversations.id),
+  /** The loan or deal ID the conversation is about */
+  contextId: int("contextId").notNull(),
+  contextType: varchar("contextType", { length: 20 }).notNull().default("loan"),
+  /** Filename of the exported PDF */
+  filename: varchar("filename", { length: 255 }).notNull(),
+  /** Number of turns in the exported conversation */
+  turnCount: int("turnCount").notNull().default(0),
+  exportedAt: timestamp("exportedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_copilot_export_tenantId").on(t.tenantId),
+  index("idx_copilot_export_userId").on(t.userId),
+  index("idx_copilot_export_conversationId").on(t.conversationId),
+  index("idx_copilot_export_exportedAt").on(t.exportedAt),
+]);
+export type CopilotExportLog = typeof copilotExportLogs.$inferSelect;
+export type InsertCopilotExportLog = typeof copilotExportLogs.$inferInsert;

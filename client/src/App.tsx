@@ -61,6 +61,7 @@ import SubscriptionManagement from "@/pages/superadmin/SubscriptionManagement";
 import PlatformMonitoring from "@/pages/superadmin/PlatformMonitoring";
 import PlatformConfig from "@/pages/superadmin/PlatformConfig";
 import SupportTools from "@/pages/superadmin/SupportTools";
+import CopilotAuditLog from "@/pages/superadmin/CopilotAuditLog";
 import InviteAccept from "@/pages/InviteAccept";
 import SetPassword from "@/pages/SetPassword";
 import OnboardingChecklist from "@/pages/OnboardingChecklist";
@@ -223,6 +224,7 @@ function Router() {
       <Route path="/super-admin/monitoring" component={() => <ProtectedRoute component={PlatformMonitoring} />} />
       <Route path="/super-admin/config" component={() => <ProtectedRoute component={PlatformConfig} />} />
       <Route path="/super-admin/support" component={() => <ProtectedRoute component={SupportTools} />} />
+      <Route path="/super-admin/copilot-audit" component={() => <ProtectedRoute component={CopilotAuditLog} />} />
       <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} />} />
       <Route path="/invite/accept" component={InviteAccept} />
       <Route path="/set-password" component={SetPassword} />

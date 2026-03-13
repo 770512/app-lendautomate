@@ -2826,3 +2826,17 @@
 - [x] Add searchConversations tRPC procedure (full-text search on messages JSON)
 - [x] Add conversation search UI panel
 - [x] Write vitest tests for share, export, and search features
+
+## Copilot Advanced Features II
+- [ ] Add getSharedConversationLoanIds tRPC procedure
+- [x] Add "Shared with Me" badge on Collections rows
+- [ ] Add tags column to copilot_conversations schema
+- [ ] Migrate DB for tags column
+- [ ] Add updateConversationTags tRPC procedure
+- [ ] Wire tag UI in LoanCopilot (add/remove tags)
+- [ ] Add tag filter to searchConversations procedure
+- [ ] Add copilot_export_logs table to schema
+- [ ] Migrate DB for copilot_export_logs
+- [ ] Record export events in exportConversationPdf
+- [ ] Surface export audit log in Super Admin panel
+- [ ] Write vitest tests for all three features

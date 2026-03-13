@@ -638,6 +638,20 @@
       "when": 1773340245360,
       "tag": "0090_vengeful_sinister_six",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "5",
+      "when": 1773368504527,
+      "tag": "0091_strong_nemesis",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "5",
+      "when": 1773368648078,
+      "tag": "0092_spooky_lockjaw",
+      "breakpoints": true
     }
   ]
 }

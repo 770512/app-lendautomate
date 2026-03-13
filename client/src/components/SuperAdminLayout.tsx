@@ -13,6 +13,7 @@ import {
   ChevronRight,
   AlertTriangle,
   Wrench,
+  FileDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,11 @@ const navItems = [
     label: "Support Tools",
     href: "/super-admin/support",
     icon: Wrench,
+  },
+  {
+    label: "Copilot Audit Log",
+    href: "/super-admin/copilot-audit",
+    icon: FileDown,
   },
 ];
 

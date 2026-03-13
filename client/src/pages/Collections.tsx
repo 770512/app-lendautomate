@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
@@ -29,6 +29,7 @@ import {
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
+import { Users as TeamIcon } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -453,8 +454,12 @@ export default function Collections() {
   const { data: cases = [], isLoading } = trpc.collections.cases.list.useQuery(
     statusFilter !== "all" ? { status: statusFilter as never } : undefined
   );
-  const { data: upcomingPtps = [] } = trpc.collections.ptp.upcoming.useQuery();
-
+   const { data: upcomingPtps = [] } = trpc.collections.ptp.upcoming.useQuery();
+  const { data: sharedData } = trpc.copilot.getSharedConversationLoanIds.useQuery();
+  const sharedLoanIds = useMemo(
+    () => new Set(sharedData?.loanIds ?? []),
+    [sharedData]
+  );
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -596,7 +601,15 @@ export default function Collections() {
                       setSelectedLoanId(c.loanId);
                     }}>
                       <TableCell className="font-medium">
-                        {[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}
+                        <div className="flex items-center gap-2">
+                          <span>{[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}</span>
+                          {sharedLoanIds.has(c.loanId) && (
+                            <Badge variant="outline" className="text-xs px-1 py-0 h-5 border-blue-300 text-blue-600 bg-blue-50 gap-1 inline-flex items-center">
+                              <TeamIcon className="w-3 h-3" />
+                              AI Notes
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground text-sm">{c.loanNumber ?? `#${c.loanId}`}</TableCell>
                       <TableCell>

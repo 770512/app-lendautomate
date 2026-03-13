@@ -7,8 +7,8 @@ import { protectedProcedure, router } from '../_core/trpc';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, copilotConversations, users } from '../../drizzle/schema';
-import { and, eq } from 'drizzle-orm';
+import { deals, loans, copilotConversations, copilotExportLogs, users } from '../../drizzle/schema';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 
 export const copilotRouter = router({
@@ -368,6 +368,7 @@ Help draft professional borrower communications when requested.`;
           messages: row.messages as Array<{ role: string; content: string }>,
           turnCount: row.turnCount,
           sharedWithTenant: row.sharedWithTenant,
+          tags: (row.tags as string[] | null) ?? [],
           updatedAt: row.updatedAt,
         },
       };
@@ -539,15 +540,81 @@ Help draft professional borrower communications when requested.`;
         execSync(`manus-md-to-pdf "${tmpMd}" "${tmpPdf}"`, { timeout: 30000 });
         const pdfBuffer = readFileSync(tmpPdf);
         const base64Pdf = pdfBuffer.toString('base64');
-        return {
-          success: true,
-          base64Pdf,
-          filename: `copilot-${loanRef.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${Date.now()}.pdf`,
-        };
+        const filename = `copilot-${loanRef.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-${Date.now()}.pdf`;
+
+        // Record the export in the audit log
+        try {
+          await db.insert(copilotExportLogs).values({
+            tenantId: ctx.user.tenantId!,
+            userId: ctx.user.id,
+            conversationId: conv.id,
+            contextId: conv.contextId,
+            contextType: conv.contextType,
+            filename,
+            turnCount: conv.turnCount,
+          });
+        } catch (logErr) {
+          // Non-fatal: log failure should not block the PDF download
+          console.error('[CopilotExport] Failed to write audit log:', logErr);
+        }
+
+        return { success: true, base64Pdf, filename };
       } finally {
         try { unlinkSync(tmpMd); } catch {}
         try { unlinkSync(tmpPdf); } catch {}
       }
+    }),
+
+  /**
+   * Return paginated PDF export audit log for the current tenant.
+   * Super admins see all exports; regular users see only their own.
+   */
+  getExportAuditLog: protectedProcedure
+    .input(z.object({
+      page: z.number().int().min(1).optional().default(1),
+      limit: z.number().int().min(1).max(100).optional().default(25),
+      userId: z.number().int().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const isAdmin = ctx.user.role === 'admin';
+      const offset = (input.page - 1) * input.limit;
+
+      const conditions = [
+        eq(copilotExportLogs.tenantId, ctx.user.tenantId),
+        ...(!isAdmin ? [eq(copilotExportLogs.userId, ctx.user.id)] : []),
+        ...(input.userId ? [eq(copilotExportLogs.userId, input.userId)] : []),
+      ];
+
+      const rows = await db
+        .select({
+          id: copilotExportLogs.id,
+          userId: copilotExportLogs.userId,
+          userName: users.name,
+          userEmail: users.email,
+          conversationId: copilotExportLogs.conversationId,
+          contextId: copilotExportLogs.contextId,
+          contextType: copilotExportLogs.contextType,
+          filename: copilotExportLogs.filename,
+          turnCount: copilotExportLogs.turnCount,
+          exportedAt: copilotExportLogs.exportedAt,
+        })
+        .from(copilotExportLogs)
+        .innerJoin(users, eq(users.id, copilotExportLogs.userId))
+        .where(and(...conditions))
+        .orderBy(desc(copilotExportLogs.exportedAt))
+        .limit(input.limit)
+        .offset(offset);
+
+      const [{ total }] = await db
+        .select({ total: sql<number>`count(*)` })
+        .from(copilotExportLogs)
+        .where(and(...conditions));
+
+      return { logs: rows, total, page: input.page, limit: input.limit };
     }),
 
   /**
@@ -626,6 +693,55 @@ Help draft professional borrower communications when requested.`;
       };
     }),
 
+  /**
+   * Update tags on a conversation (max 3 tags, each max 30 chars).
+   * Only the owner of the conversation can update tags.
+   */
+  updateConversationTags: protectedProcedure
+    .input(z.object({
+      conversationId: z.number().int(),
+      tags: z.array(z.string().max(30)).max(3),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [row] = await db
+        .select({ userId: copilotConversations.userId })
+        .from(copilotConversations)
+        .where(eq(copilotConversations.id, input.conversationId))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND' });
+      if (row.userId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN' });
+      await db
+        .update(copilotConversations)
+        .set({ tags: input.tags })
+        .where(eq(copilotConversations.id, input.conversationId));
+      return { success: true, tags: input.tags };
+    }),
+  /**
+   * Return the set of loanIds (contextId) that have at least one shared conversation
+   * from a team member (not the current user) within the same tenant.
+   * Used by the Collections table to show the "Shared with Me" badge.
+   */
+  getSharedConversationLoanIds: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    if (!ctx.user.tenantId) return { loanIds: [] as number[] };
+    const rows = await db
+      .select({ contextId: copilotConversations.contextId })
+      .from(copilotConversations)
+      .where(
+        and(
+          eq(copilotConversations.tenantId, ctx.user.tenantId),
+          eq(copilotConversations.contextType, 'loan'),
+          eq(copilotConversations.sharedWithTenant, true),
+          // exclude own conversations — badge is for team-shared ones
+          sql`${copilotConversations.userId} != ${ctx.user.id}`,
+        )
+      )
+      .groupBy(copilotConversations.contextId);
+    return { loanIds: rows.map((r) => r.contextId) };
+  }),
   /**
    * Get copilot status and health
    */
