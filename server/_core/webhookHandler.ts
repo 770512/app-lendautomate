@@ -2,7 +2,31 @@
  * Webhook Handler Utilities
  * Handles signature verification and event mapping for email service webhooks
  */
-import { createHmac } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
+
+/**
+ * Verify Dropbox Sign (HelloSign) webhook signature.
+ * Dropbox Sign sends: X-HelloSign-Signature: <hex HMAC-SHA256(secret, rawBody)>
+ * MUST be called BEFORE any DB writes or business logic to reject spoofed callbacks.
+ */
+export function verifyDropboxSignature(
+  body: string,
+  signature: string | undefined,
+  secret: string
+): boolean {
+  if (!signature || !secret || !body) return false;
+  try {
+    const expected = createHmac("sha256", secret)
+      .update(body, "utf8")
+      .digest("hex");
+    const sigBuf = Buffer.from(signature, "hex");
+    const expBuf = Buffer.from(expected, "hex");
+    if (sigBuf.length !== expBuf.length) return false;
+    return timingSafeEqual(sigBuf, expBuf);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Verify Resend webhook signature

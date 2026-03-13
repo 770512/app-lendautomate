@@ -2917,3 +2917,20 @@
 - [x] Send for signature modal (title, recipients, document link)
 - [x] Envelope detail view (signers status, events timeline)
 - [x] "Send Reminder" and "Cancel" actions
+
+## TDD Sprint — Reminder Analytics, Borrower Portal OTP, E-Sign Webhook Hardening
+
+### Reminder Analytics (TDD)
+- [ ] Write test suite: rate calculation, period comparison, success/failure bucketing, top-performer ranking
+- [ ] Verify getReminderAnalytics procedure covers all test cases
+- [ ] Extend UI page if gaps found
+
+### Borrower Portal OTP (TDD)
+- [ ] Write test suite: OTP generation (6-digit), expiry (10 min), rate-limiting (3 attempts), reuse prevention
+- [ ] Implement/verify OTP generation and verification logic in borrower router
+- [ ] Wire OTP handler to borrower portal login flow
+
+### E-Sign Webhook HMAC Hardening (TDD)
+- [ ] Write test suite: valid HMAC passes, tampered body fails, missing header fails, wrong secret fails
+- [ ] Implement verifyDropboxSignature helper
+- [ ] Patch webhook handler to reject before any DB writes

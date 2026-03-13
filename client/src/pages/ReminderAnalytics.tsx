@@ -1,173 +1,182 @@
-import { useState } from "react";
-import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { useState, useMemo } from "react";
+import { trpc } from "@/lib/trpc";
+import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, TrendingUp, AlertCircle } from "lucide-react"
-import { useHelpTemplate } from '@/hooks/useHelpTemplate';
-import { HelpSection } from '@/components/HelpSection';;
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TrendingUp, TrendingDown, RefreshCw, Download, Clock, CheckCircle2, BarChart2, Calendar } from "lucide-react";
 
-/**
- * Reminder Analytics Page
- * Displays reminder metrics and performance
- */
+const PERIOD_OPTIONS = [
+  { label: "Last 7 Days", days: 7 },
+  { label: "Last 30 Days", days: 30 },
+  { label: "Last 90 Days", days: 90 },
+];
+
+function DeltaBadge({ current, prior }: { current: number; prior: number }) {
+  if (prior === 0) return null;
+  const delta = Math.round(((current - prior) / prior) * 10) / 10;
+  const isUp = delta > 0;
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${isUp ? "text-emerald-600" : "text-red-500"}`}>
+      {isUp ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
+      {Math.abs(delta)}%
+    </span>
+  );
+}
+
+function StatCard({ label, value, icon: Icon, iconColor, prior, loading }: {
+  label: string; value: number; icon: React.ElementType; iconColor: string; prior?: number; loading?: boolean;
+}) {
+  return (
+    <Card>
+      <CardContent className="pt-6">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-muted-foreground text-sm">{label}</p>
+            {loading ? <Skeleton className="h-8 w-16 mt-1" /> : <p className="text-2xl font-bold mt-0.5">{value.toLocaleString()}</p>}
+            {prior !== undefined && !loading && <div className="mt-1"><DeltaBadge current={value} prior={prior} /></div>}
+          </div>
+          <Icon className={`w-8 h-8 ${iconColor}`} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ReminderAnalytics() {
-  const helpTemplate = useHelpTemplate('analytics');
-  const [dateRange, setDateRange] = useState("30days");
+  const [days, setDays] = useState(30);
+  const [csvFetching, setCsvFetching] = useState(false);
 
-  // Mock data for display
-  const metrics = {
-    total: 1250,
-    completed: 945,
-    pending: 215,
-    overdue: 90,
-  };
+  const { data, isLoading, refetch, isFetching } = trpc.esign.getReminderAnalytics.useQuery(
+    { days }, { staleTime: 60_000 }
+  );
+  const { refetch: fetchCsv } = trpc.esign.getAnalyticsCsv.useQuery({ days }, { enabled: false });
 
-  const breakdown = [
-    { type: "Payment Due", count: 450 },
-    { type: "Document Review", count: 380 },
-    { type: "Loan Maturity", count: 250 },
-    { type: "Compliance Check", count: 170 },
-  ];
+  const totalManual = useMemo(() => data?.dailyVolume.reduce((s, d) => s + ((d as any).manual ?? 0), 0) ?? 0, [data]);
+  const totalAuto = useMemo(() => data?.dailyVolume.reduce((s, d) => s + ((d as any).auto ?? 0), 0) ?? 0, [data]);
+  const totalAll = totalManual + totalAuto;
+  const priorTotal = (data?.priorTotals as any)?.total ?? 0;
+  const priorManual = (data?.priorTotals as any)?.manual ?? 0;
+  const priorAuto = (data?.priorTotals as any)?.auto ?? 0;
+  const maxDailyTotal = useMemo(
+    () => Math.max(1, ...(data?.dailyVolume.map((d) => ((d as any).manual ?? 0) + ((d as any).auto ?? 0)) ?? [0])),
+    [data]
+  );
 
-  const trends = [
-    { date: "Today", sent: 125 },
-    { date: "Yesterday", sent: 118 },
-    { date: "2 days ago", sent: 132 },
-    { date: "3 days ago", sent: 145 },
-    { date: "4 days ago", sent: 128 },
-  ];
+  async function handleExportCsv() {
+    setCsvFetching(true);
+    try {
+      const result = await fetchCsv();
+      if (result.data) {
+        const blob = new Blob([result.data as string], { type: "text/csv" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = `reminder-analytics-${days}d.csv`; a.click();
+        URL.revokeObjectURL(url);
+      }
+    } finally { setCsvFetching(false); }
+  }
 
   return (
-    <div className="space-y-6 p-6">{/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold">Reminder Analytics</h1>
-          <p className="text-gray-600 mt-2">Track reminder metrics and performance</p>
+          <h1 className="text-2xl font-bold">Reminder Analytics</h1>
+          <p className="text-muted-foreground text-sm mt-1">E-signature reminder performance and trends</p>
         </div>
-        <div className="flex gap-2">
-          <select
-            value={dateRange}
-            onChange={(e) => setDateRange(e.target.value)}
-            className="px-4 py-2 border rounded-lg bg-white"
-          >
-            <option value="7days">Last 7 Days</option>
-            <option value="30days">Last 30 Days</option>
-            <option value="90days">Last 90 Days</option>
-            <option value="all">All Time</option>
-          </select>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex rounded-md border overflow-hidden text-sm">
+            {PERIOD_OPTIONS.map((opt) => (
+              <button key={opt.days} onClick={() => setDays(opt.days)}
+                className={`px-3 py-1.5 transition-colors ${days === opt.days ? "bg-primary text-primary-foreground" : "bg-background hover:bg-muted"}`}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw className={`w-4 h-4 mr-1.5 ${isFetching ? "animate-spin" : ""}`} />Refresh
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={csvFetching}>
+            <Download className="w-4 h-4 mr-1.5" />Export CSV
+          </Button>
         </div>
       </div>
 
-      {/* Summary Metrics */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-gray-600 text-sm">Total Reminders</p>
-                <p className="text-2xl font-bold">{metrics.total}</p>
-              </div>
-              <Calendar className="w-8 h-8 text-blue-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-gray-600 text-sm">Completed</p>
-                <p className="text-2xl font-bold">{metrics.completed}</p>
-              </div>
-              <TrendingUp className="w-8 h-8 text-green-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-gray-600 text-sm">Pending</p>
-                <p className="text-2xl font-bold">{metrics.pending}</p>
-              </div>
-              <AlertCircle className="w-8 h-8 text-yellow-500" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-gray-600 text-sm">Overdue</p>
-                <p className="text-2xl font-bold">{metrics.overdue}</p>
-              </div>
-              <AlertCircle className="w-8 h-8 text-red-500" />
-            </div>
-          </CardContent>
-        </Card>
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="Total Reminders" value={totalAll} icon={BarChart2} iconColor="text-blue-500" prior={priorTotal} loading={isLoading} />
+        <StatCard label="Manual Reminders" value={totalManual} icon={Calendar} iconColor="text-indigo-500" prior={priorManual} loading={isLoading} />
+        <StatCard label="Auto Reminders" value={totalAuto} icon={Clock} iconColor="text-purple-500" prior={priorAuto} loading={isLoading} />
+        <StatCard label="Avg Days to Sign" value={data?.avgTimeToSignDays ?? 0} icon={CheckCircle2} iconColor="text-emerald-500" loading={isLoading} />
       </div>
 
-      {/* Breakdown by Type */}
+      {/* Daily volume bar chart */}
       <Card>
-        <CardHeader>
-          <h2 className="text-xl font-bold">Breakdown by Type</h2>
-        </CardHeader>
+        <CardHeader><CardTitle className="text-base">Daily Reminder Volume</CardTitle></CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {breakdown.map((item) => (
-              <div key={item.type} className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-gray-700">{item.type}</span>
-                  <Badge variant="outline">{item.count}</Badge>
-                </div>
-                <div className="w-48 bg-gray-200 rounded-full h-2">
-                  <div
-                    className="bg-blue-500 h-2 rounded-full"
-                    style={{ width: `${(item.count / metrics.total) * 100}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+          {isLoading ? (
+            <div className="space-y-2">{Array.from({ length: 7 }).map((_, i) => <Skeleton key={i} className="h-6 w-full" />)}</div>
+          ) : !data?.dailyVolume.length ? (
+            <p className="text-muted-foreground text-sm text-center py-8">No reminder data for this period.</p>
+          ) : (
+            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {[...data.dailyVolume].reverse().map((d) => {
+                const total = ((d as any).manual ?? 0) + ((d as any).auto ?? 0);
+                const pct = Math.round((total / maxDailyTotal) * 100);
+                return (
+                  <div key={d.date} className="flex items-center gap-3 text-sm">
+                    <span className="w-24 text-muted-foreground shrink-0">{d.date}</span>
+                    <div className="flex-1 bg-muted rounded-full h-3 overflow-hidden">
+                      <div className="h-full bg-primary rounded-full" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-8 text-right font-medium">{total}</span>
+                    {(d as any).rollingAvg !== undefined && (
+                      <span className="w-20 text-right text-muted-foreground text-xs">avg {(d as any).rollingAvg}</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Trends */}
+      {/* Top envelopes */}
       <Card>
-        <CardHeader>
-          <h2 className="text-xl font-bold">Recent Trends</h2>
-        </CardHeader>
+        <CardHeader><CardTitle className="text-base">Most Reminded Envelopes</CardTitle></CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {trends.map((item) => (
-              <div key={item.date} className="flex items-center justify-between">
-                <span className="text-gray-700">{item.date}</span>
-                <div className="flex gap-2">
-                  <span className="text-green-600 font-semibold">{item.sent}</span>
-                  <span className="text-gray-600">reminders sent</span>
+          {isLoading ? (
+            <div className="space-y-3">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
+          ) : !(data?.topEnvelopes as any)?.length ? (
+            <p className="text-muted-foreground text-sm text-center py-8">No envelope data for this period.</p>
+          ) : (
+            <div className="space-y-3">
+              {(data!.topEnvelopes as any[]).map((env: any, idx: number) => (
+                <div key={env.id ?? idx} className="flex items-center justify-between py-2 border-b last:border-0">
+                  <div className="flex items-center gap-3">
+                    <span className="text-muted-foreground text-sm w-5">{idx + 1}.</span>
+                    <div>
+                      <p className="font-medium text-sm line-clamp-1">{env.subject ?? env.title ?? `Envelope #${env.id}`}</p>
+                      {env.dealId && <p className="text-xs text-muted-foreground">Deal #{env.dealId}</p>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge variant="secondary">{env.reminderCount} reminders</Badge>
+                    <Badge variant={env.status === "completed" ? "default" : env.status === "voided" ? "destructive" : "outline"}>{env.status}</Badge>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Help Section */}
-      <Card>
-        <CardHeader>
-          <h3 className="text-lg font-bold">Help & Documentation</h3>
-        </CardHeader>
-        <CardContent>
-          <p className="text-gray-600 mb-4">
-            Reminder Analytics helps you track the performance of automated reminders sent to borrowers.
-            Monitor completion rates, identify pending reminders, and track trends over time.
-          </p>
-          <p className="text-sm text-gray-500">
-            Use the date range selector above to view metrics for different periods.
-          </p>
-        </CardContent>
-      </Card>
+      {data && (
+        <p className="text-xs text-muted-foreground text-right">
+          Comparing {data.startDate} to {data.endDate} vs prior {data.days}-day period. Prior total: {priorTotal} reminders.
+        </p>
+      )}
     </div>
   );
 }

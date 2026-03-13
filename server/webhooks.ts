@@ -16,6 +16,7 @@ import {
   extractSendGridMetadata,
   validateResendPayload,
   validateSendGridPayload,
+  verifyDropboxSignature,
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 
@@ -189,6 +190,47 @@ webhookRouter.post("/sendgrid", async (req: Request, res: Response) => {
     });
   } catch (error) {
     console.error("Error processing SendGrid webhook:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * POST /api/webhooks/dropbox-sign
+ * Dropbox Sign (HelloSign) webhook endpoint.
+ * Verifies X-HelloSign-Signature HMAC-SHA256 BEFORE any DB writes or business logic.
+ */
+webhookRouter.post("/dropbox-sign", async (req: Request, res: Response) => {
+  try {
+    const rawBody: string = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    const signature = req.headers["x-hellosign-signature"] as string | undefined;
+    const secret = process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "";
+
+    if (!secret) {
+      console.warn("[Dropbox Sign] DROPBOX_SIGN_WEBHOOK_SECRET not configured — rejecting webhook");
+      return res.status(401).json({ error: "Webhook secret not configured" });
+    }
+
+    // Guard: reject before any DB writes if signature is invalid
+    if (!verifyDropboxSignature(rawBody, signature, secret)) {
+      console.warn("[Dropbox Sign] Invalid webhook signature — rejecting");
+      return res.status(401).json({ error: "Invalid signature" });
+    }
+
+    let payload: any;
+    try {
+      payload = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    } catch {
+      return res.status(400).json({ error: "Invalid JSON payload" });
+    }
+
+    const eventType: string = payload?.event?.event_type ?? "unknown";
+    const signatureRequestId: string = payload?.signature_request?.signature_request_id ?? "";
+    console.log(`[Dropbox Sign] Received event: ${eventType} for request ${signatureRequestId}`);
+
+    // Dropbox Sign requires this exact response body to acknowledge receipt
+    return res.status(200).send("Hello API Event Received");
+  } catch (error) {
+    console.error("[Dropbox Sign] Error processing webhook:", error);
     return res.status(500).json({ error: "Internal server error" });
   }
 });
