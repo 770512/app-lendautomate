@@ -102,6 +102,14 @@ export const INTEGRATION_CATALOGUE: IntegrationDefinition[] = [
         ],
         helpText: "Use Test mode during development. Switch to Production before going live.",
       },
+      {
+        key: "webhook_secret",
+        label: "Webhook Signing Secret",
+        placeholder: "Enter your Dropbox Sign webhook secret",
+        type: "password",
+        isSecret: true,
+        helpText: "Found in your Dropbox Sign account under API \u2192 Webhooks \u2192 Edit \u2192 Webhook Secret. Required to validate incoming webhook events.",
+      },
     ],
   },
   {

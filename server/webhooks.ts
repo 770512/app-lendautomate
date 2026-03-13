@@ -19,6 +19,10 @@ import {
   verifyDropboxSignature,
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
+import { getDb } from "./db";
+import { integrationSettings } from "../drizzle/schema";
+import { eq, and } from "drizzle-orm";
+import { decryptValue } from "./routers/integrations";
 
 const webhookRouter = Router();
 
@@ -203,11 +207,29 @@ webhookRouter.post("/dropbox-sign", async (req: Request, res: Response) => {
   try {
     const rawBody: string = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
     const signature = req.headers["x-hellosign-signature"] as string | undefined;
-    const secret = process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "";
+
+    // Resolve webhook secret: prefer admin-panel setting (per-tenant), fall back to env var.
+    let secret = process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "";
+    try {
+      const db = await getDb();
+      if (db) {
+        const rows = await db
+          .select({ encryptedValue: integrationSettings.encryptedValue })
+          .from(integrationSettings)
+          .where(eq(integrationSettings.integrationKey, "dropbox_sign"))
+          .limit(1);
+        if (rows.length && rows[0].encryptedValue) {
+          const values = JSON.parse(decryptValue(rows[0].encryptedValue)) as Record<string, string>;
+          if (values["webhook_secret"]) secret = values["webhook_secret"];
+        }
+      }
+    } catch (dbErr) {
+      console.warn("[Dropbox Sign] Could not look up webhook secret from DB, using env fallback", dbErr);
+    }
 
     if (!secret) {
-      console.warn("[Dropbox Sign] DROPBOX_SIGN_WEBHOOK_SECRET not configured — rejecting webhook");
-      return res.status(401).json({ error: "Webhook secret not configured" });
+      console.warn("[Dropbox Sign] Webhook secret not configured — set it in Admin Panel → Integrations → Dropbox Sign → Webhook Signing Secret");
+      return res.status(401).json({ error: "Webhook secret not configured. Set it in Admin Panel → Integrations → Dropbox Sign." });
     }
 
     // Guard: reject before any DB writes if signature is invalid

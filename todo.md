@@ -2934,3 +2934,11 @@
 - [ ] Write test suite: valid HMAC passes, tampered body fails, missing header fails, wrong secret fails
 - [ ] Implement verifyDropboxSignature helper
 - [ ] Patch webhook handler to reject before any DB writes
+
+## Follow-up Sprint — Dropbox Secret, Borrower Access Log, Snooze Overlay
+- [ ] Wire DROPBOX_SIGN_WEBHOOK_SECRET via secrets manager
+- [ ] Write borrower-access-log.test.ts (TDD RED)
+- [ ] Create borrower_access_log DB table + migration
+- [ ] Insert access log record inside verifyOtp procedure
+- [ ] Surface borrower access log in admin panel
+- [ ] Add snooze/clear-snooze overlay to Reminder Analytics daily volume chart
