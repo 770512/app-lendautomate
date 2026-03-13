@@ -222,6 +222,7 @@ function IntegrationCard({
   const [expanded, setExpanded] = useState(false);
   const [webhookTestResult, setWebhookTestResult] = useState<{ success: boolean; status: string; message: string } | null>(null);
   const [showEventLog, setShowEventLog] = useState(false);
+  const [eventTypeFilter, setEventTypeFilter] = useState<string>("all");
   const [selectedEvent, setSelectedEvent] = useState<{
     id: number;
     eventType: string;
@@ -231,7 +232,7 @@ function IntegrationCard({
   } | null>(null);
 
   const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
-    { provider: "dropbox_sign" },
+    { provider: "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined },
     { enabled: integration.key === "dropbox_sign" && showEventLog }
   );
 
@@ -457,15 +458,41 @@ function IntegrationCard({
           </button>
           {showEventLog && (
             <div className="mt-2 border border-border/50 rounded-md overflow-hidden">
-              <div className="flex items-center justify-between px-3 py-2 bg-muted/30 border-b border-border/40">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 bg-muted/30 border-b border-border/40">
                 <span className="text-xs font-medium text-muted-foreground">Last 20 verified events</span>
-                <button
-                  onClick={() => webhookEventLog.refetch()}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                  title="Refresh"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${webhookEventLog.isFetching ? "animate-spin" : ""}`} />
-                </button>
+                <div className="flex items-center gap-2">
+                  <Select value={eventTypeFilter} onValueChange={(v) => setEventTypeFilter(v)}>
+                    <SelectTrigger className="h-6 text-xs px-2 py-0 w-[200px]">
+                      <SelectValue placeholder="All event types" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All event types</SelectItem>
+                      <SelectItem value="signature_request_signed">signature_request_signed</SelectItem>
+                      <SelectItem value="signature_request_declined">signature_request_declined</SelectItem>
+                      <SelectItem value="signature_request_sent">signature_request_sent</SelectItem>
+                      <SelectItem value="signature_request_viewed">signature_request_viewed</SelectItem>
+                      <SelectItem value="signature_request_remind">signature_request_remind</SelectItem>
+                      <SelectItem value="signature_request_all_signed">signature_request_all_signed</SelectItem>
+                      <SelectItem value="signature_request_canceled">signature_request_canceled</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {eventTypeFilter !== "all" && (
+                    <button
+                      onClick={() => setEventTypeFilter("all")}
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      title="Clear filter"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    onClick={() => webhookEventLog.refetch()}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    title="Refresh"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${webhookEventLog.isFetching ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
               </div>
               {webhookEventLog.isLoading ? (
                 <div className="flex items-center justify-center py-6">

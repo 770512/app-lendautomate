@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -83,15 +83,37 @@ function SnoozePills({ snooze, clearSnooze }: { snooze: number; clearSnooze: num
   );
 }
 
+const LS_KEY = "reminder_analytics_date_range";
+
+function loadSavedRange(): DateRange {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { from: string; to: string };
+      return { from: new Date(parsed.from), to: new Date(parsed.to) };
+    }
+  } catch {
+    // ignore
+  }
+  return { from: subDays(new Date(), 29), to: new Date() };
+}
+
 export default function ReminderAnalytics() {
-  const [dateRange, setDateRange] = useState<DateRange>(() => ({
-    from: subDays(new Date(), 29),
-    to: new Date(),
-  }));
+  const [dateRange, setDateRange] = useState<DateRange>(() => loadSavedRange());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [csvFetching, setCsvFetching] = useState(false);
   const [showSnoozeOverlay, setShowSnoozeOverlay] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+
+  // Persist date range to localStorage whenever it changes
+  useEffect(() => {
+    if (dateRange.from) {
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        from: dateRange.from.toISOString(),
+        to: (dateRange.to ?? dateRange.from).toISOString(),
+      }));
+    }
+  }, [dateRange]);
 
   const startDate = dateRange.from ? format(dateRange.from, "yyyy-MM-dd") : undefined;
   const endDate   = dateRange.to   ? format(dateRange.to,   "yyyy-MM-dd") : startDate;

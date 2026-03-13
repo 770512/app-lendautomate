@@ -783,7 +783,7 @@ export const integrationsRouter = router({
 
   /** List recent verified webhook events for the tenant (last 20, newest first) */
   listWebhookEvents: protectedProcedure
-    .input(z.object({ provider: z.string().optional() }).optional())
+    .input(z.object({ provider: z.string().optional(), eventType: z.string().optional() }).optional())
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
@@ -791,6 +791,7 @@ export const integrationsRouter = router({
       if (!db) return [];
       const conditions: ReturnType<typeof eq>[] = [eq(webhookEvents.tenantId, tenantId)];
       if (input?.provider) conditions.push(eq(webhookEvents.provider, input.provider));
+      if (input?.eventType) conditions.push(eq(webhookEvents.eventType, input.eventType));
       const rows = await db
         .select()
         .from(webhookEvents)

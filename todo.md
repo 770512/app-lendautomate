@@ -2966,3 +2966,8 @@
 - [ ] Daily cron to prune webhook_events rows older than 90 days
 - [ ] Replace fixed 7/30/90-day buttons with custom date-range picker in Reminder Analytics
 - [ ] Drill-down empty state in Reminder Analytics leaderboard
+
+## UX Sprint — Delta Arrows, Event Filter, Date Persistence
+- [ ] Period comparison delta arrows on Reminder Analytics stat cards
+- [ ] Webhook event type filter dropdown in IntegrationSettings
+- [ ] Date-range picker persistence via localStorage in Reminder Analytics
