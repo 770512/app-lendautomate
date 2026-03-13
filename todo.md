@@ -2961,3 +2961,8 @@
 - [ ] Webhook event detail drawer in IntegrationSettings event log
 - [ ] Reminder Analytics chart bar click drill-down filter
 - [ ] Borrower Portal SMS OTP test send button
+
+## Sprint — Webhook Retention, Date-Range Picker, Drill-down Empty State
+- [ ] Daily cron to prune webhook_events rows older than 90 days
+- [ ] Replace fixed 7/30/90-day buttons with custom date-range picker in Reminder Analytics
+- [ ] Drill-down empty state in Reminder Analytics leaderboard

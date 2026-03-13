@@ -4,16 +4,22 @@ import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar as CalendarUI } from "@/components/ui/calendar";
+import { format, subDays, startOfMonth, endOfMonth, subMonths } from "date-fns";
+import type { DateRange } from "react-day-picker";
 import {
   TrendingUp, TrendingDown, RefreshCw, Download,
   Clock, CheckCircle2, BarChart2, Calendar,
-  BellOff, BellRing,
+  BellOff, BellRing, ChevronDown,
 } from "lucide-react";
 
-const PERIOD_OPTIONS = [
-  { label: "Last 7 Days", days: 7 },
-  { label: "Last 30 Days", days: 30 },
-  { label: "Last 90 Days", days: 90 },
+const QUICK_RANGES = [
+  { label: "Last 7 days",   getRange: () => ({ from: subDays(new Date(), 6),  to: new Date() }) },
+  { label: "Last 30 days",  getRange: () => ({ from: subDays(new Date(), 29), to: new Date() }) },
+  { label: "Last 90 days",  getRange: () => ({ from: subDays(new Date(), 89), to: new Date() }) },
+  { label: "This month",    getRange: () => ({ from: startOfMonth(new Date()), to: endOfMonth(new Date()) }) },
+  { label: "Last month",    getRange: () => { const m = subMonths(new Date(), 1); return { from: startOfMonth(m), to: endOfMonth(m) }; } },
 ];
 
 function DeltaBadge({ current, prior }: { current: number; prior: number }) {
@@ -78,16 +84,23 @@ function SnoozePills({ snooze, clearSnooze }: { snooze: number; clearSnooze: num
 }
 
 export default function ReminderAnalytics() {
-  const [days, setDays] = useState(30);
+  const [dateRange, setDateRange] = useState<DateRange>(() => ({
+    from: subDays(new Date(), 29),
+    to: new Date(),
+  }));
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [csvFetching, setCsvFetching] = useState(false);
   const [showSnoozeOverlay, setShowSnoozeOverlay] = useState(true);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
+  const startDate = dateRange.from ? format(dateRange.from, "yyyy-MM-dd") : undefined;
+  const endDate   = dateRange.to   ? format(dateRange.to,   "yyyy-MM-dd") : startDate;
+
   const { data, isLoading, refetch, isFetching } = trpc.esign.getReminderAnalytics.useQuery(
-    { days }, { staleTime: 60_000 }
+    { startDate, endDate }, { staleTime: 60_000, enabled: !!startDate }
   );
   const { refetch: fetchCsv } = trpc.esign.getAnalyticsCsv.useQuery(
-    { days }, { enabled: false }
+    { startDate, endDate }, { enabled: false }
   );
 
   const totalManual = useMemo(
@@ -130,7 +143,7 @@ export default function ReminderAnalytics() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `reminder-analytics-${days}d.csv`;
+        a.download = `reminder-analytics-${startDate ?? ""}-to-${endDate ?? ""}.csv`;
         a.click();
         URL.revokeObjectURL(url);
       }
@@ -152,21 +165,58 @@ export default function ReminderAnalytics() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex rounded-md border overflow-hidden text-sm">
-            {PERIOD_OPTIONS.map((opt) => (
-              <button
-                key={opt.days}
-                onClick={() => setDays(opt.days)}
-                className={`px-3 py-1.5 transition-colors ${
-                  days === opt.days
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-background hover:bg-muted"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          {/* Date-range picker */}
+          <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" className="gap-1.5 min-w-[220px] justify-between">
+                <Calendar className="w-4 h-4 text-muted-foreground" />
+                <span className="flex-1 text-left text-sm">
+                  {dateRange.from && dateRange.to
+                    ? `${format(dateRange.from, "MMM d, yyyy")} – ${format(dateRange.to, "MMM d, yyyy")}`
+                    : dateRange.from
+                    ? format(dateRange.from, "MMM d, yyyy")
+                    : "Pick a date range"}
+                </span>
+                <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <div className="flex">
+                {/* Quick presets */}
+                <div className="border-r p-3 flex flex-col gap-1 min-w-[130px]">
+                  <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wide">Quick select</p>
+                  {QUICK_RANGES.map((qr) => (
+                    <button
+                      key={qr.label}
+                      onClick={() => {
+                        setDateRange(qr.getRange());
+                        setSelectedDate(null);
+                        setPickerOpen(false);
+                      }}
+                      className="text-left text-sm px-2 py-1 rounded hover:bg-muted transition-colors"
+                    >
+                      {qr.label}
+                    </button>
+                  ))}
+                </div>
+                {/* Calendar */}
+                <CalendarUI
+                  mode="range"
+                  selected={dateRange}
+                  onSelect={(range) => {
+                    if (range) {
+                      setDateRange(range);
+                      setSelectedDate(null);
+                      if (range.from && range.to) setPickerOpen(false);
+                    }
+                  }}
+                  numberOfMonths={2}
+                  disabled={{ after: new Date() }}
+                  className="p-3"
+                />
+              </div>
+            </PopoverContent>
+          </Popover>
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className={`w-4 h-4 mr-1.5 ${isFetching ? "animate-spin" : ""}`} />
             Refresh
@@ -397,15 +447,34 @@ export default function ReminderAnalytics() {
             <p className="text-muted-foreground text-sm text-center py-8">
               No envelope data for this period.
             </p>
-          ) : (
-            <div className="space-y-3">
-              {(data!.topEnvelopes as any[])
-              .filter((env: any) => {
+          ) : (() => {
+              const filtered = (data!.topEnvelopes as any[]).filter((env: any) => {
                 if (!selectedDate) return true;
-                // Filter to envelopes that had a reminder on the selected date
                 const dates: string[] = env.reminderDates ?? [];
                 return dates.some((rd) => rd.startsWith(selectedDate));
-              })
+              });
+              if (selectedDate && filtered.length === 0) {
+                const dayVolume = (data!.dailyVolume as any[]).find((d: any) => d.date === selectedDate);
+                const totalOnDay = dayVolume ? ((dayVolume.manual ?? 0) + (dayVolume.auto ?? 0)) : 0;
+                return (
+                  <div className="text-center py-8 space-y-1">
+                    <p className="text-muted-foreground text-sm">
+                      No envelopes in the top list for <span className="font-medium">{selectedDate}</span>
+                    </p>
+                    {totalOnDay > 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        {totalOnDay} reminder{totalOnDay !== 1 ? "s" : ""} sent that day, but none reached the top-{(data!.topEnvelopes as any[]).length} list.
+                      </p>
+                    )}
+                    <button onClick={() => setSelectedDate(null)} className="text-xs text-primary underline underline-offset-2 mt-1">
+                      Clear filter
+                    </button>
+                  </div>
+                );
+              }
+              return (
+            <div className="space-y-3">
+              {filtered
               .map((env: any, idx: number) => (
                 <div
                   key={env.id ?? idx}
@@ -436,17 +505,16 @@ export default function ReminderAnalytics() {
                       {env.status}
                     </Badge>
                   </div>
-                </div>
-              ))}
+                </div>              ))})
             </div>
-          )}
+          );
+            })()}
         </CardContent>
       </Card>
 
       {data && (
         <p className="text-xs text-muted-foreground text-right">
-          Comparing {data.startDate} to {data.endDate} vs prior {data.days}-day period.
-          Prior total: {priorTotal} reminders.
+          Showing {data.startDate} to {data.endDate}. Prior period total: {priorTotal} reminders.
         </p>
       )}
     </div>

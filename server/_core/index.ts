@@ -14,6 +14,7 @@ import { startAccessLogPurgeCron } from "../access-log-purge-cron";
 import { startLenderDigestCron } from "../lender-digest-cron";
 import { startOnboardingAlertCron } from "../onboarding-alert-cron";
 import { startCopilotAuditDigestCron } from "../copilot-audit-digest-cron";
+import { startWebhookEventsPurgeCron } from "../webhook-events-purge-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -104,6 +105,7 @@ startAccessLogPurgeCron();
 startLenderDigestCron();
 startOnboardingAlertCron();
 startCopilotAuditDigestCron();
+startWebhookEventsPurgeCron();
 
 // Export server for testing
 export { startServer };
