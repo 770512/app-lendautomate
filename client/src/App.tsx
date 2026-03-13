@@ -1,6 +1,5 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import NotFound from "@/pages/NotFound";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -8,85 +7,98 @@ import { LocalAuthProvider, useLocalAuth } from "./contexts/AuthContext";
 import { CopilotProvider } from "./contexts/CopilotContext";
 import { CopilotQueryProvider } from "./contexts/CopilotQueryContext";
 import AppLayout from "./components/AppLayout";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
-import Users from "./pages/Users";
-import Roles from "./pages/Roles";
-import TenantConfig from "./pages/TenantConfig";
-import AuditLog from "./pages/AuditLog";
-import Leads from "./pages/Leads";
-import LeadIntake from "./pages/LeadIntake";
-import LeadDetail from "./pages/LeadDetail";
-import Deals from "./pages/Deals";
-import DealCreate from "./pages/DealCreate";
-import DealDetail from "./pages/DealDetail";
-import Loans from "./pages/Loans";
-import DelinquentLoans from "./pages/DelinquentLoans";
-import MaturingSoon from "./pages/MaturingSoon";
-import PayoffRequests from "./pages/PayoffRequests";
-import LoanDetail from "./pages/LoanDetail";
-import Funds from "./pages/Funds";
-import FundDetail from "./pages/FundDetail";
-import Investors from "./pages/Investors";
-import InvestorPortal from "./pages/InvestorPortal";
-import BorrowerLogin from "./pages/BorrowerLogin";
-import InvestorLogin from "./pages/InvestorLogin";
-import InvestorPortalDashboard from "./pages/InvestorPortalDashboard";
-import BorrowerPortal from "./pages/BorrowerPortal";
-import BorrowerMessages from "./pages/BorrowerMessages";
-import BorrowerPortalBranding from "./pages/BorrowerPortalBranding";
-import BorrowerAccessLog from "./pages/BorrowerAccessLog";
-import Reports from "@/pages/Reports";
-import Automation from "@/pages/Automation";
-import WorkflowBuilder from "@/pages/WorkflowBuilder";
-import IntegrationSettings from "@/pages/IntegrationSettings";
-import LenderNotificationSettings from "@/pages/LenderNotificationSettings";
-import AdminAuditLogs from "@/pages/AdminAuditLogs";
-import NotificationSettings from "@/pages/NotificationSettings";
-import DocTemplates from "@/pages/DocTemplates";
-import Documents from "@/pages/Documents";
-import TaxForms from "@/pages/TaxForms";
-import Collections from "@/pages/Collections";
-import CreditDecisioning from "@/pages/CreditDecisioning";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { getLoginUrl } from "@/const";
 import { Loader2 } from "lucide-react";
-import SuperAdminDashboard from "@/pages/superadmin/SuperAdminDashboard";
-import TenantManagement from "@/pages/superadmin/TenantManagement";
-import TenantDetail from "@/pages/superadmin/TenantDetail";
-import UserManagement from "@/pages/superadmin/UserManagement";
-import SubscriptionManagement from "@/pages/superadmin/SubscriptionManagement";
-import PlatformMonitoring from "@/pages/superadmin/PlatformMonitoring";
-import PlatformConfig from "@/pages/superadmin/PlatformConfig";
-import SupportTools from "@/pages/superadmin/SupportTools";
-import CopilotAuditLog from "@/pages/superadmin/CopilotAuditLog";
-import InviteAccept from "@/pages/InviteAccept";
-import SetPassword from "@/pages/SetPassword";
-import OnboardingChecklist from "@/pages/OnboardingChecklist";
-import Brokers from "@/pages/Brokers";
-import BrokerDetail from "@/pages/BrokerDetail";
-import Brokerages from "@/pages/Brokerages";
-import CommissionLedger from "@/pages/CommissionLedger";
-import BrokerPortalLogin from "@/pages/BrokerPortalLogin";
-import BrokerPortalApp from "@/pages/BrokerPortalApp";
-import BrokerSubmissions from "@/pages/BrokerSubmissions";
-import ESignQueue from "@/pages/ESignQueue";
-import ReminderAnalytics from "@/pages/ReminderAnalytics";
-import FeeAnalytics from "@/pages/FeeAnalytics";
-import EmailAnalytics from "@/pages/EmailAnalytics";
-import { PerformanceAnalyticsDashboard } from "@/pages/PerformanceAnalyticsDashboard";
-import { MentorshipProgram } from "@/pages/MentorshipProgram";
-import { BonusPayoutAutomation } from "@/pages/BonusPayoutAutomation";
-import { NotificationHistory } from "@/pages/NotificationHistory";
-import { AdminMetricsDashboard } from "@/pages/AdminMetricsDashboard";
-import AdminComplianceReports from "@/pages/AdminComplianceReports";
-import { AdminModelComparison } from "@/pages/admin/AdminModelComparison";
-import { LLMMonitoringDashboard } from "@/pages/LLMMonitoringDashboard";
-import HelpAnalyticsDashboard from "@/pages/HelpAnalyticsDashboard";
-import HelpContentManagementCMS from "@/pages/HelpContentManagementCMS";
-import PromptLibrary from "@/pages/PromptLibrary";
+
+// ─── Page-level code splitting ─────────────────────────────────────────────────
+// Every page is lazy-loaded so the initial JS bundle only ships the shell.
+// Streamdown/KaTeX/Mermaid (pulled in by AIChatBox/Copilot components) are
+// deferred until the user actually navigates to a page that needs them.
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Users = lazy(() => import("./pages/Users"));
+const Roles = lazy(() => import("./pages/Roles"));
+const TenantConfig = lazy(() => import("./pages/TenantConfig"));
+const AuditLog = lazy(() => import("./pages/AuditLog"));
+const Leads = lazy(() => import("./pages/Leads"));
+const LeadIntake = lazy(() => import("./pages/LeadIntake"));
+const LeadDetail = lazy(() => import("./pages/LeadDetail"));
+const Deals = lazy(() => import("./pages/Deals"));
+const DealCreate = lazy(() => import("./pages/DealCreate"));
+const DealDetail = lazy(() => import("./pages/DealDetail"));
+const Loans = lazy(() => import("./pages/Loans"));
+const DelinquentLoans = lazy(() => import("./pages/DelinquentLoans"));
+const MaturingSoon = lazy(() => import("./pages/MaturingSoon"));
+const PayoffRequests = lazy(() => import("./pages/PayoffRequests"));
+const LoanDetail = lazy(() => import("./pages/LoanDetail"));
+const Funds = lazy(() => import("./pages/Funds"));
+const FundDetail = lazy(() => import("./pages/FundDetail"));
+const Investors = lazy(() => import("./pages/Investors"));
+const InvestorPortal = lazy(() => import("./pages/InvestorPortal"));
+const BorrowerLogin = lazy(() => import("./pages/BorrowerLogin"));
+const InvestorLogin = lazy(() => import("./pages/InvestorLogin"));
+const InvestorPortalDashboard = lazy(() => import("./pages/InvestorPortalDashboard"));
+const BorrowerPortal = lazy(() => import("./pages/BorrowerPortal"));
+const BorrowerMessages = lazy(() => import("./pages/BorrowerMessages"));
+const BorrowerPortalBranding = lazy(() => import("./pages/BorrowerPortalBranding"));
+const BorrowerAccessLog = lazy(() => import("./pages/BorrowerAccessLog"));
+const Reports = lazy(() => import("@/pages/Reports"));
+const Automation = lazy(() => import("@/pages/Automation"));
+const WorkflowBuilder = lazy(() => import("@/pages/WorkflowBuilder"));
+const IntegrationSettings = lazy(() => import("@/pages/IntegrationSettings"));
+const LenderNotificationSettings = lazy(() => import("@/pages/LenderNotificationSettings"));
+const AdminAuditLogs = lazy(() => import("@/pages/AdminAuditLogs"));
+const NotificationSettings = lazy(() => import("@/pages/NotificationSettings"));
+const DocTemplates = lazy(() => import("@/pages/DocTemplates"));
+const Documents = lazy(() => import("@/pages/Documents"));
+const TaxForms = lazy(() => import("@/pages/TaxForms"));
+const Collections = lazy(() => import("@/pages/Collections"));
+const CreditDecisioning = lazy(() => import("@/pages/CreditDecisioning"));
+const SuperAdminDashboard = lazy(() => import("@/pages/superadmin/SuperAdminDashboard"));
+const TenantManagement = lazy(() => import("@/pages/superadmin/TenantManagement"));
+const TenantDetail = lazy(() => import("@/pages/superadmin/TenantDetail"));
+const UserManagement = lazy(() => import("@/pages/superadmin/UserManagement"));
+const SubscriptionManagement = lazy(() => import("@/pages/superadmin/SubscriptionManagement"));
+const PlatformMonitoring = lazy(() => import("@/pages/superadmin/PlatformMonitoring"));
+const PlatformConfig = lazy(() => import("@/pages/superadmin/PlatformConfig"));
+const SupportTools = lazy(() => import("@/pages/superadmin/SupportTools"));
+const CopilotAuditLog = lazy(() => import("@/pages/superadmin/CopilotAuditLog"));
+const InviteAccept = lazy(() => import("@/pages/InviteAccept"));
+const SetPassword = lazy(() => import("@/pages/SetPassword"));
+const OnboardingChecklist = lazy(() => import("@/pages/OnboardingChecklist"));
+const Brokers = lazy(() => import("@/pages/Brokers"));
+const BrokerDetail = lazy(() => import("@/pages/BrokerDetail"));
+const Brokerages = lazy(() => import("@/pages/Brokerages"));
+const CommissionLedger = lazy(() => import("@/pages/CommissionLedger"));
+const BrokerPortalLogin = lazy(() => import("@/pages/BrokerPortalLogin"));
+const BrokerPortalApp = lazy(() => import("@/pages/BrokerPortalApp"));
+const BrokerSubmissions = lazy(() => import("@/pages/BrokerSubmissions"));
+const ESignQueue = lazy(() => import("@/pages/ESignQueue"));
+const ReminderAnalytics = lazy(() => import("@/pages/ReminderAnalytics"));
+const FeeAnalytics = lazy(() => import("@/pages/FeeAnalytics"));
+const EmailAnalytics = lazy(() => import("@/pages/EmailAnalytics"));
+const PerformanceAnalyticsDashboard = lazy(() => import("@/pages/PerformanceAnalyticsDashboard").then(m => ({ default: m.PerformanceAnalyticsDashboard })));
+const MentorshipProgram = lazy(() => import("@/pages/MentorshipProgram").then(m => ({ default: m.MentorshipProgram })));
+const BonusPayoutAutomation = lazy(() => import("@/pages/BonusPayoutAutomation").then(m => ({ default: m.BonusPayoutAutomation })));
+const NotificationHistory = lazy(() => import("@/pages/NotificationHistory").then(m => ({ default: m.NotificationHistory })));
+const AdminMetricsDashboard = lazy(() => import("@/pages/AdminMetricsDashboard").then(m => ({ default: m.AdminMetricsDashboard })));
+const AdminComplianceReports = lazy(() => import("@/pages/AdminComplianceReports"));
+const AdminModelComparison = lazy(() => import("@/pages/admin/AdminModelComparison").then(m => ({ default: m.AdminModelComparison })));
+const LLMMonitoringDashboard = lazy(() => import("@/pages/LLMMonitoringDashboard").then(m => ({ default: m.LLMMonitoringDashboard })));
+const HelpAnalyticsDashboard = lazy(() => import("@/pages/HelpAnalyticsDashboard"));
+const HelpContentManagementCMS = lazy(() => import("@/pages/HelpContentManagementCMS"));
+const PromptLibrary = lazy(() => import("@/pages/PromptLibrary"));
+
+// Page-level loading fallback
+const PageSpinner = () => (
+  <div className="flex items-center justify-center min-h-[60vh]">
+    <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+  </div>
+);
 
 /**
  * ProtectedRoute supports two auth modes:
@@ -162,6 +174,7 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
 
 function Router() {
   return (
+    <Suspense fallback={<PageSpinner />}>
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
@@ -262,6 +275,7 @@ function Router() {
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>
+    </Suspense>
   );
 }
 

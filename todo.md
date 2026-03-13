@@ -2849,3 +2849,10 @@
 - [ ] Bulk tag action (Tag Selected button + tag picker dialog)
 - [ ] bulkTagLoans tRPC procedure (apply tags to multiple loan conversations)
 - [ ] Vitest tests for all three features
+
+## Performance Optimization
+- [x] Convert all 76 static page imports in App.tsx to React.lazy() + Suspense (code splitting)
+- [x] Add staleTime (5 min) to getSharedConversationLoanIds query in Collections
+- [x] getLoanConversation already uses staleTime: Infinity (no change needed)
+- [x] getPopularTags already uses staleTime: 60s + enabled: showTagInput (no change needed)
+- [x] Add manualChunks to vite.config.ts to split mermaid/cytoscape/katex/codemirror/radix/react/trpc into separate deferred chunks

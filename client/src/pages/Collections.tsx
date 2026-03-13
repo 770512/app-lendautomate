@@ -460,7 +460,10 @@ export default function Collections() {
     statusFilter !== "all" ? { status: statusFilter as never } : undefined
   );
    const { data: upcomingPtps = [] } = trpc.collections.ptp.upcoming.useQuery();
-  const { data: sharedData } = trpc.copilot.getSharedConversationLoanIds.useQuery();
+  const { data: sharedData } = trpc.copilot.getSharedConversationLoanIds.useQuery(
+    undefined,
+    { staleTime: 5 * 60_000, refetchOnWindowFocus: false }
+  );
 
   // ── Bulk tag mutation ────────────────────────────────────────────────────────
   const bulkTagMutation = trpc.copilot.bulkTagLoans.useMutation({

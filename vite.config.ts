@@ -167,6 +167,25 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          // Heavy diagram/markdown libs — only loaded when Copilot opens
+          if (id.includes('mermaid') || id.includes('cytoscape')) return 'chunk-diagrams';
+          if (id.includes('katex')) return 'chunk-katex';
+          // Syntax highlighting — only loaded by code-heavy pages
+          if (id.includes('codemirror') || id.includes('@codemirror')) return 'chunk-codemirror';
+          if (id.includes('highlight.js') || id.includes('highlightjs')) return 'chunk-hljs';
+          if (id.includes('shiki') || id.includes('@shikijs')) return 'chunk-shiki';
+          if (id.includes('monaco-editor')) return 'chunk-monaco';
+          // Core React vendor (cached aggressively after first load)
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) return 'vendor-react';
+          if (id.includes('node_modules/@trpc/') || id.includes('node_modules/@tanstack/react-query')) return 'vendor-trpc';
+          // Radix UI (shared across all pages, cache separately)
+          if (id.includes('node_modules/@radix-ui/')) return 'vendor-radix';
+        },
+      },
+    },
   },
   server: {
     host: true,
