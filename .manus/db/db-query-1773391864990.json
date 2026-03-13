@@ -1,0 +1,9 @@
+{
+  "query": "DROP TABLE IF EXISTS `esign_events`;\nDROP TABLE IF EXISTS `esign_recipients`;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute DROP TABLE IF EXISTS `esign_events`;\nDROP TABLE IF EXISTS `esign_recipients`;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1793
+}

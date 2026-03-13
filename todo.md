@@ -2888,3 +2888,32 @@
 - [x] Seed onboarding_role from server on ProfileSettingsModal open
 - [x] Badge Help button with unread What's New count (localStorage last-seen version)
 - [x] Add step drop-off bar chart to Super Admin onboarding analytics dashboard
+
+## Phase - E-Sign Queue (TDD)
+
+### Tests (written first)
+- [x] esign.create — send envelope with recipients and document ref
+- [x] esign.list — list envelopes with status filter and pagination
+- [x] esign.get — get single envelope with signers and audit trail
+- [x] esign.cancel — cancel a pending envelope
+- [x] esign.remind — send reminder to pending signers
+- [x] esign.webhook — handle status update callback (signed/declined/expired)
+
+### Database Schema
+- [x] esign_envelopes table (existing eSignEnvelopes table covers this)
+- [x] esign_recipients — handled via signers JSON field in eSignEnvelopes
+- [x] esign_events — handled via esignReminderLog table
+
+### Backend Procedures
+- [ ] esign.create
+- [ ] esign.list
+- [ ] esign.get
+- [ ] esign.cancel
+- [ ] esign.remind
+- [x] esign.webhook (public procedure)
+
+### Frontend
+- [x] E-Sign Queue list page (status tabs: All / Pending / Completed / Expired)
+- [x] Send for signature modal (title, recipients, document link)
+- [x] Envelope detail view (signers status, events timeline)
+- [x] "Send Reminder" and "Cancel" actions

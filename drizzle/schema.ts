@@ -3876,3 +3876,4 @@ export const copilotExportLogs = mysqlTable("copilot_export_logs", {
 ]);
 export type CopilotExportLog = typeof copilotExportLogs.$inferSelect;
 export type InsertCopilotExportLog = typeof copilotExportLogs.$inferInsert;
+
