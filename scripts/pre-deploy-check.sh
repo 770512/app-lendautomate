@@ -56,6 +56,5 @@ echo ""
 echo "Report uploaded to: $(grep 'View report' /tmp/lhci-output.txt | tail -1 || echo 'N/A')"
 echo ""
 
-# Exit 0 even on assertion warnings (all assertions use 'warn' level)
-# Change assertions to 'error' in lighthouserc.json to make this blocking
-exit 0
+# Assertions are now 'error' level — exit with LHCI's exit code to block deploys on failure
+exit $EXIT_CODE

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useTransition, memo } from 'react';
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
@@ -462,19 +462,14 @@ type CaseItem = {
   assigneeName?: string | null;
 };
 
-function CollectionCaseRow({
-  c,
-  sharedLoanIds,
-  selectedRows,
-  toggleRow,
-  onOpen,
-}: {
+type CollectionCaseRowProps = {
   c: CaseItem;
   sharedLoanIds: Set<number>;
   selectedRows: Set<number>;
   toggleRow: (loanId: number, e: React.MouseEvent) => void;
   onOpen: (caseId: number, loanId: number) => void;
-}) {
+};
+function CollectionCaseRowInner({ c, sharedLoanIds, selectedRows, toggleRow, onOpen }: CollectionCaseRowProps) {
   const prefetch = usePrefetchOnHover("LoanDetail", 300);
   return (
     <TableRow
@@ -519,12 +514,12 @@ function CollectionCaseRow({
       <TableCell>
         <Button size="sm" variant="ghost" className="h-7">
           <ChevronRight className="w-4 h-4" />
-        </Button>
+         </Button>
       </TableCell>
     </TableRow>
   );
 }
-
+const CollectionCaseRow = memo(CollectionCaseRowInner);
 export default function Collections() {
   const helpTemplate = useHelpTemplate('loans');
   const [showOpenCase, setShowOpenCase] = useState(false);
@@ -535,6 +530,7 @@ export default function Collections() {
   const [bulkTagInput, setBulkTagInput] = useState('');
   const [bulkTags, setBulkTags] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [, startTransition] = useTransition();
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
   const { data: cases = [], isLoading } = trpc.collections.cases.list.useQuery(
@@ -704,7 +700,7 @@ export default function Collections() {
           <div className="flex gap-2 flex-wrap">
             {["all","open","in_progress","promise_to_pay","legal","charge_off","resolved","closed"].map((s) => (
               <Button key={s} size="sm" variant={statusFilter === s ? "default" : "outline"}
-                onClick={() => setStatusFilter(s)} className="text-xs h-7">
+                onClick={() => startTransition(() => setStatusFilter(s))} className="text-xs h-7">
                 {s === "all" ? "All" : s.replace(/_/g," ")}
               </Button>
             ))}

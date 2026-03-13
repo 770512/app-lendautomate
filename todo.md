@@ -2866,3 +2866,13 @@
 - [ ] Add 300ms hover prefetch hook to Collections loan rows for LoanDetail chunk
 - [ ] Assign skeletons to all remaining unassigned routes in App.tsx
 - [ ] Add Lighthouse CI config and pre-deploy script
+
+## Performance Polish - Round 3
+- [x] Promote Lighthouse assertions from warn to error level
+- [x] Add React.startTransition to Collections status filter
+- [x] Memoize CollectionCaseRow with React.memo
+
+## Performance Polish - Round 3
+- [x] Promote Lighthouse assertions from warn to error level
+- [x] Add React.startTransition to Collections status filter
+- [x] Memoize CollectionCaseRow with React.memo
