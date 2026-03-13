@@ -133,6 +133,7 @@ export default function BorrowerPortalBranding() {
   const [twilioToken, setTwilioToken] = useState("");
   const [twilioFrom, setTwilioFrom] = useState("");
   const [smsOtpEnabled, setSmsOtpEnabled] = useState(false);
+  const [smsOtpSenderName, setSmsOtpSenderName] = useState("");
   const [twilioSaving, setTwilioSaving] = useState(false);
   const [showTwilioToken, setShowTwilioToken] = useState(false);
   const [testSmsPhone, setTestSmsPhone] = useState("");
@@ -215,6 +216,7 @@ export default function BorrowerPortalBranding() {
     setTwilioSid(twilioData.twilioAccountSid ?? "");
     setTwilioFrom(twilioData.twilioFromNumber ?? "");
     setSmsOtpEnabled(twilioData.smsOtpEnabled ?? false);
+    setSmsOtpSenderName(twilioData.smsOtpSenderName ?? "");
     // Auth token is never returned from server; leave blank unless user types a new one
   }, [twilioData]);
 
@@ -636,6 +638,16 @@ export default function BorrowerPortalBranding() {
                   />
                   <p className="text-xs text-muted-foreground">Must be a Twilio-provisioned number in E.164 format.</p>
                 </div>
+                <div className="space-y-1.5">
+                  <Label className="text-sm">SMS Sender Name</Label>
+                  <Input
+                    value={smsOtpSenderName}
+                    onChange={(e) => setSmsOtpSenderName(e.target.value)}
+                    placeholder="e.g. Acme Lending"
+                    maxLength={200}
+                  />
+                  <p className="text-xs text-muted-foreground">Appears in the SMS body: "Your <strong>[Sender Name]</strong> login code: 847 291". Defaults to your company name if blank.</p>
+                </div>
               </div>
               <Button
                 size="sm"
@@ -647,6 +659,7 @@ export default function BorrowerPortalBranding() {
                     ...(twilioToken.trim() ? { twilioAuthToken: twilioToken.trim() } : {}),
                     twilioFromNumber: twilioFrom.trim() || undefined,
                     smsOtpEnabled,
+                    smsOtpSenderName: smsOtpSenderName.trim() || undefined,
                   });
                 }}
               >

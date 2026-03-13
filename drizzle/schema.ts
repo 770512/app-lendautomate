@@ -255,6 +255,7 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   twilioAuthToken: varchar("twilioAuthToken", { length: 100 }),
   twilioFromNumber: varchar("twilioFromNumber", { length: 30 }),
   smsOtpEnabled: boolean("smsOtpEnabled").default(false).notNull(),
+  smsOtpSenderName: varchar("smsOtpSenderName", { length: 200 }),
   // Broker Portal Branding
   brokerPortalEnabled: boolean("brokerPortalEnabled").default(true).notNull(),
   brokerPortalLogoUrl: text("brokerPortalLogoUrl"),

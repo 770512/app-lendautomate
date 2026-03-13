@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `smsOtpSenderName` varchar(200);

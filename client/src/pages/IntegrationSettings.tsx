@@ -216,6 +216,19 @@ function IntegrationCard({
 }) {
   const [configOpen, setConfigOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [webhookTestResult, setWebhookTestResult] = useState<{ success: boolean; status: string; message: string } | null>(null);
+
+  const testDropboxWebhook = trpc.integrations.testDropboxWebhook.useMutation({
+    onSuccess: (data) => {
+      setWebhookTestResult(data);
+      if (data.success) {
+        toast.success("Webhook HMAC verification passed!");
+      } else {
+        toast.error(data.message);
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const test = trpc.integrations.test.useMutation({
     onSuccess: (data) => {
@@ -321,6 +334,24 @@ function IntegrationCard({
               </div>
             )}
 
+            {/* Webhook test result (Dropbox Sign only) */}
+            {webhookTestResult && integration.key === "dropbox_sign" && (
+              <div
+                className={`text-xs rounded px-3 py-2 flex items-start gap-2 ${
+                  webhookTestResult.success
+                    ? "bg-emerald-500/10 text-emerald-700"
+                    : "bg-red-500/10 text-red-700"
+                }`}
+              >
+                {webhookTestResult.success ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                ) : (
+                  <XCircle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                )}
+                <span><strong>Webhook Test:</strong> {webhookTestResult.message}</span>
+              </div>
+            )}
+
             {/* Actions */}
             <div className="flex items-center gap-2 flex-wrap">
               <Button
@@ -345,6 +376,22 @@ function IntegrationCard({
                     <TestTube2 className="w-3.5 h-3.5 mr-1.5" />
                   )}
                   Test Connection
+                </Button>
+              )}
+
+              {integration.isConfigured && integration.key === "dropbox_sign" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { setWebhookTestResult(null); testDropboxWebhook.mutate(); }}
+                  disabled={testDropboxWebhook.isPending}
+                >
+                  {testDropboxWebhook.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <TestTube2 className="w-3.5 h-3.5 mr-1.5" />
+                  )}
+                  Send Test Event
                 </Button>
               )}
 

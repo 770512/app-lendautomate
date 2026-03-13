@@ -2942,3 +2942,10 @@
 - [ ] Insert access log record inside verifyOtp procedure
 - [ ] Surface borrower access log in admin panel
 - [ ] Add snooze/clear-snooze overlay to Reminder Analytics daily volume chart
+
+## Sprint — OTP Branding, Snooze Card, Webhook Live Test
+- [ ] Add senderName field to Borrower Portal integration catalogue
+- [ ] Wire senderName into OTP send helper (SMS From: field)
+- [x] Add snooze summary stat card to Reminder Analytics (snooze vs clear ratio)
+- [x] Add Send Test Event button to Dropbox Sign integration panel
+- [x] Inline HMAC verification result display on test event

@@ -175,11 +175,41 @@ export default function ReminderAnalytics() {
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <StatCard label="Total Reminders"  value={totalAll}    icon={BarChart2}    iconColor="text-blue-500"    prior={priorTotal}  loading={isLoading} />
         <StatCard label="Manual Reminders" value={totalManual} icon={Calendar}     iconColor="text-indigo-500"  prior={priorManual} loading={isLoading} />
         <StatCard label="Auto Reminders"   value={totalAuto}   icon={Clock}        iconColor="text-purple-500"  prior={priorAuto}   loading={isLoading} />
         <StatCard label="Avg Days to Sign" value={data?.avgTimeToSignDays ?? 0} icon={CheckCircle2} iconColor="text-emerald-500" loading={isLoading} />
+        {/* Snooze summary card */}
+        <Card>
+          <CardContent className="pt-6">
+            {isLoading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Snooze Activity</p>
+                <div className="flex items-center gap-2 mt-2">
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-600">
+                    <BellOff className="w-3.5 h-3.5" />{totalSnoozeEvents} snoozed
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-emerald-600">
+                    <BellRing className="w-3.5 h-3.5" />{totalClearSnoozeEvents} cleared
+                  </span>
+                </div>
+                {totalSnoozeEvents > 0 && (
+                  <p className="text-xs text-muted-foreground pt-1">
+                    {totalClearSnoozeEvents === 0
+                      ? "None re-enabled yet"
+                      : `${Math.round((totalClearSnoozeEvents / totalSnoozeEvents) * 100)}% re-enabled`
+                    }
+                  </p>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       {/* Daily volume chart with snooze overlay */}

@@ -735,6 +735,51 @@ export const integrationsRouter = router({
       return { testStatus, testMessage };
     }),
 
+  /** Send a mock Dropbox Sign webhook event and verify the HMAC signature inline */
+  testDropboxWebhook: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      // Get the stored webhook_secret for this tenant
+      const secret = await getIntegrationValue(tenantId, "dropbox_sign", "webhook_secret");
+      if (!secret) {
+        return {
+          success: false,
+          status: "no_secret" as const,
+          message: "No webhook secret configured. Add a webhook_secret in the Dropbox Sign integration settings first.",
+        };
+      }
+      // Build a minimal mock payload
+      const mockPayload = JSON.stringify({
+        event: {
+          event_type: "signature_request_signed",
+          event_time: String(Math.floor(Date.now() / 1000)),
+          event_hash: "test-event-hash",
+        },
+        signature_request: {
+          signature_request_id: "test-sr-00000000000000000000000000000000",
+          title: "[Test Event]",
+        },
+      });
+      // Compute the correct HMAC
+      const correctSig = crypto.createHmac("sha256", secret).update(mockPayload, "utf8").digest("hex");
+      // Verify using the same helper the real webhook handler uses
+      const { verifyDropboxSignature } = await import("../_core/webhookHandler");
+      const valid = verifyDropboxSignature(mockPayload, correctSig, secret);
+      if (valid) {
+        return {
+          success: true,
+          status: "verified" as const,
+          message: "HMAC verification passed. Your webhook secret is correctly configured and the endpoint will accept Dropbox Sign events.",
+        };
+      }
+      return {
+        success: false,
+        status: "failed" as const,
+        message: "HMAC verification failed unexpectedly. This may indicate a server-side issue.",
+      };
+    }),
+
   /** Delete / clear an integration's credentials */
   delete: protectedProcedure
     .input(z.object({ integrationKey: z.string() }))

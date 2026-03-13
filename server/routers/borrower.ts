@@ -169,9 +169,12 @@ export const borrowerRouter = router({
         twilioAuthToken: tenantSettings.twilioAuthToken,
         twilioFromNumber: tenantSettings.twilioFromNumber,
         smsOtpEnabled: tenantSettings.smsOtpEnabled,
+        smsOtpSenderName: tenantSettings.smsOtpSenderName,
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, loan.tenantId)).limit(1);
       const brandColor = brandSettings?.borrowerPortalPrimaryColor ?? tenant?.primaryColor ?? "#1e3a5f";
       const brandName = brandSettings?.borrowerPortalCompanyName ?? tenant?.name ?? "Your Lender";
+      // Use dedicated SMS sender name if set, otherwise fall back to brand name
+      const smsSenderName = brandSettings?.smsOtpSenderName?.trim() || brandName;
       const brandLogoUrl = brandSettings?.borrowerPortalLogoUrl ?? tenant?.logoUrl ?? null;
       const supportEmail = brandSettings?.borrowerPortalSupportEmail ?? null;
 
@@ -185,7 +188,7 @@ export const borrowerRouter = router({
         const smsResult = await sendSms(
           { accountSid: brandSettings.twilioAccountSid, authToken: brandSettings.twilioAuthToken, fromNumber: brandSettings.twilioFromNumber },
           phone,
-          formatOtpSms(code, brandName),
+          formatOtpSms(code, smsSenderName),
         );
         if (!smsResult.success) {
           console.error("[SMS OTP] Failed to send:", smsResult.error);
@@ -1001,6 +1004,7 @@ export const borrowerRouter = router({
       twilioAuthToken: z.string().max(100).optional(),
       twilioFromNumber: z.string().max(30).optional(),
       smsOtpEnabled: z.boolean().optional(),
+      smsOtpSenderName: z.string().max(200).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -1011,6 +1015,7 @@ export const borrowerRouter = router({
       if (input.twilioAuthToken !== undefined) patch.twilioAuthToken = input.twilioAuthToken || null;
       if (input.twilioFromNumber !== undefined) patch.twilioFromNumber = input.twilioFromNumber || null;
       if (input.smsOtpEnabled !== undefined) patch.smsOtpEnabled = input.smsOtpEnabled;
+      if (input.smsOtpSenderName !== undefined) patch.smsOtpSenderName = input.smsOtpSenderName || null;
       if (Object.keys(patch).length === 0) return { success: true };
       await db.update(tenantSettings).set(patch).where(eq(tenantSettings.tenantId, tenantId));
       return { success: true };
@@ -1025,6 +1030,7 @@ export const borrowerRouter = router({
         twilioAccountSid: tenantSettings.twilioAccountSid,
         twilioFromNumber: tenantSettings.twilioFromNumber,
         smsOtpEnabled: tenantSettings.smsOtpEnabled,
+        smsOtpSenderName: tenantSettings.smsOtpSenderName,
         // Note: authToken is NOT returned to the frontend for security
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
       return row ?? null;
