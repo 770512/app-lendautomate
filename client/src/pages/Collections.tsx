@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
@@ -29,7 +29,8 @@ import {
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
-import { Users as TeamIcon } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Users as TeamIcon, Tag, X } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -448,6 +449,10 @@ export default function Collections() {
   const [showOpenCase, setShowOpenCase] = useState(false);
   const [selectedCaseId, setSelectedCaseId] = useState<number | null>(null);
   const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
+  const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
+  const [showBulkTagDialog, setShowBulkTagDialog] = useState(false);
+  const [bulkTagInput, setBulkTagInput] = useState('');
+  const [bulkTags, setBulkTags] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
@@ -456,6 +461,45 @@ export default function Collections() {
   );
    const { data: upcomingPtps = [] } = trpc.collections.ptp.upcoming.useQuery();
   const { data: sharedData } = trpc.copilot.getSharedConversationLoanIds.useQuery();
+
+  // ── Bulk tag mutation ────────────────────────────────────────────────────────
+  const bulkTagMutation = trpc.copilot.bulkTagLoans.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Tagged ${data.total} loan${data.total !== 1 ? 's' : ''} (${data.updated} updated, ${data.created} new)`);
+      setSelectedRows(new Set());
+      setBulkTags([]);
+      setBulkTagInput('');
+      setShowBulkTagDialog(false);
+    },
+    onError: (e) => toast.error(`Bulk tag failed: ${e.message}`),
+  });
+
+  const handleBulkTagAddTag = useCallback(() => {
+    const t = bulkTagInput.trim().toLowerCase().replace(/\s+/g, '-').slice(0, 30);
+    if (!t || bulkTags.includes(t) || bulkTags.length >= 3) return;
+    setBulkTags((prev) => [...prev, t]);
+    setBulkTagInput('');
+  }, [bulkTagInput, bulkTags]);
+
+  const handleBulkTagApply = useCallback(() => {
+    if (bulkTags.length === 0) { toast.error('Add at least one tag'); return; }
+    bulkTagMutation.mutate({ loanIds: Array.from(selectedRows), tags: bulkTags });
+  }, [bulkTags, selectedRows, bulkTagMutation]);
+
+  const toggleRow = useCallback((loanId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(loanId)) next.delete(loanId); else next.add(loanId);
+      return next;
+    });
+  }, []);
+
+  const toggleAll = useCallback(() => {
+    setSelectedRows((prev) =>
+      prev.size === cases.length ? new Set() : new Set(cases.map((c) => c.loanId))
+    );
+  }, [cases]);
   const sharedLoanIds = useMemo(
     () => new Set(sharedData?.loanIds ?? []),
     [sharedData]
@@ -559,6 +603,19 @@ export default function Collections() {
 
         {/* Cases Tab */}
         <TabsContent value="cases" className="pt-4 space-y-4">
+          {/* Bulk action toolbar */}
+          {selectedRows.size > 0 && (
+            <div className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2">
+              <span className="text-sm font-medium text-blue-800">{selectedRows.size} selected</span>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowBulkTagDialog(true)}>
+                <Tag className="w-3 h-3" /> Tag Selected
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 text-xs text-blue-600" onClick={() => setSelectedRows(new Set())}>
+                Clear
+              </Button>
+            </div>
+          )}
+
           {/* Status filter */}
           <div className="flex gap-2 flex-wrap">
             {["all","open","in_progress","promise_to_pay","legal","charge_off","resolved","closed"].map((s) => (
@@ -583,6 +640,13 @@ export default function Collections() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={selectedRows.size === cases.length && cases.length > 0}
+                        onCheckedChange={toggleAll}
+                        aria-label="Select all"
+                      />
+                    </TableHead>
                     <TableHead>Borrower</TableHead>
                     <TableHead>Loan</TableHead>
                     <TableHead>DPD</TableHead>
@@ -600,6 +664,9 @@ export default function Collections() {
                       setSelectedCaseId(c.id);
                       setSelectedLoanId(c.loanId);
                     }}>
+                      <TableCell onClick={(e) => toggleRow(c.loanId, e)}>
+                        <Checkbox checked={selectedRows.has(c.loanId)} aria-label={`Select loan ${c.loanId}`} />
+                      </TableCell>
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-2">
                           <span>{[c.borrowerFirstName, c.borrowerLastName].filter(Boolean).join(" ") || "—"}</span>
@@ -648,6 +715,52 @@ export default function Collections() {
           <StrategiesPanel />
         </TabsContent>
       </Tabs>
+
+      {/* Bulk Tag Dialog */}
+      {showBulkTagDialog && (
+        <Dialog open onOpenChange={() => setShowBulkTagDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Tag className="w-4 h-4" /> Tag {selectedRows.size} Loan{selectedRows.size !== 1 ? 's' : ''}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <p className="text-sm text-muted-foreground">Add up to 3 tags to all selected loans' Copilot conversations.</p>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="e.g. legal-hold"
+                  value={bulkTagInput}
+                  onChange={(e) => setBulkTagInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleBulkTagAddTag(); } }}
+                  className="flex-1"
+                />
+                <Button size="sm" variant="outline" onClick={handleBulkTagAddTag} disabled={bulkTags.length >= 3}>
+                  Add
+                </Button>
+              </div>
+              {bulkTags.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {bulkTags.map((t) => (
+                    <Badge key={t} variant="secondary" className="gap-1 text-xs">
+                      {t}
+                      <button onClick={() => setBulkTags((prev) => prev.filter((x) => x !== t))} className="hover:text-destructive">
+                        <X className="w-3 h-3" />
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkTagDialog(false)}>Cancel</Button>
+              <Button onClick={handleBulkTagApply} disabled={bulkTags.length === 0 || bulkTagMutation.isPending}>
+                {bulkTagMutation.isPending ? 'Applying…' : 'Apply Tags'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* Dialogs */}
       {showOpenCase && <OpenCaseDialog onClose={() => setShowOpenCase(false)} />}

@@ -743,6 +743,105 @@ Help draft professional borrower communications when requested.`;
     return { loanIds: rows.map((r) => r.contextId) };
   }),
   /**
+   * Return the top N most-used tags across the current tenant's conversations.
+   * Used to power autocomplete chips in the LoanCopilot tag editor.
+   */
+  getPopularTags: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(30).optional().default(10) }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      // Explode the JSON tags array into individual rows and count frequency
+      const rows = await db.execute(
+        sql`
+          SELECT tag, COUNT(*) AS freq
+          FROM (
+            SELECT JSON_UNQUOTE(JSON_EXTRACT(tags, CONCAT('$[', idx, ']'))) AS tag
+            FROM ${copilotConversations}
+            JOIN (
+              SELECT 0 AS idx UNION SELECT 1 UNION SELECT 2
+            ) indices
+            WHERE ${copilotConversations.tenantId} = ${ctx.user.tenantId}
+              AND tags IS NOT NULL
+              AND JSON_LENGTH(tags) > idx
+          ) exploded
+          WHERE tag IS NOT NULL AND tag != ''
+          GROUP BY tag
+          ORDER BY freq DESC
+          LIMIT ${input.limit}
+        `
+      );
+
+      const tags = (rows as any[]).map((r: any) => ({
+        tag: String(r.tag),
+        count: Number(r.freq),
+      }));
+      return { tags };
+    }),
+
+  /**
+   * Apply a set of tags to the saved conversations for multiple loans at once.
+   * Creates a new conversation record for loans that don't have one yet.
+   * Used by the bulk tag action on the Collections table.
+   */
+  bulkTagLoans: protectedProcedure
+    .input(z.object({
+      loanIds: z.array(z.number().int().positive()).min(1).max(100),
+      tags: z.array(z.string().max(30)).min(1).max(3),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      let updated = 0;
+      let created = 0;
+
+      for (const loanId of input.loanIds) {
+        // Find existing conversation for this user + loan
+        const existing = await db
+          .select({ id: copilotConversations.id, tags: copilotConversations.tags })
+          .from(copilotConversations)
+          .where(
+            and(
+              eq(copilotConversations.tenantId, ctx.user.tenantId!),
+              eq(copilotConversations.userId, ctx.user.id),
+              eq(copilotConversations.contextType, 'loan'),
+              eq(copilotConversations.contextId, loanId),
+            )
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          // Merge new tags with existing ones, respecting the 3-tag max
+          const existingTags: string[] = (existing[0].tags as string[] | null) ?? [];
+          const merged = Array.from(new Set([...existingTags, ...input.tags])).slice(0, 3);
+          await db
+            .update(copilotConversations)
+            .set({ tags: merged })
+            .where(eq(copilotConversations.id, existing[0].id));
+          updated++;
+        } else {
+          // Create a minimal conversation record just to hold the tags
+          await db.insert(copilotConversations).values({
+            tenantId: ctx.user.tenantId!,
+            userId: ctx.user.id,
+            contextType: 'loan',
+            contextId: loanId,
+            messages: [],
+            turnCount: 0,
+            tags: input.tags,
+          });
+          created++;
+        }
+      }
+
+      return { success: true, updated, created, total: input.loanIds.length };
+    }),
+
+  /**
    * Get copilot status and health
    */
   getStatus: protectedProcedure.query(async ({ ctx }) => {

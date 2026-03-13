@@ -2840,3 +2840,12 @@
 - [ ] Record export events in exportConversationPdf
 - [ ] Surface export audit log in Super Admin panel
 - [ ] Write vitest tests for all three features
+
+## Tag Autocomplete, Audit Digest & Bulk Tag Operations
+- [ ] getPopularTags tRPC procedure (top tags by frequency across tenant)
+- [ ] Tag autocomplete chips in LoanCopilot tag editor
+- [ ] Weekly audit log email digest cron job (Resend, CSV attachment)
+- [ ] Multi-select checkboxes on Collections table rows
+- [ ] Bulk tag action (Tag Selected button + tag picker dialog)
+- [ ] bulkTagLoans tRPC procedure (apply tags to multiple loan conversations)
+- [ ] Vitest tests for all three features

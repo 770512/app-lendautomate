@@ -200,6 +200,16 @@ export function LoanCopilot({
   const [showTagInput, setShowTagInput] = useState(false);
   const [tagInput, setTagInput] = useState('');
 
+  // Popular tags for autocomplete chips — only fetched when tag input is open
+  const { data: popularTagsData } = trpc.copilot.getPopularTags.useQuery(
+    { limit: 8 },
+    { enabled: showTagInput, staleTime: 60_000 }
+  );
+  const popularTags = useMemo(
+    () => (popularTagsData?.tags ?? []).map((t) => t.tag).filter((t) => !tags.includes(t)),
+    [popularTagsData, tags]
+  );
+
   // ── Load saved conversation ───────────────────────────────────────────────
   const { data: savedConversation, isLoading: historyLoading } =
     trpc.copilot.getLoanConversation.useQuery(
@@ -535,18 +545,42 @@ export function LoanCopilot({
           ))}
           {tags.length < 3 && conversationId && (
             showTagInput ? (
-              <div className="flex items-center gap-1">
-                <Input
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') handleAddTag(); if (e.key === 'Escape') { setShowTagInput(false); setTagInput(''); } }}
-                  placeholder="add-tag"
-                  className="h-5 text-xs w-24 px-1"
-                  autoFocus
-                />
-                <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={handleAddTag}>
-                  <Plus className="w-3 h-3" />
-                </Button>
+              <div className="flex flex-col gap-1 mt-0.5">
+                <div className="flex items-center gap-1">
+                  <Input
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleAddTag(); if (e.key === 'Escape') { setShowTagInput(false); setTagInput(''); } }}
+                    placeholder="add-tag or pick below"
+                    className="h-5 text-xs w-36 px-1"
+                    autoFocus
+                  />
+                  <Button size="sm" variant="ghost" className="h-5 w-5 p-0" onClick={handleAddTag}>
+                    <Plus className="w-3 h-3" />
+                  </Button>
+                </div>
+                {popularTags.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {popularTags.slice(0, 6).map((pt) => (
+                      <Badge
+                        key={pt}
+                        variant="outline"
+                        className="text-xs px-1.5 py-0 h-5 cursor-pointer hover:bg-primary/10 border-dashed"
+                        onClick={() => {
+                          if (tags.includes(pt) || tags.length >= 3) return;
+                          const next = [...tags, pt];
+                          setTags(next);
+                          if (conversationId) updateTags.mutate({ conversationId, tags: next });
+                          setShowTagInput(false);
+                          setTagInput('');
+                        }}
+                        title={`Quick-add: ${pt}`}
+                      >
+                        {pt}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               <Button
