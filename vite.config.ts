@@ -150,7 +150,53 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+/**
+ * Vite plugin that injects resource hints into the built HTML:
+ * - <link rel="modulepreload"> for vendor-react, vendor-trpc, vendor-radix
+ *   (fetched in parallel with the initial HTML parse → faster TTI)
+ * - <link rel="prefetch"> for FloatingCopilot chunk
+ *   (fetched in background after page load → zero delay when Copilot opens)
+ *
+ * Uses the Rollup bundle manifest so hashed filenames are always correct.
+ */
+function vitePluginResourceHints(): Plugin {
+  return {
+    name: 'manus-resource-hints',
+    apply: 'build',
+    generateBundle(_opts, bundle) {
+      // Collect asset file names by chunk name prefix
+      const modulepreloadPrefixes = ['vendor-react', 'vendor-trpc', 'vendor-radix'];
+      const prefetchPrefixes = ['FloatingCopilot', 'chunk-diagrams', 'chunk-katex'];
+
+      const modulepreloadFiles: string[] = [];
+      const prefetchFiles: string[] = [];
+
+      for (const [fileName] of Object.entries(bundle)) {
+        const base = path.basename(fileName);
+        if (modulepreloadPrefixes.some((p) => base.startsWith(p))) {
+          modulepreloadFiles.push(`/assets/${base}`);
+        } else if (prefetchPrefixes.some((p) => base.startsWith(p))) {
+          prefetchFiles.push(`/assets/${base}`);
+        }
+      }
+
+      // Inject into index.html chunk
+      const htmlChunk = bundle['index.html'] as { source?: string; fileName: string } | undefined;
+      if (!htmlChunk || typeof htmlChunk.source !== 'string') return;
+
+      const hints = [
+        ...modulepreloadFiles.map((f) => `  <link rel="modulepreload" href="${f}" />`),
+        ...prefetchFiles.map((f) => `  <link rel="prefetch" href="${f}" as="script" />`),
+      ].join('\n');
+
+      if (hints) {
+        htmlChunk.source = htmlChunk.source.replace('</head>', `${hints}\n</head>`);
+      }
+    },
+  };
+}
+
+const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector(), vitePluginResourceHints()];
 
 export default defineConfig({
   plugins,

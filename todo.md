@@ -2856,3 +2856,8 @@
 - [x] getLoanConversation already uses staleTime: Infinity (no change needed)
 - [x] getPopularTags already uses staleTime: 60s + enabled: showTagInput (no change needed)
 - [x] Add manualChunks to vite.config.ts to split mermaid/cytoscape/katex/codemirror/radix/react/trpc into separate deferred chunks
+
+## Performance - Prefetch, Skeletons & Modulepreload
+- [x] Add Vite plugin to inject modulepreload for vendor chunks and prefetch for FloatingCopilot chunk
+- [x] Build page-specific skeleton components (TableSkeleton, CardGridSkeleton, DetailSkeleton, FormSkeleton)
+- [x] Wire page-specific skeletons as Suspense fallbacks per route type in App.tsx
