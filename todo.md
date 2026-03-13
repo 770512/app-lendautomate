@@ -2876,3 +2876,8 @@
 - [x] Promote Lighthouse assertions from warn to error level
 - [x] Add React.startTransition to Collections status filter
 - [x] Memoize CollectionCaseRow with React.memo
+
+## Onboarding & UX Polish
+- [x] Wire onboarding.reportStats in handleFinish
+- [x] Add Change Role option in Profile Settings
+- [x] Add Whats New changelog panel to Help & Guide
