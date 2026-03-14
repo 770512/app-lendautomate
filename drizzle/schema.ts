@@ -3366,23 +3366,15 @@ export type InsertW2TaxRecord = typeof w2TaxRecords.$inferInsert;
 
 // Model Configurations - Register and track different AI model versions
 
-export type ModelConfiguration = typeof modelConfigurations.$inferSelect;
-export type InsertModelConfiguration = typeof modelConfigurations.$inferInsert;
 
 // Model Scores - Score results per model for each borrower/deal
 
-export type ModelScore = typeof modelScores.$inferSelect;
-export type InsertModelScore = typeof modelScores.$inferInsert;
 
 // Model Metrics - Performance metrics for each model (calculated periodically)
 
-export type ModelMetrics = typeof modelMetrics.$inferSelect;
-export type InsertModelMetrics = typeof modelMetrics.$inferInsert;
 
 // Model Comparisons - Snapshots of model comparisons for analysis
 
-export type ModelComparison = typeof modelComparisons.$inferSelect;
-export type InsertModelComparison = typeof modelComparisons.$inferInsert;
 
 
 // ─────────────────────────────────────────────
@@ -3426,18 +3418,12 @@ export type InsertAlertThreshold = typeof alertThresholds.$inferInsert;
 
 // Alert history/log
 
-export type AlertLog = typeof alertLogs.$inferSelect;
-export type InsertAlertLog = typeof alertLogs.$inferInsert;
 
 // Alert notification history
 
-export type AlertNotification = typeof alertNotifications.$inferSelect;
-export type InsertAlertNotification = typeof alertNotifications.$inferInsert;
 
 // Alert suppression rules (temporarily disable alerts)
 
-export type AlertSuppression = typeof alertSuppressions.$inferSelect;
-export type InsertAlertSuppression = typeof alertSuppressions.$inferInsert;
 
 
 // ─────────────────────────────────────────────
@@ -3519,8 +3505,6 @@ export type InsertHelpContentManagement = typeof helpContentManagement.$inferIns
 // COPILOT USAGE ANALYTICS
 // ─────────────────────────────────────────────
 
-export type CopilotUsageAnalytic = typeof copilotUsageAnalytics.$inferSelect;
-export type InsertCopilotUsageAnalytic = typeof copilotUsageAnalytics.$inferInsert;
 
 // ─────────────────────────────────────────────
 // CUSTOM PROMPT LIBRARY

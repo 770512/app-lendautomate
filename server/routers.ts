@@ -58,6 +58,7 @@ import { notificationHistoryRouter } from "./routers/notificationHistory";
 import { adminMetricsRouter } from "./routers/adminMetrics";
 import { helpAnalyticsRouter } from "./routers/helpAnalytics";
 import { copilotRouter } from "./routers/copilot";
+import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
 import {
   generateJti,
@@ -1264,6 +1265,7 @@ export const appRouter = router({
   helpAnalytics: helpAnalyticsRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,
+  ai: aiRouter,
   loans: router({
     getById: protectedProcedure
       .input(z.object({ loanId: z.number().int().positive() }))
