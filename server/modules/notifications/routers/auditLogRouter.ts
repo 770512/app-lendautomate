@@ -11,6 +11,7 @@ import {
   getAuditLogsForDateRange,
   exportAuditLogsToCSV,
   getAuditLogStatistics,
+  countAuditLogs,
 } from "../audit/auditLog.db";
 
 /**
@@ -227,6 +228,36 @@ export const auditLogRouter = router({
           csv: "",
           filename: "",
         };
+      }
+    }),
+
+  /**
+   * Admin: Get estimated record count for the current filter combination.
+   * Used to show a badge next to the Export CSV button.
+   */
+  getAuditLogCount: adminProcedure
+    .input(
+      z.object({
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+        type: z.string().optional(),
+        searchQuery: z.string().optional(),
+      })
+    )
+    .query(async ({ input }) => {
+      try {
+        const startDate = input.startDate ? new Date(input.startDate) : undefined;
+        const endDate = input.endDate ? new Date(input.endDate) : undefined;
+        const count = await countAuditLogs(
+          startDate,
+          endDate,
+          input.type && input.type !== "all" ? input.type : undefined,
+          input.searchQuery?.trim() || undefined,
+        );
+        return { count };
+      } catch (error) {
+        console.error("[AuditLogRouter] Error counting audit logs:", error);
+        return { count: 0 };
       }
     }),
 });

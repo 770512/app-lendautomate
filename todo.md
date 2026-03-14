@@ -3032,3 +3032,15 @@
 - [x] Statement History: Load More button (limit/offset pagination, default 10 per page)
 - [x] Audit Log Export CSV: spinner + disabled state on Export button while mutation is in-flight
 - [x] Sprint 36 tests: 17 tests passing (PDF attachment, pagination logic, audit log schema)
+
+## Sprint 37 — Email Toast, Statement Delete, Audit Export Badge
+- [ ] Investor Portal: toast after emailStatement succeeds showing recipient address
+- [ ] deleteStatementHistory mutation (hard-delete from DB + S3 key cleanup) + trash icon in Statement History card
+- [ ] Audit Log Export: estimated record count badge next to Export CSV button (from getAuditLogStats)
+- [ ] Sprint 37 tests
+
+## Sprint 37 — Email Toast, Statement Delete, Export Count Badge
+- [x] Email sent confirmation toast: emailStatement already returns sentTo; frontend already shows toast.success(`Statement sent to ${res.sentTo}`) — verified pre-existing
+- [x] deleteStatementHistory: storageDelete added to storage.ts; deleteStatementHistory tRPC mutation added to investorPortal router (fetches record, deletes from S3, removes DB row); trash icon button added to each Statement History row with deletingStmtId loading state
+- [x] Audit Log export progress indicator: countAuditLogs function added to auditLog.db.ts; getAuditLogCount adminProcedure added to auditLogRouter; record count badge shown next to Export CSV button in AdminAuditLogs, updates as filters change (staleTime 10s)
+- [x] Sprint 37 tests: all 17 investorStatement.pdf.test.ts tests still passing

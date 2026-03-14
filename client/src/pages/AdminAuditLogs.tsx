@@ -125,6 +125,17 @@ export function AdminAuditLogs() {
   // Export mutation
   const exportMutation = trpc.auditLog.exportAllAuditLogs.useMutation();
 
+  // Estimated record count for the current filter combination
+  const { data: logCountData } = trpc.auditLog.getAuditLogCount.useQuery(
+    {
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      type: selectedType !== "all" ? selectedType : undefined,
+      searchQuery: searchQuery.trim() || undefined,
+    },
+    { staleTime: 10_000 } // re-fetch at most every 10 s as filters change
+  );
+
   // Filter logs based on search query
   const filteredLogs = useMemo(() => {
     if (!logsData?.logs) return [];
@@ -216,23 +227,30 @@ export function AdminAuditLogs() {
             View and manage notification audit logs for compliance and debugging
           </p>
         </div>
-        <Button
-          onClick={handleExport}
-          disabled={exportMutation.isPending}
-          className="min-w-[130px] transition-all"
-        >
-          {exportMutation.isPending ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Exporting…
-            </>
-          ) : (
-            <>
-              <Download className="mr-2 h-4 w-4" />
-              Export CSV
-            </>
+        <div className="flex items-center gap-2">
+          {logCountData !== undefined && !exportMutation.isPending && (
+            <Badge variant="secondary" className="text-xs tabular-nums">
+              {logCountData.count.toLocaleString()} record{logCountData.count !== 1 ? "s" : ""}
+            </Badge>
           )}
-        </Button>
+          <Button
+            onClick={handleExport}
+            disabled={exportMutation.isPending}
+            className="min-w-[130px] transition-all"
+          >
+            {exportMutation.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Exporting…
+              </>
+            ) : (
+              <>
+                <Download className="mr-2 h-4 w-4" />
+                Export CSV
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
       {/* Statistics Cards */}

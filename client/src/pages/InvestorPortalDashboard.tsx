@@ -434,6 +434,21 @@ export default function InvestorPortalDashboard() {
     }
   }
 
+  const [deletingStmtId, setDeletingStmtId] = useState<number | null>(null);
+  const deleteStatementMutation = trpc.investorPortal.deleteStatementHistory.useMutation({
+    onSuccess: (res) => {
+      setAllHistory(prev => prev.filter((h: any) => h.id !== res.deletedId));
+      toast.success("Statement deleted");
+    },
+    onError: (e) => toast.error(`Delete failed: ${e.message}`),
+    onSettled: () => setDeletingStmtId(null),
+  });
+  async function handleDeleteStatement(statementId: number) {
+    if (!token) return;
+    setDeletingStmtId(statementId);
+    await deleteStatementMutation.mutateAsync({ token, statementId });
+  }
+
   const ackCapitalCallMutation = trpc.investorPortal.acknowledgeCapitalCall.useMutation({
     onSuccess: (res) => {
       toast.success(res.action === "confirm" ? "Capital call confirmed" : "Capital call declined");
@@ -1623,15 +1638,27 @@ export default function InvestorPortalDashboard() {
                         <p className="text-white text-xs font-medium">{h.fromDate} → {h.toDate}</p>
                         <p className="text-slate-400 text-xs mt-0.5">{new Date(h.generatedAt).toLocaleString()}</p>
                       </div>
-                      <a
-                        href={h.s3Url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md text-white font-medium"
-                        style={{ background: accentColor }}
-                      >
-                        <Download className="h-3 w-3" /> Download
-                      </a>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={h.s3Url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md text-white font-medium"
+                          style={{ background: accentColor }}
+                        >
+                          <Download className="h-3 w-3" /> Download
+                        </a>
+                        <button
+                          onClick={() => handleDeleteStatement(h.id)}
+                          disabled={deletingStmtId === h.id}
+                          className="flex items-center justify-center w-7 h-7 rounded-md bg-slate-600 hover:bg-red-600/80 text-slate-300 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Delete statement"
+                        >
+                          {deletingStmtId === h.id
+                            ? <span className="animate-spin text-xs">&#9696;</span>
+                            : <Trash2 className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>

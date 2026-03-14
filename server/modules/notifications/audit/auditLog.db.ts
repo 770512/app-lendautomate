@@ -576,6 +576,35 @@ export async function cleanupOldAuditLogs(retentionDays: number = 90): Promise<n
 }
 
 /**
+ * Count audit logs matching the given filters.
+ * Used to show an estimated record count badge on the Export button.
+ */
+export async function countAuditLogs(
+  startDate?: Date,
+  endDate?: Date,
+  typeFilter?: string,
+  searchQuery?: string,
+): Promise<number> {
+  try {
+    let logs = await getAuditLogsForDateRange(startDate || new Date(0), endDate || new Date());
+    if (typeFilter) {
+      logs = logs.filter((log) => log.type === typeFilter);
+    }
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      logs = logs.filter((log) =>
+        (log.userId ?? "").toLowerCase().includes(q) ||
+        (log.action ?? "").toLowerCase().includes(q) ||
+        JSON.stringify(log.details ?? {}).toLowerCase().includes(q)
+      );
+    }
+    return logs.length;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Export audit log helpers
  */
 export const auditLogDb = {

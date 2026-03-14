@@ -1137,6 +1137,40 @@ export const investorPortalRouter = router({
       const history = hasMore ? rows.slice(0, input.limit) : rows;
       return { history, hasMore, offset: input.offset, limit: input.limit };
     }),
+  deleteStatementHistory: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      statementId: z.number().int(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [record] = await db
+        .select()
+        .from(investorStatementHistory)
+        .where(
+          and(
+            eq(investorStatementHistory.id, input.statementId),
+            eq(investorStatementHistory.investorId, session.investorId),
+            eq(investorStatementHistory.tenantId, session.tenantId)
+          )
+        )
+        .limit(1);
+      if (!record) throw new TRPCError({ code: "NOT_FOUND", message: "Statement not found" });
+      if (record.s3Key) {
+        try {
+          const { storageDelete } = await import("../storage");
+          await storageDelete(record.s3Key);
+        } catch (err) {
+          console.warn("[deleteStatementHistory] S3 delete failed (non-fatal):", err);
+        }
+      }
+      await db
+        .delete(investorStatementHistory)
+        .where(eq(investorStatementHistory.id, input.statementId));
+      return { success: true, deletedId: input.statementId };
+    }),
 
   // ── Push subscription management ──────────────────────────────────────────
 
