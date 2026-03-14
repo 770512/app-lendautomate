@@ -356,8 +356,17 @@ export default function InvestorPortalDashboard() {
   const [historyOffset, setHistoryOffset] = useState(0);
   const [allHistory, setAllHistory] = useState<any[]>([]);
   const [historyHasMore, setHistoryHasMore] = useState(false);
+  // Statement History filter state
+  const [histFromDate, setHistFromDate] = useState("");
+  const [histToDate, setHistToDate] = useState("");
   const { data: stmtHistoryData, refetch: refetchStmtHistory, isFetching: historyFetching } = trpc.investorPortal.getStatementHistory.useQuery(
-    { token: token ?? "", limit: 10, offset: historyOffset },
+    {
+      token: token ?? "",
+      limit: 10,
+      offset: historyOffset,
+      fromDateFilter: histFromDate || undefined,
+      toDateFilter: histToDate || undefined,
+    },
     {
       enabled: !!token && activeTab === "statement",
       onSuccess: (data) => {
@@ -370,13 +379,13 @@ export default function InvestorPortalDashboard() {
       },
     }
   );
-  // Reset history when switching to statement tab
+  // Reset history when switching to statement tab or when filters change
   useEffect(() => {
     if (activeTab === "statement") {
       setHistoryOffset(0);
       setAllHistory([]);
     }
-  }, [activeTab]);
+  }, [activeTab, histFromDate, histToDate]);
   const { data: notifHistory, isLoading: notifLoading, refetch: refetchNotifHistory } = trpc.investorPortal.getNotificationHistory.useQuery(
     { token: token! },
     { enabled: !!token && activeTab === "notifications" }
@@ -1620,18 +1629,50 @@ export default function InvestorPortalDashboard() {
           </Card>
 
           {/* ── Statement History ── */}
-          {allHistory.length > 0 && (
-            <Card className="bg-slate-800 border-slate-700 mt-4">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-white text-sm flex items-center gap-2">
-                  <FileText className="h-4 w-4" style={{ color: accentColor }} />
-                  Statement History
-                  <span className="text-slate-500 text-xs font-normal ml-1">({allHistory.length}{historyHasMore ? "+" : ""} statements)</span>
-                </CardTitle>
-                <CardDescription className="text-slate-400 text-xs">Previously generated statements — click to re-download</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
+          <Card className="bg-slate-800 border-slate-700 mt-4">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-white text-sm flex items-center gap-2">
+                <FileText className="h-4 w-4" style={{ color: accentColor }} />
+                Statement History
+                <span className="text-slate-500 text-xs font-normal ml-1">({allHistory.length}{historyHasMore ? "+" : ""} statements)</span>
+              </CardTitle>
+              <CardDescription className="text-slate-400 text-xs">Previously generated statements — click to re-download</CardDescription>
+              {/* Filter controls */}
+              <div className="flex flex-wrap items-center gap-2 mt-2">
+                <div className="flex items-center gap-1.5">
+                  <label className="text-slate-400 text-xs whitespace-nowrap">From</label>
+                  <input
+                    type="date"
+                    value={histFromDate}
+                    onChange={e => setHistFromDate(e.target.value)}
+                    className="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-teal-500"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label className="text-slate-400 text-xs whitespace-nowrap">To</label>
+                  <input
+                    type="date"
+                    value={histToDate}
+                    onChange={e => setHistToDate(e.target.value)}
+                    className="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-teal-500"
+                  />
+                </div>
+                {(histFromDate || histToDate) && (
+                  <button
+                    onClick={() => { setHistFromDate(""); setHistToDate(""); }}
+                    className="text-xs text-slate-400 hover:text-white underline"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {allHistory.length === 0 && !historyFetching ? (
+                <p className="text-slate-500 text-xs text-center py-4">No statements found{(histFromDate || histToDate) ? " for the selected date range" : ""}.</p>
+              ) : (
+              <>
+              <div className="space-y-2">
                   {allHistory.map((h: any) => (
                     <div key={h.id} className="flex items-center justify-between bg-slate-700/50 rounded-lg px-3 py-2.5">
                       <div>
@@ -1680,9 +1721,10 @@ export default function InvestorPortalDashboard() {
                     </Button>
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          )}
+              </>
+              )}
+            </CardContent>
+          </Card>
           </>
         )}
         {/* ── CAPITAL CALL RESPOND MODAL (inline) ── */}

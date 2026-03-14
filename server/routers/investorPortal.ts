@@ -17,10 +17,10 @@ import {
   resolveInvestorTenantByDomain,
   logInvestorAccess,
 } from "../investorPortal.db";
-import { getInvestorPortalData } from "../funds.db";
+import { getInvestorPortalData, listInvestors } from "../funds.db";
 import { getDb } from "../db";
 import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations, investorPasskeys, investorWebAuthnChallenges } from "../../drizzle/schema";
-import { eq, and, desc, inArray, isNull, SQL, gte } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, SQL, gte, lte } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
@@ -1115,21 +1115,31 @@ export const investorPortalRouter = router({
       token: z.string(),
       limit: z.number().int().min(1).max(100).default(10),
       offset: z.number().int().min(0).default(0),
+      /** ISO date string — only return statements whose period starts on or after this date */
+      fromDateFilter: z.string().optional(),
+      /** ISO date string — only return statements whose period ends on or before this date */
+      toDateFilter: z.string().optional(),
     }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Build dynamic where conditions
+      const conditions: SQL[] = [
+        eq(investorStatementHistory.investorId, session.investorId),
+        eq(investorStatementHistory.tenantId, session.tenantId),
+      ];
+      if (input.fromDateFilter) {
+        conditions.push(gte(investorStatementHistory.fromDate, input.fromDateFilter));
+      }
+      if (input.toDateFilter) {
+        conditions.push(lte(investorStatementHistory.toDate, input.toDateFilter));
+      }
       // Fetch one extra to determine if there are more pages
       const rows = await db
         .select()
         .from(investorStatementHistory)
-        .where(
-          and(
-            eq(investorStatementHistory.investorId, session.investorId),
-            eq(investorStatementHistory.tenantId, session.tenantId)
-          )
-        )
+        .where(and(...conditions))
         .orderBy(desc(investorStatementHistory.generatedAt))
         .limit(input.limit + 1)
         .offset(input.offset);
@@ -1788,6 +1798,90 @@ export const investorPortalRouter = router({
     }),
 
 
+
+  /**
+   * Admin: Generate PDF statements for ALL active investors in the tenant for a given period.
+   * Stores each PDF in S3 and persists a history record per investor.
+   * Returns a summary of how many succeeded/failed.
+   */
+  generateAllStatements: protectedProcedure
+    .input(z.object({
+      fromDate: z.string(),
+      toDate: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const from = new Date(input.fromDate);
+      const to = new Date(input.toDate);
+      const branding = await getInvestorPortalBranding(tenantId);
+      const allInvestors = await listInvestors({ tenantId, status: "active" });
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      let succeeded = 0;
+      let failed = 0;
+      const errors: string[] = [];
+      for (const investor of allInvestors) {
+        try {
+          const subs = await db.select().from(investorSubscriptions)
+            .where(eq(investorSubscriptions.investorId, investor.id));
+          const enrichedSubs = await Promise.all(subs.map(async (sub) => {
+            const [fund] = await db.select({ name: funds.name, navPerUnit: funds.navPerUnit })
+              .from(funds).where(eq(funds.id, sub.fundId)).limit(1);
+            const units = parseFloat(sub.unitsOwned ?? "0");
+            const navPU = parseFloat(fund?.navPerUnit ?? "1");
+            return { id: sub.id, fundId: sub.fundId, fundName: fund?.name ?? `Fund #${sub.fundId}`,
+              committedAmount: sub.committedAmount, fundedAmount: sub.fundedAmount, unitsOwned: sub.unitsOwned,
+              navPerUnit: fund?.navPerUnit ?? "1", currentNav: units * navPU, status: sub.status };
+          }));
+          const allocs = await db.select().from(distributionAllocations)
+            .leftJoin(distributions, eq(distributionAllocations.distributionId, distributions.id))
+            .where(eq(distributionAllocations.investorId, investor.id))
+            .orderBy(desc(distributions.paymentDate));
+          const ccRows = await db.select().from(capitalCallResponses)
+            .leftJoin(capitalCalls, eq(capitalCallResponses.capitalCallId, capitalCalls.id))
+            .where(eq(capitalCallResponses.investorId, investor.id))
+            .orderBy(desc(capitalCalls.dueDate));
+          const totalCommitted = subs.reduce((s, r) => s + parseFloat(r.committedAmount ?? "0"), 0);
+          const totalFunded = subs.reduce((s, r) => s + parseFloat(r.fundedAmount ?? "0"), 0);
+          const totalDistributed = allocs.reduce((s, r) => s + parseFloat(r.distribution_allocations.grossAmount ?? "0"), 0);
+          const pendingCapitalCalls = ccRows
+            .filter(r => r.capital_call_responses.status !== "paid" && r.capital_call_responses.status !== "waived")
+            .reduce((s, r) => s + parseFloat(r.capital_call_responses.amountDue ?? "0"), 0);
+          const navHistory: Record<number, { navPerUnit: string; calculatedAt: string | Date }[]> = {};
+          await Promise.all(enrichedSubs.map(async (sub) => {
+            try {
+              const navRows = await db.select({ navPerUnit: fundNavHistory.navPerUnit, calculatedAt: fundNavHistory.calculatedAt })
+                .from(fundNavHistory)
+                .where(and(eq(fundNavHistory.fundId, sub.fundId), gte(fundNavHistory.calculatedAt, twelveMonthsAgo)))
+                .orderBy(fundNavHistory.calculatedAt).limit(12);
+              if (navRows.length > 0) navHistory[sub.fundId] = navRows.map(r => ({ navPerUnit: r.navPerUnit ?? "0", calculatedAt: r.calculatedAt ?? new Date() }));
+            } catch { /* non-fatal */ }
+          }));
+          const pdfBuffer = await generateInvestorStatementPdf({
+            investor: { name: investor.name ?? "Investor", email: investor.email, investorType: investor.investorType },
+            period: { from: from.toISOString(), to: to.toISOString() },
+            branding: { companyName: branding?.companyName ?? "Private Lender", primaryColor: branding?.primaryColor ?? "#1e3a5f", logoUrl: branding?.logoUrl ?? null, supportEmail: branding?.supportEmail ?? null },
+            summary: { totalCommitted, totalFunded, totalDistributed, pendingCapitalCalls },
+            subscriptions: enrichedSubs,
+            distributions: allocs.map(r => ({ id: r.distribution_allocations.id, grossAmount: r.distribution_allocations.grossAmount, netAmount: r.distribution_allocations.netAmount, paidDate: r.distributions?.paymentDate ?? null, distributionType: r.distributions?.distributionType ?? null })),
+            capitalCalls: ccRows.map(r => ({ id: r.capital_call_responses.id, amountDue: r.capital_call_responses.amountDue, amountPaid: r.capital_call_responses.amountPaid, status: r.capital_call_responses.status, dueDate: r.capital_calls?.dueDate ?? null, callNumber: r.capital_calls?.callNumber ?? null })),
+            navHistory,
+          });
+          const filename = `statement_${investor.name?.replace(/\s+/g, "_") ?? "investor"}_${from.toISOString().slice(0, 10)}_${to.toISOString().slice(0, 10)}.pdf`;
+          const s3Key = `investor-statements/${tenantId}/${investor.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+          const uploaded = await storagePut(s3Key, pdfBuffer, "application/pdf");
+          await db.insert(investorStatementHistory).values({ investorId: investor.id, tenantId, fromDate: from.toISOString().slice(0, 10), toDate: to.toISOString().slice(0, 10), s3Url: uploaded.url, s3Key, filename });
+          succeeded++;
+        } catch (err) {
+          failed++;
+          errors.push(`${investor.name ?? investor.email}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      return { total: allInvestors.length, succeeded, failed, errors };
+    }),
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**

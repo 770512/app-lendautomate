@@ -3044,3 +3044,9 @@
 - [x] deleteStatementHistory: storageDelete added to storage.ts; deleteStatementHistory tRPC mutation added to investorPortal router (fetches record, deletes from S3, removes DB row); trash icon button added to each Statement History row with deletingStmtId loading state
 - [x] Audit Log export progress indicator: countAuditLogs function added to auditLog.db.ts; getAuditLogCount adminProcedure added to auditLogRouter; record count badge shown next to Export CSV button in AdminAuditLogs, updates as filters change (staleTime 10s)
 - [x] Sprint 37 tests: all 17 investorStatement.pdf.test.ts tests still passing
+
+## Sprint 38 — Statement History Filters, Bulk Generation, Weekly Audit Email
+- [ ] Statement History: date-range picker + fund selector filter above Past Statements card; getStatementHistory accepts fromDate/toDate/fundId filters
+- [ ] Bulk statement generation: admin page/modal with period picker + "Generate All" button; bulkGenerateStatements tRPC mutation loops active investors, generates PDFs, stores in investor_statement_history; progress counter shown in UI
+- [ ] Weekly audit log cron: server-side cron job (every Monday 08:00) exports last 7 days audit logs to CSV and emails to tenant admin via sendEmail; job registered in server startup
+- [ ] Sprint 38 tests

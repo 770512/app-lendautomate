@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail, Sparkles } from "lucide-react"
+import { Plus, Loader2, Search, Users, CheckCircle2, Clock, XCircle, FileText, ExternalLink, ThumbsUp, ThumbsDown, AlertCircle, Mail, Sparkles, FileDown } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { FloatingCopilot } from '@/components/FloatingCopilot';
@@ -89,6 +89,22 @@ export default function Investors() {
     taxCountry: "US", taxId: "", address: "", notes: "",
   });
 
+  // Bulk statement generation
+  const [showBulkStmt, setShowBulkStmt] = useState(false);
+  const [bulkFromDate, setBulkFromDate] = useState(() => {
+    const d = new Date(); d.setMonth(0); d.setDate(1);
+    return d.toISOString().slice(0, 10);
+  });
+  const [bulkToDate, setBulkToDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const generateAllMutation = trpc.investorPortal.generateAllStatements.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Generated ${res.succeeded}/${res.total} statements${res.failed > 0 ? ` (${res.failed} failed)` : ''}`);
+      if (res.errors.length > 0) console.warn('Bulk statement errors:', res.errors);
+      setShowBulkStmt(false);
+    },
+    onError: (err) => toast.error(`Bulk generation failed: ${err.message}`),
+  });
+
   // Documents tab state
   const [docStatusFilter, setDocStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
   const [reviewingDoc, setReviewingDoc] = useState<{ id: number; investorName: string | null; fileName: string | null } | null>(null);
@@ -146,7 +162,10 @@ export default function Investors() {
         <div className="flex items-center gap-2">
           <PageHelpButton />
           {activeTab === "investors" && (
-            <Button onClick={() => setShowCreate(true)} className="gap-2"><Plus className="h-4 w-4" /> Add Investor</Button>
+            <>
+              <Button variant="outline" onClick={() => setShowBulkStmt(true)} className="gap-2"><FileDown className="h-4 w-4" /> Generate All Statements</Button>
+              <Button onClick={() => setShowCreate(true)} className="gap-2"><Plus className="h-4 w-4" /> Add Investor</Button>
+            </>
           )}
         </div>
       </div>
@@ -546,6 +565,38 @@ export default function Investors() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowKycUpdate(null)}>Cancel</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Bulk Statement Generation Dialog ─────────────────────────────── */}
+      <Dialog open={showBulkStmt} onOpenChange={setShowBulkStmt}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><FileDown className="h-5 w-5" /> Generate All Investor Statements</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">Generate PDF statements for all active investors for the selected period. Each statement is stored in S3 and added to the investor's statement history.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>From Date</Label>
+                <Input type="date" value={bulkFromDate} onChange={(e) => setBulkFromDate(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>To Date</Label>
+                <Input type="date" value={bulkToDate} onChange={(e) => setBulkToDate(e.target.value)} />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBulkStmt(false)}>Cancel</Button>
+            <Button
+              onClick={() => generateAllMutation.mutate({ fromDate: bulkFromDate, toDate: bulkToDate })}
+              disabled={generateAllMutation.isPending || !bulkFromDate || !bulkToDate}
+              className="gap-2"
+            >
+              {generateAllMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" /> Generating...</> : <><FileDown className="h-4 w-4" /> Generate Statements</>}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
