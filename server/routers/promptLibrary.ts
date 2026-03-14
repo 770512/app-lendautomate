@@ -27,6 +27,7 @@ export const promptLibraryRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const offset = (input.page - 1) * input.limit;
@@ -83,6 +84,7 @@ export const promptLibraryRouter = router({
     .input(z.object({ id: z.number().int() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const prompt = await db
@@ -120,6 +122,7 @@ export const promptLibraryRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const result = await db.insert(customPromptLibrary).values({
@@ -158,6 +161,7 @@ export const promptLibraryRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       // Verify ownership
@@ -201,6 +205,7 @@ export const promptLibraryRouter = router({
     .input(z.object({ id: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       // Verify ownership
@@ -231,6 +236,7 @@ export const promptLibraryRouter = router({
     .input(z.object({ id: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const prompt = await db
@@ -265,6 +271,7 @@ export const promptLibraryRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const prompt = await db
@@ -305,6 +312,7 @@ export const promptLibraryRouter = router({
     )
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
       const conditions = [
@@ -331,6 +339,7 @@ export const promptLibraryRouter = router({
    */
   getCategories: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
     if (!db || !ctx.user.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
 
     // Return predefined categories

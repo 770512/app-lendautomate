@@ -1296,7 +1296,7 @@ export const investorPortalRouter = router({
   passkeyRegisterChallenge: publicProcedure
     .input(z.object({ token: z.string() }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       // Generate a cryptographically random challenge
@@ -1341,7 +1341,7 @@ export const investorPortalRouter = router({
       transports: z.array(z.string()).optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       // Verify a pending registration challenge exists
@@ -1380,7 +1380,7 @@ export const investorPortalRouter = router({
   passkeyAuthChallenge: publicProcedure
     .input(z.object({ email: z.string().email(), tenantDomain: z.string().optional() }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await getInvestorByEmail(input.email, input.tenantDomain);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "No account found for this email" });
       // Check they have at least one passkey
@@ -1429,7 +1429,7 @@ export const investorPortalRouter = router({
       rememberMe: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await getInvestorByEmail(input.email, input.tenantDomain);
       if (!investor) throw new TRPCError({ code: "NOT_FOUND", message: "No account found" });
       // Find the passkey
@@ -1522,7 +1522,7 @@ export const investorPortalRouter = router({
   listPasskeys: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const passkeys = await db.select({
@@ -1541,7 +1541,7 @@ export const investorPortalRouter = router({
   deletePasskey: publicProcedure
     .input(z.object({ token: z.string(), passkeyId: z.number() }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       await db.delete(investorPasskeys).where(
@@ -1563,7 +1563,7 @@ export const investorPortalRouter = router({
       offset: z.number().min(0).default(0),
     }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const rows = await db.select()
@@ -1579,7 +1579,7 @@ export const investorPortalRouter = router({
   getUnreadNotificationCount: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) return { count: 0 };
       const rows = await db
@@ -1601,7 +1601,7 @@ export const investorPortalRouter = router({
       ids: z.array(z.number()).optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await validateInvestorToken(input.token);
       if (!investor) throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
       const now = new Date();
@@ -1632,7 +1632,7 @@ export const investorPortalRouter = router({
   getFundNotificationPrefs: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const session = await db.select().from(investorSessions)
         .where(eq(investorSessions.token, input.token)).limit(1);
       if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -1651,7 +1651,7 @@ export const investorPortalRouter = router({
       notifyNavUpdates: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       const session = await db.select().from(investorSessions)
         .where(eq(investorSessions.token, input.token)).limit(1);
       if (!session.length) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -1687,7 +1687,7 @@ export const investorPortalRouter = router({
       days: z.union([z.literal(7), z.literal(30)]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await db
         .select({ id: investorSessions.investorId, tenantId: investorSessions.tenantId })
         .from(investorSessions)
@@ -1712,7 +1712,7 @@ export const investorPortalRouter = router({
   clearFundSnooze: protectedProcedure
     .input(z.object({ token: z.string(), fundId: z.number().int() }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await db
         .select({ id: investorSessions.investorId })
         .from(investorSessions)
@@ -1738,7 +1738,7 @@ export const investorPortalRouter = router({
       days: z.union([z.literal(7), z.literal(30)]),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await db
         .select({ id: investorSessions.investorId, tenantId: investorSessions.tenantId })
         .from(investorSessions)
@@ -1781,7 +1781,7 @@ export const investorPortalRouter = router({
   clearAllFundSnoozes: protectedProcedure
     .input(z.object({ token: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
       const investor = await db
         .select({ id: investorSessions.investorId })
         .from(investorSessions)

@@ -3056,3 +3056,13 @@
 - [ ] Bulk statement generation: real-time progress indicator (polling-based counter of generated vs. total)
 - [ ] Statement History: dynamic fund selector from investor's actual subscriptions
 - [ ] Super Admin Config: configurable audit log export cron schedule (daily/weekly/monthly)
+
+## Sprint 40 — Scheduled Reports, Borrower Portal, TS Cleanup
+
+- [ ] Scheduled Reports UI: Schedule button on Reports page
+- [ ] Scheduled Reports UI: Subscription management (list, edit, delete)
+- [ ] Scheduled Reports UI: Delivery settings (frequency, email, format)
+- [ ] Borrower Portal: Loan status overview page
+- [ ] Borrower Portal: Payment history page
+- [ ] Borrower Portal: Document upload page
+- [ ] TypeScript cleanup: first batch 50-100 errors in server core files

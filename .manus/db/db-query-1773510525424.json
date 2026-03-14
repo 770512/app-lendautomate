@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `lender_notifications` ADD `isRead` boolean DEFAULT false NOT NULL;\nALTER TABLE `lender_notifications` ADD `isArchived` boolean DEFAULT false NOT NULL;\nALTER TABLE `lender_notifications` ADD `priority` varchar(16) DEFAULT 'normal';\nALTER TABLE `lender_notifications` ADD `snoozeUntil` bigint;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `lender_notifications` ADD `isRead` boolean DEFAULT false NOT NULL;\nALTER TABLE `lender_notifications` ADD `isArchived` boolean DEFAULT false NOT NULL;\nALTER TABLE `lender_notifications` ADD `priority` varchar(16) DEFAULT 'normal';\nALTER TABLE `lender_notifications` ADD `snoozeUntil` bigint;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3853
+}

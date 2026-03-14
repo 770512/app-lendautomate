@@ -3077,6 +3077,10 @@ export const lenderNotifications = mysqlTable("lender_notifications", {
   body: text("body").notNull(),
   url: varchar("url", { length: 512 }),
   readAt: timestamp("readAt"),
+  isRead: boolean("isRead").default(false).notNull(),
+  isArchived: boolean("isArchived").default(false).notNull(),
+  priority: varchar("priority", { length: 16 }).default("normal"),
+  snoozeUntil: bigint("snoozeUntil", { mode: "number" }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_lender_notif_userId").on(t.userId),

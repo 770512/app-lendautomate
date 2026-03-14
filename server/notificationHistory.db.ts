@@ -61,14 +61,14 @@ export async function searchNotifications(
     } = params;
 
     let whereConditions = [
-      eq(lenderNotifications.userId, userId),
-      eq(lenderNotifications.tenantId, tenantId),
+      eq(lenderNotifications.userId, Number(userId)),
+      eq(lenderNotifications.tenantId, Number(tenantId)),
     ];
 
     // Full-text search on title and message
     if (query) {
       whereConditions.push(
-        sql`(${lenderNotifications.title} LIKE ${`%${query}%`} OR ${lenderNotifications.message} LIKE ${`%${query}%`})`
+        sql`(${lenderNotifications.title} LIKE ${`%${query}%`} OR ${lenderNotifications.body} LIKE ${`%${query}%`})`
       );
     }
 
@@ -108,9 +108,9 @@ export async function searchNotifications(
     return (result || []).map(n => ({
       id: n.id,
       title: n.title || "",
-      message: n.message || "",
+      message: n.body || "",
       type: n.type || "",
-      createdAt: n.createdAt || 0,
+      createdAt: n.createdAt instanceof Date ? n.createdAt.getTime() : (n.createdAt || 0),
       isRead: n.isRead || false,
       isArchived: n.isArchived || false,
       priority: n.priority,
@@ -143,13 +143,13 @@ export async function getSearchResultCount(
     } = params;
 
     let whereConditions = [
-      eq(lenderNotifications.userId, userId),
-      eq(lenderNotifications.tenantId, tenantId),
+      eq(lenderNotifications.userId, Number(userId)),
+      eq(lenderNotifications.tenantId, Number(tenantId)),
     ];
 
     if (query) {
       whereConditions.push(
-        sql`(${lenderNotifications.title} LIKE ${`%${query}%`} OR ${lenderNotifications.message} LIKE ${`%${query}%`})`
+        sql`(${lenderNotifications.title} LIKE ${`%${query}%`} OR ${lenderNotifications.body} LIKE ${`%${query}%`})`
       );
     }
 
@@ -179,7 +179,7 @@ export async function getSearchResultCount(
       .from(lenderNotifications)
       .where(and(...whereConditions));
 
-    return result?.[0]?.count || 0;
+    return Number(result?.[0]?.count ?? 0);
   } catch (error) {
     console.error("[NotificationHistory] Error counting search results:", error);
     return 0;
@@ -210,8 +210,8 @@ export async function getSearchStats(
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId)
+          eq(lenderNotifications.userId, Number(userId)),
+          eq(lenderNotifications.tenantId, Number(tenantId))
         )
       );
 
@@ -244,8 +244,9 @@ export async function getSearchStats(
 
       // Track date range
       if (n.createdAt) {
-        oldest = Math.min(oldest, n.createdAt);
-        newest = Math.max(newest, n.createdAt);
+        const ts = n.createdAt instanceof Date ? n.createdAt.getTime() : Number(n.createdAt);
+        oldest = Math.min(oldest, ts);
+        newest = Math.max(newest, ts);
       }
     });
 
@@ -292,7 +293,7 @@ export async function exportNotificationsAsCSV(
       .map(n => {
         const createdDate = new Date(n.createdAt).toISOString();
         const title = escapeCSV(n.title);
-        const message = escapeCSV(n.message);
+        const message = escapeCSV(n.body);
         const type = escapeCSV(n.type);
 
         return `${n.id},"${title}","${message}","${type}","${createdDate}",${n.isRead},${n.isArchived}`;
@@ -324,8 +325,8 @@ export async function getNotificationDetail(
       .where(
         and(
           eq(lenderNotifications.id, notificationId),
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId)
+          eq(lenderNotifications.userId, Number(userId)),
+          eq(lenderNotifications.tenantId, Number(tenantId))
         )
       );
 
@@ -352,8 +353,8 @@ export async function getNotificationTypes(
       .from(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId)
+          eq(lenderNotifications.userId, Number(userId)),
+          eq(lenderNotifications.tenantId, Number(tenantId))
         )
       );
 
@@ -383,15 +384,15 @@ export async function deleteOldNotifications(
       .delete(lenderNotifications)
       .where(
         and(
-          eq(lenderNotifications.userId, userId),
-          eq(lenderNotifications.tenantId, tenantId),
-          lte(lenderNotifications.createdAt, beforeDate),
-          eq(lenderNotifications.isArchived, true)
+          eq(lenderNotifications.userId, Number(userId)),
+          eq(lenderNotifications.tenantId, Number(tenantId)),
+          lte(lenderNotifications.createdAt, new Date(beforeDate)),
+          isNotNull(lenderNotifications.readAt)
         )
       );
 
     console.log(`[NotificationHistory] Deleted ${result} old notifications`);
-    return result || 0;
+    return (result as any)?.[0]?.affectedRows ?? 0;
   } catch (error) {
     console.error("[NotificationHistory] Error deleting old notifications:", error);
     return 0;

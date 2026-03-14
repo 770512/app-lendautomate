@@ -16,7 +16,7 @@ import {
 import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
-  Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2,
+  Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2, Send,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -791,6 +791,10 @@ export default function Reports() {
   const deleteSchedule = trpc.scheduledReports.delete.useMutation({
     onSuccess: () => { utils.scheduledReports.list.invalidate(); toast.success("Schedule deleted"); },
   });
+  const sendTestDigest = trpc.scheduledReports.sendTestDigest.useMutation({
+    onSuccess: (r) => toast.success(`Test email sent to ${r.sentTo.join(", ")}`),
+    onError: (e) => toast.error(e.message),
+  });
 
   const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0), [fundsQ.data]);
   const kpis = kpisQ.data;
@@ -818,6 +822,13 @@ export default function Reports() {
       { metric: "Collected", current: cur.totalCollected, prior: pri.totalCollected },
     ];
   }, [cur, pri]);
+
+  // Helper: open schedule dialog pre-filled for a specific report type
+  function openScheduleFor(type: string, name: string) {
+    setSchedType(type);
+    setSchedName(name);
+    setShowScheduleDialog(true);
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -1114,6 +1125,7 @@ export default function Reports() {
 
         {/* ── Overview Tab ──────────────────────────────────────────────────── */}
         <TabsContent value="overview" className="space-y-6 mt-4">
+          <div className="flex justify-end mb-2"><Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={() => openScheduleFor("portfolio_summary", "Portfolio Summary")}><CalendarClock className="w-3.5 h-3.5" /> Schedule This Report</Button></div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -1340,6 +1352,7 @@ export default function Reports() {
 
         {/* ── Origination Trend Tab ──────────────────────────────────────────── */}
         <TabsContent value="origination" className="space-y-6 mt-4">
+          <div className="flex justify-end mb-2"><Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={() => openScheduleFor("origination_trend", "Origination Trend Report")}><CalendarClock className="w-3.5 h-3.5" /> Schedule This Report</Button></div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <Card className="md:col-span-2">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -1749,6 +1762,7 @@ export default function Reports() {
 
         {/* ── Fund Performance Tab ────────────────────────────────────────── */}
         <TabsContent value="funds" className="space-y-4 mt-4">
+          <div className="flex justify-end mb-2"><Button size="sm" variant="outline" className="gap-1.5 h-8 text-xs" onClick={() => openScheduleFor("fund_performance", "Fund Performance Report")}><CalendarClock className="w-3.5 h-3.5" /> Schedule This Report</Button></div>
           {fundsQ.isLoading ? (
             <Skeleton className="h-64 w-full rounded-xl" />
           ) : (
@@ -1907,6 +1921,17 @@ export default function Reports() {
                             onClick={() => toggleSchedule.mutate({ id: s.id, isActive: !s.isActive })}
                           >
                             {s.isActive ? "Pause" : "Resume"}
+                          </Button>
+                          <Button
+                            size="sm" variant="ghost" className="h-8 text-xs gap-1"
+                            title="Send a test email now"
+                            onClick={() => {
+                              const recips = (() => { try { return JSON.parse(s.recipients) as string[]; } catch { return []; } })();
+                              if (!recips.length) { toast.error("No recipients configured"); return; }
+                              sendTestDigest.mutate({ recipients: recips });
+                            }}
+                          >
+                            <Send className="w-3.5 h-3.5" /> Test
                           </Button>
                           <Button
                             size="sm" variant="ghost" className="h-8 w-8 p-0 text-red-500 hover:text-red-600"

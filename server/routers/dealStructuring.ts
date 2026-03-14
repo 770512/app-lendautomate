@@ -126,6 +126,7 @@ export const dealStructuringRouter = router({
     .input(z.object({ dealId: z.number() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new Error('Database not available');
       const deal = await db.query.deals.findFirst({
         where: eq(deals.id, input.dealId),
       });
@@ -190,6 +191,7 @@ Provide a brief analysis of this structure and identify 2-3 key optimization opp
     .input(z.object({ dealId: z.number() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new Error('Database not available');
       const deal = await db.query.deals.findFirst({
         where: eq(deals.id, input.dealId),
       });
@@ -346,6 +348,7 @@ Provide a brief analysis of this structure and identify 2-3 key optimization opp
     )
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new Error('Database not available');
       const deal = await db.query.deals.findFirst({
         where: eq(deals.id, input.dealId),
       });
@@ -384,6 +387,7 @@ Provide a brief analysis of this structure and identify 2-3 key optimization opp
     .input(z.object({ dealId: z.number() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
+      if (!db) throw new Error('Database not available');
       const deal = await db.query.deals.findFirst({
         where: eq(deals.id, input.dealId),
       });

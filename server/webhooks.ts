@@ -212,6 +212,7 @@ webhookRouter.post("/dropbox-sign", async (req: Request, res: Response) => {
     let secret = process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "";
     try {
       const db = await getDb();
+      if (!db) throw new Error('Database not available');
       if (db) {
         const rows = await db
           .select({ encryptedValue: integrationSettings.encryptedValue })

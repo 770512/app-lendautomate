@@ -26,7 +26,8 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       let query = db
         .selectFrom('lender_ai_scores')
         .selectAll()
@@ -93,7 +94,8 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Calculate date range
       const now = new Date();
@@ -179,7 +181,8 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const score = await db
         .selectFrom('lender_ai_scores')
@@ -229,7 +232,8 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Update score with override
       const result = await db
@@ -282,7 +286,8 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const overrides = await db
         .selectFrom('lender_ai_scores')
@@ -318,7 +323,8 @@ export const aiAdminRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: 'Admin access required' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       // Calculate date range
       const now = new Date();

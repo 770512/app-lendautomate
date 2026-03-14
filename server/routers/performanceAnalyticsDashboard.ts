@@ -12,7 +12,8 @@ export const performanceAnalyticsDashboardRouter = router({
       tenantId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
       
       const analytics = await db
         .select()
@@ -54,7 +55,8 @@ export const performanceAnalyticsDashboardRouter = router({
       tenantId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       // Get performance analytics
       const analytics = await db
@@ -99,7 +101,8 @@ export const performanceAnalyticsDashboardRouter = router({
       tenantId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const interventions = await db
         .select()
@@ -142,7 +145,8 @@ export const performanceAnalyticsDashboardRouter = router({
       metricType: z.enum(['approval_speed', 'quality_score', 'bonus_earned', 'error_rate', 'rework_count']),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const teamAnalytics = await db
         .select()
@@ -192,7 +196,8 @@ export const performanceAnalyticsDashboardRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const result = await db.insert(coachingInterventions).values({
         tenantId: input.tenantId,
@@ -223,7 +228,8 @@ export const performanceAnalyticsDashboardRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       await db
         .update(coachingInterventions)
@@ -294,7 +300,8 @@ export const performanceAnalyticsDashboardRouter = router({
       days: z.number().default(90),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const analytics = await db
         .select()

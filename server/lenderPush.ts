@@ -45,7 +45,8 @@ function isInQuietHours(start: number, end: number): boolean {
 }
 
 export async function sendPushToLenderUsers(opts: SendLenderPushOptions): Promise<void> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
 
   // Determine the toggle column for this event type
   const toggleMap: Record<LenderPushEventType, keyof typeof lenderPushSubscriptions.$inferSelect> = {

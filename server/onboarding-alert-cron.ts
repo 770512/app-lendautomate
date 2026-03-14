@@ -23,6 +23,7 @@ export async function checkOnboardingCompletionRate(): Promise<void> {
 
     // Aggregate stats from the last 7 days
     const db = await getDb();
+    if (!db) throw new Error('Database not available');
     let rows: Array<{ totalStarted: number; totalCompleted: number; totalSkipped: number }> = [];
     try {
       rows = await db

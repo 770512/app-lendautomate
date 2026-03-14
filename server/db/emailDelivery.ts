@@ -17,7 +17,8 @@ export async function createEmailCampaign(
   campaignType: "digest" | "notification" | "reminder" | "alert" | "marketing",
   subject: string
 ) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const result = await db.insert(emailCampaigns).values({
     tenantId,
     campaignType,
@@ -37,7 +38,8 @@ export async function recordEmailEvent(
   eventType: "sent" | "delivered" | "opened" | "clicked" | "bounced" | "complained" | "unsubscribed",
   metadata?: Record<string, any>
 ) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   await db.insert(emailDeliveryEvents).values({
     tenantId,
     campaignId,
@@ -61,7 +63,8 @@ async function updateCampaignMetrics(
   campaignId: number,
   eventType: string
 ) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const updates: Record<string, any> = {};
 
   switch (eventType) {
@@ -128,7 +131,8 @@ async function updateCampaignMetrics(
  * Get bounce rate for a campaign
  */
 export async function getBounceRate(campaignId: number): Promise<number> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const campaign = await db.select().from(emailCampaigns).where(eq(emailCampaigns.id, campaignId)).limit(1);
   if (campaign.length === 0) return 0;
 
@@ -143,7 +147,8 @@ export async function getBounceRate(campaignId: number): Promise<number> {
  * Get open rate for a campaign
  */
 export async function getOpenRate(campaignId: number): Promise<number> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const campaign = await db.select().from(emailCampaigns).where(eq(emailCampaigns.id, campaignId)).limit(1);
   if (campaign.length === 0) return 0;
 
@@ -158,7 +163,8 @@ export async function getOpenRate(campaignId: number): Promise<number> {
  * Get click rate for a campaign
  */
 export async function getClickRate(campaignId: number): Promise<number> {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const campaign = await db.select().from(emailCampaigns).where(eq(emailCampaigns.id, campaignId)).limit(1);
   if (campaign.length === 0) return 0;
 
@@ -173,7 +179,8 @@ export async function getClickRate(campaignId: number): Promise<number> {
  * Get delivery stats for a campaign
  */
 export async function getCampaignStats(campaignId: number) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const campaign = await db.select().from(emailCampaigns).where(eq(emailCampaigns.id, campaignId)).limit(1);
   if (campaign.length === 0) return null;
 
@@ -209,7 +216,8 @@ export async function getCampaignEvents(
   limit: number = 100,
   offset: number = 0
 ) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const events = await db
     .select()
     .from(emailDeliveryEvents)
@@ -225,7 +233,8 @@ export async function getCampaignEvents(
  * Get bounce events for a campaign
  */
 export async function getBounceEvents(campaignId: number) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const bounces = await db
     .select()
     .from(emailDeliveryEvents)
@@ -244,7 +253,8 @@ export async function getBounceEvents(campaignId: number) {
  * Get open events for a campaign
  */
 export async function getOpenEvents(campaignId: number) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const opens = await db
     .select()
     .from(emailDeliveryEvents)
@@ -263,7 +273,8 @@ export async function getOpenEvents(campaignId: number) {
  * Get tenant-wide email stats
  */
 export async function getTenantEmailStats(tenantId: number) {
-  const db = getDb();
+  const db = await getDb();
+  if (!db) throw new Error('Database not available');
   const campaigns = await db
     .select()
     .from(emailCampaigns)

@@ -21,7 +21,8 @@ export const mentorshipProgramRouter = router({
       expectedDuration: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const result = await db.insert(mentorshipPrograms).values({
         tenantId: input.tenantId,
@@ -51,7 +52,8 @@ export const mentorshipProgramRouter = router({
       role: z.enum(['mentor', 'mentee', 'both']).default('both'),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       let query = db
         .select()
@@ -117,7 +119,8 @@ export const mentorshipProgramRouter = router({
       programId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const program = await db
         .select()
@@ -173,7 +176,8 @@ export const mentorshipProgramRouter = router({
       notes: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const result = await db.insert(mentorshipSessions).values({
         programId: input.programId,
@@ -200,7 +204,8 @@ export const mentorshipProgramRouter = router({
       knowledgeTransferScore: z.number().min(0).max(100),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       await db
         .update(mentorshipSessions)
@@ -225,7 +230,8 @@ export const mentorshipProgramRouter = router({
       comments: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const result = await db.insert(mentorshipFeedback).values({
         sessionId: input.sessionId,
@@ -249,7 +255,8 @@ export const mentorshipProgramRouter = router({
       sessionId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       const feedback = await db
         .select()
@@ -280,7 +287,8 @@ export const mentorshipProgramRouter = router({
       menteeId: z.number(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       // Get mentee's performance analytics to identify weaknesses
       const menteeAnalytics = await db
@@ -337,7 +345,8 @@ export const mentorshipProgramRouter = router({
       knowledgeTransferScore: z.number().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       await db
         .update(mentorshipPrograms)
@@ -362,7 +371,8 @@ export const mentorshipProgramRouter = router({
       mentorId: z.number().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
 
       let query = db
         .select()

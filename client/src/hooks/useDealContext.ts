@@ -45,21 +45,22 @@ export function useDealContext(dealId: number) {
   const dealContext = useMemo<DealContextData | null>(() => {
     if (!dealData) return null;
 
+    const d = dealData.deal;
     return {
-      dealId: dealData.id,
-      loanNumber: dealData.loanNumber || `LN-${dealData.id}`,
-      borrowerName: dealData.borrowerName || 'Borrower',
-      borrowerEmail: dealData.borrowerEmail,
-      loanAmount: dealData.loanAmount || 0,
-      loanRate: dealData.loanRate || 0,
-      loanTerm: dealData.loanTerm || 0,
-      propertyAddress: dealData.propertyAddress,
-      propertyValue: dealData.propertyValue,
-      dealStage: dealData.stage || 'application',
-      dealStatus: dealData.status || 'active',
-      creditScore: dealData.creditScore,
-      riskScore: dealData.riskScore,
-      underwritingNotes: dealData.underwritingNotes,
+      dealId: d.id,
+      loanNumber: d.loanNumber || `LN-${d.id}`,
+      borrowerName: `${d.borrowerFirstName ?? ''} ${d.borrowerLastName ?? ''}`.trim() || 'Borrower',
+      borrowerEmail: d.borrowerEmail ?? undefined,
+      loanAmount: parseFloat(d.loanAmount ?? '0'),
+      loanRate: parseFloat(d.interestRate ?? '0'),
+      loanTerm: d.termMonths ?? 0,
+      propertyAddress: d.propertyAddress ?? undefined,
+      propertyValue: d.propertyValue ? parseFloat(d.propertyValue) : undefined,
+      dealStage: d.stage || 'application',
+      dealStatus: d.stage || 'application',
+      creditScore: d.creditScore ?? undefined,
+      riskScore: undefined,
+      underwritingNotes: d.uwNotes ?? undefined,
       conditions: dealData.conditions?.map(c => ({
         title: c.title,
         description: c.description || '',

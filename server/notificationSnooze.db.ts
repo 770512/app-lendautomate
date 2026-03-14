@@ -233,7 +233,7 @@ export async function getActiveNotifications(
           eq(lenderNotifications.userId, userId),
           eq(lenderNotifications.tenantId, tenantId),
           // Either no snooze set or snooze has expired
-          (lenderNotifications.snoozeUntil === null ||
+          (sql`${lenderNotifications.snoozeUntil} IS NULL` ||
             lte(lenderNotifications.snoozeUntil, now))
         )
       )
