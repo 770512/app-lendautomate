@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -96,11 +96,30 @@ export default function Investors() {
     return d.toISOString().slice(0, 10);
   });
   const [bulkToDate, setBulkToDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [bulkJobId, setBulkJobId] = useState<number | null>(null);
+  const [bulkJobDone, setBulkJobDone] = useState(false);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const { data: bulkJobData, refetch: refetchBulkJob } = trpc.investorPortal.getBulkStatementJob.useQuery(
+    { jobId: bulkJobId! },
+    { enabled: !!bulkJobId && !bulkJobDone, refetchInterval: false }
+  );
+  useEffect(() => {
+    if (bulkJobId && !bulkJobDone) {
+      pollIntervalRef.current = setInterval(() => { refetchBulkJob(); }, 2000);
+    }
+    return () => { if (pollIntervalRef.current) clearInterval(pollIntervalRef.current); };
+  }, [bulkJobId, bulkJobDone, refetchBulkJob]);
+  useEffect(() => {
+    if (bulkJobData && (bulkJobData.status === 'completed' || bulkJobData.status === 'failed')) {
+      setBulkJobDone(true);
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+      toast.success(`Generated ${bulkJobData.succeeded}/${bulkJobData.total} statements${bulkJobData.failed > 0 ? ` (${bulkJobData.failed} failed)` : ''}`);
+    }
+  }, [bulkJobData]);
   const generateAllMutation = trpc.investorPortal.generateAllStatements.useMutation({
     onSuccess: (res) => {
-      toast.success(`Generated ${res.succeeded}/${res.total} statements${res.failed > 0 ? ` (${res.failed} failed)` : ''}`);
-      if (res.errors.length > 0) console.warn('Bulk statement errors:', res.errors);
-      setShowBulkStmt(false);
+      setBulkJobId(res.jobId);
+      setBulkJobDone(false);
     },
     onError: (err) => toast.error(`Bulk generation failed: ${err.message}`),
   });
@@ -570,33 +589,79 @@ export default function Investors() {
       </Dialog>
 
       {/* ── Bulk Statement Generation Dialog ─────────────────────────────── */}
-      <Dialog open={showBulkStmt} onOpenChange={setShowBulkStmt}>
+      <Dialog open={showBulkStmt} onOpenChange={(open) => {
+        if (!open) { setBulkJobId(null); setBulkJobDone(false); if (pollIntervalRef.current) clearInterval(pollIntervalRef.current); }
+        setShowBulkStmt(open);
+      }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2"><FileDown className="h-5 w-5" /> Generate All Investor Statements</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <p className="text-sm text-muted-foreground">Generate PDF statements for all active investors for the selected period. Each statement is stored in S3 and added to the investor's statement history.</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label>From Date</Label>
-                <Input type="date" value={bulkFromDate} onChange={(e) => setBulkFromDate(e.target.value)} />
+            {/* Date pickers — hidden while job is running */}
+            {!bulkJobId && (
+              <>
+                <p className="text-sm text-muted-foreground">Generate PDF statements for all active investors for the selected period. Each statement is stored in S3 and added to the investor's statement history.</p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label>From Date</Label>
+                    <Input type="date" value={bulkFromDate} onChange={(e) => setBulkFromDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label>To Date</Label>
+                    <Input type="date" value={bulkToDate} onChange={(e) => setBulkToDate(e.target.value)} />
+                  </div>
+                </div>
+              </>
+            )}
+            {/* Progress indicator — shown while job is running or done */}
+            {bulkJobId && bulkJobData && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-foreground">
+                    {bulkJobDone ? (bulkJobData.status === 'completed' ? 'Generation complete' : 'Generation finished with errors') : 'Generating statements…'}
+                  </span>
+                  <span className="text-muted-foreground">{bulkJobData.succeeded + bulkJobData.failed} / {bulkJobData.total}</span>
+                </div>
+                <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
+                  <div
+                    className={`h-2.5 rounded-full transition-all duration-500 ${bulkJobDone && bulkJobData.failed > 0 ? 'bg-amber-500' : 'bg-primary'}`}
+                    style={{ width: bulkJobData.total > 0 ? `${Math.round(((bulkJobData.succeeded + bulkJobData.failed) / bulkJobData.total) * 100)}%` : '0%' }}
+                  />
+                </div>
+                <div className="flex gap-4 text-xs text-muted-foreground">
+                  <span className="text-emerald-600 font-medium">✓ {bulkJobData.succeeded} succeeded</span>
+                  {bulkJobData.failed > 0 && <span className="text-red-600 font-medium">✗ {bulkJobData.failed} failed</span>}
+                  {!bulkJobDone && <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Processing…</span>}
+                </div>
+                {bulkJobDone && Array.isArray(bulkJobData.errors) && bulkJobData.errors.length > 0 && (
+                  <div className="bg-red-50 border border-red-200 rounded-md p-2 max-h-24 overflow-y-auto">
+                    {(bulkJobData.errors as string[]).map((e, i) => <p key={i} className="text-xs text-red-700">{e}</p>)}
+                  </div>
+                )}
               </div>
-              <div className="space-y-1">
-                <Label>To Date</Label>
-                <Input type="date" value={bulkToDate} onChange={(e) => setBulkToDate(e.target.value)} />
-              </div>
-            </div>
+            )}
+            {bulkJobId && !bulkJobData && !bulkJobDone && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Starting job…</div>
+            )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowBulkStmt(false)}>Cancel</Button>
-            <Button
-              onClick={() => generateAllMutation.mutate({ fromDate: bulkFromDate, toDate: bulkToDate })}
-              disabled={generateAllMutation.isPending || !bulkFromDate || !bulkToDate}
-              className="gap-2"
-            >
-              {generateAllMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" /> Generating...</> : <><FileDown className="h-4 w-4" /> Generate Statements</>}
-            </Button>
+            {!bulkJobId ? (
+              <>
+                <Button variant="outline" onClick={() => setShowBulkStmt(false)}>Cancel</Button>
+                <Button
+                  onClick={() => generateAllMutation.mutate({ fromDate: bulkFromDate, toDate: bulkToDate })}
+                  disabled={generateAllMutation.isPending || !bulkFromDate || !bulkToDate}
+                  className="gap-2"
+                >
+                  {generateAllMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin" /> Starting…</> : <><FileDown className="h-4 w-4" /> Generate Statements</>}
+                </Button>
+              </>
+            ) : (
+              <Button variant="outline" onClick={() => { setShowBulkStmt(false); setBulkJobId(null); setBulkJobDone(false); }} disabled={!bulkJobDone}>
+                {bulkJobDone ? 'Close' : 'Running…'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

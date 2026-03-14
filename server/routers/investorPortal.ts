@@ -26,7 +26,7 @@ import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 import { sendPushNotification } from "../_core/webPush";
-import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory, investorStatementHistory } from "../../drizzle/schema";
+import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory, investorStatementHistory, bulkStatementJobs } from "../../drizzle/schema";
 import { generateInvestorStatementPdf } from "../investorStatement.pdf";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
@@ -1820,6 +1820,18 @@ export const investorPortalRouter = router({
       const allInvestors = await listInvestors({ tenantId, status: "active" });
       const twelveMonthsAgo = new Date();
       twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      // Create a job record for progress tracking
+      const [jobRow] = await db.insert(bulkStatementJobs).values({
+        tenantId,
+        fromDate: input.fromDate,
+        toDate: input.toDate,
+        total: allInvestors.length,
+        succeeded: 0,
+        failed: 0,
+        status: "running",
+        errors: [],
+      }).$returningId();
+      const jobId = jobRow.id;
       let succeeded = 0;
       let failed = 0;
       const errors: string[] = [];
@@ -1879,8 +1891,31 @@ export const investorPortalRouter = router({
           failed++;
           errors.push(`${investor.name ?? investor.email}: ${err instanceof Error ? err.message : String(err)}`);
         }
+        // Update job progress after each investor
+        await db.update(bulkStatementJobs)
+          .set({ succeeded, failed, errors })
+          .where(eq(bulkStatementJobs.id, jobId));
       }
-      return { total: allInvestors.length, succeeded, failed, errors };
+      // Mark job as completed
+      await db.update(bulkStatementJobs)
+        .set({ status: "completed", completedAt: new Date(), succeeded, failed, errors })
+        .where(eq(bulkStatementJobs.id, jobId));
+      return { jobId, total: allInvestors.length, succeeded, failed, errors };
+    }),
+
+  getBulkStatementJob: protectedProcedure
+    .input(z.object({ jobId: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [job] = await db.select()
+        .from(bulkStatementJobs)
+        .where(and(eq(bulkStatementJobs.id, input.jobId), eq(bulkStatementJobs.tenantId, tenantId)))
+        .limit(1);
+      if (!job) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      return job;
     }),
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────

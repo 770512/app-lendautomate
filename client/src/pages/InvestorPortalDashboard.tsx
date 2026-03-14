@@ -359,6 +359,7 @@ export default function InvestorPortalDashboard() {
   // Statement History filter state
   const [histFromDate, setHistFromDate] = useState("");
   const [histToDate, setHistToDate] = useState("");
+  const [histFundId, setHistFundId] = useState<number | null>(null);
   const { data: stmtHistoryData, refetch: refetchStmtHistory, isFetching: historyFetching } = trpc.investorPortal.getStatementHistory.useQuery(
     {
       token: token ?? "",
@@ -385,7 +386,7 @@ export default function InvestorPortalDashboard() {
       setHistoryOffset(0);
       setAllHistory([]);
     }
-  }, [activeTab, histFromDate, histToDate]);
+  }, [activeTab, histFromDate, histToDate, histFundId]);
   const { data: notifHistory, isLoading: notifLoading, refetch: refetchNotifHistory } = trpc.investorPortal.getNotificationHistory.useQuery(
     { token: token! },
     { enabled: !!token && activeTab === "notifications" }
@@ -1657,9 +1658,26 @@ export default function InvestorPortalDashboard() {
                     className="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-teal-500"
                   />
                 </div>
-                {(histFromDate || histToDate) && (
+                {subscriptions.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <label className="text-slate-400 text-xs whitespace-nowrap">Fund</label>
+                    <select
+                      value={histFundId ?? ""}
+                      onChange={e => setHistFundId(e.target.value ? Number(e.target.value) : null)}
+                      className="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-teal-500 max-w-[140px]"
+                    >
+                      <option value="">All Funds</option>
+                      {subscriptions.map(sub => (
+                        <option key={sub.fundId} value={sub.fundId}>
+                          {sub.fund?.name ?? `Fund #${sub.fundId}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {(histFromDate || histToDate || histFundId) && (
                   <button
-                    onClick={() => { setHistFromDate(""); setHistToDate(""); }}
+                    onClick={() => { setHistFromDate(""); setHistToDate(""); setHistFundId(null); }}
                     className="text-xs text-slate-400 hover:text-white underline"
                   >
                     Clear
@@ -1668,61 +1686,73 @@ export default function InvestorPortalDashboard() {
               </div>
             </CardHeader>
             <CardContent>
-              {allHistory.length === 0 && !historyFetching ? (
-                <p className="text-slate-500 text-xs text-center py-4">No statements found{(histFromDate || histToDate) ? " for the selected date range" : ""}.</p>
-              ) : (
-              <>
-              <div className="space-y-2">
-                  {allHistory.map((h: any) => (
-                    <div key={h.id} className="flex items-center justify-between bg-slate-700/50 rounded-lg px-3 py-2.5">
-                      <div>
-                        <p className="text-white text-xs font-medium">{h.fromDate} → {h.toDate}</p>
-                        <p className="text-slate-400 text-xs mt-0.5">{new Date(h.generatedAt).toLocaleString()}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <a
-                          href={h.s3Url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md text-white font-medium"
-                          style={{ background: accentColor }}
-                        >
-                          <Download className="h-3 w-3" /> Download
-                        </a>
-                        <button
-                          onClick={() => handleDeleteStatement(h.id)}
-                          disabled={deletingStmtId === h.id}
-                          className="flex items-center justify-center w-7 h-7 rounded-md bg-slate-600 hover:bg-red-600/80 text-slate-300 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          title="Delete statement"
-                        >
-                          {deletingStmtId === h.id
-                            ? <span className="animate-spin text-xs">&#9696;</span>
-                            : <Trash2 className="h-3.5 w-3.5" />}
-                        </button>
-                      </div>
+              {(() => {
+                // Client-side fund filter: if a fund is selected, only show statements
+                // whose period overlaps with the investor's subscription to that fund
+                const filteredHistory = histFundId
+                  ? (() => {
+                      const sub = subscriptions.find(s => s.fundId === histFundId);
+                      if (!sub) return allHistory;
+                      const subStart = sub.subscribedAt ? new Date(sub.subscribedAt).toISOString().slice(0, 10) : null;
+                      return allHistory.filter(h => !subStart || h.toDate >= subStart);
+                    })()
+                  : allHistory;
+                return filteredHistory.length === 0 && !historyFetching ? (
+                  <p className="text-slate-500 text-xs text-center py-4">No statements found{(histFromDate || histToDate || histFundId) ? " for the selected filters" : ""}.</p>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      {filteredHistory.map((h: any) => (
+                        <div key={h.id} className="flex items-center justify-between bg-slate-700/50 rounded-lg px-3 py-2.5">
+                          <div>
+                            <p className="text-white text-xs font-medium">{h.fromDate} → {h.toDate}</p>
+                            <p className="text-slate-400 text-xs mt-0.5">{new Date(h.generatedAt).toLocaleString()}</p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={h.s3Url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md text-white font-medium"
+                              style={{ background: accentColor }}
+                            >
+                              <Download className="h-3 w-3" /> Download
+                            </a>
+                            <button
+                              onClick={() => handleDeleteStatement(h.id)}
+                              disabled={deletingStmtId === h.id}
+                              className="flex items-center justify-center w-7 h-7 rounded-md bg-slate-600 hover:bg-red-600/80 text-slate-300 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                              title="Delete statement"
+                            >
+                              {deletingStmtId === h.id
+                                ? <span className="animate-spin text-xs">&#9696;</span>
+                                : <Trash2 className="h-3.5 w-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-                {historyHasMore && (
-                  <div className="mt-3 text-center">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs border-slate-600 text-slate-300 hover:bg-slate-700"
-                      onClick={() => setHistoryOffset(prev => prev + 10)}
-                      disabled={historyFetching}
-                    >
-                      {historyFetching ? (
-                        <span className="animate-spin mr-1.5 text-xs">&#9696;</span>
-                      ) : (
-                        <ChevronRight className="h-3 w-3 mr-1 rotate-90" />
-                      )}
-                      {historyFetching ? "Loading…" : "Load More"}
-                    </Button>
-                  </div>
-                )}
-              </>
-              )}
+                    {historyHasMore && (
+                      <div className="mt-3 text-center">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs border-slate-600 text-slate-300 hover:bg-slate-700"
+                          onClick={() => setHistoryOffset(prev => prev + 10)}
+                          disabled={historyFetching}
+                        >
+                          {historyFetching ? (
+                            <span className="animate-spin mr-1.5 text-xs">&#9696;</span>
+                          ) : (
+                            <ChevronRight className="h-3 w-3 mr-1 rotate-90" />
+                          )}
+                          {historyFetching ? "Loading…" : "Load More"}
+                        </Button>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </CardContent>
           </Card>
           </>

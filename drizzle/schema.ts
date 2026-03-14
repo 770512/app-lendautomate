@@ -327,6 +327,12 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   feeReminderEmailBody: text("feeReminderEmailBody"),
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
+  // Audit Log Export Schedule
+  auditLogExportEnabled: boolean("auditLogExportEnabled").default(true).notNull(),
+  /** Cadence: daily | weekly | monthly */
+  auditLogExportCadence: varchar("auditLogExportCadence", { length: 20 }).default("weekly").notNull(),
+  /** Hour of day (0-23) to send the export email */
+  auditLogExportHour: int("auditLogExportHour").default(7).notNull(),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -3921,3 +3927,24 @@ export const investorStatementHistory = mysqlTable("investor_statement_history",
 ]);
 export type InvestorStatementHistory = typeof investorStatementHistory.$inferSelect;
 export type InsertInvestorStatementHistory = typeof investorStatementHistory.$inferInsert;
+
+// ─── Bulk Statement Jobs ───────────────────────────────────────────────────────
+// Tracks background bulk-statement-generation jobs so the UI can poll for progress.
+export const bulkStatementJobs = mysqlTable("bulk_statement_jobs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fromDate: varchar("fromDate", { length: 32 }).notNull(),
+  toDate: varchar("toDate", { length: 32 }).notNull(),
+  total: int("total").notNull().default(0),
+  succeeded: int("succeeded").notNull().default(0),
+  failed: int("failed").notNull().default(0),
+  status: varchar("status", { length: 20 }).notNull().default("pending"),
+  errors: json("errors").$type<string[]>(),
+  startedAt: timestamp("startedAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+}, (t) => [
+  index("idx_bulk_stmt_jobs_tenantId").on(t.tenantId),
+  index("idx_bulk_stmt_jobs_status").on(t.status),
+]);
+export type BulkStatementJob = typeof bulkStatementJobs.$inferSelect;
+export type InsertBulkStatementJob = typeof bulkStatementJobs.$inferInsert;

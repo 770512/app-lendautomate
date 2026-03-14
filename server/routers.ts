@@ -711,6 +711,10 @@ const tenantsRouter = router({
       feeReminderDays: z.number().int().min(1).max(365).optional(),
       feeReminderEnabled: z.boolean().optional(),
       feeReminderIntervalDays: z.number().int().min(1).max(90).optional(),
+      // Audit Log Export
+      auditLogExportEnabled: z.boolean().optional(),
+      auditLogExportCadence: z.enum(["daily", "weekly", "monthly"]).optional(),
+      auditLogExportHour: z.number().int().min(0).max(23).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;

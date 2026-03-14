@@ -3050,3 +3050,9 @@
 - [ ] Bulk statement generation: admin page/modal with period picker + "Generate All" button; bulkGenerateStatements tRPC mutation loops active investors, generates PDFs, stores in investor_statement_history; progress counter shown in UI
 - [ ] Weekly audit log cron: server-side cron job (every Monday 08:00) exports last 7 days audit logs to CSV and emails to tenant admin via sendEmail; job registered in server startup
 - [ ] Sprint 38 tests
+
+## Sprint 38 Enhancements
+
+- [ ] Bulk statement generation: real-time progress indicator (polling-based counter of generated vs. total)
+- [ ] Statement History: dynamic fund selector from investor's actual subscriptions
+- [ ] Super Admin Config: configurable audit log export cron schedule (daily/weekly/monthly)

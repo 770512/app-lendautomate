@@ -2202,6 +2202,70 @@ export default function TenantConfig() {
                 </Button>
               </CardContent>
             </Card>
+            {/* ── Audit Log Export ─────────────────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Download className="w-4 h-4 text-blue-600" />
+                  Audit Log Export
+                </CardTitle>
+                <CardDescription>Configure the automated audit log export schedule. Admins receive a CSV email attachment on the selected cadence.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between py-3 border-b">
+                  <div>
+                    <p className="font-medium text-sm">Enable Automated Export</p>
+                    <p className="text-xs text-muted-foreground">Send audit log CSV to all admins on the configured schedule</p>
+                  </div>
+                  <Switch
+                    checked={settings?.auditLogExportEnabled ?? true}
+                    onCheckedChange={(v) => updateSettings.mutate({ tenantId, auditLogExportEnabled: v })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Export Cadence</Label>
+                  <Select
+                    value={settings?.auditLogExportCadence ?? "weekly"}
+                    onValueChange={(v) => updateSettings.mutate({ tenantId, auditLogExportCadence: v as "daily" | "weekly" | "monthly" })}
+                    disabled={!(settings?.auditLogExportEnabled ?? true)}
+                  >
+                    <SelectTrigger className="w-48">
+                      <SelectValue placeholder="Select cadence" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="daily">Daily</SelectItem>
+                      <SelectItem value="weekly">Weekly (every Monday)</SelectItem>
+                      <SelectItem value="monthly">Monthly (1st of month)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {(settings?.auditLogExportCadence ?? "weekly") === "daily" && "Covers the past 24 hours"}
+                    {(settings?.auditLogExportCadence ?? "weekly") === "weekly" && "Covers the past 7 days, sent every Monday"}
+                    {(settings?.auditLogExportCadence ?? "weekly") === "monthly" && "Covers the past 31 days, sent on the 1st of each month"}
+                  </p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Send Time (server timezone)</Label>
+                  <Select
+                    value={String(settings?.auditLogExportHour ?? 7)}
+                    onValueChange={(v) => updateSettings.mutate({ tenantId, auditLogExportHour: parseInt(v) })}
+                    disabled={!(settings?.auditLogExportEnabled ?? true)}
+                  >
+                    <SelectTrigger className="w-48">
+                      <SelectValue placeholder="Select hour" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 24 }, (_, i) => (
+                        <SelectItem key={i} value={String(i)}>
+                          {i.toString().padStart(2, "0")}:00
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Export email is sent at this hour on the scheduled day</p>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
         {/* ── Broker Portal Branding Tab ──────────────────────────────────────────── */}
