@@ -14,8 +14,8 @@ export interface ComplianceReportData {
   year: number;
   generatedAt: Date;
   period: {
-    startDate: Date;
-    endDate: Date;
+    startDate: number; // Unix timestamp in ms
+    endDate: number; // Unix timestamp in ms
   };
   metrics: {
     totalNotificationsSent: number;
@@ -102,20 +102,21 @@ export class ComplianceReportBuilder {
    */
   async generateReport(options: ReportGenerationOptions = {}): Promise<ComplianceReportData> {
     const now = new Date();
-    const month = options.month || now.getMonth(); // 0-11
+    const month = options.month !== undefined ? options.month : now.getMonth(); // 0-11
     const year = options.year || now.getFullYear();
 
     const periodStart = startOfMonth(new Date(year, month, 1));
     const periodEnd = endOfMonth(new Date(year, month, 1));
 
     const reportData: ComplianceReportData = {
-      reportId: `report_${year}_${String(month + 1).padStart(2, "0")}_${Date.now()}`,
+      reportId: `report_${year}_${String(month + 1).padStart(2, "0")}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+
       month: format(periodStart, "MMMM"),
       year,
       generatedAt: now,
       period: {
-        startDate: periodStart,
-        endDate: periodEnd,
+        startDate: periodStart.getTime(),
+        endDate: periodEnd.getTime(),
       },
       metrics: await this.getMetrics(periodStart, periodEnd),
       channels: await this.getChannelMetrics(periodStart, periodEnd),

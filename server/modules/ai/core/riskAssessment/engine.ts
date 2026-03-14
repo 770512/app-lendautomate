@@ -27,22 +27,26 @@ export class RiskAssessmentEngine {
 
     // Calculate weighted overall risk score
     const weights = aiConfig.riskAssessment.weights;
-    const overallRiskScore =
+    const baseScore =
       creditScoreComponent * weights.creditScore +
       documentQualityComponent * weights.documentQuality +
       financialHealthComponent * weights.financialHealth +
       collateralComponent * weights.collateralCoverage;
 
-    // Determine risk rating
-    const riskRating = this.determineRiskRating(overallRiskScore);
-
-    // Aggregate risk factors
+    // Aggregate risk factors early so their impact can adjust the score
     const riskFactors = this.aggregateRiskFactors(
       creditScore,
       documentAnalysis,
       loanDetails,
-      overallRiskScore
+      baseScore
     );
+
+    // Apply risk factor impact penalties to the overall score
+    const totalImpact = riskFactors.reduce((sum, f) => sum + (f.impact < 0 ? f.impact : 0), 0);
+    const overallRiskScore = Math.max(0, Math.min(100, baseScore + totalImpact * 1.0));
+
+    // Determine risk rating
+    const riskRating = this.determineRiskRating(overallRiskScore);
 
     // Get mitigating factors
     const mitigatingFactors = this.getMitigatingFactors(creditScore, documentAnalysis, loanDetails);
@@ -74,10 +78,12 @@ export class RiskAssessmentEngine {
 
   /**
    * Calculate credit score component (0-100)
+   * Normalizes FICO-style score (300-850) to 0-100 scale
    */
   private static calculateCreditScoreComponent(creditScore: CreditScoreOutput): number {
-    // Use credit score directly as component
-    return creditScore.creditScore;
+    // Normalize from FICO range (300-850) to 0-100
+    const normalized = ((creditScore.creditScore - 300) / (850 - 300)) * 100;
+    return Math.max(0, Math.min(100, normalized));
   }
 
   /**
@@ -214,6 +220,38 @@ export class RiskAssessmentEngine {
       }
     }
 
+    // Add LTV risk factor from property appraisal
+    for (const doc of documentAnalysis) {
+      if (doc.documentType === 'property_appraisal') {
+        const appraisedValue = doc.extractedData.appraised_value || 0;
+        if (appraisedValue > 0) {
+          const ltv = loanDetails.amount / appraisedValue;
+          if (ltv >= 0.8) {
+            riskFactors.push({
+              name: `High LTV ratio (${(ltv * 100).toFixed(1)}%)`,
+              severity: ltv >= 0.95 ? 'high' : 'medium',
+              description: `Loan-to-value ratio of ${(ltv * 100).toFixed(1)}% exceeds preferred 80% threshold`,
+              impact: ltv >= 0.95 ? -25 : -20,
+            });
+          }
+        }
+      }
+    }
+
+    // Penalize for missing expected document types
+    const docTypes = documentAnalysis.map((d) => d.documentType);
+    const expectedTypes = ['bank_statement', 'tax_return', 'property_appraisal'];
+    for (const expected of expectedTypes) {
+      if (!docTypes.includes(expected)) {
+        riskFactors.push({
+          name: `Missing ${expected.replace(/_/g, ' ')}`,
+          severity: 'high',
+          description: `Required document type '${expected.replace(/_/g, ' ')}' was not provided`,
+          impact: -15,
+        });
+      }
+    }
+
     // Add loan structure risk factors
     if (loanDetails.amount > 1000000) {
       riskFactors.push({
@@ -344,23 +382,28 @@ export class RiskAssessmentEngine {
     const conditions: string[] = [];
 
     if (riskRating === 'medium' || riskRating === 'high' || riskRating === 'critical') {
-      // Add conditions based on risk factors
-      const highRiskFactors = riskFactors.filter((f) => f.severity === 'high');
+      // Add conditions based on risk factors (high and medium severity)
+      const significantFactors = riskFactors.filter((f) => f.severity === 'high' || f.severity === 'medium');
 
-      if (highRiskFactors.some((f) => f.name.includes('income'))) {
+      if (significantFactors.some((f) => f.name.toLowerCase().includes('income') || f.name.toLowerCase().includes('credit score') || f.name.toLowerCase().includes('below average'))) {
         conditions.push('Provide recent bank statements (60 days)');
       }
 
-      if (highRiskFactors.some((f) => f.name.includes('credit'))) {
+      if (significantFactors.some((f) => f.name.toLowerCase().includes('credit'))) {
         conditions.push('Provide explanation letter for credit issues');
       }
 
-      if (highRiskFactors.some((f) => f.name.includes('collateral'))) {
+      if (significantFactors.some((f) => f.name.toLowerCase().includes('collateral') || f.name.toLowerCase().includes('ltv'))) {
         conditions.push('Provide updated property appraisal');
       }
 
-      if (highRiskFactors.some((f) => f.name.includes('document'))) {
+      if (significantFactors.some((f) => f.name.toLowerCase().includes('document') || f.name.toLowerCase().includes('missing'))) {
         conditions.push('Provide missing or clarified documentation');
+      }
+
+      // Always add at least one condition for medium+ risk
+      if (conditions.length === 0) {
+        conditions.push('Additional verification of financial information required');
       }
     }
 

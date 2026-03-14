@@ -146,17 +146,20 @@ export function AdminAuditLogs() {
   const totalPages = Math.ceil(filteredLogs.length / pageSize);
 
   /**
-   * Handle export
+   * Handle export — passes ALL active filters so the CSV reflects exactly
+   * what the user sees on screen (type, searchQuery, startDate, endDate).
    */
   const handleExport = async () => {
     try {
       const result = await exportMutation.mutateAsync({
         startDate: startDate || undefined,
         endDate: endDate || undefined,
+        type: selectedType !== "all" ? selectedType : undefined,
+        searchQuery: searchQuery.trim() || undefined,
       });
 
       if (result.success && result.csv) {
-        // Create blob and download
+        // Create blob and trigger browser download
         const blob = new Blob([result.csv], { type: "text/csv" });
         const url = window.URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -166,6 +169,8 @@ export function AdminAuditLogs() {
         link.click();
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
+      } else if (!result.success) {
+        console.error("Export failed:", (result as any).error);
       }
     } catch (error) {
       console.error("Export failed:", error);

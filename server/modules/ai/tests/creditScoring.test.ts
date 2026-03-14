@@ -7,7 +7,7 @@ import { CreditScoringEngine } from '../creditScoringEngine';
 import type { CreditScoreInput } from '../types';
 
 // Mock the LLM
-vi.mock('../../_core/llm', () => ({
+vi.mock('../../../_core/llm', () => ({
   invokeLLM: vi.fn(),
 }));
 
@@ -45,7 +45,7 @@ describe('CreditScoringEngine', () => {
 
   describe('generateCreditScore', () => {
     it('should generate credit score successfully', async () => {
-      const { invokeLLM } = await import('../../_core/llm');
+      const { invokeLLM } = await import('../../../_core/llm');
       vi.mocked(invokeLLM).mockResolvedValueOnce({
         choices: [
           {
@@ -75,7 +75,7 @@ describe('CreditScoringEngine', () => {
     });
 
     it('should handle low confidence scores', async () => {
-      const { invokeLLM } = await import('../../_core/llm');
+      const { invokeLLM } = await import('../../../_core/llm');
       vi.mocked(invokeLLM).mockResolvedValueOnce({
         choices: [
           {
@@ -108,7 +108,7 @@ describe('CreditScoringEngine', () => {
     });
 
     it('should handle LLM errors gracefully', async () => {
-      const { invokeLLM } = await import('../../_core/llm');
+      const { invokeLLM } = await import('../../../_core/llm');
       vi.mocked(invokeLLM).mockRejectedValueOnce(new Error('LLM service unavailable'));
 
       await expect(CreditScoringEngine.generateCreditScore(mockInput)).rejects.toThrow(

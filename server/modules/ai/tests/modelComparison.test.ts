@@ -314,7 +314,9 @@ describe("ModelComparisonEngine", () => {
         },
       ];
 
-      vi.mocked(db.getModel).mockResolvedValue(mockModels[0] as any);
+      vi.mocked(db.getModel)
+        .mockResolvedValueOnce(mockModels[0] as any)
+        .mockResolvedValueOnce(mockModels[1] as any);
       vi.mocked(db.listModels).mockResolvedValue(mockModels as any);
       vi.mocked(db.getLatestModelMetrics)
         .mockResolvedValueOnce(mockMetrics[0] as any)
@@ -474,7 +476,9 @@ describe("ModelComparisonEngine", () => {
         },
       ];
 
-      vi.mocked(db.getModel).mockResolvedValue(mockModels[0] as any);
+      vi.mocked(db.getModel)
+        .mockResolvedValueOnce(mockModels[0] as any)
+        .mockResolvedValueOnce(mockModels[1] as any);
       vi.mocked(db.listModels).mockResolvedValue(mockModels as any);
       vi.mocked(db.getLatestModelMetrics)
         .mockResolvedValueOnce(mockMetrics[0] as any)

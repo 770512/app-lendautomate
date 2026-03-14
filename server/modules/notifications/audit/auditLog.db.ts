@@ -456,12 +456,29 @@ export async function getAuditLogsForDateRange(
 export async function exportAuditLogsToCSV(
   userId?: string,
   startDate?: Date,
-  endDate?: Date
+  endDate?: Date,
+  typeFilter?: string,    // optional: filter by log type
+  searchQuery?: string,  // optional: free-text search across userId/action/details
 ): Promise<string> {
   try {
-    const logs = userId
+    let logs = userId
       ? await getUserAuditLogs(userId)
       : await getAuditLogsForDateRange(startDate || new Date(0), endDate || new Date());
+
+    // Apply type filter (post-fetch, since DB stubs don't support it)
+    if (typeFilter) {
+      logs = logs.filter((log) => log.type === typeFilter);
+    }
+
+    // Apply search query filter across userId, action, and details
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      logs = logs.filter((log) =>
+        (log.userId ?? "").toLowerCase().includes(q) ||
+        (log.action ?? "").toLowerCase().includes(q) ||
+        JSON.stringify(log.details ?? {}).toLowerCase().includes(q)
+      );
+    }
 
     // Build CSV header
     const header = ["Timestamp", "User ID", "Type", "Action", "Details", "IP Address", "User Agent"];

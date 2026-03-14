@@ -11,8 +11,25 @@ import { PropertyAppraisalExtractor } from '../extractors/propertyAppraisal';
 import type { DocumentAnalysisInput } from '../../../types';
 
 // Mock the LLM
-vi.mock('../../../../_core/llm', () => ({
+vi.mock('~server/_core/llm', () => ({
   invokeLLM: vi.fn(),
+}));
+
+// Mock the rate limiter so isAllowed always returns true in tests
+vi.mock('~server/_core/llmRateLimiter', () => ({
+  getLLMRateLimiter: vi.fn(() => ({
+    isAllowed: vi.fn(() => true),
+    getStatus: vi.fn(() => ({ allowed: true, remaining: 100, resetIn: 60000, limit: 30 })),
+    recordUsage: vi.fn(),
+  })),
+}));
+
+// Mock the A/B testing framework so recordResult doesn't throw
+vi.mock('~server/_core/llmABTesting', () => ({
+  getABTestingFramework: vi.fn(() => ({
+    recordResult: vi.fn(),
+    getActiveTest: vi.fn(() => null),
+  })),
 }));
 
 describe('DocumentAnalysisEngine', () => {
@@ -29,7 +46,7 @@ describe('DocumentAnalysisEngine', () => {
 
   describe('analyzeDocument', () => {
     it('should analyze bank statement successfully', async () => {
-      const { invokeLLM } = await import('../../../../_core/llm');
+      const { invokeLLM } = await import('~server/_core/llm');
       vi.mocked(invokeLLM).mockResolvedValueOnce({
         choices: [
           {
@@ -61,7 +78,7 @@ describe('DocumentAnalysisEngine', () => {
     });
 
     it('should handle low confidence scores', async () => {
-      const { invokeLLM } = await import('../../../../_core/llm');
+      const { invokeLLM } = await import('~server/_core/llm');
       vi.mocked(invokeLLM).mockResolvedValueOnce({
         choices: [
           {
@@ -99,7 +116,7 @@ describe('DocumentAnalysisEngine', () => {
 
   describe('BankStatementExtractor', () => {
     it('should normalize bank statement data', async () => {
-      const { invokeLLM } = await import('../../../../_core/llm');
+      const { invokeLLM } = await import('~server/_core/llm');
       vi.mocked(invokeLLM).mockResolvedValueOnce({
         choices: [
           {
@@ -131,7 +148,7 @@ describe('DocumentAnalysisEngine', () => {
 
   describe('TaxReturnExtractor', () => {
     it('should extract tax return data', async () => {
-      const { invokeLLM } = await import('../../../../_core/llm');
+      const { invokeLLM } = await import('~server/_core/llm');
       const taxReturnInput: DocumentAnalysisInput = {
         ...mockBankStatementInput,
         documentType: 'tax_return',
@@ -168,7 +185,7 @@ describe('DocumentAnalysisEngine', () => {
 
   describe('PayStubExtractor', () => {
     it('should extract pay stub data', async () => {
-      const { invokeLLM } = await import('../../../../_core/llm');
+      const { invokeLLM } = await import('~server/_core/llm');
       const payStubInput: DocumentAnalysisInput = {
         ...mockBankStatementInput,
         documentType: 'pay_stub',
@@ -205,7 +222,7 @@ describe('DocumentAnalysisEngine', () => {
 
   describe('PropertyAppraisalExtractor', () => {
     it('should extract property appraisal data', async () => {
-      const { invokeLLM } = await import('../../../../_core/llm');
+      const { invokeLLM } = await import('~server/_core/llm');
       const appraisalInput: DocumentAnalysisInput = {
         ...mockBankStatementInput,
         documentType: 'property_appraisal',

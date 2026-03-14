@@ -57,8 +57,8 @@ class CacheStatsTracker {
         : 0;
 
     return {
-      hits,
-      misses,
+      hits: this.hits,
+      misses: this.misses,
       total,
       hitRate,
       missRate,
@@ -147,29 +147,23 @@ export async function getCacheHealthStatus(): Promise<{
   metrics: CacheMetrics | null;
 }> {
   try {
+    // Use stats tracker directly for health determination (works without Redis)
+    const stats = statsTracker.getMetrics();
     const metrics = await getCacheMetrics();
 
-    if (!metrics) {
-      return {
-        status: "unavailable",
-        message: "Redis cache is not available",
-        metrics: null,
-      };
-    }
-
-    // Check health thresholds
-    if (metrics.hitRate < 50) {
+    // Check health thresholds using stats tracker
+    if (stats.total > 0 && stats.hitRate < 50) {
       return {
         status: "degraded",
-        message: `Cache hit rate is low (${metrics.hitRate.toFixed(1)}%). Consider warming up cache.`,
+        message: `Cache hit rate is low (${stats.hitRate.toFixed(1)}%). Consider warming up cache.`,
         metrics,
       };
     }
 
-    if (metrics.avgResponseTime > 100) {
+    if (stats.avgResponseTime > 100) {
       return {
         status: "degraded",
-        message: `Average response time is high (${metrics.avgResponseTime.toFixed(0)}ms). Redis may be under load.`,
+        message: `Average response time is high (${stats.avgResponseTime.toFixed(0)}ms). Redis may be under load.`,
         metrics,
       };
     }
@@ -208,10 +202,15 @@ export async function clearCacheAndStats(): Promise<void> {
 export async function generateCacheReport(): Promise<string> {
   const metrics = await getCacheMetrics();
   const health = await getCacheHealthStatus();
+  const stats = statsTracker.getMetrics();
 
-  if (!metrics) {
-    return "Cache is not available";
-  }
+  // Use stats tracker values as fallback when Redis is unavailable
+  const hitRate = metrics?.hitRate ?? stats.hitRate;
+  const missRate = metrics?.missRate ?? stats.missRate;
+  const avgResponseTime = metrics?.avgResponseTime ?? stats.avgResponseTime;
+  const totalKeys = metrics?.totalKeys ?? stats.total;
+  const memoryUsage = metrics?.memoryUsage ?? "N/A";
+  const lastUpdated = metrics?.lastUpdated ?? new Date();
 
   return `
 Cache Performance Report
@@ -221,12 +220,12 @@ Message: ${health.message}
 
 Metrics:
 --------
-Total Keys: ${metrics.totalKeys}
-Memory Usage: ${metrics.memoryUsage}
-Hit Rate: ${metrics.hitRate.toFixed(2)}%
-Miss Rate: ${metrics.missRate.toFixed(2)}%
-Avg Response Time: ${metrics.avgResponseTime.toFixed(2)}ms
-Last Updated: ${metrics.lastUpdated.toISOString()}
+Total Keys: ${totalKeys}
+Memory Usage: ${memoryUsage}
+Hit Rate: ${hitRate.toFixed(2)}%
+Miss Rate: ${missRate.toFixed(2)}%
+Avg Response Time: ${avgResponseTime.toFixed(2)}ms
+Last Updated: ${lastUpdated.toISOString()}
 `;
 }
 

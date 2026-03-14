@@ -269,21 +269,31 @@ export function getPerformanceInsights(
     );
   } else if (analysis.averageRisk < 40) {
     insights.push("Portfolio risk is well-controlled");
-  }
-
-  // Trend insights
-  if (analysis.trends.creditScoreTrend === "improving") {
-    insights.push("Credit scores are improving over time - positive trend");
-  } else if (analysis.trends.creditScoreTrend === "declining") {
+  } else {
     insights.push(
-      "Credit scores are declining - investigate root causes and improve underwriting"
+      `Portfolio risk score is moderate at ${analysis.averageRisk.toFixed(1)} - maintain current monitoring`
     );
   }
 
-  if (analysis.trends.riskScoreTrend === "declining") {
+  // Trend insights - always include a trend summary
+  const creditTrend = analysis.trends.creditScoreTrend;
+  const riskTrend = analysis.trends.riskScoreTrend;
+  if (creditTrend === "improving") {
+    insights.push("Credit scores are improving over time - positive trend");
+  } else if (creditTrend === "declining") {
+    insights.push(
+      "Credit scores are declining - investigate root causes and improve underwriting"
+    );
+  } else {
+    insights.push("Credit score trend is stable - consistent portfolio performance");
+  }
+
+  if (riskTrend === "declining") {
     insights.push("Risk scores are improving - good risk management");
-  } else if (analysis.trends.riskScoreTrend === "improving") {
+  } else if (riskTrend === "improving") {
     insights.push("Risk scores are increasing - heightened monitoring needed");
+  } else {
+    insights.push("Risk score trend is stable - portfolio risk is consistent");
   }
 
   // Processing time insights

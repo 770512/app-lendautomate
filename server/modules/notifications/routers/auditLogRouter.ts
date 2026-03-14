@@ -186,26 +186,38 @@ export const auditLogRouter = router({
     }),
 
   /**
-   * Admin: Export all audit logs to CSV
+   * Admin: Export all audit logs to CSV — respects all active filters
+   * (type, searchQuery, startDate, endDate) so compliance exports are complete.
    */
   exportAllAuditLogs: adminProcedure
     .input(
       z.object({
         startDate: z.string().optional(),
         endDate: z.string().optional(),
+        type: z.string().optional(),        // filter by log type ("all" or specific type)
+        searchQuery: z.string().optional(), // free-text search across userId/action/details
       })
     )
-    .query(async ({ input }) => {
+    .mutation(async ({ input }) => {
       try {
         const startDate = input.startDate ? new Date(input.startDate) : undefined;
         const endDate = input.endDate ? new Date(input.endDate) : undefined;
+        const typeFilter = input.type && input.type !== "all" ? input.type : undefined;
+        const searchFilter = input.searchQuery?.trim() || undefined;
 
-        const csv = await exportAuditLogsToCSV(undefined, startDate, endDate);
+        const csv = await exportAuditLogsToCSV(
+          undefined,
+          startDate,
+          endDate,
+          typeFilter,
+          searchFilter,
+        );
 
+        const typeLabel = typeFilter ? `-${typeFilter}` : "";
         return {
           success: true,
           csv,
-          filename: `audit-logs-all-${new Date().toISOString().split("T")[0]}.csv`,
+          filename: `audit-logs${typeLabel}-${new Date().toISOString().split("T")[0]}.csv`,
         };
       } catch (error) {
         console.error("[AuditLogRouter] Error exporting all audit logs:", error);

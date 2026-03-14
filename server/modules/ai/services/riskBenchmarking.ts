@@ -123,12 +123,20 @@ export function benchmarkDeal(
   const creditVsAverage = deal.creditScore - portfolio.averageCreditScore;
   const riskVsAverage = deal.riskScore - portfolio.averageRiskScore;
 
+  // Use portfolio stdDev for outlier classification (2 standard deviations = outlier)
+  const creditStdDev = portfolio.stdDevCreditScore || 50;
+  const riskStdDev = portfolio.stdDevRiskScore || 20;
+  const isHighCreditOutlier = creditVsAverage > 2 * creditStdDev;
+  const isLowCreditOutlier = creditVsAverage < -2 * creditStdDev;
+  const isLowRiskOutlier = riskVsAverage < -2 * riskStdDev; // low risk = good
+  const isHighRiskOutlier = riskVsAverage > 2 * riskStdDev; // high risk = bad
+
   // Classify the deal
   let classification: "outlier_high" | "outlier_low" | "above_average" | "average" | "below_average";
 
-  if (creditPercentile > 90 || riskPercentile < 10) {
+  if (isHighCreditOutlier || isLowRiskOutlier) {
     classification = "outlier_high";
-  } else if (creditPercentile < 10 || riskPercentile > 90) {
+  } else if (isLowCreditOutlier || isHighRiskOutlier) {
     classification = "outlier_low";
   } else if (creditVsAverage > 20 || riskVsAverage < -20) {
     classification = "above_average";

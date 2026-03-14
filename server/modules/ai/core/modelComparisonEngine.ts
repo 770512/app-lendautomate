@@ -292,9 +292,15 @@ export class ModelComparisonEngine {
 
     if (winnerModelId) {
       const winner = models.find((m) => m.id === winnerModelId);
-      recommendations.push(
-        `✓ ${winner.name} (v${winner.version}) shows the best overall performance with highest F1 score.`
-      );
+      if (winner) {
+        recommendations.push(
+          `✓ ${winner.name} (v${winner.version}) shows the best overall performance with highest F1 score.`
+        );
+      } else {
+        recommendations.push(
+          `✓ Model ID ${winnerModelId} shows the best overall performance with highest F1 score.`
+        );
+      }
     }
 
     // Check accuracy

@@ -1,5 +1,5 @@
-import { db } from "@/server/db";
-import { notifyOwner } from "@/server/_core/notification";
+import { db } from "~server/db";
+import { notifyOwner } from "~server/_core/notification";
 import { eq, and, gt, lt } from "drizzle-orm";
 
 /**

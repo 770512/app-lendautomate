@@ -36,6 +36,8 @@ export default function CopilotAuditLog() {
 
   const hasFilters = userSearch || startDate || endDate;
 
+  const [exportTriggered, setExportTriggered] = useState(false);
+
   const { data, isLoading, isFetching } = trpc.copilot.getExportAuditLog.useQuery(
     {
       page,
@@ -47,31 +49,49 @@ export default function CopilotAuditLog() {
     { keepPreviousData: true }
   );
 
+  // Full-export query — fetches ALL filtered rows (up to 5000) for CSV download
+  const { data: exportData, isFetching: isExporting } = trpc.copilot.getExportAuditLog.useQuery(
+    {
+      page: 1,
+      limit: 5000,
+      userSearch: userSearch || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    },
+    {
+      enabled: exportTriggered,
+      keepPreviousData: false,
+      onSuccess: (d) => {
+        if (!exportTriggered) return;
+        setExportTriggered(false);
+        const header = ['ID', 'User', 'Email', 'Context', 'Filename', 'Turns', 'Exported At'];
+        const rows = (d.logs ?? []).map((l) => [
+          l.id,
+          `"${(l.userName ?? '').replace(/"/g, '""')}"`,
+          l.userEmail ?? '',
+          `${l.contextType} #${l.contextId}`,
+          `"${(l.filename ?? '').replace(/"/g, '""')}"`,
+          l.turnCount,
+          new Date(l.exportedAt).toLocaleString(),
+        ]);
+        const csv = [header, ...rows].map((r) => r.join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `copilot-export-audit-${Date.now()}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+    }
+  );
+
   const logs = data?.logs ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = logs;
 
-  const handleExportCsv = () => {
-    const header = ['ID', 'User', 'Email', 'Loan/Deal', 'Filename', 'Turns', 'Exported At'];
-    const rows = logs.map((l) => [
-      l.id,
-      l.userName ?? '',
-      l.userEmail ?? '',
-      `${l.contextType} #${l.contextId}`,
-      l.filename,
-      l.turnCount,
-      new Date(l.exportedAt).toLocaleString(),
-    ]);
-    const csv = [header, ...rows].map((r) => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `copilot-export-audit-${Date.now()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const handleExportCsv = () => setExportTriggered(true);
 
   return (
     <SuperAdminLayout>

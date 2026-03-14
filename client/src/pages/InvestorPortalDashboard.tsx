@@ -378,6 +378,36 @@ export default function InvestorPortalDashboard() {
       setEmailingStmt(false);
     }
   }
+
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const generatePdfMutation = trpc.investorPortal.generateStatementPdf.useMutation({
+    onError: (e) => toast.error(`PDF generation failed: ${e.message}`),
+  });
+  async function handleDownloadPdf() {
+    if (!token) return;
+    setDownloadingPdf(true);
+    try {
+      const result = await generatePdfMutation.mutateAsync({ token, fromDate: stmtFromDate, toDate: stmtToDate });
+      const byteCharacters = atob(result.pdfBase64);
+      const byteNumbers = new Array(byteCharacters.length);
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      }
+      const blob = new Blob([new Uint8Array(byteNumbers)], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success("Statement PDF downloaded");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
+
   const ackCapitalCallMutation = trpc.investorPortal.acknowledgeCapitalCall.useMutation({
     onSuccess: (res) => {
       toast.success(res.action === "confirm" ? "Capital call confirmed" : "Capital call declined");
@@ -1421,11 +1451,15 @@ export default function InvestorPortalDashboard() {
                   size="sm"
                   className="text-white text-xs print:hidden"
                   style={{ background: accentColor }}
-                  onClick={() => window.print()}
-                  disabled={stmtLoading || !stmtData}
+                  onClick={handleDownloadPdf}
+                  disabled={downloadingPdf || stmtLoading}
                 >
-                  <FileText className="h-3.5 w-3.5 mr-1" />
-                  Download PDF
+                  {downloadingPdf ? (
+                    <span className="animate-spin mr-1 text-xs">⏳</span>
+                  ) : (
+                    <Download className="h-3.5 w-3.5 mr-1" />
+                  )}
+                  {downloadingPdf ? "Generating…" : "Download PDF"}
                 </Button>
                 <Button
                   size="sm"

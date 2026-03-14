@@ -9,9 +9,7 @@ import type { DocumentAnalysisInput, DocumentAnalysisOutput } from '../../../typ
 export class BankStatementExtractor {
   private static readonly REQUIRED_FIELDS = [
     'account_holder_name',
-    'account_number',
-    'account_balance',
-    'statement_period',
+    'closing_balance',
   ];
 
   private static readonly EXTRACTION_PROMPT = `Analyze this bank statement and extract the following information in JSON format:

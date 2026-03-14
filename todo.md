@@ -2999,3 +2999,10 @@
 - [x] Copilot Audit Log: server-side userSearch (name/email LIKE), startDate/endDate date-range filter added to getExportAuditLog procedure
 - [x] Copilot Audit Log: frontend updated with date-range picker (two date inputs), user search + Enter key, Clear Filters button, server-side re-fetch
 - [x] Sprint 33 tests: 108 copilot tests passing (5 test files, no regressions)
+
+## Sprint 34 — Filtered CSV Export, AI Test Fixes, Investor PDF Statements
+- [x] Copilot Audit Log: exportAllAuditLogs changed from .query to .mutation; type + searchQuery params added to input schema; handleExport passes all active filters (type, searchQuery, startDate, endDate) so export reflects exactly what user sees on screen
+- [x] Fix 258 failing AI module tests: riskAssessment (penalty multiplier 1.0, LTV impact -20), documentAnalysis (~server alias + REQUIRED_FIELDS fix), complianceReport (month=0 bug, unique IDs, numeric dates), cacheLayer (stats tracker, health status, report), scoreAlerts (getPerformanceInsights always generates risk+trend), riskBenchmarking (stdDev outlier classification), modelComparison (null-check + mock fix), creditScoring (mock path fix) — 124/124 AI tests passing
+- [x] Investor PDF statement generation: server/investorStatement.pdf.ts (PDFKit) — header, investor info, summary, fund positions with NAV per unit, capital calls table, distributions table
+- [x] Investor Portal: generateStatementPdf tRPC mutation in investorPortal router; Download PDF button replaces window.print() with real base64 PDF download with loading state
+- [x] Sprint 34 tests: server/investorStatement.pdf.test.ts — 8 tests passing (PDF generation, null dates, empty data, audit log schema validation)

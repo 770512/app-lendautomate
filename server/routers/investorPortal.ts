@@ -26,7 +26,8 @@ import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 import { sendPushNotification } from "../_core/webPush";
-import { investorPushSubscriptions, investorFundNotificationPrefs } from "../../drizzle/schema";
+import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory } from "../../drizzle/schema";
+import { generateInvestorStatementPdf } from "../investorStatement.pdf";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
 
@@ -891,6 +892,113 @@ export const investorPortalRouter = router({
       }
       return { success: true, sentTo: investor.email };
     }),
+
+  // ── Sprint IP-PDF: Generate PDF Statement ─────────────────────────────────
+  /**
+   * Public (token-authenticated) — generates a PDF investor statement and
+   * returns it as a base64-encoded string for client-side download.
+   */
+  generateStatementPdf: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      fromDate: z.string().optional(),
+      toDate: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const from = input.fromDate ? new Date(input.fromDate) : new Date(new Date().getFullYear(), 0, 1);
+      const to = input.toDate ? new Date(input.toDate) : new Date();
+
+      const investor = await getInvestorSessionProfile(session.investorId, session.tenantId);
+      if (!investor) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const branding = await getInvestorPortalBranding(session.tenantId);
+
+      // Subscriptions with fund info and latest NAV
+      const subs = await db
+        .select()
+        .from(investorSubscriptions)
+        .where(eq(investorSubscriptions.investorId, session.investorId));
+
+      // Enrich subscriptions with fund name and latest NAV
+      const enrichedSubs = await Promise.all(subs.map(async (sub) => {
+        const [fund] = await db.select({ name: funds.name, navPerUnit: funds.navPerUnit })
+          .from(funds).where(eq(funds.id, sub.fundId)).limit(1);
+        const units = parseFloat(sub.unitsOwned ?? "0");
+        const navPU = parseFloat(fund?.navPerUnit ?? "1");
+        return {
+          id: sub.id,
+          fundId: sub.fundId,
+          fundName: fund?.name ?? `Fund #${sub.fundId}`,
+          committedAmount: sub.committedAmount,
+          fundedAmount: sub.fundedAmount,
+          unitsOwned: sub.unitsOwned,
+          navPerUnit: fund?.navPerUnit ?? "1",
+          currentNav: units * navPU,
+          status: sub.status,
+        };
+      }));
+
+      // Distributions in period
+      const allocs = await db
+        .select()
+        .from(distributionAllocations)
+        .leftJoin(distributions, eq(distributionAllocations.distributionId, distributions.id))
+        .where(eq(distributionAllocations.investorId, session.investorId))
+        .orderBy(desc(distributions.paymentDate));
+
+      // Capital calls in period
+      const ccRows = await db
+        .select()
+        .from(capitalCallResponses)
+        .leftJoin(capitalCalls, eq(capitalCallResponses.capitalCallId, capitalCalls.id))
+        .where(eq(capitalCallResponses.investorId, session.investorId))
+        .orderBy(desc(capitalCalls.dueDate));
+
+      const totalCommitted = subs.reduce((s, r) => s + parseFloat(r.committedAmount ?? "0"), 0);
+      const totalFunded = subs.reduce((s, r) => s + parseFloat(r.fundedAmount ?? "0"), 0);
+      const totalDistributed = allocs.reduce((s, r) => s + parseFloat(r.distribution_allocations.grossAmount ?? "0"), 0);
+      const pendingCapitalCalls = ccRows
+        .filter(r => r.capital_call_responses.status !== "paid" && r.capital_call_responses.status !== "waived")
+        .reduce((s, r) => s + parseFloat(r.capital_call_responses.amountDue ?? "0"), 0);
+
+      const pdfBuffer = await generateInvestorStatementPdf({
+        investor: { name: investor.name ?? "Investor", email: investor.email, investorType: investor.investorType },
+        period: { from: from.toISOString(), to: to.toISOString() },
+        branding: {
+          companyName: branding?.companyName ?? "Private Lender",
+          primaryColor: branding?.primaryColor ?? "#1e3a5f",
+          logoUrl: branding?.logoUrl ?? null,
+          supportEmail: branding?.supportEmail ?? null,
+        },
+        summary: { totalCommitted, totalFunded, totalDistributed, pendingCapitalCalls },
+        subscriptions: enrichedSubs,
+        distributions: allocs.map(r => ({
+          id: r.distribution_allocations.id,
+          grossAmount: r.distribution_allocations.grossAmount,
+          netAmount: r.distribution_allocations.netAmount,
+          paidDate: r.distributions?.paymentDate ?? null,
+          distributionType: r.distributions?.distributionType ?? null,
+        })),
+        capitalCalls: ccRows.map(r => ({
+          id: r.capital_call_responses.id,
+          amountDue: r.capital_call_responses.amountDue,
+          amountPaid: r.capital_call_responses.amountPaid,
+          status: r.capital_call_responses.status,
+          dueDate: r.capital_calls?.dueDate ?? null,
+          callNumber: r.capital_calls?.callNumber ?? null,
+        })),
+      });
+
+      return {
+        pdfBase64: pdfBuffer.toString("base64"),
+        filename: `statement_${investor.name?.replace(/\s+/g, "_") ?? "investor"}_${from.toISOString().slice(0, 10)}_${to.toISOString().slice(0, 10)}.pdf`,
+      };
+    }),
+
   // ── Push subscription management ──────────────────────────────────────────
 
   /** Register or update a Web Push subscription for the current investor session */
