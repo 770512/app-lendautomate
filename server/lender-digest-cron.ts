@@ -16,7 +16,7 @@ import { sendLenderNotificationDigests } from "./_core/lenderDigestEmail";
  */
 export function startLenderDigestCron(): void {
   // "0 * * * * *" = every hour at :00 minutes
-  cron.schedule("0 * * * * *", async () => {
+  cron.schedule("0 0 * * * *", async () => {
     console.log(
       `[LenderDigestCron] Starting scheduled run at ${new Date().toISOString()}`
     );
@@ -28,6 +28,6 @@ export function startLenderDigestCron(): void {
     }
   });
   console.log(
-    `[LenderDigestCron] Scheduled — runs every hour to send notification digest emails to lenders.`
+    `[LenderDigestCron] Scheduled — runs every hour at :00 to send notification digest emails to lenders.`
   );
 }

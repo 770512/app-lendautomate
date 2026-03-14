@@ -12,7 +12,9 @@
     "test": "vitest run",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "lhci": "bash scripts/pre-deploy-check.sh",
-    "pre-deploy": "pnpm build && bash scripts/pre-deploy-check.sh"
+    "pre-deploy": "pnpm build && bash scripts/pre-deploy-check.sh",
+    "lint:dead-code": "node scripts/lint-dead-code.mjs",
+    "lint:all": "pnpm lint:dead-code"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.693.0",

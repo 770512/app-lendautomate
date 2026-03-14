@@ -3365,110 +3365,21 @@ export type InsertW2TaxRecord = typeof w2TaxRecords.$inferInsert;
 // ─────────────────────────────────────────────
 
 // Model Configurations - Register and track different AI model versions
-export const modelConfigurations = mysqlTable("model_configurations", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  name: varchar("name", { length: 255 }).notNull(), // e.g., "Credit Scoring v1.0", "Risk Assessment v2.1"
-  modelType: mysqlEnum("modelType", ["credit_scoring", "document_analysis", "risk_assessment", "fraud_detection"]).notNull(),
-  version: varchar("version", { length: 50 }).notNull(), // e.g., "1.0.0", "2.1.5"
-  description: text("description"),
-  status: mysqlEnum("status", ["active", "inactive", "archived", "testing"]).default("testing").notNull(),
-  isProduction: boolean("isProduction").default(false).notNull(), // Whether this model is used in production
-  llmModel: varchar("llmModel", { length: 100 }).default("claude-3-5-sonnet").notNull(), // e.g., "claude-3-5-sonnet", "gpt-4"
-  parameters: json("parameters"), // Model-specific parameters (thresholds, weights, etc.)
-  createdBy: int("createdBy").notNull().references(() => users.id),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-}, (t) => [
-  index("idx_model_config_tenantId").on(t.tenantId),
-  index("idx_model_config_modelType").on(t.modelType),
-  index("idx_model_config_status").on(t.status),
-  index("idx_model_config_isProduction").on(t.isProduction),
-]);
 
 export type ModelConfiguration = typeof modelConfigurations.$inferSelect;
 export type InsertModelConfiguration = typeof modelConfigurations.$inferInsert;
 
 // Model Scores - Score results per model for each borrower/deal
-export const modelScores = mysqlTable("model_scores", {
-  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  modelId: int("modelId").notNull().references(() => modelConfigurations.id),
-  borrowerId: int("borrowerId").references(() => users.id), // Borrower being scored
-  dealId: int("dealId").references(() => deals.id), // Associated deal
-  score: decimal("score", { precision: 5, scale: 2 }).notNull(), // 0-100 score
-  confidence: decimal("confidence", { precision: 5, scale: 2 }).notNull(), // 0-100 confidence level
-  riskRating: mysqlEnum("riskRating", ["low", "medium", "high", "critical"]).notNull(),
-  recommendedAction: mysqlEnum("recommendedAction", ["approve", "approve_with_conditions", "decline", "review"]).notNull(),
-  factors: json("factors"), // Key factors influencing the score
-  metadata: json("metadata"), // Additional model-specific data
-  executionTimeMs: int("executionTimeMs"), // How long the scoring took
-  scoredAt: timestamp("scoredAt").defaultNow().notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => [
-  index("idx_model_scores_tenantId").on(t.tenantId),
-  index("idx_model_scores_modelId").on(t.modelId),
-  index("idx_model_scores_borrowerId").on(t.borrowerId),
-  index("idx_model_scores_dealId").on(t.dealId),
-  index("idx_model_scores_scoredAt").on(t.scoredAt),
-]);
 
 export type ModelScore = typeof modelScores.$inferSelect;
 export type InsertModelScore = typeof modelScores.$inferInsert;
 
 // Model Metrics - Performance metrics for each model (calculated periodically)
-export const modelMetrics = mysqlTable("model_metrics", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  modelId: int("modelId").notNull().references(() => modelConfigurations.id),
-  periodStart: timestamp("periodStart").notNull(), // Start of evaluation period
-  periodEnd: timestamp("periodEnd").notNull(), // End of evaluation period
-  totalScores: int("totalScores").default(0).notNull(), // Number of scores generated
-  accuracy: decimal("accuracy", { precision: 5, scale: 2 }), // 0-100
-  precision: decimal("precision", { precision: 5, scale: 2 }), // 0-100
-  recall: decimal("recall", { precision: 5, scale: 2 }), // 0-100
-  f1Score: decimal("f1Score", { precision: 5, scale: 2 }), // 0-100
-  avgExecutionTimeMs: decimal("avgExecutionTimeMs", { precision: 10, scale: 2 }), // Average execution time
-  minExecutionTimeMs: int("minExecutionTimeMs"), // Minimum execution time
-  maxExecutionTimeMs: int("maxExecutionTimeMs"), // Maximum execution time
-  approvalRate: decimal("approvalRate", { precision: 5, scale: 2 }), // % of approvals recommended
-  declineRate: decimal("declineRate", { precision: 5, scale: 2 }), // % of declines recommended
-  avgConfidence: decimal("avgConfidence", { precision: 5, scale: 2 }), // Average confidence score
-  truePositives: int("truePositives").default(0), // Correct approvals
-  trueNegatives: int("trueNegatives").default(0), // Correct declines
-  falsePositives: int("falsePositives").default(0), // Incorrect approvals
-  falseNegatives: int("falseNegatives").default(0), // Incorrect declines
-  confusionMatrix: json("confusionMatrix"), // Full confusion matrix
-  notes: text("notes"),
-  calculatedAt: timestamp("calculatedAt").defaultNow().notNull(),
-}, (t) => [
-  index("idx_model_metrics_tenantId").on(t.tenantId),
-  index("idx_model_metrics_modelId").on(t.modelId),
-  index("idx_model_metrics_periodStart").on(t.periodStart),
-]);
 
 export type ModelMetrics = typeof modelMetrics.$inferSelect;
 export type InsertModelMetrics = typeof modelMetrics.$inferInsert;
 
 // Model Comparisons - Snapshots of model comparisons for analysis
-export const modelComparisons = mysqlTable("model_comparisons", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  comparisonName: varchar("comparisonName", { length: 255 }).notNull(), // e.g., "v1.0 vs v2.0 - Q4 2024"
-  modelIds: json("modelIds").notNull(), // Array of model IDs being compared
-  comparisonType: mysqlEnum("comparisonType", ["metrics", "head_to_head", "historical", "custom"]).default("metrics").notNull(),
-  periodStart: timestamp("periodStart").notNull(),
-  periodEnd: timestamp("periodEnd").notNull(),
-  sampleSize: int("sampleSize").default(0), // Number of borrowers/deals in comparison
-  winnerModelId: int("winnerModelId").references(() => modelConfigurations.id), // Best performing model
-  results: json("results"), // Detailed comparison results
-  recommendations: text("recommendations"), // Analysis and recommendations
-  createdBy: int("createdBy").notNull().references(() => users.id),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => [
-  index("idx_comparisons_tenantId").on(t.tenantId),
-  index("idx_comparisons_createdAt").on(t.createdAt),
-]);
 
 export type ModelComparison = typeof modelComparisons.$inferSelect;
 export type InsertModelComparison = typeof modelComparisons.$inferInsert;
@@ -3514,107 +3425,16 @@ export type AlertThreshold = typeof alertThresholds.$inferSelect;
 export type InsertAlertThreshold = typeof alertThresholds.$inferInsert;
 
 // Alert history/log
-export const alertLogs = mysqlTable("alert_logs", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  
-  // Alert type
-  alertType: mysqlEnum("alertType", [
-    "cache_hit_rate_low",
-    "response_time_high",
-    "slow_requests_high",
-  ]).notNull(),
-  
-  // Severity level
-  severity: mysqlEnum("severity", ["info", "warning", "critical"]).default("warning"),
-  
-  // Metric values that triggered alert
-  metricName: varchar("metricName", { length: 100 }).notNull(),
-  metricValue: decimal("metricValue", { precision: 10, scale: 2 }).notNull(),
-  thresholdValue: decimal("thresholdValue", { precision: 10, scale: 2 }).notNull(),
-  
-  // Message
-  message: text("message").notNull(),
-  
-  // Email notification status
-  emailSent: boolean("emailSent").default(false),
-  emailSentAt: timestamp("emailSentAt"),
-  emailError: text("emailError"),
-  
-  // Metadata
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => [
-  index("idx_alert_logs_tenantId").on(t.tenantId),
-  index("idx_alert_logs_alertType").on(t.alertType),
-  index("idx_alert_logs_createdAt").on(t.createdAt),
-]);
 
 export type AlertLog = typeof alertLogs.$inferSelect;
 export type InsertAlertLog = typeof alertLogs.$inferInsert;
 
 // Alert notification history
-export const alertNotifications = mysqlTable("alert_notifications", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  
-  // Reference to alert log
-  alertLogId: int("alertLogId").notNull().references(() => alertLogs.id),
-  
-  // Recipient
-  recipientEmail: varchar("recipientEmail", { length: 255 }).notNull(),
-  
-  // Notification status
-  status: mysqlEnum("notificationStatus", ["pending", "sent", "failed", "bounced"]).default("pending"),
-  
-  // Retry information
-  attemptCount: int("attemptCount").default(0),
-  lastAttemptAt: timestamp("lastAttemptAt"),
-  
-  // Error tracking
-  errorMessage: text("errorMessage"),
-  
-  // Metadata
-  sentAt: timestamp("sentAt"),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-}, (t) => [
-  index("idx_alert_notifications_tenantId").on(t.tenantId),
-  index("idx_alert_notifications_alertLogId").on(t.alertLogId),
-  index("idx_alert_notifications_status").on(t.status),
-]);
 
 export type AlertNotification = typeof alertNotifications.$inferSelect;
 export type InsertAlertNotification = typeof alertNotifications.$inferInsert;
 
 // Alert suppression rules (temporarily disable alerts)
-export const alertSuppressions = mysqlTable("alert_suppressions", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  
-  // Alert type to suppress
-  alertType: mysqlEnum("suppressAlertType", [
-    "cache_hit_rate_low",
-    "response_time_high",
-    "slow_requests_high",
-  ]).notNull(),
-  
-  // Suppression period
-  startTime: timestamp("startTime").notNull(),
-  endTime: timestamp("endTime").notNull(),
-  
-  // Reason for suppression
-  reason: text("reason"),
-  
-  // Who created this suppression
-  createdBy: int("createdBy").references(() => users.id),
-  
-  // Metadata
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => [
-  index("idx_alert_suppressions_tenantId").on(t.tenantId),
-  index("idx_alert_suppressions_alertType").on(t.alertType),
-  index("idx_alert_suppressions_endTime").on(t.endTime),
-]);
 
 export type AlertSuppression = typeof alertSuppressions.$inferSelect;
 export type InsertAlertSuppression = typeof alertSuppressions.$inferInsert;
@@ -3698,37 +3518,6 @@ export type InsertHelpContentManagement = typeof helpContentManagement.$inferIns
 // ─────────────────────────────────────────────
 // COPILOT USAGE ANALYTICS
 // ─────────────────────────────────────────────
-export const copilotUsageAnalytics = mysqlTable("copilot_usage_analytics", {
-  id: int("id").autoincrement().primaryKey(),
-  tenantId: int("tenantId").notNull().references(() => tenants.id),
-  userId: int("userId").notNull().references(() => users.id),
-  
-  // Context information
-  contextType: mysqlEnum("contextType", ["loan", "deal", "lead", "collection", "bulk"]).notNull(),
-  contextId: int("contextId"),
-  
-  // Prompt information
-  promptText: text("promptText").notNull(),
-  promptCategory: varchar("promptCategory", { length: 100 }), // e.g., "collection", "underwriting", "risk"
-  isSuggestedPrompt: boolean("isSuggestedPrompt").default(false).notNull(),
-  
-  // Response information
-  responseLength: int("responseLength").default(0),
-  responseTime: int("responseTime").default(0), // milliseconds
-  
-  // Quality metrics
-  userRating: tinyint("userRating"), // 1-5 star rating
-  wasUseful: boolean("wasUseful"), // Did user take action on response?
-  actionTaken: varchar("actionTaken", { length: 255 }), // e.g., "email_sent", "note_added"
-  
-  // Metadata
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-}, (t) => [
-  index("idx_copilot_usage_tenantId").on(t.tenantId),
-  index("idx_copilot_usage_userId").on(t.userId),
-  index("idx_copilot_usage_contextType").on(t.contextType),
-  index("idx_copilot_usage_createdAt").on(t.createdAt),
-]);
 
 export type CopilotUsageAnalytic = typeof copilotUsageAnalytics.$inferSelect;
 export type InsertCopilotUsageAnalytic = typeof copilotUsageAnalytics.$inferInsert;
