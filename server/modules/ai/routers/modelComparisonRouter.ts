@@ -19,7 +19,7 @@ export const modelComparisonRouter = router({
         ]),
         version: z.string().min(1, "Version required"),
         description: z.string().optional(),
-        parameters: z.record(z.unknown()).optional(),
+        parameters: z.record(z.string(), z.unknown()).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

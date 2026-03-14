@@ -29,7 +29,7 @@ export const blockchainAuditTrailRouter = {
         eventType: z.string(),
         loanId: z.string(),
         description: z.string(),
-        metadata: z.record(z.any()).optional(),
+        metadata: z.record(z.string(), z.any()).optional(),
         severity: z.enum(['low', 'medium', 'high', 'critical']),
       })
     )

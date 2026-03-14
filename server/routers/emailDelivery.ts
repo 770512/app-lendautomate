@@ -25,7 +25,7 @@ export const emailDeliveryRouter = router({
         emailId: z.string().min(1),
         recipientEmail: z.string().email(),
         eventType: z.enum(["sent", "delivered", "opened", "clicked", "bounced", "complained", "unsubscribed"]),
-        metadata: z.record(z.any()).optional(),
+        metadata: z.record(z.string(), z.any()).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

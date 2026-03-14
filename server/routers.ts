@@ -2845,6 +2845,50 @@ const productFeeDefaultsRouter = router({
       await db.update(tenantSettings).set({ settings: { ...settings, feeCollectionAlertLastAt: Date.now(), feeCollectionAlertLastRate: rate } }).where(eq(tenantSettings.tenantId, tenantId));
       return { alerted: true, reason: "below_threshold", collectionRate: rate, threshold };
     }),
+
+  // Dry-run: compute collection rate and preview alert without firing notifyOwner or updating lastAlertedAt.
+  // Bypasses the 24h rate-limit — useful for testing the alert before the 08:00 AM cron fires.
+  checkFeeCollectionRateNow: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select({ settings: tenantSettings.settings })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const settings = (rows[0]?.settings ?? {}) as Record<string, unknown>;
+      const threshold = typeof settings.feeCollectionAlertThreshold === "number" ? settings.feeCollectionAlertThreshold : 70;
+      const alertEnabled = settings.feeCollectionAlertEnabled !== false;
+      const lastAt = typeof settings.feeCollectionAlertLastAt === "number" ? settings.feeCollectionAlertLastAt : null;
+      const dealRows = await db.select({ otherFees: (deals as any).otherFees, dealFeeStatuses: (deals as any).dealFeeStatuses })
+        .from(deals).where(eq(deals.tenantId, tenantId));
+      let totalBilled = 0; let totalCollected = 0;
+      for (const row of dealRows) {
+        const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+        const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+        for (const fee of fees) {
+          const amt = Number(fee.amount) || 0;
+          totalBilled += amt;
+          if ((statuses.find(s => s.feeName === fee.name)?.status ?? "pending") === "collected") totalCollected += amt;
+        }
+      }
+      const collectionRate = totalBilled > 0 ? (totalCollected / totalBilled) * 100 : 100;
+      const rate = Math.round(collectionRate * 10) / 10;
+      const wouldAlert = alertEnabled && rate < threshold;
+      const fmt = (n: number) => n >= 1_000_000 ? `$${(n/1_000_000).toFixed(2)}M` : n >= 1_000 ? `$${(n/1_000).toFixed(1)}K` : `$${n.toFixed(0)}`;
+      return {
+        dryRun: true,
+        collectionRate: rate,
+        threshold,
+        alertEnabled,
+        wouldAlert,
+        totalBilled: fmt(totalBilled),
+        totalCollected: fmt(totalCollected),
+        outstanding: fmt(totalBilled - totalCollected),
+        lastAlertedAt: lastAt ? new Date(lastAt).toISOString() : null,
+        reason: !alertEnabled ? "alerts_disabled" : rate >= threshold ? "above_threshold" : "would_alert",
+      };
+    }),
 });
 // ─────────────────────────────────────────────
 // APP ROUTER

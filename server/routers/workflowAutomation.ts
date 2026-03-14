@@ -150,12 +150,12 @@ export const workflowAutomationRouter = router({
         name: z.string(),
         trigger: z.object({
           event: z.string(),
-          conditions: z.array(z.record(z.any())),
+          conditions: z.array(z.record(z.string(), z.any())),
         }),
         actions: z.array(
           z.object({
             type: z.enum(['notification', 'task', 'status_update', 'escalate', 'remediate', 'webhook']),
-            config: z.record(z.any()),
+            config: z.record(z.string(), z.any()),
           })
         ),
       })
@@ -276,7 +276,7 @@ export const workflowAutomationRouter = router({
       z.object({
         workflowId: z.string(),
         name: z.string().optional(),
-        actions: z.array(z.record(z.any())).optional(),
+        actions: z.array(z.record(z.string(), z.any())).optional(),
         enabled: z.boolean().optional(),
       })
     )

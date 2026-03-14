@@ -39,6 +39,7 @@ import {
   Clock,
   RefreshCw,
   X,
+  Download,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -496,6 +497,33 @@ function IntegrationCard({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
+                  <button
+                    onClick={() => {
+                      if (!webhookEventLog.data?.rows.length) return;
+                      const rows = webhookEventLog.data.rows;
+                      const header = ["ID", "Event Type", "Envelope ID", "Received At"];
+                      const csvRows = rows.map(r => [
+                        r.id,
+                        r.eventType,
+                        r.envelopeId ?? "",
+                        new Date(r.receivedAt).toISOString(),
+                      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+                      const csv = [header.join(","), ...csvRows].join("\n");
+                      const blob = new Blob([csv], { type: "text/csv" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      const filterSuffix = eventTypeFilter !== "all" ? `_${eventTypeFilter}` : "";
+                      a.download = `webhook_events${filterSuffix}_${new Date().toISOString().slice(0,10)}.csv`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
+                    title="Export CSV"
+                    disabled={!webhookEventLog.data?.rows.length}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     onClick={() => webhookEventLog.refetch()}
                     className="text-muted-foreground hover:text-foreground transition-colors"

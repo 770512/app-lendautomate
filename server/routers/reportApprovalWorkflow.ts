@@ -9,7 +9,7 @@ export const reportApprovalWorkflowRouter = router({
       z.object({
         reportId: z.string(),
         reportType: z.enum(['executive', 'regulatory', 'violations', 'officer', 'trends']),
-        reportData: z.record(z.any()),
+        reportData: z.record(z.string(), z.any()),
         recipients: z.array(z.string()),
         regulators: z.array(z.string()).optional(),
         priority: z.enum(['low', 'medium', 'high', 'critical']).default('medium'),

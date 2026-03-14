@@ -386,7 +386,7 @@ export const mobileComplianceAppRouter = router({
     .input(
       z.object({
         event: z.string(),
-        data: z.record(z.any()).optional(),
+        data: z.record(z.string(), z.any()).optional(),
         timestamp: z.date(),
       })
     )

@@ -142,8 +142,8 @@ export const approvalSLADashboardRouter = router({
     .input(
       z.object({
         overallTarget: z.number().min(0).max(100),
-        roleTargets: z.record(z.number()),
-        reportTypeTargets: z.record(z.number()),
+        roleTargets: z.record(z.string(), z.number()),
+        reportTypeTargets: z.record(z.string(), z.number()),
         alertThreshold: z.number().default(80),
       })
     )

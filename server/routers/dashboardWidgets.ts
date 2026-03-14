@@ -152,7 +152,7 @@ export const dashboardWidgetsRouter = router({
               id: z.string(),
               position: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }),
               enabled: z.boolean(),
-              settings: z.record(z.any()).optional(),
+              settings: z.record(z.string(), z.any()).optional(),
             })
           ),
         }),
@@ -232,7 +232,7 @@ export const dashboardWidgetsRouter = router({
     .input(
       z.object({
         widgetId: z.string(),
-        settings: z.record(z.any()),
+        settings: z.record(z.string(), z.any()),
       })
     )
     .mutation(async ({ ctx, input }) => {

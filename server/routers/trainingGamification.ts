@@ -434,7 +434,7 @@ export const trainingGamificationRouter = router({
     .input(
       z.object({
         notificationType: z.enum(['badge_earned', 'level_up', 'streak_milestone', 'leaderboard_rank']),
-        data: z.record(z.any()),
+        data: z.record(z.string(), z.any()),
       })
     )
     .mutation(async ({ input, ctx }) => {

@@ -66,8 +66,8 @@ export const notificationCenterRouter = {
     .input(
       z.object({
         digestFrequency: z.enum(['daily', 'weekly', 'disabled']).optional(),
-        channels: z.record(z.object({ enabled: z.boolean(), quiet: z.boolean() })).optional(),
-        notificationTypes: z.record(z.object({ enabled: z.boolean() })).optional(),
+        channels: z.record(z.string(), z.object({ enabled: z.boolean(), quiet: z.boolean() })).optional(),
+        notificationTypes: z.record(z.string(), z.object({ enabled: z.boolean() })).optional(),
         quietHours: z.object({ enabled: z.boolean(), startTime: z.string(), endTime: z.string() }).optional(),
       })
     )

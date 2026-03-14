@@ -186,7 +186,7 @@ export const dashboardCustomizationRouter = router({
             title: z.string(),
             position: z.number(),
             size: z.enum(['small', 'medium', 'large']),
-            config: z.record(z.any()),
+            config: z.record(z.string(), z.any()),
             enabled: z.boolean(),
           })
         ),
@@ -246,7 +246,7 @@ export const dashboardCustomizationRouter = router({
       z.object({
         layoutId: z.string(),
         widgetId: z.string(),
-        config: z.record(z.any()),
+        config: z.record(z.string(), z.any()),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -426,7 +426,7 @@ export const dashboardCustomizationRouter = router({
     .input(
       z.object({
         widgetType: z.string(),
-        config: z.record(z.any()).optional(),
+        config: z.record(z.string(), z.any()).optional(),
       })
     )
     .query(async ({ ctx, input }) => {

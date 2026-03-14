@@ -127,7 +127,7 @@ export const mobileAppWrapperRouter = router({
       z.object({
         eventType: z.enum(['launch', 'resume', 'pause', 'destroy', 'crash']),
         timestamp: z.string(),
-        metadata: z.record(z.any()).optional(),
+        metadata: z.record(z.string(), z.any()).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -283,7 +283,7 @@ export const mobileAppWrapperRouter = router({
         feature: z.string(),
         action: z.string(),
         duration: z.number().optional(),
-        metadata: z.record(z.any()).optional(),
+        metadata: z.record(z.string(), z.any()).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
