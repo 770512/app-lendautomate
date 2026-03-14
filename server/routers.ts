@@ -53,7 +53,6 @@ import { notificationCenterRouter } from "./routers/notificationCenter";
 import { notificationSoundsRouter } from "./routers/notificationSounds";
 import { notificationGroupingRouter } from "./routers/notificationGrouping";
 import { notificationSnoozeRouter } from "./routers/notificationSnooze";
-import { emailDigestRouter } from "./routers/emailDigest";
 import { emailDigestRouter as newEmailDigestRouter } from "./routers/emailDigestRouter";
 import { notificationHistoryRouter } from "./routers/notificationHistory";
 import { adminMetricsRouter } from "./routers/adminMetrics";
