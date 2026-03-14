@@ -2828,18 +2828,18 @@
 - [x] Write vitest tests for share, export, and search features
 
 ## Copilot Advanced Features II
-- [ ] Add getSharedConversationLoanIds tRPC procedure
+- [x] Add getSharedConversationLoanIds tRPC procedure
 - [x] Add "Shared with Me" badge on Collections rows
-- [ ] Add tags column to copilot_conversations schema
-- [ ] Migrate DB for tags column
-- [ ] Add updateConversationTags tRPC procedure
-- [ ] Wire tag UI in LoanCopilot (add/remove tags)
-- [ ] Add tag filter to searchConversations procedure
-- [ ] Add copilot_export_logs table to schema
-- [ ] Migrate DB for copilot_export_logs
-- [ ] Record export events in exportConversationPdf
-- [ ] Surface export audit log in Super Admin panel
-- [ ] Write vitest tests for all three features
+- [x] Add tags column to copilot_conversations schema
+- [x] Migrate DB for tags column (ALTER TABLE + CREATE TABLE applied via webdev_execute_sql)
+- [x] Add updateConversationTags tRPC procedure
+- [x] Wire tag UI in LoanCopilot (add/remove tags, autocomplete chips)
+- [x] Add tag filter to searchConversations procedure
+- [x] Add copilot_export_logs table to schema
+- [x] Migrate DB for copilot_export_logs
+- [x] Record export events in exportConversationPdf
+- [x] Surface export audit log in Super Admin panel (/super-admin/copilot-audit)
+- [x] Write vitest tests for all three features (119 copilot tests passing across 6 test files)
 
 ## Tag Autocomplete, Audit Digest & Bulk Tag Operations
 - [ ] getPopularTags tRPC procedure (top tags by frequency across tenant)
