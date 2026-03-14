@@ -8,7 +8,7 @@ import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type Co
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
 import { deals, loans, copilotConversations, copilotExportLogs, users } from '../../drizzle/schema';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, like, or, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 
 export const copilotRouter = router({
@@ -574,6 +574,9 @@ Help draft professional borrower communications when requested.`;
       page: z.number().int().min(1).optional().default(1),
       limit: z.number().int().min(1).max(100).optional().default(25),
       userId: z.number().int().optional(),
+      userSearch: z.string().optional(),
+      startDate: z.string().optional(), // ISO date YYYY-MM-DD
+      endDate: z.string().optional(),   // ISO date YYYY-MM-DD
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -583,11 +586,19 @@ Help draft professional borrower communications when requested.`;
       const isAdmin = ctx.user.role === 'admin';
       const offset = (input.page - 1) * input.limit;
 
-      const conditions = [
+      const conditions: any[] = [
         eq(copilotExportLogs.tenantId, ctx.user.tenantId),
         ...(!isAdmin ? [eq(copilotExportLogs.userId, ctx.user.id)] : []),
         ...(input.userId ? [eq(copilotExportLogs.userId, input.userId)] : []),
+        ...(input.startDate ? [gte(copilotExportLogs.exportedAt, new Date(input.startDate).getTime())] : []),
+        ...(input.endDate ? [lte(copilotExportLogs.exportedAt, new Date(input.endDate + 'T23:59:59').getTime())] : []),
       ];
+
+      // If userSearch is provided, filter by joining users table
+      const userSearchTerm = input.userSearch?.trim();
+      const userCondition = userSearchTerm
+        ? or(like(users.name, `%${userSearchTerm}%`), like(users.email, `%${userSearchTerm}%`))
+        : undefined;
 
       const rows = await db
         .select({
@@ -604,7 +615,7 @@ Help draft professional borrower communications when requested.`;
         })
         .from(copilotExportLogs)
         .innerJoin(users, eq(users.id, copilotExportLogs.userId))
-        .where(and(...conditions))
+        .where(userCondition ? and(...conditions, userCondition) : and(...conditions))
         .orderBy(desc(copilotExportLogs.exportedAt))
         .limit(input.limit)
         .offset(offset);
@@ -612,7 +623,8 @@ Help draft professional borrower communications when requested.`;
       const [{ total }] = await db
         .select({ total: sql<number>`count(*)` })
         .from(copilotExportLogs)
-        .where(and(...conditions));
+        .innerJoin(users, eq(users.id, copilotExportLogs.userId))
+        .where(userCondition ? and(...conditions, userCondition) : and(...conditions));
 
       return { logs: rows, total, page: input.page, limit: input.limit };
     }),

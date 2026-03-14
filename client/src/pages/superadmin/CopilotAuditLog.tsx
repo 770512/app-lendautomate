@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { SuperAdminLayout } from '@/components/SuperAdminLayout';
 import { trpc } from '@/lib/trpc';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,31 +8,49 @@ import { Input } from '@/components/ui/input';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { FileDown, Search, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import { FileDown, Search, ChevronLeft, ChevronRight, Download, X, Calendar } from 'lucide-react';
 
 const PAGE_SIZE = 25;
 
 export default function CopilotAuditLog() {
   const [page, setPage] = useState(1);
-  const [userFilter, setUserFilter] = useState('');
+  const [userSearch, setUserSearch] = useState('');
+  const [userSearchInput, setUserSearchInput] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+
+  const resetPage = useCallback(() => setPage(1), []);
+
+  const applyUserSearch = () => {
+    setUserSearch(userSearchInput.trim());
+    resetPage();
+  };
+
+  const clearFilters = () => {
+    setUserSearch('');
+    setUserSearchInput('');
+    setStartDate('');
+    setEndDate('');
+    resetPage();
+  };
+
+  const hasFilters = userSearch || startDate || endDate;
 
   const { data, isLoading, isFetching } = trpc.copilot.getExportAuditLog.useQuery(
-    { page, limit: PAGE_SIZE },
+    {
+      page,
+      limit: PAGE_SIZE,
+      userSearch: userSearch || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+    },
     { keepPreviousData: true }
   );
 
   const logs = data?.logs ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
-  // Client-side filter by user name/email (server already scopes to tenant)
-  const filtered = userFilter.trim()
-    ? logs.filter(
-        (l) =>
-          l.userName?.toLowerCase().includes(userFilter.toLowerCase()) ||
-          l.userEmail?.toLowerCase().includes(userFilter.toLowerCase())
-      )
-    : logs;
+  const filtered = logs;
 
   const handleExportCsv = () => {
     const header = ['ID', 'User', 'Email', 'Loan/Deal', 'Filename', 'Turns', 'Exported At'];
@@ -105,17 +123,63 @@ export default function CopilotAuditLog() {
           </Card>
         </div>
 
-        {/* Filter */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+        {/* Filters */}
+        <div className="flex flex-wrap items-end gap-3">
+          {/* User search */}
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+              <Input
+                placeholder="Search by user name or email…"
+                value={userSearchInput}
+                onChange={(e) => setUserSearchInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && applyUserSearch()}
+                className="pl-9 w-64 bg-slate-900 border-slate-700 text-slate-200 placeholder:text-slate-500"
+              />
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={applyUserSearch}
+              className="border-slate-700 text-slate-300 hover:text-white"
+            >
+              Search
+            </Button>
+          </div>
+
+          {/* Date range */}
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-slate-500" />
             <Input
-              placeholder="Filter by user name or email…"
-              value={userFilter}
-              onChange={(e) => setUserFilter(e.target.value)}
-              className="pl-9 bg-slate-900 border-slate-700 text-slate-200 placeholder:text-slate-500"
+              type="date"
+              value={startDate}
+              onChange={(e) => { setStartDate(e.target.value); resetPage(); }}
+              className="w-36 bg-slate-900 border-slate-700 text-slate-200"
+              title="Start date"
+            />
+            <span className="text-slate-500 text-xs">to</span>
+            <Input
+              type="date"
+              value={endDate}
+              onChange={(e) => { setEndDate(e.target.value); resetPage(); }}
+              className="w-36 bg-slate-900 border-slate-700 text-slate-200"
+              title="End date"
             />
           </div>
+
+          {/* Clear filters */}
+          {hasFilters && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={clearFilters}
+              className="text-slate-400 hover:text-white"
+            >
+              <X className="w-4 h-4 mr-1" />
+              Clear
+            </Button>
+          )}
+
           {isFetching && (
             <span className="text-xs text-slate-500 animate-pulse">Refreshing…</span>
           )}

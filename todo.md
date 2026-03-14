@@ -2987,3 +2987,15 @@
 - [x] Webhook event detail drawer: confirmed already fully built (Sheet with event type badge, envelope ID, timestamp, JSON payload, Copy JSON button)
 - [x] Daily cron: fee-collection-alert-cron.ts — runs at 08:00 AM daily, checks all tenants, fires notifyOwner when rate < threshold, 24h rate-limit, registered in server/_core/index.ts
 - [x] Sprint 31 tests: fee-collection-alert-cron.test.ts — 26 tests passing (fmt, computeCollectionRate, shouldAlert, notification content format)
+
+## Sprint 33 — Router Split, Tag Autocomplete, Audit Digest, Bulk Tag, Copilot Audit Filters
+- [x] Split routers.ts monolith: productFeeDefaultsRouter (1,268 lines) + dashboardRouter (465 lines) extracted; routers.ts reduced 3,321 → 1,630 lines; tsc OOM resolved
+- [x] getPopularTags tRPC procedure — already fully implemented, confirmed
+- [x] Tag autocomplete chips in LoanCopilot tag editor — already fully implemented, confirmed
+- [x] Weekly audit log email digest cron (copilot-audit-digest-cron.ts) — already fully implemented, confirmed
+- [x] Multi-select checkboxes on Collections table rows — already fully implemented, confirmed
+- [x] Bulk tag action (Tag Selected button + tag picker dialog) — already fully implemented, confirmed
+- [x] bulkTagLoans tRPC procedure — already fully implemented, confirmed
+- [x] Copilot Audit Log: server-side userSearch (name/email LIKE), startDate/endDate date-range filter added to getExportAuditLog procedure
+- [x] Copilot Audit Log: frontend updated with date-range picker (two date inputs), user search + Enter key, Clear Filters button, server-side re-fetch
+- [x] Sprint 33 tests: 108 copilot tests passing (5 test files, no regressions)
