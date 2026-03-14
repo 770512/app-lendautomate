@@ -3026,3 +3026,9 @@
 - [x] NAV Sparkline in PDF: `NavHistoryPoint` interface exported; `generateStatementPdf` router fetches last 12 months of NAV history per fund (gte filter); PDF draws filled area + line + dot sparkline using PDFKit vector API; flat NAV (valRange=0) handled with fallback to 1
 - [x] Audit Log CSV export toast: `toast.success` shows record count + filename on success; `toast.error` shows message on failure or exception; `sonner` imported in AdminAuditLogs.tsx
 - [x] Sprint 35 tests: 12 tests in server/investorStatement.pdf.test.ts — NavHistoryPoint interface (2), NAV sparkline (4), PDF generator (5), audit log schema (3); all passing
+
+## Sprint 36 — Email PDF Attachment, Statement History Pagination, Export Loading State
+- [x] emailStatement: generate PDF, upload to S3, attach URL in email body/link so investors receive PDF directly
+- [x] Statement History: Load More button (limit/offset pagination, default 10 per page)
+- [x] Audit Log Export CSV: spinner + disabled state on Export button while mutation is in-flight
+- [x] Sprint 36 tests: 17 tests passing (PDF attachment, pagination logic, audit log schema)

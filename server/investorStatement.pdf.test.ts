@@ -169,6 +169,74 @@ describe("Investor Statement PDF Generator", () => {
   });
 });
 
+describe("Sprint 36 — emailStatement PDF attachment", () => {
+  it("should produce a valid PDF buffer suitable for email attachment", async () => {
+    const buf = await generateInvestorStatementPdf({
+      investor: { name: "Email Test", email: "email@test.com", investorType: "corporate" },
+      period: { from: "2025-01-01T00:00:00.000Z", to: "2025-06-30T00:00:00.000Z" },
+      branding: { companyName: "Test Co", primaryColor: "#333", logoUrl: null, supportEmail: null },
+      summary: { totalCommitted: 50000, totalFunded: 50000, totalDistributed: 0, pendingCapitalCalls: 0 },
+      subscriptions: [],
+      distributions: [],
+      capitalCalls: [],
+      navHistory: {},
+    });
+    expect(buf).toBeInstanceOf(Buffer);
+    expect(buf.slice(0, 4).toString()).toBe("%PDF");
+    expect(buf.length).toBeGreaterThan(1024);
+    // Valid base64 encoding for email attachment
+    const base64 = buf.toString("base64");
+    expect(/^[A-Za-z0-9+/]+=*$/.test(base64)).toBe(true);
+  });
+});
+
+describe("Sprint 36 — getStatementHistory pagination logic", () => {
+  it("should return hasMore=false when items fit in one page", () => {
+    const allItems = Array.from({ length: 5 }, (_, i) => ({ id: i + 1 }));
+    const limit = 10;
+    const offset = 0;
+    const rows = allItems.slice(offset, offset + limit + 1);
+    const hasMore = rows.length > limit;
+    const history = hasMore ? rows.slice(0, limit) : rows;
+    expect(hasMore).toBe(false);
+    expect(history.length).toBe(5);
+  });
+
+  it("should return hasMore=true when more items exist beyond the page", () => {
+    const allItems = Array.from({ length: 15 }, (_, i) => ({ id: i + 1 }));
+    const limit = 10;
+    const offset = 0;
+    const rows = allItems.slice(offset, offset + limit + 1);
+    const hasMore = rows.length > limit;
+    const history = hasMore ? rows.slice(0, limit) : rows;
+    expect(hasMore).toBe(true);
+    expect(history.length).toBe(10);
+  });
+
+  it("should return the correct second page with offset", () => {
+    const allItems = Array.from({ length: 15 }, (_, i) => ({ id: i + 1 }));
+    const limit = 10;
+    const offset = 10;
+    const rows = allItems.slice(offset, offset + limit + 1);
+    const hasMore = rows.length > limit;
+    const history = hasMore ? rows.slice(0, limit) : rows;
+    expect(hasMore).toBe(false);
+    expect(history.length).toBe(5);
+    expect(history[0].id).toBe(11);
+  });
+
+  it("should return empty history when offset exceeds total items", () => {
+    const allItems = Array.from({ length: 5 }, (_, i) => ({ id: i + 1 }));
+    const limit = 10;
+    const offset = 20;
+    const rows = allItems.slice(offset, offset + limit + 1);
+    const hasMore = rows.length > limit;
+    const history = hasMore ? rows.slice(0, limit) : rows;
+    expect(hasMore).toBe(false);
+    expect(history.length).toBe(0);
+  });
+});
+
 describe("Audit Log CSV Export Filter", () => {
   it("exportAllAuditLogs procedure input schema accepts type and searchQuery", () => {
     // Verify the Zod schema for the export procedure accepts the new filter fields

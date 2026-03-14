@@ -353,10 +353,30 @@ export default function InvestorPortalDashboard() {
     { token: token ?? "", fromDate: stmtFromDate, toDate: stmtToDate },
     { enabled: !!token && activeTab === "statement" }
   );
-  const { data: stmtHistoryData, refetch: refetchStmtHistory } = trpc.investorPortal.getStatementHistory.useQuery(
-    { token: token ?? "" },
-    { enabled: !!token && activeTab === "statement" }
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [allHistory, setAllHistory] = useState<any[]>([]);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const { data: stmtHistoryData, refetch: refetchStmtHistory, isFetching: historyFetching } = trpc.investorPortal.getStatementHistory.useQuery(
+    { token: token ?? "", limit: 10, offset: historyOffset },
+    {
+      enabled: !!token && activeTab === "statement",
+      onSuccess: (data) => {
+        if (historyOffset === 0) {
+          setAllHistory(data.history);
+        } else {
+          setAllHistory(prev => [...prev, ...data.history]);
+        }
+        setHistoryHasMore(data.hasMore ?? false);
+      },
+    }
   );
+  // Reset history when switching to statement tab
+  useEffect(() => {
+    if (activeTab === "statement") {
+      setHistoryOffset(0);
+      setAllHistory([]);
+    }
+  }, [activeTab]);
   const { data: notifHistory, isLoading: notifLoading, refetch: refetchNotifHistory } = trpc.investorPortal.getNotificationHistory.useQuery(
     { token: token! },
     { enabled: !!token && activeTab === "notifications" }
@@ -1585,18 +1605,19 @@ export default function InvestorPortalDashboard() {
           </Card>
 
           {/* ── Statement History ── */}
-          {stmtHistoryData?.history && stmtHistoryData.history.length > 0 && (
+          {allHistory.length > 0 && (
             <Card className="bg-slate-800 border-slate-700 mt-4">
               <CardHeader className="pb-3">
                 <CardTitle className="text-white text-sm flex items-center gap-2">
                   <FileText className="h-4 w-4" style={{ color: accentColor }} />
                   Statement History
+                  <span className="text-slate-500 text-xs font-normal ml-1">({allHistory.length}{historyHasMore ? "+" : ""} statements)</span>
                 </CardTitle>
                 <CardDescription className="text-slate-400 text-xs">Previously generated statements — click to re-download</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  {stmtHistoryData.history.map((h: any) => (
+                  {allHistory.map((h: any) => (
                     <div key={h.id} className="flex items-center justify-between bg-slate-700/50 rounded-lg px-3 py-2.5">
                       <div>
                         <p className="text-white text-xs font-medium">{h.fromDate} → {h.toDate}</p>
@@ -1614,6 +1635,24 @@ export default function InvestorPortalDashboard() {
                     </div>
                   ))}
                 </div>
+                {historyHasMore && (
+                  <div className="mt-3 text-center">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs border-slate-600 text-slate-300 hover:bg-slate-700"
+                      onClick={() => setHistoryOffset(prev => prev + 10)}
+                      disabled={historyFetching}
+                    >
+                      {historyFetching ? (
+                        <span className="animate-spin mr-1.5 text-xs">&#9696;</span>
+                      ) : (
+                        <ChevronRight className="h-3 w-3 mr-1 rotate-90" />
+                      )}
+                      {historyFetching ? "Loading…" : "Load More"}
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

@@ -37,6 +37,7 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
+  Loader2,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -215,9 +216,22 @@ export function AdminAuditLogs() {
             View and manage notification audit logs for compliance and debugging
           </p>
         </div>
-        <Button onClick={handleExport} disabled={exportMutation.isPending}>
-          <Download className="mr-2 h-4 w-4" />
-          {exportMutation.isPending ? "Exporting..." : "Export CSV"}
+        <Button
+          onClick={handleExport}
+          disabled={exportMutation.isPending}
+          className="min-w-[130px] transition-all"
+        >
+          {exportMutation.isPending ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Exporting…
+            </>
+          ) : (
+            <>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </>
+          )}
         </Button>
       </div>
 

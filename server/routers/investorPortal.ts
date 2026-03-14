@@ -881,11 +881,72 @@ export const investorPortalRouter = router({
         `<p style="margin-top:24px;font-size:13px;color:#666">If you have any questions, please contact us${contactLine}.</p>`,
         `</div></body></html>`,
       ].join("");
+      // ── Generate PDF and upload to S3 ──────────────────────────────────────
+      let pdfAttachment: import("../_core/email").EmailAttachment | undefined;
+      let pdfDownloadLink = "";
+      try {
+        const pdfBuffer = await generateInvestorStatementPdf({
+          investor: { name: investor.name ?? "Investor", email: investor.email, investorType: (investor as any).investorType },
+          period: { from: from.toISOString(), to: to.toISOString() },
+          branding: {
+            companyName,
+            primaryColor,
+            logoUrl: branding?.logoUrl ?? null,
+            supportEmail: supportEmail ?? null,
+          },
+          summary: {
+            totalCommitted,
+            totalFunded,
+            totalDistributed,
+            pendingCapitalCalls: 0,
+          },
+          subscriptions: subs.map(s => ({
+            id: s.id,
+            fundId: s.fundId,
+            fundName: `Fund #${s.fundId}`,
+            committedAmount: s.committedAmount,
+            fundedAmount: s.fundedAmount,
+            unitsOwned: s.unitsOwned,
+            navPerUnit: "1",
+            currentNav: 0,
+            status: s.status,
+          })),
+          distributions: allocs.map(r => ({
+            id: r.distribution_allocations.id,
+            grossAmount: r.distribution_allocations.grossAmount,
+            netAmount: r.distribution_allocations.netAmount,
+            paidDate: r.distributions?.paymentDate ?? null,
+            distributionType: r.distributions?.distributionType ?? null,
+          })),
+          capitalCalls: [],
+          navHistory: {},
+        });
+        const pdfFilename = `statement_${(investor.name ?? "investor").replace(/\s+/g, "_")}_${from.toISOString().slice(0, 10)}_${to.toISOString().slice(0, 10)}.pdf`;
+        pdfAttachment = {
+          filename: pdfFilename,
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        };
+        // Upload to S3 for a persistent download link
+        try {
+          const s3Key = `investor-statements/${session.tenantId}/${session.investorId}/email-${Date.now()}.pdf`;
+          const { url } = await storagePut(s3Key, pdfBuffer, "application/pdf");
+          pdfDownloadLink = `<p style="margin-top:20px"><a href="${url}" style="display:inline-block;background:${primaryColor};color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-weight:600">&#8659; Download PDF Statement</a></p>`;
+        } catch {
+          // Non-fatal: attachment still included even if S3 upload fails
+        }
+      } catch (pdfErr) {
+        // Non-fatal: send email without PDF if generation fails
+        console.error("[emailStatement] PDF generation failed:", pdfErr);
+      }
+      // Inject download link into email body before closing div
+      const htmlWithPdf = html.replace("</div></body></html>", `${pdfDownloadLink}</div></body></html>`);
       const result = await sendEmail({
         to: investor.email,
         subject: `Your Investor Statement \u2014 ${from.toLocaleDateString()} to ${to.toLocaleDateString()}`,
-        html,
+        html: htmlWithPdf,
         ...(supportEmail ? { replyTo: supportEmail } : {}),
+        ...(pdfAttachment ? { attachments: [pdfAttachment] } : {}),
       }).catch(() => ({ sent: false, error: "send failed" }));
       if (!(result as { sent: boolean }).sent) {
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to send statement email." });
@@ -1050,12 +1111,17 @@ export const investorPortalRouter = router({
 
   /** List all previously generated statements for the current investor session */
   getStatementHistory: publicProcedure
-    .input(z.object({ token: z.string(), limit: z.number().int().min(1).max(100).default(20) }))
+    .input(z.object({
+      token: z.string(),
+      limit: z.number().int().min(1).max(100).default(10),
+      offset: z.number().int().min(0).default(0),
+    }))
     .query(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const history = await db
+      // Fetch one extra to determine if there are more pages
+      const rows = await db
         .select()
         .from(investorStatementHistory)
         .where(
@@ -1065,8 +1131,11 @@ export const investorPortalRouter = router({
           )
         )
         .orderBy(desc(investorStatementHistory.generatedAt))
-        .limit(input.limit);
-      return { history };
+        .limit(input.limit + 1)
+        .offset(input.offset);
+      const hasMore = rows.length > input.limit;
+      const history = hasMore ? rows.slice(0, input.limit) : rows;
+      return { history, hasMore, offset: input.offset, limit: input.limit };
     }),
 
   // ── Push subscription management ──────────────────────────────────────────
