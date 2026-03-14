@@ -39,6 +39,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
 
 /**
  * Audit log type options
@@ -169,11 +170,19 @@ export function AdminAuditLogs() {
         link.click();
         document.body.removeChild(link);
         window.URL.revokeObjectURL(url);
+        // Count data rows (subtract header line)
+        const rowCount = result.csv.split("\n").filter(Boolean).length - 1;
+        toast.success(
+          `Export complete — ${rowCount.toLocaleString()} record${rowCount !== 1 ? "s" : ""} downloaded as ${result.filename}`
+        );
       } else if (!result.success) {
-        console.error("Export failed:", (result as any).error);
+        const errMsg = (result as any).error ?? "Unknown error";
+        console.error("Export failed:", errMsg);
+        toast.error(`Export failed: ${errMsg}`);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Export failed:", error);
+      toast.error(`Export failed: ${error?.message ?? "Please try again"}`);
     }
   };
 

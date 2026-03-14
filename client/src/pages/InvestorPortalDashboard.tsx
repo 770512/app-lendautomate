@@ -353,6 +353,10 @@ export default function InvestorPortalDashboard() {
     { token: token ?? "", fromDate: stmtFromDate, toDate: stmtToDate },
     { enabled: !!token && activeTab === "statement" }
   );
+  const { data: stmtHistoryData, refetch: refetchStmtHistory } = trpc.investorPortal.getStatementHistory.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "statement" }
+  );
   const { data: notifHistory, isLoading: notifLoading, refetch: refetchNotifHistory } = trpc.investorPortal.getNotificationHistory.useQuery(
     { token: token! },
     { enabled: !!token && activeTab === "notifications" }
@@ -403,6 +407,8 @@ export default function InvestorPortalDashboard() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       toast.success("Statement PDF downloaded");
+      // Refresh history list so the new entry appears immediately
+      refetchStmtHistory();
     } finally {
       setDownloadingPdf(false);
     }
@@ -1440,6 +1446,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* ── STATEMENT TAB ── */}
         {activeTab === "statement" && (
+          <>
           <Card className="bg-slate-800/60 border-slate-700">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-4">
@@ -1574,10 +1581,44 @@ export default function InvestorPortalDashboard() {
                 </div>
                 );
               })()}
-            </CardContent>
+             </CardContent>
           </Card>
-        )}
 
+          {/* ── Statement History ── */}
+          {stmtHistoryData?.history && stmtHistoryData.history.length > 0 && (
+            <Card className="bg-slate-800 border-slate-700 mt-4">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-white text-sm flex items-center gap-2">
+                  <FileText className="h-4 w-4" style={{ color: accentColor }} />
+                  Statement History
+                </CardTitle>
+                <CardDescription className="text-slate-400 text-xs">Previously generated statements — click to re-download</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {stmtHistoryData.history.map((h: any) => (
+                    <div key={h.id} className="flex items-center justify-between bg-slate-700/50 rounded-lg px-3 py-2.5">
+                      <div>
+                        <p className="text-white text-xs font-medium">{h.fromDate} → {h.toDate}</p>
+                        <p className="text-slate-400 text-xs mt-0.5">{new Date(h.generatedAt).toLocaleString()}</p>
+                      </div>
+                      <a
+                        href={h.s3Url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-md text-white font-medium"
+                        style={{ background: accentColor }}
+                      >
+                        <Download className="h-3 w-3" /> Download
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          </>
+        )}
         {/* ── CAPITAL CALL RESPOND MODAL (inline) ── */}
         {ackCallId !== null && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">

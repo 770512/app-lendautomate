@@ -3896,3 +3896,28 @@ export const webhookEvents = mysqlTable("webhook_events", {
 ]);
 export type WebhookEvent = typeof webhookEvents.$inferSelect;
 export type InsertWebhookEvent = typeof webhookEvents.$inferInsert;
+
+// ─── Investor Statement History ───────────────────────────────────────────────
+// Persists each generated PDF statement so investors can re-download past statements.
+export const investorStatementHistory = mysqlTable("investor_statement_history", {
+  id: int("id").autoincrement().primaryKey(),
+  investorId: int("investorId").notNull().references(() => investors.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  /** ISO date string for the statement period start */
+  fromDate: varchar("fromDate", { length: 32 }).notNull(),
+  /** ISO date string for the statement period end */
+  toDate: varchar("toDate", { length: 32 }).notNull(),
+  /** Public S3 URL to the generated PDF */
+  s3Url: text("s3Url").notNull(),
+  /** S3 key for the file */
+  s3Key: varchar("s3Key", { length: 512 }).notNull(),
+  /** Original filename suggested for download */
+  filename: varchar("filename", { length: 255 }).notNull(),
+  generatedAt: timestamp("generatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_stmt_history_investorId").on(t.investorId),
+  index("idx_stmt_history_tenantId").on(t.tenantId),
+  index("idx_stmt_history_generatedAt").on(t.generatedAt),
+]);
+export type InvestorStatementHistory = typeof investorStatementHistory.$inferSelect;
+export type InsertInvestorStatementHistory = typeof investorStatementHistory.$inferInsert;

@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `investor_statement_history` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `investorId` int NOT NULL,\n  `tenantId` int NOT NULL,\n  `fromDate` varchar(32) NOT NULL,\n  `toDate` varchar(32) NOT NULL,\n  `s3Url` text NOT NULL,\n  `s3Key` varchar(512) NOT NULL,\n  `filename` varchar(255) NOT NULL,\n  `generatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  INDEX `idx_stmt_history_investorId` (`investorId`),\n  INDEX `idx_stmt_history_tenantId` (`tenantId`),\n  INDEX `idx_stmt_history_generatedAt` (`generatedAt`),\n  CONSTRAINT `investor_statement_history_investorId_fk` FOREIGN KEY (`investorId`) REFERENCES `investors` (`id`),\n  CONSTRAINT `investor_statement_history_tenantId_fk` FOREIGN KEY (`tenantId`) REFERENCES `tenants` (`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE IF NOT EXISTS `investor_statement_history` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `investorId` int NOT NULL,\n  `tenantId` int NOT NULL,\n  `fromDate` varchar(32) NOT NULL,\n  `toDate` varchar(32) NOT NULL,\n  `s3Url` text NOT NULL,\n  `s3Key` varchar(512) NOT NULL,\n  `filename` varchar(255) NOT NULL,\n  `generatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  INDEX `idx_stmt_history_investorId` (`investorId`),\n  INDEX `idx_stmt_history_tenantId` (`tenantId`),\n  INDEX `idx_stmt_history_generatedAt` (`generatedAt`),\n  CONSTRAINT `investor_statement_history_investorId_fk` FOREIGN KEY (`investorId`) REFERENCES `investors` (`id`),\n  CONSTRAINT `investor_statement_history_tenantId_fk` FOREIGN KEY (`tenantId`) REFERENCES `tenants` (`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1722
+}

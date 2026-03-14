@@ -20,13 +20,13 @@ import {
 import { getInvestorPortalData } from "../funds.db";
 import { getDb } from "../db";
 import { tenants, tenantSettings, investorSessions, investorDocuments, investorNotifications, taxForms, fundLoans, investorSubscriptions, investors, capitalCalls, capitalCallResponses, loans, distributions, distributionAllocations, investorPasskeys, investorWebAuthnChallenges } from "../../drizzle/schema";
-import { eq, and, desc, inArray, isNull, SQL } from "drizzle-orm";
+import { eq, and, desc, inArray, isNull, SQL, gte } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 import { sendPushNotification } from "../_core/webPush";
-import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory } from "../../drizzle/schema";
+import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory, investorStatementHistory } from "../../drizzle/schema";
 import { generateInvestorStatementPdf } from "../investorStatement.pdf";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
@@ -965,6 +965,32 @@ export const investorPortalRouter = router({
         .filter(r => r.capital_call_responses.status !== "paid" && r.capital_call_responses.status !== "waived")
         .reduce((s, r) => s + parseFloat(r.capital_call_responses.amountDue ?? "0"), 0);
 
+      // Fetch NAV history for each fund the investor is subscribed to (last 12 months)
+      const navHistory: Record<number, { navPerUnit: string; calculatedAt: string | Date }[]> = {};
+      const twelveMonthsAgo = new Date();
+      twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+      await Promise.all(enrichedSubs.map(async (sub) => {
+        try {
+          const navRows = await db
+            .select({ navPerUnit: fundNavHistory.navPerUnit, calculatedAt: fundNavHistory.calculatedAt })
+            .from(fundNavHistory)
+            .where(and(
+              eq(fundNavHistory.fundId, sub.fundId),
+              gte(fundNavHistory.calculatedAt, twelveMonthsAgo)
+            ))
+            .orderBy(fundNavHistory.calculatedAt)
+            .limit(12);
+          if (navRows.length > 0) {
+            navHistory[sub.fundId] = navRows.map(r => ({
+              navPerUnit: r.navPerUnit ?? "0",
+              calculatedAt: r.calculatedAt ?? new Date(),
+            }));
+          }
+        } catch {
+          // Non-fatal: sparkline just won't appear for this fund
+        }
+      }));
+
       const pdfBuffer = await generateInvestorStatementPdf({
         investor: { name: investor.name ?? "Investor", email: investor.email, investorType: investor.investorType },
         period: { from: from.toISOString(), to: to.toISOString() },
@@ -991,12 +1017,56 @@ export const investorPortalRouter = router({
           dueDate: r.capital_calls?.dueDate ?? null,
           callNumber: r.capital_calls?.callNumber ?? null,
         })),
+        navHistory,
       });
 
+      const filename = `statement_${investor.name?.replace(/\s+/g, "_") ?? "investor"}_${from.toISOString().slice(0, 10)}_${to.toISOString().slice(0, 10)}.pdf`;
+      // Upload PDF to S3 for persistent re-download
+      const s3Key = `investor-statements/${session.tenantId}/${session.investorId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+      let s3Url = "";
+      try {
+        const uploaded = await storagePut(s3Key, pdfBuffer, "application/pdf");
+        s3Url = uploaded.url;
+        // Persist history record so investor can re-download later
+        await db.insert(investorStatementHistory).values({
+          investorId: session.investorId,
+          tenantId: session.tenantId,
+          fromDate: from.toISOString().slice(0, 10),
+          toDate: to.toISOString().slice(0, 10),
+          s3Url,
+          s3Key,
+          filename,
+        });
+      } catch (storageErr) {
+        // Non-fatal: still return the PDF even if S3 upload fails
+        console.error("[generateStatementPdf] S3 upload failed:", storageErr);
+      }
       return {
         pdfBase64: pdfBuffer.toString("base64"),
-        filename: `statement_${investor.name?.replace(/\s+/g, "_") ?? "investor"}_${from.toISOString().slice(0, 10)}_${to.toISOString().slice(0, 10)}.pdf`,
+        filename,
+        s3Url: s3Url || null,
       };
+    }),
+
+  /** List all previously generated statements for the current investor session */
+  getStatementHistory: publicProcedure
+    .input(z.object({ token: z.string(), limit: z.number().int().min(1).max(100).default(20) }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const history = await db
+        .select()
+        .from(investorStatementHistory)
+        .where(
+          and(
+            eq(investorStatementHistory.investorId, session.investorId),
+            eq(investorStatementHistory.tenantId, session.tenantId)
+          )
+        )
+        .orderBy(desc(investorStatementHistory.generatedAt))
+        .limit(input.limit);
+      return { history };
     }),
 
   // ── Push subscription management ──────────────────────────────────────────

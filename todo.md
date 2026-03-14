@@ -3006,3 +3006,23 @@
 - [x] Investor PDF statement generation: server/investorStatement.pdf.ts (PDFKit) — header, investor info, summary, fund positions with NAV per unit, capital calls table, distributions table
 - [x] Investor Portal: generateStatementPdf tRPC mutation in investorPortal router; Download PDF button replaces window.print() with real base64 PDF download with loading state
 - [x] Sprint 34 tests: server/investorStatement.pdf.test.ts — 8 tests passing (PDF generation, null dates, empty data, audit log schema validation)
+
+## Sprint 35 — Statement History, NAV Sparkline PDF, Audit Export Toast
+- [ ] DB: investor_statement_history table (id, investorId, tenantId, fromDate, toDate, s3Url, filename, generatedAt)
+- [ ] Backend: persist PDF to S3 on generateStatementPdf; save record to statement_history; return s3Url + history record
+- [ ] Backend: getStatementHistory tRPC procedure — list all past statements for current investor session
+- [ ] Frontend: Statement History tab/section in Investor Portal — list past statements with re-download links
+- [ ] PDF: embed NAV sparkline chart (last 12 months NAV per unit) using PDFKit vector drawing
+- [ ] Backend: fetch fundNavHistory for sparkline data in generateStatementPdf
+- [ ] Frontend: AdminAuditLogs — success toast after CSV export (shows record count), error toast on failure
+- [ ] Sprint 35 tests
+
+## Sprint 35 — Statement History, NAV Sparkline, Audit Log Toast
+
+- [x] Statement History DB table: `investor_statement_history` created via SQL (investorId, tenantId, fromDate, toDate, s3Url, s3Key, filename, generatedAt); schema.ts export added
+- [x] S3 upload on PDF generate: `generateStatementPdf` uploads PDF to S3 and inserts history record; non-fatal (still returns PDF if S3 fails)
+- [x] `getStatementHistory` tRPC procedure: returns paginated list of past statements for the investor session
+- [x] Statement History UI: added "Past Statements" card in Investor Portal statement tab with re-download links; `refetchStatementHistory` called after each new PDF generation
+- [x] NAV Sparkline in PDF: `NavHistoryPoint` interface exported; `generateStatementPdf` router fetches last 12 months of NAV history per fund (gte filter); PDF draws filled area + line + dot sparkline using PDFKit vector API; flat NAV (valRange=0) handled with fallback to 1
+- [x] Audit Log CSV export toast: `toast.success` shows record count + filename on success; `toast.error` shows message on failure or exception; `sonner` imported in AdminAuditLogs.tsx
+- [x] Sprint 35 tests: 12 tests in server/investorStatement.pdf.test.ts — NavHistoryPoint interface (2), NAV sparkline (4), PDF generator (5), audit log schema (3); all passing

@@ -2,7 +2,7 @@
  * Tests for the Investor Statement PDF Generator and Audit Log CSV Export Filter.
  */
 import { describe, it, expect } from "vitest";
-import { generateInvestorStatementPdf } from "./investorStatement.pdf";
+import { generateInvestorStatementPdf, type NavHistoryPoint } from "./investorStatement.pdf";
 
 const mockInput = {
   investor: { name: "Alice Smith", email: "alice@example.com", investorType: "individual" },
@@ -59,6 +59,60 @@ const mockInput = {
     },
   ],
 };
+
+describe("NAV Sparkline in PDF", () => {
+  it("should generate PDF with NAV sparkline when navHistory is provided", async () => {
+    const navHistory: Record<number, NavHistoryPoint[]> = {
+      10: [
+        { navPerUnit: "1000", calculatedAt: new Date("2025-04-01") },
+        { navPerUnit: "1010", calculatedAt: new Date("2025-05-01") },
+        { navPerUnit: "1025", calculatedAt: new Date("2025-06-01") },
+        { navPerUnit: "1030", calculatedAt: new Date("2025-07-01") },
+        { navPerUnit: "1045", calculatedAt: new Date("2025-08-01") },
+        { navPerUnit: "1050", calculatedAt: new Date("2025-09-01") },
+        { navPerUnit: "1060", calculatedAt: new Date("2025-10-01") },
+        { navPerUnit: "1055", calculatedAt: new Date("2025-11-01") },
+        { navPerUnit: "1070", calculatedAt: new Date("2025-12-01") },
+        { navPerUnit: "1080", calculatedAt: new Date("2026-01-01") },
+        { navPerUnit: "1090", calculatedAt: new Date("2026-02-01") },
+        { navPerUnit: "1100", calculatedAt: new Date("2026-03-01") },
+      ],
+    };
+    const buffer = await generateInvestorStatementPdf({ ...mockInput, navHistory });
+    expect(buffer).toBeInstanceOf(Buffer);
+    expect(buffer.length).toBeGreaterThan(1000);
+    // PDF should still start with %PDF header
+    expect(buffer.slice(0, 4).toString("ascii")).toBe("%PDF");
+  });
+
+  it("should skip sparkline when fewer than 2 NAV data points are provided", async () => {
+    const navHistory: Record<number, NavHistoryPoint[]> = {
+      10: [{ navPerUnit: "1050", calculatedAt: new Date("2026-01-01") }],
+    };
+    const buffer = await generateInvestorStatementPdf({ ...mockInput, navHistory });
+    expect(buffer).toBeInstanceOf(Buffer);
+    expect(buffer.slice(0, 4).toString("ascii")).toBe("%PDF");
+  });
+
+  it("should generate PDF without sparkline when navHistory is undefined", async () => {
+    const buffer = await generateInvestorStatementPdf({ ...mockInput, navHistory: undefined });
+    expect(buffer).toBeInstanceOf(Buffer);
+    expect(buffer.slice(0, 4).toString("ascii")).toBe("%PDF");
+  });
+
+  it("should handle flat NAV (all same value) without division by zero", async () => {
+    const navHistory: Record<number, NavHistoryPoint[]> = {
+      10: [
+        { navPerUnit: "1000", calculatedAt: new Date("2026-01-01") },
+        { navPerUnit: "1000", calculatedAt: new Date("2026-02-01") },
+        { navPerUnit: "1000", calculatedAt: new Date("2026-03-01") },
+      ],
+    };
+    const buffer = await generateInvestorStatementPdf({ ...mockInput, navHistory });
+    expect(buffer).toBeInstanceOf(Buffer);
+    expect(buffer.slice(0, 4).toString("ascii")).toBe("%PDF");
+  });
+});
 
 describe("Investor Statement PDF Generator", () => {
   it("should generate a PDF buffer from valid input", async () => {

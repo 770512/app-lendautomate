@@ -6,6 +6,11 @@
 
 import PDFDocument from "pdfkit";
 
+export interface NavHistoryPoint {
+  navPerUnit: string;
+  calculatedAt: string | Date;
+}
+
 export interface InvestorStatementPdfInput {
   investor: { name: string; email: string; investorType: string };
   period: { from: string; to: string };
@@ -47,6 +52,8 @@ export interface InvestorStatementPdfInput {
     dueDate: string | Date | null;
     callNumber: number | null;
   }>;
+  /** Per-fund NAV history for sparkline charts (last 12 months) */
+  navHistory?: Record<number, NavHistoryPoint[]>;
 }
 
 /** Format a number as currency */
@@ -176,6 +183,97 @@ export async function generateInvestorStatementPdf(
         y += 18;
       });
       y += 10;
+    }
+
+    // ── NAV SPARKLINE CHART ──────────────────────────────────────────────────
+    // Aggregate all NAV history points across all funds for a portfolio-level sparkline
+    const allNavPoints: NavHistoryPoint[] = [];
+    if (data.navHistory) {
+      Object.values(data.navHistory).forEach(pts => allNavPoints.push(...pts));
+    }
+    // Sort by date and take last 12 unique months
+    const sortedNav = allNavPoints
+      .map(p => ({ val: parseFloat(p.navPerUnit), dt: new Date(p.calculatedAt) }))
+      .filter(p => !isNaN(p.val))
+      .sort((a, b) => a.dt.getTime() - b.dt.getTime())
+      .slice(-12);
+
+    if (sortedNav.length >= 2) {
+      if (y > doc.page.height - 160) { doc.addPage(); y = 50; }
+      doc.fillColor("#1a1a1a").fontSize(13).font("Helvetica-Bold").text("NAV Performance (Last 12 Months)", 50, y);
+      y += 18;
+
+      const chartX = 50;
+      const chartY = y;
+      const chartW = pageWidth;
+      const chartH = 80;
+      const padding = { left: 60, right: 10, top: 8, bottom: 20 };
+
+      // Chart background
+      doc.rect(chartX, chartY, chartW, chartH).fillAndStroke("#f8f9fa", "#e0e0e0");
+
+      const vals = sortedNav.map(p => p.val);
+      const minVal = Math.min(...vals);
+      const maxVal = Math.max(...vals);
+      const valRange = maxVal - minVal || 1;
+
+      const plotX = chartX + padding.left;
+      const plotY = chartY + padding.top;
+      const plotW = chartW - padding.left - padding.right;
+      const plotH = chartH - padding.top - padding.bottom;
+
+      // Y-axis labels
+      doc.fillColor("#666666").fontSize(7).font("Helvetica");
+      [0, 0.5, 1].forEach(frac => {
+        const labelVal = minVal + frac * valRange;
+        const ly = plotY + plotH - frac * plotH;
+        doc.text("$" + labelVal.toFixed(2), chartX + 2, ly - 4, { width: padding.left - 4, align: "right" });
+        // Gridline
+        doc.moveTo(plotX, ly).lineTo(plotX + plotW, ly).strokeColor("#dddddd").lineWidth(0.5).stroke();
+      });
+
+      // X-axis labels (month abbreviations)
+      const step = plotW / (sortedNav.length - 1);
+      sortedNav.forEach((p, i) => {
+        const lx = plotX + i * step;
+        const label = p.dt.toLocaleDateString("en-CA", { month: "short" });
+        doc.fillColor("#666666").fontSize(6).font("Helvetica")
+          .text(label, lx - 10, plotY + plotH + 4, { width: 20, align: "center" });
+      });
+
+      // Fill area under the line
+      doc.save();
+      doc.moveTo(plotX, plotY + plotH);
+      sortedNav.forEach((p, i) => {
+        const px = plotX + i * step;
+        const py = plotY + plotH - ((p.val - minVal) / valRange) * plotH;
+        if (i === 0) doc.lineTo(px, py);
+        else doc.lineTo(px, py);
+      });
+      doc.lineTo(plotX + (sortedNav.length - 1) * step, plotY + plotH)
+        .closePath()
+        .fillColor([pr, pg, pb], 0.15)
+        .fill();
+      doc.restore();
+
+      // Draw the line
+      doc.moveTo(plotX, plotY + plotH - ((sortedNav[0].val - minVal) / valRange) * plotH);
+      sortedNav.forEach((p, i) => {
+        const px = plotX + i * step;
+        const py = plotY + plotH - ((p.val - minVal) / valRange) * plotH;
+        if (i === 0) doc.moveTo(px, py);
+        else doc.lineTo(px, py);
+      });
+      doc.strokeColor([pr, pg, pb]).lineWidth(1.5).stroke();
+
+      // Dots at each data point
+      sortedNav.forEach((p, i) => {
+        const px = plotX + i * step;
+        const py = plotY + plotH - ((p.val - minVal) / valRange) * plotH;
+        doc.circle(px, py, 2).fillColor([pr, pg, pb]).fill();
+      });
+
+      y += chartH + 14;
     }
 
     // ── CAPITAL CALLS ────────────────────────────────────────────────────────
