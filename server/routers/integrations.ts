@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { eq, and } from "drizzle-orm";
+import { eq, and, count } from "drizzle-orm";
 import { getDb } from "../db";
 import { integrationSettings, webhookEvents } from "../../drizzle/schema";
 import { desc } from "drizzle-orm";
@@ -781,24 +781,32 @@ export const integrationsRouter = router({
       };
     }),
 
-  /** List recent verified webhook events for the tenant (last 20, newest first) */
+  /** List verified webhook events for the tenant, newest first, with pagination */
   listWebhookEvents: protectedProcedure
-    .input(z.object({ provider: z.string().optional(), eventType: z.string().optional() }).optional())
+    .input(z.object({
+      provider: z.string().optional(),
+      eventType: z.string().optional(),
+      limit: z.number().int().min(1).max(100).default(20),
+      offset: z.number().int().min(0).default(0),
+    }).optional())
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
-      if (!db) return [];
+      if (!db) return { rows: [], total: 0 };
       const conditions: ReturnType<typeof eq>[] = [eq(webhookEvents.tenantId, tenantId)];
       if (input?.provider) conditions.push(eq(webhookEvents.provider, input.provider));
       if (input?.eventType) conditions.push(eq(webhookEvents.eventType, input.eventType));
+      const where = and(...conditions);
+      const [{ total }] = await db.select({ total: count() }).from(webhookEvents).where(where);
       const rows = await db
         .select()
         .from(webhookEvents)
-        .where(and(...conditions))
+        .where(where)
         .orderBy(desc(webhookEvents.receivedAt))
-        .limit(20);
-      return rows;
+        .limit(input?.limit ?? 20)
+        .offset(input?.offset ?? 0);
+      return { rows, total };
     }),
 
   /** Delete / clear an integration's credentials */

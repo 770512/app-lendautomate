@@ -223,6 +223,7 @@ function IntegrationCard({
   const [webhookTestResult, setWebhookTestResult] = useState<{ success: boolean; status: string; message: string } | null>(null);
   const [showEventLog, setShowEventLog] = useState(false);
   const [eventTypeFilter, setEventTypeFilter] = useState<string>("all");
+  const [eventLogLimit, setEventLogLimit] = useState(20);
   const [selectedEvent, setSelectedEvent] = useState<{
     id: number;
     eventType: string;
@@ -232,9 +233,15 @@ function IntegrationCard({
   } | null>(null);
 
   const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
-    { provider: "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined },
+    { provider: "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined, limit: eventLogLimit, offset: 0 },
     { enabled: integration.key === "dropbox_sign" && showEventLog }
   );
+
+  // Reset limit when filter changes
+  const handleEventTypeFilterChange = (v: string) => {
+    setEventTypeFilter(v);
+    setEventLogLimit(20);
+  };
 
   const testDropboxWebhook = trpc.integrations.testDropboxWebhook.useMutation({
     onSuccess: (data) => {
@@ -459,9 +466,13 @@ function IntegrationCard({
           {showEventLog && (
             <div className="mt-2 border border-border/50 rounded-md overflow-hidden">
               <div className="flex items-center justify-between gap-2 px-3 py-2 bg-muted/30 border-b border-border/40">
-                <span className="text-xs font-medium text-muted-foreground">Last 20 verified events</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  {webhookEventLog.data
+                    ? `Showing ${webhookEventLog.data.rows.length} of ${webhookEventLog.data.total} events`
+                    : "Webhook events"}
+                </span>
                 <div className="flex items-center gap-2">
-                  <Select value={eventTypeFilter} onValueChange={(v) => setEventTypeFilter(v)}>
+                  <Select value={eventTypeFilter} onValueChange={handleEventTypeFilterChange}>
                     <SelectTrigger className="h-6 text-xs px-2 py-0 w-[200px]">
                       <SelectValue placeholder="All event types" />
                     </SelectTrigger>
@@ -498,33 +509,51 @@ function IntegrationCard({
                 <div className="flex items-center justify-center py-6">
                   <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
                 </div>
-              ) : !webhookEventLog.data || webhookEventLog.data.length === 0 ? (
+              ) : !webhookEventLog.data || webhookEventLog.data.rows.length === 0 ? (
                 <div className="py-6 text-center text-xs text-muted-foreground">
                   No webhook events received yet. Configure your Dropbox Sign webhook URL to start receiving events.
                 </div>
               ) : (
-                <div className="divide-y divide-border/30">
-                  {webhookEventLog.data.map((evt) => (
-                    <button
-                      key={evt.id}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20 cursor-pointer text-left transition-colors"
-                      onClick={() => setSelectedEvent(evt)}
-                      title="Click to view full payload"
-                    >
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-medium whitespace-nowrap">
-                        {evt.eventType}
-                      </span>
-                      {evt.envelopeId && (
-                        <span className="text-muted-foreground font-mono truncate max-w-[180px]" title={evt.envelopeId}>
-                          {evt.envelopeId.slice(0, 12)}…
+                <>
+                  <div className="divide-y divide-border/30">
+                    {webhookEventLog.data.rows.map((evt) => (
+                      <button
+                        key={evt.id}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20 cursor-pointer text-left transition-colors"
+                        onClick={() => setSelectedEvent(evt)}
+                        title="Click to view full payload"
+                      >
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-medium whitespace-nowrap">
+                          {evt.eventType}
                         </span>
-                      )}
-                      <span className="ml-auto text-muted-foreground whitespace-nowrap">
-                        {new Date(evt.receivedAt).toLocaleString()}
+                        {evt.envelopeId && (
+                          <span className="text-muted-foreground font-mono truncate max-w-[180px]" title={evt.envelopeId}>
+                            {evt.envelopeId.slice(0, 12)}…
+                          </span>
+                        )}
+                        <span className="ml-auto text-muted-foreground whitespace-nowrap">
+                          {new Date(evt.receivedAt).toLocaleString()}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {webhookEventLog.data.rows.length < webhookEventLog.data.total && (
+                    <div className="px-3 py-2 border-t border-border/40 flex items-center justify-between">
+                      <span className="text-xs text-muted-foreground">
+                        {webhookEventLog.data.total - webhookEventLog.data.rows.length} more event{webhookEventLog.data.total - webhookEventLog.data.rows.length !== 1 ? "s" : ""}
                       </span>
-                    </button>
-                  ))}
-                </div>
+                      <button
+                        onClick={() => setEventLogLimit(l => l + 20)}
+                        disabled={webhookEventLog.isFetching}
+                        className="text-xs text-primary hover:underline disabled:opacity-50 flex items-center gap-1"
+                      >
+                        {webhookEventLog.isFetching
+                          ? <><Loader2 className="w-3 h-3 animate-spin" /> Loading…</>
+                          : "Load 20 more"}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
