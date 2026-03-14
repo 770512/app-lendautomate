@@ -2771,6 +2771,80 @@ const productFeeDefaultsRouter = router({
         monthLabel: monthStart.toLocaleString("default", { month: "long", year: "numeric" }),
       };
     }),
+
+  // ── Fee Collection Rate Alert ─────────────────────────────────────────────
+  getFeeCollectionAlertThreshold: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select({ settings: tenantSettings.settings })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const settings = (rows[0]?.settings ?? {}) as Record<string, unknown>;
+      return {
+        threshold: typeof settings.feeCollectionAlertThreshold === "number" ? settings.feeCollectionAlertThreshold : 70,
+        enabled: settings.feeCollectionAlertEnabled !== false,
+        lastAlertedAt: typeof settings.feeCollectionAlertLastAt === "number" ? settings.feeCollectionAlertLastAt : null,
+        lastAlertedRate: typeof settings.feeCollectionAlertLastRate === "number" ? settings.feeCollectionAlertLastRate : null,
+      };
+    }),
+
+  setFeeCollectionAlertThreshold: protectedProcedure
+    .input(z.object({ threshold: z.number().min(0).max(100), enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select({ settings: tenantSettings.settings })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const existing = (rows[0]?.settings ?? {}) as Record<string, unknown>;
+      const updated = { ...existing, feeCollectionAlertThreshold: input.threshold, feeCollectionAlertEnabled: input.enabled };
+      if (rows[0]) {
+        await db.update(tenantSettings).set({ settings: updated }).where(eq(tenantSettings.tenantId, tenantId));
+      } else {
+        await db.insert(tenantSettings).values({ tenantId, settings: updated } as any);
+      }
+      return { success: true, threshold: input.threshold, enabled: input.enabled };
+    }),
+
+  checkAndAlertCollectionRate: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select({ settings: tenantSettings.settings })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const settings = (rows[0]?.settings ?? {}) as Record<string, unknown>;
+      const threshold = typeof settings.feeCollectionAlertThreshold === "number" ? settings.feeCollectionAlertThreshold : 70;
+      if (settings.feeCollectionAlertEnabled === false) return { alerted: false, reason: "alerts_disabled", collectionRate: 0, threshold };
+      const dealRows = await db.select({ otherFees: (deals as any).otherFees, dealFeeStatuses: (deals as any).dealFeeStatuses })
+        .from(deals).where(eq(deals.tenantId, tenantId));
+      let totalBilled = 0; let totalCollected = 0;
+      for (const row of dealRows) {
+        const fees: Array<{ name: string; amount: number }> = (row as any).otherFees ?? [];
+        const statuses: Array<{ feeName: string; status: string }> = (row as any).dealFeeStatuses ?? [];
+        for (const fee of fees) {
+          const amt = Number(fee.amount) || 0;
+          totalBilled += amt;
+          if ((statuses.find(s => s.feeName === fee.name)?.status ?? "pending") === "collected") totalCollected += amt;
+        }
+      }
+      const collectionRate = totalBilled > 0 ? (totalCollected / totalBilled) * 100 : 100;
+      const rate = Math.round(collectionRate * 10) / 10;
+      if (collectionRate >= threshold) return { alerted: false, reason: "above_threshold", collectionRate: rate, threshold };
+      const lastAt = typeof settings.feeCollectionAlertLastAt === "number" ? settings.feeCollectionAlertLastAt : 0;
+      if ((Date.now() - lastAt) < 24 * 60 * 60 * 1000) return { alerted: false, reason: "rate_limited", collectionRate: rate, threshold };
+      const fmt = (n: number) => n >= 1_000_000 ? `$${(n/1_000_000).toFixed(2)}M` : n >= 1_000 ? `$${(n/1_000).toFixed(1)}K` : `$${n.toFixed(0)}`;
+      await notifyOwner({
+        title: `⚠️ Fee Collection Rate Alert: ${Math.round(collectionRate)}% (below ${threshold}% threshold)`,
+        content: `Portfolio fee collection rate has dropped to **${rate}%**, below the configured threshold of **${threshold}%**.\n\n- Total billed: ${fmt(totalBilled)}\n- Total collected: ${fmt(totalCollected)}\n- Outstanding: ${fmt(totalBilled - totalCollected)}\n\nReview the [Fee Analytics](/fee-analytics) page for deal-level details.`,
+      });
+      await db.update(tenantSettings).set({ settings: { ...settings, feeCollectionAlertLastAt: Date.now(), feeCollectionAlertLastRate: rate } }).where(eq(tenantSettings.tenantId, tenantId));
+      return { alerted: true, reason: "below_threshold", collectionRate: rate, threshold };
+    }),
 });
 // ─────────────────────────────────────────────
 // APP ROUTER

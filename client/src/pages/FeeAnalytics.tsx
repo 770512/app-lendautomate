@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,8 +12,12 @@ import type { DateRange } from "react-day-picker";
 import {
   DollarSign, TrendingUp, TrendingDown, CheckCircle2,
   Clock, AlertCircle, RefreshCw, ChevronDown, Calendar,
-  Download,
+  Download, Bell, BellOff, Settings2,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, Cell, PieChart, Pie,
@@ -81,6 +86,7 @@ const CHART_COLORS = {
 export default function FeeAnalytics() {
   const [dateRange, setDateRange] = useState<DateRange>(() => loadSavedRange());
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [, navigate] = useLocation();
 
   useEffect(() => {
     if (dateRange.from) {
@@ -99,6 +105,31 @@ export default function FeeAnalytics() {
       { startDate, endDate },
       { staleTime: 60_000, enabled: !!startDate }
     );
+
+  // ── Alert threshold config ─────────────────────────────────────────────
+  const [showAlertSettings, setShowAlertSettings] = useState(false);
+  const [alertThresholdInput, setAlertThresholdInput] = useState<string>("70");
+  const alertConfig = trpc.productFeeDefaults.getFeeCollectionAlertThreshold.useQuery();
+  const setAlertThreshold = trpc.productFeeDefaults.setFeeCollectionAlertThreshold.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Alert threshold saved: ${res.threshold}% (${res.enabled ? "enabled" : "disabled"})`);
+      alertConfig.refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const checkAlert = trpc.productFeeDefaults.checkAndAlertCollectionRate.useMutation({
+    onSuccess: (res) => {
+      if (res.alerted) toast.success(`Alert fired — collection rate ${res.collectionRate}% is below ${res.threshold}% threshold. Owner notified.`);
+      else if (res.reason === "above_threshold") toast.info(`Collection rate ${res.collectionRate}% is above threshold (${res.threshold}%). No alert needed.`);
+      else if (res.reason === "rate_limited") toast.info("Alert already sent in the last 24 hours.");
+      else if (res.reason === "alerts_disabled") toast.info("Collection rate alerts are disabled.");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // Sync input when config loads
+  useEffect(() => {
+    if (alertConfig.data) setAlertThresholdInput(String(alertConfig.data.threshold));
+  }, [alertConfig.data]);
 
   const collectionRate = useMemo(() => {
     if (!data) return 0;
@@ -339,7 +370,11 @@ export default function FeeAnalytics() {
                   {data.dealSummaries.map((deal) => {
                     const outstandingPct = deal.totalFees > 0 ? Math.round((deal.outstanding / deal.totalFees) * 100) : 0;
                     return (
-                      <tr key={deal.dealId} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                      <tr key={deal.dealId}
+                        className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer"
+                        onClick={() => navigate(`/deals/${deal.dealId}?tab=fees`)}
+                        title={`Open deal ${deal.loanNumber ?? deal.dealId} fees`}
+                      >
                         <td className="py-2.5 pr-4">
                           <p className="font-medium line-clamp-1">{deal.borrowerName || "—"}</p>
                           {deal.remindersSuppressed && <span className="text-xs text-muted-foreground">Reminders off</span>}
@@ -367,6 +402,75 @@ export default function FeeAnalytics() {
             </div>
           )}
         </CardContent>
+      </Card>
+
+      {/* Collection Rate Alert Settings */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Bell className="w-4 h-4 text-muted-foreground" />
+              <CardTitle className="text-base">Collection Rate Alert</CardTitle>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setShowAlertSettings(v => !v)}>
+              <Settings2 className="w-4 h-4 mr-1.5" />{showAlertSettings ? "Hide" : "Configure"}
+            </Button>
+          </div>
+          {alertConfig.data && (
+            <p className="text-xs text-muted-foreground mt-1">
+              {alertConfig.data.enabled
+                ? <><Bell className="w-3 h-3 inline mr-1" />Alert fires when collection rate drops below <strong>{alertConfig.data.threshold}%</strong></>  
+                : <><BellOff className="w-3 h-3 inline mr-1" />Alerts are currently disabled</>}
+              {alertConfig.data.lastAlertedAt && (
+                <> · Last alerted {new Date(alertConfig.data.lastAlertedAt).toLocaleDateString()} at {alertConfig.data.lastAlertedRate}%</>
+              )}
+            </p>
+          )}
+        </CardHeader>
+        {showAlertSettings && (
+          <CardContent className="pt-0">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="alert-threshold" className="text-xs">Alert threshold (%)</Label>
+                <Input
+                  id="alert-threshold"
+                  type="number" min={0} max={100} step={1}
+                  value={alertThresholdInput}
+                  onChange={(e) => setAlertThresholdInput(e.target.value)}
+                  className="w-24 h-8 text-sm"
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs">Alerts enabled</Label>
+                <Switch
+                  checked={alertConfig.data?.enabled ?? true}
+                  onCheckedChange={(v) => {
+                    const t = Number(alertThresholdInput);
+                    if (!isNaN(t)) setAlertThreshold.mutate({ threshold: t, enabled: v });
+                  }}
+                />
+              </div>
+              <Button size="sm" variant="outline"
+                disabled={setAlertThreshold.isPending}
+                onClick={() => {
+                  const t = Number(alertThresholdInput);
+                  if (isNaN(t) || t < 0 || t > 100) { toast.error("Enter a number between 0 and 100"); return; }
+                  setAlertThreshold.mutate({ threshold: t, enabled: alertConfig.data?.enabled ?? true });
+                }}>
+                Save threshold
+              </Button>
+              <Button size="sm" variant="secondary"
+                disabled={checkAlert.isPending}
+                onClick={() => checkAlert.mutate()}>
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${checkAlert.isPending ? "animate-spin" : ""}`} />
+                Check now
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground mt-3">
+              The owner will receive an in-app notification when the portfolio collection rate drops below the threshold. Alerts are rate-limited to once per 24 hours.
+            </p>
+          </CardContent>
+        )}
       </Card>
 
       {data && (

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useLocation, useParams } from "wouter";
+import { useLocation, useParams, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -93,6 +93,8 @@ export default function DealDetail() {
   const { id } = useParams<{ id: string }>();
   const dealId = parseInt(id!, 10);
   const [, navigate] = useLocation();
+  const search = useSearch();
+  const initialTab = new URLSearchParams(search).get("tab") ?? "overview";
   const [noteContent, setNoteContent] = useState("");
   const [newCondition, setNewCondition] = useState({ title: "", description: "", conditionType: "ptd" as "ptd" | "ptc" | "ptp" });
   const [newDoc, setNewDoc] = useState({ name: "", documentType: "borrower_document" });
@@ -490,7 +492,7 @@ export default function DealDetail() {
         );
       })()}
       {/* Main Tabs */}
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue={initialTab}>
         <TabsList className="mb-4">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="conditions">

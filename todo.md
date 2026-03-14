@@ -2971,3 +2971,13 @@
 - [ ] Period comparison delta arrows on Reminder Analytics stat cards
 - [ ] Webhook event type filter dropdown in IntegrationSettings
 - [ ] Date-range picker persistence via localStorage in Reminder Analytics
+
+## Sprint 30 — Fee Defaults Last Updated UI, Fee Analytics Deep-link, Collection Rate Alert
+- [x] Frontend: Fee defaults dialog — updatedAt + updatedByName already live in TenantConfig FeeDefaultRow
+- [x] Frontend: Fee Analytics top-deals table — clicking a row navigates to /deals/{id}?tab=fees
+- [x] Frontend: DealDetail reads ?tab= URL param to open the correct tab on load
+- [x] Frontend: Fee Analytics — Collection Rate Alert settings panel (threshold input, enable/disable toggle, Check Now button, last-alerted status)
+- [x] Backend: getFeeCollectionAlertThreshold procedure (reads from tenantSettings.settings JSON, default 70%)
+- [x] Backend: setFeeCollectionAlertThreshold procedure (saves threshold + enabled flag)
+- [x] Backend: checkAndAlertCollectionRate procedure (computes rate, fires notifyOwner if below threshold, 24h rate-limit)
+- [x] Sprint 30 tests: fee-collection-alert.test.ts — 26 tests passing (rate computation, alert logic, fmt helper, threshold validation)
