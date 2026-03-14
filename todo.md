@@ -2968,9 +2968,9 @@
 - [ ] Drill-down empty state in Reminder Analytics leaderboard
 
 ## UX Sprint — Delta Arrows, Event Filter, Date Persistence
-- [ ] Period comparison delta arrows on Reminder Analytics stat cards
-- [ ] Webhook event type filter dropdown in IntegrationSettings
-- [ ] Date-range picker persistence via localStorage in Reminder Analytics
+- [x] Period comparison delta arrows on Reminder Analytics stat cards
+- [x] Webhook event type filter dropdown in IntegrationSettings
+- [x] Date-range picker persistence via localStorage in Reminder Analytics
 
 ## Sprint 30 — Fee Defaults Last Updated UI, Fee Analytics Deep-link, Collection Rate Alert
 - [x] Frontend: Fee defaults dialog — updatedAt + updatedByName already live in TenantConfig FeeDefaultRow
@@ -2981,3 +2981,9 @@
 - [x] Backend: setFeeCollectionAlertThreshold procedure (saves threshold + enabled flag)
 - [x] Backend: checkAndAlertCollectionRate procedure (computes rate, fires notifyOwner if below threshold, 24h rate-limit)
 - [x] Sprint 30 tests: fee-collection-alert.test.ts — 26 tests passing (rate computation, alert logic, fmt helper, threshold validation)
+
+## Sprint 31 — UX Sprint Audit, Webhook Drawer, Fee Alert Cron
+- [x] UX Sprint: confirmed delta arrows, event type filter, date-range persistence all already implemented — todo.md updated
+- [x] Webhook event detail drawer: confirmed already fully built (Sheet with event type badge, envelope ID, timestamp, JSON payload, Copy JSON button)
+- [x] Daily cron: fee-collection-alert-cron.ts — runs at 08:00 AM daily, checks all tenants, fires notifyOwner when rate < threshold, 24h rate-limit, registered in server/_core/index.ts
+- [x] Sprint 31 tests: fee-collection-alert-cron.test.ts — 26 tests passing (fmt, computeCollectionRate, shouldAlert, notification content format)
