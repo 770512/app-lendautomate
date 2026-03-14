@@ -108,3 +108,12 @@ temp/
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# Drizzle migration snapshots (large JSON blobs, not needed for deployment)
+drizzle/meta/
+
+# Lighthouse CI reports
+.lighthouseci/
+
+# Manus internal logs
+.manus-logs/
