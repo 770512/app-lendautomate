@@ -124,6 +124,10 @@ export default function ReminderAnalytics() {
   const { refetch: fetchCsv } = trpc.esign.getAnalyticsCsv.useQuery(
     { startDate, endDate }, { enabled: false }
   );
+  const { data: leaderboardData, isLoading: leaderboardLoading } = trpc.esign.getSnoozeLeaderboard.useQuery(
+    { startDate, endDate, limit: 10 },
+    { staleTime: 60_000, enabled: !!startDate }
+  );
 
   const totalManual = useMemo(
     () => data?.dailyVolume.reduce((s, d) => s + ((d as any).manual ?? 0), 0) ?? 0,
@@ -533,6 +537,80 @@ export default function ReminderAnalytics() {
             })()}
         </CardContent>
       </Card>
+
+      {/* Snooze Leaderboard */}
+      {(hasSnoozeData || leaderboardLoading) && (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <BellOff className="w-4 h-4 text-amber-500" />
+              <CardTitle className="text-base">Most-Snoozed Envelopes</CardTitle>
+              <Badge variant="secondary" className="ml-auto text-xs">
+                {dateRange.from ? format(dateRange.from, "MMM d") : ""}–{dateRange.to ? format(dateRange.to, "MMM d, yyyy") : ""}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Envelopes ranked by total snooze events in the selected period.
+            </p>
+          </CardHeader>
+          <CardContent className="pt-0">
+            {leaderboardLoading ? (
+              <div className="space-y-2">
+                {[...Array(5)].map((_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
+                ))}
+              </div>
+            ) : !leaderboardData?.items?.length ? (
+              <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
+                <BellRing className="w-8 h-8 mb-2 opacity-30" />
+                <p className="text-sm">No snooze events recorded in this period.</p>
+                <p className="text-xs mt-1">Snooze events appear when signers dismiss a reminder notification.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2 pr-4 text-muted-foreground font-medium w-8">#</th>
+                      <th className="text-left py-2 pr-4 text-muted-foreground font-medium">Envelope Subject</th>
+                      <th className="text-left py-2 pr-4 text-muted-foreground font-medium hidden sm:table-cell">Envelope ID</th>
+                      <th className="text-right py-2 text-muted-foreground font-medium">Snooze Count</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaderboardData.items.map((item, idx) => (
+                      <tr key={item.envelopeId} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 pr-4">
+                          <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold ${
+                            idx === 0 ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400" :
+                            idx === 1 ? "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300" :
+                            idx === 2 ? "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400" :
+                            "text-muted-foreground"
+                          }`}>
+                            {idx + 1}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          <p className="font-medium line-clamp-1">{item.envelopeSubject}</p>
+                        </td>
+                        <td className="py-2.5 pr-4 hidden sm:table-cell">
+                          <span className="font-mono text-xs text-muted-foreground">{item.envelopeId}</span>
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <span className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400">
+                            <BellOff className="w-3.5 h-3.5" />
+                            {item.snoozeCount}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {data && (
         <p className="text-xs text-muted-foreground text-right">

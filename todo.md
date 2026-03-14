@@ -1425,10 +1425,10 @@
 - [x] Backend: resendEscalationEmail procedure (resets escalationSentAt, fires email again)
 - [x] Backend: getHighResistanceEnvelopes procedure (reminderCount >= threshold, escalationSentAt null)
 - [x] Backend: getSnoozeLeaderboard procedure (top 5 most-snoozed envelopes in date range)
-- [ ] Frontend: E-Sign Queue — escalation tooltip showing last sent date on Final Notice badge
-- [ ] Frontend: E-Sign Queue — Re-send Final Notice dropdown action
-- [ ] Frontend: Dashboard — High Resistance widget
-- [ ] Frontend: Reminder Analytics — snooze leaderboard table below snooze summary cards
+- [x] Frontend: E-Sign Queue — escalation tooltip showing last sent date on Final Notice badge
+- [x] Frontend: E-Sign Queue — Re-send Final Notice dropdown action
+- [x] Frontend: Dashboard — High Resistance widget
+- [x] Frontend: Reminder Analytics — snooze leaderboard table below snooze summary cards
 - [x] Sprint 27 tests: 737+ passing, zero TS errors
 
 ## Sprint 29 — Fee Collection Receipt, Fee Analytics, Fee Defaults Versioning
