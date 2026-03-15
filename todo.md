@@ -3297,3 +3297,12 @@
 - [x] Frontend: Preview Email dialog with rendered HTML email body (dangerouslySetInnerHTML)
 - [x] Frontend: To: and Subject: metadata shown in preview dialog
 - [x] Frontend: Approve & Send Email button inside preview dialog for one-click approval
+
+## Sprint: Real-Time WebSocket Notifications
+
+- [x] Fix broken getWebSocketInstance alias (was getWebSocketServer) — root cause of silent broadcast failures
+- [x] Wire onNotification callback in NotificationBell — invalidates queries + plays sound + shows toast on notification:new
+- [x] Notification sound playback via Web Audio API (oscillator tone, respects sound preference)
+- [x] Browser push permission request UI in notification preferences panel
+- [x] Wire trpc.lenderPush.subscribe after push permission granted
+- [x] Digest cron confirmed started in server entry point

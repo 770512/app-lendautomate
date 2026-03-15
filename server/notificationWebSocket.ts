@@ -167,6 +167,13 @@ export function getWebSocketServer(): SocketIOServer | null {
 }
 
 /**
+ * Alias for getWebSocketServer — used by notificationDeliveryPipeline.ts
+ */
+export function getWebSocketInstance(): SocketIOServer | null {
+  return io;
+}
+
+/**
  * Broadcast notification to user
  */
 export function broadcastNotificationToUser(

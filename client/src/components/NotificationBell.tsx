@@ -308,6 +308,26 @@ function PreferencesPanel({
       <ScrollArea className="flex-1">
         <div className="px-4 py-4 space-y-6">
 
+          {/* Browser push notifications */}
+          <section>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold">Browser Push Notifications</h3>
+              <Switch
+                id="push-toggle"
+                checked={pushEnabled}
+                onCheckedChange={(v) => {
+                  if (v) requestPushPermission();
+                  else setPushEnabled(false);
+                }}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Receive notifications even when the app is not open.
+            </p>
+          </section>
+
+          <Separator />
+
           {/* Digest frequency */}
           <section>
             <h3 className="text-sm font-semibold mb-3">Email Digest</h3>
@@ -489,7 +509,61 @@ export function NotificationBell() {
   const [showArchived, setShowArchived] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(loadNotifPrefs);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [pushEnabled, setPushEnabled] = useState(false);
   const utils = trpc.useUtils();
+
+  // Sound preference from server
+  const { data: soundPref } = trpc.notificationSounds.getSoundPreference.useQuery();
+  useEffect(() => {
+    if (soundPref) setSoundEnabled(soundPref.enabled !== false);
+  }, [soundPref]);
+
+  // Push subscription mutation
+  const savePushSubscription = trpc.lenderPush.subscribe.useMutation();
+
+  // Play notification sound
+  const playSound = useCallback(() => {
+    if (!soundEnabled) return;
+    try {
+      const ctx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.4);
+    } catch { /* audio not available */ }
+  }, [soundEnabled]);
+
+  // Request browser push permission and save subscription
+  const requestPushPermission = useCallback(async () => {
+    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const { data: vapidData } = await utils.lenderPush.getVapidPublicKey.fetch();
+      const vapidKey = vapidData?.vapidPublicKey ?? "";
+      if (!vapidKey) return;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: vapidKey,
+      });
+      const subJson = sub.toJSON();
+      await savePushSubscription.mutateAsync({
+        endpoint: subJson.endpoint ?? "",
+        p256dh: subJson.keys?.p256dh ?? "",
+        auth: subJson.keys?.auth ?? "",
+      });
+      setPushEnabled(true);
+      toast.success("Browser push notifications enabled");
+    } catch { /* push not available */ }
+  }, [utils, savePushSubscription]);
 
   // Sync digestFrequency from server on mount (login) — NOT gated on drawer open.
   // This ensures a lender on a new device sees their server-saved digest setting
@@ -578,7 +652,23 @@ export function NotificationBell() {
   // two quiet-hours windows end close together), the previous toast is dismissed
   // and replaced by the new one rather than stacking two identical toasts.
   const WAKE_TOAST_ID = "notification-wake";
+  const NEW_NOTIF_TOAST_ID = "notification-new";
   const { isReconnecting } = useNotificationWebSocket({
+    onNotification: useCallback((notification) => {
+      // Invalidate queries so the bell count and list update instantly
+      utils.notificationCenter.getNotificationsFull.invalidate();
+      utils.notificationCenter.getUnreadCount.invalidate();
+      // Play sound
+      playSound();
+      // Show a toast
+      toast.dismiss(NEW_NOTIF_TOAST_ID);
+      toast.info(notification.title || "New notification", {
+        id: NEW_NOTIF_TOAST_ID,
+        description: notification.message,
+        duration: 5000,
+        action: { label: "View", onClick: () => setOpen(true) },
+      });
+    }, [utils, playSound]),
     onWake: useCallback((payload) => {
       utils.notificationCenter.getNotificationsFull.invalidate();
       utils.notificationCenter.getUnreadCount.invalidate();

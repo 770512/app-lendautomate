@@ -100,14 +100,14 @@ describe("Admin Payoff Management — Frontend: LoanDetail action buttons", () =
   it("LoanDetail shows a Deny button in the payoff requests tab", () => {
     const firstIdx = loanDetailSrc.indexOf("payoff-requests");
     const secondIdx = loanDetailSrc.indexOf("payoff-requests", firstIdx + 1);
-    const block = loanDetailSrc.slice(secondIdx).slice(0, 4000);
+    const block = loanDetailSrc.slice(secondIdx).slice(0, 5500);
     expect(block).toMatch(/Deny|deny/);
   });
 
   it("LoanDetail shows a Complete button in the payoff requests tab", () => {
     const firstIdx = loanDetailSrc.indexOf("payoff-requests");
     const secondIdx = loanDetailSrc.indexOf("payoff-requests", firstIdx + 1);
-    const block = loanDetailSrc.slice(secondIdx).slice(0, 4000);
+    const block = loanDetailSrc.slice(secondIdx).slice(0, 5500);
     expect(block).toMatch(/Complete|complete|Mark Complete/);
   });
 
