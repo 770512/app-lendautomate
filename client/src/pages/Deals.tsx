@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert, Sparkles,
-  Activity,
+  Activity, Users2,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { useMemo } from "react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
@@ -146,6 +147,13 @@ export default function Deals() {
     { dealIds },
     { enabled: dealIds.length > 0, staleTime: 60_000 }
   );
+
+  // Fetch deal IDs that have a shared Copilot conversation
+  const { data: sharedLoanIdsRaw = [] } = trpc.copilot.getSharedConversationLoanIds.useQuery(
+    undefined,
+    { staleTime: 60_000 }
+  );
+  const sharedLoanIds = useMemo(() => new Set(sharedLoanIdsRaw), [sharedLoanIdsRaw]);
 
   // Pipeline summary stats
   const pipelineMap = Object.fromEntries((pipeline ?? []).map(p => [p.stage, p.count]));
@@ -371,6 +379,21 @@ export default function Deals() {
                         {deal.borrowerFirstName} {deal.borrowerLastName}
                       </p>
                       <span className="text-xs text-muted-foreground font-mono">{deal.loanNumber}</span>
+                      {sharedLoanIds.has(deal.id) && (
+                        <TooltipProvider delayDuration={200}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400 font-medium shrink-0">
+                                <Users2 className="w-2.5 h-2.5" />
+                                Shared
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              A colleague shared a Copilot conversation on this deal
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
                       {deal.propertyAddress && (
@@ -513,6 +536,34 @@ export default function Deals() {
 // ─── Score Sparkline ──────────────────────────────────────────────────────────
 interface SparkPoint { score: number; recommendation: string; createdAt: string }
 
+function SparkDot({ cx, cy, r, fill, point }: {
+  cx: number; cy: number; r: number; fill: string; point: SparkPoint;
+}) {
+  const label = `${point.score.toFixed(1)}% · ${point.recommendation} · ${new Date(point.createdAt).toLocaleDateString()}`;
+  const size = r * 2 + 4;
+  return (
+    <TooltipProvider delayDuration={100}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* foreignObject wraps a real DOM element so Radix Tooltip works inside SVG */}
+          <foreignObject x={cx - size / 2} y={cy - size / 2} width={size} height={size} style={{ overflow: "visible" }}>
+            <div
+              style={{
+                width: size,
+                height: size,
+                borderRadius: "50%",
+                background: fill,
+                cursor: "pointer",
+              }}
+            />
+          </foreignObject>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 function ScoreSparkline({ points }: { points: SparkPoint[] }) {
   if (points.length === 0) {
     return (
@@ -536,22 +587,23 @@ function ScoreSparkline({ points }: { points: SparkPoint[] }) {
     .map((s, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(s).toFixed(1)}`)
     .join(" ");
 
-  const latest = points[points.length - 1];
-  const dotColor =
-    latest.recommendation === "approve" ? "#22c55e"
-    : latest.recommendation === "conditional" ? "#eab308"
-    : "#ef4444";
-
-  const latestX = toX(scores.length - 1);
-  const latestY = toY(latest.score);
+  const getDotColor = (rec: string) =>
+    rec === "approve" ? "#22c55e" : rec === "conditional" ? "#eab308" : "#ef4444";
 
   return (
-    <div title={`AI Score trend · Latest: ${latest.score.toFixed(1)}%`}>
-      <svg width={W} height={H} className="overflow-visible">
-        <path d={pathD} fill="none" stroke="currentColor" strokeWidth="1.5"
-          className="text-muted-foreground/50" strokeLinejoin="round" strokeLinecap="round" />
-        <circle cx={latestX} cy={latestY} r="3" fill={dotColor} />
-      </svg>
-    </div>
+    <svg width={W} height={H} className="overflow-visible">
+      <path d={pathD} fill="none" stroke="currentColor" strokeWidth="1.5"
+        className="text-muted-foreground/50" strokeLinejoin="round" strokeLinecap="round" />
+      {points.map((pt, i) => (
+        <SparkDot
+          key={i}
+          cx={toX(i)}
+          cy={toY(pt.score)}
+          r={i === points.length - 1 ? 3.5 : 2.5}
+          fill={getDotColor(pt.recommendation)}
+          point={pt}
+        />
+      ))}
+    </svg>
   );
 }

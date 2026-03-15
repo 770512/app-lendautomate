@@ -1512,16 +1512,35 @@ export default function FeeAnalytics() {
       {activeTab === "history" && (
         <Card>
           <CardHeader className="pb-3">
+            {/* Stats bar */}
+            {receiptLog.data && receiptLog.data.length > 0 && (() => {
+              const totalSent = receiptLog.data.filter(r => r.sent).length;
+              const totalFailed = receiptLog.data.filter(r => !r.sent).length;
+              const total = receiptLog.data.length;
+              const failRate = total > 0 ? Math.round((totalFailed / total) * 100) : 0;
+              return (
+                <div className="flex gap-3 mb-3">
+                  <div className="flex-1 bg-muted/40 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Total</p>
+                    <p className="text-lg font-bold text-foreground">{total}</p>
+                  </div>
+                  <div className="flex-1 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">Sent</p>
+                    <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{totalSent}</p>
+                  </div>
+                  <div className="flex-1 bg-red-50 dark:bg-red-950/30 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-red-600 dark:text-red-400 uppercase tracking-wide">Failed</p>
+                    <p className="text-lg font-bold text-red-700 dark:text-red-300">{totalFailed}</p>
+                  </div>
+                  <div className="flex-1 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400 uppercase tracking-wide">Fail Rate</p>
+                    <p className="text-lg font-bold text-amber-700 dark:text-amber-300">{failRate}%</p>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">Fee Receipt Log</CardTitle>
-                {receiptLog.data && (
-                  <span className="text-xs text-muted-foreground">
-                    ({receiptLog.data.filter(r => r.sent).length} sent,{" "}
-                    {receiptLog.data.filter(r => !r.sent).length} failed)
-                  </span>
-                )}
-              </div>
+              <CardTitle className="text-base">Fee Receipt Log</CardTitle>
               <div className="flex items-center gap-2 flex-wrap">
                 {/* Quick-select date presets */}
                 {["Last 7d", "Last 30d", "This month"].map(label => {
@@ -1569,7 +1588,7 @@ export default function FeeAnalytics() {
                   </Button>
                 )}
               </div>
-            </div>
+            </div>{/* end filter row */}
           </CardHeader>
           <CardContent className="pt-0">
             {receiptLog.isLoading ? (
@@ -1629,16 +1648,35 @@ export default function FeeAnalytics() {
       {activeTab === "reminders" && (
         <Card>
           <CardHeader className="pb-3">
+            {/* Stats bar */}
+            {reminderLog.data && reminderLog.data.length > 0 && (() => {
+              const totalSent = reminderLog.data.filter(r => r.sent).length;
+              const totalFailed = reminderLog.data.filter(r => !r.sent).length;
+              const total = reminderLog.data.length;
+              const failRate = total > 0 ? Math.round((totalFailed / total) * 100) : 0;
+              return (
+                <div className="flex gap-3 mb-3">
+                  <div className="flex-1 bg-muted/40 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Total</p>
+                    <p className="text-lg font-bold text-foreground">{total}</p>
+                  </div>
+                  <div className="flex-1 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">Sent</p>
+                    <p className="text-lg font-bold text-emerald-700 dark:text-emerald-300">{totalSent}</p>
+                  </div>
+                  <div className="flex-1 bg-red-50 dark:bg-red-950/30 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-red-600 dark:text-red-400 uppercase tracking-wide">Failed</p>
+                    <p className="text-lg font-bold text-red-700 dark:text-red-300">{totalFailed}</p>
+                  </div>
+                  <div className="flex-1 bg-amber-50 dark:bg-amber-950/30 rounded-lg px-3 py-2">
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400 uppercase tracking-wide">Fail Rate</p>
+                    <p className="text-lg font-bold text-amber-700 dark:text-amber-300">{failRate}%</p>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-base">Fee Reminder Log</CardTitle>
-                {reminderLog.data && (
-                  <span className="text-xs text-muted-foreground">
-                    ({reminderLog.data.filter(r => r.sent).length} sent,{" "}
-                    {reminderLog.data.filter(r => !r.sent).length} failed)
-                  </span>
-                )}
-              </div>
+              <CardTitle className="text-base">Fee Reminder Log</CardTitle>
               <div className="flex items-center gap-2 flex-wrap">
                 {/* Quick-select date presets */}
                 {["Last 7d", "Last 30d", "This month"].map(label => {
@@ -1686,7 +1724,7 @@ export default function FeeAnalytics() {
                   </Button>
                 )}
               </div>
-            </div>
+            </div>{/* end filter row */}
           </CardHeader>
           <CardContent className="pt-0">
             {reminderLog.isLoading ? (

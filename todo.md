@@ -3116,3 +3116,10 @@
 - [x] AI Scoring: portfolio comparison tab with chart (deal score vs tenant portfolio average)
 - [x] Deals list: score trend sparkline (last 5 runs per deal row)
 - [x] Reminder & Receipt Log: date-range quick-select presets, retry button for failed reminders, CSV export
+
+## Copilot + Log Stats + Sparkline Tooltip Sprint
+- [ ] Copilot: sharedWithTenant boolean on copilot_conversations, Shared badge on loan rows
+- [ ] Copilot: PDF export with copilot_export_logs audit table and server-side PDF generation
+- [ ] Copilot: searchConversations tRPC procedure + full-text search UI panel
+- [x] Reminder & Receipt Log: summary stats bar (total sent, total failed, failure rate %)
+- [x] Deals list: score sparkline hover tooltip (score, recommendation, date per dot)
