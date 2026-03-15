@@ -602,11 +602,11 @@
 - [x] Run migration for tax_forms table
 - [x] Backend: taxForms router (generate1098, generate1099, list, get, markFiled)
 - [ ] Backend: compute interest paid / proceeds from payment history
-- [ ] Frontend: TaxForms page (Admin → Tax Forms) with year filter and batch generation
-- [ ] Frontend: 1098 form preview with printable layout
-- [ ] Frontend: 1099-INT form preview with printable layout
-- [ ] Frontend: Tax Forms nav item in sidebar (Admin section)
-- [ ] Frontend: Tax summary widget on Loan Detail page
+- [x] Frontend: TaxForms page (Admin → Tax Forms) with year filter and batch generation
+- [x] Frontend: 1098 form preview with printable layout
+- [x] Frontend: 1099-INT form preview with printable layout
+- [x] Frontend: Tax Forms nav item in sidebar (Admin section)
+- [x] Frontend: Tax summary widget on Loan Detail page
 
 ## Sprint 6 — Rules-Based Credit Decisioning Engine
 - [x] Add credit_scorecards and scorecard_decisions tables to schema
@@ -614,7 +614,7 @@
 - [x] Backend: creditDecisioning router (scorecards CRUD, run decision, list decisions)
 - [x] Frontend: CreditDecisioning admin page (scorecard builder with rule editor)
 - [ ] Frontend: Decision result panel in DealDetail (score, recommendation, rule breakdown)
-- [ ] Frontend: Add Credit Decisioning nav item to Admin section
+- [x] Frontend: Add Credit Decisioning nav item to Admin section
 - [ ] Frontend: Add route /credit-decisioning to App.tsx
 
 ## Sprint 8 — KYC / Identity Verification
@@ -693,11 +693,11 @@
 - [ ] Frontend: "Generate Document" button in DealDetail Documents tab
 
 ### Tax Forms Frontend (Medium Priority)
-- [ ] Frontend: TaxForms.tsx — year filter, batch 1098/1099 generation, printable preview
-- [ ] Frontend: Tax summary widget on LoanDetail page
+- [x] Frontend: TaxForms.tsx — year filter, batch 1098/1099 generation, printable preview
+- [x] Frontend: Tax summary widget on LoanDetail page
 
 ### Credit Decisioning Decision Panel (Medium Priority)
-- [ ] Run migration for credit_scorecards and scorecard_decisions tables
+- [x] Run migration for credit_scorecards and scorecard_decisions tables
 - [ ] Frontend: Decision result panel in DealDetail (score, recommendation, rule breakdown)
 
 ### Product Fee Defaults (Medium Priority)
@@ -732,8 +732,8 @@
 - [ ] Frontend: Generate Document button in DealDetail
 
 ### Tax Forms Frontend (Medium Priority)
-- [ ] Frontend: TaxForms.tsx year filter + batch generation + printable preview
-- [ ] Frontend: Tax summary widget on LoanDetail
+- [x] Frontend: TaxForms.tsx year filter + batch generation + printable preview
+- [x] Frontend: Tax summary widget on LoanDetail
 
 ### Credit Decisioning Decision Panel (Medium Priority)
 - [ ] Run migration for credit decisioning tables
@@ -1016,16 +1016,16 @@
 - [ ] Email notification to lender on new borrower message
 - [ ] Email notification to borrower when lender sends message
 - [ ] Per-tenant borrowerPortalEnabled toggle in TenantConfig UI
-- [ ] BorrowerLogin checks borrowerPortalEnabled flag and shows "not available" if disabled
+- [x] BorrowerLogin checks borrowerPortalEnabled flag and shows "not available" if disabled
 - [ ] File upload validation: MIME type allowlist + 16MB size limit
 
 ### Sprint B: Login Improvements
-- [ ] Add otpCode + otpExpiresAt columns to borrower_sessions table
-- [ ] Add borrower.requestOtp procedure (generate + email 6-digit code)
-- [ ] Add borrower.verifyOtp procedure (validate + issue session token)
-- [ ] Add "Sign in with email" OTP tab to BorrowerLogin page
-- [ ] Add rememberMe flag to borrower.login (30-day token)
-- [ ] Update BorrowerLogin UI with "Remember me" checkbox
+- [x] Add otpCode + otpExpiresAt columns to borrower_sessions table
+- [x] Add borrower.requestOtp procedure (generate + email 6-digit code)
+- [x] Add borrower.verifyOtp procedure (validate + issue session token)
+- [x] Add "Sign in with email" OTP tab to BorrowerLogin page
+- [x] Add rememberMe flag to borrower.login (30-day token)
+- [x] Update BorrowerLogin UI with "Remember me" checkbox
 
 ### Sprint C: UX Enhancements
 - [ ] Next-payment due banner in Overview tab
@@ -1036,7 +1036,7 @@
 
 ### Sprint D: White-Label Branding
 - [ ] Add logoUrl to getDefaultTenant query response
-- [ ] Apply tenant name, logo, and primaryColor in BorrowerLogin + BorrowerPortal
+- [x] Apply tenant name, logo, and primaryColor in BorrowerLogin + BorrowerPortal
 - [ ] CSS custom property --portal-accent for brand colour
 
 ### Sprint E: Lender Inbox & Analytics
@@ -2438,7 +2438,7 @@
 - [ ] Integrate AIChatBox into DealDetail.tsx
 - [ ] Integrate AIChatBox into LoanDetail.tsx
 - [ ] Integrate AIChatBox into BrokerSubmissions.tsx
-- [ ] Integrate AIChatBox into CreditDecisioning.tsx
+- [x] Integrate AIChatBox into CreditDecisioning.tsx
 - [ ] Add context-aware prompts for each page
 
 ### Copilot Output Generation
@@ -2926,9 +2926,9 @@
 - [ ] Extend UI page if gaps found
 
 ### Borrower Portal OTP (TDD)
-- [ ] Write test suite: OTP generation (6-digit), expiry (10 min), rate-limiting (3 attempts), reuse prevention
-- [ ] Implement/verify OTP generation and verification logic in borrower router
-- [ ] Wire OTP handler to borrower portal login flow
+- [x] Write test suite: OTP generation (6-digit), expiry (10 min), rate-limiting (3 attempts), reuse prevention
+- [x] Implement/verify OTP generation and verification logic in borrower router
+- [x] Wire OTP handler to borrower portal login flow
 
 ### E-Sign Webhook HMAC Hardening (TDD)
 - [ ] Write test suite: valid HMAC passes, tampered body fails, missing header fails, wrong secret fails
@@ -2937,14 +2937,14 @@
 
 ## Follow-up Sprint — Dropbox Secret, Borrower Access Log, Snooze Overlay
 - [ ] Wire DROPBOX_SIGN_WEBHOOK_SECRET via secrets manager
-- [ ] Write borrower-access-log.test.ts (TDD RED)
-- [ ] Create borrower_access_log DB table + migration
-- [ ] Insert access log record inside verifyOtp procedure
-- [ ] Surface borrower access log in admin panel
+- [x] Write borrower-access-log.test.ts (TDD RED)
+- [x] Create borrower_access_log DB table + migration
+- [x] Insert access log record inside verifyOtp procedure
+- [x] Surface borrower access log in admin panel
 - [ ] Add snooze/clear-snooze overlay to Reminder Analytics daily volume chart
 
 ## Sprint — OTP Branding, Snooze Card, Webhook Live Test
-- [ ] Add senderName field to Borrower Portal integration catalogue
+- [x] Add senderName field to Borrower Portal integration catalogue
 - [ ] Wire senderName into OTP send helper (SMS From: field)
 - [x] Add snooze summary stat card to Reminder Analytics (snooze vs clear ratio)
 - [x] Add Send Test Event button to Dropbox Sign integration panel

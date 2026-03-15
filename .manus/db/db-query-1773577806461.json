@@ -1,0 +1,25 @@
+{
+  "query": "SHOW TABLES LIKE 'borrower_access_log'; SHOW TABLES LIKE 'borrower_otp_codes'; SHOW TABLES LIKE 'borrower_sessions';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'borrower_access_log'; SHOW TABLES LIKE 'borrower_otp_codes'; SHOW TABLES LIKE 'borrower_sessions';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_access_log)": "borrower_access_log"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_access_log)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_otp_codes)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_access_log)": "borrower_otp_codes"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_access_log)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_sessions)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_access_log)": "borrower_sessions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_access_log)\nborrower_access_log\nTables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_otp_codes)\nborrower_otp_codes\nTables_in_oG9uRagPPwPnvxmgfgDpwX (borrower_sessions)\nborrower_sessions\n",
+  "stderr": "",
+  "execution_time_ms": 2028
+}

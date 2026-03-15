@@ -4,6 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { creditScorecards, scorecardDecisions, deals } from "../../drizzle/schema";
 import { eq, and, desc, isNull } from "drizzle-orm";
+import { invokeLLM } from "../_core/llm";
 
 // ─── Rule Schema ──────────────────────────────────────────────────────────────
 const ruleSchema = z.object({
@@ -360,5 +361,74 @@ export const creditDecisioningRouter = router({
         .where(and(...conditions))
         .orderBy(desc(scorecardDecisions.createdAt))
         .limit(input.limit);
+    }),
+
+  // ─── AI Chat (AIChatBox integration) ─────────────────────────────────────────
+  /**
+   * AI assistant for credit decisioning questions.
+   * Accepts a conversation history and optional context (dealId / scorecardId),
+   * prepends a credit-decisioning system prompt, and returns the LLM response.
+   */
+  chat: protectedProcedure
+    .input(
+      z.object({
+        messages: z.array(
+          z.object({
+            role: z.enum(["user", "assistant", "system"]),
+            content: z.string().min(1),
+          })
+        ).min(1),
+        dealId: z.number().int().optional(),
+        scorecardId: z.number().int().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      // Build optional context snippets
+      let contextSnippet = "";
+      const db = await getDb();
+      if (db && (input.dealId || input.scorecardId)) {
+        if (input.dealId) {
+          const [deal] = await db
+            .select({ id: deals.id, stage: deals.stage, loanAmount: deals.loanAmount, propertyType: deals.propertyType })
+            .from(deals)
+            .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, ctx.user.tenantId)))
+            .limit(1);
+          if (deal) {
+            contextSnippet += `\nDeal context: ID=${deal.id}, Stage=${deal.stage}, LoanAmount=${deal.loanAmount ?? "N/A"}, PropertyType=${deal.propertyType ?? "N/A"}.`;
+          }
+        }
+        if (input.scorecardId) {
+          const [sc] = await db
+            .select({ id: creditScorecards.id, name: creditScorecards.name, thresholds: creditScorecards.thresholds })
+            .from(creditScorecards)
+            .where(and(eq(creditScorecards.id, input.scorecardId), eq(creditScorecards.tenantId, ctx.user.tenantId)))
+            .limit(1);
+          if (sc) {
+            const thresholds = sc.thresholds as { approve?: number; conditional?: number } | null;
+            contextSnippet += `\nScorecard context: "${sc.name}" (ID=${sc.id}), Approve threshold=${thresholds?.approve ?? 80}%, Conditional threshold=${thresholds?.conditional ?? 60}%.`;
+          }
+        }
+      }
+
+      const systemPrompt = `You are an expert credit analyst assistant for a private lending platform.\nYour role is to help loan officers understand credit decisioning rules, scorecard logic, LTV/DSCR calculations, and underwriting best practices for private/hard-money loans.\nBe concise, precise, and cite specific thresholds when relevant.${contextSnippet}`;
+
+      // Filter out any existing system messages from the history to avoid duplication
+      const userMessages = input.messages.filter((m) => m.role !== "system");
+
+      const response = await invokeLLM({
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...userMessages,
+        ],
+      });
+
+      const assistantContent =
+        (response as any)?.choices?.[0]?.message?.content ??
+        (response as any)?.content ??
+        "I'm sorry, I couldn't generate a response. Please try again.";
+
+      return { content: assistantContent as string };
     }),
 });

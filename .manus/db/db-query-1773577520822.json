@@ -1,0 +1,19 @@
+{
+  "query": "SHOW TABLES LIKE 'credit_scorecards'; SHOW TABLES LIKE 'scorecard_decisions';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'credit_scorecards'; SHOW TABLES LIKE 'scorecard_decisions';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (credit_scorecards)": "credit_scorecards"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (credit_scorecards)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (scorecard_decisions)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (credit_scorecards)": "scorecard_decisions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (credit_scorecards)\ncredit_scorecards\nTables_in_oG9uRagPPwPnvxmgfgDpwX (scorecard_decisions)\nscorecard_decisions\n",
+  "stderr": "",
+  "execution_time_ms": 1815
+}

@@ -13,10 +13,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import {
   Plus, Trash2, Edit2, CheckCircle2, XCircle, AlertTriangle,
-  Zap, Star, ToggleLeft, ToggleRight, ChevronDown, ChevronUp,
+  Zap, Star, ToggleLeft, ToggleRight, ChevronDown, ChevronUp, Bot,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import { AIChatBox, type Message } from "@/components/AIChatBox";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Rule = {
@@ -352,11 +353,12 @@ export default function CreditDecisioning() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<Scorecard | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
-
+  const [chatMessages, setChatMessages] = useState<Message[]>([]);
   const { data: scorecards = [], refetch } = trpc.creditDecisioning.listScorecards.useQuery();
   const seedMut = trpc.creditDecisioning.seedDefault.useMutation();
   const deleteMut = trpc.creditDecisioning.deleteScorecard.useMutation();
   const updateMut = trpc.creditDecisioning.updateScorecard.useMutation();
+  const chatMut = trpc.creditDecisioning.chat.useMutation();;
 
   const handleSeedDefault = async () => {
     const res = await seedMut.mutateAsync();
@@ -533,6 +535,41 @@ export default function CreditDecisioning() {
           })}
         </div>
       )}
+
+      {/* AI Credit Analyst Assistant */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Bot className="h-4 w-4 text-primary" />
+            AI Credit Analyst
+          </CardTitle>
+          <CardDescription>
+            Ask questions about scorecard rules, LTV/DSCR thresholds, or underwriting best practices.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <AIChatBox
+            messages={chatMessages}
+            isLoading={chatMut.isPending}
+            placeholder="Ask about LTV limits, DSCR requirements, hard stop rules…"
+            height={420}
+            onSendMessage={async (content) => {
+              const userMsg: Message = { role: "user", content };
+              const nextMessages = [...chatMessages, userMsg];
+              setChatMessages(nextMessages);
+              try {
+                const res = await chatMut.mutateAsync({ messages: nextMessages });
+                setChatMessages([
+                  ...nextMessages,
+                  { role: "assistant", content: res.content },
+                ]);
+              } catch (e: unknown) {
+                toast.error(e instanceof Error ? e.message : "AI assistant error");
+              }
+            }}
+          />
+        </CardContent>
+      </Card>
 
       {/* Editor Dialog */}
       <ScorecardEditorDialog
