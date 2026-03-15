@@ -17,8 +17,9 @@ import {
 import { getDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
+  borrowerSubmittedDocs, paymentTransactions,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc } from "drizzle-orm";
+import { eq, and, desc, asc, sql, sum } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
@@ -350,6 +351,210 @@ export const borrowerRouter = router({
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
       return getBorrowerTransactions(session.loanId, session.tenantId);
+    }),
+
+  // ── Loan Status Overview ─────────────────────────────────────────────────────
+  getLoanStatus: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [loan] = await db.select({
+        id: loans.id,
+        status: loans.status,
+        currentPrincipal: loans.currentPrincipal,
+        originalPrincipal: loans.originalPrincipal,
+        maturityDate: loans.maturityDate,
+        fundedDate: loans.fundedDate,
+        interestRate: loans.interestRate,
+        termMonths: loans.termMonths,
+      }).from(loans)
+        .where(and(eq(loans.id, session.loanId), eq(loans.tenantId, session.tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+      // Compute totals from transactions
+      const txRows = await db.select({
+        allocatedPrincipal: paymentTransactions.allocatedPrincipal,
+        allocatedInterest: paymentTransactions.allocatedInterest,
+        allocatedFees: paymentTransactions.allocatedFees,
+      }).from(paymentTransactions)
+        .where(and(
+          eq(paymentTransactions.loanId, session.loanId),
+          eq(paymentTransactions.tenantId, session.tenantId),
+          sql`${paymentTransactions.status} IN ('posted')`,
+        ));
+      const totalPrincipalPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedPrincipal ?? 0)), 0);
+      const totalInterestPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedInterest ?? 0)), 0);
+      const totalFeesPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedFees ?? 0)), 0);
+      const totalPaid = totalPrincipalPaid + totalInterestPaid + totalFeesPaid;
+      const now = Date.now();
+      const maturityMs = loan.maturityDate ? new Date(loan.maturityDate).getTime() : null;
+      const daysUntilMaturity = maturityMs ? Math.ceil((maturityMs - now) / (1000 * 60 * 60 * 24)) : null;
+      const originalPrincipal = parseFloat(String(loan.originalPrincipal ?? 0));
+      const currentPrincipal = parseFloat(String(loan.currentPrincipal ?? 0));
+      const principalPaidPct = originalPrincipal > 0 ? Math.min(100, ((originalPrincipal - currentPrincipal) / originalPrincipal) * 100) : 0;
+      return {
+        status: loan.status,
+        currentPrincipal,
+        originalPrincipal,
+        outstandingBalance: currentPrincipal,
+        maturityDate: loan.maturityDate,
+        daysUntilMaturity,
+        fundedDate: loan.fundedDate,
+        interestRate: loan.interestRate,
+        termMonths: loan.termMonths,
+        totalPaid,
+        totalPrincipalPaid,
+        totalInterestPaid,
+        totalFeesPaid,
+        principalPaidPct,
+      };
+    }),
+
+  getPayoffQuote: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      asOfDate: z.string().optional(), // ISO date string, defaults to today
+    }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [loan] = await db.select({
+        currentPrincipal: loans.currentPrincipal,
+        interestRate: loans.interestRate,
+        maturityDate: loans.maturityDate,
+        loanNumber: loans.loanNumber,
+      }).from(loans)
+        .where(and(eq(loans.id, session.loanId), eq(loans.tenantId, session.tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+      const principal = parseFloat(String(loan.currentPrincipal ?? 0));
+      const annualRate = parseFloat(String(loan.interestRate ?? 0)) / 100;
+      const dailyRate = annualRate / 365;
+      const perDiem = principal * dailyRate;
+      // Good-through date: 10 days from asOfDate (or today)
+      const baseDate = input.asOfDate ? new Date(input.asOfDate) : new Date();
+      const goodThroughDate = new Date(baseDate);
+      goodThroughDate.setDate(goodThroughDate.getDate() + 10);
+      const daysAccruing = 10;
+      const payoffAmount = principal + perDiem * daysAccruing;
+      return {
+        payoffAmount: Math.round(payoffAmount * 100) / 100,
+        perDiem: Math.round(perDiem * 100) / 100,
+        goodThroughDate: goodThroughDate.toISOString(),
+        currentPrincipal: principal,
+        asOfDate: baseDate.toISOString(),
+        loanNumber: loan.loanNumber,
+      };
+    }),
+
+  // ── Payment History ───────────────────────────────────────────────────────────
+  getPaymentSummary: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return { totalPaid: 0, totalPrincipalPaid: 0, totalInterestPaid: 0, totalFeesPaid: 0, paymentCount: 0 };
+      const rows = await db.select({
+        amount: paymentTransactions.amount,
+        allocatedPrincipal: paymentTransactions.allocatedPrincipal,
+        allocatedInterest: paymentTransactions.allocatedInterest,
+        allocatedFees: paymentTransactions.allocatedFees,
+      }).from(paymentTransactions)
+        .where(and(
+          eq(paymentTransactions.loanId, session.loanId),
+          eq(paymentTransactions.tenantId, session.tenantId),
+          sql`${paymentTransactions.status} IN ('posted')`,
+        ));
+      const totalPrincipalPaid = rows.reduce((s, r) => s + parseFloat(String(r.allocatedPrincipal ?? 0)), 0);
+      const totalInterestPaid = rows.reduce((s, r) => s + parseFloat(String(r.allocatedInterest ?? 0)), 0);
+      const totalFeesPaid = rows.reduce((s, r) => s + parseFloat(String(r.allocatedFees ?? 0)), 0);
+      const totalPaid = rows.reduce((s, r) => s + parseFloat(String(r.amount ?? 0)), 0);
+      return {
+        totalPaid: Math.round(totalPaid * 100) / 100,
+        totalPrincipalPaid: Math.round(totalPrincipalPaid * 100) / 100,
+        totalInterestPaid: Math.round(totalInterestPaid * 100) / 100,
+        totalFeesPaid: Math.round(totalFeesPaid * 100) / 100,
+        paymentCount: rows.length,
+      };
+    }),
+
+  getTransactionsCsv: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const rows = await getBorrowerTransactions(session.loanId, session.tenantId);
+      const header = "Date,Type,Method,Amount,Principal,Interest,Fees,Status,Reference";
+      const lines = rows.map(r => [
+        r.paymentDate ? new Date(r.paymentDate).toLocaleDateString("en-US") : "",
+        r.transactionType.replace(/_/g, " "),
+        r.paymentMethod,
+        r.amount,
+        r.allocatedPrincipal ?? 0,
+        r.allocatedInterest ?? 0,
+        r.allocatedFees ?? 0,
+        r.status,
+        r.referenceNumber ?? "",
+      ].join(","));
+      const csv = [header, ...lines].join("\n");
+      const filename = `payment-history-loan-${session.loanId}.csv`;
+      return { csv, filename };
+    }),
+
+  // ── Document Upload: borrower-initiated ────────────────────────────────────
+  submitDocument: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      documentType: z.string().min(1).max(100),
+      documentName: z.string().min(1).max(300),
+      fileName: z.string().min(1).max(300),
+      mimeType: z.string().min(1).max(100),
+      fileBase64: z.string().min(1),
+      fileSize: z.number().int().positive().max(16 * 1024 * 1024, { message: "File must be 16 MB or smaller." }),
+    }))
+    .mutation(async ({ input }) => {
+      if (!ALLOWED_MIME_TYPES.has(input.mimeType.toLowerCase())) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: `File type "${input.mimeType}" is not allowed. Please upload a PDF, JPEG, PNG, or WebP file.` });
+      }
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const fileBuffer = Buffer.from(input.fileBase64, "base64");
+      const fileKey = `borrower-submitted/${session.tenantId}/${session.loanId}/${randomSuffix()}-${input.fileName}`;
+      const { url: fileUrl } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      await db.insert(borrowerSubmittedDocs).values({
+        loanId: session.loanId,
+        tenantId: session.tenantId,
+        documentType: input.documentType,
+        documentName: input.documentName,
+        fileUrl,
+        fileKey,
+        fileName: input.fileName,
+        fileMimeType: input.mimeType,
+        fileSize: input.fileSize,
+        status: "submitted",
+      });
+      await notifyOwner({
+        title: "Borrower Submitted a Document",
+        content: `A borrower has proactively submitted "${input.documentName}" (${input.documentType}) for loan #${session.loanId}. Please review it in the Borrower Portal tab.`,
+      }).catch(() => {/* non-critical */});
+      return { success: true, fileUrl };
+    }),
+
+  getMyDocuments: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select().from(borrowerSubmittedDocs)
+        .where(and(
+          eq(borrowerSubmittedDocs.loanId, session.loanId),
+          eq(borrowerSubmittedDocs.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(borrowerSubmittedDocs.createdAt));
     }),
 
   getDocRequests: publicProcedure

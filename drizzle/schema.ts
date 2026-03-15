@@ -3748,3 +3748,28 @@ export const bulkStatementJobs = mysqlTable("bulk_statement_jobs", {
 ]);
 export type BulkStatementJob = typeof bulkStatementJobs.$inferSelect;
 export type InsertBulkStatementJob = typeof bulkStatementJobs.$inferInsert;
+
+// ─── Borrower Portal: Borrower-Initiated Document Submissions ─────────────────
+// Tracks documents proactively submitted by borrowers (not in response to a lender request).
+export const borrowerSubmittedDocs = mysqlTable("borrower_submitted_docs", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  documentType: varchar("documentType", { length: 100 }).notNull(), // e.g. "insurance", "tax_return", "bank_statement", "other"
+  documentName: varchar("documentName", { length: 300 }).notNull(),
+  fileUrl: text("fileUrl").notNull(),
+  fileKey: text("fileKey").notNull(),
+  fileName: varchar("fileName", { length: 300 }).notNull(),
+  fileMimeType: varchar("fileMimeType", { length: 100 }).notNull(),
+  fileSize: int("fileSize").notNull(),
+  status: mysqlEnum("status", ["submitted", "under_review", "accepted", "rejected"]).default("submitted").notNull(),
+  reviewNote: text("reviewNote"),
+  reviewedAt: timestamp("reviewedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_borrower_submitted_docs_loanId").on(t.loanId),
+  index("idx_borrower_submitted_docs_tenantId").on(t.tenantId),
+]);
+export type BorrowerSubmittedDoc = typeof borrowerSubmittedDocs.$inferSelect;
+export type InsertBorrowerSubmittedDoc = typeof borrowerSubmittedDocs.$inferInsert;

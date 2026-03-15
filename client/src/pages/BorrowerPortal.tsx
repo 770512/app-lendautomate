@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -9,19 +9,25 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
-  Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap,
-} from "lucide-react"
-import { useHelpTemplate } from '@/hooks/useHelpTemplate';
-import { HelpSection } from '@/components/HelpSection';;
+  Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap, TrendingUp,
+  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye,
+} from "lucide-react";
+import { useHelpTemplate } from "@/hooks/useHelpTemplate";
+import { HelpSection } from "@/components/HelpSection";
 import { Bar, BarChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { toast } from "sonner";
 
+// ─── Formatters ───────────────────────────────────────────────────────────────
 function fmtCurrency(val: string | number | null | undefined) {
   const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
@@ -34,7 +40,13 @@ function fmtPct(val: string | number | null | undefined) {
   const n = typeof val === "string" ? parseFloat(val) : (val ?? 0);
   return `${n.toFixed(3)}%`;
 }
+function fmtFileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
+// ─── Status colour maps ───────────────────────────────────────────────────────
 const SCHEDULE_STATUS_COLORS: Record<string, string> = {
   paid: "bg-emerald-100 text-emerald-800",
   partial: "bg-amber-100 text-amber-800",
@@ -57,19 +69,53 @@ const DOC_STATUS_COLORS: Record<string, string> = {
   rejected: "bg-red-100 text-red-800",
   waived: "bg-gray-100 text-gray-600",
 };
+const SUBMITTED_DOC_STATUS_COLORS: Record<string, string> = {
+  submitted: "bg-blue-100 text-blue-800",
+  under_review: "bg-amber-100 text-amber-800",
+  accepted: "bg-emerald-100 text-emerald-800",
+  rejected: "bg-red-100 text-red-800",
+};
+
+const DOCUMENT_TYPES = [
+  { value: "insurance", label: "Insurance Certificate" },
+  { value: "tax_return", label: "Tax Return" },
+  { value: "bank_statement", label: "Bank Statement" },
+  { value: "property_appraisal", label: "Property Appraisal" },
+  { value: "title_report", label: "Title Report" },
+  { value: "renovation_update", label: "Renovation Update / Photos" },
+  { value: "income_verification", label: "Income Verification" },
+  { value: "entity_docs", label: "Entity / LLC Documents" },
+  { value: "other", label: "Other" },
+];
 
 export default function BorrowerPortal() {
-  const helpTemplate = useHelpTemplate('borrowers');
+  const helpTemplate = useHelpTemplate("borrowers");
   const [, navigate] = useLocation();
   const token = sessionStorage.getItem("borrower_token") ?? localStorage.getItem("borrower_token") ?? "";
   const [activeTab, setActiveTab] = useState("overview");
+
+  // Messages state
   const [msgBody, setMsgBody] = useState("");
   const [msgSubject, setMsgSubject] = useState("");
+
+  // Notifications
   const [showNotifications, setShowNotifications] = useState(false);
+
+  // Lender-requested doc upload
   const [uploadingId, setUploadingId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingUploadReqId, setPendingUploadReqId] = useState<number | null>(null);
-  const [payoffRequested, setPayoffRequested] = useState(false);
+
+  // Payoff quote
+  const [showPayoffQuote, setShowPayoffQuote] = useState(false);
+
+  // Borrower-initiated document upload
+  const [isDragging, setIsDragging] = useState(false);
+  const [submitDocType, setSubmitDocType] = useState("");
+  const [submitDocName, setSubmitDocName] = useState("");
+  const [submitDocFile, setSubmitDocFile] = useState<File | null>(null);
+  const submitFileRef = useRef<HTMLInputElement>(null);
+  const dragZoneRef = useRef<HTMLDivElement>(null);
 
   if (!token) {
     navigate("/borrower/login");
@@ -77,19 +123,35 @@ export default function BorrowerPortal() {
   }
 
   const utils = trpc.useUtils();
+
+  // ── Core data queries ──────────────────────────────────────────────────────
   const { data: loan, isLoading: loanLoading, error: loanError } = trpc.borrower.getLoanSummary.useQuery(
-    { token },
-    { retry: false }
+    { token }, { retry: false }
   );
   useEffect(() => {
     if (loanError) { sessionStorage.removeItem("borrower_token"); navigate("/borrower/login"); }
   }, [loanError]);
+
   const { data: schedule = [] } = trpc.borrower.getSchedule.useQuery({ token });
   const { data: transactions = [] } = trpc.borrower.getTransactions.useQuery({ token });
   const { data: docRequests = [] } = trpc.borrower.getDocRequests.useQuery({ token });
   const { data: messages = [] } = trpc.borrower.getMessages.useQuery({ token });
   const { data: notifications = [] } = trpc.borrower.getNotifications.useQuery({ token });
 
+  // ── New self-service queries ───────────────────────────────────────────────
+  const { data: loanStatus } = trpc.borrower.getLoanStatus.useQuery({ token });
+  const { data: payoffQuote } = trpc.borrower.getPayoffQuote.useQuery(
+    { token },
+    { enabled: showPayoffQuote }
+  );
+  const { data: paymentSummary } = trpc.borrower.getPaymentSummary.useQuery({ token });
+  const { data: myDocuments = [] } = trpc.borrower.getMyDocuments.useQuery({ token });
+  const { data: txCsvData } = trpc.borrower.getTransactionsCsv.useQuery(
+    { token },
+    { enabled: false }
+  );
+
+  // ── Mutations ─────────────────────────────────────────────────────────────
   const logoutMutation = trpc.borrower.logout.useMutation({
     onSuccess: () => { sessionStorage.removeItem("borrower_token"); navigate("/borrower/login"); },
   });
@@ -112,10 +174,20 @@ export default function BorrowerPortal() {
     onError: (e) => { toast.error(e.message); setUploadingId(null); },
   });
 
+  const submitDocMutation = trpc.borrower.submitDocument.useMutation({
+    onSuccess: () => {
+      toast.success("Document submitted to your lender.");
+      setSubmitDocType(""); setSubmitDocName(""); setSubmitDocFile(null);
+      utils.borrower.getMyDocuments.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const markNotifRead = trpc.borrower.markNotificationRead.useMutation({
     onSuccess: () => utils.borrower.getNotifications.invalidate(),
   });
 
+  // ── File handlers ─────────────────────────────────────────────────────────
   const handleFileSelect = (reqId: number) => {
     setPendingUploadReqId(reqId);
     fileInputRef.current?.click();
@@ -135,27 +207,82 @@ export default function BorrowerPortal() {
     e.target.value = "";
   };
 
+  // Drag-and-drop for borrower-initiated uploads
+  const onDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  }, []);
+  const onDragLeave = useCallback(() => setIsDragging(false), []);
+  const onDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) setSubmitDocFile(file);
+  }, []);
+
+  const handleSubmitFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) setSubmitDocFile(file);
+    e.target.value = "";
+  };
+
+  const handleSubmitDocument = () => {
+    if (!submitDocFile || !submitDocType) {
+      toast.error("Please select a document type and file.");
+      return;
+    }
+    if (submitDocFile.size > 16 * 1024 * 1024) { toast.error("File too large (max 16MB)."); return; }
+    const name = submitDocName.trim() || submitDocFile.name;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const base64 = (reader.result as string).split(",")[1];
+      submitDocMutation.mutate({
+        token,
+        documentType: submitDocType,
+        documentName: name,
+        fileName: submitDocFile!.name,
+        mimeType: submitDocFile!.type,
+        fileBase64: base64,
+        fileSize: submitDocFile!.size,
+      });
+    };
+    reader.readAsDataURL(submitDocFile);
+  };
+
+  // CSV export
+  const handleExportCsv = async () => {
+    const result = await utils.borrower.getTransactionsCsv.fetch({ token });
+    if (!result?.csv) { toast.error("No data to export."); return; }
+    const blob = new Blob([result.csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = result.filename ?? "payment-history.csv";
+    a.click(); URL.revokeObjectURL(url);
+    toast.success("Payment history exported.");
+  };
+
+  // ── Derived values ────────────────────────────────────────────────────────
   const unreadNotifs = notifications.filter(n => !n.isRead).length;
   const upcomingPayments = schedule.filter(s => ["upcoming", "due", "late", "missed"].includes(s.status));
   const paidPeriods = schedule.filter(s => ["paid", "partial"].includes(s.status));
   const pendingDocs = docRequests.filter(d => d.status === "pending").length;
   const unreadMessages = messages.filter(m => !m.isRead && m.senderType === "lender").length;
 
-  // Next-payment banner
   const nextDue = upcomingPayments.find(p => ["due", "upcoming", "late", "missed"].includes(p.status));
   const daysUntilNext = nextDue?.dueDate
     ? Math.ceil((new Date(nextDue.dueDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
     : null;
 
-  // Chart data
   const chartData = [
     ...paidPeriods.slice(-9).map(p => ({ label: `#${p.periodNumber}`, paid: parseFloat(String(p.paidAmount ?? p.totalDue ?? 0)), upcoming: 0 })),
     ...upcomingPayments.slice(0, 3).map(p => ({ label: `#${p.periodNumber}`, paid: 0, upcoming: parseFloat(String(p.totalDue ?? 0)) })),
   ];
 
+  // ── Loading state ─────────────────────────────────────────────────────────
   if (loanLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center"><div className="space-y-3 w-80">
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
+        <div className="space-y-3 w-80">
           <Skeleton className="h-8 w-full bg-slate-700" />
           <Skeleton className="h-32 w-full bg-slate-700" />
           <Skeleton className="h-32 w-full bg-slate-700" />
@@ -168,7 +295,9 @@ export default function BorrowerPortal() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-      <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx,.csv" />
+      {/* Hidden file inputs */}
+      <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} accept=".pdf,.jpg,.jpeg,.png,.webp" />
+      <input ref={submitFileRef} type="file" className="hidden" onChange={handleSubmitFileChange} accept=".pdf,.jpg,.jpeg,.png,.webp" />
 
       {/* Next-Payment Banner */}
       {nextDue && daysUntilNext !== null && (
@@ -186,6 +315,7 @@ export default function BorrowerPortal() {
         </div>
       )}
 
+      {/* Header */}
       <header className="border-b border-slate-700/50 bg-slate-900/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -202,10 +332,8 @@ export default function BorrowerPortal() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2 rounded-lg hover:bg-slate-700/50 text-slate-400 hover:text-white transition-colors"
-            >
+            <button onClick={() => setShowNotifications(!showNotifications)}
+              className="relative p-2 rounded-lg hover:bg-slate-700/50 text-slate-400 hover:text-white transition-colors">
               <Bell className="h-4 w-4" />
               {unreadNotifs > 0 && <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />}
             </button>
@@ -216,6 +344,7 @@ export default function BorrowerPortal() {
         </div>
       </header>
 
+      {/* Notifications drawer */}
       {showNotifications && (
         <div className="fixed inset-0 z-50 flex justify-end" onClick={() => setShowNotifications(false)}>
           <div className="w-80 h-full bg-slate-900 border-l border-slate-700 overflow-y-auto" onClick={e => e.stopPropagation()}>
@@ -252,6 +381,7 @@ export default function BorrowerPortal() {
           <p className="text-slate-400 text-sm mt-0.5">{loan.productType?.replace(/_/g, " ")} · {loan.status?.replace(/_/g, " ")}</p>
         </div>
 
+        {/* Alert banners */}
         {pendingDocs > 0 && (
           <div className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3 cursor-pointer" onClick={() => setActiveTab("documents")}>
             <AlertCircle className="h-4 w-4 text-amber-400 shrink-0" />
@@ -267,6 +397,7 @@ export default function BorrowerPortal() {
           </div>
         )}
 
+        {/* KPI Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
             { icon: <DollarSign className="h-4 w-4 text-teal-400" />, label: "Outstanding Balance", value: fmtCurrency(loan.currentPrincipal), sub: `of ${fmtCurrency(loan.originalPrincipal)}` },
@@ -305,24 +436,105 @@ export default function BorrowerPortal() {
             </TabsTrigger>
           </TabsList>
 
+          {/* ─── OVERVIEW TAB ─────────────────────────────────────────────── */}
           <TabsContent value="overview" className="space-y-4 mt-4">
-            {/* Payoff Quote Request */}
+
+            {/* Loan Health / Status Overview */}
             <Card className="bg-slate-800/60 border-slate-700">
-              <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div>
-                  <p className="text-white font-medium text-sm">Request a Payoff Quote</p>
-                  <p className="text-slate-400 text-xs mt-0.5">Get the exact amount needed to pay off your loan as of today or a future date.</p>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-white text-base flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-teal-400" /> Loan Status Overview
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Status + days until maturity */}
+                <div className="flex flex-wrap items-center gap-4">
+                  <div>
+                    <p className="text-slate-400 text-xs mb-1">Loan Status</p>
+                    <Badge className={`capitalize ${
+                      loan.status === "active" ? "bg-emerald-100 text-emerald-800" :
+                      loan.status === "late" ? "bg-red-100 text-red-800" :
+                      loan.status === "paid_off" ? "bg-blue-100 text-blue-800" :
+                      "bg-slate-100 text-slate-700"
+                    }`}>{loan.status?.replace(/_/g, " ") ?? "—"}</Badge>
+                  </div>
+                  {loanStatus?.daysUntilMaturity !== null && loanStatus?.daysUntilMaturity !== undefined && (
+                    <div>
+                      <p className="text-slate-400 text-xs mb-1">Days Until Maturity</p>
+                      <p className={`font-bold text-sm ${loanStatus.daysUntilMaturity < 30 ? "text-red-400" : loanStatus.daysUntilMaturity < 90 ? "text-amber-400" : "text-white"}`}>
+                        {loanStatus.daysUntilMaturity > 0 ? `${loanStatus.daysUntilMaturity} days` : "Matured"}
+                      </p>
+                    </div>
+                  )}
+                  {loanStatus && (
+                    <div>
+                      <p className="text-slate-400 text-xs mb-1">Total Paid to Date</p>
+                      <p className="text-emerald-400 font-bold text-sm">{fmtCurrency(loanStatus.totalPaid)}</p>
+                    </div>
+                  )}
                 </div>
-                <Button size="sm" className="shrink-0 bg-teal-600 hover:bg-teal-500 text-white" disabled={payoffRequested}
-                  onClick={() => {
-                    setPayoffRequested(true);
-                    sendMessageMutation.mutate({ token, subject: "Payoff Quote Request", body: `I would like to request a payoff quote for loan ${loan.loanNumber}. Please provide the payoff amount as of today and the per-diem interest rate.` });
-                    toast.success("Payoff quote request sent to your lender.");
-                  }}>
-                  {payoffRequested ? <><CheckCircle className="h-3.5 w-3.5 mr-1.5" />Requested</> : "Request Quote"}
-                </Button>
+
+                {/* Principal paydown progress bar */}
+                {loanStatus && loanStatus.originalPrincipal > 0 && (
+                  <div>
+                    <div className="flex justify-between text-xs text-slate-400 mb-1.5">
+                      <span>Principal Paydown</span>
+                      <span>{loanStatus.principalPaidPct.toFixed(1)}% paid</span>
+                    </div>
+                    <Progress value={loanStatus.principalPaidPct} className="h-2 bg-slate-700" />
+                    <div className="flex justify-between text-xs text-slate-500 mt-1">
+                      <span>Paid: {fmtCurrency(loanStatus.totalPrincipalPaid)}</span>
+                      <span>Remaining: {fmtCurrency(loanStatus.outstandingBalance)}</span>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
+
+            {/* Payoff Quote */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardContent className="p-4">
+                {!showPayoffQuote ? (
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-white font-medium text-sm">Get a Payoff Quote</p>
+                      <p className="text-slate-400 text-xs mt-0.5">See the exact amount to pay off your loan, including per-diem interest and a good-through date.</p>
+                    </div>
+                    <Button size="sm" className="shrink-0 bg-teal-600 hover:bg-teal-500 text-white" onClick={() => setShowPayoffQuote(true)}>
+                      Calculate Payoff
+                    </Button>
+                  </div>
+                ) : payoffQuote ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-white font-semibold text-sm">Payoff Quote</p>
+                      <button onClick={() => setShowPayoffQuote(false)} className="text-slate-500 hover:text-slate-300"><X className="h-4 w-4" /></button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div className="bg-teal-500/10 border border-teal-500/20 rounded-lg p-3">
+                        <p className="text-slate-400 text-xs mb-1">Payoff Amount</p>
+                        <p className="text-teal-300 font-bold text-lg">{fmtCurrency(payoffQuote.payoffAmount)}</p>
+                      </div>
+                      <div className="bg-slate-700/40 rounded-lg p-3">
+                        <p className="text-slate-400 text-xs mb-1">Per Diem Interest</p>
+                        <p className="text-white font-semibold">{fmtCurrency(payoffQuote.perDiem)}/day</p>
+                      </div>
+                      <div className="bg-slate-700/40 rounded-lg p-3">
+                        <p className="text-slate-400 text-xs mb-1">Good Through Date</p>
+                        <p className="text-white font-semibold">{fmtDate(payoffQuote.goodThroughDate)}</p>
+                      </div>
+                    </div>
+                    <p className="text-slate-500 text-xs">This is an estimate based on current principal and interest rate. Contact your lender to confirm the official payoff amount before wiring funds.</p>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-slate-400 text-sm">
+                    <RefreshCw className="h-4 w-4 animate-spin" /> Calculating…
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Loan Details + Upcoming Payments */}
             <div className="grid md:grid-cols-2 gap-4">
               <Card className="bg-slate-800/60 border-slate-700">
                 <CardHeader className="pb-2"><CardTitle className="text-white text-base flex items-center gap-2"><CheckCircle className="h-4 w-4 text-teal-400" /> Loan Details</CardTitle></CardHeader>
@@ -368,135 +580,146 @@ export default function BorrowerPortal() {
             </div>
           </TabsContent>
 
+          {/* ─── PAYMENTS TAB ─────────────────────────────────────────────── */}
           <TabsContent value="payments" className="space-y-4 mt-4">
-            {/* Payment History Chart */}
+
+            {/* Payment Summary Stats */}
+            {paymentSummary && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {[
+                  { label: "Total Paid", value: fmtCurrency(paymentSummary.totalPaid), color: "text-emerald-400", icon: <DollarSign className="h-4 w-4 text-emerald-400" /> },
+                  { label: "Total Principal Paid", value: fmtCurrency(paymentSummary.totalPrincipalPaid), color: "text-teal-400", icon: <TrendingDown className="h-4 w-4 text-teal-400" /> },
+                  { label: "Total Interest Paid", value: fmtCurrency(paymentSummary.totalInterestPaid), color: "text-purple-400", icon: <TrendingUp className="h-4 w-4 text-purple-400" /> },
+                  { label: "Payment Count", value: String(paymentSummary.paymentCount), color: "text-blue-400", icon: <BarChart3 className="h-4 w-4 text-blue-400" /> },
+                ].map(stat => (
+                  <Card key={stat.label} className="bg-slate-800/60 border-slate-700">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-2 mb-1">{stat.icon}<span className="text-slate-400 text-xs">{stat.label}</span></div>
+                      <p className={`font-bold text-lg ${stat.color}`}>{stat.value}</p>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+
+            {/* Payment Chart */}
             {chartData.length > 0 && (
               <Card className="bg-slate-800/60 border-slate-700">
-                <CardHeader className="pb-2"><CardTitle className="text-white text-base">Payment History</CardTitle></CardHeader>
+                <CardHeader className="pb-2"><CardTitle className="text-white text-base">Payment Activity</CardTitle></CardHeader>
                 <CardContent>
-                  <div style={{ height: 220 }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={chartData} margin={{ top: 4, right: 8, left: -16, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                        <XAxis dataKey="label" tick={{ fill: "#94a3b8", fontSize: 11 }} />
-                        <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={(v: number) => `$${(v/1000).toFixed(0)}k`} />
-                        <Tooltip
-                          contentStyle={{ background: "#1e293b", border: "1px solid #334155", borderRadius: 8 }}
-                          labelStyle={{ color: "#e2e8f0" }}
-                          formatter={(value: number, name: string) => [fmtCurrency(value), name === "paid" ? "Paid" : "Upcoming"]}
-                        />
-                        <Bar dataKey="paid" fill="#14b8a6" radius={[3, 3, 0, 0]} name="paid" />
-                        <Bar dataKey="upcoming" fill="#475569" radius={[3, 3, 0, 0]} name="upcoming" />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <p className="text-slate-500 text-xs mt-2 text-right">Teal = paid · Grey = upcoming</p>
+                  <ResponsiveContainer width="100%" height={180}>
+                    <BarChart data={chartData} margin={{ top: 4, right: 4, left: 4, bottom: 4 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                      <XAxis dataKey="label" tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                      <YAxis tick={{ fill: "#94a3b8", fontSize: 11 }} tickFormatter={v => `$${(v / 1000).toFixed(0)}k`} />
+                      <Tooltip formatter={(v: number) => fmtCurrency(v)} contentStyle={{ background: "#1e293b", border: "1px solid #334155", borderRadius: 8 }} labelStyle={{ color: "#e2e8f0" }} />
+                      <Bar dataKey="paid" name="Paid" fill="#0d9488" radius={[3, 3, 0, 0]} />
+                      <Bar dataKey="upcoming" name="Upcoming" fill="#3b82f6" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </CardContent>
               </Card>
             )}
+
+            {/* Payment Schedule */}
             <Card className="bg-slate-800/60 border-slate-700">
-              <CardHeader className="pb-2"><CardTitle className="text-white text-base">Upcoming Schedule</CardTitle></CardHeader>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-white text-base">Payment Schedule</CardTitle>
+                </div>
+              </CardHeader>
               <CardContent className="p-0">
-                {upcomingPayments.length === 0 ? (
-                  <p className="text-slate-400 text-sm text-center py-8">No upcoming payments.</p>
+                {schedule.length === 0 ? (
+                  <p className="text-slate-400 text-sm text-center py-8">No schedule available.</p>
                 ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="border-slate-700 hover:bg-transparent">
-                        <TableHead className="text-slate-400">#</TableHead>
-                        <TableHead className="text-slate-400">Due Date</TableHead>
-                        <TableHead className="text-slate-400 text-right">Principal</TableHead>
-                        <TableHead className="text-slate-400 text-right">Interest</TableHead>
-                        <TableHead className="text-slate-400 text-right">Total Due</TableHead>
-                        <TableHead className="text-slate-400">Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {upcomingPayments.map(p => (
-                        <TableRow key={p.id} className="border-slate-700 hover:bg-slate-700/30">
-                          <TableCell className="text-slate-300 font-mono text-sm">{p.periodNumber}</TableCell>
-                          <TableCell className="text-slate-300">{fmtDate(p.dueDate)}</TableCell>
-                          <TableCell className="text-right text-slate-400">{fmtCurrency(p.principalDue)}</TableCell>
-                          <TableCell className="text-right text-slate-400">{fmtCurrency(p.interestDue)}</TableCell>
-                          <TableCell className="text-right font-semibold text-white">{fmtCurrency(p.totalDue)}</TableCell>
-                          <TableCell><Badge className={`${SCHEDULE_STATUS_COLORS[p.status] ?? ""} capitalize text-xs`}>{p.status}</Badge></TableCell>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-slate-700 hover:bg-transparent">
+                          <TableHead className="text-slate-400">#</TableHead>
+                          <TableHead className="text-slate-400">Due Date</TableHead>
+                          <TableHead className="text-slate-400 text-right">Principal</TableHead>
+                          <TableHead className="text-slate-400 text-right">Interest</TableHead>
+                          <TableHead className="text-slate-400 text-right">Total</TableHead>
+                          <TableHead className="text-slate-400">Status</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {schedule.map(p => (
+                          <TableRow key={p.id} className="border-slate-700 hover:bg-slate-700/30">
+                            <TableCell className="text-slate-300 font-mono text-sm">{p.periodNumber}</TableCell>
+                            <TableCell className="text-slate-300">{fmtDate(p.dueDate)}</TableCell>
+                            <TableCell className="text-right text-slate-400">{fmtCurrency(p.principalDue)}</TableCell>
+                            <TableCell className="text-right text-slate-400">{fmtCurrency(p.interestDue)}</TableCell>
+                            <TableCell className="text-right font-semibold text-white">{fmtCurrency(p.totalDue)}</TableCell>
+                            <TableCell><Badge className={`${SCHEDULE_STATUS_COLORS[p.status] ?? ""} capitalize text-xs`}>{p.status}</Badge></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </CardContent>
             </Card>
+
+            {/* Transaction History with Allocation Breakdown + CSV Export */}
             <Card className="bg-slate-800/60 border-slate-700">
-              <CardHeader className="pb-2"><CardTitle className="text-white text-base">Payment History</CardTitle></CardHeader>
-              <CardContent className="p-0">
-                {paidPeriods.length === 0 ? (
-                  <p className="text-slate-400 text-sm text-center py-8">No payments recorded yet.</p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="border-slate-700 hover:bg-transparent">
-                        <TableHead className="text-slate-400">#</TableHead>
-                        <TableHead className="text-slate-400">Due Date</TableHead>
-                        <TableHead className="text-slate-400">Paid Date</TableHead>
-                        <TableHead className="text-slate-400 text-right">Amount Paid</TableHead>
-                        <TableHead className="text-slate-400">Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {[...paidPeriods].reverse().map(p => (
-                        <TableRow key={p.id} className="border-slate-700 hover:bg-slate-700/30">
-                          <TableCell className="text-slate-300 font-mono text-sm">{p.periodNumber}</TableCell>
-                          <TableCell className="text-slate-300">{fmtDate(p.dueDate)}</TableCell>
-                          <TableCell className="text-slate-300">{fmtDate(p.paidDate)}</TableCell>
-                          <TableCell className="text-right font-semibold text-emerald-400">{fmtCurrency(p.paidAmount ?? p.totalDue)}</TableCell>
-                          <TableCell><Badge className={`${SCHEDULE_STATUS_COLORS[p.status] ?? ""} capitalize text-xs`}>{p.status}</Badge></TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-            <Card className="bg-slate-800/60 border-slate-700">
-              <CardHeader className="pb-2"><CardTitle className="text-white text-base">Transaction History</CardTitle></CardHeader>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <CardTitle className="text-white text-base">Transaction History</CardTitle>
+                  <Button size="sm" variant="outline" className="text-slate-300 border-slate-600 bg-slate-700/40 hover:bg-slate-700 text-xs gap-1.5" onClick={handleExportCsv}>
+                    <Download className="h-3.5 w-3.5" /> Download CSV
+                  </Button>
+                </div>
+              </CardHeader>
               <CardContent className="p-0">
                 {transactions.length === 0 ? (
                   <p className="text-slate-400 text-sm text-center py-8">No transactions recorded yet.</p>
                 ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="border-slate-700 hover:bg-transparent">
-                        <TableHead className="text-slate-400">Date</TableHead>
-                        <TableHead className="text-slate-400">Type</TableHead>
-                        <TableHead className="text-slate-400">Method</TableHead>
-                        <TableHead className="text-slate-400 text-right">Amount</TableHead>
-                        <TableHead className="text-slate-400">Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {transactions.map(tx => (
-                        <TableRow key={tx.id} className="border-slate-700 hover:bg-slate-700/30">
-                          <TableCell className="text-slate-300">{fmtDate(tx.paymentDate)}</TableCell>
-                          <TableCell className="text-slate-300 capitalize">{tx.transactionType.replace(/_/g, " ")}</TableCell>
-                          <TableCell className="text-slate-300 uppercase text-xs">{tx.paymentMethod}</TableCell>
-                          <TableCell className="text-right font-semibold text-white">{fmtCurrency(tx.amount)}</TableCell>
-                          <TableCell><Badge className={`${TX_STATUS_COLORS[tx.status] ?? ""} capitalize text-xs`}>{tx.status}</Badge></TableCell>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="border-slate-700 hover:bg-transparent">
+                          <TableHead className="text-slate-400">Date</TableHead>
+                          <TableHead className="text-slate-400">Type</TableHead>
+                          <TableHead className="text-slate-400 text-right">Amount</TableHead>
+                          <TableHead className="text-slate-400 text-right">Allocated Principal</TableHead>
+                          <TableHead className="text-slate-400 text-right">Allocated Interest</TableHead>
+                          <TableHead className="text-slate-400">Status</TableHead>
                         </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                      </TableHeader>
+                      <TableBody>
+                        {transactions.map(tx => (
+                          <TableRow key={tx.id} className="border-slate-700 hover:bg-slate-700/30">
+                            <TableCell className="text-slate-300">{fmtDate(tx.paymentDate)}</TableCell>
+                            <TableCell className="text-slate-300 capitalize">{tx.transactionType.replace(/_/g, " ")}</TableCell>
+                            <TableCell className="text-right font-semibold text-white">{fmtCurrency(tx.amount)}</TableCell>
+                            <TableCell className="text-right text-teal-400">{fmtCurrency(tx.allocatedPrincipal)}</TableCell>
+                            <TableCell className="text-right text-purple-400">{fmtCurrency(tx.allocatedInterest)}</TableCell>
+                            <TableCell><Badge className={`${TX_STATUS_COLORS[tx.status] ?? ""} capitalize text-xs`}>{tx.status}</Badge></TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="documents" className="mt-4">
+          {/* ─── DOCUMENTS TAB ────────────────────────────────────────────── */}
+          <TabsContent value="documents" className="space-y-4 mt-4">
+
+            {/* Lender-Requested Documents */}
             <Card className="bg-slate-800/60 border-slate-700">
-              <CardHeader className="pb-2"><CardTitle className="text-white text-base flex items-center gap-2"><FileText className="h-4 w-4 text-teal-400" /> Document Requests</CardTitle></CardHeader>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-base flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-amber-400" /> Lender Document Requests
+                </CardTitle>
+              </CardHeader>
               <CardContent>
                 {docRequests.length === 0 ? (
-                  <div className="text-center py-10">
+                  <div className="text-center py-8">
                     <FileText className="h-10 w-10 text-slate-600 mx-auto mb-3" />
                     <p className="text-slate-400 text-sm">No document requests yet.</p>
                     <p className="text-slate-500 text-xs mt-1">Your lender will request documents here when needed.</p>
@@ -537,17 +760,142 @@ export default function BorrowerPortal() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Borrower-Initiated Document Upload */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-base flex items-center gap-2">
+                  <FilePlus className="h-4 w-4 text-teal-400" /> Submit a Document
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-slate-400 text-xs">Proactively share documents with your lender — insurance certificates, tax returns, bank statements, and more.</p>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-slate-300 text-xs">Document Type</Label>
+                    <Select value={submitDocType} onValueChange={setSubmitDocType}>
+                      <SelectTrigger className="mt-1 bg-slate-700/50 border-slate-600 text-white focus:border-teal-500 text-sm">
+                        <SelectValue placeholder="Select type…" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-slate-800 border-slate-700">
+                        {DOCUMENT_TYPES.map(dt => (
+                          <SelectItem key={dt.value} value={dt.value} className="text-white focus:bg-slate-700">{dt.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-slate-300 text-xs">Document Name (optional)</Label>
+                    <Input
+                      className="mt-1 bg-slate-700/50 border-slate-600 text-white placeholder:text-slate-500 focus:border-teal-500 text-sm"
+                      placeholder="e.g. Homeowners Insurance 2025"
+                      value={submitDocName}
+                      onChange={e => setSubmitDocName(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {/* Drag-and-drop zone */}
+                <div
+                  ref={dragZoneRef}
+                  onDragOver={onDragOver}
+                  onDragLeave={onDragLeave}
+                  onDrop={onDrop}
+                  onClick={() => submitFileRef.current?.click()}
+                  className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
+                    isDragging ? "border-teal-400 bg-teal-500/10" : "border-slate-600 hover:border-slate-500 hover:bg-slate-700/30"
+                  }`}
+                >
+                  {submitDocFile ? (
+                    <div className="flex items-center justify-center gap-3">
+                      <Paperclip className="h-5 w-5 text-teal-400 shrink-0" />
+                      <div className="text-left">
+                        <p className="text-white text-sm font-medium">{submitDocFile.name}</p>
+                        <p className="text-slate-400 text-xs">{fmtFileSize(submitDocFile.size)}</p>
+                      </div>
+                      <button className="ml-2 text-slate-500 hover:text-red-400" onClick={e => { e.stopPropagation(); setSubmitDocFile(null); }}>
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <Upload className="h-8 w-8 text-slate-500 mx-auto mb-2" />
+                      <p className="text-slate-300 text-sm">Drag & drop a file here, or click to browse</p>
+                      <p className="text-slate-500 text-xs mt-1">PDF, JPG, PNG, WEBP — max 16 MB</p>
+                    </>
+                  )}
+                </div>
+
+                <Button
+                  className="bg-teal-600 hover:bg-teal-500 text-white w-full sm:w-auto"
+                  disabled={!submitDocFile || !submitDocType || submitDocMutation.isPending}
+                  onClick={handleSubmitDocument}
+                >
+                  {submitDocMutation.isPending ? <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Uploading…</> : <><Send className="h-4 w-4 mr-2" />Submit Document</>}
+                </Button>
+              </CardContent>
+            </Card>
+
+            {/* My Submitted Documents */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-base flex items-center gap-2">
+                  <Eye className="h-4 w-4 text-blue-400" /> My Documents
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {myDocuments.length === 0 ? (
+                  <div className="text-center py-8">
+                    <Paperclip className="h-8 w-8 text-slate-600 mx-auto mb-2" />
+                    <p className="text-slate-400 text-sm">No documents submitted yet.</p>
+                    <p className="text-slate-500 text-xs mt-1">Documents you submit above will appear here.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {myDocuments.map(doc => (
+                      <div key={doc.id} className="border border-slate-700 rounded-lg p-3 flex items-center justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-white text-sm font-medium truncate">{doc.documentName}</p>
+                            <Badge className={`${SUBMITTED_DOC_STATUS_COLORS[doc.status] ?? ""} capitalize text-xs`}>
+                              {doc.status.replace(/_/g, " ")}
+                            </Badge>
+                          </div>
+                          <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
+                            <span className="capitalize">{doc.documentType.replace(/_/g, " ")}</span>
+                            <span>·</span>
+                            <span>{fmtFileSize(doc.fileSize)}</span>
+                            <span>·</span>
+                            <span>{fmtDate(doc.createdAt)}</span>
+                          </div>
+                          {doc.reviewNote && (
+                            <p className="text-amber-400 text-xs mt-1 bg-amber-500/10 rounded px-2 py-1">Note: {doc.reviewNote}</p>
+                          )}
+                        </div>
+                        <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer">
+                          <Button size="sm" variant="ghost" className="text-slate-400 hover:text-white shrink-0">
+                            <Download className="h-3.5 w-3.5" />
+                          </Button>
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </TabsContent>
 
+          {/* ─── MESSAGES TAB ─────────────────────────────────────────────── */}
           <TabsContent value="messages" className="mt-4 space-y-4">
             <Card className="bg-slate-800/60 border-slate-700">
               <CardHeader className="pb-2"><CardTitle className="text-white text-base flex items-center gap-2"><MessageSquare className="h-4 w-4 text-teal-400" /> Messages</CardTitle></CardHeader>
               <CardContent>
                 {messages.length === 0 ? (
-                  <div className="text-center py-8">
+                  <div className="text-center py-10">
                     <MessageSquare className="h-10 w-10 text-slate-600 mx-auto mb-3" />
                     <p className="text-slate-400 text-sm">No messages yet.</p>
-                    <p className="text-slate-500 text-xs mt-1">Send a message to your lender below.</p>
+                    <p className="text-slate-500 text-xs mt-1">Send a message below to contact your lender.</p>
                   </div>
                 ) : (
                   <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
@@ -585,7 +933,7 @@ export default function BorrowerPortal() {
             </Card>
           </TabsContent>
 
-          {/* FAQ Tab */}
+          {/* ─── FAQ TAB ──────────────────────────────────────────────────── */}
           <TabsContent value="faq" className="mt-4">
             <Card className="bg-slate-800/60 border-slate-700">
               <CardHeader className="pb-2"><CardTitle className="text-white text-base flex items-center gap-2"><HelpCircle className="h-4 w-4 text-teal-400" /> Frequently Asked Questions</CardTitle></CardHeader>
@@ -593,9 +941,10 @@ export default function BorrowerPortal() {
                 {[
                   { q: "How do I make a payment?", a: "Payments are processed by your lender directly. Contact them via the Messages tab or using the contact information in your loan documents. This portal is read-only and does not process payments." },
                   { q: "What does 'current principal' mean?", a: "Current principal is the outstanding balance of your loan — the original amount borrowed minus any principal payments you have made to date." },
-                  { q: "How do I request a payoff quote?", a: "Use the 'Request a Payoff Quote' button on the Overview tab. Your lender will respond with the exact amount needed to fully pay off your loan, including any accrued interest and fees." },
+                  { q: "How do I get a payoff quote?", a: "Go to the Overview tab and click 'Calculate Payoff'. The portal will instantly show you the estimated payoff amount, per-diem interest, and a good-through date. Contact your lender to confirm the official amount before wiring funds." },
                   { q: "What happens if I miss a payment?", a: "A missed payment may incur late fees as defined in your loan agreement. Your loan status will update to 'late' or 'missed'. Contact your lender immediately via the Messages tab to discuss your options." },
-                  { q: "How do I upload a document?", a: "Go to the Documents tab. Any pending document requests from your lender will appear there with an Upload button. Accepted formats are PDF, JPG, PNG, and WEBP (max 16MB)." },
+                  { q: "How do I upload a document?", a: "Go to the Documents tab. You can respond to lender requests using the Upload button, or proactively submit documents (insurance, tax returns, etc.) using the 'Submit a Document' section. Accepted formats are PDF, JPG, PNG, and WEBP (max 16MB)." },
+                  { q: "How do I export my payment history?", a: "Go to the Payments tab and click the 'Download CSV' button in the Transaction History section. This will download a CSV file with all your payment details including principal and interest allocation." },
                   { q: "Why can't I see my full payment history?", a: "This portal shows payments recorded in the system. If you believe a payment is missing, contact your lender via the Messages tab with your payment confirmation details." },
                   { q: "How do I update my contact information?", a: "Contact your lender directly via the Messages tab to request a contact information update. Changes to your loan file must be processed by your lender." },
                 ].map(({ q, a }) => (
@@ -608,6 +957,7 @@ export default function BorrowerPortal() {
             </Card>
           </TabsContent>
         </Tabs>
+
         <p className="text-center text-slate-600 text-xs pb-4">
           This portal provides secure access to your loan information. Contact your lender for payments or modifications.
         </p>

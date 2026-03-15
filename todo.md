@@ -3211,3 +3211,23 @@
 - [x] Expanded /funds help entry: NAV calculation, IRR/MOIC/yield performance metrics, investor statement generation (8 sections, 5 tips)
 - [x] Expanded /investors help entry: capital call history per investor, investor statement generation, investor portal access (7 sections, 5 tips)
 - [x] Copy-link button on each help section (Link2 icon, hover-reveal, copies section deep-link to clipboard with toast confirmation)
+
+## Borrower Portal — Full Self-Service Experience
+
+- [x] New DB table: borrower_submitted_docs (borrower-initiated document uploads)
+- [x] Backend: getLoanStatus procedure (status, days-until-maturity, principal paydown %, total paid)
+- [x] Backend: getPayoffQuote procedure (payoff amount, per diem, good-through date)
+- [x] Backend: getPaymentSummary procedure (total paid, principal paid, interest paid, payment count)
+- [x] Backend: getTransactionsCsv procedure (CSV export of full payment history)
+- [x] Backend: submitDocument mutation (borrower-initiated upload to S3 + lender notification)
+- [x] Backend: getMyDocuments query (list borrower-submitted documents with status)
+- [x] Frontend: Loan Status Overview — status badge, days until maturity, total paid, principal paydown progress bar
+- [x] Frontend: Loan Status Overview — instant payoff quote calculator (payoff amount, per diem, good-through date)
+- [x] Frontend: Payment History — 4 summary KPI cards (total paid, principal paid, interest paid, payment count)
+- [x] Frontend: Payment History — allocation breakdown columns (allocated principal + interest) in transaction table
+- [x] Frontend: Payment History — Download CSV button for full payment history export
+- [x] Frontend: Document Upload — Lender-requested documents section (existing, enhanced)
+- [x] Frontend: Document Upload — Borrower-initiated upload section with drag-and-drop zone
+- [x] Frontend: Document Upload — Document type selector (9 types: insurance, tax return, bank statement, etc.)
+- [x] Frontend: Document Upload — My Documents list with status badges (submitted, under_review, accepted, rejected)
+- [x] TDD: 52 tests written and passing for all three features
