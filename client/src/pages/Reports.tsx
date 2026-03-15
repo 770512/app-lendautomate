@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useLocalAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,6 +18,7 @@ import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
   Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2, Send,
+  Pencil, Settings,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -729,6 +731,8 @@ function ConstructionDrawsReportTab() {
 // ── Main component ────────────────────────────────────────────────────────────
 export default function Reports() {
   const helpTemplate = useHelpTemplate('analytics');
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
   const currentYear = new Date().getFullYear();
   const [fromDate, setFromDate] = useState(`${currentYear}-01-01`);
   const [toDate, setToDate] = useState(`${currentYear}-12-31`);
@@ -781,7 +785,15 @@ export default function Reports() {
   const [schedRecipients, setSchedRecipients] = useState("");
   const [schedFormat, setSchedFormat] = useState<"csv" | "pdf">("csv");
   const [runningNowId, setRunningNowId] = useState<number | null>(null);
+  // Edit schedule state
+  const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
+  const [editSchedName, setEditSchedName] = useState("");
+  const [editSchedType, setEditSchedType] = useState<string>("portfolio_summary");
+  const [editSchedFreq, setEditSchedFreq] = useState<string>("weekly");
+  const [editSchedRecipients, setEditSchedRecipients] = useState("");
+  const [editSchedFormat, setEditSchedFormat] = useState<"csv" | "pdf">("csv");
   const scheduledQ = trpc.scheduledReports.list.useQuery();
+  const tenantSettingsQ = trpc.tenants.getSettings.useQuery({ tenantId });
   const utils = trpc.useUtils();
   const createSchedule = trpc.scheduledReports.create.useMutation({
     onSuccess: () => { utils.scheduledReports.list.invalidate(); setShowScheduleDialog(false); setSchedName(""); setSchedRecipients(""); setSchedFormat("csv"); toast.success("Scheduled report created"); },
@@ -796,6 +808,10 @@ export default function Reports() {
   const runNowMutation = trpc.scheduledReports.runNow.useMutation({
     onSuccess: (r) => { toast.success(`Report sent to ${r.sentTo.join(", ")}`); setRunningNowId(null); utils.scheduledReports.list.invalidate(); },
     onError: (e) => { toast.error(e.message); setRunningNowId(null); },
+  });
+  const updateSchedule = trpc.scheduledReports.update.useMutation({
+    onSuccess: () => { utils.scheduledReports.list.invalidate(); setEditScheduleId(null); toast.success("Schedule updated"); },
+    onError: (e) => toast.error(e.message),
   });
   const sendTestDigest = trpc.scheduledReports.sendTestDigest.useMutation({
     onSuccess: (r) => toast.success(`Test email sent to ${r.sentTo.join(", ")}`),
@@ -1954,6 +1970,21 @@ export default function Reports() {
                             <Send className="w-3.5 h-3.5" /> Test
                           </Button>
                           <Button
+                            size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                            title="Edit schedule"
+                            onClick={() => {
+                              const recips = (() => { try { return (JSON.parse(s.recipients) as string[]).join(", "); } catch { return ""; } })();
+                              setEditScheduleId(s.id);
+                              setEditSchedName(s.name);
+                              setEditSchedType(s.reportType);
+                              setEditSchedFreq(s.frequency);
+                              setEditSchedRecipients(recips);
+                              setEditSchedFormat((s.format ?? "csv") as "csv" | "pdf");
+                            }}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                          <Button
                             size="sm" variant="ghost" className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
                             onClick={() => { if (confirm("Delete this schedule?")) deleteSchedule.mutate({ id: s.id }); }}
                           >
@@ -1967,6 +1998,40 @@ export default function Reports() {
               })}
             </div>
           )}
+
+          {/* ── Audit Log Export Settings Card ─────────────────────────── */}
+          <div className="mt-6">
+            <h3 className="text-sm font-semibold mb-2">Audit Log Export</h3>
+            <Card className="border">
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium">Automated Audit Log Delivery</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {tenantSettingsQ.data?.auditLogExportEnabled
+                        ? <>
+                            <Badge variant="default" className="text-[10px] px-1.5 py-0 mr-1.5">Active</Badge>
+                            Cadence: <span className="font-medium capitalize">{tenantSettingsQ.data?.auditLogExportCadence ?? "weekly"}</span>
+                            {" · "}
+                            Delivery hour: <span className="font-medium">{tenantSettingsQ.data?.auditLogExportHour ?? 7}:00</span>
+                          </>
+                        : <><Badge variant="secondary" className="text-[10px] px-1.5 py-0 mr-1.5">Disabled</Badge>Audit log export is currently off</>
+                      }
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Configure recipients and cadence in Tenant Settings.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm" variant="outline" className="gap-1.5 flex-shrink-0"
+                    onClick={() => window.location.href = "/tenants"}
+                  >
+                    <Settings className="w-3.5 h-3.5" /> Configure in Settings
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
          {/* ── Broker Report Tab ────────────────────────────────────────── */}
         <TabsContent value="brokers" className="space-y-6 mt-4">
@@ -2000,6 +2065,7 @@ export default function Reports() {
                   <SelectItem value="fund_performance">Fund Performance</SelectItem>
                   <SelectItem value="delinquency_report">Delinquency Report</SelectItem>
                   <SelectItem value="construction_draws">Construction Draws</SelectItem>
+                  <SelectItem value="broker_report">Broker Report</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2074,6 +2140,83 @@ export default function Reports() {
               }}
             >
               {createSchedule.isPending ? "Creating..." : "Create Schedule"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Edit Schedule Dialog ──────────────────────────────────────────────────────────── */}
+      <Dialog open={editScheduleId !== null} onOpenChange={(open) => { if (!open) setEditScheduleId(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Scheduled Report</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label className="text-xs mb-1 block">Report Name</Label>
+              <Input placeholder="e.g. Weekly Portfolio Summary" value={editSchedName} onChange={e => setEditSchedName(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Report Type</Label>
+              <Select value={editSchedType} onValueChange={setEditSchedType}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="portfolio_summary">Portfolio Summary</SelectItem>
+                  <SelectItem value="origination_trend">Origination Trend</SelectItem>
+                  <SelectItem value="pipeline_funnel">Pipeline Funnel</SelectItem>
+                  <SelectItem value="lo_performance">LO Performance</SelectItem>
+                  <SelectItem value="fund_performance">Fund Performance</SelectItem>
+                  <SelectItem value="delinquency_report">Delinquency Report</SelectItem>
+                  <SelectItem value="construction_draws">Construction Draws</SelectItem>
+                  <SelectItem value="broker_report">Broker Report</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Frequency</Label>
+              <Select value={editSchedFreq} onValueChange={setEditSchedFreq}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="daily">Daily</SelectItem>
+                  <SelectItem value="weekly">Weekly</SelectItem>
+                  <SelectItem value="monthly">Monthly</SelectItem>
+                  <SelectItem value="quarterly">Quarterly</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Recipients (comma-separated emails)</Label>
+              <Input placeholder="alice@example.com, bob@example.com" value={editSchedRecipients} onChange={e => setEditSchedRecipients(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs mb-1 block">Delivery Format</Label>
+              <Select value={editSchedFormat} onValueChange={(v) => setEditSchedFormat(v as "csv" | "pdf")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="csv">CSV (spreadsheet attachment)</SelectItem>
+                  <SelectItem value="pdf">PDF (formatted report)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditScheduleId(null)}>Cancel</Button>
+            <Button
+              disabled={updateSchedule.isPending || !editSchedName.trim() || !editSchedRecipients.trim()}
+              onClick={() => {
+                if (!editScheduleId) return;
+                const emails = editSchedRecipients.split(",").map(e => e.trim()).filter(Boolean);
+                updateSchedule.mutate({
+                  id: editScheduleId,
+                  name: editSchedName.trim(),
+                  reportType: editSchedType as any,
+                  frequency: editSchedFreq as any,
+                  recipients: emails,
+                  format: editSchedFormat,
+                });
+              }}
+            >
+              {updateSchedule.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>

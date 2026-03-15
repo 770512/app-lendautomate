@@ -708,12 +708,24 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         content:
           "All reports support a date range picker in the top-right corner. Use preset ranges (This Month, Last Quarter, Year to Date, Last Year) or enter a custom date range. The comparison mode shows the same period in the prior year side-by-side.",
       },
+      {
+        title: "Scheduled Reports",
+        content:
+          "The Scheduled Reports tab lets you automate report delivery to your team via email. Click 'New Schedule' to create a recurring report: choose the report type (Portfolio Summary, Origination Trend, Pipeline Funnel, LO Performance, Fund Performance, Delinquency Report, Construction Draws, or Broker Report), set the frequency (daily, weekly, monthly, or quarterly), enter recipient email addresses, and choose the delivery format (CSV or PDF). Each schedule card shows the last run time and next scheduled run. Use the Pause/Resume toggle to temporarily suspend delivery without deleting the schedule. The 'Run Now' button sends the report immediately to all recipients. The 'Test' button sends a test email to verify formatting. The pencil icon opens the Edit dialog to update the name, type, frequency, recipients, or format of an existing schedule.",
+      },
+      {
+        title: "Audit Log Export",
+        content:
+          "The Audit Log Export card at the bottom of the Scheduled Reports tab shows the current status of your automated audit log delivery. When enabled, the platform sends a CSV of all audit log entries to the configured recipients on the chosen cadence (daily, weekly, or monthly) at the configured delivery hour. Click 'Configure in Settings' to open Tenant Settings where you can enable or disable the export, change the cadence, set the delivery hour, and manage recipient addresses. This is especially useful for compliance teams that need a regular record of all platform activity.",
+      },
     ],
     tips: [
       "Use the date range picker to compare performance across quarters.",
       "Export any report to CSV for use in Excel or your accounting system.",
       "Schedule a weekly export of the Delinquency Report to share with your collections team every Monday morning.",
       "The LO Leaderboard is a great tool for team performance reviews \u2014 share it in your weekly pipeline meeting.",
+      "Use the Edit button (pencil icon) on a schedule card to update recipients without recreating the schedule from scratch.",
+      "Set up a monthly Broker Report schedule to automatically send broker performance summaries to your management team.",
     ],
   },
 

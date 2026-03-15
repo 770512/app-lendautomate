@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { scheduledReports } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
-import { runBrokerReport, runConstructionDrawsReport } from "../scheduled-reports-cron";
+import { runBrokerReport, runConstructionDrawsReport, runGenericReport } from "../scheduled-reports-cron";
 
 function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
   const now = new Date();
@@ -74,6 +74,51 @@ export const scheduledReportsRouter = router({
       return { id: (result as any).insertId };
     }),
 
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number().int().positive(),
+      name: z.string().min(1).max(200).optional(),
+      reportType: z.enum(["portfolio_summary", "origination_trend", "pipeline_funnel", "lo_performance", "fund_performance", "delinquency_report", "broker_report", "construction_draws"]).optional(),
+      frequency: z.enum(["daily", "weekly", "monthly", "quarterly"]).optional(),
+      dayOfWeek: z.number().min(0).max(6).nullable().optional(),
+      dayOfMonth: z.number().min(1).max(31).nullable().optional(),
+      recipients: z.array(z.string().email()).min(1).optional(),
+      format: z.enum(["csv", "pdf"]).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { id, ...fields } = input;
+      const patch: Record<string, unknown> = {};
+      if (fields.name !== undefined) patch.name = fields.name;
+      if (fields.reportType !== undefined) patch.reportType = fields.reportType;
+      if (fields.format !== undefined) patch.format = fields.format;
+      if (fields.recipients !== undefined) patch.recipients = JSON.stringify(fields.recipients);
+      // Recompute nextRunAt if scheduling fields changed
+      if (fields.frequency !== undefined || fields.dayOfWeek !== undefined || fields.dayOfMonth !== undefined) {
+        // Fetch current record to fill in unchanged fields
+        const [current] = await db
+          .select()
+          .from(scheduledReports)
+          .where(and(eq(scheduledReports.id, id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+        if (!current) throw new TRPCError({ code: "NOT_FOUND", message: "Schedule not found" });
+        const freq = fields.frequency ?? current.frequency;
+        const dow = fields.dayOfWeek !== undefined ? fields.dayOfWeek : current.dayOfWeek;
+        const dom = fields.dayOfMonth !== undefined ? fields.dayOfMonth : current.dayOfMonth;
+        if (fields.frequency !== undefined) patch.frequency = fields.frequency;
+        if (fields.dayOfWeek !== undefined) patch.dayOfWeek = fields.dayOfWeek;
+        if (fields.dayOfMonth !== undefined) patch.dayOfMonth = fields.dayOfMonth;
+        patch.nextRunAt = computeNextRunAt(freq, dow, dom);
+      }
+      if (Object.keys(patch).length === 0) return { success: true };
+      await db
+        .update(scheduledReports)
+        .set(patch as any)
+        .where(and(eq(scheduledReports.id, id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+      return { success: true };
+    }),
+
   toggle: protectedProcedure
     .input(z.object({ id: z.number(), isActive: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
@@ -123,8 +168,10 @@ export const scheduledReportsRouter = router({
       // Fire the appropriate report runner
       if (schedule.reportType === "construction_draws") {
         await runConstructionDrawsReport(schedule);
-      } else {
+      } else if (schedule.reportType === "broker_report") {
         await runBrokerReport(schedule);
+      } else {
+        await runGenericReport(schedule);
       }
       // Update lastRunAt
       await db

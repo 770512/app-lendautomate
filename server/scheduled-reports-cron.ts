@@ -4,9 +4,9 @@
  * Currently handles: broker_report (Submissions Queue CSV digest)
  */
 
-import { and, eq, lte, or, isNull } from "drizzle-orm";
+import { and, eq, lte, or, isNull, gte, desc } from "drizzle-orm";
 import { getDb } from "./db";
-import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans } from "../drizzle/schema";
+import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 // ─── Status pill styles ──────────────────────────────────────────────────────
@@ -415,6 +415,8 @@ async function runDueReports(): Promise<void> {
           await runBrokerReport(report);
         } else if (report.reportType === "construction_draws") {
           await runConstructionDrawsReport(report);
+        } else {
+          await runGenericReport(report);
         }
         const next = computeNextRunAt(report.frequency, report.dayOfWeek, report.dayOfMonth);
         await db
@@ -428,6 +430,114 @@ async function runDueReports(): Promise<void> {
     }
   } catch (e) {
     console.error("[ScheduledReports] Cron error:", e);
+  }
+}
+
+// ─── Generic CSV report runner ──────────────────────────────────────────────────────────────────────────────────────
+export async function runGenericReport(report: typeof scheduledReports.$inferSelect): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const recipients: string[] = JSON.parse(report.recipients || "[]");
+  if (!recipients.length) return;
+
+  const now = new Date();
+  const lookbackMs = report.frequency === "daily" ? 24 * 60 * 60 * 1000
+    : report.frequency === "monthly" ? 31 * 24 * 60 * 60 * 1000
+    : report.frequency === "quarterly" ? 92 * 24 * 60 * 60 * 1000
+    : 7 * 24 * 60 * 60 * 1000;
+  const periodStart = new Date(now.getTime() - lookbackMs);
+  const dateLabel = now.toISOString().slice(0, 10);
+  const cadenceLabel = report.frequency.charAt(0).toUpperCase() + report.frequency.slice(1);
+
+  let csvRows: string[] = [];
+  let rowCount = 0;
+
+  if (report.reportType === "portfolio_summary") {
+    const rows = await db.select().from(loans).where(eq(loans.tenantId, report.tenantId));
+    const header = ["Loan Number", "Borrower", "Product", "Original Principal", "Current Principal", "Rate", "Status", "Maturity Date"];
+    csvRows = [header.join(","), ...rows.map(r => [
+      r.loanNumber, `${r.borrowerFirstName} ${r.borrowerLastName}`, r.productType,
+      r.originalPrincipal, r.currentPrincipal, r.interestRate, r.status,
+      r.maturityDate ? new Date(r.maturityDate).toISOString().slice(0, 10) : "",
+    ].map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))];
+    rowCount = rows.length;
+
+  } else if (report.reportType === "origination_trend") {
+    const rows = await db.select().from(deals)
+      .where(and(eq(deals.tenantId, report.tenantId), gte(deals.createdAt, periodStart)))
+      .orderBy(desc(deals.createdAt));
+    const header = ["Loan Number", "Borrower", "Product", "Loan Amount", "Stage", "Created"];
+    csvRows = [header.join(","), ...rows.map(r => [
+      r.loanNumber ?? "", `${r.borrowerFirstName} ${r.borrowerLastName}`, r.productType,
+      r.loanAmount, r.stage, new Date(r.createdAt).toISOString().slice(0, 10),
+    ].map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))];
+    rowCount = rows.length;
+
+  } else if (report.reportType === "pipeline_funnel") {
+    const rows = await db.select({ stage: deals.stage }).from(deals).where(eq(deals.tenantId, report.tenantId));
+    const stages = ["lead", "application", "processing", "underwriting", "approved", "funded", "declined", "withdrawn"];
+    const counts: Record<string, number> = {};
+    for (const s of stages) counts[s] = 0;
+    for (const r of rows) counts[r.stage ?? "application"] = (counts[r.stage ?? "application"] ?? 0) + 1;
+    csvRows = ["Stage,Count", ...stages.map(s => `"${s}",${counts[s] ?? 0}`)];
+    rowCount = stages.length;
+
+  } else if (report.reportType === "lo_performance") {
+    const rows = await db.select({ stage: deals.stage, assignedLo: deals.assignedLo, loanAmount: deals.loanAmount }).from(deals).where(eq(deals.tenantId, report.tenantId));
+    const loMap: Record<string, { total: number; funded: number; volume: number }> = {};
+    for (const r of rows) {
+      const key = String(r.assignedLo ?? "Unassigned");
+      if (!loMap[key]) loMap[key] = { total: 0, funded: 0, volume: 0 };
+      loMap[key].total++;
+      if (r.stage === "funded") loMap[key].funded++;
+      loMap[key].volume += Number(r.loanAmount ?? 0);
+    }
+    csvRows = ["LO,Total Deals,Funded,Pipeline Volume",
+      ...Object.entries(loMap).map(([k, v]) => `"${k}",${v.total},${v.funded},${v.volume}`)];
+    rowCount = Object.keys(loMap).length;
+
+  } else if (report.reportType === "fund_performance") {
+    const rows = await db.select().from(funds).where(eq(funds.tenantId, report.tenantId));
+    const header = ["Fund", "Type", "Status", "Target Size", "Committed Capital", "Total NAV", "NAV/Unit"];
+    csvRows = [header.join(","), ...rows.map(r => [
+      r.name, r.fundType, r.status, r.targetSize, r.committedCapital, r.totalNav, r.navPerUnit,
+    ].map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))];
+    rowCount = rows.length;
+
+  } else if (report.reportType === "delinquency_report") {
+    const rows = await db.select().from(loans)
+      .where(and(eq(loans.tenantId, report.tenantId), eq(loans.status, "delinquent")));
+    const header = ["Loan Number", "Borrower", "Current Principal", "Rate", "Maturity Date"];
+    csvRows = [header.join(","), ...rows.map(r => [
+      r.loanNumber, `${r.borrowerFirstName} ${r.borrowerLastName}`,
+      r.currentPrincipal, r.interestRate,
+      r.maturityDate ? new Date(r.maturityDate).toISOString().slice(0, 10) : "",
+    ].map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))];
+    rowCount = rows.length;
+  }
+
+  if (rowCount === 0) {
+    console.log(`[ScheduledReports] No data for ${report.reportType} (id=${report.id}) — skipping`);
+    return;
+  }
+
+  const csv = csvRows.join("\n");
+  const csvBuffer = Buffer.from(csv, "utf-8");
+  const filename = `${report.reportType.replace(/_/g, "-")}-${report.tenantId}-${dateLabel}.csv`;
+  const reportLabel = report.reportType.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+  for (const email of recipients) {
+    try {
+      await sendEmail({
+        to: email,
+        subject: `[LendAutomate] ${cadenceLabel} ${reportLabel} — ${now.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
+        html: `<p>Hi,</p><p>Your ${cadenceLabel.toLowerCase()} <strong>${reportLabel}</strong> report is attached (${rowCount} rows).</p><p>Period: ${periodStart.toLocaleDateString("en-US")} – ${now.toLocaleDateString("en-US")}</p><p>— LendAutomate</p>`,
+        attachments: [{ filename, content: csvBuffer, contentType: "text/csv" }],
+      });
+      console.log(`[ScheduledReports] Sent ${report.reportType} to ${email} (${rowCount} rows)`);
+    } catch (err) {
+      console.error(`[ScheduledReports] Failed to send to ${email}:`, err);
+    }
   }
 }
 

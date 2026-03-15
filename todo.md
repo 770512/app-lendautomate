@@ -3306,3 +3306,12 @@
 - [x] Browser push permission request UI in notification preferences panel
 - [x] Wire trpc.lenderPush.subscribe after push permission granted
 - [x] Digest cron confirmed started in server entry point
+
+## Sprint: Scheduled Reports — Full System (7 pending items)
+- [x] Backend: update procedure in scheduledReports router (edit name/type/frequency/recipients/format)
+- [x] Backend: cron handlers for all 6 remaining report types (portfolio_summary, origination_trend, pipeline_funnel, lo_performance, fund_performance, delinquency_report)
+- [x] Backend: weekly audit log email to tenant admins — verify startAuditLogExportCron is registered in index.ts
+- [x] Frontend: Edit button + Edit dialog on each schedule card (pre-fills all fields)
+- [x] Frontend: broker_report added to Create Schedule dialog report type list
+- [x] Frontend: Audit Log Export settings card in Reports Scheduled tab (shows cadence/hour, links to TenantConfig)
+- [x] Help: /reports help section updated with Scheduled Reports sub-section (create, edit, run now, audit log export)
