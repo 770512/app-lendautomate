@@ -113,6 +113,20 @@ export default function Dashboard() {
     { enabled: !!localUser?.tenantId }
   );
   const esignOverdueDays = tenantSettingsData?.esignOverdueDays ?? 7;
+  const overdueThresholdDays = tenantSettingsData?.overdueThresholdDays ?? 1;
+  const { data: delinquentData } = trpc.servicing.getDelinquentItems.useQuery();
+  const slaBannerKey = `sla_banner_dismissed_${localUser?.tenantId ?? 0}`;
+  const [slaBannerDismissed, setSlaBannerDismissed] = useState(() => {
+    try { return localStorage.getItem(slaBannerKey) === "true"; } catch { return false; }
+  });
+  const dismissSlaBanner = () => {
+    try { localStorage.setItem(slaBannerKey, "true"); } catch { /* noop */ }
+    setSlaBannerDismissed(true);
+  };
+  const slaBreachedCount = (delinquentData?.items ?? []).filter(
+    (item) => (item.daysPastDue ?? 0) >= overdueThresholdDays
+  ).length;
+  const showSlaBanner = slaBreachedCount > 0 && !slaBannerDismissed;
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
   const { data: pendingCCSummary } = trpc.funds.getPendingCapitalCallsSummary.useQuery();
   const pendingCCCount = pendingCCSummary?.callCount ?? 0;
@@ -227,6 +241,39 @@ export default function Dashboard() {
           <Badge variant="outline" className="text-xs">Live</Badge>
         </div>
       </div>
+
+      {/* SLA Overdue Banner */}
+      {showSlaBanner && (
+        <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm">
+          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+          <div className="flex-1">
+            <span className="font-medium text-red-800">
+              {slaBreachedCount} loan{slaBreachedCount !== 1 ? 's' : ''} past SLA threshold
+            </span>
+            <span className="text-red-700 ml-1">
+              — {slaBreachedCount === 1 ? 'This loan has' : 'These loans have'} exceeded the {overdueThresholdDays}-day overdue threshold.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-red-300 text-red-800 hover:bg-red-100"
+              onClick={() => navigate("/loans/delinquent")}
+            >
+              <AlertTriangle className="w-3.5 h-3.5 mr-1.5" />
+              View Delinquent Loans
+            </Button>
+            <button
+              onClick={dismissSlaBanner}
+              className="text-red-400 hover:text-red-600 p-1 rounded transition-colors"
+              aria-label="Dismiss SLA banner"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Setup Incomplete Banner */}
       {showSetupBanner && (

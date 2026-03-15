@@ -540,6 +540,13 @@ export default function Collections() {
     { staleTime: 5 * 60_000, refetchOnWindowFocus: false }
   );
 
+  // ── Popular tags for autocomplete chips ────────────────────────────────────
+  const { data: popularTagsData } = trpc.copilot.getPopularTags.useQuery(
+    { limit: 8 },
+    { enabled: showBulkTagDialog, staleTime: 60_000 }
+  );
+  const popularTags = (popularTagsData?.tags ?? []).map((t) => t.tag);
+
   // ── Bulk tag mutation ────────────────────────────────────────────────────────
   const bulkTagMutation = trpc.copilot.bulkTagLoans.useMutation({
     onSuccess: (data) => {
@@ -774,6 +781,31 @@ export default function Collections() {
             </DialogHeader>
             <div className="space-y-3 py-2">
               <p className="text-sm text-muted-foreground">Add up to 3 tags to all selected loans' Copilot conversations.</p>
+              {/* Quick-select chips from popular tags */}
+              {popularTags.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Popular tags</p>
+                  <div className="flex flex-wrap gap-1">
+                    {popularTags
+                      .filter((t) => !bulkTags.includes(t))
+                      .map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          disabled={bulkTags.length >= 3}
+                          onClick={() => {
+                            if (!bulkTags.includes(t) && bulkTags.length < 3) {
+                              setBulkTags((prev) => [...prev, t]);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 bg-slate-50 px-2 py-0.5 text-xs text-slate-600 hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+                        >
+                          <Tag className="w-2.5 h-2.5" />{t}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
               <div className="flex gap-2">
                 <Input
                   placeholder="e.g. legal-hold"

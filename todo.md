@@ -3134,3 +3134,9 @@
 - [x] SLA: TenantConfig UI field for overdueThresholdDays
 - [x] DB Indexes: EXPLAIN ANALYZE on deals list, score sparklines, notification history queries
 - [x] DB Indexes: Add covering indexes for identified full-table scans via migration
+
+## Dashboard SLA Banner + Tag Autocomplete Sprint
+- [x] Dashboard: SLA alert banner when delinquentCount > 0 (red/amber, dismissable, links to /loans/delinquent, shows overdueThresholdDays)
+- [x] Collections: getPopularTags tRPC procedure (top 10 most-used tags from copilot_conversations)
+- [x] Collections: tag autocomplete quick-select chips in bulk tag dialog
+- [x] Copilot weekly digest cron: already implemented (copilot-audit-digest-cron.ts registered in _core/index.ts)
