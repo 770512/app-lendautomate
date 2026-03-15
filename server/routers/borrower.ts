@@ -749,7 +749,11 @@ export const borrowerRouter = router({
         borrowerPortalWelcomeMessage: tenantSettings.borrowerPortalWelcomeMessage,
         borrowerPortalSupportEmail: tenantSettings.borrowerPortalSupportEmail,
         borrowerPortalFooterText: tenantSettings.borrowerPortalFooterText,
+        smsOtpEnabled: tenantSettings.smsOtpEnabled,
+        twilioAccountSid: tenantSettings.twilioAccountSid,
+        twilioFromNumber: tenantSettings.twilioFromNumber,
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const twilioConfigured = !!(settings?.twilioAccountSid && settings?.twilioFromNumber);
       return {
         tenantId,
         logoUrl: settings?.borrowerPortalLogoUrl ?? tenant?.logoUrl ?? null,
@@ -760,6 +764,8 @@ export const borrowerRouter = router({
         supportEmail: settings?.borrowerPortalSupportEmail ?? null,
         footerText: settings?.borrowerPortalFooterText ?? null,
         borrowerPortalEnabled: settings?.borrowerPortalEnabled ?? false,
+        smsOtpEnabled: (settings?.smsOtpEnabled ?? false) && twilioConfigured,
+        twilioConfigured,
       };
     }),
 

@@ -3101,3 +3101,8 @@
 - [x] Pulsing amber reconnecting dot in bell area during WebSocket backoff retries
 - [x] Cross-sync linkExpiryDays via tRPC cache invalidation between PreferencesPanel and FeeAnalytics
 - [x] Toast deduplication for notification:wake using stable toast ID
+
+## Borrower Portal Sprint
+- [x] Expose smsOtpEnabled + twilioConfigured in getBranding procedure
+- [x] Add SMS OTP tab to BorrowerLogin (conditionally shown when smsOtpEnabled)
+- [x] Domain monitoring cron: nightly recheck all verified custom domains, mark stale if TXT gone
