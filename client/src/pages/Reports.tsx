@@ -1,5 +1,19 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useLocalAuth } from "@/contexts/AuthContext";
+
+/** Returns a human-readable relative time string, e.g. "2 hours ago" or "in 3 days" */
+function relativeTime(date: Date | string | null | undefined): string {
+  if (!date) return "";
+  const d = typeof date === "string" ? new Date(date) : date;
+  const diffMs = d.getTime() - Date.now();
+  const absSec = Math.abs(diffMs) / 1000;
+  const future = diffMs > 0;
+  if (absSec < 60) return future ? "in less than a minute" : "just now";
+  if (absSec < 3600) { const m = Math.round(absSec / 60); return future ? `in ${m} min` : `${m} min ago`; }
+  if (absSec < 86400) { const h = Math.round(absSec / 3600); return future ? `in ${h}h` : `${h}h ago`; }
+  if (absSec < 86400 * 7) { const d2 = Math.round(absSec / 86400); return future ? `in ${d2}d` : `${d2}d ago`; }
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+}
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,11 +32,12 @@ import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
   Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2, Send,
-  Pencil, Settings,
+  Pencil, Settings, History,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 
@@ -785,6 +800,12 @@ export default function Reports() {
   const [schedRecipients, setSchedRecipients] = useState("");
   const [schedFormat, setSchedFormat] = useState<"csv" | "pdf">("csv");
   const [runningNowId, setRunningNowId] = useState<number | null>(null);
+  // Delivery history drawer state
+  const [historyScheduleId, setHistoryScheduleId] = useState<number | null>(null);
+  const deliveryHistoryQ = trpc.scheduledReports.getDeliveryHistory.useQuery(
+    { scheduleId: historyScheduleId! },
+    { enabled: historyScheduleId !== null }
+  );
   // Edit schedule state
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
   const [editSchedName, setEditSchedName] = useState("");
@@ -1932,16 +1953,20 @@ export default function Reports() {
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Recipients: {recipients.join(", ") || "—"}
                           </p>
-                          {s.lastRunAt && (
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              Last run: {new Date(s.lastRunAt).toLocaleString()}
-                            </p>
-                          )}
-                          {s.nextRunAt && (
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              Next run: {new Date(s.nextRunAt).toLocaleDateString()}
-                            </p>
-                          )}
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            <span className="font-medium">Last run:</span>{" "}
+                            {s.lastRunAt
+                              ? <span title={new Date(s.lastRunAt).toLocaleString()}>{relativeTime(s.lastRunAt)}</span>
+                              : <span className="italic">Never run</span>
+                            }
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            <span className="font-medium">Next run:</span>{" "}
+                            {s.nextRunAt && s.isActive
+                              ? <span title={new Date(s.nextRunAt).toLocaleString()}>{relativeTime(s.nextRunAt)}</span>
+                              : <span className="italic">Not scheduled</span>
+                            }
+                          </p>
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
                           <Button
@@ -1983,6 +2008,13 @@ export default function Reports() {
                             }}
                           >
                             <Pencil className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            size="sm" variant="ghost" className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+                            title="Delivery history"
+                            onClick={() => setHistoryScheduleId(s.id)}
+                          >
+                            <History className="w-4 h-4" />
                           </Button>
                           <Button
                             size="sm" variant="ghost" className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
@@ -2221,6 +2253,47 @@ export default function Reports() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Delivery History Sheet */}
+      <Sheet open={historyScheduleId !== null} onOpenChange={(open) => { if (!open) setHistoryScheduleId(null); }}>
+        <SheetContent className="w-[480px] sm:max-w-[480px] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Delivery History</SheetTitle>
+          </SheetHeader>
+          <div className="mt-4">
+            {deliveryHistoryQ.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {!deliveryHistoryQ.isLoading && (!deliveryHistoryQ.data || deliveryHistoryQ.data.length === 0) && (
+              <p className="text-sm text-muted-foreground italic">No delivery attempts recorded yet.</p>
+            )}
+            {deliveryHistoryQ.data && deliveryHistoryQ.data.length > 0 && (
+              <div className="space-y-2">
+                {deliveryHistoryQ.data.map((d) => {
+                  const recips: string[] = (() => { try { return JSON.parse(d.recipients); } catch { return []; } })();
+                  return (
+                    <div key={d.id} className="border rounded p-3 text-sm">
+                      <div className="flex items-center justify-between mb-1">
+                        <span className={`font-semibold ${d.status === "success" ? "text-green-600" : "text-red-600"}`}>
+                          {d.status === "success" ? "✓ Success" : "✗ Failed"}
+                        </span>
+                        <span className="text-xs text-muted-foreground" title={new Date(d.sentAt).toLocaleString()}>
+                          {relativeTime(d.sentAt)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">Recipients: {recips.join(", ") || "—"}</p>
+                      {d.rowCount != null && d.rowCount > 0 && (
+                        <p className="text-xs text-muted-foreground">{d.rowCount} rows</p>
+                      )}
+                      {d.errorMessage && (
+                        <p className="text-xs text-red-500 mt-1">{d.errorMessage}</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

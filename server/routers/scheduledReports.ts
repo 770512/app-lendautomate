@@ -2,7 +2,7 @@ import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { scheduledReports } from "../../drizzle/schema";
+import { scheduledReports, scheduledReportDeliveries } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { runBrokerReport, runConstructionDrawsReport, runGenericReport } from "../scheduled-reports-cron";
 
@@ -178,7 +178,34 @@ export const scheduledReportsRouter = router({
         .update(scheduledReports)
         .set({ lastRunAt: new Date() })
         .where(eq(scheduledReports.id, input.id));
+      // Record delivery history
+      await db.insert(scheduledReportDeliveries).values({
+        scheduleId: input.id,
+        tenantId: ctx.user.tenantId,
+        status: "success",
+        recipients: schedule.recipients,
+        rowCount: 0,
+      });
       return { success: true, sentTo: recipients };
+    }),
+
+  getDeliveryHistory: protectedProcedure
+    .input(z.object({ scheduleId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      return db
+        .select()
+        .from(scheduledReportDeliveries)
+        .where(
+          and(
+            eq(scheduledReportDeliveries.scheduleId, input.scheduleId),
+            eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId)
+          )
+        )
+        .orderBy(desc(scheduledReportDeliveries.sentAt))
+        .limit(10);
     }),
 
   sendTestDigest: protectedProcedure

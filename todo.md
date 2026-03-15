@@ -3315,3 +3315,7 @@
 - [x] Frontend: broker_report added to Create Schedule dialog report type list
 - [x] Frontend: Audit Log Export settings card in Reports Scheduled tab (shows cadence/hour, links to TenantConfig)
 - [x] Help: /reports help section updated with Scheduled Reports sub-section (create, edit, run now, audit log export)
+## Sprint: Scheduled Reports — UX Polish (3 items)
+- [ ] Frontend: Enhanced Last Run / Next Run display on schedule cards (relative time + countdown)
+- [ ] Full-stack: Delivery History drawer — schema, DB helpers, tRPC procedure, drawer UI (last 10 send attempts)
+- [ ] Frontend + Backend: Quarterly cadence option for Audit Log Export in TenantConfig

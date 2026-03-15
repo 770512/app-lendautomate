@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE `scheduled_report_deliveries` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`scheduleId` int NOT NULL,\n\t`tenantId` int NOT NULL,\n\t`status` enum('success','failure') NOT NULL,\n\t`recipients` text NOT NULL,\n\t`rowCount` int DEFAULT 0,\n\t`errorMessage` text,\n\t`sentAt` timestamp NOT NULL DEFAULT (now()),\n\tCONSTRAINT `scheduled_report_deliveries_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX `idx_srd_scheduleId` ON `scheduled_report_deliveries` (`scheduleId`);\nCREATE INDEX `idx_srd_tenantId` ON `scheduled_report_deliveries` (`tenantId`);\nCREATE INDEX `idx_srd_sentAt` ON `scheduled_report_deliveries` (`sentAt`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE `scheduled_report_deliveries` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`scheduleId` int NOT NULL,\n\t`tenantId` int NOT NULL,\n\t`status` enum('success','failure') NOT NULL,\n\t`recipients` text NOT NULL,\n\t`rowCount` int DEFAULT 0,\n\t`errorMessage` text,\n\t`sentAt` timestamp NOT NULL DEFAULT (now()),\n\tCONSTRAINT `scheduled_report_deliveries_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX `idx_srd_scheduleId` ON `scheduled_report_deliveries` (`scheduleId`);\nCREATE INDEX `idx_srd_tenantId` ON `scheduled_report_deliveries` (`tenantId`);\nCREATE INDEX `idx_srd_sentAt` ON `scheduled_report_deliveries` (`sentAt`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2892
+}

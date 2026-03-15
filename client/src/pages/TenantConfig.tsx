@@ -2300,7 +2300,7 @@ export default function TenantConfig() {
                   <Label>Export Cadence</Label>
                   <Select
                     value={settings?.auditLogExportCadence ?? "weekly"}
-                    onValueChange={(v) => updateSettings.mutate({ tenantId, auditLogExportCadence: v as "daily" | "weekly" | "monthly" })}
+                    onValueChange={(v) => updateSettings.mutate({ tenantId, auditLogExportCadence: v as "daily" | "weekly" | "monthly" | "quarterly" })}
                     disabled={!(settings?.auditLogExportEnabled ?? true)}
                   >
                     <SelectTrigger className="w-48">
@@ -2310,12 +2310,14 @@ export default function TenantConfig() {
                       <SelectItem value="daily">Daily</SelectItem>
                       <SelectItem value="weekly">Weekly (every Monday)</SelectItem>
                       <SelectItem value="monthly">Monthly (1st of month)</SelectItem>
+                      <SelectItem value="quarterly">Quarterly (1st of quarter)</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
                     {(settings?.auditLogExportCadence ?? "weekly") === "daily" && "Covers the past 24 hours"}
                     {(settings?.auditLogExportCadence ?? "weekly") === "weekly" && "Covers the past 7 days, sent every Monday"}
                     {(settings?.auditLogExportCadence ?? "weekly") === "monthly" && "Covers the past 31 days, sent on the 1st of each month"}
+                    {(settings?.auditLogExportCadence ?? "weekly") === "quarterly" && "Covers the past 90 days, sent on the 1st of Jan, Apr, Jul, Oct"}
                   </p>
                 </div>
                 <div className="space-y-1.5">

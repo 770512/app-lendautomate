@@ -714,7 +714,7 @@ const tenantsRouter = router({
       feeReminderIntervalDays: z.number().int().min(1).max(90).optional(),
       // Audit Log Export
       auditLogExportEnabled: z.boolean().optional(),
-      auditLogExportCadence: z.enum(["daily", "weekly", "monthly"]).optional(),
+      auditLogExportCadence: z.enum(["daily", "weekly", "monthly", "quarterly"]).optional(),
       auditLogExportHour: z.number().int().min(0).max(23).optional(),
       // Delinquent Loan SLA
       overdueThresholdDays: z.number().int().min(1).max(365).optional(),

@@ -22,7 +22,7 @@ import { sendEmail } from "./_core/email";
 function buildHtml(adminName: string, periodStart: Date, periodEnd: Date, rowCount: number, cadence: string): string {
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-  const periodLabel = cadence === "daily" ? "the past 24 hours" : cadence === "monthly" ? "the past month" : "the past 7 days";
+  const periodLabel = cadence === "daily" ? "the past 24 hours" : cadence === "monthly" ? "the past month" : cadence === "quarterly" ? "the past 90 days" : "the past 7 days";
   return `
     <div style="font-family:sans-serif;max-width:600px;margin:0 auto;color:#1a1a1a">
       <h2 style="color:#1d4ed8">Audit Log Export</h2>
@@ -55,6 +55,11 @@ function shouldRunForTenant(cadence: string, exportHour: number, now: Date): boo
   if (cadence === "daily") return true;
   if (cadence === "weekly") return now.getDay() === 1; // Monday
   if (cadence === "monthly") return now.getDate() === 1;
+  if (cadence === "quarterly") {
+    // Fire on the 1st of Jan (0), Apr (3), Jul (6), Oct (9)
+    const m = now.getMonth();
+    return now.getDate() === 1 && (m === 0 || m === 3 || m === 6 || m === 9);
+  }
   return false;
 }
 
@@ -68,6 +73,8 @@ async function exportForTenant(tenantId: number, tenantName: string, cadence: st
       ? 24 * 60 * 60 * 1000
       : cadence === "monthly"
       ? 31 * 24 * 60 * 60 * 1000
+      : cadence === "quarterly"
+      ? 90 * 24 * 60 * 60 * 1000
       : 7 * 24 * 60 * 60 * 1000;
   const periodStart = new Date(now.getTime() - lookbackMs);
 

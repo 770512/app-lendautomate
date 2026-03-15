@@ -2251,6 +2251,23 @@ export const scheduledReports = mysqlTable("scheduled_reports", {
 export type ScheduledReport = typeof scheduledReports.$inferSelect;
 export type InsertScheduledReport = typeof scheduledReports.$inferInsert;
 
+// ─── Scheduled Report Delivery History ───────────────────────────────────────
+export const scheduledReportDeliveries = mysqlTable("scheduled_report_deliveries", {
+  id: int("id").autoincrement().primaryKey(),
+  scheduleId: int("scheduleId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  status: mysqlEnum("status", ["success", "failure"]).notNull(),
+  recipients: text("recipients").notNull(), // JSON array of email strings
+  rowCount: int("rowCount").default(0),
+  errorMessage: text("errorMessage"),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_srd_scheduleId").on(t.scheduleId),
+  index("idx_srd_tenantId").on(t.tenantId),
+  index("idx_srd_sentAt").on(t.sentAt),
+]);
+export type ScheduledReportDelivery = typeof scheduledReportDeliveries.$inferSelect;
+export type InsertScheduledReportDelivery = typeof scheduledReportDeliveries.$inferInsert;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SUPER ADMIN — PLATFORM-LEVEL TABLES
