@@ -475,6 +475,9 @@ export default function FeeAnalytics() {
 
   // Copy link state
   const [linkCopied, setLinkCopied] = useState(false);
+  // Expiry duration for the shareable link (in days; 0 = never)
+  const [expiryDays, setExpiryDays] = useState<number>(7);
+  const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
 
   // Description editing state
   const [editingDescId, setEditingDescId] = useState<string | null>(null);
@@ -842,7 +845,7 @@ export default function FeeAnalytics() {
   }
 
   // ── Copy shareable link ───────────────────────────────────────────────────
-  function copyShareableLink() {
+  function copyShareableLink(overrideDays?: number) {
     // Build a full URL encoding all current filter state so the recipient
     // lands on the exact same view, regardless of URL sync timing.
     const params = new URLSearchParams();
@@ -857,11 +860,15 @@ export default function FeeAnalytics() {
     if (reminderStatusFilter && reminderStatusFilter !== "all") params.set("mStatus", reminderStatusFilter);
     if (reminderDateFrom) params.set("mFrom", reminderDateFrom);
     if (reminderDateTo) params.set("mTo", reminderDateTo);
-    // Encode the active preset name + a 7-day expiry timestamp
+    // Encode the active preset name + configurable expiry timestamp
     if (activePresetName) {
       params.set("preset", activePresetName);
-      // Default expiry: 7 days from now (Unix ms)
-      const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1_000;
+    }
+    // Encode expiry: 0 = never (no expires param), otherwise N days from now
+    // overrideDays is passed directly from the popover to avoid async state lag
+    const effectiveDays = overrideDays !== undefined ? overrideDays : expiryDays;
+    if (effectiveDays > 0) {
+      const expiresAt = Date.now() + effectiveDays * 24 * 60 * 60 * 1_000;
       params.set("expires", String(expiresAt));
     }
     const qs = params.toString();
@@ -1082,17 +1089,41 @@ export default function FeeAnalytics() {
             )}
           </Button>
 
-          {/* Copy shareable link */}
-          <TooltipProvider delayDuration={300}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="outline" size="sm" onClick={copyShareableLink} className="gap-1.5">
-                  {linkCopied ? <Check className="w-4 h-4 text-emerald-500" /> : <Link2 className="w-4 h-4" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{linkCopied ? "Copied!" : "Copy shareable link"}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          {/* Copy shareable link with expiry selector */}
+          <Popover open={linkPopoverOpen} onOpenChange={setLinkPopoverOpen}>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="gap-1.5">
+                      {linkCopied ? <Check className="w-4 h-4 text-emerald-500" /> : <Link2 className="w-4 h-4" />}
+                    </Button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>{linkCopied ? "Copied!" : "Copy shareable link"}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <PopoverContent className="w-52 p-3" align="end">
+              <p className="text-xs font-medium mb-2 text-muted-foreground">Link expires in</p>
+              <div className="flex flex-col gap-1">
+                {([1, 7, 30, 0] as const).map((days) => (
+                  <button
+                    key={days}
+                    onClick={() => {
+                      setExpiryDays(days);
+                      setLinkPopoverOpen(false);
+                      copyShareableLink(days);
+                    }}
+                    className={`text-left text-sm px-2 py-1 rounded hover:bg-accent transition-colors ${
+                      expiryDays === days ? "bg-primary/10 text-primary font-medium" : ""
+                    }`}
+                  >
+                    {days === 0 ? "Never" : days === 1 ? "1 day" : `${days} days`}
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
 
           {/* Clear Filters button */}
           {hasActiveFilters && (

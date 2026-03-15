@@ -3080,3 +3080,6 @@
 - [x] Preset link expiry: encode expires= param in copyShareableLink (7-day default), validate on auto-apply and show expired toast
 - [x] Quiet-hours notification suppression: queue notifications during quiet hours, deliver at quietHoursEnd via cron
 - [x] SSE health indicator dot: green/amber/red dot in bulk-statement dialog reflecting live SSE connection state
+- [x] Quiet-hours delivery cron: 15-min job that queries lenderNotifications for snoozeUntil <= now() and surfaces them
+- [x] Preset link expiry selector: popover with 1d/7d/30d/never options on copy-link button in FeeAnalytics
+- [x] SSE health dot tooltip: include last-event timestamp ("Last update: N s ago") in title attribute

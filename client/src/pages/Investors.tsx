@@ -111,6 +111,8 @@ export default function Investors() {
   const [sseRetryAttempt, setSseRetryAttempt] = useState(-1);
   // Persistent SSE health indicator: 'idle' | 'connected' | 'reconnecting' | 'failed'
   const [sseHealth, setSseHealth] = useState<'idle' | 'connected' | 'reconnecting' | 'failed'>('idle');
+  // Timestamp (ms) of the last received SSE progress event, for the health dot tooltip
+  const [sseLastEventAt, setSseLastEventAt] = useState<number | null>(null);
 
   // ── Exponential-backoff SSE reconnect ─────────────────────────────────────
   // Retries on transient network errors with delays: 1s → 2s → 4s → 8s → 16s
@@ -125,6 +127,7 @@ export default function Investors() {
       sseAttemptRef.current = 0; // reset backoff on successful message
       setSseRetryAttempt(-1);    // clear the reconnecting badge
       setSseHealth('connected');  // green dot — stream is live
+      setSseLastEventAt(Date.now()); // record timestamp for health dot tooltip
       const data = JSON.parse((e as MessageEvent).data);
       setBulkJobData(data);
     });
@@ -705,7 +708,15 @@ export default function Investors() {
                     {/* SSE health dot: green=connected, amber=reconnecting, red=failed, grey=idle/done */}
                     {!bulkJobDone && (
                       <span
-                        title={sseHealth === 'connected' ? 'Stream connected' : sseHealth === 'reconnecting' ? 'Reconnecting…' : sseHealth === 'failed' ? 'Connection failed' : 'Connecting…'}
+                        title={(() => {
+                          const ago = sseLastEventAt
+                            ? `Last update: ${Math.round((Date.now() - sseLastEventAt) / 1_000)} s ago`
+                            : null;
+                          if (sseHealth === 'connected') return ago ? `Stream connected — ${ago}` : 'Stream connected';
+                          if (sseHealth === 'reconnecting') return ago ? `Reconnecting… — ${ago}` : 'Reconnecting…';
+                          if (sseHealth === 'failed') return ago ? `Connection failed — ${ago}` : 'Connection failed';
+                          return 'Connecting…';
+                        })()}
                         className={`inline-block h-2 w-2 rounded-full flex-shrink-0 ${
                           sseHealth === 'connected'    ? 'bg-emerald-500' :
                           sseHealth === 'reconnecting' ? 'bg-amber-400 animate-pulse' :
