@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useHelp } from "@/contexts/HelpContext";
 import {
@@ -924,100 +924,134 @@ const HELP_CONTENT: Record<string, PageHelp> = {
   },
   "/workflow-builder": {
     pageTitle: "Workflow Builder",
-    summary: "Build custom automation workflows with a visual drag-and-drop editor — triggers, conditions, and actions.",
+    summary: "Build custom automation workflows with a visual drag-and-drop editor — triggers, conditions, and actions that run automatically when platform events occur.",
     sections: [
       {
         title: "Creating a Workflow",
         content:
-          "Click 'New Workflow' and give it a name and description. Select a trigger event (e.g., Deal Stage Changed, Loan Payment Overdue, Lead Created). The workflow runs automatically whenever the trigger condition is met.",
+          "Click 'New Workflow' and give it a name and description. Select a trigger event (e.g., Deal Stage Changed, Loan Payment Overdue, Lead Created). The workflow runs automatically whenever the trigger condition is met. Workflows can be paused and resumed at any time without losing their configuration.",
       },
       {
         title: "Triggers",
         content:
-          "Available triggers: Deal Stage Changed, Loan Payment Posted, Loan Becomes Delinquent, Lead Created, Document Uploaded, Capital Call Issued, Investor Subscription Added. Each trigger passes relevant data (deal ID, loan ID, etc.) to the workflow steps.",
+          "Available triggers: Deal Stage Changed, Loan Payment Posted, Loan Becomes Delinquent, Lead Created, Document Uploaded, Capital Call Issued, Investor Subscription Added, Borrower Portal Login, Payoff Request Submitted. Each trigger passes relevant data (deal ID, loan ID, borrower name, etc.) to downstream workflow steps as merge variables.",
       },
       {
         title: "Conditions",
         content:
-          "Add conditions to filter when the workflow runs. For example: 'Only run if Deal.LoanAmount > 500000' or 'Only run if Loan.DaysPastDue >= 30'. Conditions use AND/OR logic and support all deal and loan fields.",
+          "Add conditions to filter when the workflow runs. For example: 'Only run if Deal.LoanAmount > 500000' or 'Only run if Loan.DaysPastDue >= 30'. Conditions use AND/OR logic and support all deal, loan, borrower, and investor fields. Conditions are evaluated before any actions run — if no condition matches, the workflow exits silently.",
       },
       {
         title: "Actions",
         content:
-          "Available actions: Send Email, Send SMS, Create Task, Update Deal Stage, Send Notification, Generate Document, Create Collection Case, Post to Webhook. Chain multiple actions in sequence. Each action can use data from the trigger (e.g., insert the borrower's name into the email body).",
+          "Available actions: Send Email, Send SMS, Create Task, Update Deal Stage, Send Notification, Generate Document, Create Collection Case, Post to Webhook, Assign Loan Officer. Chain multiple actions in sequence. Each action can use merge variables from the trigger (e.g., {{borrower.name}}, {{loan.balance}}, {{deal.stage}}) to personalise the output.",
       },
       {
-        title: "Testing & Activating",
+        title: "Template Library",
         content:
-          "Use 'Test Run' to simulate the workflow with a specific deal or loan without sending real notifications. Review the execution log to verify each step ran correctly. Toggle 'Active' to enable the workflow in production.",
+          "Use the pre-built workflow templates to get started quickly: Delinquency Reminder (auto-email at 5, 15, and 30 days past due), Stage Change Notification (notify the assigned LO when a deal moves stages), Maturity Alert (email the team 30 days before a loan matures), and Capital Call Follow-Up (remind investors of unpaid capital calls). Clone any template and customise it for your process.",
+      },
+      {
+        title: "Execution History & Run Log",
+        content:
+          "Every workflow execution is logged with a timestamp, trigger payload, condition evaluation result, and the outcome of each action (Success / Failed / Skipped). Open the Run Log from the workflow detail page to debug why an action did or did not fire. Failed runs are highlighted in red with the error message from the downstream service.",
+      },
+      {
+        title: "Error Handling & Retries",
+        content:
+          "If an action fails (e.g., email delivery error, webhook timeout), the platform retries up to 3 times with exponential backoff (1 min, 5 min, 15 min). After 3 failures the run is marked 'Failed' and the workflow owner receives an in-app notification. Webhook actions include an HMAC signature header so receiving systems can verify authenticity.",
       },
     ],
     tips: [
       "Start with the pre-built workflow templates (Delinquency Reminder, Stage Change Notification) and customise them rather than building from scratch.",
-      "Always test workflows before activating — a misconfigured email action can send hundreds of messages.",
-      "Use webhook actions to push events to external systems like Salesforce, HubSpot, or Zapier.",
+      "Always use 'Test Run' before activating — a misconfigured email action can send hundreds of messages to real borrowers.",
+      "Use webhook actions to push events to external systems like Salesforce, HubSpot, or Zapier without writing custom code.",
+      "Add a condition like 'Loan.Status = Active' to prevent workflows from firing on archived or closed records.",
+      "Check the Execution History tab weekly to catch silent failures — a workflow may appear active but have been failing for days if no one monitors the run log.",
     ],
   },
   "/integrations": {
     pageTitle: "Integrations",
-    summary: "Connect LendAutomate to external services — DocuSign, credit bureaus, accounting, and more.",
+    summary: "Connect LendAutomate to external services — DocuSign, credit bureaus, accounting, and more. All credentials are AES-256 encrypted at rest.",
     sections: [
       {
         title: "Available Integrations",
         content:
-          "Current integrations: DocuSign (e-signatures), Experian/Equifax (credit pulls), Plaid (bank verification), QuickBooks (accounting sync), Salesforce (CRM sync), and Zapier (custom automation). Each integration has its own configuration panel.",
+          "Current integrations: DocuSign (e-signatures), Experian/Equifax (credit pulls), Plaid (bank verification), QuickBooks (accounting sync), Salesforce (CRM sync), Zapier (custom automation), Twilio (SMS), and SendGrid (email delivery). Each integration has its own configuration panel with a status badge.",
       },
       {
         title: "Connecting an Integration",
         content:
-          "Click the integration card and enter the required credentials (API key, OAuth token, or account ID). Click 'Test Connection' to verify the credentials work. Once connected, the integration status shows 'Active' with a green badge.",
+          "Click the integration card and enter the required credentials (API key, OAuth token, or account ID). Click 'Test Connection' to verify the credentials work in real time — the button shows a spinner while testing and returns a green 'Connected' or red 'Failed' badge. Once connected, the integration status shows 'Active' with a green badge in the catalog.",
+      },
+      {
+        title: "Masked API Key Display",
+        content:
+          "For security, stored API keys and secrets are never shown in full after saving. The field displays only the last 4 characters (e.g., ****a1b2). To update a credential, click the edit icon and enter the new value — the old value is overwritten and cannot be recovered. Store your credentials securely in a password manager before saving them here.",
       },
       {
         title: "DocuSign Setup",
         content:
-          "Enter your DocuSign Integration Key, Secret Key, and Account ID. Use the Sandbox toggle for testing. Once connected, the 'Send for E-Sign' button on deal documents will route envelopes through your DocuSign account.",
+          "Enter your DocuSign Integration Key, Secret Key, and Account ID. Use the Sandbox toggle for testing. Once connected, the 'Send for E-Sign' button on deal documents will route envelopes through your DocuSign account. The E-Sign Queue page shows all envelope statuses in real time.",
       },
       {
         title: "Webhook Endpoints",
         content:
           "Configure outbound webhooks to push platform events to external systems. Enter the endpoint URL and select which events to send (deal stage changes, loan payments, investor subscriptions). The platform signs each payload with an HMAC signature for security.",
       },
+      {
+        title: "Webhook Event Log",
+        content:
+          "Every outbound webhook delivery is logged with the event type, target URL, HTTP status code, response body, and delivery timestamp. Open the Event Log tab on any integration card to review the last 100 deliveries. Failed deliveries (non-2xx responses) are highlighted in red. Use the CSV Export button to download the full delivery history for compliance audits.",
+      },
     ],
     tips: [
-      "Always use sandbox/test credentials first before connecting production accounts.",
-      "Webhook payloads are retried up to 3 times on failure with exponential backoff.",
-      "The API documentation (OpenAPI spec) is available in the Help menu for building custom integrations.",
+      "Always use sandbox/test credentials first before connecting production accounts — a misconfigured DocuSign key will block all e-sign workflows.",
+      "Webhook payloads are retried up to 3 times on failure with exponential backoff (1 min, 5 min, 15 min).",
+      "Use the CSV export on the webhook event log to provide delivery evidence during compliance reviews.",
+      "If a test connection fails, check that your IP is whitelisted in the external service's API settings — many providers restrict access by IP.",
     ],
   },
   "/tax-forms": {
     pageTitle: "Tax Forms",
-    summary: "Generate and manage annual tax documents for investors — 1099-INT, K-1, and other required forms.",
+    summary: "Generate and manage annual tax documents for borrowers and investors — 1098, 1099-INT, Canadian T5, and K-1 forms.",
     sections: [
       {
-        title: "Generating Tax Forms",
+        title: "Year Filter & Navigation",
         content:
-          "Select the tax year and click 'Generate Forms'. The system calculates interest income, capital gains distributions, and fund allocations for each investor based on their payment history and fund distributions. Forms are generated as PDFs.",
+          "Use the Year selector at the top of the page to switch between tax years. The page defaults to the current calendar year. All form counts, totals, and generation buttons update automatically when you change the year. You can generate and distribute forms for multiple years independently.",
       },
       {
-        title: "1099-INT Forms",
+        title: "1098 Mortgage Interest Forms (US)",
         content:
-          "1099-INT forms are generated for investors who received $10 or more in interest income during the tax year. The form includes the investor's name, TIN, and total interest paid. Download individually or bulk-export as a ZIP file.",
+          "1098 forms are generated for borrowers who paid $600 or more in mortgage interest during the tax year. The form reports total interest paid, points paid, and the outstanding loan principal. Click 'Batch Generate 1098s' to create forms for all qualifying borrowers in one step. Download individually or bulk-export as a ZIP file.",
       },
       {
-        title: "K-1 Forms",
+        title: "1099-INT Interest Income Forms (US)",
         content:
-          "For fund investors, Schedule K-1 forms are generated showing each investor's share of income, deductions, and credits from the fund. K-1s are calculated based on the investor's ownership percentage and the fund's annual financial results.",
+          "1099-INT forms are generated for investors who received $10 or more in interest income during the tax year. The form includes the investor's name, TIN, and total interest paid. Use the year filter to select the reporting period, then click 'Generate' to produce all qualifying forms.",
       },
       {
-        title: "Distributing Forms",
+        title: "T5 Statement of Investment Income (Canada)",
         content:
-          "Click 'Send to Investors' to email tax forms directly to each investor's registered email address. Forms are also made available in the Investor Portal for self-service download. Track delivery status (Sent / Downloaded / Not Sent) from the distribution log.",
+          "For Canadian operations, T5 slips are generated for investors who received investment income during the tax year. Click 'Batch Generate T5s' to produce all qualifying T5 slips. The form reports actual amounts paid in boxes 13 (interest from Canadian sources), 24 (foreign income), and 25 (foreign tax paid).",
+      },
+      {
+        title: "Loan Detail Tax Summary Widget",
+        content:
+          "On any individual loan's detail page, open the 'Tax' tab to see a year-by-year tax summary for that loan. The widget shows total interest paid, principal paid, and which forms have been generated for each year. Use the year selector on the widget to compare across years without leaving the loan record.",
+      },
+      {
+        title: "Batch Generation & Distribution",
+        content:
+          "Use 'Batch Generate' buttons to create all qualifying forms for a selected year in one operation. Once generated, click 'Send to Investors' or 'Send to Borrowers' to email forms directly to each recipient's registered address. Forms are also available in the Borrower Portal and Investor Portal for self-service download. Track delivery status (Sent / Downloaded / Not Sent) from the distribution log.",
       },
     ],
     tips: [
-      "Verify all investor TINs (SSN/EIN) are on file before generating forms — missing TINs trigger IRS backup withholding requirements.",
-      "Generate forms in January for the prior tax year to give investors time before the April filing deadline.",
+      "Verify all borrower and investor TINs (SSN/EIN) are on file before generating forms — missing TINs trigger IRS backup withholding requirements.",
+      "Generate forms in January for the prior tax year to give recipients time before the April filing deadline.",
       "K-1 forms require the fund's final annual financials — ensure all distributions are recorded before generating.",
+      "Use the Loan Detail Tax tab to quickly verify a specific borrower's interest total before generating their 1098 — it catches data entry errors early.",
     ],
   },
   "/investor-portal": {
@@ -1692,6 +1726,13 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("guide");
   const { unreadCount, markChangelogRead } = useHelp();
+
+  // Auto-clear the unread badge whenever the panel is opened
+  useEffect(() => {
+    if (open) {
+      markChangelogRead();
+    }
+  }, [open, markChangelogRead]);
   const help = getHelpForPath(location);
   const allVideos = collectVideos(help);
 
