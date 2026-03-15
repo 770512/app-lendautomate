@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
-  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown,
+  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -114,6 +114,8 @@ export default function LoanDetail() {
   const [reviewingDocId, setReviewingDocId] = useState<number | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [updatingPayoffId, setUpdatingPayoffId] = useState<number | null>(null);
+  const [previewRequestId, setPreviewRequestId] = useState<number | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const utils = trpc.useUtils();
 
@@ -141,6 +143,12 @@ export default function LoanDetail() {
     },
     onError: (e) => toast.error(e.message),
   });
+  // ── Preview Payoff Letter Email ──────────────────────────────────────────────
+  const { data: payoffEmailPreview, isFetching: previewLoading } = trpc.servicing.previewPayoffLetterEmail.useQuery(
+    { id: previewRequestId! },
+    { enabled: previewRequestId !== null && previewOpen }
+  );
+
   const updatePayoffStatusMutation = trpc.servicing.updatePayoffStatus.useMutation({
     onSuccess: (_, vars) => {
       const label = vars.status === "approved" ? "approved" : vars.status === "denied" ? "denied" : "marked completed";
@@ -1116,7 +1124,15 @@ export default function LoanDetail() {
                         <TableCell className="text-muted-foreground text-xs">{new Date(req.createdAt).toLocaleDateString()}</TableCell>
                         <TableCell>
                           {req.status === "pending" || req.status === "quoted" ? (
-                            <div className="flex gap-1">
+                            <div className="flex gap-1 flex-wrap">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs text-blue-700 border-blue-200 hover:bg-blue-50"
+                                onClick={() => { setPreviewRequestId(req.id); setPreviewOpen(true); }}
+                              >
+                                <Eye className="h-3 w-3 mr-1" /> Preview Email
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1278,6 +1294,65 @@ export default function LoanDetail() {
           <LoanModificationRequest loanId={loanId} loan={loan} />
         </TabsContent>
       </Tabs>
+
+      {/* Payoff Letter Email Preview Dialog */}
+      <Dialog open={previewOpen} onOpenChange={(o) => { setPreviewOpen(o); if (!o) setPreviewRequestId(null); }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Mail className="h-5 w-5 text-blue-600" />
+              Payoff Letter Email Preview
+            </DialogTitle>
+          </DialogHeader>
+          {previewLoading ? (
+            <div className="py-8 text-center text-muted-foreground text-sm">Loading preview…</div>
+          ) : payoffEmailPreview ? (
+            <div className="space-y-4">
+              {/* Email metadata */}
+              <div className="bg-slate-50 rounded-lg p-3 space-y-1 text-sm">
+                <div className="flex gap-2">
+                  <span className="text-muted-foreground w-16 shrink-0">To:</span>
+                  <span className="font-medium">{payoffEmailPreview.toEmail}</span>
+                </div>
+                <div className="flex gap-2">
+                  <span className="text-muted-foreground w-16 shrink-0">Subject:</span>
+                  <span className="font-medium">{payoffEmailPreview.subject}</span>
+                </div>
+              </div>
+              {/* Rendered HTML email body */}
+              <div className="border rounded-lg overflow-hidden">
+                <div className="bg-slate-100 px-3 py-1.5 text-xs text-muted-foreground font-medium border-b">Email Body Preview</div>
+                <div
+                  className="p-2"
+                  dangerouslySetInnerHTML={{ __html: payoffEmailPreview.emailHtml }}
+                />
+              </div>
+              {/* Action buttons */}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setPreviewOpen(false)}>Close</Button>
+                {previewRequestId && (() => {
+                  const req = (payoffRequestsData ?? []).find((r: any) => r.id === previewRequestId);
+                  return req && (req.status === "pending" || req.status === "quoted") ? (
+                    <Button
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      disabled={updatingPayoffId === previewRequestId}
+                      onClick={() => {
+                        setUpdatingPayoffId(previewRequestId);
+                        updatePayoffStatusMutation.mutate({ id: previewRequestId, status: "approved" });
+                        setPreviewOpen(false);
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4 mr-1" /> Approve & Send Email
+                    </Button>
+                  ) : null;
+                })()}
+              </div>
+            </div>
+          ) : (
+            <div className="py-8 text-center text-muted-foreground text-sm">No preview available.</div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Floating Loan Copilot */}
       {showCopilot && (

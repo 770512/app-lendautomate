@@ -3286,3 +3286,14 @@
 - [x] Payoff letter auto-attach: letterUrl and letterEmailedAt columns added to payoff_requests
 - [x] Payoff letter auto-attach: updatePayoffStatus generates and emails PDF when status=accepted
 - [x] Payoff letter auto-attach: non-fatal try-catch so status update succeeds even if PDF fails
+
+## Sprint: Payoff Letter Email Preview
+
+- [x] Backend: previewPayoffLetterEmail query procedure in servicing router
+- [x] Backend: Returns emailHtml, subject, toEmail, loanNumber, borrowerName, payoffAmt, goodThrough, perDiem, lenderName
+- [x] Backend: Throws NOT_FOUND if payoff request does not exist
+- [x] Frontend: previewRequestId and previewOpen state in LoanDetail
+- [x] Frontend: Preview Email button in Payoff Requests table (pending/quoted requests)
+- [x] Frontend: Preview Email dialog with rendered HTML email body (dangerouslySetInnerHTML)
+- [x] Frontend: To: and Subject: metadata shown in preview dialog
+- [x] Frontend: Approve & Send Email button inside preview dialog for one-click approval

@@ -1255,6 +1255,54 @@ export const servicingRouter = router({
       }).catch(() => {});
       return { success: true };
     }),
+  // ── Preview Payoff Letter Email ─────────────────────────────────────────────
+  previewPayoffLetterEmail: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const [req] = await db
+        .select()
+        .from(payoffRequests)
+        .where(and(eq(payoffRequests.id, input.id), eq(payoffRequests.tenantId, tenantId)));
+      if (!req) throw new TRPCError({ code: "NOT_FOUND", message: "Payoff request not found" });
+      const loan = await getLoanById(req.loanId, tenantId);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
+      const loanNumber = loan.loanNumber ?? `LN-${req.loanId}`;
+      const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
+      const toEmail = loan.borrowerEmail ?? "(no email on file)";
+      const payoffAmt = req.payoffAmount
+        ? parseFloat(req.payoffAmount).toLocaleString("en-US", { style: "currency", currency: "USD" })
+        : "(see details)";
+      const perDiem = req.perDiem ? `$${parseFloat(req.perDiem).toFixed(2)}/day` : "N/A";
+      const goodThrough = req.requestedPayoffDate
+        ? new Date(req.requestedPayoffDate).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+        : "(see details)";
+      const lenderName = tenant?.name ?? "Your Lender";
+      const subject = `Payoff Letter — Loan ${loanNumber}`;
+      const emailHtml = `<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:8px">
+        <div style="background:#1e3a5f;padding:16px 24px;border-radius:6px 6px 0 0;margin:-24px -24px 24px">
+          <h1 style="color:#fff;font-size:20px;margin:0">${lenderName}</h1>
+          <p style="color:#93c5fd;font-size:12px;margin:4px 0 0">Payoff Letter</p>
+        </div>
+        <h2 style="color:#1e3a5f;margin-bottom:8px">Payoff Letter — Loan ${loanNumber}</h2>
+        <p style="color:#374151">Dear ${borrowerName},</p>
+        <p style="color:#374151">Your payoff request for Loan <strong>${loanNumber}</strong> has been approved. Please find your payoff letter attached.</p>
+        <table style="width:100%;border-collapse:collapse;margin:16px 0;background:#f9fafb;border-radius:6px">
+          <tr><td style="padding:8px 12px;color:#6b7280;font-size:13px">Payoff Amount</td><td style="padding:8px 12px;font-weight:600;color:#111827">${payoffAmt}</td></tr>
+          <tr><td style="padding:8px 12px;color:#6b7280;font-size:13px">Good Through</td><td style="padding:8px 12px;font-weight:600;color:#111827">${goodThrough}</td></tr>
+          <tr><td style="padding:8px 12px;color:#6b7280;font-size:13px">Per Diem</td><td style="padding:8px 12px;font-weight:600;color:#111827">${perDiem}</td></tr>
+        </table>
+        <p style="color:#374151">Please contact us for wire instructions and to confirm receipt of funds.</p>
+        <p style="color:#374151;margin-top:24px">Sincerely,<br/><strong>${lenderName}</strong></p>
+        <p style="margin-top:24px;font-size:11px;color:#9ca3af">This is an automated notification from ${lenderName} via LendAutomate.</p>
+      </div>`;
+      return { emailHtml, subject, toEmail, loanNumber, borrowerName, payoffAmt, goodThrough, perDiem, lenderName };
+    }),
+
   // ── Generate Payoff Letter Dataa ──────────────────────────────────────────
   getPayoffLetterData: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))
