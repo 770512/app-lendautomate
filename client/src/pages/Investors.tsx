@@ -98,27 +98,42 @@ export default function Investors() {
   const [bulkToDate, setBulkToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [bulkJobId, setBulkJobId] = useState<number | null>(null);
   const [bulkJobDone, setBulkJobDone] = useState(false);
-  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const { data: bulkJobData, refetch: refetchBulkJob } = trpc.investorPortal.getBulkStatementJob.useQuery(
-    { jobId: bulkJobId! },
-    { enabled: !!bulkJobId && !bulkJobDone, refetchInterval: false }
-  );
+  // SSE-driven progress state — replaces 2-second client-side polling
+  const [bulkJobData, setBulkJobData] = useState<{
+    id: number; status: string; total: number;
+    succeeded: number; failed: number; errors: string[];
+  } | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
+
+  // Open SSE stream when a job starts; auto-closes when done
   useEffect(() => {
-    if (bulkJobId && !bulkJobDone) {
-      pollIntervalRef.current = setInterval(() => { refetchBulkJob(); }, 2000);
-    }
-    return () => { if (pollIntervalRef.current) clearInterval(pollIntervalRef.current); };
-  }, [bulkJobId, bulkJobDone, refetchBulkJob]);
-  useEffect(() => {
-    if (bulkJobData && (bulkJobData.status === 'completed' || bulkJobData.status === 'failed')) {
+    if (!bulkJobId || bulkJobDone) return;
+    if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+    const es = new EventSource(`/api/bulk-statement-progress/${bulkJobId}`);
+    sseRef.current = es;
+    es.addEventListener("progress", (e) => {
+      const data = JSON.parse((e as MessageEvent).data);
+      setBulkJobData(data);
+    });
+    es.addEventListener("done", () => {
       setBulkJobDone(true);
-      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-      toast.success(`Generated ${bulkJobData.succeeded}/${bulkJobData.total} statements${bulkJobData.failed > 0 ? ` (${bulkJobData.failed} failed)` : ''}`);
-    }
-  }, [bulkJobData]);
+      es.close();
+      sseRef.current = null;
+      setBulkJobData(prev => {
+        if (prev) {
+          toast.success(`Generated ${prev.succeeded}/${prev.total} statements${prev.failed > 0 ? ` (${prev.failed} failed)` : ''}`);
+        }
+        return prev;
+      });
+    });
+    es.onerror = () => { es.close(); sseRef.current = null; };
+    return () => { es.close(); sseRef.current = null; };
+  }, [bulkJobId, bulkJobDone]);
+
   const generateAllMutation = trpc.investorPortal.generateAllStatements.useMutation({
     onSuccess: (res) => {
       setBulkJobId(res.jobId);
+      setBulkJobData(null);
       setBulkJobDone(false);
     },
     onError: (err) => toast.error(`Bulk generation failed: ${err.message}`),
@@ -590,7 +605,7 @@ export default function Investors() {
 
       {/* ── Bulk Statement Generation Dialog ─────────────────────────────── */}
       <Dialog open={showBulkStmt} onOpenChange={(open) => {
-        if (!open) { setBulkJobId(null); setBulkJobDone(false); if (pollIntervalRef.current) clearInterval(pollIntervalRef.current); }
+        if (!open) { setBulkJobId(null); setBulkJobDone(false); setBulkJobData(null); if (sseRef.current) { sseRef.current.close(); sseRef.current = null; } }
         setShowBulkStmt(open);
       }}>
         <DialogContent className="max-w-md">

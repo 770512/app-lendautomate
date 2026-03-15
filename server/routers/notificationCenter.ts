@@ -8,6 +8,12 @@ import {
   markAllNotificationsAsRead,
   getNotificationDigestPrefs,
   updateNotificationDigestPrefs,
+  getLenderNotificationsFull,
+  archiveNotification,
+  snoozeNotification,
+  markNotificationRead,
+  markAllNotificationsRead,
+  getUnreadCountByIsRead,
 } from '../notifications.db';
 
 export const notificationCenterRouter = {
@@ -245,6 +251,56 @@ export const notificationCenterRouter = {
     ];
   }),
 
+  // ── Sprint 41: full notification list with isRead/isArchived/priority/snoozeUntil ──
+  getNotificationsFull: protectedProcedure
+    .input(z.object({
+      limit: z.number().default(30),
+      includeArchived: z.boolean().default(false),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (!ctx.user?.id || !ctx.user?.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      return getLenderNotificationsFull(
+        ctx.user.id,
+        ctx.user.tenantId,
+        input.limit,
+        input.includeArchived
+      );
+    }),
+
+  getUnreadCount: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.id || !ctx.user?.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+    const count = await getUnreadCountByIsRead(ctx.user.id, ctx.user.tenantId);
+    return { count };
+  }),
+
+  markRead: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.id) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      return { success: await markNotificationRead(input.id, ctx.user.id) };
+    }),
+
+  markAllRead: protectedProcedure.mutation(async ({ ctx }) => {
+    if (!ctx.user?.id || !ctx.user?.tenantId) throw new TRPCError({ code: 'UNAUTHORIZED' });
+    const count = await markAllNotificationsRead(ctx.user.id, ctx.user.tenantId);
+    return { success: true, count };
+  }),
+
+  archive: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.id) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      return { success: await archiveNotification(input.id, ctx.user.id) };
+    }),
+
+  snooze: protectedProcedure
+    .input(z.object({ id: z.number(), snoozeMinutes: z.number().min(5).max(10080) }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.id) throw new TRPCError({ code: 'UNAUTHORIZED' });
+      const snoozeUntil = Date.now() + input.snoozeMinutes * 60_000;
+      return { success: await snoozeNotification(input.id, ctx.user.id, snoozeUntil), snoozeUntil };
+    }),
+
   // Create custom notification
   createCustomNotification: adminProcedure
     .input(
@@ -286,3 +342,6 @@ export const notificationCenterRouter = {
       };
     }),
 };
+
+// ── Sprint 41 additions: archive, snooze, full list ──────────────────────────
+// These are added at the end to avoid disrupting existing exports

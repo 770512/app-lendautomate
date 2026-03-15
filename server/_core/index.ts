@@ -28,6 +28,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import webhookRouter from "../webhooks";
 import { initializeWebSocket } from "../notificationWebSocket";
+import { registerBulkStatementSSE } from "../bulk-statement-sse";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -64,6 +65,8 @@ async function startServer() {
   registerCommissionStatementRoute(app);
   // Webhook endpoints for email service integrations
   app.use("/api/webhooks", webhookRouter);
+  // SSE: bulk statement job progress (replaces 2-second client polling)
+  registerBulkStatementSSE(app);
   // tRPC API
   app.use(
     "/api/trpc",

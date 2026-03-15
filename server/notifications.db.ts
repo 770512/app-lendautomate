@@ -203,3 +203,168 @@ export async function updateNotificationDigestPrefs(
     return false;
   }
 }
+
+/**
+ * Archive a notification
+ */
+export async function archiveNotification(notificationId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  try {
+    await db
+      .update(lenderNotifications)
+      .set({ isArchived: true })
+      .where(
+        and(
+          eq(lenderNotifications.id, notificationId),
+          eq(lenderNotifications.userId, userId)
+        )
+      );
+    return true;
+  } catch (error) {
+    console.error("[Notifications] Error archiving notification:", error);
+    return false;
+  }
+}
+
+/**
+ * Snooze a notification until a given timestamp
+ */
+export async function snoozeNotification(notificationId: number, userId: number, snoozeUntil: number) {
+  const db = await getDb();
+  if (!db) return false;
+  try {
+    await db
+      .update(lenderNotifications)
+      .set({ snoozeUntil })
+      .where(
+        and(
+          eq(lenderNotifications.id, notificationId),
+          eq(lenderNotifications.userId, userId)
+        )
+      );
+    return true;
+  } catch (error) {
+    console.error("[Notifications] Error snoozing notification:", error);
+    return false;
+  }
+}
+
+/**
+ * Get notifications with full fields (isRead, isArchived, priority, snoozeUntil)
+ */
+export async function getLenderNotificationsFull(
+  userId: number,
+  tenantId: number,
+  limit: number = 30,
+  includeArchived: boolean = false
+) {
+  const db = await getDb();
+  if (!db) return { notifications: [], total: 0 };
+  try {
+    const now = Date.now();
+    const conditions = [
+      eq(lenderNotifications.userId, userId),
+      eq(lenderNotifications.tenantId, tenantId),
+    ];
+    if (!includeArchived) {
+      conditions.push(eq(lenderNotifications.isArchived, false));
+    }
+    const rows = await db
+      .select()
+      .from(lenderNotifications)
+      .where(and(...conditions))
+      .orderBy(desc(lenderNotifications.createdAt))
+      .limit(limit);
+    const total = rows.length;
+    return {
+      notifications: rows
+        .filter(n => !n.snoozeUntil || n.snoozeUntil < now)
+        .map(n => ({
+          id: n.id,
+          type: n.type,
+          title: n.title,
+          body: n.body,
+          url: n.url || null,
+          isRead: n.isRead,
+          isArchived: n.isArchived,
+          priority: n.priority || "normal",
+          snoozeUntil: n.snoozeUntil || null,
+          createdAt: n.createdAt ? n.createdAt.getTime() : Date.now(),
+        })),
+      total,
+    };
+  } catch (error) {
+    console.error("[Notifications] Error fetching full notifications:", error);
+    return { notifications: [], total: 0 };
+  }
+}
+
+/**
+ * Mark notification as read by isRead flag (not readAt)
+ */
+export async function markNotificationRead(notificationId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return false;
+  try {
+    await db
+      .update(lenderNotifications)
+      .set({ isRead: true, readAt: new Date() })
+      .where(
+        and(
+          eq(lenderNotifications.id, notificationId),
+          eq(lenderNotifications.userId, userId)
+        )
+      );
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+/**
+ * Mark all notifications as read (isRead flag)
+ */
+export async function markAllNotificationsRead(userId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  try {
+    const result = await db
+      .update(lenderNotifications)
+      .set({ isRead: true, readAt: new Date() })
+      .where(
+        and(
+          eq(lenderNotifications.userId, userId),
+          eq(lenderNotifications.tenantId, tenantId),
+          eq(lenderNotifications.isRead, false)
+        )
+      );
+    return result.rowsAffected || 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
+/**
+ * Get unread count using isRead field
+ */
+export async function getUnreadCountByIsRead(userId: number, tenantId: number) {
+  const db = await getDb();
+  if (!db) return 0;
+  try {
+    const result = await db
+      .select({ id: lenderNotifications.id })
+      .from(lenderNotifications)
+      .where(
+        and(
+          eq(lenderNotifications.userId, userId),
+          eq(lenderNotifications.tenantId, tenantId),
+          eq(lenderNotifications.isRead, false),
+          eq(lenderNotifications.isArchived, false)
+        )
+      );
+    return result.length;
+  } catch (error) {
+    return 0;
+  }
+}
