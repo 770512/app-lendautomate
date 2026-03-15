@@ -114,7 +114,10 @@ export default function Dashboard() {
   );
   const esignOverdueDays = tenantSettingsData?.esignOverdueDays ?? 7;
   const overdueThresholdDays = tenantSettingsData?.overdueThresholdDays ?? 1;
-  const { data: delinquentData } = trpc.servicing.getDelinquentItems.useQuery();
+  const { data: delinquentData } = trpc.servicing.getDelinquentItems.useQuery(
+    undefined,
+    { refetchInterval: 5 * 60 * 1000 } // auto-refresh every 5 min
+  );
   const slaBannerKey = `sla_banner_dismissed_${localUser?.tenantId ?? 0}`;
   const [slaBannerDismissed, setSlaBannerDismissed] = useState(() => {
     try { return localStorage.getItem(slaBannerKey) === "true"; } catch { return false; }
@@ -127,6 +130,24 @@ export default function Dashboard() {
     (item) => (item.daysPastDue ?? 0) >= overdueThresholdDays
   ).length;
   const showSlaBanner = slaBreachedCount > 0 && !slaBannerDismissed;
+
+  // Maturity alert banner
+  const { data: maturingData } = trpc.servicing.getMaturingLoansForBanner.useQuery(
+    undefined,
+    { refetchInterval: 5 * 60 * 1000 }
+  );
+  const maturityAlertDays = maturingData?.maturityAlertDays ?? 30;
+  const maturingCount = maturingData?.loans?.length ?? 0;
+  const maturityBannerKey = `maturity_banner_dismissed_${localUser?.tenantId ?? 0}`;
+  const [maturityBannerDismissed, setMaturityBannerDismissed] = useState(() => {
+    try { return localStorage.getItem(maturityBannerKey) === "true"; } catch { return false; }
+  });
+  const dismissMaturityBanner = () => {
+    try { localStorage.setItem(maturityBannerKey, "true"); } catch { /* noop */ }
+    setMaturityBannerDismissed(true);
+  };
+  const showMaturityBanner = maturingCount > 0 && !maturityBannerDismissed;
+
   const { data: pendingSubmissions } = trpc.dashboard.getPendingSubmissions.useQuery();
   const { data: pendingCCSummary } = trpc.funds.getPendingCapitalCallsSummary.useQuery();
   const pendingCCCount = pendingCCSummary?.callCount ?? 0;
@@ -242,6 +263,38 @@ export default function Dashboard() {
         </div>
       </div>
 
+      {/* Maturity Alert Banner */}
+      {showMaturityBanner && (
+        <div className="flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+          <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="flex-1">
+            <span className="font-medium text-amber-800">
+              {maturingCount} loan{maturingCount !== 1 ? 's' : ''} maturing within {maturityAlertDays} day{maturityAlertDays !== 1 ? 's' : ''}
+            </span>
+            <span className="text-amber-700 ml-1">
+              — Review and prepare renewal or payoff options.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-amber-300 text-amber-800 hover:bg-amber-100"
+              onClick={() => navigate("/loans?filter=maturing")}
+            >
+              <AlertCircle className="w-3.5 h-3.5 mr-1.5" />
+              View Maturing Loans
+            </Button>
+            <button
+              onClick={dismissMaturityBanner}
+              className="text-amber-400 hover:text-amber-600 p-1 rounded transition-colors"
+              aria-label="Dismiss maturity banner"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+      )}
       {/* SLA Overdue Banner */}
       {showSlaBanner && (
         <div className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm">

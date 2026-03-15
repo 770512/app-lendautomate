@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,7 @@ import {
   Clock,
   ExternalLink,
   X,
+  Tag,
 } from "lucide-react";
 
 type ContextType = "loan" | "deal";
@@ -29,6 +30,7 @@ export default function CopilotSearch() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [contextType, setContextType] = useState<ContextType>("loan");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   // Debounce query
   useEffect(() => {
@@ -37,9 +39,30 @@ export default function CopilotSearch() {
   }, [query]);
 
   const { data, isFetching } = trpc.copilot.searchConversations.useQuery(
-    { query: debouncedQuery, contextType, limit: 50 },
+    {
+      query: debouncedQuery,
+      contextType,
+      limit: 50,
+      tags: selectedTags.length > 0 ? selectedTags : undefined,
+    },
     { enabled: debouncedQuery.length >= 2 }
   );
+
+  const { data: popularTagsData } = trpc.copilot.getPopularTags.useQuery(
+    { contextType, limit: 10 },
+    { staleTime: 5 * 60 * 1000 }
+  );
+  const popularTags = popularTagsData?.tags ?? [];
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag)
+        ? prev.filter((t) => t !== tag)
+        : prev.length < 3
+        ? [...prev, tag]
+        : prev
+    );
+  };
 
   const clearQuery = useCallback(() => {
     setQuery("");
@@ -92,8 +115,9 @@ export default function CopilotSearch() {
       </div>
 
       {/* Search bar + filter */}
-      <Card className="mb-6">
-        <CardContent className="pt-4 pb-4">
+      <Card className="mb-4">
+        <CardContent className="pt-4 pb-4 space-y-3">
+          {/* Row 1: search input + context type */}
           <div className="flex gap-3 items-center">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -115,7 +139,10 @@ export default function CopilotSearch() {
             </div>
             <Select
               value={contextType}
-              onValueChange={(v) => setContextType(v as ContextType)}
+              onValueChange={(v) => {
+                setContextType(v as ContextType);
+                setSelectedTags([]); // reset tags when switching context
+              }}
             >
               <SelectTrigger className="w-36 h-10">
                 <SelectValue />
@@ -126,8 +153,65 @@ export default function CopilotSearch() {
               </SelectContent>
             </Select>
           </div>
+
+          {/* Row 2: tag filter chips */}
+          {popularTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
+                <Tag className="w-3 h-3" />
+                Filter by tag:
+              </span>
+              {popularTags.map((tag) => {
+                const active = selectedTags.includes(tag);
+                const disabled = !active && selectedTags.length >= 3;
+                return (
+                  <button
+                    key={tag}
+                    disabled={disabled}
+                    onClick={() => toggleTag(tag)}
+                    className={[
+                      "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-colors",
+                      active
+                        ? "bg-violet-100 border-violet-400 text-violet-800 dark:bg-violet-900/40 dark:border-violet-500 dark:text-violet-300"
+                        : disabled
+                        ? "opacity-40 cursor-not-allowed border-border text-muted-foreground"
+                        : "border-border text-muted-foreground hover:border-violet-300 hover:text-violet-700 dark:hover:border-violet-600 dark:hover:text-violet-400",
+                    ].join(" ")}
+                  >
+                    {active && <X className="w-2.5 h-2.5" />}
+                    {tag}
+                  </button>
+                );
+              })}
+              {selectedTags.length > 0 && (
+                <button
+                  onClick={() => setSelectedTags([])}
+                  className="text-xs text-muted-foreground hover:text-foreground underline ml-1"
+                >
+                  Clear tags
+                </button>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Active tag badges */}
+      {selectedTags.length > 0 && (
+        <div className="flex items-center gap-2 mb-4 text-xs text-muted-foreground">
+          <span>Filtering by:</span>
+          {selectedTags.map((tag) => (
+            <Badge
+              key={tag}
+              variant="secondary"
+              className="text-[11px] px-2 py-0 cursor-pointer"
+              onClick={() => toggleTag(tag)}
+            >
+              {tag} <X className="w-2.5 h-2.5 ml-1 inline" />
+            </Badge>
+          ))}
+        </div>
+      )}
 
       {/* Results */}
       {debouncedQuery.length < 2 && (
@@ -144,8 +228,8 @@ export default function CopilotSearch() {
       {debouncedQuery.length >= 2 && !isFetching && data && data.results.length === 0 && (
         <div className="text-center py-16 text-muted-foreground">
           <Search className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">No conversations found for &ldquo;{debouncedQuery}&rdquo;</p>
-          <p className="text-xs mt-1">Try different keywords or switch between Loan / Deal Copilot.</p>
+          <p className="text-sm">No conversations found for &ldquo;{debouncedQuery}&rdquo;{selectedTags.length > 0 ? ` with tags: ${selectedTags.join(", ")}` : ""}</p>
+          <p className="text-xs mt-1">Try different keywords, clear tag filters, or switch between Loan / Deal Copilot.</p>
         </div>
       )}
 
@@ -154,6 +238,9 @@ export default function CopilotSearch() {
           <div className="flex items-center justify-between mb-3">
             <p className="text-sm text-muted-foreground">
               {data.total} result{data.total !== 1 ? "s" : ""} for &ldquo;{debouncedQuery}&rdquo;
+              {selectedTags.length > 0 && (
+                <span className="ml-1">· tagged {selectedTags.map((t) => `"${t}"`).join(", ")}</span>
+              )}
             </p>
           </div>
           <div className="space-y-3">
@@ -199,6 +286,20 @@ export default function CopilotSearch() {
                         <p className="text-xs text-muted-foreground line-clamp-3 mt-1 leading-relaxed">
                           {highlightSnippet(r.snippet, debouncedQuery)}
                         </p>
+                      )}
+                      {/* Tags */}
+                      {r.tags && r.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-2">
+                          {r.tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded text-[10px] bg-violet-50 text-violet-700 border border-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:border-violet-700"
+                            >
+                              <Tag className="w-2 h-2" />
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
                       )}
                       {/* Turn count */}
                       <p className="text-[10px] text-muted-foreground mt-1.5">

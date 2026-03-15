@@ -639,6 +639,7 @@ Help draft professional borrower communications when requested.`;
         query: z.string().min(2).max(200),
         contextType: z.enum(['loan', 'deal']).optional().default('loan'),
         limit: z.number().int().min(1).max(50).optional().default(20),
+        tags: z.array(z.string().max(30)).max(3).optional(),
       })
     )
     .query(async ({ ctx, input }) => {
@@ -650,6 +651,13 @@ Help draft professional borrower communications when requested.`;
       // We use a raw SQL fragment for the JSON search
       const { sql } = await import('drizzle-orm');
 
+      // Build tag filter conditions (all requested tags must appear in the JSON tags array)
+      const tagConditions = (input.tags && input.tags.length > 0)
+        ? input.tags.map((tag) =>
+            sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${tag}) IS NOT NULL`
+          )
+        : [];
+
       const rows = await db
         .select({
           id: copilotConversations.id,
@@ -659,6 +667,7 @@ Help draft professional borrower communications when requested.`;
           messages: copilotConversations.messages,
           turnCount: copilotConversations.turnCount,
           sharedWithTenant: copilotConversations.sharedWithTenant,
+          tags: copilotConversations.tags,
           updatedAt: copilotConversations.updatedAt,
           ownerName: users.name,
         })
@@ -671,7 +680,9 @@ Help draft professional borrower communications when requested.`;
             // Only own conversations OR shared ones
             sql`(${copilotConversations.userId} = ${ctx.user.id} OR ${copilotConversations.sharedWithTenant} = TRUE)`,
             // JSON_SEARCH: case-insensitive substring match inside messages array
-            sql`JSON_SEARCH(LOWER(JSON_EXTRACT(${copilotConversations.messages}, '$[*].content')), 'one', ${`%${input.query.toLowerCase()}%`}) IS NOT NULL`
+            sql`JSON_SEARCH(LOWER(JSON_EXTRACT(${copilotConversations.messages}, '$[*].content')), 'one', ${`%${input.query.toLowerCase()}%`}) IS NOT NULL`,
+            // Tag filter: all requested tags must appear in the JSON tags column
+            ...tagConditions
           )
         )
         .orderBy(copilotConversations.updatedAt)
@@ -695,6 +706,7 @@ Help draft professional borrower communications when requested.`;
             contextType: r.contextType,
             turnCount: r.turnCount,
             sharedWithTenant: r.sharedWithTenant,
+            tags: (r.tags as string[] | null) ?? [],
             updatedAt: r.updatedAt,
             ownerName: r.ownerName ?? 'Team Member',
             isOwn: r.userId === ctx.user.id,

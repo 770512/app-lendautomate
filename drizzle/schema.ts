@@ -327,6 +327,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   feeReminderEmailBody: text("feeReminderEmailBody"),
   // Delinquent Loan SLA
   overdueThresholdDays: int("overdueThresholdDays").default(1).notNull(), // loans with daysPastDue >= this value are flagged as SLA-breached
+  // Maturity Alert
+  maturityAlertDays: int("maturityAlertDays").default(30).notNull(), // show amber banner when a loan matures within this many days
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Audit Log Export Schedule

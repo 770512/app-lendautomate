@@ -454,7 +454,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30" });
   const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
@@ -506,6 +506,7 @@ export default function TenantConfig() {
       slaFormInitialised.current = true;
       setSlaForm({
         overdueThresholdDays: settings.overdueThresholdDays != null ? String(settings.overdueThresholdDays) : "1",
+        maturityAlertDays: settings.maturityAlertDays != null ? String(settings.maturityAlertDays) : "30",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -616,6 +617,12 @@ export default function TenantConfig() {
       tenantId,
       feePendingAlertDays: feeAlertForm.feePendingAlertDays !== "" ? Number(feeAlertForm.feePendingAlertDays) : undefined,
       feePendingAlertEnabled: feeAlertForm.feePendingAlertEnabled,
+    });
+  };
+  const saveMaturitySettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      maturityAlertDays: slaForm.maturityAlertDays !== "" ? Number(slaForm.maturityAlertDays) : undefined,
     });
   };
   const saveSlaSettings = () => {
@@ -2038,6 +2045,33 @@ export default function TenantConfig() {
                 </div>
               </CardContent>
             </Card>
+            {/* ── Maturity Alert Settings ─────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-500" />
+                  Maturity Alert Threshold
+                </CardTitle>
+                <CardDescription>Show an amber alert banner on the Dashboard when any loans are within this many days of their maturity date.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>Alert Window (days before maturity)</Label>
+                  <p className="text-xs text-muted-foreground">Loans maturing within this many days will trigger the maturity alert banner on the Dashboard. Default is 30 days.</p>
+                  <Input
+                    type="number" min={1} max={365} step={1} placeholder="e.g. 30" className="max-w-[160px]"
+                    value={slaForm.maturityAlertDays}
+                    onChange={e => setSlaForm(f => ({ ...f, maturityAlertDays: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveMaturitySettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Maturity Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* ── Delinquent Loan SLA Settings ───────────────────────── */}
             <Card className="border shadow-sm">
               <CardHeader>

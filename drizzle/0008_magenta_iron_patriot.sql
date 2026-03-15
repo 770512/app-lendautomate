@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `maturityAlertDays` int DEFAULT 30 NOT NULL;

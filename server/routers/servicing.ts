@@ -946,6 +946,16 @@ export const servicingRouter = router({
     return { count: alerts.length };
   }),
 
+  // Maturing loans for Dashboard amber banner — uses tenant's maturityAlertDays setting
+  getMaturingLoansForBanner: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) return { loans: [], maturityAlertDays: 30 };
+    const settings = await getTenantSettings(tenantId);
+    const maturityAlertDays = settings?.maturityAlertDays ?? 30;
+    const loans = await getMaturityAlerts(tenantId, maturityAlertDays);
+    return { loans, maturityAlertDays };
+  }),
+
   // Portfolio status breakdown for the dashboard chart
   portfolioBreakdown: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId;

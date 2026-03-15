@@ -3140,3 +3140,14 @@
 - [x] Collections: getPopularTags tRPC procedure (top 10 most-used tags from copilot_conversations)
 - [x] Collections: tag autocomplete quick-select chips in bulk tag dialog
 - [x] Copilot weekly digest cron: already implemented (copilot-audit-digest-cron.ts registered in _core/index.ts)
+
+## Maturity Banner + Tag Filter + Auto-Refresh Sprint
+- [x] Maturity: maturityAlertDays column in tenant_settings (DB migration + schema)
+- [x] Maturity: updateSettings + getSettings wired for maturityAlertDays
+- [x] Maturity: getMaturingLoans tRPC procedure (loans within N days of maturity)
+- [x] Maturity: Dashboard amber banner (dismissable, links to /loans?filter=maturing)
+- [x] Maturity: TenantConfig UI field for maturityAlertDays
+- [x] CopilotSearch: tag multi-select filter UI (chips from getPopularTags)
+- [x] CopilotSearch: searchConversations query wired to selectedTags filter
+- [x] Dashboard: refetchInterval 5 min on getDelinquentItems query
+- [x] Dashboard: reset slaBannerDismissed on refetch if new breaches detected
