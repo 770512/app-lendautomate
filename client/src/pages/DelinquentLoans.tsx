@@ -16,6 +16,7 @@ import {
   DollarSign,
   Loader2,
   Search,
+  Settings,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -87,7 +88,9 @@ export default function DelinquentLoans() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [selectedLoanId, setSelectedLoanId] = useState<number | null>(null);
 
-  const { data: items, isLoading } = trpc.servicing.getDelinquentItems.useQuery();
+  const { data: delinquentData, isLoading } = trpc.servicing.getDelinquentItems.useQuery();
+  const items = delinquentData?.items ?? [];
+  const overdueThresholdDays = delinquentData?.overdueThresholdDays ?? 1;
 
   const sendReminder = trpc.servicing.sendDelinquencyReminder.useMutation({
     onSuccess: (_, vars) => {
@@ -109,7 +112,7 @@ export default function DelinquentLoans() {
   });
 
   // Apply search filter
-  const searched = (items ?? []).filter((item) => {
+  const searched = items.filter((item) => {
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -168,6 +171,16 @@ export default function DelinquentLoans() {
           <p className="text-muted-foreground text-sm mt-0.5">
             Overdue schedule items requiring immediate attention
           </p>
+          <div className="flex items-center gap-2 mt-1">
+            <Badge variant="outline" className="text-xs border-amber-300 text-amber-700 bg-amber-50">
+              SLA threshold: {overdueThresholdDays} day{overdueThresholdDays !== 1 ? 's' : ''}
+            </Badge>
+            <Link href="/tenants">
+              <button className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
+                <Settings className="h-3 w-3" /> Configure
+              </button>
+            </Link>
+          </div>
         </div>
       </div>
 

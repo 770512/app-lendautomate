@@ -1,0 +1,52 @@
+{
+  "query": "EXPLAIN SELECT dealId, scorePercent, recommendation, createdAt FROM scorecard_decisions WHERE tenantId = 1 AND dealId IN (1,2,3,4,5) ORDER BY createdAt DESC;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute EXPLAIN SELECT dealId, scorePercent, recommendation, createdAt FROM scorecard_decisions WHERE tenantId = 1 AND dealId IN (1,2,3,4,5) ORDER BY createdAt DESC;",
+  "rows": [
+    {
+      "id": "Sort_5",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.scorecard_decisions.createdat:desc"
+    },
+    {
+      "id": "└─Projection_7",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.scorecard_decisions.dealid, og9uragppwpnvxmgfgdpwx.scorecard_decisions.scorepercent, og9uragppwpnvxmgfgdpwx.scorecard_decisions.recommendation, og9uragppwpnvxmgfgdpwx.scorecard_decisions.createdat"
+    },
+    {
+      "id": "  └─IndexLookUp_14",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": ""
+    },
+    {
+      "id": "    ├─IndexRangeScan_11(Build)",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "table:scorecard_decisions, index:idx_decisions_tenantId(tenantId)",
+      "operator info": "range:[?,?], keep order:false, stats:pseudo"
+    },
+    {
+      "id": "    └─Selection_13(Probe)",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "",
+      "operator info": "in(og9uragppwpnvxmgfgdpwx.scorecard_decisions.dealid, ?, ?, ?, ?, ?)"
+    },
+    {
+      "id": "      └─TableRowIDScan_12",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "table:scorecard_decisions",
+      "operator info": "keep order:false, stats:pseudo"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\testRows\ttask\taccess object\toperator info\nSort_5\t0.00\troot\t\tog9uragppwpnvxmgfgdpwx.scorecard_decisions.createdat:desc\n└─Projection_7\t0.00\troot\t\tog9uragppwpnvxmgfgdpwx.scorecard_decisions.dealid, og9uragppwpnvxmgfgdpwx.scorecard_decisions.scorepercent, og9uragppwpnvxmgfgdpwx.scorecard_decisions.recommendation, og9uragppwpnvxmgfgdpwx.scorecard_decisions.createdat\n  └─IndexLookUp_14\t0.00\troot\t\t\n    ├─IndexRangeScan_11(Build)\t0.00\tcop[tikv]\ttable:scorecard_decisions, index:idx_decisions_tenantId(tenantId)\trange:[?,?], keep order:false, stats:pseudo\n    └─Selection_13(Probe)\t0.00\tcop[tikv]\t\tin(og9uragppwpnvxmgfgdpwx.scorecard_decisions.dealid, ?, ?, ?, ?, ?)\n      └─TableRowIDScan_12\t0.00\tcop[tikv]\ttable:scorecard_decisions\tkeep order:false, stats:pseudo\n",
+  "stderr": "",
+  "execution_time_ms": 1610
+}

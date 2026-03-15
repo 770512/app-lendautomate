@@ -1,0 +1,59 @@
+{
+  "query": "EXPLAIN SELECT id, type, title, body, url, readAt, isRead, isArchived, priority, createdAt FROM lender_notifications WHERE userId = 1 AND tenantId = 1 AND isArchived = 0 ORDER BY createdAt DESC LIMIT 50;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute EXPLAIN SELECT id, type, title, body, url, readAt, isRead, isArchived, priority, createdAt FROM lender_notifications WHERE userId = 1 AND tenantId = 1 AND isArchived = 0 ORDER BY createdAt DESC LIMIT 50;",
+  "rows": [
+    {
+      "id": "Projection_7",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.lender_notifications.id, og9uragppwpnvxmgfgdpwx.lender_notifications.type, og9uragppwpnvxmgfgdpwx.lender_notifications.title, og9uragppwpnvxmgfgdpwx.lender_notifications.body, og9uragppwpnvxmgfgdpwx.lender_notifications.url, og9uragppwpnvxmgfgdpwx.lender_notifications.readat, og9uragppwpnvxmgfgdpwx.lender_notifications.isread, og9uragppwpnvxmgfgdpwx.lender_notifications.isarchived, og9uragppwpnvxmgfgdpwx.lender_notifications.priority, og9uragppwpnvxmgfgdpwx.lender_notifications.createdat"
+    },
+    {
+      "id": "└─TopN_9",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.lender_notifications.createdat:desc, offset:?, count:?"
+    },
+    {
+      "id": "  └─IndexLookUp_30",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": ""
+    },
+    {
+      "id": "    ├─IndexRangeScan_17(Build)",
+      "estRows": "10.00",
+      "task": "cop[tikv]",
+      "access object": "table:lender_notifications, index:lender_notifications_tenantId_tenants_id_fk(tenantId)",
+      "operator info": "range:[?,?], keep order:false, stats:pseudo"
+    },
+    {
+      "id": "    └─TopN_29(Probe)",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.lender_notifications.createdat:desc, offset:?, count:?"
+    },
+    {
+      "id": "      └─Selection_19",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "",
+      "operator info": "eq(og9uragppwpnvxmgfgdpwx.lender_notifications.isarchived, ?), eq(og9uragppwpnvxmgfgdpwx.lender_notifications.userid, ?)"
+    },
+    {
+      "id": "        └─TableRowIDScan_18",
+      "estRows": "10.00",
+      "task": "cop[tikv]",
+      "access object": "table:lender_notifications",
+      "operator info": "keep order:false, stats:pseudo"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\testRows\ttask\taccess object\toperator info\nProjection_7\t0.00\troot\t\tog9uragppwpnvxmgfgdpwx.lender_notifications.id, og9uragppwpnvxmgfgdpwx.lender_notifications.type, og9uragppwpnvxmgfgdpwx.lender_notifications.title, og9uragppwpnvxmgfgdpwx.lender_notifications.body, og9uragppwpnvxmgfgdpwx.lender_notifications.url, og9uragppwpnvxmgfgdpwx.lender_notifications.readat, og9uragppwpnvxmgfgdpwx.lender_notifications.isread, og9uragppwpnvxmgfgdpwx.lender_notifications.isarchived, og9uragppwpnvxmgfgdpwx.lender_notifications.priority, og9uragppwpnvxmgfgdpwx.lender_notifications.createdat\n└─TopN_9\t0.00\troot\t\tog9uragppwpnvxmgfgdpwx.lender_notifications.createdat:desc, offset:?, count:?\n  └─IndexLookUp_30\t0.00\troot\t\t\n    ├─IndexRangeScan_17(Build)\t10.00\tcop[tikv]\ttable:lender_notifications, index:lender_notifications_tenantId_tenants_id_fk(tenantId)\trange:[?,?], keep order:false, stats:pseudo\n    └─TopN_29(Probe)\t0.00\tcop[tikv]\t\tog9uragppwpnvxmgfgdpwx.lender_notifications.createdat:desc, offset:?, count:?\n      └─Selection_19\t0.00\tcop[tikv]\t\teq(og9uragppwpnvxmgfgdpwx.lender_notifications.isarchived, ?), eq(og9uragppwpnvxmgfgdpwx.lender_notifications.userid, ?)\n        └─TableRowIDScan_18\t10.00\tcop[tikv]\ttable:lender_notifications\tkeep order:false, stats:pseudo\n",
+  "stderr": "",
+  "execution_time_ms": 1592
+}

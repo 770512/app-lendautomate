@@ -3123,3 +3123,14 @@
 - [ ] Copilot: searchConversations tRPC procedure + full-text search UI panel
 - [x] Reminder & Receipt Log: summary stats bar (total sent, total failed, failure rate %)
 - [x] Deals list: score sparkline hover tooltip (score, recommendation, date per dot)
+
+## Copilot Search + Audit + SLA + DB Index Sprint
+- [x] Copilot: standalone CopilotSearch page (global search across all conversations, sidebar link)
+- [x] Copilot: CopilotExportAuditLog page (admin view of who exported which conversation)
+- [x] SLA: overdueThresholdDays column in tenant_settings (DB migration + schema)
+- [x] SLA: updateSettings + getSettings wired for overdueThresholdDays
+- [x] SLA: DelinquentLoans page shows SLA badge when daysPastDue >= overdueThresholdDays
+- [ ] SLA: Dashboard alert banner uses overdueThresholdDays
+- [x] SLA: TenantConfig UI field for overdueThresholdDays
+- [x] DB Indexes: EXPLAIN ANALYZE on deals list, score sparklines, notification history queries
+- [x] DB Indexes: Add covering indexes for identified full-table scans via migration

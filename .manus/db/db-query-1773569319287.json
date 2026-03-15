@@ -1,0 +1,66 @@
+{
+  "query": "EXPLAIN SELECT ls.id, ls.loanId, ls.dueDate, ls.status FROM loan_schedule ls INNER JOIN loans l ON ls.loanId = l.id WHERE ls.tenantId = 1 AND ls.status IN ('late', 'missed') ORDER BY ls.dueDate ASC;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute EXPLAIN SELECT ls.id, ls.loanId, ls.dueDate, ls.status FROM loan_schedule ls INNER JOIN loans l ON ls.loanId = l.id WHERE ls.tenantId = 1 AND ls.status IN ('late', 'missed') ORDER BY ls.dueDate ASC;",
+  "rows": [
+    {
+      "id": "Sort_9",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.loan_schedule.duedate"
+    },
+    {
+      "id": "└─IndexJoin_18",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "inner join, inner:TableReader_15, outer key:og9uragppwpnvxmgfgdpwx.loan_schedule.loanid, inner key:og9uragppwpnvxmgfgdpwx.loans.id, equal cond:eq(og9uragppwpnvxmgfgdpwx.loan_schedule.loanid, og9uragppwpnvxmgfgdpwx.loans.id)"
+    },
+    {
+      "id": "  ├─IndexLookUp_54(Build)",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": ""
+    },
+    {
+      "id": "  │ ├─IndexRangeScan_51(Build)",
+      "estRows": "0.06",
+      "task": "cop[tikv]",
+      "access object": "table:ls, index:loan_schedule_tenantId_fk(tenantId)",
+      "operator info": "range:[?,?], keep order:false, stats:pseudo"
+    },
+    {
+      "id": "  │ └─Selection_53(Probe)",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "",
+      "operator info": "in(og9uragppwpnvxmgfgdpwx.loan_schedule.status, ?, ?)"
+    },
+    {
+      "id": "  │   └─TableRowIDScan_52",
+      "estRows": "0.06",
+      "task": "cop[tikv]",
+      "access object": "table:ls",
+      "operator info": "keep order:false, stats:pseudo"
+    },
+    {
+      "id": "  └─TableReader_15(Probe)",
+      "estRows": "0.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "data:TableRangeScan_14"
+    },
+    {
+      "id": "    └─TableRangeScan_14",
+      "estRows": "0.00",
+      "task": "cop[tikv]",
+      "access object": "table:l",
+      "operator info": "range: decided by [og9uragppwpnvxmgfgdpwx.loan_schedule.loanid], keep order:false"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\testRows\ttask\taccess object\toperator info\nSort_9\t0.00\troot\t\tog9uragppwpnvxmgfgdpwx.loan_schedule.duedate\n└─IndexJoin_18\t0.00\troot\t\tinner join, inner:TableReader_15, outer key:og9uragppwpnvxmgfgdpwx.loan_schedule.loanid, inner key:og9uragppwpnvxmgfgdpwx.loans.id, equal cond:eq(og9uragppwpnvxmgfgdpwx.loan_schedule.loanid, og9uragppwpnvxmgfgdpwx.loans.id)\n  ├─IndexLookUp_54(Build)\t0.00\troot\t\t\n  │ ├─IndexRangeScan_51(Build)\t0.06\tcop[tikv]\ttable:ls, index:loan_schedule_tenantId_fk(tenantId)\trange:[?,?], keep order:false, stats:pseudo\n  │ └─Selection_53(Probe)\t0.00\tcop[tikv]\t\tin(og9uragppwpnvxmgfgdpwx.loan_schedule.status, ?, ?)\n  │   └─TableRowIDScan_52\t0.06\tcop[tikv]\ttable:ls\tkeep order:false, stats:pseudo\n  └─TableReader_15(Probe)\t0.00\troot\t\tdata:TableRangeScan_14\n    └─TableRangeScan_14\t0.00\tcop[tikv]\ttable:l\trange: decided by [og9uragppwpnvxmgfgdpwx.loan_schedule.loanid], keep order:false\n",
+  "stderr": "",
+  "execution_time_ms": 1646
+}

@@ -325,6 +325,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   feeReminderIntervalDays: int("feeReminderIntervalDays").default(7).notNull(), // min days between reminders per deal (frequency cap)
   feeReminderEmailSubject: varchar("feeReminderEmailSubject", { length: 500 }).default("Reminder: Outstanding Fees — Loan {{loanNumber}}"),
   feeReminderEmailBody: text("feeReminderEmailBody"),
+  // Delinquent Loan SLA
+  overdueThresholdDays: int("overdueThresholdDays").default(1).notNull(), // loans with daysPastDue >= this value are flagged as SLA-breached
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
   // Audit Log Export Schedule
@@ -587,6 +589,8 @@ export const deals = mysqlTable("deals", {
   index("idx_deals_assignedLO").on(t.assignedLO),
   index("idx_deals_assignedUW").on(t.assignedUW),
   index("idx_deals_loanNumber").on(t.loanNumber),
+  // Composite covering index for deal list: WHERE tenantId=? ORDER BY createdAt DESC
+  index("idx_deals_tenant_createdAt").on(t.tenantId, t.createdAt),
 ]);
 
 export type Deal = typeof deals.$inferSelect;
@@ -819,6 +823,8 @@ export const loanSchedule = mysqlTable("loan_schedule", {
   index("idx_loan_schedule_loanId").on(t.loanId),
   index("idx_loan_schedule_dueDate").on(t.dueDate),
   index("idx_loan_schedule_status").on(t.status),
+  // Composite covering index for delinquent items: WHERE tenantId=? AND status IN ('late','missed') ORDER BY dueDate ASC
+  index("idx_loan_schedule_tenant_status_dueDate").on(t.tenantId, t.status, t.dueDate),
 ]);
 
 export type LoanSchedule = typeof loanSchedule.$inferSelect;
@@ -1857,6 +1863,8 @@ export const scorecardDecisions = mysqlTable("scorecard_decisions", {
   index("idx_decisions_tenantId").on(t.tenantId),
   index("idx_decisions_dealId").on(t.dealId),
   index("idx_decisions_scorecardId").on(t.scorecardId),
+  // Composite covering index for sparkline batch query: WHERE tenantId=? AND dealId IN (...) ORDER BY createdAt DESC
+  index("idx_decisions_tenant_deal_createdAt").on(t.tenantId, t.dealId, t.createdAt),
 ]);
 export type ScorecardDecision = typeof scorecardDecisions.$inferSelect;
 export type InsertScorecardDecision = typeof scorecardDecisions.$inferInsert;
@@ -3087,6 +3095,8 @@ export const lenderNotifications = mysqlTable("lender_notifications", {
 }, (t) => [
   index("idx_lender_notif_userId").on(t.userId),
   index("idx_lender_notif_tenantId").on(t.tenantId),
+  // Composite covering index for notification inbox: WHERE userId=? AND tenantId=? AND isArchived=0 ORDER BY createdAt DESC
+  index("idx_lender_notif_user_tenant_archived_created").on(t.userId, t.tenantId, t.isArchived, t.createdAt),
 ]);
 export type LenderNotification = typeof lenderNotifications.$inferSelect;
 export type InsertLenderNotification = typeof lenderNotifications.$inferInsert;

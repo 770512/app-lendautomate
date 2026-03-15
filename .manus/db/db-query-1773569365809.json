@@ -1,0 +1,9 @@
+{
+  "query": "CREATE INDEX `idx_deals_tenant_createdAt` ON `deals` (`tenantId`,`createdAt`);\nCREATE INDEX `idx_lender_notif_user_tenant_archived_created` ON `lender_notifications` (`userId`,`tenantId`,`isArchived`,`createdAt`);\nCREATE INDEX `idx_loan_schedule_tenant_status_dueDate` ON `loan_schedule` (`tenantId`,`status`,`dueDate`);\nCREATE INDEX `idx_decisions_tenant_deal_createdAt` ON `scorecard_decisions` (`tenantId`,`dealId`,`createdAt`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE INDEX `idx_deals_tenant_createdAt` ON `deals` (`tenantId`,`createdAt`);\nCREATE INDEX `idx_lender_notif_user_tenant_archived_created` ON `lender_notifications` (`userId`,`tenantId`,`isArchived`,`createdAt`);\nCREATE INDEX `idx_loan_schedule_tenant_status_dueDate` ON `loan_schedule` (`tenantId`,`status`,`dueDate`);\nCREATE INDEX `idx_decisions_tenant_deal_createdAt` ON `scorecard_decisions` (`tenantId`,`dealId`,`createdAt`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3100
+}

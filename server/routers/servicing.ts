@@ -12,6 +12,7 @@ import { notifyOwner } from "../_core/notification";
 import { notifyInvestorsOfLoanEvent } from "./investorPortal";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb } from "../db";
+import { getTenantSettings } from "../db";
 import { payoffRequests, loans, users, tenants, tenantSettings, borrowerNotifications } from "../../drizzle/schema";
 import { eq, and, desc, sql, SQL } from "drizzle-orm";
 import {
@@ -782,7 +783,12 @@ export const servicingRouter = router({
     .query(async ({ ctx }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
-      return getDelinquentScheduleItems(tenantId);
+      const [items, settings] = await Promise.all([
+        getDelinquentScheduleItems(tenantId),
+        getTenantSettings(tenantId),
+      ]);
+      const overdueThresholdDays = settings?.overdueThresholdDays ?? 1;
+      return { items, overdueThresholdDays };
     }),
 
   sendDelinquencyReminder: protectedProcedure

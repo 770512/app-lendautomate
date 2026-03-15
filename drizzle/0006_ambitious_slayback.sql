@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `overdueThresholdDays` int DEFAULT 1 NOT NULL;

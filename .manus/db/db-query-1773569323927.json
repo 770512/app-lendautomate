@@ -1,0 +1,45 @@
+{
+  "query": "EXPLAIN SELECT id, tenantId, stage, createdAt FROM deals WHERE tenantId = 1 ORDER BY createdAt DESC LIMIT 50;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute EXPLAIN SELECT id, tenantId, stage, createdAt FROM deals WHERE tenantId = 1 ORDER BY createdAt DESC LIMIT 50;",
+  "rows": [
+    {
+      "id": "TopN_9",
+      "estRows": "10.00",
+      "task": "root",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.deals.createdat:desc, offset:?, count:?"
+    },
+    {
+      "id": "└─IndexLookUp_22",
+      "estRows": "10.00",
+      "task": "root",
+      "access object": "",
+      "operator info": ""
+    },
+    {
+      "id": "  ├─IndexRangeScan_17(Build)",
+      "estRows": "10.00",
+      "task": "cop[tikv]",
+      "access object": "table:deals, index:deals_tenantId_tenants_id_fk(tenantId)",
+      "operator info": "range:[?,?], keep order:false, stats:pseudo"
+    },
+    {
+      "id": "  └─TopN_21(Probe)",
+      "estRows": "10.00",
+      "task": "cop[tikv]",
+      "access object": "",
+      "operator info": "og9uragppwpnvxmgfgdpwx.deals.createdat:desc, offset:?, count:?"
+    },
+    {
+      "id": "    └─TableRowIDScan_18",
+      "estRows": "10.00",
+      "task": "cop[tikv]",
+      "access object": "table:deals",
+      "operator info": "keep order:false, stats:pseudo"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\testRows\ttask\taccess object\toperator info\nTopN_9\t10.00\troot\t\tog9uragppwpnvxmgfgdpwx.deals.createdat:desc, offset:?, count:?\n└─IndexLookUp_22\t10.00\troot\t\t\n  ├─IndexRangeScan_17(Build)\t10.00\tcop[tikv]\ttable:deals, index:deals_tenantId_tenants_id_fk(tenantId)\trange:[?,?], keep order:false, stats:pseudo\n  └─TopN_21(Probe)\t10.00\tcop[tikv]\t\tog9uragppwpnvxmgfgdpwx.deals.createdat:desc, offset:?, count:?\n    └─TableRowIDScan_18\t10.00\tcop[tikv]\ttable:deals\tkeep order:false, stats:pseudo\n",
+  "stderr": "",
+  "execution_time_ms": 1617
+}

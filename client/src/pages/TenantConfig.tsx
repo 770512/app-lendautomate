@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -454,6 +454,8 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1" });
+  const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
     feeReminderDays: "7",
@@ -498,6 +500,12 @@ export default function TenantConfig() {
       setFeeAlertForm({
         feePendingAlertDays: settings.feePendingAlertDays != null ? String(settings.feePendingAlertDays) : "30",
         feePendingAlertEnabled: settings.feePendingAlertEnabled ?? true,
+      });
+    }
+    if (settings && !slaFormInitialised.current) {
+      slaFormInitialised.current = true;
+      setSlaForm({
+        overdueThresholdDays: settings.overdueThresholdDays != null ? String(settings.overdueThresholdDays) : "1",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -608,6 +616,12 @@ export default function TenantConfig() {
       tenantId,
       feePendingAlertDays: feeAlertForm.feePendingAlertDays !== "" ? Number(feeAlertForm.feePendingAlertDays) : undefined,
       feePendingAlertEnabled: feeAlertForm.feePendingAlertEnabled,
+    });
+  };
+  const saveSlaSettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      overdueThresholdDays: slaForm.overdueThresholdDays !== "" ? Number(slaForm.overdueThresholdDays) : undefined,
     });
   };
   const saveFeeReminderTemplate = () => {
@@ -2020,6 +2034,32 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveFeeAlertSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Fee Alert Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Delinquent Loan SLA Settings ───────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-red-500" />
+                  Delinquent Loan SLA Threshold
+                </CardTitle>
+                <CardDescription>Set the minimum days-past-due before a loan is flagged as SLA-breached in the Delinquent Loans view</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>Overdue Threshold (days)</Label>
+                  <p className="text-xs text-muted-foreground">Loans with days-past-due equal to or greater than this value will be highlighted as SLA-breached. Default is 1 (any overdue loan). Increase to e.g. 30 to only flag loans that are 30+ days past due.</p>
+                  <Input
+                    type="number" min={1} max={365} step={1} placeholder="e.g. 1" className="max-w-[160px]"
+                    value={slaForm.overdueThresholdDays}
+                    onChange={e => setSlaForm(f => ({ ...f, overdueThresholdDays: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save SLA Settings</>}
                   </Button>
                 </div>
               </CardContent>
