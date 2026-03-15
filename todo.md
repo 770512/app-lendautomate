@@ -3083,3 +3083,6 @@
 - [x] Quiet-hours delivery cron: 15-min job that queries lenderNotifications for snoozeUntil <= now() and surfaces them
 - [x] Preset link expiry selector: popover with 1d/7d/30d/never options on copy-link button in FeeAnalytics
 - [x] SSE health dot tooltip: include last-event timestamp ("Last update: N s ago") in title attribute
+- [x] WebSocket push in quiet-hours cron: emit notification:wake after clearing snoozeUntil
+- [x] Expiry selector persistence: read/write feeAnalyticsLinkExpiry in localStorage
+- [x] Live Radix Tooltip on SSE health dot: update timestamp every second while hovering

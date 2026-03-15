@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { useNotificationWebSocket } from "@/hooks/useNotificationWebSocket";
 import {
   Bell, BellOff, Check, CheckCheck, Archive, Clock,
   ExternalLink, X, Settings, ChevronLeft,
@@ -519,6 +520,16 @@ export function NotificationBell() {
 
   const snooze = trpc.notificationCenter.snooze.useMutation({
     onSuccess: () => utils.notificationCenter.getNotificationsFull.invalidate(),
+  });
+
+  // WebSocket: when the quiet-hours cron emits `notification:wake`, immediately
+  // invalidate the bell queries so snoozed notifications surface without waiting
+  // for the 30-second poll interval.
+  useNotificationWebSocket({
+    onWake: useCallback(() => {
+      utils.notificationCenter.getNotificationsFull.invalidate();
+      utils.notificationCenter.getUnreadCount.invalidate();
+    }, [utils]),
   });
 
   const handleMarkRead = useCallback((id: number) => markRead.mutate({ id }), [markRead]);

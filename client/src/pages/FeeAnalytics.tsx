@@ -66,6 +66,7 @@ interface ImportConflict {
 // ── Constants ─────────────────────────────────────────────────────────────────
 const LS_KEY = "fee_analytics_filters";
 const LS_PRESETS_KEY = "feeAnalyticsPresets";
+const LS_LINK_EXPIRY_KEY = "feeAnalyticsLinkExpiry";
 
 const VALID_TABS = ["summary", "history", "reminders"] as const;
 type TabValue = typeof VALID_TABS[number];
@@ -475,8 +476,18 @@ export default function FeeAnalytics() {
 
   // Copy link state
   const [linkCopied, setLinkCopied] = useState(false);
-  // Expiry duration for the shareable link (in days; 0 = never)
-  const [expiryDays, setExpiryDays] = useState<number>(7);
+  // Expiry duration for the shareable link (in days; 0 = never).
+  // Initialised from localStorage so the user's last choice persists across sessions.
+  const [expiryDays, setExpiryDays] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(LS_LINK_EXPIRY_KEY);
+      if (raw !== null) {
+        const parsed = Number(raw);
+        if ([0, 1, 7, 30].includes(parsed)) return parsed;
+      }
+    } catch { /* ignore */ }
+    return 7; // default: 7 days
+  });
   const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
 
   // Description editing state
@@ -1111,6 +1122,7 @@ export default function FeeAnalytics() {
                     key={days}
                     onClick={() => {
                       setExpiryDays(days);
+                      try { localStorage.setItem(LS_LINK_EXPIRY_KEY, String(days)); } catch { /* ignore */ }
                       setLinkPopoverOpen(false);
                       copyShareableLink(days);
                     }}

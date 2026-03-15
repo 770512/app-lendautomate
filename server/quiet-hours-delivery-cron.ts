@@ -6,21 +6,24 @@
  *   - isRead = false
  *   - isArchived = false
  *
- * For each such row, clear snoozeUntil so the notification becomes
- * immediately visible in the bell drawer on the next poll/invalidation.
- *
- * This is the delivery mechanism for notifications that were suppressed
- * during a lender's quiet hours and queued for delivery at quietHoursEnd.
+ * For each such row:
+ *   1. Clear snoozeUntil so the notification becomes immediately visible
+ *      in the bell drawer on the next poll/invalidation.
+ *   2. Emit a `notification:wake` Socket.IO event to the affected lender's
+ *      connected clients so the bell badge updates in real time without
+ *      waiting for the next 30-second poll.
  */
-
 import cron from "node-cron";
 import { getDb } from "./db";
 import { lenderNotifications } from "../drizzle/schema";
 import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
+import { getWebSocketServer } from "./notificationWebSocket";
 
 /**
- * Release all snoozed notifications whose snoozeUntil timestamp has passed.
- * Returns the number of rows updated.
+ * Release all snoozed notifications whose snoozeUntil timestamp has passed,
+ * and push a `notification:wake` WebSocket event to each affected user.
+ *
+ * Returns the number of rows released.
  */
 export async function releaseExpiredSnoozes(): Promise<{ released: number }> {
   const db = await getDb();
@@ -31,8 +34,28 @@ export async function releaseExpiredSnoozes(): Promise<{ released: number }> {
 
   const now = Date.now();
 
-  // Find rows to release: snoozeUntil <= now, not yet read, not archived
-  const result = await db
+  // ── Step 1: SELECT affected rows so we know which users to notify ──────────
+  const toRelease = await db
+    .select({
+      id: lenderNotifications.id,
+      userId: lenderNotifications.userId,
+    })
+    .from(lenderNotifications)
+    .where(
+      and(
+        isNotNull(lenderNotifications.snoozeUntil),
+        lte(lenderNotifications.snoozeUntil, now),
+        eq(lenderNotifications.isRead, false),
+        eq(lenderNotifications.isArchived, false)
+      )
+    );
+
+  if (toRelease.length === 0) {
+    return { released: 0 };
+  }
+
+  // ── Step 2: UPDATE — clear snoozeUntil for all matched rows ────────────────
+  await db
     .update(lenderNotifications)
     .set({ snoozeUntil: sql`NULL` })
     .where(
@@ -44,16 +67,32 @@ export async function releaseExpiredSnoozes(): Promise<{ released: number }> {
       )
     );
 
-  const released =
-    (result as unknown as { rowsAffected?: number }).rowsAffected ?? 0;
+  console.log(
+    `[QuietHoursDeliveryCron] Released ${toRelease.length} snoozed notification(s) at ${new Date(now).toISOString()}.`
+  );
 
-  if (released > 0) {
+  // ── Step 3: Emit notification:wake to each affected user via Socket.IO ─────
+  // Deduplicate user IDs so we emit once per user even if they have multiple
+  // notifications waking up in the same cron tick.
+  const io = getWebSocketServer();
+  if (io) {
+    const uniqueUserIds = [...new Set(toRelease.map((r) => String(r.userId)))];
+    for (const userId of uniqueUserIds) {
+      io.to(`user:${userId}`).emit("notification:wake", {
+        releasedAt: now,
+        count: toRelease.filter((r) => String(r.userId) === userId).length,
+      });
+    }
     console.log(
-      `[QuietHoursDeliveryCron] Released ${released} snoozed notification(s) at ${new Date(now).toISOString()}.`
+      `[QuietHoursDeliveryCron] Emitted notification:wake to ${uniqueUserIds.length} user(s).`
+    );
+  } else {
+    console.warn(
+      "[QuietHoursDeliveryCron] WebSocket server not available — clients will pick up changes on next poll."
     );
   }
 
-  return { released };
+  return { released: toRelease.length };
 }
 
 /**
@@ -71,7 +110,6 @@ export function startQuietHoursDeliveryCron(): void {
       console.error("[QuietHoursDeliveryCron] Unhandled error:", message);
     }
   });
-
   console.log(
     "[QuietHoursDeliveryCron] Scheduled — runs every 15 minutes to surface quiet-hours-snoozed notifications."
   );

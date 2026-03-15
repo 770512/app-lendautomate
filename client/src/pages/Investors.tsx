@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -51,6 +52,58 @@ const DOC_STATUS_COLORS: Record<string, string> = {
   approved: "bg-emerald-100 text-emerald-800",
   rejected: "bg-red-100 text-red-800",
 };
+
+// ─── SSE Health Dot ──────────────────────────────────────────────────────────
+// Radix Tooltip wrapper around the coloured status dot so the timestamp
+// updates live every second while the user is hovering.
+function SseHealthDot({
+  sseHealth,
+  sseLastEventAt,
+}: {
+  sseHealth: 'idle' | 'connected' | 'reconnecting' | 'failed';
+  sseLastEventAt: number | null;
+}) {
+  const [tooltipText, setTooltipText] = useState('');
+  const [open, setOpen] = useState(false);
+
+  // Recompute the tooltip text every second while the tooltip is open so the
+  // "Last update: N s ago" counter ticks in real time.
+  useEffect(() => {
+    function buildText() {
+      const ago = sseLastEventAt
+        ? `Last update: ${Math.round((Date.now() - sseLastEventAt) / 1_000)} s ago`
+        : null;
+      if (sseHealth === 'connected') return ago ? `Stream connected — ${ago}` : 'Stream connected';
+      if (sseHealth === 'reconnecting') return ago ? `Reconnecting… — ${ago}` : 'Reconnecting…';
+      if (sseHealth === 'failed') return ago ? `Connection failed — ${ago}` : 'Connection failed';
+      return 'Connecting…';
+    }
+    setTooltipText(buildText()); // set immediately on mount / state change
+    if (!open) return;           // only tick while tooltip is visible
+    const id = setInterval(() => setTooltipText(buildText()), 1_000);
+    return () => clearInterval(id);
+  }, [open, sseHealth, sseLastEventAt]);
+
+  const dotClass = `inline-block h-2 w-2 rounded-full flex-shrink-0 ${
+    sseHealth === 'connected'    ? 'bg-emerald-500' :
+    sseHealth === 'reconnecting' ? 'bg-amber-400 animate-pulse' :
+    sseHealth === 'failed'       ? 'bg-red-500' :
+    'bg-muted-foreground animate-pulse'
+  }`;
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger asChild>
+          <span className={dotClass} />
+        </TooltipTrigger>
+        <TooltipContent side="top" className="text-xs">
+          {tooltipText}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 // ─── Compliance Checklist ─────────────────────────────────────────────────────
 const REQUIRED_DOC_TYPES = ["government_id", "accreditation"];
@@ -707,22 +760,9 @@ export default function Investors() {
                   <span className="flex items-center gap-2 font-medium text-foreground">
                     {/* SSE health dot: green=connected, amber=reconnecting, red=failed, grey=idle/done */}
                     {!bulkJobDone && (
-                      <span
-                        title={(() => {
-                          const ago = sseLastEventAt
-                            ? `Last update: ${Math.round((Date.now() - sseLastEventAt) / 1_000)} s ago`
-                            : null;
-                          if (sseHealth === 'connected') return ago ? `Stream connected — ${ago}` : 'Stream connected';
-                          if (sseHealth === 'reconnecting') return ago ? `Reconnecting… — ${ago}` : 'Reconnecting…';
-                          if (sseHealth === 'failed') return ago ? `Connection failed — ${ago}` : 'Connection failed';
-                          return 'Connecting…';
-                        })()}
-                        className={`inline-block h-2 w-2 rounded-full flex-shrink-0 ${
-                          sseHealth === 'connected'    ? 'bg-emerald-500' :
-                          sseHealth === 'reconnecting' ? 'bg-amber-400 animate-pulse' :
-                          sseHealth === 'failed'       ? 'bg-red-500' :
-                          'bg-muted-foreground animate-pulse'
-                        }`}
+                      <SseHealthDot
+                        sseHealth={sseHealth}
+                        sseLastEventAt={sseLastEventAt}
                       />
                     )}
                     {bulkJobDone ? (bulkJobData.status === 'completed' ? 'Generation complete' : 'Generation finished with errors') : 'Generating statements…'}

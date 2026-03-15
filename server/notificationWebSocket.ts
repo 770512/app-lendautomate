@@ -1,7 +1,6 @@
 import { Server as SocketIOServer, Socket } from "socket.io";
 import { Server as HTTPServer } from "http";
-// JWT verification will be handled by context middleware
-// import { verifyJWT } from "./_core/jwt";
+import { verifyAccessToken } from "./auth.utils";
 
 export interface NotificationPayload {
   id: number;
@@ -48,13 +47,17 @@ export function initializeWebSocket(httpServer: HTTPServer): SocketIOServer {
         return next();
       }
 
-      // Verify JWT token - basic validation
-      // In production, use proper JWT verification from context
+      // Verify JWT access token and extract userId
       try {
         const cleanToken = token.replace("Bearer ", "");
-        // For now, accept any token - proper verification happens in tRPC context
-        socket.data.authenticated = true;
-        // Token validation will be done per-message in actual implementation
+        const payload = await verifyAccessToken(cleanToken);
+        if (payload?.sub) {
+          socket.data.authenticated = true;
+          socket.data.userId = payload.sub; // numeric user id as string (matches lenderNotifications.userId)
+          socket.data.tenantId = payload.tenantId ? String(payload.tenantId) : undefined;
+        } else {
+          socket.data.authenticated = false;
+        }
       } catch (error) {
         socket.data.authenticated = false;
       }
