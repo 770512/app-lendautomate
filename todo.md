@@ -3096,3 +3096,8 @@
 - [x] Exponential backoff with jitter on WebSocket token-refresh reconnect
 - [x] notification:wake toast action button (View → opens bell drawer)
 - [x] linkExpiryDays field in NotificationBell PreferencesPanel
+
+## Sprint 41 Polish Round 3
+- [x] Pulsing amber reconnecting dot in bell area during WebSocket backoff retries
+- [x] Cross-sync linkExpiryDays via tRPC cache invalidation between PreferencesPanel and FeeAnalytics
+- [x] Toast deduplication for notification:wake using stable toast ID

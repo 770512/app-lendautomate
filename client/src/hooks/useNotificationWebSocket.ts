@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { io, Socket } from "socket.io-client";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useAccessToken } from "@/contexts/AuthContext";
@@ -81,6 +81,12 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
   // current token-rotation cycle so we can apply increasing backoff.
   const reconnectAttemptRef = useRef<number>(0);
 
+  // ── isReconnecting state ──────────────────────────────────────────────────
+  // True while the backoff-retry loop is running (between token rotation and
+  // a successful connect or giving up). Consumers can use this to show a
+  // visual indicator (e.g. a pulsing amber dot on the bell button).
+  const [isReconnecting, setIsReconnecting] = useState(false);
+
   const connect = useCallback(() => {
     if (!enabled || !user || loading) {
       return;
@@ -110,9 +116,10 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
 
       socket.on("connect", () => {
         console.log("[WebSocket] Connected:", socket.id);
-        // Successful connection — reset the backoff counter for the next
-        // token-rotation cycle.
+        // Successful connection — reset the backoff counter and clear the
+        // reconnecting indicator for the next token-rotation cycle.
         reconnectAttemptRef.current = 0;
+        setIsReconnecting(false);
 
         // Subscribe to notifications
         socket.emit("subscribe:notifications", {
@@ -197,6 +204,10 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
   // unreachable (e.g. during a rolling deploy that coincides with the refresh),
   // each failed attempt doubles the ceiling of the random delay window up to
   // MAX_RECONNECT_ATTEMPTS, preventing a thundering herd.
+  //
+  // isReconnecting is set to true when the loop starts and cleared to false
+  // either on a successful connect (in the "connect" event handler above) or
+  // when all attempts are exhausted.
   useEffect(() => {
     if (!enabled || !user || loading) return;
     if (!accessToken) return;
@@ -209,13 +220,17 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
     const socketToken = (currentSocket.auth as { token?: string })?.token;
     if (socketToken === accessToken) return; // same token, nothing to do
 
-    // Reset the attempt counter for this new token-rotation cycle.
+    // Reset the attempt counter for this new token-rotation cycle and signal
+    // the UI that a reconnect is in progress.
     reconnectAttemptRef.current = 0;
+    setIsReconnecting(true);
 
     function scheduleReconnect() {
       const attempt = reconnectAttemptRef.current;
       if (attempt >= MAX_RECONNECT_ATTEMPTS) {
         console.warn("[WebSocket] Max reconnect attempts reached after token rotation — giving up.");
+        // Clear the reconnecting indicator so the amber dot disappears.
+        setIsReconnecting(false);
         return;
       }
 
@@ -230,7 +245,10 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
         // the socket will emit "error" and we increment the attempt counter for
         // the next scheduled retry.
         const token = localStorage.getItem("ma_access_token");
-        if (!token) return; // token was revoked — abort
+        if (!token) {
+          setIsReconnecting(false);
+          return; // token was revoked — abort
+        }
 
         // Temporarily create a probe socket to test connectivity.
         // If it connects successfully, connect() will be called and the
@@ -261,6 +279,8 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
 
   return {
     isConnected,
+    /** True while the backoff-retry loop is running after a token rotation. */
+    isReconnecting,
     socket: socketRef.current,
     subscribe,
     unsubscribe,

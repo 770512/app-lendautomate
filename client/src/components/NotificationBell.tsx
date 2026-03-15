@@ -235,11 +235,18 @@ function PreferencesPanel({
 }) {
   const [prefs, setPrefs] = useState<NotifPrefs>(initialPrefs);
   const [saving, setSaving] = useState(false);
+  // Used to invalidate the shared getNotificationPreferences cache so that any
+  // open FeeAnalytics tab re-fetches and syncs its expiryDays state without a
+  // page reload when the lender changes linkExpiryDays here.
+  const utils = trpc.useUtils();
 
   const updatePrefs = trpc.notificationCenter.updateNotificationPreferences.useMutation({
     onSuccess: () => {
       saveNotifPrefs(prefs);
       onSave(prefs);
+      // Invalidate the shared prefs cache so FeeAnalytics (and any other
+      // consumer) re-fetches and picks up the new linkExpiryDays immediately.
+      utils.notificationCenter.getNotificationPreferences.invalidate();
       toast.success("Notification preferences saved");
     },
     onError: () => {
@@ -565,19 +572,26 @@ export function NotificationBell() {
   // WebSocket: when the quiet-hours cron emits `notification:wake`, immediately
   // invalidate the bell queries so snoozed notifications surface without waiting
   // for the 30-second poll interval.
-  useNotificationWebSocket({
+  //
+  // Toast deduplication: we use a stable ID so that if the cron fires a second
+  // `notification:wake` event before the 4-second toast window expires (e.g.
+  // two quiet-hours windows end close together), the previous toast is dismissed
+  // and replaced by the new one rather than stacking two identical toasts.
+  const WAKE_TOAST_ID = "notification-wake";
+  const { isReconnecting } = useNotificationWebSocket({
     onWake: useCallback((payload) => {
       utils.notificationCenter.getNotificationsFull.invalidate();
       utils.notificationCenter.getUnreadCount.invalidate();
-      // Brief toast so lenders get an immediate visual cue beyond the badge update.
-      // The "View" action button opens the bell drawer immediately so lenders
-      // can jump straight to the released notifications without an extra click.
+      // Dismiss any existing wake toast before showing the new one so rapid
+      // back-to-back events don't stack duplicate toasts.
+      toast.dismiss(WAKE_TOAST_ID);
       const n = payload.count;
       toast.info(
         n === 1
           ? "1 snoozed notification is now available"
           : `${n} snoozed notifications are now available`,
         {
+          id: WAKE_TOAST_ID,
           duration: 4000,
           action: {
             label: "View",
@@ -622,6 +636,15 @@ export function NotificationBell() {
           >
             {unreadCount > 99 ? "99+" : unreadCount}
           </Badge>
+        )}
+        {/* Pulsing amber dot — visible while the WebSocket backoff-retry loop
+             is running after a token rotation. Disappears once the socket
+             reconnects successfully or all attempts are exhausted. */}
+        {isReconnecting && (
+          <span
+            className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-amber-400 animate-pulse"
+            aria-label="Reconnecting…"
+          />
         )}
       </Button>
 
