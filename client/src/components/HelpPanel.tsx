@@ -207,6 +207,21 @@ const HELP_CONTENT: Record<string, PageHelp> = {
           "Use the Quick Actions grid to jump to the most common tasks: New Lead, New Deal, Loans, Funds, Investors, and Audit Log. These shortcuts are always visible so you can start any workflow without navigating the sidebar.",
       },
       {
+        title: "LO Workload",
+        content:
+          "The LO Workload panel shows the number of open deals and pipeline value assigned to each Loan Officer on your team. Use this to spot overloaded officers and rebalance deal assignments. Click 'View All' to open the full workload report.",
+      },
+      {
+        title: "Pending Submissions",
+        content:
+          "The Pending Submissions card counts broker submissions awaiting your review. These are deals submitted by external brokers through the broker portal that have not yet been accepted or declined. Click the card to open the submissions queue.",
+      },
+      {
+        title: "Pending Capital Calls",
+        content:
+          "The Pending Capital Calls card shows open capital calls across all funds that have not yet been fully funded by investors. Click the card to navigate to the Fund Management section and review each call.",
+      },
+      {
         title: "Portfolio Breakdown",
         content:
           "The donut chart on the right shows your loan portfolio split by status (active, paid off, defaulted, etc.). Hover over a segment to see the exact count and dollar amount. This updates in real time as loans change status.",
@@ -221,6 +236,8 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Bookmark /dashboard as your home page for the fastest daily overview.",
       "The Delinquent Loans KPI turns red when any loan is past due — click it immediately to review.",
       "AUM is calculated from funded loans only; pipeline deals are not included.",
+      "Check Pending Submissions every morning — broker deals that wait too long may go to a competitor.",
+      "Use LO Workload to ensure no single officer has more than 15–20 active deals at once.",
     ],
   },
 
@@ -305,6 +322,26 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         },
       },
       {
+        title: "Credit Decisioning & Scorecard",
+        content:
+          "Open a deal and click the 'Credit Decisioning' tab to run the AI-powered scorecard. The scorecard evaluates LTV, DSCR, credit score, and experience against your configured rules. The result shows a total score, a recommendation (Approve / Conditional / Decline), and a breakdown of each rule that passed or failed. Use the AI assistant on the Credit Decisioning page to ask questions about specific rules or thresholds.",
+      },
+      {
+        title: "Deal Syndication / Co-Lending",
+        content:
+          "For large loans that exceed your single-lender appetite, use the Syndication tab on a deal to open a co-lending room. Invite co-lenders by email, assign each a commitment amount, and track the capital stack fill percentage in real time. The activity feed records every commitment change and note. Close the room once the deal is fully funded.",
+      },
+      {
+        title: "Doc Template Generation",
+        content:
+          "From the Documents tab on any deal, click 'Generate Document'. Select a template (term sheet, commitment letter, LOI, etc.) and the system merges all deal, borrower, and property fields automatically. Preview the merged document before downloading or sending for e-signature.",
+      },
+      {
+        title: "E-Sign from a Deal",
+        content:
+          "After generating a document, click 'Send for E-Sign' to create an electronic signature envelope. Enter the signer's name and email, set a signing deadline, and send. Track the envelope status (Sent, Viewed, Signed, Voided) from the deal's Documents tab or the global E-Sign Queue page.",
+      },
+      {
         title: "Filtering",
         content:
           "Filter deals by Stage, Product Type, and Assigned LO using the dropdowns above the table. Use the search bar to find deals by loan number, borrower name, or property address.",
@@ -314,6 +351,8 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Use the 'Underwriting' filter to see all deals waiting for credit review.",
       "Loan numbers are auto-generated in the format LN-YYYY-TenantID-XXXXXX.",
       "Funded deals are automatically converted to active loans — no manual step required.",
+      "Run the Credit Decisioning scorecard before advancing to Approved to catch eligibility issues early.",
+      "Syndication rooms can be opened at any stage — you do not need to wait until Approved.",
     ],
   },
 
@@ -391,6 +430,26 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         },
       },
       {
+        title: "Draw Management",
+        content:
+          "For construction and rehab loans, the Draws tab on the Loan Detail page lets you create, approve, and fund individual draw requests. Each draw records the requested amount, inspector notes, and supporting documents. The draw schedule shows the cumulative funded amount versus the total construction budget.",
+      },
+      {
+        title: "Payoff Requests",
+        content:
+          "When a borrower is ready to pay off their loan, open the Loan Detail page and click 'Request Payoff'. Enter the target payoff date and the system calculates the exact payoff amount including outstanding principal, accrued interest, and any applicable prepayment penalty. Download the payoff letter as a PDF to share with the borrower or their closing attorney.",
+      },
+      {
+        title: "Tax Forms (1098 / T5)",
+        content:
+          "At year-end, navigate to the Tax Forms page (under Loans in the sidebar) to generate IRS 1098 Mortgage Interest Statements for US borrowers or T5 forms for Canadian borrowers. Filter by year, preview each form, and batch-generate all forms for the selected year in one click. Forms are printable directly from the browser.",
+      },
+      {
+        title: "Copilot AI Assistant",
+        content:
+          "Each Loan Detail page has a Copilot tab where you can ask the AI assistant questions about the loan — payment history, remaining balance, maturity date, draw status, or compliance questions. Conversations are saved per loan and can be shared with colleagues or exported as a PDF for the compliance file.",
+      },
+      {
         title: "Filtering",
         content:
           "Filter by Status, Product Type, and Assigned LO. Use the search bar to find loans by loan number, borrower name, or property address.",
@@ -399,6 +458,9 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     tips: [
       "The Delinquent Loans page in the sidebar is a pre-filtered view of this list.",
       "Maturing Soon shows loans within 90 days of maturity — proactively reach out for extension or payoff.",
+      "Generate all 1098s in one batch at the start of February to meet the IRS January 31 deadline.",
+      "Use the Copilot AI assistant to quickly answer borrower questions during a phone call without leaving the loan page.",
+      "Draw requests require an approved inspection before funding — upload the inspection report in the draw detail.",
     ],
   },
 
