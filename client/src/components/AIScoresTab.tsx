@@ -23,6 +23,7 @@ import {
   Lock,
   Clock,
   User,
+  BarChart2,
 } from "lucide-react";
 import { toast } from "sonner";
 // Mock data will be integrated in next phase
@@ -401,22 +402,9 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
           <ScoreHistoryTimeline dealId={dealId} />
         </TabsContent>
 
-        {/* Comparison Tab - Coming Soon */}
+        {/* Comparison Tab — live portfolio comparison */}
         <TabsContent value="comparison" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Portfolio Comparison</CardTitle>
-              <CardDescription>Compare against portfolio averages coming soon</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  Portfolio comparison analytics will be available in the next release.
-                </AlertDescription>
-              </Alert>
-            </CardContent>
-          </Card>
+          <PortfolioComparisonPanel dealId={dealId} />
         </TabsContent>
 
         {/* Risk Assessment Tab */}
@@ -541,6 +529,155 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
           administrator if you need to manually override these scores.
         </AlertDescription>
       </Alert>
+    </div>
+  );
+}
+
+// ─── Portfolio Comparison Panel ──────────────────────────────────────────────
+function PortfolioComparisonPanel({ dealId }: { dealId: number }) {
+  const { data, isLoading } = trpc.ai.getPortfolioComparison.useQuery(
+    { dealId },
+    { enabled: dealId > 0 }
+  );
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="py-12 text-center text-muted-foreground">
+          <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2" />
+          Loading portfolio data…
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!data || data.dealScore === null) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Portfolio Comparison</CardTitle>
+          <CardDescription>No score data available for this deal yet</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Run an AI score for this deal first to see how it compares to your portfolio.
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const { dealScore, portfolioAvg, totalDeals, scorecardName, recommendation, percentileApprox, buckets } = data;
+  const delta = portfolioAvg !== null ? dealScore - portfolioAvg : null;
+  const deltaPositive = delta !== null && delta >= 0;
+
+  const bucketColors: Record<string, string> = {
+    approve: "bg-green-500",
+    conditional: "bg-yellow-500",
+    decline: "bg-red-500",
+    unknown: "bg-slate-400",
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Score vs Portfolio Average */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BarChart2 className="w-5 h-5" />
+            Portfolio Comparison
+          </CardTitle>
+          <CardDescription>
+            {scorecardName ?? "Scorecard"} · compared against {totalDeals} other deal{totalDeals !== 1 ? "s" : ""} in your portfolio
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Score bars */}
+          <div className="grid grid-cols-2 gap-6">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">This Deal</span>
+                <span className="text-2xl font-bold">{dealScore.toFixed(1)}%</span>
+              </div>
+              <Progress value={dealScore} className="h-3" />
+              {recommendation && (
+                <Badge
+                  variant={recommendation === "approve" ? "default" : recommendation === "conditional" ? "secondary" : "destructive"}
+                  className="capitalize"
+                >
+                  {recommendation}
+                </Badge>
+              )}
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Portfolio Avg</span>
+                <span className="text-2xl font-bold">
+                  {portfolioAvg !== null ? portfolioAvg.toFixed(1) + "%" : "—"}
+                </span>
+              </div>
+              {portfolioAvg !== null && <Progress value={portfolioAvg} className="h-3" />}
+              {totalDeals === 0 && (
+                <p className="text-xs text-muted-foreground">No other deals scored yet</p>
+              )}
+            </div>
+          </div>
+
+          {/* Delta callout */}
+          {delta !== null && (
+            <div className={`flex items-center gap-3 p-3 rounded-lg ${
+              deltaPositive ? "bg-green-50 border border-green-200" : "bg-red-50 border border-red-200"
+            }`}>
+              {deltaPositive
+                ? <TrendingUp className="w-5 h-5 text-green-600" />
+                : <TrendingDown className="w-5 h-5 text-red-600" />}
+              <div>
+                <p className={`text-sm font-semibold ${
+                  deltaPositive ? "text-green-700" : "text-red-700"
+                }`}>
+                  {deltaPositive ? "+" : ""}{delta.toFixed(1)}% vs portfolio average
+                </p>
+                {percentileApprox !== null && (
+                  <p className="text-xs text-muted-foreground">
+                    Approx. {Math.min(99, Math.max(1, percentileApprox))}th percentile
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Bucket breakdown */}
+      {buckets.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Portfolio Breakdown</CardTitle>
+            <CardDescription>Average score per recommendation bucket across all other deals</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {buckets.map((b) => (
+              <div key={b.recommendation} className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm capitalize font-medium">{b.recommendation}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {b.avgScore.toFixed(1)}% avg · {b.dealCount} deal{b.dealCount !== 1 ? "s" : ""}
+                  </span>
+                </div>
+                <div className="w-full bg-muted rounded-full h-2">
+                  <div
+                    className={`h-2 rounded-full ${bucketColors[b.recommendation] ?? "bg-slate-400"}`}
+                    style={{ width: `${Math.min(100, b.avgScore)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

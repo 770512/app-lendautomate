@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert, Sparkles,
+  Activity,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -20,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocalAuth } from "@/contexts/AuthContext";
+import { useMemo } from "react";
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
@@ -137,6 +139,13 @@ export default function Deals() {
   const deals = dealsData?.data ?? [];
   const total = dealsData?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
+
+  // Batch-fetch score sparklines for visible deals
+  const dealIds = useMemo(() => deals.map(d => d.id), [deals]);
+  const { data: sparklines = {} } = trpc.ai.getScoreSparklines.useQuery(
+    { dealIds },
+    { enabled: dealIds.length > 0, staleTime: 60_000 }
+  );
 
   // Pipeline summary stats
   const pipelineMap = Object.fromEntries((pipeline ?? []).map(p => [p.stage, p.count]));
@@ -383,6 +392,10 @@ export default function Deals() {
                   </div>
                 </div>
                 <div className="flex items-center gap-4 shrink-0">
+                  {/* Score sparkline — hidden on mobile */}
+                  <div className="hidden md:block">
+                    <ScoreSparkline points={sparklines[deal.id] ?? []} />
+                  </div>
                   <div className="text-right hidden sm:block">
                     <p className="font-semibold text-primary">${parseFloat(String(deal.loanAmount)).toLocaleString()}</p>
                     <p className="text-xs text-muted-foreground">{deal.interestRate ? `${deal.interestRate}%` : ""} {deal.termMonths ? `/ ${deal.termMonths}mo` : ""}</p>
@@ -493,6 +506,52 @@ export default function Deals() {
       {selectedDealId && (
         <FloatingCopilot dealId={selectedDealId} onClose={() => setSelectedDealId(null)} />
       )}
+    </div>
+  );
+}
+
+// ─── Score Sparkline ──────────────────────────────────────────────────────────
+interface SparkPoint { score: number; recommendation: string; createdAt: string }
+
+function ScoreSparkline({ points }: { points: SparkPoint[] }) {
+  if (points.length === 0) {
+    return (
+      <div className="flex items-center gap-1 text-muted-foreground/40 w-[72px]">
+        <Activity className="w-3 h-3" />
+        <span className="text-[10px]">No scores</span>
+      </div>
+    );
+  }
+
+  const W = 72, H = 28, PAD = 2;
+  const scores = points.map(p => p.score);
+  const min = Math.max(0, Math.min(...scores) - 5);
+  const max = Math.min(100, Math.max(...scores) + 5);
+  const range = max - min || 1;
+
+  const toX = (i: number) => PAD + (i / Math.max(scores.length - 1, 1)) * (W - PAD * 2);
+  const toY = (s: number) => H - PAD - ((s - min) / range) * (H - PAD * 2);
+
+  const pathD = scores
+    .map((s, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(s).toFixed(1)}`)
+    .join(" ");
+
+  const latest = points[points.length - 1];
+  const dotColor =
+    latest.recommendation === "approve" ? "#22c55e"
+    : latest.recommendation === "conditional" ? "#eab308"
+    : "#ef4444";
+
+  const latestX = toX(scores.length - 1);
+  const latestY = toY(latest.score);
+
+  return (
+    <div title={`AI Score trend · Latest: ${latest.score.toFixed(1)}%`}>
+      <svg width={W} height={H} className="overflow-visible">
+        <path d={pathD} fill="none" stroke="currentColor" strokeWidth="1.5"
+          className="text-muted-foreground/50" strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={latestX} cy={latestY} r="3" fill={dotColor} />
+      </svg>
     </div>
   );
 }

@@ -3111,3 +3111,8 @@
 - [x] Stale domain warning badge in BorrowerPortalBranding (already implemented end-to-end)
 - [x] Masked phone hint in BorrowerLogin SMS OTP verify step (e.g. "Code sent to ••• ••• 4321")
 - [x] AI Scoring System: getScoreHistory procedure + ScoreHistoryTimeline, alertThresholdPercent column + email alert, CreditDecisioning editor field
+
+## AI Scoring + Deals + Reminder Log Sprint
+- [x] AI Scoring: portfolio comparison tab with chart (deal score vs tenant portfolio average)
+- [x] Deals list: score trend sparkline (last 5 runs per deal row)
+- [x] Reminder & Receipt Log: date-range quick-select presets, retry button for failed reminders, CSV export

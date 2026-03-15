@@ -568,6 +568,60 @@ export default function FeeAnalytics() {
     { staleTime: 60_000 }
   );
 
+  const utils = trpc.useUtils();
+  const retryReminderMutation = trpc.productFeeDefaults.retryFeeReminder.useMutation({
+    onSuccess: () => {
+      toast.success("Reminder resent successfully");
+      utils.productFeeDefaults.getFeeReminderLog.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const retryReceiptMutation = trpc.productFeeDefaults.retryFeeReceipt.useMutation({
+    onSuccess: () => {
+      toast.success("Receipt resent successfully");
+      utils.productFeeDefaults.getFeeReceiptLog.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  function exportReminderLogCsv() {
+    const rows = reminderLog.data ?? [];
+    if (!rows.length) return;
+    const headers = ["Recipient", "Email", "Loan #", "Status", "Sent At"];
+    const lines = rows.map(r => [
+      r.recipientName ?? "",
+      r.recipientEmail ?? "",
+      r.loanNumber ?? "",
+      r.sent ? "Sent" : "Failed",
+      r.sentAt ? new Date(r.sentAt).toLocaleString() : "",
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+    const csv = [headers.join(","), ...lines].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `fee-reminders-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+  }
+
+  function exportReceiptLogCsv() {
+    const rows = receiptLog.data ?? [];
+    if (!rows.length) return;
+    const headers = ["Recipient", "Email", "Loan #", "Status", "Sent At"];
+    const lines = rows.map(r => [
+      r.recipientName ?? "",
+      r.recipientEmail ?? "",
+      r.loanNumber ?? "",
+      r.sent ? "Sent" : "Failed",
+      r.sentAt ? new Date(r.sentAt).toLocaleString() : "",
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+    const csv = [headers.join(","), ...lines].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `fee-receipts-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+  }
+
   const onboardingStatus = trpc.onboarding.getStatus.useQuery(undefined, { staleTime: 300_000 });
   const tenantName = onboardingStatus.data?.tenantName ?? "LendAutomate";
 
@@ -1459,8 +1513,34 @@ export default function FeeAnalytics() {
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">Fee Receipt Log</CardTitle>
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base">Fee Receipt Log</CardTitle>
+                {receiptLog.data && (
+                  <span className="text-xs text-muted-foreground">
+                    ({receiptLog.data.filter(r => r.sent).length} sent,{" "}
+                    {receiptLog.data.filter(r => !r.sent).length} failed)
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2 flex-wrap">
+                {/* Quick-select date presets */}
+                {["Last 7d", "Last 30d", "This month"].map(label => {
+                  const getRange = label === "Last 7d"
+                    ? () => ({ from: subDays(new Date(), 6), to: new Date() })
+                    : label === "Last 30d"
+                    ? () => ({ from: subDays(new Date(), 29), to: new Date() })
+                    : () => ({ from: startOfMonth(new Date()), to: endOfMonth(new Date()) });
+                  return (
+                    <Button key={label} variant="outline" size="sm" className="h-7 text-xs px-2"
+                      onClick={() => {
+                        const r = getRange();
+                        setReceiptDateFrom(format(r.from, "yyyy-MM-dd"));
+                        setReceiptDateTo(format(r.to, "yyyy-MM-dd"));
+                      }}>
+                      {label}
+                    </Button>
+                  );
+                })}
                 <Input
                   placeholder="Search receipts..."
                   value={receiptSearch}
@@ -1478,6 +1558,11 @@ export default function FeeAnalytics() {
                 </select>
                 <Input type="date" value={receiptDateFrom} onChange={e => setReceiptDateFrom(e.target.value)} className="h-8 text-sm w-36" />
                 <Input type="date" value={receiptDateTo} onChange={e => setReceiptDateTo(e.target.value)} className="h-8 text-sm w-36" />
+                <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5"
+                  disabled={!receiptLog.data?.length}
+                  onClick={exportReceiptLogCsv}>
+                  <Download className="w-3.5 h-3.5" />Export CSV
+                </Button>
 {receiptSectionHasFilters && (
                   <Button variant="outline" size="sm" onClick={clearReceiptSectionFilters} className="border-dashed h-8 text-xs">
                     Clear section
@@ -1501,7 +1586,8 @@ export default function FeeAnalytics() {
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Recipient</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Loan #</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Status</th>
-                      <th className="pb-2 font-medium text-muted-foreground">Sent At</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Sent At</th>
+                      <th className="pb-2 font-medium text-muted-foreground"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1517,8 +1603,17 @@ export default function FeeAnalytics() {
                             {row.sent ? "Sent" : "Failed"}
                           </Badge>
                         </td>
-                        <td className="py-2.5 text-muted-foreground text-xs">
+                        <td className="py-2.5 pr-4 text-muted-foreground text-xs">
                           {row.sentAt ? new Date(row.sentAt).toLocaleString() : "—"}
+                        </td>
+                        <td className="py-2.5">
+                          {!row.sent && (
+                            <Button size="sm" variant="outline" className="h-6 text-xs px-2"
+                              disabled={retryReceiptMutation.isPending}
+                              onClick={() => retryReceiptMutation.mutate({ logId: row.id })}>
+                              <RefreshCw className="w-3 h-3 mr-1" />Retry
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1535,8 +1630,34 @@ export default function FeeAnalytics() {
         <Card>
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">Fee Reminder Log</CardTitle>
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-base">Fee Reminder Log</CardTitle>
+                {reminderLog.data && (
+                  <span className="text-xs text-muted-foreground">
+                    ({reminderLog.data.filter(r => r.sent).length} sent,{" "}
+                    {reminderLog.data.filter(r => !r.sent).length} failed)
+                  </span>
+                )}
+              </div>
               <div className="flex items-center gap-2 flex-wrap">
+                {/* Quick-select date presets */}
+                {["Last 7d", "Last 30d", "This month"].map(label => {
+                  const getRange = label === "Last 7d"
+                    ? () => ({ from: subDays(new Date(), 6), to: new Date() })
+                    : label === "Last 30d"
+                    ? () => ({ from: subDays(new Date(), 29), to: new Date() })
+                    : () => ({ from: startOfMonth(new Date()), to: endOfMonth(new Date()) });
+                  return (
+                    <Button key={label} variant="outline" size="sm" className="h-7 text-xs px-2"
+                      onClick={() => {
+                        const r = getRange();
+                        setReminderDateFrom(format(r.from, "yyyy-MM-dd"));
+                        setReminderDateTo(format(r.to, "yyyy-MM-dd"));
+                      }}>
+                      {label}
+                    </Button>
+                  );
+                })}
                 <Input
                   placeholder="Search reminders..."
                   value={reminderSearch}
@@ -1554,6 +1675,11 @@ export default function FeeAnalytics() {
                 </select>
                 <Input type="date" value={reminderDateFrom} onChange={e => setReminderDateFrom(e.target.value)} className="h-8 text-sm w-36" />
                 <Input type="date" value={reminderDateTo} onChange={e => setReminderDateTo(e.target.value)} className="h-8 text-sm w-36" />
+                <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5"
+                  disabled={!reminderLog.data?.length}
+                  onClick={exportReminderLogCsv}>
+                  <Download className="w-3.5 h-3.5" />Export CSV
+                </Button>
 {reminderSectionHasFilters && (
                   <Button variant="outline" size="sm" onClick={clearReminderSectionFilters} className="border-dashed h-8 text-xs">
                     Clear section
@@ -1577,7 +1703,8 @@ export default function FeeAnalytics() {
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Recipient</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Loan #</th>
                       <th className="pb-2 pr-4 font-medium text-muted-foreground">Status</th>
-                      <th className="pb-2 font-medium text-muted-foreground">Sent At</th>
+                      <th className="pb-2 pr-4 font-medium text-muted-foreground">Sent At</th>
+                      <th className="pb-2 font-medium text-muted-foreground"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1593,8 +1720,17 @@ export default function FeeAnalytics() {
                             {row.sent ? "Sent" : "Failed"}
                           </Badge>
                         </td>
-                        <td className="py-2.5 text-muted-foreground text-xs">
+                        <td className="py-2.5 pr-4 text-muted-foreground text-xs">
                           {row.sentAt ? new Date(row.sentAt).toLocaleString() : "—"}
+                        </td>
+                        <td className="py-2.5">
+                          {!row.sent && (
+                            <Button size="sm" variant="outline" className="h-6 text-xs px-2"
+                              disabled={retryReminderMutation.isPending}
+                              onClick={() => retryReminderMutation.mutate({ logId: row.id })}>
+                              <RefreshCw className="w-3 h-3 mr-1" />Retry
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))}

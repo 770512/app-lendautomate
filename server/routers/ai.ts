@@ -9,7 +9,7 @@ import {
   dealDocuments,
   users,
 } from "../../drizzle/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, avg, count, ne } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import { sendEmail } from "../_core/email";
 
@@ -525,5 +525,125 @@ export const aiRouter = router({
         scorecardName: r.scorecardName ?? "Default Scorecard",
         runByName: r.runByName ?? "System",
       }));
+    }),
+
+  /** Portfolio comparison: this deal's latest score vs tenant portfolio average */
+  getPortfolioComparison: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // Latest score for this deal
+      const [latestRow] = await db.select({
+        scorePercent: scorecardDecisions.scorePercent,
+        recommendation: scorecardDecisions.recommendation,
+        hardStopTriggered: scorecardDecisions.hardStopTriggered,
+        scorecardName: creditScorecards.name,
+      })
+        .from(scorecardDecisions)
+        .leftJoin(creditScorecards, eq(scorecardDecisions.scorecardId, creditScorecards.id))
+        .where(and(
+          eq(scorecardDecisions.tenantId, tenantId),
+          eq(scorecardDecisions.dealId, input.dealId)
+        ))
+        .orderBy(desc(scorecardDecisions.createdAt))
+        .limit(1);
+
+      // Portfolio averages: avg score per recommendation bucket across all OTHER deals
+      const portfolioRows = await db.select({
+        recommendation: scorecardDecisions.recommendation,
+        avgScore: avg(scorecardDecisions.scorePercent),
+        dealCount: count(scorecardDecisions.dealId),
+      })
+        .from(scorecardDecisions)
+        .where(and(
+          eq(scorecardDecisions.tenantId, tenantId),
+          ne(scorecardDecisions.dealId, input.dealId)
+        ))
+        .groupBy(scorecardDecisions.recommendation);
+
+      // Overall portfolio average (latest decision per deal)
+      const [overallRow] = await db.select({
+        avgScore: avg(scorecardDecisions.scorePercent),
+        totalDeals: count(scorecardDecisions.dealId),
+      })
+        .from(scorecardDecisions)
+        .where(and(
+          eq(scorecardDecisions.tenantId, tenantId),
+          ne(scorecardDecisions.dealId, input.dealId)
+        ));
+
+      const dealScore = latestRow ? parseFloat(latestRow.scorePercent ?? "0") : null;
+      const portfolioAvg = overallRow?.avgScore ? parseFloat(String(overallRow.avgScore)) : null;
+      const totalDeals = overallRow?.totalDeals ?? 0;
+
+      const buckets = portfolioRows.map(r => ({
+        recommendation: r.recommendation ?? "unknown",
+        avgScore: r.avgScore ? parseFloat(String(r.avgScore)) : 0,
+        dealCount: r.dealCount ?? 0,
+      }));
+
+      return {
+        dealScore,
+        portfolioAvg,
+        totalDeals,
+        scorecardName: latestRow?.scorecardName ?? null,
+        recommendation: latestRow?.recommendation ?? null,
+        hardStopTriggered: latestRow?.hardStopTriggered ?? false,
+        buckets,
+        // percentile: how many portfolio deals score below this deal
+        percentileApprox: dealScore !== null && portfolioAvg !== null
+          ? Math.round(dealScore >= portfolioAvg ? 50 + (dealScore - portfolioAvg) : 50 - (portfolioAvg - dealScore))
+          : null,
+      };
+    }),
+
+  /** Batch: last 5 score percentages per deal — for sparklines in the Deals list */
+  getScoreSparklines: protectedProcedure
+    .input(z.object({ dealIds: z.array(z.number().int().positive()).max(200) }))
+    .query(async ({ ctx, input }) => {
+      if (input.dealIds.length === 0) return {};
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const { inArray } = await import("drizzle-orm");
+
+      // Fetch last 5 decisions per deal in one query, ordered newest first
+      const rows = await db.select({
+        dealId: scorecardDecisions.dealId,
+        scorePercent: scorecardDecisions.scorePercent,
+        recommendation: scorecardDecisions.recommendation,
+        createdAt: scorecardDecisions.createdAt,
+      })
+        .from(scorecardDecisions)
+        .where(and(
+          eq(scorecardDecisions.tenantId, tenantId),
+          inArray(scorecardDecisions.dealId, input.dealIds)
+        ))
+        .orderBy(desc(scorecardDecisions.createdAt));
+
+      // Group by dealId, keep last 5 per deal (oldest→newest for chart left→right)
+      const map: Record<number, { score: number; recommendation: string; createdAt: string }[]> = {};
+      for (const r of rows) {
+        const id = r.dealId;
+        if (!map[id]) map[id] = [];
+        if (map[id].length < 5) {
+          map[id].push({
+            score: parseFloat(r.scorePercent ?? "0"),
+            recommendation: r.recommendation ?? "unknown",
+            createdAt: r.createdAt?.toISOString() ?? "",
+          });
+        }
+      }
+      // Reverse each bucket so oldest is first (left side of sparkline)
+      for (const id of Object.keys(map)) {
+        map[Number(id)] = map[Number(id)].reverse();
+      }
+      return map as Record<number, { score: number; recommendation: string; createdAt: string }[]>;
     }),
 });
