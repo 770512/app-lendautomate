@@ -3203,3 +3203,11 @@
 - [x] Add Borrower Portal Settings help entry (/borrower-portal-settings)
 - [x] Add Reminder Analytics drill-down tip to E-Sign Queue help entry
 - [x] Global '?' keyboard shortcut opens Help panel with search focused
+
+## Help System UX Sprint
+
+- [x] Keyboard shortcut cheat sheet popover (ShortcutCheatSheet.tsx) with Keyboard icon in top bar
+- [x] Global N/D/L/F keyboard shortcuts (New Lead, New Deal, Loans, Funds) added to AppLayout
+- [x] Expanded /funds help entry: NAV calculation, IRR/MOIC/yield performance metrics, investor statement generation (8 sections, 5 tips)
+- [x] Expanded /investors help entry: capital call history per investor, investor statement generation, investor portal access (7 sections, 5 tips)
+- [x] Copy-link button on each help section (Link2 icon, hover-reveal, copies section deep-link to clipboard with toast confirmation)

@@ -18,6 +18,7 @@ import {
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
+import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { ProfileSettingsModal } from "@/components/ProfileSettingsModal";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -329,21 +330,48 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   const { helpOpen, openHelp, closeHelp } = useHelp();
   const [profileOpen, setProfileOpen] = useState(false);
 
-  // Global '?' keyboard shortcut — opens Help panel with search focused
+  // Global keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore when typing in INPUT, TEXTAREA, SELECT, or contenteditable
       const tag = (document.activeElement as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if ((document.activeElement as HTMLElement)?.isContentEditable) return;
-      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // '?' — open Help panel with search focused
+      if (e.key === "?") {
         e.preventDefault();
         openHelp();
+        return;
+      }
+      // 'n' / 'N' — New Lead
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        navigate("/leads/new");
+        return;
+      }
+      // 'd' / 'D' — New Deal
+      if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        navigate("/deals/new");
+        return;
+      }
+      // 'l' / 'L' — Go to Loans
+      if (e.key === "l" || e.key === "L") {
+        e.preventDefault();
+        navigate("/loans");
+        return;
+      }
+      // 'f' / 'F' — Go to Funds
+      if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        navigate("/funds");
+        return;
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [openHelp]);
+  }, [openHelp, navigate]);
 
   // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {
@@ -591,6 +619,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
             />
           </div>
           <SimpleSearchBar className="flex-1" />
+          <ShortcutCheatSheet />
           <button onClick={openHelp} className="text-muted-foreground hover:text-foreground" title="Help">
             <HelpCircle className="w-5 h-5" />
           </button>
@@ -599,6 +628,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
         {/* Top bar (desktop) */}
         <header className="hidden lg:flex items-center gap-4 px-6 py-4 border-b bg-card">
           <SimpleSearchBar className="flex-1" />
+          <ShortcutCheatSheet />
           <button onClick={openHelp} className="text-muted-foreground hover:text-foreground" title="Help">
             <HelpCircle className="w-5 h-5" />
           </button>

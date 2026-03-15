@@ -33,6 +33,7 @@ import {
   Zap,
   Bug,
   Star,
+  Link2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -585,12 +586,28 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         content:
           "To close a fund, ensure all loans are paid off or sold, all distributions are recorded, and all capital is returned. Change the fund status to 'Closed' from the Fund Detail page. The system generates a final performance report showing IRR, total distributions, and return of capital for each investor.",
       },
+      {
+        title: "NAV (Net Asset Value) Calculation",
+        content:
+          "The Fund Detail page shows the current Net Asset Value (NAV) of the fund. NAV is calculated as: Committed Capital + Unrealised Gains \u2212 Management Fees \u2212 Unreturned Losses. The NAV per unit is NAV divided by total units issued. The system recalculates NAV automatically whenever a payment is recorded, a distribution is issued, or a loan is marked as defaulted. View the NAV history chart on the Fund Detail page \u2192 Performance tab to track how NAV has changed over time.",
+      },
+      {
+        title: "Fund Performance Metrics (IRR, MOIC, Yield)",
+        content:
+          "The Performance tab on the Fund Detail page shows key return metrics: IRR (Internal Rate of Return) \u2014 the annualised return accounting for the timing of cash flows; MOIC (Multiple on Invested Capital) \u2014 total distributions divided by total capital called; Gross Yield \u2014 annualised interest income as a percentage of deployed capital; and Net Yield \u2014 gross yield minus management fees. These metrics update in real time as payments and distributions are recorded. Export a full performance summary as PDF or CSV from Reports \u2192 Fund Reports.",
+      },
+      {
+        title: "Generating Investor Statements",
+        content:
+          "To generate a quarterly investor statement, go to Reports \u2192 Fund Reports \u2192 Investor Statements. Select the fund, the reporting period (quarter or custom date range), and choose whether to include capital call history, distribution history, and current NAV. Click 'Generate' to produce a PDF statement for each investor. Statements can be emailed directly to investors from the report screen, or downloaded as a ZIP file containing all individual PDFs. Each statement shows the investor's opening balance, capital called, distributions received, and closing NAV for the period.",
+      },
     ],
     tips: [
       "Monitor the Available Capital column to know when a fund needs additional investor subscriptions.",
       "Issue capital calls at least 5 business days before the loan funding date to allow investors time to wire funds.",
       "Record distributions promptly after receiving loan payments \u2014 investors track their returns in the Investor Portal.",
       "Use the Fund Performance report (Reports \u2192 Fund Reports) to generate quarterly investor statements.",
+      "Review NAV monthly \u2014 a declining NAV trend signals that management fees or loan losses are outpacing interest income.",
     ],
   },
 
@@ -637,12 +654,28 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         content:
           "The Distributions tab on the investor detail page shows every distribution received across all fund subscriptions \u2014 date, amount, type, and the fund it came from. The total distributions column on the investor list shows lifetime distributions per investor.",
       },
+      {
+        title: "Capital Call History per Investor",
+        content:
+          "The Capital Calls tab on the investor detail page lists every capital call issued to that investor across all fund subscriptions \u2014 call date, amount requested, amount received, and funding status (Pending / Partial / Funded). Use this to track which investors have outstanding capital call obligations. If an investor has not funded a call by the due date, you can send a reminder directly from this tab. The history is also included in the investor's quarterly statement.",
+      },
+      {
+        title: "Generating Investor Statements",
+        content:
+          "To generate a statement for a specific investor, open the investor detail page and click 'Generate Statement'. Select the reporting period (quarter or custom date range). The PDF statement includes: fund subscriptions, capital calls issued and funded, distributions received, current NAV per subscription, and year-to-date totals. You can download the PDF directly or send it to the investor's registered email with one click. For bulk statement generation across all investors, use Reports \u2192 Fund Reports \u2192 Investor Statements.",
+      },
+      {
+        title: "Investor Portal Access",
+        content:
+          "Investors access the portal via a secure magic link sent to their registered email. From the investor detail page, click 'Send Portal Access' to generate and email a login link. Sessions are valid for 7 days. The portal shows the investor their fund subscriptions, capital call history, distribution history, and downloadable tax documents. You can preview exactly what the investor sees by clicking 'View Portal' on the investor detail page. Revoke portal access at any time by clicking 'Revoke Access'.",
+      },
     ],
     tips: [
       "Keep accreditation expiry dates tracked \u2014 accreditation letters typically expire annually.",
       "Set a calendar reminder 60 days before accreditation expiry to request renewals proactively.",
       "Entity investors (LLCs, trusts) require additional KYC documents \u2014 check with your compliance team for the full checklist.",
       "Use the Investor Portal preview (Admin \u2192 Investors \u2192 View Portal) to see exactly what an investor sees before sending them access.",
+      "Send investor statements within 30 days of quarter-end \u2014 timely reporting builds investor confidence and reduces support inquiries.",
     ],
   },
 
@@ -1783,6 +1816,20 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const help = getHelpForPath(location);
   const allVideos = collectVideos(help);
 
+  // Copy a deep link to a specific section to the clipboard
+  function copyLinkToSection(sectionTitle: string) {
+    const params = new URLSearchParams({ section: sectionTitle });
+    const url = `${window.location.origin}${location}?${params.toString()}`;
+    navigator.clipboard.writeText(url).then(() => {
+      toast("Link copied", {
+        description: "Section link copied to clipboard — paste it in Slack or email.",
+        duration: 2500,
+      });
+    }).catch(() => {
+      toast.error("Could not copy link");
+    });
+  }
+
   const filteredSections = search.trim()
     ? help.sections.filter(
         (s) =>
@@ -1881,19 +1928,31 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
                     <AccordionItem
                       key={section.title}
                       value={section.title}
-                      className="border rounded-lg px-3 data-[state=open]:bg-muted/30"
+                      className="border rounded-lg px-3 data-[state=open]:bg-muted/30 group/item"
                     >
                       <AccordionTrigger className="text-sm font-medium py-3 hover:no-underline">
-                        <span className="flex items-center gap-2">
+                        <span className="flex items-center gap-2 flex-1 min-w-0">
                           <ChevronRight className="w-3.5 h-3.5 text-primary shrink-0 transition-transform duration-200 [[data-state=open]_&]:rotate-90" />
-                          {section.title}
+                          <span className="truncate">{section.title}</span>
                           {section.video && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-normal text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-full">
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-normal text-primary/70 bg-primary/10 px-1.5 py-0.5 rounded-full shrink-0">
                               <Play className="w-2.5 h-2.5 fill-primary/70" />
                               video
                             </span>
                           )}
                         </span>
+                        {/* Copy-link button — visible on hover */}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            copyLinkToSection(section.title);
+                          }}
+                          title="Copy link to this section"
+                          aria-label="Copy link to this section"
+                          className="ml-2 shrink-0 opacity-0 group-hover/item:opacity-100 focus:opacity-100 transition-opacity p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                        </button>
                       </AccordionTrigger>
                       <AccordionContent className="text-sm text-muted-foreground leading-relaxed pb-3 pt-0">
                         {section.content}
