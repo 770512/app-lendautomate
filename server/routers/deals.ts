@@ -1081,4 +1081,16 @@ export const dealsRouter = router({
       .reduce((sum, r) => sum + Number(r.count), 0);
     return { count: pending };
   }),
+
+  // Actionable deals count for sidebar amber badge (review + approved stages only)
+  // These are deals that require immediate attention from the team.
+  getActionableDealsCount: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = (ctx.user as any).tenantId;
+    if (!tenantId) return { count: 0 };
+    const counts = await countDealsByStage(tenantId);
+    const actionable = counts
+      .filter(r => ["review", "approved"].includes(r.stage))
+      .reduce((sum, r) => sum + Number(r.count), 0);
+    return { count: actionable };
+  }),
 });

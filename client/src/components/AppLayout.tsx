@@ -154,6 +154,7 @@ function SidebarGroup({
   delinquentCount,
   maturityCount,
   pendingDealsCount,
+  actionableDealsCount,
   pendingSignaturesCount,
   unreadBorrowerMessages,
   pendingSubmissionsCount,
@@ -171,6 +172,7 @@ function SidebarGroup({
   delinquentCount: number;
   maturityCount: number;
   pendingDealsCount: number;
+  actionableDealsCount: number;
   pendingSignaturesCount: number;
   unreadBorrowerMessages: number;
   pendingSubmissionsCount: number;
@@ -219,6 +221,7 @@ function SidebarGroup({
                 const isMaturingSoon = item.href === "/loans/maturing";
                 const isLoans = item.href === "/loans";
                 const isDeals = item.href === "/deals";
+                const isDealsActionable = item.href === "/deals";
                 const isEsign = item.href === "/esign";
                 const isEsignQueue = item.href === "/esign-queue";
                 const isBorrowerMessages = item.href === "/borrower-messages";
@@ -257,6 +260,12 @@ function SidebarGroup({
                         {pendingDealsCount > 99 ? "99+" : pendingDealsCount}
                       </span>
                     )}
+                    {/* Amber badge: deals in review or approved stage needing action */}
+                    {isDealsActionable && actionableDealsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                        {actionableDealsCount > 99 ? "99+" : actionableDealsCount}
+                      </span>
+                    )}
                     {/* Violet badge: pending e-signatures awaiting action — shown on E-Sign Queue link */}
                     {isEsignQueue && pendingSignaturesCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-violet-500 text-white leading-none">
@@ -287,7 +296,7 @@ function SidebarGroup({
                         {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -354,6 +363,12 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     retry: false,
   });
   const pendingDealsCount = pendingDealsData?.count ?? 0;
+  // Actionable deals (review + approved stages only) — amber badge on Deals link
+  const { data: actionableDealsData } = trpc.deals.getActionableDealsCount.useQuery(undefined, {
+    refetchInterval: 5 * 60 * 1000,
+    retry: false,
+  });
+  const actionableDealsCount = actionableDealsData?.count ?? 0;
 
   // Pending e-signatures (sent/delivered envelopes) — violet badge on E-Sign link
   const { data: pendingSignaturesData } = trpc.dashboard.getPendingSignaturesCount.useQuery(undefined, {
@@ -483,6 +498,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               delinquentCount={delinquentCount}
               maturityCount={maturityCount}
               pendingDealsCount={pendingDealsCount}
+              actionableDealsCount={actionableDealsCount}
               pendingSignaturesCount={pendingSignaturesCount}
               unreadBorrowerMessages={unreadBorrowerMessages}
               pendingSubmissionsCount={pendingSubmissionsCount}

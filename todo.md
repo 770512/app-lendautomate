@@ -3176,3 +3176,12 @@
 - [x] CopilotTagManager: Merge into action (rename source tag to target, remove source from list)
 - [x] CopilotTagManager: mergeTag tRPC procedure (same as renameTag but explicit merge semantics)
 - [x] CopilotTagManager: Export tags CSV button (downloads tag, count as CSV for offline editing)
+
+## Deals Badge + Tag Bulk Delete + Maturing Cron Sprint
+- [x] Deals: getActionableDealsCount tRPC procedure (count of deals in review/approved stage)
+- [x] Deals: amber count badge on Deals sidebar link in AppLayout (refetchInterval 5 min)
+- [x] CopilotTagManager: multi-select checkbox column on tag table
+- [x] CopilotTagManager: "Delete selected" bulk action button (bulkDeleteTags tRPC procedure)
+- [x] CopilotTagManager: bulkDeleteTags procedure (removes tag from all matching rows in JSON column)
+- [x] Maturing loans cron: daily job emails tenant admin list of loans maturing within maturityAlertDays
+- [x] Maturing loans cron: registered in server/_core/index.ts alongside copilot digest cron

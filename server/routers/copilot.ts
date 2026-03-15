@@ -1042,6 +1042,39 @@ Help draft professional borrower communications when requested.`;
     }),
 
   /**
+   * Bulk delete multiple tags from all conversations in the caller's tenant.
+   * Accepts an array of tag strings and removes each from all matching conversations.
+   */
+  bulkDeleteTags: protectedProcedure
+    .input(z.object({ tags: z.array(z.string().min(1).max(50)).min(1).max(100) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
+      const tagsToDelete = new Set(input.tags);
+      // Find all conversations in this tenant that have at least one of the tags
+      const rows = await db
+        .select({ id: copilotConversations.id, tags: copilotConversations.tags })
+        .from(copilotConversations)
+        .where(eq(copilotConversations.tenantId, tenantId));
+      let updatedConversations = 0;
+      for (const row of rows) {
+        let existingTags: string[] = [];
+        try { existingTags = JSON.parse((row.tags as any) ?? '[]'); } catch { existingTags = []; }
+        const filtered = existingTags.filter((t: string) => !tagsToDelete.has(t));
+        if (filtered.length !== existingTags.length) {
+          await db
+            .update(copilotConversations)
+            .set({ tags: JSON.stringify(filtered) })
+            .where(eq(copilotConversations.id, row.id));
+          updatedConversations++;
+        }
+      }
+      return { success: true, deletedTags: input.tags.length, updatedConversations };
+    }),
+
+  /**
    * Get copilot status and health
    */
   getStatus: protectedProcedure.query(async ({ ctx }) => {
