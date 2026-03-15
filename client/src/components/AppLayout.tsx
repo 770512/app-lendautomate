@@ -1,5 +1,5 @@
 import { useLocalAuth } from "@/contexts/AuthContext";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { type ReactNode, useState, useEffect } from "react";
 import { HelpPanel, HelpButton } from "@/components/HelpPanel";
 import { HelpProvider, useHelp } from "@/contexts/HelpContext";
@@ -327,8 +327,19 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   const [location, navigate] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
-  const { helpOpen, openHelp, closeHelp } = useHelp();
+  const { helpOpen, openHelp, openHelpWithSection, closeHelp } = useHelp();
   const [profileOpen, setProfileOpen] = useState(false);
+  const searchStr = useSearch();
+
+  // Deep-link: if ?section= is present in the URL on mount, auto-open the help panel
+  useEffect(() => {
+    const params = new URLSearchParams(searchStr);
+    const sectionParam = params.get("section");
+    if (sectionParam) {
+      openHelpWithSection(decodeURIComponent(sectionParam));
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Only run on mount
 
   // Global keyboard shortcuts
   useEffect(() => {

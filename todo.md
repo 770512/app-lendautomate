@@ -3274,3 +3274,15 @@
 - [x] Scheduled Reports UI: last-run status and format badge on each schedule card
 - [x] Scheduled Reports UI: Run Now button wired to runNow procedure
 - [x] format column added to scheduled_reports table with migration applied
+
+## Sprint: Deep-link Help + SMS OTP + Payoff Letter Auto-attach
+
+- [x] Deep-link auto-open: AppLayout reads ?section= query param and calls openHelpWithSection
+- [x] HelpContext: added openHelpWithSection(section) and initialSection state
+- [x] HelpPanel: uses ctxInitialSection in Accordion defaultValue for auto-expand
+- [x] SMS OTP: requestOtp procedure supports channel=sms via Twilio (already implemented)
+- [x] SMS OTP: BorrowerLogin has full SMS OTP tab with masked phone display
+- [x] SMS OTP: verifyOtp records sms_otp method in borrower_access_log
+- [x] Payoff letter auto-attach: letterUrl and letterEmailedAt columns added to payoff_requests
+- [x] Payoff letter auto-attach: updatePayoffStatus generates and emails PDF when status=accepted
+- [x] Payoff letter auto-attach: non-fatal try-catch so status update succeeds even if PDF fails

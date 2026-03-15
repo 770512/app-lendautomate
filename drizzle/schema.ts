@@ -1330,6 +1330,9 @@ export const payoffRequests = mysqlTable("payoff_requests", {
   perDiem: decimal("perDiem", { precision: 10, scale: 4 }),
   notes: text("notes"),
   completedAt: timestamp("completedAt"),
+  // Auto-generated payoff letter PDF
+  letterUrl: varchar("letterUrl", { length: 1024 }),
+  letterEmailedAt: timestamp("letterEmailedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

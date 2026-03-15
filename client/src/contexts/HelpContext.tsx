@@ -38,7 +38,11 @@ function getUnreadCount(): number {
 interface HelpContextValue {
   helpOpen: boolean;
   unreadCount: number;
+  /** The section title to auto-expand when the panel opens (from deep-link ?section= param) */
+  initialSection: string | null;
   openHelp: () => void;
+  /** Open the help panel and auto-expand a specific section by title */
+  openHelpWithSection: (section: string) => void;
   closeHelp: () => void;
   markChangelogRead: () => void;
 }
@@ -48,6 +52,7 @@ const HelpContext = createContext<HelpContextValue | null>(null);
 export function HelpProvider({ children }: { children: ReactNode }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
+  const [initialSection, setInitialSection] = useState<string | null>(null);
 
   const markChangelogRead = useCallback(() => {
     try {
@@ -56,13 +61,30 @@ export function HelpProvider({ children }: { children: ReactNode }) {
     setUnreadCount(0);
   }, []);
 
+  const openHelp = useCallback(() => {
+    setInitialSection(null);
+    setHelpOpen(true);
+  }, []);
+
+  const openHelpWithSection = useCallback((section: string) => {
+    setInitialSection(section);
+    setHelpOpen(true);
+  }, []);
+
+  const closeHelp = useCallback(() => {
+    setHelpOpen(false);
+    setInitialSection(null);
+  }, []);
+
   return (
     <HelpContext.Provider
       value={{
         helpOpen,
         unreadCount,
-        openHelp: () => setHelpOpen(true),
-        closeHelp: () => setHelpOpen(false),
+        initialSection,
+        openHelp,
+        openHelpWithSection,
+        closeHelp,
         markChangelogRead,
       }}
     >

@@ -1801,7 +1801,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [location] = useLocation();
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("guide");
-  const { unreadCount, markChangelogRead } = useHelp();
+  const { unreadCount, markChangelogRead, initialSection: ctxInitialSection } = useHelp();
   const searchRef = useRef<HTMLInputElement>(null);
 
   // Auto-clear the unread badge and focus search whenever the panel is opened
@@ -1923,7 +1923,14 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
               {filteredSections.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-8">No results for "{search}"</p>
               ) : (
-                <Accordion type="multiple" defaultValue={[filteredSections[0]?.title]} className="space-y-1">
+                <Accordion
+                  type="multiple"
+                  defaultValue={[
+                    ...(ctxInitialSection ? [ctxInitialSection] : []),
+                    ...(filteredSections[0]?.title && filteredSections[0].title !== ctxInitialSection ? [filteredSections[0].title] : []),
+                  ]}
+                  className="space-y-1"
+                >
                   {filteredSections.map((section) => (
                     <AccordionItem
                       key={section.title}
