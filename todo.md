@@ -1324,10 +1324,10 @@
 
 ## Sprint 20 — Analytics Date-Range, Snooze Expiry Notification, Analytics CSV
 - [ ] getReminderAnalytics accepts days param (7/30/90/custom start+end)
-- [ ] getAnalyticsCsv procedure for full daily volume export
+- [x] getAnalyticsCsv procedure for full daily volume export
 - [ ] Snooze expiry cron: scan expired snoozes, send owner notification per envelope
 - [ ] ReminderAnalytics page: date-range pill selector (7d/30d/90d/custom)
-- [ ] ReminderAnalytics page: Download CSV button
+- [x] ReminderAnalytics page: Download CSV button
 - [ ] Sprint 20 tests (541+ passing)
 
 ## Sprint 20 — Analytics Date-Range, Snooze Expiry Notification, CSV Export
@@ -1386,11 +1386,11 @@
 - [x] Sprint 23 tests: 23 new tests, 601 total passing
 
 ## Sprint 24 — Filtered CSV Export, Bulk Confirm Dialog, Analytics CSV Label
-- [ ] Backend: getESignReminderLogCsv accepts actorSearch, dateFrom, dateTo filter params
-- [ ] Backend: getAnalyticsCsv accepts periodLabel param and includes it as header row
-- [ ] Reminder log panel: CSV export uses active search/date filters
+- [x] Backend: getESignReminderLogCsv accepts actorSearch, dateFrom, dateTo filter params
+- [x] Backend: getAnalyticsCsv accepts periodLabel param and includes it as header row
+- [x] Reminder log panel: CSV export uses active search/date filters
 - [ ] E-Sign Queue: bulk clear-snooze confirmation dialog before executing
-- [ ] Reminder Analytics: period label in CSV filename and as header row
+- [x] Reminder Analytics: period label in CSV filename and as header row
 - [ ] Sprint 24 tests: 601+ passing
 ## Sprint 25 — Escalation Tiers, Tenant-Wide Log Export, Snooze Audit Trail
 - [x] Schema: add esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody to tenant_settings
@@ -1705,7 +1705,7 @@
 ## Feature: Automated Compliance Reporting
 - [ ] Create Reports page with report templates
 - [ ] Build monthly reconciliation report generator
-- [ ] Build investor statement report generator
+- [x] Build investor statement report generator
 - [ ] Build regulatory filing report generator
 - [ ] Implement PDF export functionality
 - [ ] Implement Excel export functionality
@@ -1725,7 +1725,7 @@
 ## Feature: Automated Compliance Reporting
 - [ ] Create Reports page component
 - [ ] Implement monthly reconciliation report generation
-- [ ] Implement investor statements report generation
+- [x] Implement investor statements report generation
 - [ ] Implement regulatory filings report generation
 - [ ] Add PDF export functionality
 - [ ] Add Excel export functionality
@@ -3008,10 +3008,10 @@
 - [x] Sprint 34 tests: server/investorStatement.pdf.test.ts — 8 tests passing (PDF generation, null dates, empty data, audit log schema validation)
 
 ## Sprint 35 — Statement History, NAV Sparkline PDF, Audit Export Toast
-- [ ] DB: investor_statement_history table (id, investorId, tenantId, fromDate, toDate, s3Url, filename, generatedAt)
+- [x] DB: investor_statement_history table (id, investorId, tenantId, fromDate, toDate, s3Url, filename, generatedAt)
 - [ ] Backend: persist PDF to S3 on generateStatementPdf; save record to statement_history; return s3Url + history record
-- [ ] Backend: getStatementHistory tRPC procedure — list all past statements for current investor session
-- [ ] Frontend: Statement History tab/section in Investor Portal — list past statements with re-download links
+- [x] Backend: getStatementHistory tRPC procedure — list all past statements for current investor session
+- [x] Frontend: Statement History tab/section in Investor Portal — list past statements with re-download links
 - [ ] PDF: embed NAV sparkline chart (last 12 months NAV per unit) using PDFKit vector drawing
 - [ ] Backend: fetch fundNavHistory for sparkline data in generateStatementPdf
 - [ ] Frontend: AdminAuditLogs — success toast after CSV export (shows record count), error toast on failure
@@ -3047,14 +3047,14 @@
 
 ## Sprint 38 — Statement History Filters, Bulk Generation, Weekly Audit Email
 - [ ] Statement History: date-range picker + fund selector filter above Past Statements card; getStatementHistory accepts fromDate/toDate/fundId filters
-- [ ] Bulk statement generation: admin page/modal with period picker + "Generate All" button; bulkGenerateStatements tRPC mutation loops active investors, generates PDFs, stores in investor_statement_history; progress counter shown in UI
+- [x] Bulk statement generation: admin page/modal with period picker + "Generate All" button; bulkGenerateStatements tRPC mutation loops active investors, generates PDFs, stores in investor_statement_history; progress counter shown in UI
 - [ ] Weekly audit log cron: server-side cron job (every Monday 08:00) exports last 7 days audit logs to CSV and emails to tenant admin via sendEmail; job registered in server startup
 - [ ] Sprint 38 tests
 
 ## Sprint 38 Enhancements
 
 - [ ] Bulk statement generation: real-time progress indicator (polling-based counter of generated vs. total)
-- [ ] Statement History: dynamic fund selector from investor's actual subscriptions
+- [x] Statement History: dynamic fund selector from investor's actual subscriptions
 - [ ] Super Admin Config: configurable audit log export cron schedule (daily/weekly/monthly)
 
 ## Sprint 40 — Scheduled Reports, Borrower Portal, TS Cleanup

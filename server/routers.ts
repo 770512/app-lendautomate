@@ -60,6 +60,7 @@ import { helpAnalyticsRouter } from "./routers/helpAnalytics";
 import { copilotRouter } from "./routers/copilot";
 import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
+import { auditLogRouter } from "./modules/notifications/routers/auditLogRouter";
 import {
   generateJti,
   hashPassword,
@@ -1269,6 +1270,7 @@ export const appRouter = router({
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
+  auditLog: auditLogRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,
   ai: aiRouter,

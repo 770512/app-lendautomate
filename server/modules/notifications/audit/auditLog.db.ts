@@ -3,7 +3,7 @@
  * Tracks all preference changes and delivery attempts
  */
 
-import { getDb } from "../../db";
+import { getDb } from "../../../db";
 import { notificationAuditLog } from "../../../drizzle/schema";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
 
