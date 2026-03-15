@@ -9,7 +9,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tag, Pencil, Trash2, AlertTriangle, Upload, CheckCircle2, XCircle } from "lucide-react";
+import { Tag, Pencil, Trash2, AlertTriangle, Upload, CheckCircle2, XCircle, GitMerge, Download } from "lucide-react";
 
 type CsvRow = { oldTag: string; newTag: string; valid: boolean; error?: string };
 type BulkResult = { oldTag: string; newTag: string; updated: number; skipped: boolean };
@@ -52,6 +52,42 @@ export default function CopilotTagManager() {
     },
     onError: (e) => toast.error("Error", { description: e.message }),
   });
+
+  // Merge dialog state
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSource, setMergeSource] = useState("");
+  const [mergeTarget, setMergeTarget] = useState("");
+
+  const mergeMut = trpc.copilot.mergeTag.useMutation({
+    onSuccess: (res) => {
+      toast.success("Tag merged", {
+        description: `"${res.sourceTag}" → "${res.targetTag}" across ${res.totalUpdated} conversation(s).`,
+      });
+      utils.copilot.getAllTags.invalidate();
+      setMergeOpen(false);
+      setMergeTarget("");
+    },
+    onError: (e) => toast.error("Merge failed", { description: e.message }),
+  });
+
+  const openMerge = (tag: string) => {
+    setMergeSource(tag);
+    setMergeTarget("");
+    setMergeOpen(true);
+  };
+
+  // Export tags as CSV
+  const handleExportCsv = () => {
+    if (!tags || tags.length === 0) return;
+    const lines = ["tag,count", ...tags.map(({ tag, count }) => `"${tag}",${count}`)];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `copilot-tags-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const bulkRenameMut = trpc.copilot.bulkRenameTags.useMutation({
     onSuccess: (res) => {
@@ -128,15 +164,27 @@ export default function CopilotTagManager() {
             Rename or delete tags used across all Copilot conversations. Changes apply immediately.
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => { setCsvOpen(true); setCsvRows([]); setBulkResults(null); }}
-          className="flex items-center gap-2"
-        >
-          <Upload className="h-4 w-4" />
-          Import CSV Renames
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            disabled={!tags || tags.length === 0}
+            className="flex items-center gap-2"
+          >
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => { setCsvOpen(true); setCsvRows([]); setBulkResults(null); }}
+            className="flex items-center gap-2"
+          >
+            <Upload className="h-4 w-4" />
+            Import CSV Renames
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -178,6 +226,14 @@ export default function CopilotTagManager() {
                       className="h-8 px-2 text-muted-foreground hover:text-foreground"
                     >
                       <Pencil className="h-3.5 w-3.5 mr-1" /> Rename
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => openMerge(tag)}
+                      className="h-8 px-2 text-violet-600 hover:text-violet-700 hover:bg-violet-50"
+                    >
+                      <GitMerge className="h-3.5 w-3.5 mr-1" /> Merge into…
                     </Button>
                     <Button
                       variant="ghost"
@@ -255,6 +311,60 @@ export default function CopilotTagManager() {
               disabled={deleteMut.isPending}
             >
               {deleteMut.isPending ? "Deleting…" : "Delete Tag"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Merge Dialog */}
+      <Dialog open={mergeOpen} onOpenChange={setMergeOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <GitMerge className="h-5 w-5 text-violet-500" /> Merge Tag
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              All conversations tagged{" "}
+              <span className="font-mono font-semibold text-foreground">{mergeSource}</span>{" "}
+              will be re-tagged with the target tag. The source tag will be removed entirely.
+            </p>
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">Source tag (will be removed)</label>
+              <Input value={mergeSource} disabled className="font-mono" />
+            </div>
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">Target tag (merge into)</label>
+              <Input
+                value={mergeTarget}
+                onChange={(e) => setMergeTarget(e.target.value)}
+                placeholder="e.g. workout-plan"
+                maxLength={50}
+                className="font-mono"
+                list="existing-tags"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && mergeTarget.trim() && mergeTarget !== mergeSource) {
+                    mergeMut.mutate({ sourceTag: mergeSource, targetTag: mergeTarget.trim() });
+                  }
+                }}
+              />
+              {/* Datalist for autocomplete from existing tags */}
+              <datalist id="existing-tags">
+                {tags?.filter(t => t.tag !== mergeSource).map(t => (
+                  <option key={t.tag} value={t.tag} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMergeOpen(false)}>Cancel</Button>
+            <Button
+              onClick={() => mergeMut.mutate({ sourceTag: mergeSource, targetTag: mergeTarget.trim() })}
+              disabled={!mergeTarget.trim() || mergeTarget === mergeSource || mergeMut.isPending}
+              className="bg-violet-600 hover:bg-violet-700 text-white"
+            >
+              {mergeMut.isPending ? "Merging…" : "Merge Tags"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1002,6 +1002,46 @@ Help draft professional borrower communications when requested.`;
     }),
 
   /**
+   * Merge one tag into another: rename sourceTag → targetTag across all conversations,
+   * then remove sourceTag from the tag inventory entirely.
+   */
+  mergeTag: protectedProcedure
+    .input(z.object({
+      sourceTag: z.string().min(1).max(50),
+      targetTag: z.string().min(1).max(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.sourceTag === input.targetTag) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Source and target tags must be different' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // Find all conversations in this tenant that have the sourceTag
+      const rows = await db
+        .select({ id: copilotConversations.id, tags: copilotConversations.tags })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${input.sourceTag}) IS NOT NULL`
+          )
+        );
+      let totalUpdated = 0;
+      for (const row of rows) {
+        let tags: string[] = [];
+        try { tags = JSON.parse(row.tags ?? '[]'); } catch { tags = []; }
+        // Replace sourceTag with targetTag (deduplicate)
+        const merged = Array.from(new Set(tags.map((t: string) => t === input.sourceTag ? input.targetTag : t)));
+        await db
+          .update(copilotConversations)
+          .set({ tags: JSON.stringify(merged) })
+          .where(eq(copilotConversations.id, row.id));
+        totalUpdated++;
+      }
+      return { totalUpdated, sourceTag: input.sourceTag, targetTag: input.targetTag };
+    }),
+
+  /**
    * Get copilot status and health
    */
   getStatus: protectedProcedure.query(async ({ ctx }) => {

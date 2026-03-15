@@ -81,6 +81,11 @@ export default function Loans() {
   const { data: stats } = trpc.servicing.getStats.useQuery();
   const { data: settingsData } = trpc.tenants.getSettings.useQuery();
   const maturityAlertDays = settingsData?.maturityAlertDays ?? 30;
+  const { data: maturityCountData } = trpc.servicing.getMaturityCount.useQuery(
+    undefined,
+    { refetchInterval: 5 * 60 * 1000 }
+  );
+  const maturingCount = maturityCountData?.count ?? 0;
 
   const { data, isLoading } = trpc.servicing.list.useQuery({
     status: status === "all" ? undefined : status,
@@ -217,6 +222,11 @@ export default function Loans() {
           }`}
         >
           <TrendingUp className="h-3 w-3" /> Maturing Soon
+          {maturingCount > 0 && (
+            <span className={`ml-1 inline-flex items-center justify-center rounded-full text-[10px] font-bold w-4 h-4 ${
+              maturingSoon ? "bg-white/30 text-white" : "bg-orange-500 text-white"
+            }`}>{maturingCount > 99 ? "99+" : maturingCount}</span>
+          )}
           {maturingSoon && <span className="ml-1 opacity-80">({maturityAlertDays}d)</span>}
         </button>
       </div>

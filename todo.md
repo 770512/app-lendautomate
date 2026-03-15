@@ -3170,3 +3170,9 @@
 - [x] CopilotTagManager: "Import tag renames" button with CSV file input
 - [x] CopilotTagManager: parse two-column CSV (old_tag,new_tag), preview table, batch renameTag
 - [x] CopilotTagManager: bulkRenameTagsFromCsv tRPC procedure (server-side batch)
+
+## Loans Header Badge + Tag Merge + CSV Export Sprint
+- [x] Loans: maturing-soon count badge on Loans list page header (next to status filter chips)
+- [x] CopilotTagManager: Merge into action (rename source tag to target, remove source from list)
+- [x] CopilotTagManager: mergeTag tRPC procedure (same as renameTag but explicit merge semantics)
+- [x] CopilotTagManager: Export tags CSV button (downloads tag, count as CSV for offline editing)
