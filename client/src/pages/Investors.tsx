@@ -106,9 +106,11 @@ export default function Investors() {
   const sseRef = useRef<EventSource | null>(null);
   const sseRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sseAttemptRef = useRef(0);
-  // Reactive state for the UI badge (ref alone won’t trigger re-renders).
+  // Reactive state for the UI badge (ref alone won't trigger re-renders).
   // -1 = connected/idle, 0-4 = reconnect attempt N in progress
   const [sseRetryAttempt, setSseRetryAttempt] = useState(-1);
+  // Persistent SSE health indicator: 'idle' | 'connected' | 'reconnecting' | 'failed'
+  const [sseHealth, setSseHealth] = useState<'idle' | 'connected' | 'reconnecting' | 'failed'>('idle');
 
   // ── Exponential-backoff SSE reconnect ─────────────────────────────────────
   // Retries on transient network errors with delays: 1s → 2s → 4s → 8s → 16s
@@ -122,6 +124,7 @@ export default function Investors() {
     es.addEventListener("progress", (e) => {
       sseAttemptRef.current = 0; // reset backoff on successful message
       setSseRetryAttempt(-1);    // clear the reconnecting badge
+      setSseHealth('connected');  // green dot — stream is live
       const data = JSON.parse((e as MessageEvent).data);
       setBulkJobData(data);
     });
@@ -129,6 +132,7 @@ export default function Investors() {
     es.addEventListener("done", () => {
       setBulkJobDone(true);
       setSseRetryAttempt(-1);
+      setSseHealth('idle');
       es.close();
       sseRef.current = null;
       setBulkJobData(prev => {
@@ -149,6 +153,7 @@ export default function Investors() {
       const MAX_RETRIES = 5;
       if (attempt >= MAX_RETRIES) {
         setSseRetryAttempt(-1);
+        setSseHealth('failed');  // red dot — all retries exhausted
         // Show a toast with a Retry action so the lender can manually reconnect
         // without closing and reopening the dialog.
         toast.error("Lost connection to progress stream after 5 retries.", {
@@ -156,6 +161,7 @@ export default function Investors() {
             label: "Retry",
             onClick: () => {
               sseAttemptRef.current = 0; // reset backoff counter
+              setSseHealth('reconnecting');
               connectSSE(jobId);
             },
           },
@@ -167,6 +173,7 @@ export default function Investors() {
       const delayMs = Math.pow(2, attempt) * 1_000;
       sseAttemptRef.current = attempt + 1;
       setSseRetryAttempt(attempt + 1); // show "Reconnecting… (attempt N/5)" badge
+      setSseHealth('reconnecting');    // amber dot — backoff in progress
       sseRetryRef.current = setTimeout(() => {
         // Only reconnect if the job hasn’t completed yet
         setBulkJobDone(done => {
@@ -694,7 +701,19 @@ export default function Investors() {
             {bulkJobId && bulkJobData && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium text-foreground">
+                  <span className="flex items-center gap-2 font-medium text-foreground">
+                    {/* SSE health dot: green=connected, amber=reconnecting, red=failed, grey=idle/done */}
+                    {!bulkJobDone && (
+                      <span
+                        title={sseHealth === 'connected' ? 'Stream connected' : sseHealth === 'reconnecting' ? 'Reconnecting…' : sseHealth === 'failed' ? 'Connection failed' : 'Connecting…'}
+                        className={`inline-block h-2 w-2 rounded-full flex-shrink-0 ${
+                          sseHealth === 'connected'    ? 'bg-emerald-500' :
+                          sseHealth === 'reconnecting' ? 'bg-amber-400 animate-pulse' :
+                          sseHealth === 'failed'       ? 'bg-red-500' :
+                          'bg-muted-foreground animate-pulse'
+                        }`}
+                      />
+                    )}
                     {bulkJobDone ? (bulkJobData.status === 'completed' ? 'Generation complete' : 'Generation finished with errors') : 'Generating statements…'}
                   </span>
                   <span className="text-muted-foreground">{bulkJobData.succeeded + bulkJobData.failed} / {bulkJobData.total}</span>

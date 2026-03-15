@@ -3077,3 +3077,6 @@
 - [x] Quiet-hours server persistence: add quietHoursEnabled/Start/End columns to lenderNotificationDigestPrefs + extend updateNotificationPreferences procedure
 - [x] Shareable preset link: encode active preset name as preset=<name> in copyShareableLink URL and auto-apply in parseUrlFilters
 - [x] SSE max-retry toast Retry action: add Retry button to toast.error when 5-retry limit is hit in Investors.tsx
+- [x] Preset link expiry: encode expires= param in copyShareableLink (7-day default), validate on auto-apply and show expired toast
+- [x] Quiet-hours notification suppression: queue notifications during quiet hours, deliver at quietHoursEnd via cron
+- [x] SSE health indicator dot: green/amber/red dot in bulk-statement dialog reflecting live SSE connection state

@@ -1,7 +1,65 @@
 import { getDb } from "./db";
 import { getWebSocketInstance } from "./notificationWebSocket";
-import { lenderNotifications } from "../drizzle/schema";
+import { lenderNotifications, lenderNotificationDigestPrefs } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
+
+/**
+ * Compute the snoozeUntil timestamp if the user is currently in their quiet hours.
+ * Returns null if quiet hours are disabled or the current time is outside the window.
+ * The returned timestamp is the Unix-ms of the quietHoursEnd boundary today (or tomorrow
+ * if the end hour is earlier in the day than the start hour, i.e. overnight window).
+ */
+async function computeQuietHoursSnooze(
+  userId: string,
+  tenantId: string
+): Promise<number | null> {
+  try {
+    const db = await getDb();
+    if (!db) return null;
+    const numericUserId = parseInt(userId, 10);
+    const numericTenantId = parseInt(tenantId, 10);
+    if (isNaN(numericUserId) || isNaN(numericTenantId)) return null;
+
+    const prefs = await db
+      .select()
+      .from(lenderNotificationDigestPrefs)
+      .where(
+        and(
+          eq(lenderNotificationDigestPrefs.userId, numericUserId),
+          eq(lenderNotificationDigestPrefs.tenantId, numericTenantId)
+        )
+      )
+      .limit(1);
+    const pref = prefs[0];
+    if (!pref || !pref.quietHoursEnabled) return null;
+
+    const now = new Date();
+    const currentHour = now.getHours();
+    const start = pref.quietHoursStart; // e.g. 22
+    const end = pref.quietHoursEnd;     // e.g. 8
+
+    // Determine whether we are currently inside the quiet window.
+    // Handles both same-day (e.g. 9-17) and overnight (e.g. 22-8) windows.
+    const inWindow = start <= end
+      ? currentHour >= start && currentHour < end   // same-day window
+      : currentHour >= start || currentHour < end;  // overnight window
+
+    if (!inWindow) return null;
+
+    // Build the snoozeUntil timestamp: today at quietHoursEnd, or tomorrow if the
+    // end hour has already passed midnight (overnight window, past midnight).
+    const snooze = new Date(now);
+    snooze.setMinutes(0, 0, 0);
+    snooze.setHours(end);
+    // If end <= currentHour it means the end boundary is tomorrow.
+    if (end <= currentHour && start > end) {
+      snooze.setDate(snooze.getDate() + 1);
+    }
+    return snooze.getTime();
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Notification Delivery Pipeline
@@ -31,6 +89,10 @@ export async function broadcastNotificationToUser(event: NotificationEvent) {
       return false;
     }
 
+    // Check quiet hours — if the lender is in their quiet window, set snoozeUntil
+    // so the notification is suppressed in the bell drawer until quietHoursEnd.
+    const quietSnooze = await computeQuietHoursSnooze(event.userId, event.tenantId);
+
     // Save notification to database
     const result = await db.insert(lenderNotifications).values({
       userId: event.userId,
@@ -43,12 +105,15 @@ export async function broadcastNotificationToUser(event: NotificationEvent) {
       relatedType: event.relatedType,
       isRead: false,
       isArchived: false,
+      // Suppress delivery until quietHoursEnd if currently in quiet window
+      snoozeUntil: quietSnooze ?? undefined,
       createdAt: Date.now(),
     });
 
-    // Broadcast via WebSocket if available
+    // Only broadcast via WebSocket if NOT in quiet hours
+    // (snooze will surface the notification at quietHoursEnd via the cron job)
     const io = getWebSocketInstance();
-    if (io) {
+    if (io && !quietSnooze) {
       io.to(`user:${event.userId}`).emit("notification:new", {
         id: result.lastID,
         ...event,
@@ -56,6 +121,8 @@ export async function broadcastNotificationToUser(event: NotificationEvent) {
         isRead: false,
       });
       console.log(`[NotificationDelivery] Broadcast to user ${event.userId}`);
+    } else if (quietSnooze) {
+      console.log(`[NotificationDelivery] Notification queued for user ${event.userId} until quiet hours end at ${new Date(quietSnooze).toISOString()}`);
     }
 
     return true;
@@ -144,6 +211,7 @@ export async function broadcastNotificationToUsers(
     // Save notification for each user
     for (const userId of userIds) {
       try {
+        const quietSnooze = await computeQuietHoursSnooze(userId, tenantId);
         await db.insert(lenderNotifications).values({
           userId,
           tenantId,
@@ -155,6 +223,7 @@ export async function broadcastNotificationToUsers(
           relatedType: event.relatedType,
           isRead: false,
           isArchived: false,
+          snoozeUntil: quietSnooze ?? undefined,
           createdAt: Date.now(),
         });
         broadcastCount++;
@@ -163,16 +232,19 @@ export async function broadcastNotificationToUsers(
       }
     }
 
-    // Broadcast via WebSocket if available
+    // Broadcast via WebSocket if available (skip users in quiet hours)
     const io = getWebSocketInstance();
     if (io) {
-      userIds.forEach(userId => {
-        io.to(`user:${userId}`).emit("notification:new", {
-          ...event,
-          createdAt: Date.now(),
-          isRead: false,
-        });
-      });
+      for (const userId of userIds) {
+        const quietSnooze = await computeQuietHoursSnooze(userId, tenantId);
+        if (!quietSnooze) {
+          io.to(`user:${userId}`).emit("notification:new", {
+            ...event,
+            createdAt: Date.now(),
+            isRead: false,
+          });
+        }
+      }
       console.log(`[NotificationDelivery] Broadcast to ${broadcastCount} users`);
     }
 

@@ -159,6 +159,9 @@ function parseUrlFilters(search?: string): Partial<{
     // Auto-apply preset by name when shared via copyShareableLink
     const preset = params.get("preset");
     if (preset) result.presetName = preset;
+    // Decode the optional expiry timestamp (Unix ms)
+    const expires = params.get("expires");
+    if (expires) (result as Record<string, unknown>).expiresAt = Number(expires);
     return result;
   } catch {
     return {};
@@ -536,12 +539,24 @@ export default function FeeAnalytics() {
   useEffect(() => {
     const presetNameFromUrl = urlFilters.presetName;
     if (!presetNameFromUrl) return;
+    // Check expiry: if the link carries an `expires` timestamp and it has passed,
+    // show an expired message instead of applying the preset.
+    const expiresAt = (urlFilters as Record<string, unknown>).expiresAt as number | undefined;
+    if (expiresAt && Date.now() > expiresAt) {
+      toast.warning("This link has expired", {
+        description: `The shared preset link for "${presetNameFromUrl}" is no longer valid (links expire after 7 days).`,
+        duration: 6000,
+      });
+      return;
+    }
     const match = savedPresets.find(
       p => p.name.toLowerCase() === presetNameFromUrl.toLowerCase()
     );
     if (match) {
       applyPresetFiltersCore(match);
       toast.info(`Preset "${match.name}" applied from shared link`);
+    } else {
+      toast.warning(`Preset "${presetNameFromUrl}" not found in your saved presets`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally empty — run only once on mount
@@ -842,8 +857,13 @@ export default function FeeAnalytics() {
     if (reminderStatusFilter && reminderStatusFilter !== "all") params.set("mStatus", reminderStatusFilter);
     if (reminderDateFrom) params.set("mFrom", reminderDateFrom);
     if (reminderDateTo) params.set("mTo", reminderDateTo);
-    // Encode the active preset name so the recipient auto-applies it on load
-    if (activePresetName) params.set("preset", activePresetName);
+    // Encode the active preset name + a 7-day expiry timestamp
+    if (activePresetName) {
+      params.set("preset", activePresetName);
+      // Default expiry: 7 days from now (Unix ms)
+      const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1_000;
+      params.set("expires", String(expiresAt));
+    }
     const qs = params.toString();
     const url = `${window.location.origin}/fee-analytics${qs ? `?${qs}` : ""}`;
     if (navigator.clipboard?.writeText) {
