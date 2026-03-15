@@ -166,10 +166,13 @@ describe("notification:wake toast deduplication", () => {
     expect(bellSrc).toContain("id: WAKE_TOAST_ID");
   });
 
-  it("dismiss call appears before the toast.info call", () => {
+  it("dismiss call appears before the toast.info call with WAKE_TOAST_ID", () => {
+    // The WAKE_TOAST_ID dismiss must appear before the toast.info that uses id: WAKE_TOAST_ID
     const dismissIdx = bellSrc.indexOf("toast.dismiss(WAKE_TOAST_ID)");
-    const infoIdx = bellSrc.indexOf("toast.info(");
-    expect(dismissIdx).toBeLessThan(infoIdx);
+    const wakeInfoIdx = bellSrc.indexOf("id: WAKE_TOAST_ID");
+    expect(dismissIdx).toBeGreaterThan(0);
+    expect(wakeInfoIdx).toBeGreaterThan(0);
+    expect(dismissIdx).toBeLessThan(wakeInfoIdx);
   });
 });
 

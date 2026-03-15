@@ -1120,7 +1120,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
   },
   "/brokers": {
     pageTitle: "Broker Management",
-    summary: "Manage your broker network — onboard brokers, track commissions, review portal submissions, and monitor performance.",
+    summary: "Manage your broker network — onboard brokers, track commissions, review portal submissions, monitor performance, and control portal access.",
     sections: [
       {
         title: "Adding a Broker",
@@ -1135,33 +1135,44 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Commission Ledger",
         content:
-          "Open a broker's detail page and click the 'Commissions' tab to view all commissions linked to that broker. The monthly bar chart shows paid vs pending commissions over the last 12 months. Use the 'Record Commission' button to manually log a commission.",
+          "Open a broker's detail page and click the 'Commissions' tab to view all commissions linked to that broker. The monthly bar chart shows paid vs pending commissions over the last 12 months. Use the 'Record Commission' button to manually log a commission payment. Commissions can be filtered by date range and exported to CSV for accounting.",
       },
       {
-        title: "Deal Submissions Tab",
+        title: "Submission Queue",
         content:
-          "The 'Submissions' tab on a broker's detail page shows all deals submitted by that broker through the Broker Portal. Use the Review dropdown to change a submission's status: Under Review, Approved, Declined, or Converted. When you set a submission to 'Converted', a new Deal is automatically created and pre-populated with the borrower and loan details. The broker receives an email notification when the status changes.",
+          "The 'Submissions' tab on a broker's detail page shows all deals submitted by that broker through the Broker Portal. The submission queue lists each deal with its current status: Draft, Submitted, Under Review, Approved, Declined, or Converted. Use the Review dropdown to update the status. When you set a submission to 'Converted', a new Deal is automatically created and pre-populated with the borrower and loan details. The broker receives an email notification when the status changes.",
       },
       {
-        title: "Broker Portal Access",
+        title: "Magic-Link Portal Access",
         content:
-          "Brokers access their portal at /broker-portal. They log in via a magic link sent to their registered email — no password required. Sessions are valid for 24 hours. Brokers receive an automated reminder email 1 hour before their session expires.",
+          "Brokers access their portal at /broker-portal via a magic link — no password required. To send or resend a magic link, open the broker's detail page and click 'Send Portal Invite'. The link is valid for 24 hours. You can deactivate a broker's portal access at any time by toggling the 'Portal Active' switch on their profile, which immediately revokes their session.",
+      },
+      {
+        title: "Broker Performance Metrics",
+        content:
+          "The broker list view shows each broker's total deal volume, funded amount, and conversion rate. Click a broker's name to open their detail page and view a full performance breakdown including average loan size, time-to-close, and leaderboard ranking. Use the date range filter to compare performance across different periods.",
+      },
+      {
+        title: "Managing Broker Access",
+        content:
+          "To suspend a broker's portal access, open their profile and toggle 'Portal Active' to off — this immediately revokes their session without deleting their account or history. To re-enable access, toggle it back on and resend the magic link. Deactivated brokers cannot log in or submit new deals but their historical submissions and commissions remain intact.",
       },
     ],
     tips: [
       "Set a broker's default fee type and value when creating them — it saves time when assigning them to deals.",
-      "Use the Submissions tab to review broker-submitted deals before converting them to official pipeline deals.",
-      "The Commission Ledger chart gives management a quick view of broker cost trends over the last 12 months.",
+      "Use the Submission Queue to review broker-submitted deals before converting them to official pipeline deals.",
+      "The Commission Ledger bar chart gives management a quick view of broker cost trends over the last 12 months.",
+      "Use the Performance Metrics view to identify your top brokers by volume and reward them with priority processing.",
     ],
   },
   "/broker-portal": {
     pageTitle: "Broker Portal",
-    summary: "The broker-facing portal — submit deals, view commissions, track rankings, and manage your profile.",
+    summary: "The broker-facing portal — submit deals, view commissions, track rankings, manage your profile, and stay updated on submission statuses.",
     sections: [
       {
-        title: "Logging In",
+        title: "Magic-Link Login",
         content:
-          "Visit /broker-portal/login and enter your registered email address. A magic link will be sent to your inbox — click it to log in instantly. No password is required. Sessions last 24 hours; you will receive a reminder email before your session expires.",
+          "Visit /broker-portal/login and enter your registered email address. A magic link will be sent to your inbox — click it to log in instantly. No password is required. Sessions last 24 hours; you will receive a reminder email before your session expires. If you do not receive the link within 2 minutes, check your spam folder or contact your lender to resend the invite.",
       },
       {
         title: "Submitting a Deal",
@@ -1169,25 +1180,36 @@ const HELP_CONTENT: Record<string, PageHelp> = {
           "Click 'Submit a Deal' on the Dashboard or My Deals tab. The 3-step wizard collects: (1) Borrower information — name, email, phone, credit score; (2) Property and loan details — address, property type, loan amount, LTV, purpose, product type; (3) Review and submit. You can save a draft at any step and return to it later.",
       },
       {
-        title: "Tracking Submissions",
+        title: "Submission Queue (My Deals)",
         content:
-          "The 'My Deals' tab shows all your submitted deals with their current status: Draft, Submitted, Under Review, Approved, Declined, or Converted. You will receive an email notification whenever a lender updates the status of your submission.",
+          "The 'My Deals' tab is your submission queue — it shows all your submitted deals with their current status: Draft, Submitted, Under Review, Approved, Declined, or Converted. Click any deal to view the full detail and any lender notes. You will receive an email notification whenever a lender updates the deal status.",
       },
       {
         title: "Commission Statements",
         content:
-          "The 'Commissions' tab shows your full commission history with paid and pending totals. Use the From/To date pickers to filter by date range, then click 'Statement' to download a print-ready HTML statement. Use your browser's Print function (Ctrl+P / Cmd+P) to save it as a PDF.",
+          "The 'Commissions' tab shows your full commission history with paid and pending totals. Use the From/To date pickers to filter by date range, then click 'Statement' to download a print-ready commission statement PDF. Use your browser's Print function (Ctrl+P / Cmd+P) to save it as a PDF for your records.",
       },
       {
         title: "Leaderboard",
         content:
           "The Leaderboard tab shows broker rankings by total deal volume. Switch between YTD, MTD, and All-Time views. Your own rank is highlighted. Rankings update in real time as deals are processed.",
       },
+      {
+        title: "Profile and Notification Preferences",
+        content:
+          "Click your name in the top-right corner to open your profile settings. Update your contact information, NMLS ID, and notification preferences. You can choose to receive email notifications for status changes, new comments, and commission payments. Changes take effect immediately.",
+      },
+      {
+        title: "Draft Auto-Save",
+        content:
+          "The submission wizard auto-saves your progress at each step. If you close the browser or navigate away, your draft is preserved and will appear in the My Deals tab with a 'Draft' status. Return to it at any time to continue where you left off. Drafts do not expire.",
+      },
     ],
     tips: [
       "Save drafts as you go — the wizard auto-saves your progress so you can return to incomplete submissions.",
-      "Check the Commissions tab regularly to track pending payments and download statements for your records.",
+      "Check the Commissions tab regularly to track pending payments and download commission statement PDFs for your records.",
       "The leaderboard resets at the start of each month for MTD rankings.",
+      "Set your notification preferences in your profile to get instant email alerts when a lender reviews your submission.",
     ],
   },
   "/tenants": {

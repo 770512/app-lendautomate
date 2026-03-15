@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useNotificationWebSocket } from "@/hooks/useNotificationWebSocket";
 import {
   Bell, BellOff, Check, CheckCheck, Archive, Clock,
@@ -653,6 +653,15 @@ export function NotificationBell() {
   // and replaced by the new one rather than stacking two identical toasts.
   const WAKE_TOAST_ID = "notification-wake";
   const NEW_NOTIF_TOAST_ID = "notification-new";
+  // Batching: accumulate rapid notifications into a single toast
+  const pendingCountRef = useRef(0);
+  const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Clean up batch timer on unmount
+  useEffect(() => {
+    return () => {
+      if (batchTimerRef.current) clearTimeout(batchTimerRef.current);
+    };
+  }, []);
   const { isReconnecting } = useNotificationWebSocket({
     onNotification: useCallback((notification) => {
       // Invalidate queries so the bell count and list update instantly
@@ -660,14 +669,31 @@ export function NotificationBell() {
       utils.notificationCenter.getUnreadCount.invalidate();
       // Play sound
       playSound();
-      // Show a toast
-      toast.dismiss(NEW_NOTIF_TOAST_ID);
-      toast.info(notification.title || "New notification", {
-        id: NEW_NOTIF_TOAST_ID,
-        description: notification.message,
-        duration: 5000,
-        action: { label: "View", onClick: () => setOpen(true) },
-      });
+      // Batching: increment pending count and reset the debounce timer so
+      // rapid back-to-back notifications coalesce into a single toast.
+      pendingCountRef.current += 1;
+      if (batchTimerRef.current) clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = setTimeout(() => {
+        const count = pendingCountRef.current;
+        pendingCountRef.current = 0;
+        batchTimerRef.current = null;
+        toast.dismiss(NEW_NOTIF_TOAST_ID);
+        if (count === 1) {
+          toast.info(notification.title || "New notification", {
+            id: NEW_NOTIF_TOAST_ID,
+            description: notification.message,
+            duration: 5000,
+            action: { label: "View", onClick: () => setOpen(true) },
+          });
+        } else {
+          toast.info(`${count} new notifications`, {
+            id: NEW_NOTIF_TOAST_ID,
+            description: "You have new activity in your notification center.",
+            duration: 5000,
+            action: { label: "View", onClick: () => setOpen(true) },
+          });
+        }
+      }, 400);
     }, [utils, playSound]),
     onWake: useCallback((payload) => {
       utils.notificationCenter.getNotificationsFull.invalidate();

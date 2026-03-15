@@ -1300,7 +1300,8 @@ export const servicingRouter = router({
         <p style="color:#374151;margin-top:24px">Sincerely,<br/><strong>${lenderName}</strong></p>
         <p style="margin-top:24px;font-size:11px;color:#9ca3af">This is an automated notification from ${lenderName} via LendAutomate.</p>
       </div>`;
-      return { emailHtml, subject, toEmail, loanNumber, borrowerName, payoffAmt, goodThrough, perDiem, lenderName };
+      const letterUrl = req.letterUrl ?? null;
+      return { emailHtml, subject, toEmail, loanNumber, borrowerName, payoffAmt, goodThrough, perDiem, lenderName, letterUrl };
     }),
 
   // ── Generate Payoff Letter Dataa ──────────────────────────────────────────

@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
-  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye,
+  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -1329,6 +1329,14 @@ export default function LoanDetail() {
               </div>
               {/* Action buttons */}
               <div className="flex justify-end gap-2 pt-2">
+                {payoffEmailPreview.letterUrl && (
+                  <Button
+                    variant="outline"
+                    onClick={() => window.open(payoffEmailPreview.letterUrl!, "_blank", "noopener,noreferrer")}
+                  >
+                    <ExternalLink className="h-4 w-4 mr-1" /> View PDF
+                  </Button>
+                )}
                 <Button variant="outline" onClick={() => setPreviewOpen(false)}>Close</Button>
                 {previewRequestId && (() => {
                   const req = (payoffRequestsData ?? []).find((r: any) => r.id === previewRequestId);
