@@ -17,11 +17,12 @@ import {
 import { getDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
-  borrowerSubmittedDocs, paymentTransactions,
+  borrowerSubmittedDocs, paymentTransactions, payoffRequests,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, sum } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { notifyOwner } from "../_core/notification";
+import { broadcastToBorrower } from "../notificationWebSocket";
 import { sendEmail } from "../_core/email";
 import { sendSms, formatOtpSms } from "../sms";
 import {
@@ -1298,5 +1299,130 @@ export const borrowerRouter = router({
       const ok = result.success;
       if (!ok) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "SMS delivery failed. Please check your Twilio credentials and From Number." });
       return { success: true, to: input.toPhone };
+    }),
+
+  // ─── Admin: list borrower-submitted documents for a loan ───────────────────
+  getBorrowerSubmissions: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) return [];
+      return db.select().from(borrowerSubmittedDocs)
+        .where(and(
+          eq(borrowerSubmittedDocs.loanId, input.loanId),
+          eq(borrowerSubmittedDocs.tenantId, tenantId),
+        ))
+        .orderBy(desc(borrowerSubmittedDocs.createdAt));
+    }),
+
+  // ─── Admin: accept or reject a borrower-submitted document ────────────────
+  reviewBorrowerSubmission: protectedProcedure
+    .input(z.object({
+      docId: z.number().int().positive(),
+      status: z.enum(["accepted", "rejected", "under_review"]),
+      reviewNote: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Verify the doc belongs to this tenant
+      const [doc] = await db.select().from(borrowerSubmittedDocs)
+        .where(and(
+          eq(borrowerSubmittedDocs.id, input.docId),
+          eq(borrowerSubmittedDocs.tenantId, tenantId),
+        ))
+        .limit(1);
+      if (!doc) throw new TRPCError({ code: "NOT_FOUND", message: "Document not found." });
+      await db.update(borrowerSubmittedDocs)
+        .set({
+          status: input.status,
+          reviewNote: input.reviewNote ?? null,
+          reviewedAt: new Date(),
+        })
+        .where(eq(borrowerSubmittedDocs.id, input.docId));
+      // Emit real-time WebSocket event to borrower
+      broadcastToBorrower(doc.loanId, "borrower:docStatusChanged", {
+        docId: doc.id,
+        documentName: doc.documentName,
+        status: input.status,
+        reviewNote: input.reviewNote ?? null,
+      });
+      return { success: true };
+    }),
+
+  // ─── Borrower: create a formal payoff request ─────────────────────────────
+  createPayoffRequest: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      requestedPayoffDate: z.string().min(1), // ISO date string
+      notes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Get loan details for payoff calculation
+      const [loan] = await db.select({
+        id: loans.id,
+        currentPrincipal: loans.currentPrincipal,
+        interestRate: loans.interestRate,
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+      }).from(loans)
+        .where(and(eq(loans.id, session.loanId), eq(loans.tenantId, session.tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+      const principal = parseFloat(String(loan.currentPrincipal ?? 0));
+      const rate = parseFloat(String(loan.interestRate ?? 0));
+      const perDiem = (principal * (rate / 100)) / 365;
+      const goodThrough = new Date(input.requestedPayoffDate);
+      const today = new Date();
+      const daysToGoodThrough = Math.max(0, Math.ceil((goodThrough.getTime() - today.getTime()) / 86400000));
+      const payoffAmount = principal + perDiem * daysToGoodThrough;
+      const [result] = await db.insert(payoffRequests).values({
+        loanId: session.loanId,
+        tenantId: session.tenantId,
+        requestedPayoffDate: goodThrough,
+        payoffAmount: String(Math.round(payoffAmount * 100) / 100),
+        principalBalance: String(principal),
+        perDiem: String(Math.round(perDiem * 100) / 100),
+        notes: input.notes ?? null,
+        status: "pending",
+      });
+      const id = (result as any)?.insertId ?? null;
+      // Notify lender
+      await notifyOwner({
+        title: "Payoff Request Received",
+        content: `Borrower ${loan.borrowerFirstName} ${loan.borrowerLastName} has submitted a payoff request for loan #${loan.loanNumber}. Good-through date: ${input.requestedPayoffDate}. Payoff amount: $${Math.round(payoffAmount).toLocaleString()}.`,
+      }).catch(() => {/* non-critical */});
+      return { success: true, id, payoffAmount: Math.round(payoffAmount * 100) / 100, perDiem: Math.round(perDiem * 100) / 100 };
+    }),
+
+  // ─── Borrower: list my payoff requests ────────────────────────────────────
+  getMyPayoffRequests: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select({
+        id: payoffRequests.id,
+        status: payoffRequests.status,
+        requestedPayoffDate: payoffRequests.requestedPayoffDate,
+        payoffAmount: payoffRequests.payoffAmount,
+        perDiem: payoffRequests.perDiem,
+        principalBalance: payoffRequests.principalBalance,
+        notes: payoffRequests.notes,
+        createdAt: payoffRequests.createdAt,
+        completedAt: payoffRequests.completedAt,
+      }).from(payoffRequests)
+        .where(and(
+          eq(payoffRequests.loanId, session.loanId),
+          eq(payoffRequests.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(payoffRequests.createdAt));
     }),
 });

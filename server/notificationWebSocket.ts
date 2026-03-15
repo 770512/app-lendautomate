@@ -120,6 +120,17 @@ export function initializeWebSocket(httpServer: HTTPServer): SocketIOServer {
       }
     });
 
+    // Handle borrower portal subscription (unauthenticated borrowers join by loanId)
+    // Borrowers connect without a JWT — they identify themselves by loanId only.
+    socket.on("borrower:subscribe", (data: { loanId: number | string }) => {
+      if (data?.loanId) {
+        const room = `borrower:loan:${data.loanId}`;
+        socket.join(room);
+        socket.emit("borrower:subscribed", { loanId: data.loanId, room });
+        console.log(`[WebSocket] Borrower joined room ${room} (socket ${socket.id})`);
+      }
+    });
+
     // Handle ping/heartbeat
     socket.on("ping", () => {
       socket.emit("pong", { timestamp: Date.now() });
@@ -307,6 +318,31 @@ export function isUserOnline(userId: string): boolean {
  */
 export function getOnlineUsers(): string[] {
   return Object.keys(userSocketMap);
+}
+
+/**
+ * Broadcast a real-time event to all borrower portal clients subscribed to a specific loan.
+ * Used for doc status changes (borrower:docStatusChanged) and payoff request updates
+ * (borrower:payoffStatusChanged). Borrowers subscribe via the borrower:subscribe event.
+ */
+export function broadcastToBorrower(
+  loanId: number | string,
+  event: string,
+  payload: Record<string, unknown>
+): boolean {
+  if (!io) {
+    console.warn("[WebSocket] WebSocket server not initialized");
+    return false;
+  }
+  try {
+    const room = `borrower:loan:${loanId}`;
+    io.to(room).emit(event, { ...payload, timestamp: Date.now() });
+    console.log(`[WebSocket] Broadcast '${event}' to ${room}`);
+    return true;
+  } catch (error) {
+    console.error("[WebSocket] Error broadcasting to borrower:", error);
+    return false;
+  }
 }
 
 /**

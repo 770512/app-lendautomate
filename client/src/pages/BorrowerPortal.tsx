@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
+import { io, Socket } from "socket.io-client";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -109,6 +110,17 @@ export default function BorrowerPortal() {
   // Payoff quote
   const [showPayoffQuote, setShowPayoffQuote] = useState(false);
 
+  // Formal payoff request
+  const [showPayoffRequestModal, setShowPayoffRequestModal] = useState(false);
+  const [payoffRequestDate, setPayoffRequestDate] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 10);
+    return d.toISOString().split("T")[0];
+  });
+  const [payoffRequestNotes, setPayoffRequestNotes] = useState("");
+
+  // WebSocket for real-time borrower events
+  const socketRef = useRef<Socket | null>(null);
+
   // Borrower-initiated document upload
   const [isDragging, setIsDragging] = useState(false);
   const [submitDocType, setSubmitDocType] = useState("");
@@ -186,6 +198,45 @@ export default function BorrowerPortal() {
   const markNotifRead = trpc.borrower.markNotificationRead.useMutation({
     onSuccess: () => utils.borrower.getNotifications.invalidate(),
   });
+
+  // Payoff request mutation
+  const createPayoffRequestMutation = trpc.borrower.createPayoffRequest.useMutation({
+    onSuccess: () => {
+      toast.success("Payoff request submitted. Your lender will be in touch.");
+      setShowPayoffRequestModal(false);
+      setPayoffRequestNotes("");
+      utils.borrower.getMyPayoffRequests.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // Payoff requests query
+  const { data: myPayoffRequests = [] } = trpc.borrower.getMyPayoffRequests.useQuery({ token });
+
+  // ── WebSocket: subscribe to real-time borrower events ────────────────────
+  useEffect(() => {
+    if (!loan?.id) return;
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = io(`${protocol}//${window.location.host}`, {
+      transports: ["websocket", "polling"],
+    });
+    socketRef.current = socket;
+    socket.on("connect", () => {
+      socket.emit("borrower:subscribe", { loanId: loan.id });
+    });
+    // Real-time doc status change
+    socket.on("borrower:docStatusChanged", (data: { documentName: string; status: string; reviewNote?: string }) => {
+      const label = data.status === "accepted" ? "✅ Accepted" : data.status === "rejected" ? "❌ Rejected" : "🔍 Under Review";
+      toast.info(`Document update: "${data.documentName}" — ${label}${data.reviewNote ? `. Note: ${data.reviewNote}` : ""}`);
+      utils.borrower.getMyDocuments.invalidate();
+    });
+    // Real-time payoff status change
+    socket.on("borrower:payoffStatusChanged", (data: { status: string; payoffAmount?: string }) => {
+      toast.info(`Payoff request status updated to: ${data.status}${data.payoffAmount ? `. Amount: $${parseFloat(data.payoffAmount).toLocaleString()}` : ""}`);
+      utils.borrower.getMyPayoffRequests.invalidate();
+    });
+    return () => { socket.disconnect(); socketRef.current = null; };
+  }, [loan?.id]);
 
   // ── File handlers ─────────────────────────────────────────────────────────
   const handleFileSelect = (reqId: number) => {
@@ -525,6 +576,24 @@ export default function BorrowerPortal() {
                       </div>
                     </div>
                     <p className="text-slate-500 text-xs">This is an estimate based on current principal and interest rate. Contact your lender to confirm the official payoff amount before wiring funds.</p>
+                    {/* Formal payoff request button */}
+                    {myPayoffRequests.length === 0 ? (
+                      <Button size="sm" className="bg-amber-600 hover:bg-amber-500 text-white" onClick={() => setShowPayoffRequestModal(true)}>
+                        Request Payoff
+                      </Button>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <Badge className={`capitalize ${
+                          myPayoffRequests[0].status === "completed" ? "bg-emerald-100 text-emerald-800" :
+                          myPayoffRequests[0].status === "accepted" ? "bg-blue-100 text-blue-800" :
+                          myPayoffRequests[0].status === "cancelled" ? "bg-red-100 text-red-800" :
+                          "bg-amber-100 text-amber-800"
+                        }`}>
+                          Payoff Requested — {myPayoffRequests[0].status}
+                        </Badge>
+                        <span className="text-slate-500 text-xs">{fmtDate(myPayoffRequests[0].createdAt)}</span>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-slate-400 text-sm">
@@ -533,6 +602,36 @@ export default function BorrowerPortal() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Payoff Request Modal */}
+            {showPayoffRequestModal && (
+              <Card className="bg-slate-800/60 border-amber-500/40">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-white text-base flex items-center justify-between">
+                    <span className="flex items-center gap-2"><FilePlus className="h-4 w-4 text-amber-400" /> Submit Payoff Request</span>
+                    <button onClick={() => setShowPayoffRequestModal(false)} className="text-slate-500 hover:text-slate-300"><X className="h-4 w-4" /></button>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div>
+                    <Label className="text-slate-300 text-xs">Requested Payoff Date</Label>
+                    <Input type="date" value={payoffRequestDate} onChange={e => setPayoffRequestDate(e.target.value)}
+                      className="bg-slate-700 border-slate-600 text-white mt-1" />
+                  </div>
+                  <div>
+                    <Label className="text-slate-300 text-xs">Notes (optional)</Label>
+                    <Textarea value={payoffRequestNotes} onChange={e => setPayoffRequestNotes(e.target.value)}
+                      placeholder="Any special instructions or questions for your lender..."
+                      className="bg-slate-700 border-slate-600 text-white mt-1 resize-none" rows={3} />
+                  </div>
+                  <Button className="w-full bg-amber-600 hover:bg-amber-500 text-white"
+                    disabled={createPayoffRequestMutation.isPending}
+                    onClick={() => createPayoffRequestMutation.mutate({ token, requestedPayoffDate: payoffRequestDate, notes: payoffRequestNotes || undefined })}>
+                    {createPayoffRequestMutation.isPending ? <><RefreshCw className="h-4 w-4 animate-spin mr-2" /> Submitting...</> : "Submit Payoff Request"}
+                  </Button>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Loan Details + Upcoming Payments */}
             <div className="grid md:grid-cols-2 gap-4">

@@ -3231,3 +3231,34 @@
 - [x] Frontend: Document Upload — Document type selector (9 types: insurance, tax return, bank statement, etc.)
 - [x] Frontend: Document Upload — My Documents list with status badges (submitted, under_review, accepted, rejected)
 - [x] TDD: 52 tests written and passing for all three features
+
+## Sprint: Admin Doc Review + Payoff Workflow + WebSocket Notifications
+
+- [ ] DB: payoff_requests table
+- [ ] DB: add reviewedBy, reviewedAt, reviewNote, status columns to borrower_submitted_docs
+- [ ] Backend: createPayoffRequest mutation (record + lender email)
+- [ ] Backend: getPayoffRequests query (admin list for a loan)
+- [ ] Backend: updatePayoffRequestStatus mutation (admin approve/deny)
+- [ ] Backend: reviewBorrowerDocument mutation (accept/reject + note)
+- [ ] Backend: getBorrowerSubmissions query (admin list for a loan)
+- [ ] Backend: WebSocket server (Socket.io) wired to Express
+- [ ] Backend: emit borrower:docStatusChanged event when document reviewed
+- [ ] Backend: emit borrower:payoffStatusChanged event when payoff request updated
+- [ ] Frontend: BorrowerPortal — "Request Payoff" button wired to createPayoffRequest mutation
+- [ ] Frontend: BorrowerPortal — "Payoff Requested" status badge on Overview tab
+- [ ] Frontend: LoanDetail — "Borrower Submissions" tab with accept/reject/note UI
+- [ ] Frontend: useWebSocket hook for borrower portal real-time events
+- [ ] Frontend: Real-time toast when doc status changes or payoff request is updated
+- [ ] TDD: write and pass all tests for the three features
+
+## Sprint: Admin Doc Review + Payoff Workflow + WebSocket
+
+- [x] Admin Borrower Submissions tab on LoanDetail (accept/reject/note)
+- [x] Formal payoff request workflow (borrower creates → DB record → lender email)
+- [x] Payoff Requested status badge in BorrowerPortal
+- [x] getMyPayoffRequests query in BorrowerPortal
+- [x] broadcastToBorrower function in notificationWebSocket.ts
+- [x] borrower:subscribe WebSocket room handler
+- [x] BorrowerPortal Socket.io client with docStatusChanged + payoffStatusChanged listeners
+- [x] borrower_submitted_docs reviewBorrowerSubmission procedure (admin)
+- [x] getBorrowerSubmissions procedure (admin, by loanId)

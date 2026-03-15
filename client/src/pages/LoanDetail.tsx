@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
-  ClipboardList, Receipt, CheckCircle2, Clock, Mail,
+  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -111,6 +111,8 @@ export default function LoanDetail() {
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
   const [generatingPayoffLetter, setGeneratingPayoffLetter] = useState(false);
   const [showCopilot, setShowCopilot] = useState(false);
+  const [reviewingDocId, setReviewingDocId] = useState<number | null>(null);
+  const [reviewNote, setReviewNote] = useState("");
 
   const utils = trpc.useUtils();
 
@@ -125,6 +127,19 @@ export default function LoanDetail() {
     { loanId },
     { enabled: loanId > 0 }
   );
+  const { data: borrowerSubmissions = [] } = trpc.borrower.getBorrowerSubmissions.useQuery(
+    { loanId },
+    { enabled: loanId > 0 }
+  );
+  const reviewSubmissionMutation = trpc.borrower.reviewBorrowerSubmission.useMutation({
+    onSuccess: () => {
+      toast.success("Document review saved.");
+      setReviewingDocId(null);
+      setReviewNote("");
+      utils.borrower.getBorrowerSubmissions.invalidate({ loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const seedTemplatesMutation = trpc.docTemplates.seedDefaultTemplates.useMutation();
   const generateDocMutation = trpc.docTemplates.generate.useMutation();
   const generatePdfMutation = trpc.docTemplates.generatePdf.useMutation();
@@ -650,6 +665,7 @@ export default function LoanDetail() {
           <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
           <TabsTrigger value="tax">Tax Summary</TabsTrigger>
           <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
+          <TabsTrigger value="borrower-submissions">Borrower Submissions</TabsTrigger>
           <TabsTrigger value="modifications">Loan Modifications</TabsTrigger>
           {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
             <TabsTrigger value="draws">Construction Draws</TabsTrigger>
@@ -1088,6 +1104,120 @@ export default function LoanDetail() {
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs">{new Date(req.createdAt).toLocaleDateString()}</TableCell>
                       </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Borrower Submissions Tab */}
+        <TabsContent value="borrower-submissions">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Upload className="h-4 w-4 text-teal-600" /> Borrower Submissions
+                {borrowerSubmissions.filter((s: any) => s.status === "submitted").length > 0 && (
+                  <span className="ml-2 bg-amber-100 text-amber-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                    {borrowerSubmissions.filter((s: any) => s.status === "submitted").length} pending review
+                  </span>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {borrowerSubmissions.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-8">No documents submitted by the borrower yet.</p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Document Type</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>File</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Submitted</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(borrowerSubmissions as any[]).map((doc: any) => (
+                      <>
+                        <TableRow key={doc.id}>
+                          <TableCell>
+                            <Badge variant="outline" className="capitalize text-xs">
+                              {doc.documentType?.replace(/_/g, " ") ?? "—"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="font-medium text-sm">{doc.documentName}</TableCell>
+                          <TableCell>
+                            {doc.fileUrl ? (
+                              <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer"
+                                className="text-blue-600 hover:underline text-xs flex items-center gap-1">
+                                <FileText className="h-3 w-3" /> {doc.fileName}
+                              </a>
+                            ) : <span className="text-muted-foreground text-xs">{doc.fileName}</span>}
+                          </TableCell>
+                          <TableCell>
+                            <Badge className={`capitalize text-xs ${
+                              doc.status === "accepted" ? "bg-emerald-100 text-emerald-800" :
+                              doc.status === "rejected" ? "bg-red-100 text-red-800" :
+                              doc.status === "under_review" ? "bg-blue-100 text-blue-800" :
+                              "bg-amber-100 text-amber-800"
+                            }`}>{doc.status?.replace(/_/g, " ") ?? "submitted"}</Badge>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-xs">{fmtDate(doc.createdAt)}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Button size="sm" variant="outline"
+                                className="h-7 px-2 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                                disabled={doc.status === "accepted" || reviewSubmissionMutation.isPending}
+                                onClick={() => reviewSubmissionMutation.mutate({ docId: doc.id, status: "accepted", reviewNote: reviewNote || undefined })}>
+                                <ThumbsUp className="h-3 w-3 mr-1" /> Accept
+                              </Button>
+                              <Button size="sm" variant="outline"
+                                className="h-7 px-2 text-xs text-red-700 border-red-200 hover:bg-red-50"
+                                disabled={doc.status === "rejected" || reviewSubmissionMutation.isPending}
+                                onClick={() => setReviewingDocId(reviewingDocId === doc.id ? null : doc.id)}>
+                                <ThumbsDown className="h-3 w-3 mr-1" /> Reject
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                        {reviewingDocId === doc.id && (
+                          <TableRow key={`${doc.id}-review`}>
+                            <TableCell colSpan={6} className="bg-red-50/50">
+                              <div className="flex items-center gap-2 py-1">
+                                <Textarea
+                                  placeholder="Rejection reason (optional)..."
+                                  value={reviewNote}
+                                  onChange={e => setReviewNote(e.target.value)}
+                                  className="resize-none h-16 text-sm"
+                                  rows={2}
+                                />
+                                <div className="flex flex-col gap-1">
+                                  <Button size="sm" className="bg-red-600 hover:bg-red-500 text-white text-xs"
+                                    disabled={reviewSubmissionMutation.isPending}
+                                    onClick={() => reviewSubmissionMutation.mutate({ docId: doc.id, status: "rejected", reviewNote: reviewNote || undefined })}>
+                                    Confirm Reject
+                                  </Button>
+                                  <Button size="sm" variant="outline" className="text-xs"
+                                    onClick={() => { setReviewingDocId(null); setReviewNote(""); }}>
+                                    Cancel
+                                  </Button>
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                        {doc.reviewNote && (
+                          <TableRow key={`${doc.id}-note`}>
+                            <TableCell colSpan={6} className="py-1 px-4 bg-slate-50">
+                              <p className="text-xs text-muted-foreground italic">Review note: {doc.reviewNote}</p>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </>
                     ))}
                   </TableBody>
                 </Table>
