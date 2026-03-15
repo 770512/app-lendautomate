@@ -58,36 +58,41 @@ export const notificationCenterRouter = {
         trainingReminder: { enabled: true, channels: ['in-app', 'email'] },
         leaderboardUpdate: { enabled: false, channels: ['in-app'] },
       },
+      // Quiet hours from DB — persisted per-user so new-device logins see correct settings
       quietHours: {
-        enabled: true,
-        startTime: '18:00',
-        endTime: '08:00',
-        timezone: 'America/New_York',
+        enabled: !!(prefs?.quietHoursEnabled),
+        start: prefs?.quietHoursStart ?? 22,
+        end: prefs?.quietHoursEnd ?? 8,
       },
     };
   }),
 
-  // Update notification preferences
+  // Update notification preferences (digestFrequency + quiet hours persisted to DB)
   updateNotificationPreferences: protectedProcedure
     .input(
       z.object({
         digestFrequency: z.enum(['daily', 'weekly', 'disabled']).optional(),
         channels: z.record(z.string(), z.object({ enabled: z.boolean(), quiet: z.boolean() })).optional(),
         notificationTypes: z.record(z.string(), z.object({ enabled: z.boolean() })).optional(),
-        quietHours: z.object({ enabled: z.boolean(), startTime: z.string(), endTime: z.string() }).optional(),
+        // Quiet hours as numeric hours (0-23) for DB persistence
+        quietHours: z.object({
+          enabled: z.boolean(),
+          start: z.number().int().min(0).max(23),
+          end: z.number().int().min(0).max(23),
+        }).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.id || !ctx.user?.tenantId) {
         throw new TRPCError({ code: 'UNAUTHORIZED' });
       }
-      if (input.digestFrequency) {
-        await updateNotificationDigestPrefs(
-          ctx.user.id,
-          ctx.user.tenantId,
-          input.digestFrequency
-        );
-      }
+      const freq = input.digestFrequency ?? 'disabled';
+      await updateNotificationDigestPrefs(
+        ctx.user.id,
+        ctx.user.tenantId,
+        freq,
+        input.quietHours
+      );
       return {
         success: true,
         message: 'Notification preferences updated',

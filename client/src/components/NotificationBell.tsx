@@ -249,10 +249,11 @@ function PreferencesPanel({
     setSaving(true);
     updatePrefs.mutate({
       digestFrequency: prefs.digestFrequency,
+      // Send numeric hours (0-23) — the procedure now persists these to the DB
       quietHours: {
         enabled: prefs.quietHours.enabled,
-        startTime: `${String(prefs.quietHours.startHour).padStart(2, "0")}:00`,
-        endTime: `${String(prefs.quietHours.endHour).padStart(2, "0")}:00`,
+        start: prefs.quietHours.startHour,
+        end: prefs.quietHours.endHour,
       },
       notificationTypes: Object.fromEntries(
         Object.entries(prefs.eventTypes).map(([k, v]) => [k, { enabled: v.inApp || v.email }])
@@ -455,11 +456,31 @@ export function NotificationBell() {
     { staleTime: 5 * 60_000 } // cache 5 min; re-fetches on window focus
   );
   useEffect(() => {
-    if (!serverPrefs?.digestFrequency) return;
+    if (!serverPrefs) return;
     const freq = serverPrefs.digestFrequency as NotifPrefs["digestFrequency"];
+    // The server now returns quietHours.start and quietHours.end as numeric hours.
+    // Merge both digestFrequency and quiet hours so a new-device login sees all
+    // server-persisted settings immediately without overwriting local event-type toggles.
+    const serverQH = (serverPrefs as unknown as { quietHours?: { enabled?: boolean; start?: number; end?: number } }).quietHours;
     setNotifPrefs(p => {
-      if (p.digestFrequency === freq) return p; // no-op if already in sync
-      const merged = { ...p, digestFrequency: freq };
+      const freqSame = p.digestFrequency === freq;
+      const qhSame =
+        !serverQH ||
+        (p.quietHours.enabled === !!serverQH.enabled &&
+          p.quietHours.startHour === (serverQH.start ?? 22) &&
+          p.quietHours.endHour === (serverQH.end ?? 8));
+      if (freqSame && qhSame) return p; // no-op if already in sync
+      const merged: NotifPrefs = {
+        ...p,
+        digestFrequency: freq,
+        quietHours: serverQH
+          ? {
+              enabled: !!serverQH.enabled,
+              startHour: serverQH.start ?? 22,
+              endHour: serverQH.end ?? 8,
+            }
+          : p.quietHours,
+      };
       saveNotifPrefs(merged); // write back so next cold-start is correct
       return merged;
     });

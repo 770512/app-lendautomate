@@ -3115,6 +3115,9 @@ export const lenderNotificationDigestPrefs = mysqlTable("lender_notification_dig
   tenantId: int("tenantId").notNull().references(() => tenants.id),
   userId: int("userId").notNull().references(() => users.id),
   digestFrequency: mysqlEnum("digestFrequency", ["daily", "weekly", "disabled"]).default("disabled").notNull(),
+  quietHoursEnabled: tinyint("quietHoursEnabled").default(0).notNull(),
+  quietHoursStart: int("quietHoursStart").default(22).notNull(), // 0-23 hour in user's local time
+  quietHoursEnd: int("quietHoursEnd").default(8).notNull(),     // 0-23 hour in user's local time
   lastDigestSentAt: timestamp("lastDigestSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

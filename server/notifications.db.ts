@@ -162,24 +162,35 @@ export async function getNotificationDigestPrefs(userId: number, tenantId: numbe
 }
 
 /**
- * Update notification digest preferences
+ * Update notification digest preferences (digestFrequency + optional quiet hours)
  */
 export async function updateNotificationDigestPrefs(
   userId: number,
   tenantId: number,
-  digestFrequency: "daily" | "weekly" | "disabled"
+  digestFrequency: "daily" | "weekly" | "disabled",
+  quietHours?: { enabled: boolean; start: number; end: number }
 ) {
   const db = await getDb();
   if (!db) return false;
 
   try {
+    const setFields: Partial<typeof lenderNotificationDigestPrefs.$inferInsert> = {
+      digestFrequency,
+      updatedAt: new Date(),
+    };
+    if (quietHours !== undefined) {
+      setFields.quietHoursEnabled = quietHours.enabled ? 1 : 0;
+      setFields.quietHoursStart = quietHours.start;
+      setFields.quietHoursEnd = quietHours.end;
+    }
+
     // Try to update existing prefs
     const existing = await getNotificationDigestPrefs(userId, tenantId);
 
     if (existing) {
       await db
         .update(lenderNotificationDigestPrefs)
-        .set({ digestFrequency, updatedAt: new Date() })
+        .set(setFields)
         .where(
           and(
             eq(lenderNotificationDigestPrefs.userId, userId),
@@ -192,6 +203,9 @@ export async function updateNotificationDigestPrefs(
         userId,
         tenantId,
         digestFrequency,
+        quietHoursEnabled: quietHours?.enabled ? 1 : 0,
+        quietHoursStart: quietHours?.start ?? 22,
+        quietHoursEnd: quietHours?.end ?? 8,
         createdAt: new Date(),
         updatedAt: new Date(),
       });

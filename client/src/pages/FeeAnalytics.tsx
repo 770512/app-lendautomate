@@ -133,12 +133,14 @@ export { buildUrlParams };
 function parseUrlFilters(search?: string): Partial<{
   activeTab: TabValue; startDate: string; endDate: string;
   appliedStart: string; appliedEnd: string;
+  presetName: string;
 }> {
   try {
     const params = new URLSearchParams(search ?? window.location.search);
     const result: Partial<{
       activeTab: TabValue; startDate: string; endDate: string;
       appliedStart: string; appliedEnd: string;
+      presetName: string;
     }> = {};
     const tab = params.get("tab");
     if (tab && (VALID_TABS as readonly string[]).includes(tab)) {
@@ -154,6 +156,9 @@ function parseUrlFilters(search?: string): Partial<{
       result.endDate = to;
       result.appliedEnd = to;
     }
+    // Auto-apply preset by name when shared via copyShareableLink
+    const preset = params.get("preset");
+    if (preset) result.presetName = preset;
     return result;
   } catch {
     return {};
@@ -448,6 +453,8 @@ export default function FeeAnalytics() {
   const [savedPresets, setSavedPresets] = useState<SavedPreset[]>(() => loadPresets());
   const [presetPanelOpen, setPresetPanelOpen] = useState(false);
   const [presetNameInput, setPresetNameInput] = useState("");
+  // Tracks the name of the last applied preset so copyShareableLink can encode it
+  const [activePresetName, setActivePresetName] = useState<string | null>(null);
   const [renamingPresetId, setRenamingPresetId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [sortByUsage, setSortByUsage] = useState(false);
@@ -522,6 +529,22 @@ export default function FeeAnalytics() {
   useEffect(() => {
     if (alertConfig.data) setAlertThresholdInput(String(alertConfig.data.threshold));
   }, [alertConfig.data]);
+
+  // ── Auto-apply preset from shared URL (preset=<name> param) ──────────────
+  // Runs once on mount. If a `preset` query param is present, find the matching
+  // saved preset by name and apply it so the recipient lands on the correct view.
+  useEffect(() => {
+    const presetNameFromUrl = urlFilters.presetName;
+    if (!presetNameFromUrl) return;
+    const match = savedPresets.find(
+      p => p.name.toLowerCase() === presetNameFromUrl.toLowerCase()
+    );
+    if (match) {
+      applyPresetFiltersCore(match);
+      toast.info(`Preset "${match.name}" applied from shared link`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally empty — run only once on mount
 
   // ── Persist filters to localStorage ──────────────────────────────────────
   useEffect(() => {
@@ -672,9 +695,9 @@ export default function FeeAnalytics() {
     );
     setSavedPresets(updated);
     persistPresets(updated);
+    setActivePresetName(preset.name);
     toast.success(`Applied preset: ${preset.name}`);
   }
-
   function applyPresetFilters(preset: SavedPreset) {
     applyPresetFiltersCore(preset);
     setPresetPanelOpen(false);
@@ -819,6 +842,8 @@ export default function FeeAnalytics() {
     if (reminderStatusFilter && reminderStatusFilter !== "all") params.set("mStatus", reminderStatusFilter);
     if (reminderDateFrom) params.set("mFrom", reminderDateFrom);
     if (reminderDateTo) params.set("mTo", reminderDateTo);
+    // Encode the active preset name so the recipient auto-applies it on load
+    if (activePresetName) params.set("preset", activePresetName);
     const qs = params.toString();
     const url = `${window.location.origin}/fee-analytics${qs ? `?${qs}` : ""}`;
     if (navigator.clipboard?.writeText) {

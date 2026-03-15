@@ -149,7 +149,18 @@ export default function Investors() {
       const MAX_RETRIES = 5;
       if (attempt >= MAX_RETRIES) {
         setSseRetryAttempt(-1);
-        toast.error("Lost connection to progress stream after 5 retries.");
+        // Show a toast with a Retry action so the lender can manually reconnect
+        // without closing and reopening the dialog.
+        toast.error("Lost connection to progress stream after 5 retries.", {
+          action: {
+            label: "Retry",
+            onClick: () => {
+              sseAttemptRef.current = 0; // reset backoff counter
+              connectSSE(jobId);
+            },
+          },
+          duration: Infinity, // keep visible until dismissed or retried
+        });
         return;
       }
       // Exponential backoff: 1s, 2s, 4s, 8s, 16s

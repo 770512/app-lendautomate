@@ -3074,3 +3074,6 @@
 - [x] Preference sync on login: merge server digestFrequency into localStorage prefs on first load in NotificationBell
 - [x] Shareable link toast with URL preview: show first ~60 chars of copied URL in toast after copyShareableLink
 - [x] SSE retry UI feedback: Reconnecting badge in bulk-statement dialog during backoff delays
+- [x] Quiet-hours server persistence: add quietHoursEnabled/Start/End columns to lenderNotificationDigestPrefs + extend updateNotificationPreferences procedure
+- [x] Shareable preset link: encode active preset name as preset=<name> in copyShareableLink URL and auto-apply in parseUrlFilters
+- [x] SSE max-retry toast Retry action: add Retry button to toast.error when 5-retry limit is hit in Investors.tsx
