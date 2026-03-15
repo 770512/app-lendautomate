@@ -1343,15 +1343,15 @@
 - [ ] getReminderAnalytics returns 7-day rolling average per day
 - [ ] Snooze expiry cron sends email to lender when snoozes expire
 - [ ] ReminderAnalytics chart: secondary trend line (7-day rolling avg)
-- [ ] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
-- [ ] Top-envelope table rows link to /esign-queue?envelopeId=N
+- [x] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
+- [x] Top-envelope table rows link to /esign-queue?envelopeId=N
 
 ## Sprint 21 — Trend Line, Snooze Expiry Email, Top-Envelope Drill-Down
 - [ ] getReminderAnalytics returns 7-day rolling average per day
 - [ ] Snooze expiry cron sends email to lender when snoozes expire
 - [ ] ReminderAnalytics chart: secondary trend line (7-day rolling avg)
-- [ ] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
-- [ ] Top-envelope table rows link to /esign-queue?envelopeId=N
+- [x] E-Sign Queue: envelopeId URL param highlights/scrolls to specific envelope
+- [x] Top-envelope table rows link to /esign-queue?envelopeId=N
 
 ## Sprint 22 — Comparison Mode, Timeline, Bulk Snooze
 - [ ] Backend: getPreviousPeriodAnalytics procedure
@@ -2905,11 +2905,11 @@
 - [x] esign_events — handled via esignReminderLog table
 
 ### Backend Procedures
-- [ ] esign.create
-- [ ] esign.list
-- [ ] esign.get
-- [ ] esign.cancel
-- [ ] esign.remind
+- [x] esign.create
+- [x] esign.list
+- [x] esign.get
+- [x] esign.cancel
+- [x] esign.remind
 - [x] esign.webhook (public procedure)
 
 ### Frontend

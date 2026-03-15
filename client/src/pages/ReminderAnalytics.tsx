@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -99,6 +100,7 @@ function loadSavedRange(): DateRange {
 }
 
 export default function ReminderAnalytics() {
+  const [, navigate] = useLocation();
   const [dateRange, setDateRange] = useState<DateRange>(() => loadSavedRange());
   const [pickerOpen, setPickerOpen] = useState(false);
   const [csvFetching, setCsvFetching] = useState(false);
@@ -579,7 +581,12 @@ export default function ReminderAnalytics() {
                   </thead>
                   <tbody>
                     {leaderboardData.items.map((item, idx) => (
-                      <tr key={item.envelopeId} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                      <tr
+                        key={item.envelopeId}
+                        className="border-b last:border-0 hover:bg-muted/30 transition-colors cursor-pointer"
+                        onClick={() => navigate(`/esign-queue?envelopeId=${item.envelopeId}`)}
+                        title={`View envelope #${item.envelopeId} in E-Sign Queue`}
+                      >
                         <td className="py-2.5 pr-4">
                           <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full text-xs font-bold ${
                             idx === 0 ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400" :

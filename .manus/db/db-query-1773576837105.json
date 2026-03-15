@@ -1,0 +1,49 @@
+{
+  "query": "SHOW TABLES LIKE 'integration_settings'; DESCRIBE integration_settings;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'integration_settings'; DESCRIBE integration_settings;",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "integration_settings"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "Field\tType\tNull\tKey\tDefault\tExtra"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "id\tint\tNO\tPRI\tNULL\tauto_increment"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "tenantId\tint\tNO\tMUL\tNULL\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "integrationKey\tvarchar(100)\tNO\t\tNULL\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "encryptedValue\ttext\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "config\tjson\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "isEnabled\ttinyint(1)\tNO\t\t0\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "lastTestedAt\ttimestamp\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "testStatus\tenum('untested','success','failed')\tNO\t\tuntested\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "testMessage\ttext\tYES\t\tNULL\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "createdAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)": "updatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (integration_settings)\nintegration_settings\nField\tType\tNull\tKey\tDefault\tExtra\nid\tint\tNO\tPRI\tNULL\tauto_increment\ntenantId\tint\tNO\tMUL\tNULL\t\nintegrationKey\tvarchar(100)\tNO\t\tNULL\t\nencryptedValue\ttext\tYES\t\tNULL\t\nconfig\tjson\tYES\t\tNULL\t\nisEnabled\ttinyint(1)\tNO\t\t0\t\nlastTestedAt\ttimestamp\tYES\t\tNULL\t\ntestStatus\tenum('untested','success','failed')\tNO\t\tuntested\t\ntestMessage\ttext\tYES\t\tNULL\t\ncreatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nupdatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP\n",
+  "stderr": "",
+  "execution_time_ms": 1823
+}

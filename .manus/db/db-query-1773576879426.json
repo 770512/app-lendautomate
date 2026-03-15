@@ -1,0 +1,25 @@
+{
+  "query": "SHOW TABLES LIKE 'deal_syndications'; SHOW TABLES LIKE 'syndication_participants'; SHOW TABLES LIKE 'syndication_activity';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'deal_syndications'; SHOW TABLES LIKE 'syndication_participants'; SHOW TABLES LIKE 'syndication_activity';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)": "deal_syndications"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (syndication_participants)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)": "syndication_participants"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (syndication_activity)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)": "syndication_activity"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (deal_syndications)\ndeal_syndications\nTables_in_oG9uRagPPwPnvxmgfgDpwX (syndication_participants)\nsyndication_participants\nTables_in_oG9uRagPPwPnvxmgfgDpwX (syndication_activity)\nsyndication_activity\n",
+  "stderr": "",
+  "execution_time_ms": 2000
+}
