@@ -9,6 +9,7 @@ import {
   generateSchedule,
 } from "../loan-schedule.engine";
 import { notifyOwner } from "../_core/notification";
+import { broadcastToBorrower } from "../notificationWebSocket";
 import { notifyInvestorsOfLoanEvent } from "./investorPortal";
 import { sendPushToLenderUsers } from "../lenderPush";
 import { getDb } from "../db";
@@ -1103,7 +1104,7 @@ export const servicingRouter = router({
   updatePayoffStatus: protectedProcedure
     .input(z.object({
       id: z.number().int().positive(),
-      status: z.enum(["pending", "quoted", "accepted", "cancelled", "completed"]),
+      status: z.enum(["pending", "quoted", "accepted", "denied", "cancelled", "completed"]),
       notes: z.string().max(1000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -1140,6 +1141,18 @@ export const servicingRouter = router({
           isRead: false,
         }).catch(() => { /* non-fatal */ });
       }
+      // Broadcast real-time payoffStatusChanged event to borrower via WebSocket
+      broadcastToBorrower(existing.loanId, "payoffStatusChanged", {
+        requestId: input.id,
+        status: input.status,
+        message: input.status === "accepted"
+          ? "Your payoff request has been approved."
+          : input.status === "denied"
+          ? "Your payoff request has been denied. Please contact your lender."
+          : input.status === "completed"
+          ? "Your payoff has been received. Your loan is now fully paid off."
+          : `Your payoff request status has been updated to: ${input.status}.`,
+      }).catch(() => { /* non-fatal */ });
       return { success: true };
     }),
   // ── Mark Loan Default / Foreclosure / Charged-Off ───────────────────────────

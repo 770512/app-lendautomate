@@ -51,6 +51,7 @@ export const scheduledReportsRouter = router({
       dayOfWeek: z.number().min(0).max(6).optional(),
       dayOfMonth: z.number().min(1).max(31).optional(),
       recipients: z.array(z.string().email()).min(1),
+      format: z.enum(["csv", "pdf"]).default("csv"),
     }))
     .mutation(async ({ ctx, input }) => {
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
@@ -66,6 +67,7 @@ export const scheduledReportsRouter = router({
         dayOfWeek: input.dayOfWeek ?? null,
         dayOfMonth: input.dayOfMonth ?? null,
         recipients: JSON.stringify(input.recipients),
+        format: input.format ?? "csv",
         isActive: true,
         nextRunAt,
       });
@@ -101,6 +103,37 @@ export const scheduledReportsRouter = router({
    * Send a one-off test email immediately using the current recipient list.
    * Useful for verifying email format and delivery before the first scheduled run.
    */
+  /**
+   * Run a scheduled report immediately (on-demand execution).
+   * Triggers the same delivery logic as the cron job but fires right now.
+   */
+  runNow: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [schedule] = await db
+        .select()
+        .from(scheduledReports)
+        .where(and(eq(scheduledReports.id, input.id), eq(scheduledReports.tenantId, ctx.user.tenantId)));
+      if (!schedule) throw new TRPCError({ code: "NOT_FOUND", message: "Schedule not found" });
+      const recipients: string[] = JSON.parse(schedule.recipients || "[]");
+      if (!recipients.length) throw new TRPCError({ code: "BAD_REQUEST", message: "No recipients configured" });
+      // Fire the appropriate report runner
+      if (schedule.reportType === "construction_draws") {
+        await runConstructionDrawsReport(schedule);
+      } else {
+        await runBrokerReport(schedule);
+      }
+      // Update lastRunAt
+      await db
+        .update(scheduledReports)
+        .set({ lastRunAt: new Date() })
+        .where(eq(scheduledReports.id, input.id));
+      return { success: true, sentTo: recipients };
+    }),
+
   sendTestDigest: protectedProcedure
     .input(z.object({
       recipients: z.array(z.string().email()).min(1),
@@ -118,6 +151,7 @@ export const scheduledReportsRouter = router({
         dayOfWeek: null,
         dayOfMonth: null,
         recipients: JSON.stringify(input.recipients),
+        format: "csv",
         isActive: true,
         lastRunAt: null,
         nextRunAt: null,

@@ -779,10 +779,12 @@ export default function Reports() {
   const [schedDayOfWeek, setSchedDayOfWeek] = useState<string>("1");
   const [schedDayOfMonth, setSchedDayOfMonth] = useState<string>("1");
   const [schedRecipients, setSchedRecipients] = useState("");
+  const [schedFormat, setSchedFormat] = useState<"csv" | "pdf">("csv");
+  const [runningNowId, setRunningNowId] = useState<number | null>(null);
   const scheduledQ = trpc.scheduledReports.list.useQuery();
   const utils = trpc.useUtils();
   const createSchedule = trpc.scheduledReports.create.useMutation({
-    onSuccess: () => { utils.scheduledReports.list.invalidate(); setShowScheduleDialog(false); setSchedName(""); setSchedRecipients(""); toast.success("Scheduled report created"); },
+    onSuccess: () => { utils.scheduledReports.list.invalidate(); setShowScheduleDialog(false); setSchedName(""); setSchedRecipients(""); setSchedFormat("csv"); toast.success("Scheduled report created"); },
     onError: (e) => toast.error(e.message),
   });
   const toggleSchedule = trpc.scheduledReports.toggle.useMutation({
@@ -790,6 +792,10 @@ export default function Reports() {
   });
   const deleteSchedule = trpc.scheduledReports.delete.useMutation({
     onSuccess: () => { utils.scheduledReports.list.invalidate(); toast.success("Schedule deleted"); },
+  });
+  const runNowMutation = trpc.scheduledReports.runNow.useMutation({
+    onSuccess: (r) => { toast.success(`Report sent to ${r.sentTo.join(", ")}`); setRunningNowId(null); utils.scheduledReports.list.invalidate(); },
+    onError: (e) => { toast.error(e.message); setRunningNowId(null); },
   });
   const sendTestDigest = trpc.scheduledReports.sendTestDigest.useMutation({
     onSuccess: (r) => toast.success(`Test email sent to ${r.sentTo.join(", ")}`),
@@ -1905,10 +1911,16 @@ export default function Reports() {
                           </div>
                           <p className="text-xs text-muted-foreground">
                             {reportLabels[s.reportType] ?? s.reportType} · {s.frequency.charAt(0).toUpperCase() + s.frequency.slice(1)}
+                            {s.format && <span className="ml-1.5"><Badge variant="outline" className="text-[10px] px-1 py-0 uppercase">{s.format}</Badge></span>}
                           </p>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             Recipients: {recipients.join(", ") || "—"}
                           </p>
+                          {s.lastRunAt && (
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              Last run: {new Date(s.lastRunAt).toLocaleString()}
+                            </p>
+                          )}
                           {s.nextRunAt && (
                             <p className="text-xs text-muted-foreground mt-0.5">
                               Next run: {new Date(s.nextRunAt).toLocaleDateString()}
@@ -1921,6 +1933,14 @@ export default function Reports() {
                             onClick={() => toggleSchedule.mutate({ id: s.id, isActive: !s.isActive })}
                           >
                             {s.isActive ? "Pause" : "Resume"}
+                          </Button>
+                          <Button
+                            size="sm" variant="ghost" className="h-8 text-xs gap-1 text-indigo-600 hover:text-indigo-700"
+                            title="Run this report now and send to recipients"
+                            disabled={runningNowId === s.id}
+                            onClick={() => { setRunningNowId(s.id); runNowMutation.mutate({ id: s.id }); }}
+                          >
+                            {runningNowId === s.id ? <><Activity className="w-3.5 h-3.5 animate-spin" /> Running…</> : <><Activity className="w-3.5 h-3.5" /> Run Now</>}
                           </Button>
                           <Button
                             size="sm" variant="ghost" className="h-8 text-xs gap-1"
@@ -2025,6 +2045,16 @@ export default function Reports() {
               <Label className="text-xs mb-1 block">Recipients (comma-separated emails)</Label>
               <Input placeholder="alice@example.com, bob@example.com" value={schedRecipients} onChange={e => setSchedRecipients(e.target.value)} />
             </div>
+            <div>
+              <Label className="text-xs mb-1 block">Delivery Format</Label>
+              <Select value={schedFormat} onValueChange={(v) => setSchedFormat(v as "csv" | "pdf")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="csv">CSV (spreadsheet attachment)</SelectItem>
+                  <SelectItem value="pdf">PDF (formatted report)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowScheduleDialog(false)}>Cancel</Button>
@@ -2039,6 +2069,7 @@ export default function Reports() {
                   dayOfWeek: schedFreq === "weekly" ? Number(schedDayOfWeek) : undefined,
                   dayOfMonth: (schedFreq === "monthly" || schedFreq === "quarterly") ? Number(schedDayOfMonth) : undefined,
                   recipients: emails,
+                  format: schedFormat,
                 });
               }}
             >

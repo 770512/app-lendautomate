@@ -113,6 +113,7 @@ export default function LoanDetail() {
   const [showCopilot, setShowCopilot] = useState(false);
   const [reviewingDocId, setReviewingDocId] = useState<number | null>(null);
   const [reviewNote, setReviewNote] = useState("");
+  const [updatingPayoffId, setUpdatingPayoffId] = useState<number | null>(null);
 
   const utils = trpc.useUtils();
 
@@ -137,6 +138,15 @@ export default function LoanDetail() {
       setReviewingDocId(null);
       setReviewNote("");
       utils.borrower.getBorrowerSubmissions.invalidate({ loanId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const updatePayoffStatusMutation = trpc.servicing.updatePayoffStatus.useMutation({
+    onSuccess: (_, vars) => {
+      const label = vars.status === "approved" ? "approved" : vars.status === "denied" ? "denied" : "marked completed";
+      toast.success(`Payoff request ${label}.`);
+      setUpdatingPayoffId(null);
+      utils.servicing.listPayoffRequests.invalidate({ loanId });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -1086,6 +1096,7 @@ export default function LoanDetail() {
                       <TableHead>Per Diem</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Submitted</TableHead>
+                      <TableHead>Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1103,6 +1114,42 @@ export default function LoanDetail() {
                           }>{req.status}</Badge>
                         </TableCell>
                         <TableCell className="text-muted-foreground text-xs">{new Date(req.createdAt).toLocaleDateString()}</TableCell>
+                        <TableCell>
+                          {req.status === "pending" || req.status === "quoted" ? (
+                            <div className="flex gap-1">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                                disabled={updatingPayoffId === req.id}
+                                onClick={() => { setUpdatingPayoffId(req.id); updatePayoffStatusMutation.mutate({ id: req.id, status: "approved" }); }}
+                              >
+                                <CheckCircle2 className="h-3 w-3 mr-1" /> Approve
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs text-red-700 border-red-200 hover:bg-red-50"
+                                disabled={updatingPayoffId === req.id}
+                                onClick={() => { setUpdatingPayoffId(req.id); updatePayoffStatusMutation.mutate({ id: req.id, status: "denied" }); }}
+                              >
+                                <Ban className="h-3 w-3 mr-1" /> Deny
+                              </Button>
+                            </div>
+                          ) : req.status === "approved" ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs text-slate-700 border-slate-200 hover:bg-slate-50"
+                              disabled={updatingPayoffId === req.id}
+                              onClick={() => { setUpdatingPayoffId(req.id); updatePayoffStatusMutation.mutate({ id: req.id, status: "completed" }); }}
+                            >
+                              <CheckCircle className="h-3 w-3 mr-1" /> Mark Complete
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

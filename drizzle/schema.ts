@@ -2235,6 +2235,7 @@ export const scheduledReports = mysqlTable("scheduled_reports", {
   dayOfWeek: int("dayOfWeek"), // 0-6 for weekly (0=Sunday)
   dayOfMonth: int("dayOfMonth"), // 1-31 for monthly/quarterly
   recipients: text("recipients").notNull(), // JSON array of email addresses
+  format: mysqlEnum("format", ["csv", "pdf"]).default("csv").notNull(),
   isActive: boolean("isActive").default(true).notNull(),
   lastRunAt: timestamp("lastRunAt"),
   nextRunAt: timestamp("nextRunAt"),

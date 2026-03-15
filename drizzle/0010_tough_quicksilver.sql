@@ -1,0 +1,1 @@
+ALTER TABLE `scheduled_reports` ADD `format` enum('csv','pdf') DEFAULT 'csv' NOT NULL;

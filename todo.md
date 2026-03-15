@@ -3262,3 +3262,15 @@
 - [x] BorrowerPortal Socket.io client with docStatusChanged + payoffStatusChanged listeners
 - [x] borrower_submitted_docs reviewBorrowerSubmission procedure (admin)
 - [x] getBorrowerSubmissions procedure (admin, by loanId)
+
+## Sprint: Payoff Management + Access Log + Scheduled Reports (Mar 15)
+
+- [x] Admin payoff request management — Accept/Approve/Deny/Complete buttons in LoanDetail Payoff Requests tab
+- [x] updatePayoffStatus calls broadcastToBorrower WebSocket event (payoffStatusChanged) to complete the round-trip
+- [x] Borrower access log surfaced in BorrowerPortalTab with Portal Login History section
+- [x] Access log shows loggedInAt timestamp, method (OTP type), IP address, and success/fail status
+- [x] Download CSV button for borrower access log (calls getAccessLogCsv procedure)
+- [x] Scheduled Reports UI: format selector (CSV/PDF) in Create Schedule dialog
+- [x] Scheduled Reports UI: last-run status and format badge on each schedule card
+- [x] Scheduled Reports UI: Run Now button wired to runNow procedure
+- [x] format column added to scheduled_reports table with migration applied

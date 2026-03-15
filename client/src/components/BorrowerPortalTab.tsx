@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/table";
 import {
   FileText, MessageSquare, Link2, Plus, Send, CheckCircle, XCircle,
-  MinusCircle, Clock, Download, RefreshCw, Copy, ExternalLink, Eye,
+  MinusCircle, Clock, Download, RefreshCw, Copy, ExternalLink, Eye, Shield,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -44,6 +44,19 @@ export default function BorrowerPortalTab({ loanId }: Props) {
   const [msgForm, setMsgForm] = useState({ subject: "", body: "" });
   const [reviewForm, setReviewForm] = useState<{ status: "approved" | "rejected" | "waived"; reviewNote: string }>({ status: "approved", reviewNote: "" });
 
+  const { data: accessLogData } = trpc.borrower.getAccessLog.useQuery({});
+  const accessLog = accessLogData?.rows ?? [];
+  const { refetch: fetchCsv } = trpc.borrower.getAccessLogCsv.useQuery({}, { enabled: false });
+  function handleDownloadCsv() {
+    fetchCsv().then(({ data }) => {
+      if (!data?.csv) return;
+      const blob = new Blob([data.csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "borrower-access-log.csv"; a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
   const { data: docRequests = [] } = trpc.borrower.listDocRequests.useQuery({ loanId });
   const { data: messages = [] } = trpc.borrower.lenderListMessages.useQuery({ loanId });
   const { data: portalLink } = trpc.borrower.getPortalLink.useQuery({ loanId });
@@ -378,6 +391,52 @@ export default function BorrowerPortalTab({ loanId }: Props) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Portal Login History */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center justify-between">
+            <span className="flex items-center gap-2"><Shield className="h-4 w-4 text-slate-500" /> Portal Login History</span>
+            {accessLog.length > 0 && (
+              <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={handleDownloadCsv}>
+                <Download className="h-3.5 w-3.5" /> Download CSV
+              </Button>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {(accessLog as any[]).length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">No login activity recorded yet.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Date &amp; Time</TableHead>
+                  <TableHead>Method</TableHead>
+                  <TableHead>IP Address</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(accessLog as any[]).slice(0, 20).map((entry: any) => (
+                  <TableRow key={entry.id}>
+                    <TableCell className="text-xs">{entry.loggedInAt ? new Date(entry.loggedInAt).toLocaleString() : "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs capitalize">{entry.method ?? entry.loginMethod ?? "portal"}</Badge>
+                    </TableCell>
+                    <TableCell className="text-xs font-mono text-muted-foreground">{entry.ipAddress ?? "—"}</TableCell>
+                    <TableCell>
+                      <Badge className={entry.success ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}>
+                        {entry.success ? "Success" : "Failed"}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
