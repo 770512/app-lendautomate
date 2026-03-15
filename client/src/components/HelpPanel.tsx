@@ -185,7 +185,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Dashboard Overview Walkthrough",
         duration: "3:15",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "A quick tour of all KPI cards, the portfolio chart, and the activity feed.",
       },
     ],
@@ -197,7 +197,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Understanding Your KPI Cards",
           duration: "1:45",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "What each metric means and how it's calculated.",
         },
       },
@@ -248,7 +248,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Lead Management Full Walkthrough",
         duration: "4:20",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "From capturing a new lead to converting it to a deal.",
       },
     ],
@@ -260,7 +260,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "How to Create a New Lead",
           duration: "2:10",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "Step-by-step guide to the lead intake form.",
         },
       },
@@ -281,7 +281,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Converting a Lead to a Deal",
           duration: "1:55",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "One-click conversion with pre-filled borrower data.",
         },
       },
@@ -300,7 +300,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Deal Pipeline Overview",
         duration: "5:00",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "Understanding stages, conditions, documents, and stage transitions.",
       },
     ],
@@ -317,7 +317,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Advancing a Deal Through Stages",
           duration: "2:30",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "How stage transitions work and what triggers eligibility checks.",
         },
       },
@@ -363,7 +363,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Creating a New Deal",
         duration: "3:45",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "Complete walkthrough of the deal creation form.",
       },
     ],
@@ -385,7 +385,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Setting Loan Parameters & LTV",
           duration: "2:00",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "How LTV is calculated and what each loan parameter means.",
         },
       },
@@ -408,7 +408,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Loan Servicing Overview",
         duration: "4:10",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "How to navigate the loans list, record payments, and manage the portfolio.",
       },
     ],
@@ -425,7 +425,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Recording a Loan Payment",
           duration: "1:50",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "Step-by-step: posting a payment and seeing the ledger update.",
         },
       },
@@ -480,7 +480,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Working a Delinquent Loan",
           duration: "2:20",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "How to record a payment and clear a delinquency.",
         },
       },
@@ -527,7 +527,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Generating a Payoff Statement",
           duration: "2:05",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "How to create a payoff request and share the statement.",
         },
       },
@@ -549,7 +549,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Fund Management Overview",
         duration: "4:50",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "Creating funds, adding investors, and deploying capital into loans.",
       },
     ],
@@ -561,7 +561,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Setting Up a New Fund",
           duration: "2:40",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "Step-by-step fund creation with all configuration options.",
         },
       },
@@ -601,7 +601,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Investor Onboarding Walkthrough",
         duration: "3:30",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "Adding an investor, completing KYC, and recording a subscription.",
       },
     ],
@@ -613,7 +613,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Adding and KYC-Verifying an Investor",
           duration: "2:15",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "From new investor to KYC approved in under 3 minutes.",
         },
       },
@@ -691,7 +691,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Building Your First Automation",
         duration: "3:55",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "Create a trigger-action workflow from scratch.",
       },
     ],
@@ -703,7 +703,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Automation Triggers and Actions",
           duration: "2:25",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "All available triggers and what each action does.",
         },
       },
@@ -772,7 +772,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Inviting and Managing Users",
           duration: "2:00",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "How to add team members and assign roles.",
         },
       },
@@ -884,6 +884,16 @@ const HELP_CONTENT: Record<string, PageHelp> = {
           "Select a deal in the Underwriting stage and click 'Run Analysis'. The system evaluates LTV, DSCR, credit score, property type, loan term, and borrower experience against your product eligibility rules. Results are returned within 30 seconds.",
       },
       {
+        title: "Scorecard & Rule Breakdown",
+        content:
+          "After running an analysis, the scorecard panel shows a total score (0–100) and a colour-coded breakdown of every rule evaluated: green (pass), amber (warning — within tolerance), and red (fail / hard stop). Each rule shows the actual value versus the configured threshold, so underwriters can see exactly why a deal passed or failed each criterion.",
+      },
+      {
+        title: "Hard Stops & Declines",
+        content:
+          "A hard stop is a rule that cannot be overridden — if any hard-stop rule fails, the deal is automatically declined regardless of the overall score. Hard stops are configured per product in Tenant Config → Products → Eligibility Rules. Common hard stops include maximum LTV, minimum credit score, and prohibited property types.",
+      },
+      {
         title: "Decision Outcomes",
         content:
           "The analysis returns one of four outcomes: Approve (all criteria met), Conditional Approve (minor exceptions requiring conditions), Refer (borderline — requires manual review), or Decline (hard stop — one or more criteria failed). Each outcome includes a detailed rationale.",
@@ -892,6 +902,11 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         title: "Conditions & Exceptions",
         content:
           "For Conditional Approve outcomes, the system lists the specific conditions that must be satisfied before funding. Click 'Add to Deal' to automatically create these as deal conditions. Exceptions can be approved by a manager with a written justification.",
+      },
+      {
+        title: "AI Assistant",
+        content:
+          "Use the AI chat panel on the Credit Decisioning page to ask questions about any deal's scorecard results. For example: 'Why did this deal fail the DSCR rule?', 'What LTV threshold applies to this product?', or 'What conditions would make this deal approvable?'. The AI has full context of the deal, the scorecard results, and your configured rules.",
       },
       {
         title: "Decision Memo",
@@ -903,6 +918,8 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "Configure your eligibility rules in Tenant Config → Products before running analyses — the engine uses these rules to evaluate deals.",
       "Refer outcomes are not automatic declines — review the rationale and add exceptions if the deal has compensating factors.",
       "Decision memos are stored in the deal's document tab for audit trail purposes.",
+      "Ask the AI assistant 'What would it take to approve this deal?' to get a concise list of the minimum changes needed.",
+      "Hard stops are shown in red at the top of the scorecard — resolve these first before addressing amber warnings.",
     ],
   },
   "/workflow-builder": {
@@ -1113,7 +1130,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       {
         title: "Tenant Configuration Overview",
         duration: "6:10",
-        embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+        embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
         description: "Full walkthrough of all configuration tabs and settings.",
       },
     ],
@@ -1125,7 +1142,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Creating a Custom Loan Product",
           duration: "3:20",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "From product creation to setting templates and eligibility rules.",
         },
       },
@@ -1136,7 +1153,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         video: {
           title: "Setting Up Document Templates",
           duration: "2:45",
-          embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+          embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
           description: "How to build a document checklist and import from CSV.",
         },
       },
@@ -1156,6 +1173,82 @@ const HELP_CONTENT: Record<string, PageHelp> = {
       "The per-product eligibility rules override the tenant-wide rules for deals using that product.",
     ],
   },
+
+  "/esign-queue": {
+    pageTitle: "E-Sign Queue",
+    summary: "Track and manage all electronic signature envelopes sent from deals and documents.",
+    sections: [
+      {
+        title: "Envelope Lifecycle",
+        content:
+          "Every document sent for e-signature creates an envelope that moves through these statuses: Draft (created, not yet sent), Sent (delivered to the signer's inbox), Viewed (signer opened the document), Signed (all signers have completed signing), Declined (signer declined to sign), Voided (cancelled by your team). The status badge on each row updates automatically.",
+      },
+      {
+        title: "Sending Reminders",
+        content:
+          "For envelopes in Sent or Viewed status, click the Remind button to send the signer an email reminder with a direct signing link. You can also bulk-remind multiple envelopes at once using the checkbox column and the 'Remind Selected' action. All reminder events are logged in the Reminder Log tab for compliance.",
+      },
+      {
+        title: "Voiding an Envelope",
+        content:
+          "To cancel a pending envelope, click the Void button and enter a reason. The signer will receive an email notifying them the document has been voided and is no longer valid for signing. Voided envelopes remain visible in the queue with a Voided badge for audit purposes.",
+      },
+      {
+        title: "Reminder Analytics & Drill-Down",
+        content:
+          "Click 'Reminder Analytics' in the sidebar to view daily send volumes, open rates, and snooze counts. Click any bar on the daily chart to drill down into the individual reminder events for that day — showing which envelopes were reminded, by whom, and at what time. Use the CSV export to pull the full reminder log for compliance reporting.",
+      },
+      {
+        title: "Filtering & Search",
+        content:
+          "Filter envelopes by status (All, Sent, Viewed, Signed, Voided) using the tabs at the top. Use the search bar to find envelopes by signer name, email, or document title. The date range picker narrows results to a specific period.",
+      },
+    ],
+    tips: [
+      "Envelopes in 'Sent' status for more than 3 days without being viewed are good candidates for a reminder.",
+      "Void and re-send if a document needs corrections — do not ask the signer to ignore the original.",
+      "The Reminder Log CSV export is accepted as evidence of notification attempts in most compliance audits.",
+      "Click a row in the Reminder Analytics leaderboard to jump directly to that envelope in the queue.",
+    ],
+  },
+
+  "/borrower/portal": {
+    pageTitle: "Borrower Portal",
+    summary: "A secure self-service portal where borrowers can view their loan details, upload documents, and track payment history.",
+    sections: [
+      {
+        title: "OTP Login",
+        content:
+          "Borrowers access the portal using a One-Time Password (OTP) — no username or password to remember. On the login page, the borrower enters their email address and receives a 6-digit verification code by email (or SMS if enabled). The code is valid for 10 minutes. After entering the code, the borrower is logged in and can optionally check 'Remember me for 30 days' to skip the OTP on future visits from the same device.",
+      },
+      {
+        title: "Document Upload",
+        content:
+          "Borrowers can upload supporting documents directly from the portal — pay stubs, bank statements, property photos, insurance certificates, and more. Uploaded files appear instantly in the deal's Documents tab in the admin panel, tagged with the borrower's name and upload timestamp. Borrowers can also view and download documents that your team has shared with them.",
+      },
+      {
+        title: "Payment History & Statements",
+        content:
+          "The Payments tab shows the borrower's full payment history including payment date, amount, principal, interest, and running balance. Borrowers can download individual payment receipts as PDFs. Annual statements (where enabled) are available for download from the Statements tab.",
+      },
+      {
+        title: "Loan Summary",
+        content:
+          "The portal home shows a summary card for each active loan: outstanding balance, next payment due date and amount, maturity date, and loan status. Borrowers with multiple loans can switch between them using the loan selector at the top.",
+      },
+      {
+        title: "Portal Branding & Customisation",
+        content:
+          "Lenders can fully brand the borrower portal with their company logo, primary colour, welcome message, and custom domain. Go to Settings → Borrower Portal Branding to configure these. The portal URL can be set to a custom domain (e.g., portal.yourlendingfirm.com) for a white-label experience.",
+      },
+    ],
+    tips: [
+      "Share the portal login link with borrowers at loan closing — it is the fastest way to collect outstanding documents.",
+      "Enable SMS OTP delivery in Borrower Portal Branding settings for borrowers who prefer text messages over email.",
+      "The Borrower Access Log (under Loans → Borrower Access Log) shows every portal login with timestamp and IP for fraud monitoring.",
+      "Borrowers can message your team directly from the portal — replies appear in the Borrower Messages page in the admin panel.",
+    ],
+  },
 };
 
 const DEFAULT_HELP: PageHelp = {
@@ -1165,7 +1258,7 @@ const DEFAULT_HELP: PageHelp = {
     {
       title: "Platform Overview — Getting Started",
       duration: "5:30",
-      embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
       description: "A complete introduction to the platform for new users.",
     },
   ],
@@ -1215,7 +1308,7 @@ function getHelpForPath(path: string): PageHelp {
           video: {
             title: "Advancing a Deal Through Stages",
             duration: "2:30",
-            embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
             description: "How stage transitions work and what triggers eligibility checks.",
           },
         },
@@ -1250,7 +1343,7 @@ function getHelpForPath(path: string): PageHelp {
           video: {
             title: "Recording a Loan Payment",
             duration: "1:50",
-            embedUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            embedUrl: "https://www.youtube.com/embed/VIDEO_COMING_SOON",
             description: "Step-by-step: posting a payment and seeing the ledger update.",
           },
         },
