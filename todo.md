@@ -3066,3 +3066,8 @@
 - [ ] Borrower Portal: Payment history page
 - [ ] Borrower Portal: Document upload page
 - [ ] TypeScript cleanup: first batch 50-100 errors in server core files
+
+## Sprint 41 Follow-up Features
+- [x] Notification preferences UI: gear icon in NotificationBell drawer footer, event-type toggles (in-app/email), quiet hours config
+- [x] Preset sharing: Copy shareable link button in FeeAnalytics encodes filters as URL params
+- [x] SSE reconnect resilience: exponential-backoff EventSource wrapper in Investors.tsx

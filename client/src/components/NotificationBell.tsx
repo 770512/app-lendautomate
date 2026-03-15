@@ -1,5 +1,8 @@
-import { useState, useCallback } from "react";
-import { Bell, BellOff, Check, CheckCheck, Archive, Clock, ExternalLink, X } from "lucide-react";
+import { useState, useCallback, useEffect } from "react";
+import {
+  Bell, BellOff, Check, CheckCheck, Archive, Clock,
+  ExternalLink, X, Settings, ChevronLeft,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -18,23 +21,72 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+// ── Notification preference types ─────────────────────────────────────────────
+const LS_NOTIF_PREFS_KEY = "lenderNotifPrefs";
+
+interface NotifPrefs {
+  digestFrequency: "daily" | "weekly" | "disabled";
+  quietHours: { enabled: boolean; startHour: number; endHour: number };
+  eventTypes: Record<string, { inApp: boolean; email: boolean }>;
+}
+
+const DEFAULT_EVENT_TYPES: Record<string, { label: string; inApp: boolean; email: boolean }> = {
+  payment_received:  { label: "Payment received",       inApp: true,  email: true  },
+  payment_overdue:   { label: "Payment overdue",         inApp: true,  email: true  },
+  loan_maturity:     { label: "Loan maturity reminder",  inApp: true,  email: true  },
+  capital_call:      { label: "Capital call issued",     inApp: true,  email: true  },
+  distribution:      { label: "Distribution declared",   inApp: true,  email: true  },
+  document_uploaded: { label: "Document uploaded",       inApp: true,  email: false },
+  deal_stage_change: { label: "Deal stage change",       inApp: true,  email: false },
+  fee_reminder:      { label: "Fee reminder",            inApp: true,  email: true  },
+  system:            { label: "System alerts",           inApp: true,  email: false },
+};
+
+function loadNotifPrefs(): NotifPrefs {
+  try {
+    const raw = localStorage.getItem(LS_NOTIF_PREFS_KEY);
+    if (raw) return JSON.parse(raw) as NotifPrefs;
+  } catch { /* ignore */ }
+  return {
+    digestFrequency: "disabled",
+    quietHours: { enabled: false, startHour: 22, endHour: 8 },
+    eventTypes: Object.fromEntries(
+      Object.entries(DEFAULT_EVENT_TYPES).map(([k, v]) => [k, { inApp: v.inApp, email: v.email }])
+    ),
+  };
+}
+
+function saveNotifPrefs(prefs: NotifPrefs) {
+  try { localStorage.setItem(LS_NOTIF_PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ }
+}
 
 // ── Snooze options ────────────────────────────────────────────────────────────
 const SNOOZE_OPTIONS = [
   { label: "15 minutes", minutes: 15 },
-  { label: "1 hour", minutes: 60 },
-  { label: "4 hours", minutes: 240 },
+  { label: "1 hour",     minutes: 60 },
+  { label: "4 hours",    minutes: 240 },
   { label: "Tomorrow (8 h)", minutes: 480 },
-  { label: "1 week", minutes: 10080 },
+  { label: "1 week",     minutes: 10080 },
 ];
 
-// ── Priority badge ────────────────────────────────────────────────────────────
+// ── Priority dot ──────────────────────────────────────────────────────────────
 function PriorityDot({ priority }: { priority: string }) {
   const colour =
     priority === "urgent" ? "bg-red-500" :
-    priority === "high" ? "bg-orange-500" :
+    priority === "high"   ? "bg-orange-500" :
     priority === "medium" ? "bg-yellow-500" :
     "bg-muted-foreground/40";
   return <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${colour}`} />;
@@ -79,7 +131,6 @@ function NotificationRow({
   onSnooze: (id: number, minutes: number) => void;
 }) {
   const [, navigate] = useLocation();
-
   return (
     <div
       className={`group relative flex gap-3 px-4 py-3 transition-colors hover:bg-muted/50 ${
@@ -90,21 +141,29 @@ function NotificationRow({
       {!notif.isRead && (
         <span className="absolute left-1.5 top-4 w-1.5 h-1.5 rounded-full bg-primary" />
       )}
-
       {/* Priority dot */}
       <div className="pt-1 flex-shrink-0">
         <PriorityDot priority={notif.priority} />
       </div>
-
       {/* Content */}
       <div className="flex-1 min-w-0">
         <p className={`text-sm leading-snug ${!notif.isRead ? "font-semibold" : "font-medium"}`}>
           {notif.title}
         </p>
         <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{notif.body}</p>
-        <p className="text-xs text-muted-foreground/70 mt-1">{relativeTime(notif.createdAt)}</p>
+        <div className="flex items-center gap-2 mt-1">
+          <span className="text-xs text-muted-foreground/70">{relativeTime(notif.createdAt)}</span>
+          {notif.isArchived && (
+            <Badge variant="outline" className="text-[10px] h-4 px-1">Archived</Badge>
+          )}
+          {notif.snoozeUntil && notif.snoozeUntil > Date.now() && (
+            <Badge variant="outline" className="text-[10px] h-4 px-1 gap-0.5">
+              <Clock className="w-2.5 h-2.5" />
+              Snoozed
+            </Badge>
+          )}
+        </div>
       </div>
-
       {/* Actions (visible on hover) */}
       <div className="flex-shrink-0 flex items-start gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
         {notif.url && (
@@ -160,11 +219,243 @@ function NotificationRow({
   );
 }
 
+// ── Preferences panel ─────────────────────────────────────────────────────────
+function PreferencesPanel({
+  onBack,
+  initialPrefs,
+  onSave,
+}: {
+  onBack: () => void;
+  initialPrefs: NotifPrefs;
+  onSave: (prefs: NotifPrefs) => void;
+}) {
+  const [prefs, setPrefs] = useState<NotifPrefs>(initialPrefs);
+  const [saving, setSaving] = useState(false);
+
+  const updatePrefs = trpc.notificationCenter.updateNotificationPreferences.useMutation({
+    onSuccess: () => {
+      saveNotifPrefs(prefs);
+      onSave(prefs);
+      toast.success("Notification preferences saved");
+    },
+    onError: () => {
+      toast.error("Failed to save preferences");
+      setSaving(false);
+    },
+    onSettled: () => setSaving(false),
+  });
+
+  function handleSave() {
+    setSaving(true);
+    updatePrefs.mutate({
+      digestFrequency: prefs.digestFrequency,
+      quietHours: {
+        enabled: prefs.quietHours.enabled,
+        startTime: `${String(prefs.quietHours.startHour).padStart(2, "0")}:00`,
+        endTime: `${String(prefs.quietHours.endHour).padStart(2, "0")}:00`,
+      },
+      notificationTypes: Object.fromEntries(
+        Object.entries(prefs.eventTypes).map(([k, v]) => [k, { enabled: v.inApp || v.email }])
+      ),
+    });
+  }
+
+  function toggleEventType(key: string, channel: "inApp" | "email") {
+    setPrefs(p => ({
+      ...p,
+      eventTypes: {
+        ...p.eventTypes,
+        [key]: { ...p.eventTypes[key], [channel]: !p.eventTypes[key]?.[channel] },
+      },
+    }));
+  }
+
+  const HOURS = Array.from({ length: 24 }, (_, i) => i);
+  function fmtHour(h: number) {
+    const ampm = h < 12 ? "AM" : "PM";
+    const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+    return `${h12}:00 ${ampm}`;
+  }
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Preferences header */}
+      <div className="px-4 pt-4 pb-3 border-b flex-shrink-0 flex items-center gap-2">
+        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onBack} title="Back">
+          <ChevronLeft className="w-4 h-4" />
+        </Button>
+        <h2 className="text-base font-semibold flex items-center gap-2">
+          <Settings className="w-4 h-4" />
+          Notification Preferences
+        </h2>
+      </div>
+
+      <ScrollArea className="flex-1">
+        <div className="px-4 py-4 space-y-6">
+
+          {/* Digest frequency */}
+          <section>
+            <h3 className="text-sm font-semibold mb-3">Email Digest</h3>
+            <div className="space-y-1.5">
+              <Label htmlFor="digest-freq" className="text-xs text-muted-foreground">
+                Digest frequency
+              </Label>
+              <Select
+                value={prefs.digestFrequency}
+                onValueChange={(v) =>
+                  setPrefs(p => ({ ...p, digestFrequency: v as NotifPrefs["digestFrequency"] }))
+                }
+              >
+                <SelectTrigger id="digest-freq" className="h-8 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="disabled">Disabled (no digest)</SelectItem>
+                  <SelectItem value="daily">Daily digest</SelectItem>
+                  <SelectItem value="weekly">Weekly digest</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* Quiet hours */}
+          <section>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold">Quiet Hours</h3>
+              <Switch
+                id="quiet-hours-toggle"
+                checked={prefs.quietHours.enabled}
+                onCheckedChange={(v) =>
+                  setPrefs(p => ({ ...p, quietHours: { ...p.quietHours, enabled: v } }))
+                }
+              />
+            </div>
+            <p className="text-xs text-muted-foreground mb-3">
+              Suppress non-urgent notifications during these hours.
+            </p>
+            <div
+              className={`grid grid-cols-2 gap-3 ${
+                !prefs.quietHours.enabled ? "opacity-40 pointer-events-none" : ""
+              }`}
+            >
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Start</Label>
+                <Select
+                  value={String(prefs.quietHours.startHour)}
+                  onValueChange={(v) =>
+                    setPrefs(p => ({ ...p, quietHours: { ...p.quietHours, startHour: Number(v) } }))
+                  }
+                >
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HOURS.map(h => (
+                      <SelectItem key={h} value={String(h)}>{fmtHour(h)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">End</Label>
+                <Select
+                  value={String(prefs.quietHours.endHour)}
+                  onValueChange={(v) =>
+                    setPrefs(p => ({ ...p, quietHours: { ...p.quietHours, endHour: Number(v) } }))
+                  }
+                >
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HOURS.map(h => (
+                      <SelectItem key={h} value={String(h)}>{fmtHour(h)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </section>
+
+          <Separator />
+
+          {/* Event type toggles */}
+          <section>
+            <h3 className="text-sm font-semibold mb-1">Event Types</h3>
+            <p className="text-xs text-muted-foreground mb-3">
+              Choose which channels each event type uses.
+            </p>
+            {/* Column headers */}
+            <div className="grid grid-cols-[1fr_52px_52px] gap-2 mb-1 px-1">
+              <span className="text-xs font-medium text-muted-foreground">Event</span>
+              <span className="text-xs font-medium text-muted-foreground text-center">In-app</span>
+              <span className="text-xs font-medium text-muted-foreground text-center">Email</span>
+            </div>
+            <div className="space-y-0.5">
+              {Object.entries(DEFAULT_EVENT_TYPES).map(([key, meta]) => {
+                const cur = prefs.eventTypes[key] ?? { inApp: meta.inApp, email: meta.email };
+                return (
+                  <div
+                    key={key}
+                    className="grid grid-cols-[1fr_52px_52px] gap-2 items-center px-1 py-1.5 rounded hover:bg-muted/40"
+                  >
+                    <span className="text-sm">{meta.label}</span>
+                    <div className="flex justify-center">
+                      <Switch
+                        checked={cur.inApp}
+                        onCheckedChange={() => toggleEventType(key, "inApp")}
+                        className="scale-75 origin-center"
+                      />
+                    </div>
+                    <div className="flex justify-center">
+                      <Switch
+                        checked={cur.email}
+                        onCheckedChange={() => toggleEventType(key, "email")}
+                        className="scale-75 origin-center"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      </ScrollArea>
+
+      {/* Footer */}
+      <div className="border-t px-4 py-3 flex-shrink-0 flex items-center justify-between gap-2">
+        <Button variant="outline" size="sm" onClick={onBack} className="h-8">
+          Cancel
+        </Button>
+        <Button size="sm" onClick={handleSave} disabled={saving} className="h-8">
+          {saving ? "Saving…" : "Save preferences"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(loadNotifPrefs);
   const utils = trpc.useUtils();
+
+  // Sync digestFrequency from server on first open
+  const { data: serverPrefs } = trpc.notificationCenter.getNotificationPreferences.useQuery(
+    undefined,
+    { enabled: open, staleTime: 60_000 }
+  );
+  useEffect(() => {
+    if (serverPrefs?.digestFrequency) {
+      const freq = serverPrefs.digestFrequency as NotifPrefs["digestFrequency"];
+      setNotifPrefs(p => ({ ...p, digestFrequency: freq }));
+    }
+  }, [serverPrefs]);
 
   // Queries
   const { data: unreadData } = trpc.notificationCenter.getUnreadCount.useQuery(undefined, {
@@ -172,7 +463,7 @@ export function NotificationBell() {
   });
   const { data: notifData, isLoading } = trpc.notificationCenter.getNotificationsFull.useQuery(
     { limit: 50, includeArchived: showArchived },
-    { enabled: open }
+    { enabled: open && !showPrefs }
   );
 
   const unreadCount = unreadData?.count ?? 0;
@@ -202,15 +493,20 @@ export function NotificationBell() {
   });
 
   const handleMarkRead = useCallback((id: number) => markRead.mutate({ id }), [markRead]);
-  const handleArchive = useCallback((id: number) => archive.mutate({ id }), [archive]);
-  const handleSnooze = useCallback(
+  const handleArchive  = useCallback((id: number) => archive.mutate({ id }), [archive]);
+  const handleSnooze   = useCallback(
     (id: number, snoozeMinutes: number) => snooze.mutate({ id, snoozeMinutes }),
     [snooze]
   );
 
   // Group notifications by priority
   const urgent = notifications.filter(n => n.priority === "urgent" || n.priority === "high");
-  const rest = notifications.filter(n => n.priority !== "urgent" && n.priority !== "high");
+  const rest    = notifications.filter(n => n.priority !== "urgent" && n.priority !== "high");
+
+  function handleOpenChange(v: boolean) {
+    setOpen(v);
+    if (!v) setShowPrefs(false);
+  }
 
   return (
     <>
@@ -219,7 +515,7 @@ export function NotificationBell() {
         variant="ghost"
         size="icon"
         className="relative h-9 w-9"
-        onClick={() => setOpen(true)}
+        onClick={() => { setOpen(true); setShowPrefs(false); }}
         aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
       >
         <Bell className="w-5 h-5" />
@@ -234,126 +530,154 @@ export function NotificationBell() {
       </Button>
 
       {/* Notification drawer */}
-      <Sheet open={open} onOpenChange={setOpen}>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent side="right" className="w-[420px] sm:w-[420px] p-0 flex flex-col">
-          {/* Header */}
-          <SheetHeader className="px-4 pt-4 pb-3 border-b flex-shrink-0">
-            <div className="flex items-center justify-between">
-              <SheetTitle className="text-base font-semibold flex items-center gap-2">
-                <Bell className="w-4 h-4" />
-                Notifications
-                {unreadCount > 0 && (
-                  <Badge variant="secondary" className="text-xs">
-                    {unreadCount} unread
-                  </Badge>
-                )}
-              </SheetTitle>
-              <div className="flex items-center gap-1">
-                {unreadCount > 0 && (
+          {showPrefs ? (
+            <PreferencesPanel
+              onBack={() => setShowPrefs(false)}
+              initialPrefs={notifPrefs}
+              onSave={(p) => { setNotifPrefs(p); setShowPrefs(false); }}
+            />
+          ) : (
+            <>
+              {/* Header */}
+              <SheetHeader className="px-4 pt-4 pb-3 border-b flex-shrink-0">
+                <div className="flex items-center justify-between">
+                  <SheetTitle className="text-base font-semibold flex items-center gap-2">
+                    <Bell className="w-4 h-4" />
+                    Notifications
+                    {unreadCount > 0 && (
+                      <Badge variant="secondary" className="text-xs">
+                        {unreadCount} unread
+                      </Badge>
+                    )}
+                  </SheetTitle>
+                  <div className="flex items-center gap-1">
+                    {unreadCount > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => markAllRead.mutate()}
+                        disabled={markAllRead.isPending}
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        Mark all read
+                      </Button>
+                    )}
+                    {/* Gear icon — opens preferences panel */}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      title="Notification preferences"
+                      onClick={() => setShowPrefs(true)}
+                    >
+                      <Settings className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      onClick={() => setOpen(false)}
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                </div>
+                <SheetDescription className="sr-only">
+                  Manage your notifications — mark as read, archive, or snooze
+                </SheetDescription>
+                {/* Archive toggle */}
+                <div className="flex items-center gap-2 pt-1">
                   <Button
-                    variant="ghost"
+                    variant={showArchived ? "default" : "outline"}
                     size="sm"
-                    className="h-7 text-xs gap-1"
-                    onClick={() => markAllRead.mutate()}
-                    disabled={markAllRead.isPending}
+                    className="h-7 text-xs"
+                    onClick={() => setShowArchived(v => !v)}
                   >
-                    <CheckCheck className="w-3.5 h-3.5" />
-                    Mark all read
+                    <Archive className="w-3 h-3 mr-1" />
+                    {showArchived ? "Hide archived" : "Show archived"}
                   </Button>
+                </div>
+              </SheetHeader>
+
+              {/* Body */}
+              <ScrollArea className="flex-1">
+                {isLoading ? (
+                  <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">
+                    Loading…
+                  </div>
+                ) : notifications.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
+                    <BellOff className="w-8 h-8 opacity-40" />
+                    <p className="text-sm">No notifications</p>
+                  </div>
+                ) : (
+                  <div>
+                    {/* Urgent / High priority */}
+                    {urgent.length > 0 && (
+                      <>
+                        <div className="px-4 py-2 bg-destructive/5 border-b">
+                          <p className="text-xs font-semibold text-destructive uppercase tracking-wide">
+                            High priority ({urgent.length})
+                          </p>
+                        </div>
+                        {urgent.map(n => (
+                          <NotificationRow
+                            key={n.id}
+                            notif={n}
+                            onMarkRead={handleMarkRead}
+                            onArchive={handleArchive}
+                            onSnooze={handleSnooze}
+                          />
+                        ))}
+                        {rest.length > 0 && <Separator />}
+                      </>
+                    )}
+                    {/* Normal priority */}
+                    {rest.length > 0 && (
+                      <>
+                        {urgent.length > 0 && (
+                          <div className="px-4 py-2">
+                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                              Other ({rest.length})
+                            </p>
+                          </div>
+                        )}
+                        {rest.map(n => (
+                          <NotificationRow
+                            key={n.id}
+                            notif={n}
+                            onMarkRead={handleMarkRead}
+                            onArchive={handleArchive}
+                            onSnooze={handleSnooze}
+                          />
+                        ))}
+                      </>
+                    )}
+                  </div>
                 )}
+              </ScrollArea>
+
+              {/* Footer */}
+              <div className="border-t px-4 py-2 flex-shrink-0 flex items-center justify-between">
+                <p className="text-xs text-muted-foreground">
+                  {notifications.length} notification{notifications.length !== 1 ? "s" : ""} shown
+                  {showArchived ? " (including archived)" : ""}
+                </p>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  onClick={() => setOpen(false)}
+                  size="sm"
+                  className="h-7 text-xs gap-1.5 text-muted-foreground"
+                  onClick={() => setShowPrefs(true)}
                 >
-                  <X className="w-4 h-4" />
+                  <Settings className="w-3.5 h-3.5" />
+                  Preferences
                 </Button>
               </div>
-            </div>
-            <SheetDescription className="sr-only">
-              Manage your notifications — mark as read, archive, or snooze
-            </SheetDescription>
-            {/* Archive toggle */}
-            <div className="flex items-center gap-2 pt-1">
-              <Button
-                variant={showArchived ? "default" : "outline"}
-                size="sm"
-                className="h-7 text-xs"
-                onClick={() => setShowArchived(v => !v)}
-              >
-                <Archive className="w-3 h-3 mr-1" />
-                {showArchived ? "Hide archived" : "Show archived"}
-              </Button>
-            </div>
-          </SheetHeader>
-
-          {/* Body */}
-          <ScrollArea className="flex-1">
-            {isLoading ? (
-              <div className="flex items-center justify-center py-16 text-muted-foreground text-sm">
-                Loading…
-              </div>
-            ) : notifications.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
-                <BellOff className="w-8 h-8 opacity-40" />
-                <p className="text-sm">No notifications</p>
-              </div>
-            ) : (
-              <div>
-                {/* Urgent / High priority */}
-                {urgent.length > 0 && (
-                  <>
-                    <div className="px-4 py-2 bg-destructive/5 border-b">
-                      <p className="text-xs font-semibold text-destructive uppercase tracking-wide">
-                        High priority ({urgent.length})
-                      </p>
-                    </div>
-                    {urgent.map(n => (
-                      <NotificationRow
-                        key={n.id}
-                        notif={n}
-                        onMarkRead={handleMarkRead}
-                        onArchive={handleArchive}
-                        onSnooze={handleSnooze}
-                      />
-                    ))}
-                    {rest.length > 0 && <Separator />}
-                  </>
-                )}
-
-                {/* Normal priority */}
-                {rest.length > 0 && (
-                  <>
-                    {urgent.length > 0 && (
-                      <div className="px-4 py-2">
-                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                          Other ({rest.length})
-                        </p>
-                      </div>
-                    )}
-                    {rest.map(n => (
-                      <NotificationRow
-                        key={n.id}
-                        notif={n}
-                        onMarkRead={handleMarkRead}
-                        onArchive={handleArchive}
-                        onSnooze={handleSnooze}
-                      />
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-          </ScrollArea>
-
-          {/* Footer */}
-          <div className="border-t px-4 py-2 flex-shrink-0">
-            <p className="text-xs text-muted-foreground text-center">
-              {notifications.length} notification{notifications.length !== 1 ? "s" : ""} shown
-              {showArchived ? " (including archived)" : ""}
-            </p>
-          </div>
+            </>
+          )}
         </SheetContent>
       </Sheet>
     </>

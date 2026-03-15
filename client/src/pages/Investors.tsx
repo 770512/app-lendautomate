@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -104,31 +104,72 @@ export default function Investors() {
     succeeded: number; failed: number; errors: string[];
   } | null>(null);
   const sseRef = useRef<EventSource | null>(null);
+  const sseRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sseAttemptRef = useRef(0);
 
-  // Open SSE stream when a job starts; auto-closes when done
-  useEffect(() => {
-    if (!bulkJobId || bulkJobDone) return;
+  // ── Exponential-backoff SSE reconnect ─────────────────────────────────────
+  // Retries on transient network errors with delays: 1s → 2s → 4s → 8s → 16s
+  // (max 5 attempts). Stops automatically when the job completes or the dialog
+  // is closed (cleanup via useEffect return).
+  const connectSSE = useCallback((jobId: number) => {
     if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
-    const es = new EventSource(`/api/bulk-statement-progress/${bulkJobId}`);
+    const es = new EventSource(`/api/bulk-statement-progress/${jobId}`);
     sseRef.current = es;
+
     es.addEventListener("progress", (e) => {
+      sseAttemptRef.current = 0; // reset backoff on successful message
       const data = JSON.parse((e as MessageEvent).data);
       setBulkJobData(data);
     });
+
     es.addEventListener("done", () => {
       setBulkJobDone(true);
       es.close();
       sseRef.current = null;
       setBulkJobData(prev => {
         if (prev) {
-          toast.success(`Generated ${prev.succeeded}/${prev.total} statements${prev.failed > 0 ? ` (${prev.failed} failed)` : ''}`);
+          toast.success(
+            `Generated ${prev.succeeded}/${prev.total} statements` +
+            (prev.failed > 0 ? ` (${prev.failed} failed)` : "")
+          );
         }
         return prev;
       });
     });
-    es.onerror = () => { es.close(); sseRef.current = null; };
-    return () => { es.close(); sseRef.current = null; };
-  }, [bulkJobId, bulkJobDone]);
+
+    es.onerror = () => {
+      es.close();
+      sseRef.current = null;
+      const attempt = sseAttemptRef.current;
+      const MAX_RETRIES = 5;
+      if (attempt >= MAX_RETRIES) {
+        toast.error("Lost connection to progress stream after 5 retries.");
+        return;
+      }
+      // Exponential backoff: 1s, 2s, 4s, 8s, 16s
+      const delayMs = Math.pow(2, attempt) * 1_000;
+      sseAttemptRef.current = attempt + 1;
+      sseRetryRef.current = setTimeout(() => {
+        // Only reconnect if the job hasn’t completed yet
+        setBulkJobDone(done => {
+          if (!done) connectSSE(jobId);
+          return done;
+        });
+      }, delayMs);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Open SSE stream when a job starts; auto-closes when done
+  useEffect(() => {
+    if (!bulkJobId || bulkJobDone) return;
+    sseAttemptRef.current = 0;
+    connectSSE(bulkJobId);
+    return () => {
+      if (sseRetryRef.current) { clearTimeout(sseRetryRef.current); sseRetryRef.current = null; }
+      if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+    };
+  }, [bulkJobId, bulkJobDone, connectSSE]);
 
   const generateAllMutation = trpc.investorPortal.generateAllStatements.useMutation({
     onSuccess: (res) => {

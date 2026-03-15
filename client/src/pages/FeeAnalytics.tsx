@@ -805,7 +805,22 @@ export default function FeeAnalytics() {
 
   // ── Copy shareable link ───────────────────────────────────────────────────
   function copyShareableLink() {
-    const url = window.location.href;
+    // Build a full URL encoding all current filter state so the recipient
+    // lands on the exact same view, regardless of URL sync timing.
+    const params = new URLSearchParams();
+    if (activeTab !== "summary") params.set("tab", activeTab);
+    if (appliedStart !== defaultStart) params.set("from", appliedStart);
+    if (appliedEnd !== defaultEnd) params.set("to", appliedEnd);
+    if (receiptSearch) params.set("rSearch", receiptSearch);
+    if (receiptStatusFilter && receiptStatusFilter !== "all") params.set("rStatus", receiptStatusFilter);
+    if (receiptDateFrom) params.set("rFrom", receiptDateFrom);
+    if (receiptDateTo) params.set("rTo", receiptDateTo);
+    if (reminderSearch) params.set("mSearch", reminderSearch);
+    if (reminderStatusFilter && reminderStatusFilter !== "all") params.set("mStatus", reminderStatusFilter);
+    if (reminderDateFrom) params.set("mFrom", reminderDateFrom);
+    if (reminderDateTo) params.set("mTo", reminderDateTo);
+    const qs = params.toString();
+    const url = `${window.location.origin}/fee-analytics${qs ? `?${qs}` : ""}`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url)
         .then(() => { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2000); })
