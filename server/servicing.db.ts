@@ -47,6 +47,8 @@ export async function listLoans(tenantId: number, opts: {
   assignedSV?: number;
   limit?: number;
   offset?: number;
+  maturingSoon?: boolean;
+  maturingSoonDays?: number;
 }) {
   const db = await getDb();
   if (!db) throw new Error("Database unavailable");
@@ -54,6 +56,15 @@ export async function listLoans(tenantId: number, opts: {
   const conditions = [eq(loans.tenantId, tenantId)];
   if (opts.status) conditions.push(eq(loans.status, opts.status as typeof loans.status._.data));
   if (opts.assignedSV) conditions.push(eq(loans.assignedSV, opts.assignedSV));
+  if (opts.maturingSoon) {
+    const days = opts.maturingSoonDays ?? 30;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() + days);
+    const now = new Date();
+    conditions.push(sql`${loans.maturityDate} <= ${cutoff}`);
+    conditions.push(sql`${loans.maturityDate} >= ${now}`);
+    conditions.push(sql`${loans.status} NOT IN ('paid_off', 'charged_off')`);
+  }
 
   const rows = await db.select().from(loans)
     .where(and(...conditions))

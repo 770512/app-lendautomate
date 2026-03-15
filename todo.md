@@ -3151,3 +3151,14 @@
 - [x] CopilotSearch: searchConversations query wired to selectedTags filter
 - [x] Dashboard: refetchInterval 5 min on getDelinquentItems query
 - [x] Dashboard: reset slaBannerDismissed on refetch if new breaches detected
+
+## Maturing Filter + Tag Admin + Snooze Sprint
+- [x] Loans list: "Maturing soon" quick-filter chip (URL param ?filter=maturing)
+- [x] Loans list: backend listLoans filter for maturityDate <= now + maturityAlertDays
+- [x] Loans list: Dashboard maturity banner links to /loans?filter=maturing
+- [x] Super Admin: CopilotTagManager page (list all tags, rename, delete, bulk-clean JSON column)
+- [x] Super Admin: tRPC procedures getAllTags, renameTag, deleteTag
+- [x] Super Admin: sidebar link to CopilotTagManager under Super Admin section
+- [x] Dashboard: replace dismiss-forever with 24h snooze for SLA banner
+- [x] Dashboard: replace dismiss-forever with 24h snooze for maturity banner
+- [x] Dashboard: snooze key includes tenantId so per-tenant snooze state

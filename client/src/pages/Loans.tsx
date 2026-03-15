@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
@@ -62,16 +63,31 @@ function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
 
 export default function Loans() {
   const helpTemplate = useHelpTemplate('loans');
+  const [location] = useLocation();
   const [status, setStatus] = useState<string>("all");
+  const [maturingSoon, setMaturingSoon] = useState(false);
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const limit = 20;
 
+  // Read ?filter=maturing from URL on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("filter") === "maturing") {
+      setMaturingSoon(true);
+    }
+  }, []);
+
   const { data: stats } = trpc.servicing.getStats.useQuery();
+  const { data: settingsData } = trpc.tenants.getSettings.useQuery();
+  const maturityAlertDays = settingsData?.maturityAlertDays ?? 30;
+
   const { data, isLoading } = trpc.servicing.list.useQuery({
     status: status === "all" ? undefined : status,
     limit,
     offset,
+    maturingSoon: maturingSoon || undefined,
+    maturingSoonDays: maturingSoon ? maturityAlertDays : undefined,
   });
 
   const loans = data?.loans ?? [];
@@ -158,6 +174,51 @@ export default function Loans() {
             </div>
           </CardContent>
         </Card>
+      </div>
+
+      {/* Quick-filter chips */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => { setMaturingSoon(false); setStatus("all"); setOffset(0); }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            !maturingSoon && status === "all"
+              ? "bg-primary text-primary-foreground border-primary"
+              : "bg-background text-muted-foreground border-border hover:border-primary/50"
+          }`}
+        >
+          All Loans
+        </button>
+        <button
+          onClick={() => { setMaturingSoon(false); setStatus("active"); setOffset(0); }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            !maturingSoon && status === "active"
+              ? "bg-emerald-600 text-white border-emerald-600"
+              : "bg-background text-muted-foreground border-border hover:border-emerald-500/50"
+          }`}
+        >
+          Active
+        </button>
+        <button
+          onClick={() => { setMaturingSoon(false); setStatus("delinquent"); setOffset(0); }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            !maturingSoon && status === "delinquent"
+              ? "bg-amber-600 text-white border-amber-600"
+              : "bg-background text-muted-foreground border-border hover:border-amber-500/50"
+          }`}
+        >
+          <AlertTriangle className="h-3 w-3" /> Delinquent
+        </button>
+        <button
+          onClick={() => { setMaturingSoon(true); setStatus("all"); setOffset(0); }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            maturingSoon
+              ? "bg-orange-500 text-white border-orange-500"
+              : "bg-background text-muted-foreground border-border hover:border-orange-400/50"
+          }`}
+        >
+          <TrendingUp className="h-3 w-3" /> Maturing Soon
+          {maturingSoon && <span className="ml-1 opacity-80">({maturityAlertDays}d)</span>}
+        </button>
       </div>
 
       {/* Filters */}

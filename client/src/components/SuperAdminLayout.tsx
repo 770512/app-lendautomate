@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Wrench,
   FileDown,
+  Tag,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -59,6 +60,11 @@ const navItems = [
     label: "Copilot Audit Log",
     href: "/super-admin/copilot-audit",
     icon: FileDown,
+  },
+  {
+    label: "Copilot Tag Manager",
+    href: "/super-admin/copilot-tags",
+    icon: Tag,
   },
 ];
 

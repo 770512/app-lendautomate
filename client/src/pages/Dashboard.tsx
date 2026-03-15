@@ -118,12 +118,16 @@ export default function Dashboard() {
     undefined,
     { refetchInterval: 5 * 60 * 1000 } // auto-refresh every 5 min
   );
-  const slaBannerKey = `sla_banner_dismissed_${localUser?.tenantId ?? 0}`;
+  const SNOOZE_MS = 24 * 60 * 60 * 1000; // 24 hours
+  const slaBannerKey = `sla_banner_snoozed_until_${localUser?.tenantId ?? 0}`;
   const [slaBannerDismissed, setSlaBannerDismissed] = useState(() => {
-    try { return localStorage.getItem(slaBannerKey) === "true"; } catch { return false; }
+    try {
+      const until = parseInt(localStorage.getItem(slaBannerKey) ?? "0", 10);
+      return Date.now() < until;
+    } catch { return false; }
   });
   const dismissSlaBanner = () => {
-    try { localStorage.setItem(slaBannerKey, "true"); } catch { /* noop */ }
+    try { localStorage.setItem(slaBannerKey, String(Date.now() + SNOOZE_MS)); } catch { /* noop */ }
     setSlaBannerDismissed(true);
   };
   const slaBreachedCount = (delinquentData?.items ?? []).filter(
@@ -138,12 +142,15 @@ export default function Dashboard() {
   );
   const maturityAlertDays = maturingData?.maturityAlertDays ?? 30;
   const maturingCount = maturingData?.loans?.length ?? 0;
-  const maturityBannerKey = `maturity_banner_dismissed_${localUser?.tenantId ?? 0}`;
+  const maturityBannerKey = `maturity_banner_snoozed_until_${localUser?.tenantId ?? 0}`;
   const [maturityBannerDismissed, setMaturityBannerDismissed] = useState(() => {
-    try { return localStorage.getItem(maturityBannerKey) === "true"; } catch { return false; }
+    try {
+      const until = parseInt(localStorage.getItem(maturityBannerKey) ?? "0", 10);
+      return Date.now() < until;
+    } catch { return false; }
   });
   const dismissMaturityBanner = () => {
-    try { localStorage.setItem(maturityBannerKey, "true"); } catch { /* noop */ }
+    try { localStorage.setItem(maturityBannerKey, String(Date.now() + SNOOZE_MS)); } catch { /* noop */ }
     setMaturityBannerDismissed(true);
   };
   const showMaturityBanner = maturingCount > 0 && !maturityBannerDismissed;

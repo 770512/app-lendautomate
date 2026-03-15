@@ -865,6 +865,96 @@ Help draft professional borrower communications when requested.`;
       return { success: true, updated, created, total: input.loanIds.length };
     }),
 
+  // ── Tag Management (Super Admin) ────────────────────────────────────────
+  /**
+   * Get all distinct tags used across copilot_conversations for the caller's tenant,
+   * with usage counts.
+   */
+  getAllTags: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+    const rows = await db
+      .select({ tags: copilotConversations.tags })
+      .from(copilotConversations)
+      .where(eq(copilotConversations.tenantId, tenantId));
+    const counts: Record<string, number> = {};
+    for (const row of rows) {
+      const tags: string[] = (row.tags as string[] | null) ?? [];
+      for (const t of tags) {
+        if (t) counts[t] = (counts[t] ?? 0) + 1;
+      }
+    }
+    return Object.entries(counts)
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count);
+  }),
+
+  /**
+   * Rename a tag across all conversations in the caller's tenant.
+   */
+  renameTag: protectedProcedure
+    .input(z.object({ oldTag: z.string().min(1).max(50), newTag: z.string().min(1).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
+      const rows = await db
+        .select({ id: copilotConversations.id, tags: copilotConversations.tags })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.tenantId, tenantId),
+            sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${input.oldTag}) IS NOT NULL`
+          )
+        );
+      let updated = 0;
+      for (const row of rows) {
+        const tags: string[] = (row.tags as string[] | null) ?? [];
+        const newTags = tags.map(t => t === input.oldTag ? input.newTag : t);
+        await db
+          .update(copilotConversations)
+          .set({ tags: newTags })
+          .where(eq(copilotConversations.id, row.id));
+        updated++;
+      }
+      return { success: true, updated };
+    }),
+
+  /**
+   * Delete a tag from all conversations in the caller's tenant.
+   */
+  deleteTag: protectedProcedure
+    .input(z.object({ tag: z.string().min(1).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
+      const rows = await db
+        .select({ id: copilotConversations.id, tags: copilotConversations.tags })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.tenantId, tenantId),
+            sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${input.tag}) IS NOT NULL`
+          )
+        );
+      let updated = 0;
+      for (const row of rows) {
+        const tags: string[] = (row.tags as string[] | null) ?? [];
+        const newTags = tags.filter(t => t !== input.tag);
+        await db
+          .update(copilotConversations)
+          .set({ tags: newTags })
+          .where(eq(copilotConversations.id, row.id));
+        updated++;
+      }
+      return { success: true, updated };
+    }),
+
   /**
    * Get copilot status and health
    */
