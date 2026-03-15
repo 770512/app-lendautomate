@@ -445,16 +445,24 @@ export function NotificationBell() {
   const [notifPrefs, setNotifPrefs] = useState<NotifPrefs>(loadNotifPrefs);
   const utils = trpc.useUtils();
 
-  // Sync digestFrequency from server on first open
+  // Sync digestFrequency from server on mount (login) — NOT gated on drawer open.
+  // This ensures a lender on a new device sees their server-saved digest setting
+  // immediately, before they ever open the notification drawer. The effect only
+  // updates state when the server value differs from localStorage to avoid
+  // overwriting other local prefs (quiet hours, event-type toggles).
   const { data: serverPrefs } = trpc.notificationCenter.getNotificationPreferences.useQuery(
     undefined,
-    { enabled: open, staleTime: 60_000 }
+    { staleTime: 5 * 60_000 } // cache 5 min; re-fetches on window focus
   );
   useEffect(() => {
-    if (serverPrefs?.digestFrequency) {
-      const freq = serverPrefs.digestFrequency as NotifPrefs["digestFrequency"];
-      setNotifPrefs(p => ({ ...p, digestFrequency: freq }));
-    }
+    if (!serverPrefs?.digestFrequency) return;
+    const freq = serverPrefs.digestFrequency as NotifPrefs["digestFrequency"];
+    setNotifPrefs(p => {
+      if (p.digestFrequency === freq) return p; // no-op if already in sync
+      const merged = { ...p, digestFrequency: freq };
+      saveNotifPrefs(merged); // write back so next cold-start is correct
+      return merged;
+    });
   }, [serverPrefs]);
 
   // Queries

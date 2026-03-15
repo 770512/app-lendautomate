@@ -3071,3 +3071,6 @@
 - [x] Notification preferences UI: gear icon in NotificationBell drawer footer, event-type toggles (in-app/email), quiet hours config
 - [x] Preset sharing: Copy shareable link button in FeeAnalytics encodes filters as URL params
 - [x] SSE reconnect resilience: exponential-backoff EventSource wrapper in Investors.tsx
+- [x] Preference sync on login: merge server digestFrequency into localStorage prefs on first load in NotificationBell
+- [x] Shareable link toast with URL preview: show first ~60 chars of copied URL in toast after copyShareableLink
+- [x] SSE retry UI feedback: Reconnecting badge in bulk-statement dialog during backoff delays

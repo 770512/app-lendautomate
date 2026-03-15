@@ -106,6 +106,9 @@ export default function Investors() {
   const sseRef = useRef<EventSource | null>(null);
   const sseRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sseAttemptRef = useRef(0);
+  // Reactive state for the UI badge (ref alone won’t trigger re-renders).
+  // -1 = connected/idle, 0-4 = reconnect attempt N in progress
+  const [sseRetryAttempt, setSseRetryAttempt] = useState(-1);
 
   // ── Exponential-backoff SSE reconnect ─────────────────────────────────────
   // Retries on transient network errors with delays: 1s → 2s → 4s → 8s → 16s
@@ -118,12 +121,14 @@ export default function Investors() {
 
     es.addEventListener("progress", (e) => {
       sseAttemptRef.current = 0; // reset backoff on successful message
+      setSseRetryAttempt(-1);    // clear the reconnecting badge
       const data = JSON.parse((e as MessageEvent).data);
       setBulkJobData(data);
     });
 
     es.addEventListener("done", () => {
       setBulkJobDone(true);
+      setSseRetryAttempt(-1);
       es.close();
       sseRef.current = null;
       setBulkJobData(prev => {
@@ -143,12 +148,14 @@ export default function Investors() {
       const attempt = sseAttemptRef.current;
       const MAX_RETRIES = 5;
       if (attempt >= MAX_RETRIES) {
+        setSseRetryAttempt(-1);
         toast.error("Lost connection to progress stream after 5 retries.");
         return;
       }
       // Exponential backoff: 1s, 2s, 4s, 8s, 16s
       const delayMs = Math.pow(2, attempt) * 1_000;
       sseAttemptRef.current = attempt + 1;
+      setSseRetryAttempt(attempt + 1); // show "Reconnecting… (attempt N/5)" badge
       sseRetryRef.current = setTimeout(() => {
         // Only reconnect if the job hasn’t completed yet
         setBulkJobDone(done => {
@@ -164,10 +171,12 @@ export default function Investors() {
   useEffect(() => {
     if (!bulkJobId || bulkJobDone) return;
     sseAttemptRef.current = 0;
+    setSseRetryAttempt(-1);
     connectSSE(bulkJobId);
     return () => {
       if (sseRetryRef.current) { clearTimeout(sseRetryRef.current); sseRetryRef.current = null; }
       if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+      setSseRetryAttempt(-1);
     };
   }, [bulkJobId, bulkJobDone, connectSSE]);
 
@@ -685,10 +694,19 @@ export default function Investors() {
                     style={{ width: bulkJobData.total > 0 ? `${Math.round(((bulkJobData.succeeded + bulkJobData.failed) / bulkJobData.total) * 100)}%` : '0%' }}
                   />
                 </div>
-                <div className="flex gap-4 text-xs text-muted-foreground">
+                <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
                   <span className="text-emerald-600 font-medium">✓ {bulkJobData.succeeded} succeeded</span>
                   {bulkJobData.failed > 0 && <span className="text-red-600 font-medium">✗ {bulkJobData.failed} failed</span>}
-                  {!bulkJobDone && <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Processing…</span>}
+                  {!bulkJobDone && sseRetryAttempt < 0 && (
+                    <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" /> Processing…</span>
+                  )}
+                  {/* Reconnecting badge — shown during exponential-backoff delays */}
+                  {!bulkJobDone && sseRetryAttempt >= 0 && (
+                    <span className="flex items-center gap-1 text-amber-600 font-medium">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Reconnecting… (attempt {sseRetryAttempt}/5)
+                    </span>
+                  )}
                 </div>
                 {bulkJobDone && Array.isArray(bulkJobData.errors) && bulkJobData.errors.length > 0 && (
                   <div className="bg-red-50 border border-red-200 rounded-md p-2 max-h-24 overflow-y-auto">

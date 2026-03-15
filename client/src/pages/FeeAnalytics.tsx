@@ -823,11 +823,23 @@ export default function FeeAnalytics() {
     const url = `${window.location.origin}/fee-analytics${qs ? `?${qs}` : ""}`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(url)
-        .then(() => { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 2000); })
+        .then(() => showCopiedToast(url))
         .catch(() => fallbackCopy(url));
     } else {
       fallbackCopy(url);
     }
+  }
+
+  function showCopiedToast(url: string) {
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+    // Show first ~60 chars of the URL so the lender can visually confirm
+    // which filters were encoded before sharing.
+    const preview = url.length > 60 ? `${url.slice(0, 60)}…` : url;
+    toast.success("Link copied!", {
+      description: preview,
+      duration: 4000,
+    });
   }
 
   function fallbackCopy(text: string) {
@@ -837,8 +849,7 @@ export default function FeeAnalytics() {
     el.select();
     document.execCommand("copy");
     document.body.removeChild(el);
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
+    showCopiedToast(text);
   }
 
   // ── Export / Import presets ───────────────────────────────────────────────
