@@ -1616,4 +1616,28 @@ export const esignRouter = router({
       });
       return { success: true };
     }),
+
+  // ─── Analytics drill-down: all reminder events for a given calendar day ────
+  getDailyReminderLog: protectedProcedure
+    .input(z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Must be YYYY-MM-DD"),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      const dayStart = new Date(`${input.date}T00:00:00.000Z`);
+      const dayEnd   = new Date(`${input.date}T23:59:59.999Z`);
+      return db
+        .select()
+        .from(esignReminderLog)
+        .where(and(
+          eq(esignReminderLog.tenantId, tenantId),
+          gte(esignReminderLog.createdAt, dayStart),
+          lte(esignReminderLog.createdAt, dayEnd),
+        ))
+        .orderBy(desc(esignReminderLog.createdAt))
+        .limit(200);
+    }),
 });

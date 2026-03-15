@@ -4,7 +4,7 @@
  */
 
 import { getDb } from "../../../db";
-import { notificationAuditLog } from "../../../drizzle/schema";
+import { auditLog, notificationAuditLog } from "../../../../drizzle/schema";
 import { eq, and, desc, gte, lte } from "drizzle-orm";
 
 /**
@@ -387,11 +387,24 @@ export async function getUserAuditLogs(
       console.error("[AuditLog] Database not available");
       return [];
     }
-
-    // In production, would query audit log table
-    // For now, return empty array
-
-    return [];
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.userId, Number(userId)))
+      .orderBy(desc(auditLog.createdAt))
+      .limit(limit)
+      .offset(offset);
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.userId ?? ""),
+      type: (r.entityType as AuditLogType) ?? "preference_change",
+      action: r.action,
+      details: (r.after ?? r.metadata ?? {}) as Record<string, any>,
+      ipAddress: r.ipAddress ?? undefined,
+      userAgent: r.userAgent ?? undefined,
+      timestamp: r.createdAt?.getTime(),
+      createdAt: r.createdAt,
+    }));
   } catch (error) {
     console.error("[AuditLog] Error getting audit logs:", error);
     return [];
@@ -413,11 +426,28 @@ export async function getAuditLogsByType(
       console.error("[AuditLog] Database not available");
       return [];
     }
-
-    // In production, would query audit log table with type filter
-    // For now, return empty array
-
-    return [];
+    const conditions = [
+      eq(auditLog.entityType, type),
+      ...(startDate ? [gte(auditLog.createdAt, startDate)] : []),
+      ...(endDate   ? [lte(auditLog.createdAt, endDate)]   : []),
+    ];
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(...conditions))
+      .orderBy(desc(auditLog.createdAt))
+      .limit(limit);
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.userId ?? ""),
+      type: (r.entityType as AuditLogType) ?? "preference_change",
+      action: r.action,
+      details: (r.after ?? r.metadata ?? {}) as Record<string, any>,
+      ipAddress: r.ipAddress ?? undefined,
+      userAgent: r.userAgent ?? undefined,
+      timestamp: r.createdAt?.getTime(),
+      createdAt: r.createdAt,
+    }));
   } catch (error) {
     console.error("[AuditLog] Error getting audit logs by type:", error);
     return [];
@@ -431,7 +461,7 @@ export async function getAuditLogsForDateRange(
   startDate: Date,
   endDate: Date,
   userId?: string,
-  limit: number = 100
+  limit: number = 500
 ): Promise<AuditLogEntry[]> {
   try {
     const db = await getDb();
@@ -439,19 +469,35 @@ export async function getAuditLogsForDateRange(
       console.error("[AuditLog] Database not available");
       return [];
     }
-
-    // In production, would query audit log table with date range
-    // For now, return empty array
-
-    return [];
+    const conditions = [
+      gte(auditLog.createdAt, startDate),
+      lte(auditLog.createdAt, endDate),
+      ...(userId ? [eq(auditLog.userId, Number(userId))] : []),
+    ];
+    const rows = await db
+      .select()
+      .from(auditLog)
+      .where(and(...conditions))
+      .orderBy(desc(auditLog.createdAt))
+      .limit(limit);
+    return rows.map((r) => ({
+      id: String(r.id),
+      userId: String(r.userId ?? ""),
+      type: (r.entityType as AuditLogType) ?? "preference_change",
+      action: r.action,
+      details: (r.after ?? r.metadata ?? {}) as Record<string, any>,
+      ipAddress: r.ipAddress ?? undefined,
+      userAgent: r.userAgent ?? undefined,
+      timestamp: r.createdAt?.getTime(),
+      createdAt: r.createdAt,
+    }));
   } catch (error) {
     console.error("[AuditLog] Error getting audit logs for date range:", error);
     return [];
   }
 }
-
 /**
- * Export audit logs to CSV
+  * Export audit logs to CSV
  */
 export async function exportAuditLogsToCSV(
   userId?: string,

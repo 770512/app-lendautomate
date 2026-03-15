@@ -12,7 +12,7 @@ import type { DateRange } from "react-day-picker";
 import {
   TrendingUp, TrendingDown, RefreshCw, Download,
   Clock, CheckCircle2, BarChart2, Calendar,
-  BellOff, BellRing, ChevronDown,
+  BellOff, BellRing, ChevronDown, List, X,
 } from "lucide-react";
 
 const QUICK_RANGES = [
@@ -125,6 +125,11 @@ export default function ReminderAnalytics() {
   );
   const { refetch: fetchCsv } = trpc.esign.getAnalyticsCsv.useQuery(
     { startDate, endDate }, { enabled: false }
+  );
+  // Drill-down: fetch all reminder events for the selected day
+  const { data: drillDownLog, isLoading: drillDownLoading } = trpc.esign.getDailyReminderLog.useQuery(
+    { date: selectedDate! },
+    { enabled: !!selectedDate, staleTime: 30_000 }
   );
   const { data: leaderboardData, isLoading: leaderboardLoading } = trpc.esign.getSnoozeLeaderboard.useQuery(
     { startDate, endDate, limit: 10 },
@@ -608,6 +613,97 @@ export default function ReminderAnalytics() {
                             <BellOff className="w-3.5 h-3.5" />
                             {item.snoozeCount}
                           </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ─── Drill-down panel: individual reminder events for selected day ─── */}
+      {selectedDate && (
+        <Card className="border-primary/30">
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <List className="w-4 h-4 text-primary" />
+                Reminder Events — {selectedDate}
+                {drillDownLog && (
+                  <Badge variant="secondary" className="ml-1">{drillDownLog.length}</Badge>
+                )}
+              </CardTitle>
+              <button
+                onClick={() => setSelectedDate(null)}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+                title="Close drill-down"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {drillDownLoading ? (
+              <div className="space-y-2">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-8 w-full" />
+                ))}
+              </div>
+            ) : !drillDownLog?.length ? (
+              <p className="text-muted-foreground text-sm text-center py-6">
+                No reminder events recorded for {selectedDate}.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-left text-muted-foreground">
+                      <th className="pb-2 pr-4 font-medium">Time</th>
+                      <th className="pb-2 pr-4 font-medium">Envelope</th>
+                      <th className="pb-2 pr-4 font-medium hidden sm:table-cell">Actor</th>
+                      <th className="pb-2 pr-4 font-medium">Type</th>
+                      <th className="pb-2 pr-4 font-medium">Recipients</th>
+                      <th className="pb-2 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(drillDownLog as any[]).map((row: any) => (
+                      <tr key={row.id} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                        <td className="py-2 pr-4 text-muted-foreground text-xs whitespace-nowrap">
+                          {new Date(row.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </td>
+                        <td className="py-2 pr-4">
+                          <button
+                            onClick={() => navigate(`/esign-queue?envelopeId=${row.envelopeId}`)}
+                            className="font-medium text-primary hover:underline line-clamp-1 text-left"
+                          >
+                            {row.envelopeSubject ?? `Envelope #${row.envelopeId}`}
+                          </button>
+                        </td>
+                        <td className="py-2 pr-4 hidden sm:table-cell text-muted-foreground">
+                          {row.actorName ?? "Auto-scheduler"}
+                        </td>
+                        <td className="py-2 pr-4">
+                          <Badge variant={row.triggeredBy === "manual" ? "outline" : "secondary"} className="text-xs">
+                            {row.triggeredBy}
+                          </Badge>
+                        </td>
+                        <td className="py-2 pr-4 text-center">
+                          <span className="font-mono text-xs">{row.recipientCount ?? 0}</span>
+                        </td>
+                        <td className="py-2">
+                          {row.success ? (
+                            <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                              <CheckCircle2 className="w-3.5 h-3.5" />Sent
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs text-red-500 font-medium" title={row.errorMessage ?? ""}>
+                              Failed
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}

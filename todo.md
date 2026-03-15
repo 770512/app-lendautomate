@@ -3185,3 +3185,15 @@
 - [x] CopilotTagManager: bulkDeleteTags procedure (removes tag from all matching rows in JSON column)
 - [x] Maturing loans cron: daily job emails tenant admin list of loans maturing within maturityAlertDays
 - [x] Maturing loans cron: registered in server/_core/index.ts alongside copilot digest cron
+
+## Sprint — Chart Drill-Down, Audit DB, NAV Sparkline
+
+- [ ] ReminderAnalytics: bar click handler sets drillDownDate state
+- [ ] ReminderAnalytics: filtered log panel slides in below chart on bar click
+- [ ] ReminderAnalytics: close/reset button clears drillDownDate
+- [ ] ReminderAnalytics: drill-down passes dateFrom+dateTo=clicked day to reminder log query
+- [ ] Audit Log DB: getAuditLogsForDateRange queries real auditLog table in db.ts
+- [ ] Audit Log DB: countAuditLogs queries real auditLog table
+- [ ] Audit Log DB: exportAuditLogsToCSV uses real DB rows (not stub)
+- [ ] Investor Statement PDF: NAV sparkline rendered as base64 PNG via Chart.js node canvas
+- [ ] Investor Statement PDF: sparkline embedded in PDF HTML as <img src="data:image/png;base64,...">
