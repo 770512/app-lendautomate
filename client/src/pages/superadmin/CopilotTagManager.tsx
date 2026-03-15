@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,10 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tag, Pencil, Trash2, AlertTriangle } from "lucide-react";
+import { Tag, Pencil, Trash2, AlertTriangle, Upload, CheckCircle2, XCircle } from "lucide-react";
+
+type CsvRow = { oldTag: string; newTag: string; valid: boolean; error?: string };
+type BulkResult = { oldTag: string; newTag: string; updated: number; skipped: boolean };
 
 export default function CopilotTagManager() {
   const utils = trpc.useUtils();
@@ -24,6 +27,12 @@ export default function CopilotTagManager() {
   // Delete confirm state
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteTag, setDeleteTagState] = useState("");
+
+  // CSV import state
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvRows, setCsvRows] = useState<CsvRow[]>([]);
+  const [bulkResults, setBulkResults] = useState<BulkResult[] | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const renameMut = trpc.copilot.renameTag.useMutation({
     onSuccess: (res) => {
@@ -44,6 +53,17 @@ export default function CopilotTagManager() {
     onError: (e) => toast.error("Error", { description: e.message }),
   });
 
+  const bulkRenameMut = trpc.copilot.bulkRenameTags.useMutation({
+    onSuccess: (res) => {
+      setBulkResults(res.results);
+      utils.copilot.getAllTags.invalidate();
+      toast.success("Bulk rename complete", {
+        description: `${res.totalUpdated} conversation(s) updated across ${res.results.filter((r) => !r.skipped).length} tag(s).`,
+      });
+    },
+    onError: (e) => toast.error("Bulk rename failed", { description: e.message }),
+  });
+
   const openRename = (tag: string) => {
     setRenameOld(tag);
     setRenameNew(tag);
@@ -55,13 +75,68 @@ export default function CopilotTagManager() {
     setDeleteOpen(true);
   };
 
+  const parseCsv = useCallback((text: string): CsvRow[] => {
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    return lines.map((line, i) => {
+      const parts = line.split(",").map((p) => p.trim().replace(/^"|"$/g, ""));
+      if (parts.length < 2) {
+        return { oldTag: line, newTag: "", valid: false, error: `Row ${i + 1}: expected 2 columns` };
+      }
+      const [oldTag, newTag] = parts;
+      if (!oldTag) return { oldTag, newTag, valid: false, error: `Row ${i + 1}: old_tag is empty` };
+      if (!newTag) return { oldTag, newTag, valid: false, error: `Row ${i + 1}: new_tag is empty` };
+      if (oldTag.length > 50) return { oldTag, newTag, valid: false, error: `Row ${i + 1}: old_tag too long` };
+      if (newTag.length > 50) return { oldTag, newTag, valid: false, error: `Row ${i + 1}: new_tag too long` };
+      return { oldTag, newTag, valid: true };
+    });
+  }, []);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = ev.target?.result as string;
+      // Skip header row if it starts with "old_tag" or "old"
+      const lines = text.split(/\r?\n/);
+      const firstLine = lines[0]?.toLowerCase() ?? "";
+      const body = (firstLine.startsWith("old") ? lines.slice(1) : lines).join("\n");
+      setCsvRows(parseCsv(body));
+      setBulkResults(null);
+    };
+    reader.readAsText(file);
+    // Reset input so same file can be re-uploaded
+    e.target.value = "";
+  };
+
+  const validRows = csvRows.filter((r) => r.valid && r.oldTag !== r.newTag);
+  const invalidRows = csvRows.filter((r) => !r.valid);
+
+  const handleBulkRename = () => {
+    if (validRows.length === 0) return;
+    bulkRenameMut.mutate({
+      renames: validRows.map(({ oldTag, newTag }) => ({ oldTag, newTag })),
+    });
+  };
+
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Copilot Tag Manager</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Rename or delete tags used across all Copilot conversations in your tenant. Changes apply to all conversations immediately.
-        </p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">Copilot Tag Manager</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Rename or delete tags used across all Copilot conversations. Changes apply immediately.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => { setCsvOpen(true); setCsvRows([]); setBulkResults(null); }}
+          className="flex items-center gap-2"
+        >
+          <Upload className="h-4 w-4" />
+          Import CSV Renames
+        </Button>
       </div>
 
       <Card>
@@ -181,6 +256,137 @@ export default function CopilotTagManager() {
             >
               {deleteMut.isPending ? "Deleting…" : "Delete Tag"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* CSV Import Dialog */}
+      <Dialog open={csvOpen} onOpenChange={setCsvOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5 text-violet-500" />
+              Import Tag Renames from CSV
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="rounded-md bg-muted/50 p-3 text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">CSV format:</p>
+              <p>Two columns: <span className="font-mono">old_tag,new_tag</span></p>
+              <p>Optional header row is automatically skipped. Up to 200 renames per import.</p>
+              <p className="font-mono text-xs mt-1">foreclosre,foreclosure{"\n"}workout plan,workout-plan</p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="h-4 w-4 mr-2" />
+                Choose CSV file
+              </Button>
+              {csvRows.length > 0 && (
+                <span className="text-sm text-muted-foreground">
+                  {csvRows.length} row{csvRows.length !== 1 ? "s" : ""} parsed
+                  {invalidRows.length > 0 && (
+                    <span className="text-red-500 ml-1">({invalidRows.length} invalid)</span>
+                  )}
+                </span>
+              )}
+            </div>
+
+            {/* Preview table */}
+            {csvRows.length > 0 && !bulkResults && (
+              <div className="max-h-64 overflow-y-auto border rounded-md">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted sticky top-0">
+                    <tr>
+                      <th className="text-left px-3 py-2 font-medium">Old Tag</th>
+                      <th className="text-left px-3 py-2 font-medium">New Tag</th>
+                      <th className="text-left px-3 py-2 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {csvRows.map((row, i) => (
+                      <tr key={i} className={row.valid ? "" : "bg-red-50/50"}>
+                        <td className="px-3 py-2 font-mono">{row.oldTag || <span className="text-muted-foreground italic">empty</span>}</td>
+                        <td className="px-3 py-2 font-mono">{row.newTag || <span className="text-muted-foreground italic">empty</span>}</td>
+                        <td className="px-3 py-2">
+                          {!row.valid ? (
+                            <span className="text-red-500 flex items-center gap-1">
+                              <XCircle className="h-3 w-3" /> {row.error}
+                            </span>
+                          ) : row.oldTag === row.newTag ? (
+                            <span className="text-muted-foreground">No change</span>
+                          ) : (
+                            <span className="text-green-600 flex items-center gap-1">
+                              <CheckCircle2 className="h-3 w-3" /> Ready
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Results table */}
+            {bulkResults && (
+              <div className="max-h-64 overflow-y-auto border rounded-md">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted sticky top-0">
+                    <tr>
+                      <th className="text-left px-3 py-2 font-medium">Old Tag</th>
+                      <th className="text-left px-3 py-2 font-medium">New Tag</th>
+                      <th className="text-left px-3 py-2 font-medium">Result</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {bulkResults.map((r, i) => (
+                      <tr key={i}>
+                        <td className="px-3 py-2 font-mono">{r.oldTag}</td>
+                        <td className="px-3 py-2 font-mono">{r.newTag}</td>
+                        <td className="px-3 py-2">
+                          {r.skipped ? (
+                            <span className="text-muted-foreground">Skipped (no change)</span>
+                          ) : (
+                            <span className="text-green-600 flex items-center gap-1">
+                              <CheckCircle2 className="h-3 w-3" /> {r.updated} updated
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCsvOpen(false)}>
+              {bulkResults ? "Close" : "Cancel"}
+            </Button>
+            {!bulkResults && (
+              <Button
+                onClick={handleBulkRename}
+                disabled={validRows.length === 0 || bulkRenameMut.isPending}
+              >
+                {bulkRenameMut.isPending
+                  ? "Renaming…"
+                  : `Apply ${validRows.length} rename${validRows.length !== 1 ? "s" : ""}`}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

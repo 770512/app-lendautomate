@@ -956,6 +956,52 @@ Help draft professional borrower communications when requested.`;
     }),
 
   /**
+   * Bulk rename tags from a CSV import (array of {oldTag, newTag} pairs)
+   * Processes all renames in a single request, returns per-pair results.
+   */
+  bulkRenameTags: protectedProcedure
+    .input(z.object({
+      renames: z.array(z.object({
+        oldTag: z.string().min(1).max(50),
+        newTag: z.string().min(1).max(50),
+      })).min(1).max(200),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+      const db = getDb();
+      const results: { oldTag: string; newTag: string; updated: number; skipped: boolean }[] = [];
+      for (const { oldTag, newTag } of input.renames) {
+        if (oldTag === newTag) {
+          results.push({ oldTag, newTag, updated: 0, skipped: true });
+          continue;
+        }
+        // Find all conversations for this tenant that contain oldTag
+        const rows = await db.select({
+          id: copilotConversations.id,
+          tags: copilotConversations.tags,
+        })
+          .from(copilotConversations)
+          .where(and(
+            eq(copilotConversations.tenantId, tenantId),
+            sql`JSON_SEARCH(${copilotConversations.tags}, 'one', ${oldTag}) IS NOT NULL`,
+          ));
+        let updated = 0;
+        for (const row of rows) {
+          const currentTags: string[] = Array.isArray(row.tags) ? row.tags as string[] : [];
+          const newTags = currentTags.map((t) => (t === oldTag ? newTag : t));
+          await db.update(copilotConversations)
+            .set({ tags: JSON.stringify(newTags) })
+            .where(eq(copilotConversations.id, row.id));
+          updated++;
+        }
+        results.push({ oldTag, newTag, updated, skipped: false });
+      }
+      const totalUpdated = results.reduce((s, r) => s + r.updated, 0);
+      return { results, totalUpdated };
+    }),
+
+  /**
    * Get copilot status and health
    */
   getStatus: protectedProcedure.query(async ({ ctx }) => {

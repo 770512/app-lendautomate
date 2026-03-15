@@ -48,11 +48,16 @@ export default function CopilotSearch() {
     { enabled: debouncedQuery.length >= 2 }
   );
 
-  const { data: popularTagsData } = trpc.copilot.getPopularTags.useQuery(
-    { contextType, limit: 10 },
+  // Use getAllTags so chips stay in sync with actual tags in use (not just popular ones)
+  const { data: allTagsData } = trpc.copilot.getAllTags.useQuery(
+    undefined,
     { staleTime: 5 * 60 * 1000 }
   );
-  const popularTags = popularTagsData?.tags ?? [];
+  // Take up to 15 tags sorted by usage count, excluding already-selected ones
+  const popularTags = (allTagsData?.tags ?? [])
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 15)
+    .map((t) => t.tag);
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>

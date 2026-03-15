@@ -3162,3 +3162,11 @@
 - [x] Dashboard: replace dismiss-forever with 24h snooze for SLA banner
 - [x] Dashboard: replace dismiss-forever with 24h snooze for maturity banner
 - [x] Dashboard: snooze key includes tenantId so per-tenant snooze state
+
+## Sidebar Badge + Tag Autocomplete + CSV Rename Sprint
+- [x] Sidebar: amber count badge on Loans nav link showing maturing-soon count
+- [x] Sidebar: badge uses getMaturingLoansForBanner count (refetchInterval 5 min)
+- [x] CopilotSearch: swap getPopularTags for getAllTags as tag chip autocomplete source
+- [x] CopilotTagManager: "Import tag renames" button with CSV file input
+- [x] CopilotTagManager: parse two-column CSV (old_tag,new_tag), preview table, batch renameTag
+- [x] CopilotTagManager: bulkRenameTagsFromCsv tRPC procedure (server-side batch)

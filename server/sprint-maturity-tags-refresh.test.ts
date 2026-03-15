@@ -150,9 +150,10 @@ describe('CopilotSearch Tag Filter', () => {
       expect(page).toContain('tags: selectedTags');
     });
 
-    it('fetches popular tags via getPopularTags query', () => {
+    it('fetches tag list via getAllTags query (upgraded from getPopularTags in badge+alltags sprint)', () => {
       const page = read('client/src/pages/CopilotSearch.tsx');
-      expect(page).toContain('getPopularTags');
+      // getAllTags replaced getPopularTags as the chip source for full tag coverage
+      expect(page).toContain('getAllTags');
     });
 
     it('renders popular tag chips', () => {
