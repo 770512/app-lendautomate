@@ -3091,3 +3091,8 @@
 - [x] WebSocket reconnect on token refresh: re-connect socket with fresh token when AuthContext issues a new access token
 - [x] notification:wake toast badge: show "N snoozed notifications are now available" toast on wake event in NotificationBell
 - [x] Server-side expiry preference: DB column + tRPC procedure for feeAnalyticsLinkExpiry; FeeAnalytics reads/writes via server
+
+## Sprint 41 Polish Round 2
+- [x] Exponential backoff with jitter on WebSocket token-refresh reconnect
+- [x] notification:wake toast action button (View → opens bell drawer)
+- [x] linkExpiryDays field in NotificationBell PreferencesPanel

@@ -42,6 +42,8 @@ interface NotifPrefs {
   digestFrequency: "daily" | "weekly" | "disabled";
   quietHours: { enabled: boolean; startHour: number; endHour: number };
   eventTypes: Record<string, { inApp: boolean; email: boolean }>;
+  /** Preferred expiry for shareable fee-analytics links (days). 0 = never, null = not set (UI default: 7). */
+  linkExpiryDays: number | null;
 }
 
 const DEFAULT_EVENT_TYPES: Record<string, { label: string; inApp: boolean; email: boolean }> = {
@@ -67,6 +69,7 @@ function loadNotifPrefs(): NotifPrefs {
     eventTypes: Object.fromEntries(
       Object.entries(DEFAULT_EVENT_TYPES).map(([k, v]) => [k, { inApp: v.inApp, email: v.email }])
     ),
+    linkExpiryDays: null,
   };
 }
 
@@ -259,6 +262,9 @@ function PreferencesPanel({
       notificationTypes: Object.fromEntries(
         Object.entries(prefs.eventTypes).map(([k, v]) => [k, { enabled: v.inApp || v.email }])
       ),
+      // Persist the lender's preferred fee-analytics link expiry to the server
+      // so it follows them across devices and browsers.
+      linkExpiryDays: prefs.linkExpiryDays,
     });
   }
 
@@ -383,6 +389,37 @@ function PreferencesPanel({
 
           <Separator />
 
+          {/* Fee link expiry */}
+          <section>
+            <h3 className="text-sm font-semibold mb-1">Fee Analytics Links</h3>
+            <p className="text-xs text-muted-foreground mb-3">
+              Default expiry for shareable fee-analytics links you generate.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="link-expiry" className="text-xs text-muted-foreground">
+                Link expires after
+              </Label>
+              <Select
+                value={String(prefs.linkExpiryDays ?? 7)}
+                onValueChange={(v) =>
+                  setPrefs(p => ({ ...p, linkExpiryDays: Number(v) }))
+                }
+              >
+                <SelectTrigger id="link-expiry" className="h-8 text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">1 day</SelectItem>
+                  <SelectItem value="7">7 days (default)</SelectItem>
+                  <SelectItem value="30">30 days</SelectItem>
+                  <SelectItem value="0">Never (permanent link)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </section>
+
+          <Separator />
+
           {/* Event type toggles */}
           <section>
             <h3 className="text-sm font-semibold mb-1">Event Types</h3>
@@ -471,6 +508,8 @@ export function NotificationBell() {
           p.quietHours.startHour === (serverQH.start ?? 22) &&
           p.quietHours.endHour === (serverQH.end ?? 8));
       if (freqSame && qhSame) return p; // no-op if already in sync
+      // Also sync linkExpiryDays from server if it differs from local state.
+      const serverLinkExpiry = (serverPrefs as unknown as { linkExpiryDays?: number | null }).linkExpiryDays;
       const merged: NotifPrefs = {
         ...p,
         digestFrequency: freq,
@@ -481,6 +520,7 @@ export function NotificationBell() {
               endHour: serverQH.end ?? 8,
             }
           : p.quietHours,
+        linkExpiryDays: serverLinkExpiry !== undefined ? serverLinkExpiry : p.linkExpiryDays,
       };
       saveNotifPrefs(merged); // write back so next cold-start is correct
       return merged;
@@ -530,12 +570,20 @@ export function NotificationBell() {
       utils.notificationCenter.getNotificationsFull.invalidate();
       utils.notificationCenter.getUnreadCount.invalidate();
       // Brief toast so lenders get an immediate visual cue beyond the badge update.
+      // The "View" action button opens the bell drawer immediately so lenders
+      // can jump straight to the released notifications without an extra click.
       const n = payload.count;
       toast.info(
         n === 1
           ? "1 snoozed notification is now available"
           : `${n} snoozed notifications are now available`,
-        { duration: 4000 }
+        {
+          duration: 4000,
+          action: {
+            label: "View",
+            onClick: () => setOpen(true),
+          },
+        }
       );
     }, [utils]),
   });
