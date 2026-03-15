@@ -1,6 +1,6 @@
 import { useLocalAuth } from "@/contexts/AuthContext";
 import { useLocation } from "wouter";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useState, useEffect } from "react";
 import { HelpPanel, HelpButton } from "@/components/HelpPanel";
 import { HelpProvider, useHelp } from "@/contexts/HelpContext";
 import { OnboardingWizard } from "@/components/OnboardingWizard";
@@ -328,6 +328,22 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
   const { helpOpen, openHelp, closeHelp } = useHelp();
   const [profileOpen, setProfileOpen] = useState(false);
+
+  // Global '?' keyboard shortcut — opens Help panel with search focused
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Ignore when typing in INPUT, TEXTAREA, SELECT, or contenteditable
+      const tag = (document.activeElement as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((document.activeElement as HTMLElement)?.isContentEditable) return;
+      if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        openHelp();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [openHelp]);
 
   // OAuth user support
   const meQuery = trpc.auth.me.useQuery(undefined, {

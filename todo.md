@@ -3197,3 +3197,9 @@
 - [ ] Audit Log DB: exportAuditLogsToCSV uses real DB rows (not stub)
 - [ ] Investor Statement PDF: NAV sparkline rendered as base64 PNG via Chart.js node canvas
 - [ ] Investor Statement PDF: sparkline embedded in PDF HTML as <img src="data:image/png;base64,...">
+
+## Sprint — Help System Completion & Keyboard Shortcut
+
+- [x] Add Borrower Portal Settings help entry (/borrower-portal-settings)
+- [x] Add Reminder Analytics drill-down tip to E-Sign Queue help entry
+- [x] Global '?' keyboard shortcut opens Help panel with search focused

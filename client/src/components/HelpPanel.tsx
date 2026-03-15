@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useHelp } from "@/contexts/HelpContext";
 import {
@@ -1246,6 +1246,49 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
   },
 
+  "/borrower-portal-settings": {
+    pageTitle: "Borrower Portal Settings",
+    summary: "Configure the borrower-facing self-service portal — enable/disable access, set up OTP delivery, customise branding, and test SMS notifications.",
+    sections: [
+      {
+        title: "Enable or Disable the Portal",
+        content:
+          "Use the 'Portal Enabled' toggle at the top of this page to turn the borrower portal on or off for your tenant. When disabled, borrowers who visit the portal URL will see a maintenance message instead of the login page. This is useful during initial setup or when you need to temporarily restrict access.",
+      },
+      {
+        title: "OTP Configuration",
+        content:
+          "The portal uses One-Time Password (OTP) authentication — no passwords for borrowers to manage. Configure the OTP expiry window (default 10 minutes), the maximum number of attempts before lockout, and the lockout duration. You can choose to deliver OTPs by email only, or enable SMS delivery via Twilio for borrowers who prefer text messages. Enter your Twilio Account SID, Auth Token, and sender phone number in the SMS section to activate SMS OTPs.",
+      },
+      {
+        title: "SMS Test-Send",
+        content:
+          "After entering your Twilio credentials, use the 'Send Test SMS' button to verify the integration before enabling it for borrowers. Enter a test phone number (including country code) and click Send — you should receive a test OTP within a few seconds. If the test fails, check your Twilio credentials and ensure the sender number is SMS-capable.",
+      },
+      {
+        title: "Portal Branding",
+        content:
+          "Customise the portal to match your company identity. Upload your company logo (PNG or SVG, max 2 MB), set a primary brand colour using the colour picker, and write a welcome message that borrowers see on the login page. Changes are reflected immediately on the live portal — no republishing required. For a fully white-label experience, configure a custom domain in the Domain Settings section.",
+      },
+      {
+        title: "Custom Domain",
+        content:
+          "By default, the borrower portal is accessible at your platform subdomain (e.g., yourfirm.manus.space/borrower-portal). To use a custom domain (e.g., portal.yourfirm.com), add a CNAME record pointing to the platform and enter the domain here. The platform will verify the DNS record and issue an SSL certificate automatically. A warning badge appears if the DNS record is later removed.",
+      },
+      {
+        title: "Borrower Access Log",
+        content:
+          "Every portal login is recorded in the Borrower Access Log (accessible from Loans → Borrower Access Log). The log shows the borrower's name, login timestamp, IP address, OTP delivery method (email or SMS), and whether the login succeeded or failed. Use this for fraud monitoring and compliance audits.",
+      },
+    ],
+    tips: [
+      "Always send a test SMS before enabling SMS OTP delivery — Twilio credentials are easy to mistype.",
+      "Set the OTP lockout duration to at least 15 minutes to deter brute-force attempts.",
+      "Upload a square logo (1:1 aspect ratio) for the best display on the portal login page.",
+      "Share the portal URL with borrowers in your loan closing email — it is the fastest way to onboard them to self-service.",
+    ],
+  },
+
   "/borrower/portal": {
     pageTitle: "Borrower Portal",
     summary: "A secure self-service portal where borrowers can view their loan details, upload documents, and track payment history.",
@@ -1726,11 +1769,15 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("guide");
   const { unreadCount, markChangelogRead } = useHelp();
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  // Auto-clear the unread badge whenever the panel is opened
+  // Auto-clear the unread badge and focus search whenever the panel is opened
   useEffect(() => {
     if (open) {
       markChangelogRead();
+      // Small delay to let the Sheet animation complete before focusing
+      const timer = setTimeout(() => searchRef.current?.focus(), 150);
+      return () => clearTimeout(timer);
     }
   }, [open, markChangelogRead]);
   const help = getHelpForPath(location);
@@ -1774,6 +1821,7 @@ export function HelpPanel({ open, onClose }: HelpPanelProps) {
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
             <Input
+              ref={searchRef}
               placeholder="Search this guide…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
