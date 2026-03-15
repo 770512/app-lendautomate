@@ -194,7 +194,9 @@ export const borrowerRouter = router({
           console.error("[SMS OTP] Failed to send:", smsResult.error);
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Failed to send SMS. Please try email login." });
         }
-        return { success: true, channel: "sms" as const };
+        // Build masked phone hint: keep last 4 digits, mask the rest
+        const maskedPhone = phone.replace(/\d(?=\d{4})/g, "•");
+        return { success: true, channel: "sms" as const, maskedPhone };
       }
       // Send branded OTP email
       await sendEmail({

@@ -7,9 +7,11 @@ import {
   creditScorecards,
   scorecardDecisions,
   dealDocuments,
+  users,
 } from "../../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
+import { sendEmail } from "../_core/email";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface AIScoresResult {
@@ -169,6 +171,37 @@ async function generateScoresForDeal(
       hardStopReason,
       scorecardName: defaultSc.name,
     };
+
+    // ── Threshold alert: notify assigned loan officer if score drops below alertThresholdPercent ──
+    const alertThreshold = defaultSc.alertThresholdPercent !== null && defaultSc.alertThresholdPercent !== undefined
+      ? parseFloat(String(defaultSc.alertThresholdPercent))
+      : null;
+    if (alertThreshold !== null && scorePercent < alertThreshold && deal.assignedTo) {
+      try {
+        const [loanOfficer] = await db.select({ name: users.name, email: users.email })
+          .from(users)
+          .where(eq(users.id, deal.assignedTo))
+          .limit(1);
+        if (loanOfficer?.email) {
+          await sendEmail({
+            to: loanOfficer.email,
+            subject: `⚠️ AI Score Alert — Deal #${deal.id} scored below threshold`,
+            html: `
+              <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+                <h2 style="color:#b45309">AI Score Alert</h2>
+                <p>Hi ${loanOfficer.name ?? "Loan Officer"},</p>
+                <p>Deal <strong>#${deal.id}</strong> (${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}) scored <strong>${scorePercent.toFixed(1)}%</strong> on the <em>${defaultSc.name}</em> scorecard, which is below the configured alert threshold of <strong>${alertThreshold}%</strong>.</p>
+                <p><strong>Recommendation:</strong> ${recommendation}</p>
+                ${hardStopTriggered ? `<p style="color:#dc2626"><strong>Hard Stop Triggered:</strong> ${hardStopReason}</p>` : ""}
+                <p>Please review this deal promptly.</p>
+              </div>
+            `,
+          });
+        }
+      } catch (alertErr) {
+        console.error("[AI Score Alert] Failed to send threshold alert:", alertErr);
+      }
+    }
   }
 
   // Use LLM to generate rich AI analysis
@@ -445,5 +478,52 @@ export const aiRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       return generateScoresForDeal(tenantId, input.dealId, ctx.user.id);
+    }),
+
+  /**
+   * Return all historical scorecard decisions for a deal, newest first.
+   * Used to power the Score History Timeline in the AI Scores tab.
+   */
+  getScoreHistory: protectedProcedure
+    .input(z.object({
+      dealId: z.number().int().positive(),
+      limit: z.number().int().min(1).max(50).optional().default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const rows = await db.select({
+        id: scorecardDecisions.id,
+        recommendation: scorecardDecisions.recommendation,
+        scorePercent: scorecardDecisions.scorePercent,
+        hardStopTriggered: scorecardDecisions.hardStopTriggered,
+        hardStopReason: scorecardDecisions.hardStopReason,
+        createdAt: scorecardDecisions.createdAt,
+        scorecardName: creditScorecards.name,
+        runByName: users.name,
+      })
+        .from(scorecardDecisions)
+        .leftJoin(creditScorecards, eq(scorecardDecisions.scorecardId, creditScorecards.id))
+        .leftJoin(users, eq(scorecardDecisions.runBy, users.id))
+        .where(and(
+          eq(scorecardDecisions.tenantId, tenantId),
+          eq(scorecardDecisions.dealId, input.dealId)
+        ))
+        .orderBy(desc(scorecardDecisions.createdAt))
+        .limit(input.limit);
+
+      return rows.map(r => ({
+        id: r.id,
+        recommendation: r.recommendation,
+        scorePercent: parseFloat(r.scorePercent ?? "0"),
+        hardStopTriggered: r.hardStopTriggered ?? false,
+        hardStopReason: r.hardStopReason ?? null,
+        createdAt: r.createdAt?.toISOString() ?? new Date().toISOString(),
+        scorecardName: r.scorecardName ?? "Default Scorecard",
+        runByName: r.runByName ?? "System",
+      }));
     }),
 });

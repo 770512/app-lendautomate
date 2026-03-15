@@ -50,6 +50,7 @@ export default function BorrowerLogin() {
   const [smsCode, setSmsCode] = useState("");
   const [smsSent, setSmsSent] = useState(false);
   const [smsRememberMe, setSmsRememberMe] = useState(false);
+  const [maskedPhone, setMaskedPhone] = useState<string | null>(null);
 
   // Lockout countdown state (shared across OTP tabs)
   const [lockedUntilMs, setLockedUntilMs] = useState<number | null>(null);
@@ -102,7 +103,11 @@ export default function BorrowerLogin() {
   });
 
   const requestSmsOtpMutation = trpc.borrower.requestOtp.useMutation({
-    onSuccess: () => { setSmsSent(true); toast.success("A 6-digit code has been sent to your phone."); },
+    onSuccess: (data) => {
+      setSmsSent(true);
+      setMaskedPhone((data as any).maskedPhone ?? null);
+      toast.success("A 6-digit code has been sent to your phone.");
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -351,7 +356,11 @@ export default function BorrowerLogin() {
                     </form>
                   ) : (
                     <form onSubmit={handleVerifySmsOtp} className="space-y-4">
-                      <p className="text-slate-400 text-sm">A 6-digit code was sent to the phone number on your loan file. It expires in 10 minutes.</p>
+                      {maskedPhone ? (
+                        <p className="text-slate-400 text-sm">Code sent to <span className="font-mono text-slate-300">{maskedPhone}</span>. It expires in 10 minutes.</p>
+                      ) : (
+                        <p className="text-slate-400 text-sm">A 6-digit code was sent to the phone number on your loan file. It expires in 10 minutes.</p>
+                      )}
                       <div>
                         <Label className="text-slate-300">SMS Code</Label>
                         <Input

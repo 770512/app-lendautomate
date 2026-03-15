@@ -168,6 +168,11 @@ function ScorecardEditorDialog({
   const [thresholds, setThresholds] = useState<Thresholds>(() => {
     try { return JSON.parse(scorecard?.thresholds ?? '{"approve":80,"conditional":60}'); } catch { return { approve: 80, conditional: 60 }; }
   });
+  const [alertThresholdPercent, setAlertThresholdPercent] = useState<number | null>(
+    scorecard?.alertThresholdPercent !== undefined && scorecard?.alertThresholdPercent !== null
+      ? parseFloat(String(scorecard.alertThresholdPercent))
+      : null
+  );
 
   const createMut = trpc.creditDecisioning.createScorecard.useMutation();
   const updateMut = trpc.creditDecisioning.updateScorecard.useMutation();
@@ -190,9 +195,9 @@ function ScorecardEditorDialog({
     if (!name.trim()) { toast.error("Scorecard name is required"); return; }
     try {
       if (isEdit && scorecard) {
-        await updateMut.mutateAsync({ id: scorecard.id, name, description, productType, isDefault, rules: rules as Parameters<typeof updateMut.mutateAsync>[0]['rules'], thresholds });
+        await updateMut.mutateAsync({ id: scorecard.id, name, description, productType, isDefault, rules: rules as Parameters<typeof updateMut.mutateAsync>[0]['rules'], thresholds, alertThresholdPercent });
       } else {
-        await createMut.mutateAsync({ name, description, productType, isDefault, rules: rules as Parameters<typeof createMut.mutateAsync>[0]['rules'], thresholds });
+        await createMut.mutateAsync({ name, description, productType, isDefault, rules: rules as Parameters<typeof createMut.mutateAsync>[0]['rules'], thresholds, alertThresholdPercent });
       }
       toast.success(`Scorecard ${isEdit ? "updated" : "created"} successfully`);
       onSaved();
@@ -257,6 +262,26 @@ function ScorecardEditorDialog({
                   <Input type="number" className="h-8" value={thresholds.conditional} disabled />
                   <span className="text-xs text-muted-foreground">%</span>
                 </div>
+              </div>
+            </div>
+            {/* Alert threshold */}
+            <div className="pt-2 border-t border-border/50">
+              <p className="text-xs text-muted-foreground mb-2">Alert loan officer by email when score drops below this threshold. Leave blank to disable.</p>
+              <div className="flex items-center gap-2 max-w-[200px]">
+                <Label className="text-xs text-orange-600 whitespace-nowrap">Alert below</Label>
+                <Input
+                  type="number"
+                  className="h-8"
+                  placeholder="e.g. 40"
+                  value={alertThresholdPercent ?? ""}
+                  min={0}
+                  max={100}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setAlertThresholdPercent(v === "" ? null : parseInt(v) || 0);
+                  }}
+                />
+                <span className="text-xs text-muted-foreground">%</span>
               </div>
             </div>
           </div>

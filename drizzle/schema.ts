@@ -1822,6 +1822,8 @@ export const creditScorecards = mysqlTable("credit_scorecards", {
   rules: text("rules").notNull().default("[]"),
   // Thresholds: {approve: 80, conditional: 60, decline: 0}
   thresholds: text("thresholds").notNull().default('{"approve":80,"conditional":60}'),
+  // Alert threshold: email assigned loan officer when scorePercent drops below this value (null = no alert)
+  alertThresholdPercent: decimal("alertThresholdPercent", { precision: 5, scale: 2 }),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

@@ -3106,3 +3106,8 @@
 - [x] Expose smsOtpEnabled + twilioConfigured in getBranding procedure
 - [x] Add SMS OTP tab to BorrowerLogin (conditionally shown when smsOtpEnabled)
 - [x] Domain monitoring cron: nightly recheck all verified custom domains, mark stale if TXT gone
+
+## Borrower Portal + AI Scoring Sprint 2
+- [x] Stale domain warning badge in BorrowerPortalBranding (already implemented end-to-end)
+- [x] Masked phone hint in BorrowerLogin SMS OTP verify step (e.g. "Code sent to ••• ••• 4321")
+- [x] AI Scoring System: getScoreHistory procedure + ScoreHistoryTimeline, alertThresholdPercent column + email alert, CreditDecisioning editor field

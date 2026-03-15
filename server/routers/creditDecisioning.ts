@@ -140,6 +140,7 @@ export const creditDecisioningRouter = router({
       isDefault: z.boolean().optional(),
       rules: z.array(ruleSchema).optional(),
       thresholds: thresholdsSchema.optional(),
+      alertThresholdPercent: z.number().min(0).max(100).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -164,6 +165,7 @@ export const creditDecisioningRouter = router({
         isDefault: input.isDefault ?? false,
         rules: JSON.stringify(rules),
         thresholds: JSON.stringify(thresholds),
+        alertThresholdPercent: input.alertThresholdPercent !== undefined ? String(input.alertThresholdPercent) : null,
         createdBy: ctx.user.id,
       });
       return { id: result.insertId };
@@ -180,6 +182,7 @@ export const creditDecisioningRouter = router({
       isDefault: z.boolean().optional(),
       rules: z.array(ruleSchema).optional(),
       thresholds: thresholdsSchema.optional(),
+      alertThresholdPercent: z.number().min(0).max(100).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -200,6 +203,7 @@ export const creditDecisioningRouter = router({
       if (input.isDefault !== undefined) updates.isDefault = input.isDefault;
       if (input.rules !== undefined) updates.rules = JSON.stringify(input.rules);
       if (input.thresholds !== undefined) updates.thresholds = JSON.stringify(input.thresholds);
+      if (input.alertThresholdPercent !== undefined) updates.alertThresholdPercent = input.alertThresholdPercent !== null ? String(input.alertThresholdPercent) : null;
 
       await db.update(creditScorecards)
         .set(updates)

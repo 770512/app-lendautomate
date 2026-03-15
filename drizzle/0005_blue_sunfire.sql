@@ -1,0 +1,1 @@
+ALTER TABLE `credit_scorecards` ADD `alertThresholdPercent` decimal(5,2);

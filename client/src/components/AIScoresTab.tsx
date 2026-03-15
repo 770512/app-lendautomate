@@ -21,6 +21,8 @@ import {
   Zap,
   RefreshCw,
   Lock,
+  Clock,
+  User,
 } from "lucide-react";
 import { toast } from "sonner";
 // Mock data will be integrated in next phase
@@ -394,22 +396,9 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
           </Card>
         </TabsContent>
 
-        {/* History Tab - Coming Soon */}
+        {/* History Tab — live timeline from scorecardDecisions */}
         <TabsContent value="history" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Score History Timeline</CardTitle>
-              <CardDescription>Historical score changes coming soon</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  Score history tracking will be available in the next release.
-                </AlertDescription>
-              </Alert>
-            </CardContent>
-          </Card>
+          <ScoreHistoryTimeline dealId={dealId} />
         </TabsContent>
 
         {/* Comparison Tab - Coming Soon */}
@@ -553,5 +542,118 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
         </AlertDescription>
       </Alert>
     </div>
+  );
+}
+
+// ─── Score History Timeline ───────────────────────────────────────────────────
+function ScoreHistoryTimeline({ dealId }: { dealId: number }) {
+  const { data: history, isLoading } = trpc.ai.getScoreHistory.useQuery(
+    { dealId, limit: 20 },
+    { enabled: dealId > 0 }
+  );
+
+  const recommendationColor = (rec: string) => {
+    if (rec === "approve") return "text-green-600 dark:text-green-400";
+    if (rec === "conditional") return "text-yellow-600 dark:text-yellow-400";
+    return "text-red-600 dark:text-red-400";
+  };
+
+  const recommendationBadge = (rec: string): "default" | "secondary" | "destructive" | "outline" => {
+    if (rec === "approve") return "default";
+    if (rec === "conditional") return "secondary";
+    return "destructive";
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader><CardTitle>Score History Timeline</CardTitle></CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {[1, 2, 3].map(i => (
+              <div key={i} className="flex gap-3 animate-pulse">
+                <div className="w-3 h-3 rounded-full bg-muted mt-1 shrink-0" />
+                <div className="flex-1 space-y-1">
+                  <div className="h-4 bg-muted rounded w-1/3" />
+                  <div className="h-3 bg-muted rounded w-1/2" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!history || history.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Score History Timeline</CardTitle>
+          <CardDescription>All scorecard runs for this deal</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              No score history yet. Run the AI scoring engine to generate the first entry.
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Score History Timeline</CardTitle>
+        <CardDescription>{history.length} scorecard run{history.length !== 1 ? "s" : ""} on record</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ol className="relative border-l border-border ml-2 space-y-6">
+          {history.map((entry, idx) => {
+            const isLatest = idx === 0;
+            const dotColor = entry.recommendation === "approve"
+              ? "bg-green-500"
+              : entry.recommendation === "conditional"
+                ? "bg-yellow-500"
+                : "bg-red-500";
+            return (
+              <li key={entry.id} className="ml-4">
+                {/* Timeline dot */}
+                <span className={`absolute -left-1.5 mt-1 w-3 h-3 rounded-full border-2 border-background ${dotColor}`} />
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className={`text-sm font-semibold ${recommendationColor(entry.recommendation)}`}>
+                    {entry.scorePercent.toFixed(1)}%
+                  </span>
+                  <Badge variant={recommendationBadge(entry.recommendation)} className="text-xs capitalize">
+                    {entry.recommendation}
+                  </Badge>
+                  {isLatest && <Badge variant="outline" className="text-xs">Latest</Badge>}
+                  {entry.hardStopTriggered && (
+                    <Badge variant="destructive" className="text-xs">Hard Stop</Badge>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mb-0.5">{entry.scorecardName}</p>
+                {entry.hardStopReason && (
+                  <p className="text-xs text-red-500 mb-0.5">⛔ {entry.hardStopReason}</p>
+                )}
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    {new Date(entry.createdAt).toLocaleString()}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <User className="w-3 h-3" />
+                    {entry.runByName}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </CardContent>
+    </Card>
   );
 }
