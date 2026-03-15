@@ -3118,6 +3118,12 @@ export const lenderNotificationDigestPrefs = mysqlTable("lender_notification_dig
   quietHoursEnabled: tinyint("quietHoursEnabled").default(0).notNull(),
   quietHoursStart: int("quietHoursStart").default(22).notNull(), // 0-23 hour in user's local time
   quietHoursEnd: int("quietHoursEnd").default(8).notNull(),     // 0-23 hour in user's local time
+  /**
+   * Preferred link expiry for shareable fee-analytics links.
+   * 0 = never expires, 1 = 1 day, 7 = 7 days, 30 = 30 days.
+   * NULL means the user has not set a preference (UI falls back to 7).
+   */
+  linkExpiryDays: int("linkExpiryDays"),
   lastDigestSentAt: timestamp("lastDigestSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

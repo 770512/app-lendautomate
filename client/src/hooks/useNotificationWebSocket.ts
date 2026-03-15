@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback } from "react";
 import { io, Socket } from "socket.io-client";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { useAccessToken } from "@/contexts/AuthContext";
 
 export interface WebSocketNotification {
   id: number;
@@ -53,6 +54,10 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
   } = options;
 
   const { user, loading } = useAuth();
+  // Subscribe to the React-state access token so we detect silent refreshes.
+  // When main.tsx calls setLocalAuth() with a new token, this value changes
+  // and the reconnect effect below fires.
+  const accessToken = useAccessToken();
   const socketRef = useRef<Socket | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -66,6 +71,8 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
     }
 
     try {
+      // Always read the freshest token from localStorage at connect time
+      // (the React-state accessToken may be one render behind the storage write).
       const token = localStorage.getItem("ma_access_token");
       if (!token) {
         console.warn("[WebSocket] No auth token available");
@@ -149,8 +156,7 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
     }
   }, []);
 
-  const isConnected = socketRef.current?.connected ?? false;
-
+  // Primary connection lifecycle: connect when user is authenticated, disconnect on unmount.
   useEffect(() => {
     if (enabled && user && !loading) {
       connect();
@@ -160,6 +166,33 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
       disconnect();
     };
   }, [enabled, user, loading, connect, disconnect]);
+
+  // Token-refresh reconnect: when AuthContext issues a new access token (silent
+  // refresh), tear down the current socket and reconnect with the fresh token
+  // so the server's JWT verification does not reject the next handshake.
+  useEffect(() => {
+    if (!enabled || !user || loading) return;
+    if (!accessToken) return;
+
+    const currentSocket = socketRef.current;
+    if (!currentSocket) return; // not yet connected — primary effect will handle it
+
+    // Check whether the socket's auth token matches the new token.
+    // Socket.IO stores the auth object on socket.auth.
+    const socketToken = (currentSocket.auth as { token?: string })?.token;
+    if (socketToken === accessToken) return; // same token, nothing to do
+
+    console.log("[WebSocket] Access token rotated — reconnecting with fresh token");
+    disconnect();
+    // Small delay to let the disconnect propagate before opening a new connection.
+    reconnectTimeoutRef.current = setTimeout(() => {
+      connect();
+    }, 200);
+  // accessToken is the key dependency — fires whenever the token rotates.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken]);
+
+  const isConnected = socketRef.current?.connected ?? false;
 
   return {
     isConnected,

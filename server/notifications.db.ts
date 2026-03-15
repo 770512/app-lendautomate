@@ -162,13 +162,14 @@ export async function getNotificationDigestPrefs(userId: number, tenantId: numbe
 }
 
 /**
- * Update notification digest preferences (digestFrequency + optional quiet hours)
+ * Update notification digest preferences (digestFrequency + optional quiet hours + optional linkExpiryDays)
  */
 export async function updateNotificationDigestPrefs(
   userId: number,
   tenantId: number,
   digestFrequency: "daily" | "weekly" | "disabled",
-  quietHours?: { enabled: boolean; start: number; end: number }
+  quietHours?: { enabled: boolean; start: number; end: number },
+  linkExpiryDays?: number | null
 ) {
   const db = await getDb();
   if (!db) return false;
@@ -182,6 +183,9 @@ export async function updateNotificationDigestPrefs(
       setFields.quietHoursEnabled = quietHours.enabled ? 1 : 0;
       setFields.quietHoursStart = quietHours.start;
       setFields.quietHoursEnd = quietHours.end;
+    }
+    if (linkExpiryDays !== undefined) {
+      setFields.linkExpiryDays = linkExpiryDays;
     }
 
     // Try to update existing prefs
@@ -206,6 +210,7 @@ export async function updateNotificationDigestPrefs(
         quietHoursEnabled: quietHours?.enabled ? 1 : 0,
         quietHoursStart: quietHours?.start ?? 22,
         quietHoursEnd: quietHours?.end ?? 8,
+        linkExpiryDays: linkExpiryDays ?? null,
         createdAt: new Date(),
         updatedAt: new Date(),
       });

@@ -526,9 +526,17 @@ export function NotificationBell() {
   // invalidate the bell queries so snoozed notifications surface without waiting
   // for the 30-second poll interval.
   useNotificationWebSocket({
-    onWake: useCallback(() => {
+    onWake: useCallback((payload) => {
       utils.notificationCenter.getNotificationsFull.invalidate();
       utils.notificationCenter.getUnreadCount.invalidate();
+      // Brief toast so lenders get an immediate visual cue beyond the badge update.
+      const n = payload.count;
+      toast.info(
+        n === 1
+          ? "1 snoozed notification is now available"
+          : `${n} snoozed notifications are now available`,
+        { duration: 4000 }
+      );
     }, [utils]),
   });
 

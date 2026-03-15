@@ -1,0 +1,1 @@
+ALTER TABLE `lender_notification_digest_prefs` ADD `linkExpiryDays` int;

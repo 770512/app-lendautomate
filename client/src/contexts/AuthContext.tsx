@@ -65,6 +65,16 @@ export function useLocalAuth() {
   return useContext(AuthContext);
 }
 
+/**
+ * Returns the current JWT access token from AuthContext.
+ * Components that need to react to token changes (e.g. WebSocket reconnect)
+ * can subscribe to this value — it updates whenever setLocalAuth is called
+ * (i.e. after a silent token refresh).
+ */
+export function useAccessToken(): string | null {
+  return useContext(AuthContext).accessToken;
+}
+
 export function getStoredAccessToken() {
   return localStorage.getItem(ACCESS_TOKEN_KEY);
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
@@ -500,6 +500,35 @@ export default function FeeAnalytics() {
       { startDate: appliedStart, endDate: appliedEnd },
       { staleTime: 60_000, enabled: !!appliedStart }
     );
+
+  // ── Server-side expiry preference ───────────────────────────────────────────
+  // Load the lender's saved expiry preference from the server on mount so it
+  // follows them across devices. Falls back to the localStorage value (already
+  // loaded in the useState initialiser) until the server responds.
+  const notifPrefs = trpc.notificationCenter.getNotificationPreferences.useQuery(undefined, {
+    staleTime: 5 * 60_000,
+  });
+  const updateNotifPrefs = trpc.notificationCenter.updateNotificationPreferences.useMutation();
+
+  // Sync server value into local state once it arrives (only if it differs from
+  // the current local value to avoid a render loop).
+  useEffect(() => {
+    const serverVal = notifPrefs.data?.linkExpiryDays;
+    if (serverVal !== undefined && serverVal !== null && [0, 1, 7, 30].includes(serverVal)) {
+      setExpiryDays(serverVal);
+      try { localStorage.setItem(LS_LINK_EXPIRY_KEY, String(serverVal)); } catch { /* ignore */ }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notifPrefs.data?.linkExpiryDays]);
+
+  const persistExpiryDays = useCallback((days: number) => {
+    setExpiryDays(days);
+    try { localStorage.setItem(LS_LINK_EXPIRY_KEY, String(days)); } catch { /* ignore */ }
+    // Fire-and-forget: persist to server so the preference follows the lender
+    // across devices. We pass the current digestFrequency unchanged.
+    const currentFreq = (notifPrefs.data?.digestFrequency ?? 'disabled') as 'daily' | 'weekly' | 'disabled';
+    updateNotifPrefs.mutate({ digestFrequency: currentFreq, linkExpiryDays: days });
+  }, [notifPrefs.data?.digestFrequency, updateNotifPrefs]);
 
   const alertConfig = trpc.productFeeDefaults.getFeeCollectionAlertThreshold.useQuery();
   const setAlertThreshold = trpc.productFeeDefaults.setFeeCollectionAlertThreshold.useMutation({
@@ -1121,8 +1150,7 @@ export default function FeeAnalytics() {
                   <button
                     key={days}
                     onClick={() => {
-                      setExpiryDays(days);
-                      try { localStorage.setItem(LS_LINK_EXPIRY_KEY, String(days)); } catch { /* ignore */ }
+                      persistExpiryDays(days);
                       setLinkPopoverOpen(false);
                       copyShareableLink(days);
                     }}

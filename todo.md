@@ -3086,3 +3086,8 @@
 - [x] WebSocket push in quiet-hours cron: emit notification:wake after clearing snoozeUntil
 - [x] Expiry selector persistence: read/write feeAnalyticsLinkExpiry in localStorage
 - [x] Live Radix Tooltip on SSE health dot: update timestamp every second while hovering
+
+## Sprint 41 Follow-up Features
+- [x] WebSocket reconnect on token refresh: re-connect socket with fresh token when AuthContext issues a new access token
+- [x] notification:wake toast badge: show "N snoozed notifications are now available" toast on wake event in NotificationBell
+- [x] Server-side expiry preference: DB column + tRPC procedure for feeAnalyticsLinkExpiry; FeeAnalytics reads/writes via server

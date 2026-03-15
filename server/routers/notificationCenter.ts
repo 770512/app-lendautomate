@@ -64,6 +64,9 @@ export const notificationCenterRouter = {
         start: prefs?.quietHoursStart ?? 22,
         end: prefs?.quietHoursEnd ?? 8,
       },
+      // Preferred link expiry for shareable fee-analytics links.
+      // null means the user has not set a preference (UI falls back to 7).
+      linkExpiryDays: prefs?.linkExpiryDays ?? null,
     };
   }),
 
@@ -80,6 +83,9 @@ export const notificationCenterRouter = {
           start: z.number().int().min(0).max(23),
           end: z.number().int().min(0).max(23),
         }).optional(),
+        // Preferred link expiry for shareable fee-analytics links.
+        // 0 = never, 1 = 1 day, 7 = 7 days, 30 = 30 days, null = unset.
+        linkExpiryDays: z.number().int().min(0).max(30).nullable().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -91,7 +97,8 @@ export const notificationCenterRouter = {
         ctx.user.id,
         ctx.user.tenantId,
         freq,
-        input.quietHours
+        input.quietHours,
+        input.linkExpiryDays
       );
       return {
         success: true,
