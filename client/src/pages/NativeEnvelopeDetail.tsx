@@ -89,6 +89,13 @@ export default function NativeEnvelopeDetail() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const exportAuditTrailMutation = trpc.nativeEsign.exportAuditTrailPdf.useMutation({
+    onSuccess: (data) => {
+      toast.success("Audit trail exported!");
+      window.open(data.pdfUrl, "_blank");
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   if (isLoading) {
     return (
@@ -192,9 +199,28 @@ export default function NativeEnvelopeDetail() {
         </Card>
       )}
 
-      {/* Save as Template (completed envelopes only) */}
+      {/* Save as Template + Export Audit Trail (completed envelopes only) */}
       {data.status === "completed" && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 text-muted-foreground"
+            onClick={() =>
+              exportAuditTrailMutation.mutate({
+                envelopeId: data.id,
+                origin: window.location.origin,
+              })
+            }
+            disabled={exportAuditTrailMutation.isPending}
+          >
+            {exportAuditTrailMutation.isPending ? (
+              <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            Export Audit Trail
+          </Button>
           <Button
             variant="outline"
             size="sm"

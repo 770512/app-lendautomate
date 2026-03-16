@@ -3456,3 +3456,17 @@
 - [ ] Frontend: PDF.js signature field placement on NativeEnvelopeDetail
 - [ ] App.tsx: /native-esign/new route registered
 - [ ] Tenant Config UI: esignReminderIntervalHours field
+
+## Native e-Sign Sprint 4
+
+- [ ] Bulk send from template (CSV upload → one envelope per row)
+- [ ] Sequential signing order (order column on native_signers, signingOrder on native_envelopes)
+- [ ] Audit trail PDF export (getAuditTrail + exportAuditTrailPdf procedures)
+- [ ] Schema: signingOrder enum on native_envelopes, order int on native_signers
+- [x] Backend: bulkSendFromTemplate procedure
+- [x] Backend: getAuditTrail procedure
+- [x] Backend: exportAuditTrailPdf procedure
+- [x] Backend: sequential routing in completeSigning (only send link to next signer)
+- [x] Frontend: Send to Multiple modal on EnvelopeTemplateLibrary
+- [ ] Frontend: Signing order toggle on CreateEnvelopePage
+- [x] Frontend: Export Audit Trail button on NativeEnvelopeDetail

@@ -3926,6 +3926,8 @@ export const nativeEnvelopes = mysqlTable("native_envelopes", {
   message: text("message"),
   status: mysqlEnum("status", ["draft", "sent", "in_progress", "completed", "voided"])
     .default("draft").notNull(),
+  routingMode: mysqlEnum("routingMode", ["all_at_once", "sequential"])
+    .default("all_at_once").notNull(),
   signingToken: varchar("signingToken", { length: 128 }).notNull(),
   certificateUrl: text("certificateUrl"),
   documentUrls: json("documentUrls").notNull().$type<Array<{ name: string; s3Key?: string; url: string }>>(),
@@ -4007,7 +4009,7 @@ export const nativeAuditEvents = mysqlTable("native_audit_events", {
   eventType: mysqlEnum("eventType", [
     "envelope_created", "envelope_sent", "signer_viewed", "signer_signed",
     "signer_declined", "field_completed", "envelope_completed",
-    "envelope_voided", "certificate_generated",
+    "envelope_voided", "certificate_generated", "audit_trail_exported",
   ]).notNull(),
   description: text("description"),
   ipAddress: varchar("ipAddress", { length: 64 }),

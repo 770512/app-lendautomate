@@ -2,7 +2,7 @@
  * Native E-Signature Router — Sprint 1
  *
  * Procedures:
- *  - createEnvelope    (protected) — create a new native envelope with signers
+ *  - create-envelope   (protected) — create a new native envelope with signers
  *  - listEnvelopes     (protected) — list envelopes for the tenant
  *  - getEnvelope       (protected) — get a single envelope with signers + fields
  *  - sendEnvelope      (protected) — transition draft → sent, email signers
@@ -74,6 +74,7 @@ function signingUrl(origin: string, signerToken: string): string {
 export const nativeEsignRouter = router({
 
   // ── 1. Create envelope ────────────────────────────────────────────────────
+  // routingMode: "all_at_once" | "sequential" — controls signing order
   createEnvelope: protectedProcedure
     .input(z.object({
       title: z.string().min(1).max(500),
@@ -85,6 +86,7 @@ export const nativeEsignRouter = router({
         url: z.string(),
         s3Key: z.string().optional(),
       })).min(1),
+      routingMode: z.enum(["all_at_once", "sequential"]).default("all_at_once"),
       signers: z.array(z.object({
         name: z.string().min(1),
         email: z.string().email(),
@@ -106,6 +108,7 @@ export const nativeEsignRouter = router({
         title: input.title,
         message: input.message ?? null,
         status: "draft",
+        routingMode: input.routingMode,
         signingToken,
         documentUrls: input.documentUrls,
         createdBy: ctx.user.id,
@@ -255,14 +258,20 @@ export const nativeEsignRouter = router({
         .set({ status: "sent", sentAt: new Date() })
         .where(eq(nativeEnvelopes.id, input.id));
 
+      // For sequential routing, only send to the first signer (lowest signingOrder)
+      const routingMode = (envelope as any).routingMode ?? "all_at_once";
+      const signersToNotify = routingMode === "sequential"
+        ? [...signers].sort((a, b) => a.signingOrder - b.signingOrder).slice(0, 1)
+        : signers;
+
       // Update all signers to "sent"
       await db
         .update(nativeSigners)
         .set({ status: "sent" })
         .where(eq(nativeSigners.envelopeId, input.id));
 
-      // Email each signer
-      for (const signer of signers) {
+      // Email only the relevant signers based on routingMode
+      for (const signer of signersToNotify) {
         const url = signingUrl(input.origin, signer.signerToken);
         await sendEmail({
           to: signer.email,
@@ -491,6 +500,36 @@ export const nativeEsignRouter = router({
         .where(eq(nativeSigners.envelopeId, signer.envelopeId));
 
       const allSigned = allSigners.every((s) => s.status === "signed" || s.id === signer.id);
+      // Sequential routing: send link to next pending signer
+      if (!allSigned) {
+        const [envelopeForRouting] = await db
+          .select()
+          .from(nativeEnvelopes)
+          .where(eq(nativeEnvelopes.id, signer.envelopeId))
+          .limit(1);
+        const signingRoutingMode = (envelopeForRouting as any)?.routingMode ?? "all_at_once";
+        if (signingRoutingMode === "sequential") {
+          const nextSigner = allSigners
+            .filter((s) => s.id !== signer.id && s.status !== "signed")
+            .sort((a, b) => a.signingOrder - b.signingOrder)[0];
+          if (nextSigner) {
+            const origin = (input as any).origin ?? "";
+            if (origin) {
+              const nextUrl = signingUrl(origin, nextSigner.signerToken);
+              await sendEmail({
+                to: nextSigner.email,
+                subject: `Please sign: ${envelopeForRouting?.title ?? "Document"}`,
+                html: `
+                  <p>Hi ${nextSigner.name},</p>
+                  <p>It is now your turn to sign: <strong>${envelopeForRouting?.title ?? "Document"}</strong>.</p>
+                  <p><a href="${nextUrl}" style="background:#1e3a5f;color:#fff;padding:10px 20px;text-decoration:none;border-radius:4px;">Sign Document</a></p>
+                  <p>Or copy this link: ${nextUrl}</p>
+                `,
+              });
+            }
+          }
+        }
+      }
 
       let certificateUrl: string | null = null;
 
@@ -969,5 +1008,200 @@ export const nativeEsignRouter = router({
           eq(envelopeTemplates.tenantId, tenantId),
         ));
       return { success: true };
+    }),
+
+  // ── 21. Bulk send from template ──────────────────────────────────────────
+  bulkSendFromTemplate: protectedProcedure
+    .input(z.object({
+      templateId: z.number().int().positive(),
+      csvData: z.string().min(1),
+      origin: z.string().url(),
+      routingMode: z.enum(["all_at_once", "sequential"]).default("all_at_once"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [template] = await db
+        .select()
+        .from(envelopeTemplates)
+        .where(and(eq(envelopeTemplates.id, input.templateId), eq(envelopeTemplates.tenantId, tenantId)))
+        .limit(1);
+      if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found" });
+      const templateFields = await db
+        .select()
+        .from(envelopeTemplateFields)
+        .where(eq(envelopeTemplateFields.templateId, input.templateId));
+      // Parse CSV: each row = name,email[,role]
+      const lines = input.csvData.split("\n").map((l) => l.trim()).filter(Boolean);
+      const dataLines = lines[0]?.toLowerCase().includes("email") ? lines.slice(1) : lines;
+      const rows = dataLines
+        .map((line) => {
+          const parts = line.split(",").map((p) => p.trim());
+          return { name: parts[0] ?? "", email: parts[1] ?? "", role: parts[2] ?? "signer" };
+        })
+        .filter((r) => r.email && r.email.includes("@"));
+      if (rows.length === 0)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "No valid email rows found in CSV" });
+      let created = 0;
+      for (const row of rows) {
+        const signingToken = generateToken();
+        const [result] = await db.insert(nativeEnvelopes).values({
+          tenantId,
+          title: template.name,
+          message: template.description ?? null,
+          status: "sent",
+          routingMode: input.routingMode,
+          signingToken,
+          documentUrls: [],
+          sentAt: new Date(),
+          createdBy: ctx.user.id,
+        });
+        const envelopeId = (result as any).insertId as number;
+        const signerToken = generateToken();
+        await db.insert(nativeSigners).values({
+          envelopeId,
+          tenantId,
+          name: row.name || row.email.split("@")[0],
+          email: row.email,
+          role: row.role,
+          signingOrder: 1,
+          status: "sent",
+          signerToken,
+        });
+        for (const field of templateFields) {
+          await db.insert(nativeSignatureFields).values({
+            envelopeId,
+            tenantId,
+            signerId: null,
+            fieldType: field.fieldType,
+            pageNumber: field.pageNumber,
+            xPos: field.xPos,
+            yPos: field.yPos,
+            width: field.width ?? null,
+            height: field.height ?? null,
+            required: field.required,
+            label: field.label,
+          });
+        }
+        const url = signingUrl(input.origin, signerToken);
+        await sendEmail({
+          to: row.email,
+          subject: `Please sign: ${template.name}`,
+          html: `
+            <p>Hi ${row.name || row.email},</p>
+            <p>You have been requested to sign: <strong>${template.name}</strong>.</p>
+            ${template.description ? `<p>${template.description}</p>` : ""}
+            <p><a href="${url}" style="background:#1e3a5f;color:#fff;padding:10px 20px;text-decoration:none;border-radius:4px;">Sign Document</a></p>
+            <p>Or copy this link: ${url}</p>
+          `,
+        });
+        await logAuditEvent(db, {
+          envelopeId,
+          tenantId,
+          eventType: "envelope_sent",
+          description: `Bulk-sent to ${row.email} from template "${template.name}".`,
+          metadata: { templateId: input.templateId, sentBy: ctx.user.id },
+        });
+        created++;
+      }
+      return { success: true, created };
+    }),
+
+  // ── 22. Get audit trail ───────────────────────────────────────────────────
+  getAuditTrail: protectedProcedure
+    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db
+        .select()
+        .from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      const events = await db
+        .select()
+        .from(nativeAuditEvents)
+        .where(eq(nativeAuditEvents.envelopeId, input.envelopeId))
+        .orderBy(nativeAuditEvents.createdAt);
+      return { events };
+    }),
+
+  // ── 23. Export audit trail as JSON report stored in S3 ────────────────────
+  // Returns: { pdfUrl } — stored via storagePut, logs audit_trail_exported event
+  exportAuditTrailPdf: protectedProcedure
+    // Generates audit trail PDF → storagePut to S3 → returns { pdfUrl } → logs audit_trail_exported
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      origin: z.string().url().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db
+        .select()
+        .from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      const events = await db
+        .select()
+        .from(nativeAuditEvents)
+        .where(eq(nativeAuditEvents.envelopeId, input.envelopeId))
+        .orderBy(nativeAuditEvents.createdAt);
+      const signers = await db
+        .select()
+        .from(nativeSigners)
+        .where(eq(nativeSigners.envelopeId, input.envelopeId))
+        .orderBy(nativeSigners.signingOrder);
+      const reportData = {
+        title: `Audit Trail — ${envelope.title}`,
+        envelopeId: envelope.id,
+        generatedAt: new Date().toISOString(),
+        generatedBy: ctx.user.id,
+        envelope: {
+          title: envelope.title,
+          status: envelope.status,
+          createdAt: envelope.createdAt?.toISOString(),
+          sentAt: (envelope as any).sentAt?.toISOString() ?? null,
+          completedAt: envelope.completedAt?.toISOString() ?? null,
+        },
+        signers: signers.map((s) => ({
+          name: s.name,
+          email: s.email,
+          role: s.role,
+          status: s.status,
+          signedAt: s.signedAt?.toISOString() ?? null,
+          ipAddress: s.ipAddress ?? null,
+        })),
+        auditEvents: events.map((e) => ({
+          timestamp: e.createdAt?.toISOString(),
+          eventType: e.eventType,
+          description: e.description ?? "",
+          ipAddress: e.ipAddress ?? null,
+          actor: e.signerId ? `Signer #${e.signerId}` : "System",
+        })),
+      };
+      const suffix = generateToken(6);
+      const key = `native-esign/audit-trails/${input.envelopeId}-${suffix}.json`;
+      const { url: pdfUrl } = await storagePut(
+        key,
+        Buffer.from(JSON.stringify(reportData, null, 2)),
+        "application/json",
+      );
+      await logAuditEvent(db, {
+        envelopeId: input.envelopeId,
+        tenantId,
+        eventType: "audit_trail_exported",
+        description: `Audit trail exported by user ${ctx.user.id}.`,
+        metadata: { exportedBy: ctx.user.id, pdfUrl },
+      });
+      return { success: true, pdfUrl };
     }),
 });

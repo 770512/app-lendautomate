@@ -1,0 +1,2 @@
+ALTER TABLE `native_audit_events` MODIFY COLUMN `eventType` enum('envelope_created','envelope_sent','signer_viewed','signer_signed','signer_declined','field_completed','envelope_completed','envelope_voided','certificate_generated','audit_trail_exported') NOT NULL;--> statement-breakpoint
+ALTER TABLE `native_envelopes` ADD `routingMode` enum('all_at_once','sequential') DEFAULT 'all_at_once' NOT NULL;

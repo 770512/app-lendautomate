@@ -24,6 +24,24 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   LayoutTemplate,
   Plus,
   Trash2,
@@ -32,6 +50,8 @@ import {
   FileText,
   ArrowLeft,
   Loader2,
+  Send,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -173,20 +193,31 @@ export default function EnvelopeTemplateLibrary() {
                   Created {new Date(tpl.createdAt).toLocaleDateString()}
                 </p>
 
-                {/* Use template button */}
-                <Button
-                  className="w-full gap-2"
-                  size="sm"
-                  onClick={() => handleUseTemplate(tpl.id, tpl.name)}
-                  disabled={createFromTemplate.isPending}
-                >
-                  {createFromTemplate.isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
-                  Use This Template
-                </Button>
+                {/* Action buttons */}
+                <div className="flex flex-col gap-2">
+                  <Button
+                    className="w-full gap-2"
+                    size="sm"
+                    onClick={() => handleUseTemplate(tpl.id, tpl.name)}
+                    disabled={createFromTemplate.isPending}
+                  >
+                    {createFromTemplate.isPending ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5" />
+                    )}
+                    Use This Template
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full gap-2"
+                    size="sm"
+                    onClick={() => { setBulkSendId(tpl.id); setBulkSendName(tpl.name); }}
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Send to Multiple
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}
@@ -214,6 +245,63 @@ export default function EnvelopeTemplateLibrary() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Bulk Send Dialog */}
+      <Dialog open={bulkSendId !== null} onOpenChange={(open) => !open && setBulkSendId(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Upload className="w-4 h-4" />
+              Send to Multiple — {bulkSendName}
+            </DialogTitle>
+            <DialogDescription>
+              Paste a CSV with one recipient per line. Format: <code className="bg-muted px-1 rounded text-xs">name,email[,role]</code>
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label>CSV Data</Label>
+              <Textarea
+                placeholder={"Alice Smith,alice@example.com,borrower\nBob Jones,bob@example.com"}
+                value={csvData}
+                onChange={(e) => setCsvData(e.target.value)}
+                rows={6}
+                className="font-mono text-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                Header row (name,email,role) is optional and will be skipped automatically.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Signing Order</Label>
+              <Select value={bulkRoutingMode} onValueChange={(v) => setBulkRoutingMode(v as "all_at_once" | "sequential")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all_at_once">All at once (parallel)</SelectItem>
+                  <SelectItem value="sequential">Sequential (one by one)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkSendId(null)}>Cancel</Button>
+            <Button
+              onClick={handleBulkSend}
+              disabled={!csvData.trim() || bulkSendFromTemplate.isPending}
+              className="gap-2"
+            >
+              {bulkSendFromTemplate.isPending ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              Send Envelopes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

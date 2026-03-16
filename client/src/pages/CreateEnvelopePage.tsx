@@ -76,6 +76,7 @@ export default function CreateEnvelopePage() {
     { id: crypto.randomUUID(), name: "", email: "", role: "signer", signingOrder: 1 },
   ]);
 
+  const [routingMode, setRoutingMode] = useState<"all_at_once" | "sequential">("all_at_once");
   // Created envelope id (after step 1 mutation)
   const [envelopeId, setEnvelopeId] = useState<number | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -137,6 +138,7 @@ export default function CreateEnvelopePage() {
           const result = await createEnvelope.mutateAsync({
             title: title.trim(),
             message: message.trim() || undefined,
+            routingMode,
             documentUrls: [],
             signers: [],
           });
@@ -318,6 +320,35 @@ export default function CreateEnvelopePage() {
               <p className="text-xs text-muted-foreground text-right">
                 {message.length}/2000
               </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Signing Order</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRoutingMode("all_at_once")}
+                  className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors ${
+                    routingMode === "all_at_once"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary"
+                      : "border-border hover:border-muted-foreground/50"
+                  }`}
+                >
+                  <span className="text-sm font-medium">All at once</span>
+                  <span className="text-xs text-muted-foreground">All signers receive links simultaneously</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoutingMode("sequential")}
+                  className={`flex flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors ${
+                    routingMode === "sequential"
+                      ? "border-primary bg-primary/5 ring-1 ring-primary"
+                      : "border-border hover:border-muted-foreground/50"
+                  }`}
+                >
+                  <span className="text-sm font-medium">Sequential</span>
+                  <span className="text-xs text-muted-foreground">Signer 2 gets link after Signer 1 completes</span>
+                </button>
+              </div>
             </div>
           </div>
         )}

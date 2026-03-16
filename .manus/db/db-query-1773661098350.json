@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `native_audit_events` MODIFY COLUMN `eventType` enum('envelope_created','envelope_sent','signer_viewed','signer_signed','signer_declined','field_completed','envelope_completed','envelope_voided','certificate_generated','audit_trail_exported') NOT NULL;\nALTER TABLE `native_envelopes` ADD `routingMode` enum('all_at_once','sequential') DEFAULT 'all_at_once' NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `native_audit_events` MODIFY COLUMN `eventType` enum('envelope_created','envelope_sent','signer_viewed','signer_signed','signer_declined','field_completed','envelope_completed','envelope_voided','certificate_generated','audit_trail_exported') NOT NULL;\nALTER TABLE `native_envelopes` ADD `routingMode` enum('all_at_once','sequential') DEFAULT 'all_at_once' NOT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2123
+}
