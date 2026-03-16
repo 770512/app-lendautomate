@@ -2,7 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { taxForms, loans, paymentTransactions, tenantSettings, deals } from "../../drizzle/schema";
+import { taxForms, loans, paymentTransactions, tenantSettings, deals, fireSubmissions } from "../../drizzle/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -938,6 +938,21 @@ export const taxFormsRouter = router({
           eq(taxForms.formType, input.formType),
         ));
 
+      // Auto-create a FIRE submission tracking record
+      const [subResult] = await db.insert(fireSubmissions).values({
+        tenantId,
+        taxYear:         input.taxYear,
+        formType:        input.formType,
+        recordCount:     totalBRecords,
+        isTest:          input.isTest,
+        transmitterTin:  input.transmitterTin,
+        transmitterName: input.transmitterName,
+        filename,
+        exportedBy:      ctx.user.id,
+        status:          "pending",
+      });
+      const submissionId = (subResult as any).insertId as number;
+
       return {
         filename,
         content: fileContent,
@@ -946,6 +961,7 @@ export const taxFormsRouter = router({
         formCount: forms.length,
         isTest: input.isTest,
         exportedAt: new Date().toISOString(),
+        submissionId,
       };
     }),
 

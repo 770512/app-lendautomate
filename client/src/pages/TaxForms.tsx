@@ -42,6 +42,10 @@ import {
   Send,
   GitBranch,
   ArrowRight,
+  Clock,
+  XCircle,
+  CheckCheck,
+  Inbox,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -74,6 +78,129 @@ type TaxForm = {
   createdAt: Date;
   filedAt?: Date | null;
 };
+
+// ─── FIRE Submission Status Badge ────────────────────────────────────────────
+function FireStatusBadge({ status }: { status: string }) {
+  const map: Record<string, { label: string; className: string; icon: React.ReactNode }> = {
+    pending:      { label: "Pending",      className: "bg-yellow-100 text-yellow-800 border-yellow-200",  icon: <Clock className="h-3 w-3" /> },
+    accepted:     { label: "Accepted",     className: "bg-green-100 text-green-800 border-green-200",    icon: <CheckCircle className="h-3 w-3" /> },
+    rejected:     { label: "Rejected",     className: "bg-red-100 text-red-800 border-red-200",          icon: <XCircle className="h-3 w-3" /> },
+    acknowledged: { label: "Acknowledged", className: "bg-blue-100 text-blue-800 border-blue-200",      icon: <CheckCheck className="h-3 w-3" /> },
+  };
+  const cfg = map[status] ?? { label: status, className: "bg-gray-100 text-gray-700 border-gray-200", icon: null };
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs font-medium ${cfg.className}`}>
+      {cfg.icon}{cfg.label}
+    </span>
+  );
+}
+
+// ─── Update Status Dialog ─────────────────────────────────────────────────────
+function UpdateFireStatusDialog({
+  submission,
+  onClose,
+  onSuccess,
+}: {
+  submission: { id: number; status: string; formType: string; taxYear: number; filename: string } | null;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [newStatus, setNewStatus] = useState<"accepted" | "rejected" | "acknowledged">("accepted");
+  const [confirmationNumber, setConfirmationNumber] = useState("");
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const updateStatus = trpc.fireSubmissions.updateStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Submission status updated");
+      onSuccess();
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (!submission) return null;
+
+  return (
+    <Dialog open={!!submission} onOpenChange={() => onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Update FIRE Submission Status</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2 text-sm">
+          <div className="p-3 bg-muted rounded space-y-1">
+            <div><span className="text-muted-foreground">File:</span> <span className="font-mono text-xs">{submission.filename}</span></div>
+            <div><span className="text-muted-foreground">Form:</span> {submission.formType} — {submission.taxYear}</div>
+            <div><span className="text-muted-foreground">Current Status:</span> <FireStatusBadge status={submission.status} /></div>
+          </div>
+          <div>
+            <Label className="text-xs">New Status</Label>
+            <Select value={newStatus} onValueChange={(v) => setNewStatus(v as any)}>
+              <SelectTrigger className="mt-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="accepted">Accepted by IRS</SelectItem>
+                <SelectItem value="rejected">Rejected by IRS</SelectItem>
+                <SelectItem value="acknowledged">Acknowledged (no action needed)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {newStatus === "accepted" && (
+            <div>
+              <Label className="text-xs">IRS Confirmation Number <span className="text-red-500">*</span></Label>
+              <Input
+                className="mt-1 font-mono"
+                placeholder="e.g. 0123456789"
+                maxLength={50}
+                value={confirmationNumber}
+                onChange={(e) => setConfirmationNumber(e.target.value)}
+              />
+            </div>
+          )}
+          {newStatus === "rejected" && (
+            <div>
+              <Label className="text-xs">Rejection Reason <span className="text-red-500">*</span></Label>
+              <Textarea
+                className="mt-1 text-xs"
+                placeholder="Describe the IRS rejection reason…"
+                rows={3}
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+              />
+            </div>
+          )}
+          <div>
+            <Label className="text-xs">Internal Notes (optional)</Label>
+            <Textarea
+              className="mt-1 text-xs"
+              placeholder="Any follow-up notes…"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => updateStatus.mutate({
+              id: submission.id,
+              status: newStatus,
+              confirmationNumber: newStatus === "accepted" ? confirmationNumber : undefined,
+              rejectionReason:    newStatus === "rejected" ? rejectionReason : undefined,
+              notes: notes || undefined,
+            })}
+            disabled={updateStatus.isPending}
+          >
+            {updateStatus.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : null}
+            Update Status
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ─── IRS FIRE Export Dialog ──────────────────────────────────────────────────
 function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClose: () => void; defaultYear: number }) {
@@ -710,9 +837,20 @@ export default function TaxForms() {
   const [previewForm, setPreviewForm] = useState<TaxForm | null>(null);
   const [showIRSExport, setShowIRSExport] = useState(false);
   const [correctionForm, setCorrectionForm] = useState<TaxForm | null>(null);
+  const [updateStatusSub, setUpdateStatusSub] = useState<{ id: number; status: string; formType: string; taxYear: number; filename: string } | null>(null);
+  const [activeTab, setActiveTab] = useState<"forms" | "submissions">("forms");
 
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: 5 }, (_, i) => String(currentYear - 1 - i));
+
+  const { data: submissions = [], refetch: refetchSubmissions } = trpc.fireSubmissions.list.useQuery({
+    taxYear: taxYear !== "all" ? parseInt(taxYear) : undefined,
+  });
+
+  const deleteSubmission = trpc.fireSubmissions.delete.useMutation({
+    onSuccess: () => { toast.success("Submission record deleted"); refetchSubmissions(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: forms = [], refetch, isLoading } = trpc.taxForms.list.useQuery({
     taxYear: taxYear !== "all" ? parseInt(taxYear) : undefined,
@@ -827,6 +965,31 @@ export default function TaxForms() {
         </Card>
       </div>
 
+      {/* Tab Switcher */}
+      <div className="flex gap-1 border-b">
+        <button
+          onClick={() => setActiveTab("forms")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "forms" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <FileText className="h-4 w-4 inline mr-1.5" />Tax Forms
+        </button>
+        <button
+          onClick={() => setActiveTab("submissions")}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "submissions" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"
+          }`}
+        >
+          <Inbox className="h-4 w-4 inline mr-1.5" />FIRE Submissions
+          {submissions.filter(s => s.status === "pending").length > 0 && (
+            <span className="ml-1.5 inline-flex items-center justify-center h-4 w-4 rounded-full bg-yellow-500 text-white text-[10px] font-bold">
+              {submissions.filter(s => s.status === "pending").length}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* Filters */}
       <div className="flex gap-3 items-center">
         <Select value={taxYear} onValueChange={setTaxYear}>
@@ -851,8 +1014,99 @@ export default function TaxForms() {
         </Select>
       </div>
 
-      {/* Table */}
-      <Card>
+      {/* FIRE Submissions Table */}
+      {activeTab === "submissions" && (
+        <Card>
+          <CardContent className="p-0">
+            {submissions.length === 0 ? (
+              <div className="p-12 text-center">
+                <Inbox className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+                <div className="font-medium">No FIRE submissions yet</div>
+                <div className="text-sm text-muted-foreground mt-1">
+                  Submissions are created automatically when you export to IRS FIRE format.
+                </div>
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Filename</TableHead>
+                    <TableHead>Form / Year</TableHead>
+                    <TableHead>Records</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Submitted</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Confirmation #</TableHead>
+                    <TableHead>Exported By</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {submissions.map((sub) => (
+                    <TableRow key={sub.id}>
+                      <TableCell className="font-mono text-xs max-w-[180px] truncate" title={sub.filename}>{sub.filename}</TableCell>
+                      <TableCell>
+                        <span className="font-medium">{sub.formType}</span>
+                        <span className="text-muted-foreground ml-1">— {sub.taxYear}</span>
+                      </TableCell>
+                      <TableCell>{sub.recordCount}</TableCell>
+                      <TableCell>
+                        {sub.isTest ? (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-orange-100 text-orange-700 border border-orange-200">TEST</span>
+                        ) : (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-700 border border-blue-200">PROD</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {new Date(sub.submittedAt).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell><FireStatusBadge status={sub.status} /></TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {sub.confirmationNumber ?? <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell className="text-xs">{sub.exportedByName ?? "—"}</TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex gap-1 justify-end">
+                          {sub.status !== "acknowledged" && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setUpdateStatusSub(sub as any)}
+                              title="Update Status"
+                            >
+                              <RefreshCw className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {sub.status === "pending" && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => deleteSubmission.mutate({ id: sub.id })}
+                              title="Delete"
+                            >
+                              <Trash2 className="h-4 w-4 text-red-500" />
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {activeTab === "submissions" && submissions.some(s => s.status === "rejected") && (
+        <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-800">
+          <XCircle className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>You have rejected FIRE submissions. Review the rejection reasons and re-export corrected files to the IRS FIRE system.</span>
+        </div>
+      )}
+
+      {/* Tax Forms Table */}
+      {activeTab === "forms" && <Card>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="p-8 text-center text-muted-foreground">Loading tax forms…</div>
@@ -947,8 +1201,7 @@ export default function TaxForms() {
             </Table>
           )}
         </CardContent>
-      </Card>
-
+      </Card>}
       {/* IRS disclaimer */}
       <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -966,6 +1219,11 @@ export default function TaxForms() {
       <PreviewDialog form={previewForm} onClose={() => setPreviewForm(null)} />
       <IRSExportDialog open={showIRSExport} onClose={() => setShowIRSExport(false)} defaultYear={currentYear - 1} />
       <CorrectionDialog form={correctionForm} onClose={() => setCorrectionForm(null)} onSuccess={() => refetch()} />
+      <UpdateFireStatusDialog
+        submission={updateStatusSub}
+        onClose={() => setUpdateStatusSub(null)}
+        onSuccess={() => refetchSubmissions()}
+      />
     </div>
   );
 }

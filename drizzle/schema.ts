@@ -4118,3 +4118,36 @@ export const envelopeTemplateFields = mysqlTable("envelope_template_fields", {
 ]);
 export type EnvelopeTemplateField = typeof envelopeTemplateFields.$inferSelect;
 export type InsertEnvelopeTemplateField = typeof envelopeTemplateFields.$inferInsert;
+
+// ─── FIRE Submissions ──────────────────────────────────────────────────────────
+export const fireSubmissions = mysqlTable("fire_submissions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  taxYear: int("taxYear").notNull(),
+  formType: mysqlEnum("formType", ["1098", "1099-INT"]).notNull(),
+  // Submission metadata
+  submittedAt: timestamp("submittedAt").defaultNow().notNull(),
+  status: mysqlEnum("status", ["pending", "accepted", "rejected", "acknowledged"]).default("pending").notNull(),
+  confirmationNumber: varchar("confirmationNumber", { length: 50 }),
+  rejectionReason: text("rejectionReason"),
+  acknowledgedAt: timestamp("acknowledgedAt"),
+  // Export details
+  recordCount: int("recordCount").notNull(),
+  isTest: boolean("isTest").default(false).notNull(),
+  transmitterTin: varchar("transmitterTin", { length: 9 }).notNull(),
+  transmitterName: varchar("transmitterName", { length: 255 }).notNull(),
+  filename: varchar("filename", { length: 255 }).notNull(),
+  // Audit
+  exportedBy: int("exportedBy").references(() => users.id),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_fire_sub_tenantId").on(t.tenantId),
+  index("idx_fire_sub_taxYear").on(t.taxYear),
+  index("idx_fire_sub_formType").on(t.formType),
+  index("idx_fire_sub_status").on(t.status),
+  index("idx_fire_sub_exportedBy").on(t.exportedBy),
+]);
+export type FireSubmission = typeof fireSubmissions.$inferSelect;
+export type InsertFireSubmission = typeof fireSubmissions.$inferInsert;

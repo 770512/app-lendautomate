@@ -3583,3 +3583,25 @@
 - [x] Frontend: LoanDetail Tax tab — one-click Generate 1098 button in header when no form exists
 - [x] Tests: 118 new tests (AB–AK) covering schema, all 4 new procedures, both new dialogs, LoanDetail widget, Pub 1220 compliance
 - [x] All 256 tax module tests passing
+
+## FIRE Submissions Tracking
+
+- [ ] Schema: fireSubmissions table (id, tenantId, taxYear, formType, submittedAt, status, confirmationNumber, recordCount, isTest, notes, exportedBy, rejectionReason, acknowledgedAt)
+- [ ] Migration: apply via webdev_execute_sql
+- [ ] Backend: fireSubmissionsRouter with list, create, updateStatus, delete, get procedures
+- [ ] Backend: wire exportToIRS to auto-create a fireSubmissions record on each export
+- [ ] Frontend: FIRE Submissions tab on Tax Forms page with status badges and update dialog
+- [ ] Frontend: updateStatus dialog (pending → accepted/rejected, confirmation number input)
+- [ ] Tests: comprehensive test suite for schema, all procedures, and UI wiring
+
+## FIRE Submissions Tracking (Sprint 6)
+- [x] fire_submissions table with status, confirmationNumber, rejectionReason, acknowledgedAt, isTest, transmitterTin/Name, filename, exportedBy, notes
+- [x] 5 indexes on fire_submissions (tenantId, taxYear, formType, status, exportedBy)
+- [x] FireSubmissions router: list (with user join), get, create, updateStatus, delete, getSummary
+- [x] exportToIRS auto-creates fireSubmissions record on every export
+- [x] Business rules: acknowledged guard, confirmation required for accept, reason required for reject, audit trail (no delete of accepted/rejected)
+- [x] FIRE Submissions tab on TaxForms page with history table, status badges, TEST/PROD badges
+- [x] UpdateFireStatusDialog with conditional fields (confirmationNumber, rejectionReason, notes)
+- [x] Rejection warning banner when rejected submissions exist
+- [x] 113 tests in fire-submissions.test.ts (sections A-P)
+- [x] 369 total tests passing (256 tax-forms + 113 fire-submissions)

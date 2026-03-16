@@ -14,6 +14,7 @@ import { esignRouter } from "./routers/esign";
 import { creditBureauRouter } from "./routers/creditBureau";
 import { docTemplatesRouter } from "./routers/docTemplates";
 import { taxFormsRouter } from "./routers/taxForms";
+import { fireSubmissionsRouter } from "./routers/fireSubmissions";
 import { scheduledReportsRouter } from "./routers/scheduledReports";
 import { collectionsRouter } from "./routers/collections";
 import { creditDecisioningRouter } from "./routers/creditDecisioning";
@@ -1269,6 +1270,7 @@ export const appRouter = router({
   creditBureau: creditBureauRouter,
   docTemplates: docTemplatesRouter,
   taxForms: taxFormsRouter,
+  fireSubmissions: fireSubmissionsRouter,
   scheduledReports: scheduledReportsRouter,
   collections: collectionsRouter,
   creditDecisioning: creditDecisioningRouter,
