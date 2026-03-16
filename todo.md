@@ -3605,3 +3605,17 @@
 - [x] Rejection warning banner when rejected submissions exist
 - [x] 113 tests in fire-submissions.test.ts (sections A-P)
 - [x] 369 total tests passing (256 tax-forms + 113 fire-submissions)
+
+## Sprint 7 — UX Improvements
+- [ ] Bulk mark-filed prompt after FIRE export (one-click mark all exported forms as filed)
+- [ ] Correction reason templates dropdown in CorrectionDialog
+- [ ] FIRE status widget on Dashboard (pending/rejected counts + deep link)
+
+## Sprint 7 — Bulk Mark-Filed, Correction Templates, Dashboard FIRE Widget
+- [x] batchMarkFiled procedure (mark list of form IDs as filed in one call, tenant-isolated, skips already-filed)
+- [x] exportToIRS now returns formIds array alongside formCount
+- [x] IRSExportDialog: post-export bulk mark-filed prompt (FIRE File Generated heading, Skip for Now, markFiledDone confirmation)
+- [x] CorrectionDialog: CORRECTION_REASON_TEMPLATES dropdown (7 templates incl. Incorrect TIN, Wrong interest amount, Wrong property address, Payment reversal, Duplicate form)
+- [x] Dashboard FIRE Submissions Status Widget (pending/rejected counts, red/amber color scheme, Review deep link)
+- [x] TaxForms ?tab=fire-submissions deep link support from Dashboard widget
+- [x] 55 new tests (sections AL-AP), 424 total passing

@@ -48,7 +48,8 @@ import {
   Inbox,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
-import { HelpSection } from '@/components/HelpSection';;
+import { HelpSection } from '@/components/HelpSection';
+import { useLocation } from 'wouter';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type TaxForm = {
@@ -203,6 +204,19 @@ function UpdateFireStatusDialog({
 }
 
 // ─── IRS FIRE Export Dialog ──────────────────────────────────────────────────
+// IRS correction reason templates
+const CORRECTION_REASON_TEMPLATES = [
+  { label: "Select a template (optional)…", value: "" },
+  { label: "Incorrect TIN", value: "Incorrect taxpayer identification number (TIN) was reported on the original form. Corrected TIN is now reflected." },
+  { label: "Wrong interest amount", value: "The interest amount reported was incorrect due to a payment reversal or data entry error. Corrected amount reflects actual payments received." },
+  { label: "Wrong property address", value: "The property address reported on the original form was incorrect. The correct address is now reflected." },
+  { label: "Wrong outstanding principal", value: "The outstanding principal balance reported was incorrect. The correct balance as of January 1 of the tax year is now reflected." },
+  { label: "Wrong origination date", value: "The mortgage origination date reported was incorrect. The correct date is now reflected." },
+  { label: "Wrong borrower name", value: "The borrower name reported was incorrect due to a data entry error. The correct name is now reflected." },
+  { label: "Duplicate form filed", value: "A duplicate form was filed in error. This correction voids the duplicate and reflects the correct amounts." },
+  { label: "Payment reversal after filing", value: "A payment reversal occurred after the original form was filed, reducing the total interest paid. Corrected amounts reflect the net interest received." },
+];
+
 function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClose: () => void; defaultYear: number }) {
   const [formType, setFormType] = useState<"1098" | "1099-INT">("1098");
   const [taxYear, setTaxYear] = useState(String(defaultYear));
@@ -212,9 +226,24 @@ function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClos
   const [contactPhone, setContactPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [isTest, setIsTest] = useState(true);
+  // Post-export bulk mark-filed state
+  const [exportResult, setExportResult] = useState<{ formIds: number[]; formCount: number; filename: string; isTest: boolean } | null>(null);
+  const [markFiledDone, setMarkFiledDone] = useState(false);
+
+  const utils = trpc.useUtils();
+
+  const batchMarkFiled = trpc.taxForms.batchMarkFiled.useMutation({
+    onSuccess: (result) => {
+      setMarkFiledDone(true);
+      toast.success(`${result.updated} form${result.updated !== 1 ? "s" : ""} marked as filed${result.skipped > 0 ? ` (${result.skipped} already filed)` : ""}`);
+      utils.taxForms.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const exportMutation = trpc.taxForms.exportToIRS.useMutation({
     onSuccess: (result) => {
+      // Trigger browser download
       const blob = new Blob([result.content], { type: "text/plain" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -223,7 +252,8 @@ function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClos
       a.click();
       URL.revokeObjectURL(url);
       toast.success(`Exported ${result.recordCount} records (${result.isTest ? "TEST" : "PRODUCTION"} file)`);
-      onClose();
+      // Show post-export bulk mark-filed prompt
+      setExportResult({ formIds: result.formIds, formCount: result.formCount, filename: result.filename, isTest: result.isTest });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -249,8 +279,65 @@ function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClos
     });
   };
 
+  const handleClose = () => {
+    setExportResult(null);
+    setMarkFiledDone(false);
+    onClose();
+  };
+
+  // ── Post-export: Bulk Mark Filed prompt ──────────────────────────────────────
+  if (exportResult) {
+    return (
+      <Dialog open={open} onOpenChange={handleClose}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle className="h-4 w-4 text-green-600" />
+              FIRE File Generated
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="p-3 bg-green-50 border border-green-200 rounded text-xs text-green-800">
+              <p className="font-semibold mb-1">File downloaded: <span className="font-mono">{exportResult.filename}</span></p>
+              <p>{exportResult.formCount} form{exportResult.formCount !== 1 ? "s" : ""} included &mdash; {exportResult.isTest ? "TEST submission" : "PRODUCTION submission"}.</p>
+            </div>
+            {!markFiledDone ? (
+              <div className="p-3 bg-blue-50 border border-blue-200 rounded space-y-3">
+                <p className="text-sm font-semibold text-blue-900">Mark all exported forms as Filed?</p>
+                <p className="text-xs text-blue-700">
+                  Once you have successfully submitted this file to the IRS FIRE system, mark all {exportResult.formCount} exported form{exportResult.formCount !== 1 ? "s" : ""} as <strong>Filed</strong> in one click. This updates their status and records the filed date.
+                </p>
+                <div className="flex gap-2 justify-end">
+                  <Button variant="outline" size="sm" onClick={handleClose}>Skip for Now</Button>
+                  <Button
+                    size="sm"
+                    className="bg-blue-600 hover:bg-blue-700"
+                    onClick={() => batchMarkFiled.mutate({ ids: exportResult.formIds })}
+                    disabled={batchMarkFiled.isPending}
+                    data-testid="bulk-mark-filed-btn"
+                  >
+                    {batchMarkFiled.isPending ? <RefreshCw className="h-3 w-3 animate-spin mr-1" /> : <CheckCircle className="h-3 w-3 mr-1" />}
+                    Mark {exportResult.formCount} Form{exportResult.formCount !== 1 ? "s" : ""} as Filed
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3 bg-green-50 border border-green-200 rounded text-xs text-green-800 flex items-center gap-2">
+                <CheckCheck className="h-4 w-4" />
+                All exported forms have been marked as filed.
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button onClick={handleClose}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -311,7 +398,7 @@ function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClos
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={handleClose}>Cancel</Button>
           <Button onClick={handleExport} disabled={exportMutation.isPending}>
             {exportMutation.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
             Generate FIRE File
@@ -325,6 +412,7 @@ function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClos
 // ─── Correction Dialog ────────────────────────────────────────────────────────
 function CorrectionDialog({ form, onClose, onSuccess }: { form: TaxForm | null; onClose: () => void; onSuccess: () => void }) {
   const [reason, setReason] = useState("");
+  const [selectedTemplate, setSelectedTemplate] = useState("");
   const [showDiff, setShowDiff] = useState(false);
   const [correctedId, setCorrectedId] = useState<number | null>(null);
 
@@ -355,6 +443,7 @@ function CorrectionDialog({ form, onClose, onSuccess }: { form: TaxForm | null; 
 
   const handleClose = () => {
     setReason("");
+    setSelectedTemplate("");
     setShowDiff(false);
     setCorrectedId(null);
     onClose();
@@ -400,16 +489,34 @@ function CorrectionDialog({ form, onClose, onSuccess }: { form: TaxForm | null; 
               <div><span className="text-muted-foreground">Tax Year:</span> {form.taxYear}</div>
               <div><span className="text-muted-foreground">Filed Interest:</span> ${parseFloat(form.mortgageInterestReceived ?? form.interestIncome ?? "0").toFixed(2)}</div>
             </div>
-            <div>
+            <div className="space-y-2">
               <Label className="text-xs">Reason for Correction *</Label>
+              <Select
+                value={selectedTemplate}
+                onValueChange={(v) => {
+                  setSelectedTemplate(v);
+                  if (v) setReason(v);
+                }}
+              >
+                <SelectTrigger className="text-xs h-8">
+                  <SelectValue placeholder="Select a template (optional)…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CORRECTION_REASON_TEMPLATES.map((t) => (
+                    <SelectItem key={t.value || "__empty"} value={t.value || "__empty"} disabled={!t.value}>
+                      {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Textarea
-                className="mt-1"
+                className="mt-1 text-xs"
                 placeholder="e.g., Payment reversal on 2025-03-15 reduced total interest paid by $450.00"
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                onChange={(e) => { setReason(e.target.value); setSelectedTemplate(""); }}
                 rows={3}
               />
-              <p className="text-xs text-muted-foreground mt-1">{reason.length} / 10 minimum characters</p>
+              <p className="text-xs text-muted-foreground">{reason.length} / 10 minimum characters</p>
             </div>
           </div>
         ) : (
@@ -831,6 +938,9 @@ function PreviewDialog({ form, onClose }: { form: TaxForm | null; onClose: () =>
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function TaxForms() {
   const helpTemplate = useHelpTemplate('default');
+  const [location] = useLocation();
+  // Support ?tab=fire-submissions deep link from Dashboard widget
+  const initialTab = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'fire-submissions' ? 'submissions' : 'forms';
   const [taxYear, setTaxYear] = useState<string>(String(new Date().getFullYear() - 1));
   const [formType, setFormType] = useState<string>("all");
   const [showGenerate, setShowGenerate] = useState(false);
@@ -838,7 +948,7 @@ export default function TaxForms() {
   const [showIRSExport, setShowIRSExport] = useState(false);
   const [correctionForm, setCorrectionForm] = useState<TaxForm | null>(null);
   const [updateStatusSub, setUpdateStatusSub] = useState<{ id: number; status: string; formType: string; taxYear: number; filename: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<"forms" | "submissions">("forms");
+  const [activeTab, setActiveTab] = useState<"forms" | "submissions">(initialTab as "forms" | "submissions");
 
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: 5 }, (_, i) => String(currentYear - 1 - i));

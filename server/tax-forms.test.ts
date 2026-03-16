@@ -1334,3 +1334,225 @@ describe("AK — Publication 1220 FIRE format compliance", () => {
     expect(taxRouter).toMatch(/filename[\s\S]{0,200}taxYear|taxYear[\s\S]{0,200}filename/);
   });
 });
+
+// ─── Section AL: batchMarkFiled procedure ────────────────────────────────────
+describe("AL: batchMarkFiled procedure", () => {
+  const taxRouter = readFileSync(path.resolve(__dirname, "./routers/taxForms.ts"), "utf-8");
+
+  it("batchMarkFiled procedure is defined", () => {
+    expect(taxRouter).toMatch(/batchMarkFiled\s*:/);
+  });
+  it("accepts ids array input with max(500) constraint", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 600);
+    expect(batchBlock).toMatch(/z\.array.*z\.number|z\.number.*z\.array/);
+    expect(batchBlock).toMatch(/max\(500\)/);
+  });
+  it("uses inArray to filter by provided ids", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/inArray\(taxForms\.id,\s*input\.ids\)/);
+  });
+  it("excludes already-filed forms using ne()", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/ne\(taxForms\.status,\s*["']filed["']\)/);
+  });
+  it("sets status to 'filed' and records filedAt timestamp", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/status:\s*["']filed["']/);
+    expect(batchBlock).toMatch(/filedAt:\s*new Date\(\)/);
+  });
+  it("records filedBy with the current user id", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/filedBy:\s*ctx\.user\.id/);
+  });
+  it("returns updated count", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/updated:/);
+  });
+  it("returns skipped count", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/skipped:/);
+  });
+  it("returns { updated: 0 } when all forms already filed", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/updated:\s*0/);
+  });
+  it("enforces tenant isolation — only updates forms belonging to current tenant", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 2000);
+    expect(batchBlock).toMatch(/eq\(taxForms\.tenantId,\s*tenantId\)/);
+  });
+  it("is a protectedProcedure (requires authentication)", () => {
+    const batchBlock = taxRouter.slice(taxRouter.indexOf("batchMarkFiled"), taxRouter.indexOf("batchMarkFiled") + 200);
+    expect(batchBlock).toMatch(/protectedProcedure/);
+  });
+  it("exportToIRS returns formIds array alongside formCount", () => {
+    // formIds is ~14838 chars from exportToIRS start
+    const exportBlock = taxRouter.slice(taxRouter.indexOf("exportToIRS"), taxRouter.indexOf("exportToIRS") + 15500);
+    expect(exportBlock).toMatch(/formIds:\s*forms\.map\(f\s*=>\s*f\.id\)/);
+  });
+});
+
+// ─── Section AM: Bulk Mark-Filed prompt in IRSExportDialog ──────────────────
+describe("AM: Bulk Mark-Filed prompt in IRSExportDialog", () => {
+  const taxFormsUI = readFileSync(path.resolve(__dirname, "../client/src/pages/TaxForms.tsx"), "utf-8");
+  const irsDialogStart = taxFormsUI.indexOf("function IRSExportDialog");
+  const irsDialogFn = taxFormsUI.slice(irsDialogStart, irsDialogStart + 9000);
+
+  it("IRSExportDialog has exportResult state for post-export prompt", () => {
+    expect(irsDialogFn).toMatch(/exportResult.*useState/);
+  });
+  it("stores formIds in exportResult state", () => {
+    expect(irsDialogFn).toMatch(/formIds/);
+  });
+  it("stores formCount in exportResult state", () => {
+    expect(irsDialogFn).toMatch(/formCount/);
+  });
+  it("calls batchMarkFiled mutation with the exported form IDs", () => {
+    expect(irsDialogFn).toMatch(/batchMarkFiled\.mutate/);
+    expect(irsDialogFn).toMatch(/ids:\s*exportResult\.formIds/);
+  });
+  it("shows FIRE File Generated heading after export", () => {
+    expect(irsDialogFn).toMatch(/FIRE File Generated/);
+  });
+  it("shows bulk mark-filed button", () => {
+    expect(irsDialogFn).toMatch(/bulk-mark-filed-btn|Mark.*as Filed/);
+  });
+  it("shows markFiledDone confirmation after bulk mark-filed succeeds", () => {
+    expect(irsDialogFn).toMatch(/markFiledDone/);
+    expect(irsDialogFn).toMatch(/marked as filed/i);
+  });
+  it("shows Skip for Now option so user can defer filing", () => {
+    expect(irsDialogFn).toMatch(/Skip for Now/);
+  });
+  it("invalidates taxForms.list cache after bulk mark-filed", () => {
+    expect(irsDialogFn).toMatch(/taxForms\.list\.invalidate/);
+  });
+  it("resets exportResult state on dialog close", () => {
+    expect(irsDialogFn).toMatch(/setExportResult\(null\)/);
+  });
+  it("resets markFiledDone state on dialog close", () => {
+    expect(irsDialogFn).toMatch(/setMarkFiledDone\(false\)/);
+  });
+  it("shows filename of the downloaded FIRE file in the prompt", () => {
+    expect(irsDialogFn).toMatch(/exportResult\.filename/);
+  });
+  it("shows TEST vs PRODUCTION label in the prompt", () => {
+    expect(irsDialogFn).toMatch(/TEST submission|PRODUCTION submission/);
+  });
+});
+
+// ─── Section AN: Correction Reason Templates in CorrectionDialog ─────────────
+describe("AN: Correction Reason Templates in CorrectionDialog", () => {
+  const taxFormsUI = readFileSync(path.resolve(__dirname, "../client/src/pages/TaxForms.tsx"), "utf-8");
+  const correctionStart = taxFormsUI.indexOf("function CorrectionDialog");
+  const correctionFn = taxFormsUI.slice(correctionStart, correctionStart + 6000);
+
+  it("CORRECTION_REASON_TEMPLATES constant is defined", () => {
+    expect(taxFormsUI).toMatch(/CORRECTION_REASON_TEMPLATES/);
+  });
+  it("has at least 7 template entries (label/value pairs)", () => {
+    const templates = taxFormsUI.match(/label:/g) ?? [];
+    expect(templates.length).toBeGreaterThanOrEqual(7);
+  });
+  it("includes 'Incorrect TIN' template", () => {
+    expect(taxFormsUI).toMatch(/Incorrect TIN/);
+  });
+  it("includes 'Wrong interest amount' template", () => {
+    expect(taxFormsUI).toMatch(/Wrong interest amount/);
+  });
+  it("includes 'Wrong property address' template", () => {
+    expect(taxFormsUI).toMatch(/Wrong property address/);
+  });
+  it("includes 'Payment reversal after filing' template", () => {
+    expect(taxFormsUI).toMatch(/Payment reversal after filing/);
+  });
+  it("includes 'Duplicate form filed' template", () => {
+    expect(taxFormsUI).toMatch(/Duplicate form filed/);
+  });
+  it("CorrectionDialog has selectedTemplate state", () => {
+    expect(correctionFn).toMatch(/selectedTemplate.*useState/);
+  });
+  it("selecting a template pre-fills the reason textarea", () => {
+    expect(correctionFn).toMatch(/setSelectedTemplate[\s\S]{0,200}setReason|setReason[\s\S]{0,200}setSelectedTemplate/);
+  });
+  it("typing in the textarea clears the selected template", () => {
+    expect(correctionFn).toMatch(/setSelectedTemplate\(["']["']\)/);
+  });
+  it("template dropdown uses Select component from shadcn/ui", () => {
+    expect(correctionFn).toMatch(/<Select[\s\S]{0,500}CORRECTION_REASON_TEMPLATES/);
+  });
+});
+
+// ─── Section AO: Dashboard FIRE Status Widget ────────────────────────────────
+describe("AO: Dashboard FIRE Status Widget", () => {
+  const dashboardUI = readFileSync(path.resolve(__dirname, "../client/src/pages/Dashboard.tsx"), "utf-8");
+  const fireWidgetStart = dashboardUI.indexOf("FIRE Submissions Status Widget");
+  const fireBlock = dashboardUI.slice(fireWidgetStart, fireWidgetStart + 3500);
+
+  it("Dashboard imports Send icon for FIRE widget", () => {
+    expect(dashboardUI).toMatch(/\bSend\b/);
+  });
+  it("Dashboard imports XCircle icon for FIRE widget", () => {
+    expect(dashboardUI).toMatch(/\bXCircle\b/);
+  });
+  it("Dashboard queries fireSubmissions.getSummary for current tax year", () => {
+    expect(dashboardUI).toMatch(/trpc\.fireSubmissions\.getSummary\.useQuery/);
+  });
+  it("uses currentTaxYear = getFullYear() - 1 for the query", () => {
+    expect(dashboardUI).toMatch(/currentTaxYear[\s\S]{0,50}getFullYear\(\)\s*-\s*1/);
+  });
+  it("FIRE widget only renders when pending > 0 or rejected > 0", () => {
+    expect(fireBlock).toMatch(/fireSummary\.pending\s*>\s*0|fireSummary\.rejected\s*>\s*0/);
+  });
+  it("shows pending count with Clock icon", () => {
+    expect(fireBlock).toMatch(/fireSummary\.pending/);
+    expect(fireBlock).toMatch(/Clock/);
+  });
+  it("shows rejected count with XCircle icon", () => {
+    expect(fireBlock).toMatch(/fireSummary\.rejected/);
+    expect(fireBlock).toMatch(/XCircle/);
+  });
+  it("shows accepted count with CheckCircle2 icon", () => {
+    expect(fireBlock).toMatch(/fireSummary\.accepted/);
+    expect(fireBlock).toMatch(/CheckCircle2/);
+  });
+  it("uses red color scheme when rejected > 0", () => {
+    expect(fireBlock).toMatch(/border-red-200/);
+  });
+  it("uses amber color scheme when only pending (no rejected)", () => {
+    expect(fireBlock).toMatch(/border-amber-200/);
+  });
+  it("Review button navigates to /tax-forms?tab=fire-submissions", () => {
+    expect(dashboardUI).toMatch(/\/tax-forms\?tab=fire-submissions/);
+  });
+  it("shows production vs test counts in widget", () => {
+    expect(fireBlock).toMatch(/liveCount/);
+    expect(fireBlock).toMatch(/testCount/);
+  });
+  it("shows total records count in widget", () => {
+    expect(fireBlock).toMatch(/totalRecords/);
+  });
+  it("widget has data-testid for automated testing", () => {
+    expect(dashboardUI).toMatch(/data-testid="fire-status-widget"/);
+  });
+});
+
+// ─── Section AP: TaxForms deep link support ──────────────────────────────────
+describe("AP: TaxForms deep link ?tab=fire-submissions", () => {
+  const taxFormsUI = readFileSync(path.resolve(__dirname, "../client/src/pages/TaxForms.tsx"), "utf-8");
+
+  it("imports useLocation from wouter for deep link support", () => {
+    expect(taxFormsUI).toMatch(/import.*useLocation.*from.*wouter/);
+  });
+  it("reads ?tab query param from window.location.search", () => {
+    expect(taxFormsUI).toMatch(/URLSearchParams.*window\.location\.search/);
+  });
+  it("sets initialTab to 'submissions' when ?tab=fire-submissions", () => {
+    expect(taxFormsUI).toMatch(/fire-submissions[\s\S]{0,50}submissions|submissions[\s\S]{0,50}fire-submissions/);
+  });
+  it("uses initialTab as default value for activeTab state", () => {
+    expect(taxFormsUI).toMatch(/useState.*initialTab/);
+  });
+  it("defaults to 'forms' tab when no tab param is present", () => {
+    expect(taxFormsUI).toMatch(/initialTab.*forms|forms.*initialTab/);
+  });
+});

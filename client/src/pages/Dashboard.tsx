@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight, PenLine,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote,
+  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -164,6 +164,8 @@ export default function Dashboard() {
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
   const { data: highResistanceData } = trpc.dashboard.getHighResistanceEnvelopes.useQuery();
   const { data: pendingFeeAlerts } = trpc.productFeeDefaults.getPendingFeeAlerts.useQuery();
+  const currentTaxYear = new Date().getFullYear() - 1;
+  const { data: fireSummary } = trpc.fireSubmissions.getSummary.useQuery({ taxYear: currentTaxYear });
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
   const { data: topBrokers, isLoading: topBrokersLoading } = trpc.broker.getTopBrokers.useQuery({ limit: 5, period: leaderboardPeriod });
   const { data: onboardingStatus } = trpc.onboarding.getStatus.useQuery(
@@ -1312,6 +1314,77 @@ export default function Dashboard() {
                   <Button size="sm" variant="outline" className="text-xs border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/30 flex-shrink-0"
                     onClick={() => navigate("/fee-analytics")}>
                     View
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          {/* FIRE Submissions Status Widget */}
+          {fireSummary && (fireSummary.pending > 0 || fireSummary.rejected > 0) && (
+            <Card
+              className={`border shadow-sm ${
+                fireSummary.rejected > 0
+                  ? "border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-800"
+                  : "border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800"
+              }`}
+              data-testid="fire-status-widget"
+            >
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  <div className={`p-1.5 rounded-lg flex-shrink-0 ${
+                    fireSummary.rejected > 0
+                      ? "bg-red-100 dark:bg-red-900/40"
+                      : "bg-amber-100 dark:bg-amber-900/40"
+                  }`}>
+                    <Send className={`w-4 h-4 ${
+                      fireSummary.rejected > 0
+                        ? "text-red-700 dark:text-red-400"
+                        : "text-amber-700 dark:text-amber-400"
+                    }`} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm font-semibold ${
+                      fireSummary.rejected > 0
+                        ? "text-red-900 dark:text-red-200"
+                        : "text-amber-900 dark:text-amber-200"
+                    }`}>
+                      IRS FIRE Submissions — {currentTaxYear}
+                    </p>
+                    <div className="flex items-center gap-3 mt-1">
+                      {fireSummary.pending > 0 && (
+                        <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+                          <Clock className="w-3 h-3" />
+                          {fireSummary.pending} pending
+                        </span>
+                      )}
+                      {fireSummary.rejected > 0 && (
+                        <span className="flex items-center gap-1 text-xs text-red-700 dark:text-red-400">
+                          <XCircle className="w-3 h-3" />
+                          {fireSummary.rejected} rejected
+                        </span>
+                      )}
+                      {fireSummary.accepted > 0 && (
+                        <span className="flex items-center gap-1 text-xs text-green-700 dark:text-green-400">
+                          <CheckCircle2 className="w-3 h-3" />
+                          {fireSummary.accepted} accepted
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {fireSummary.liveCount} production &middot; {fireSummary.testCount} test &middot; {fireSummary.totalRecords} total records
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className={`text-xs flex-shrink-0 ${
+                      fireSummary.rejected > 0
+                        ? "border-red-300 text-red-800 hover:bg-red-100 dark:border-red-700 dark:text-red-300"
+                        : "border-amber-300 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300"
+                    }`}
+                    onClick={() => navigate("/tax-forms?tab=fire-submissions")}
+                  >
+                    Review
                   </Button>
                 </div>
               </CardContent>

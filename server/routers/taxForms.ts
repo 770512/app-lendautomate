@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { taxForms, loans, paymentTransactions, tenantSettings, deals, fireSubmissions } from "../../drizzle/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, inArray, ne } from "drizzle-orm";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -959,10 +959,40 @@ export const taxFormsRouter = router({
         recordCount: totalBRecords,
         totalAmount: totalPaymentAmount,
         formCount: forms.length,
+        formIds: forms.map(f => f.id),
         isTest: input.isTest,
         exportedAt: new Date().toISOString(),
         submissionId,
       };
+    }),
+
+  // ── Batch mark a list of forms as filed in one call ────────────────────────
+  batchMarkFiled: protectedProcedure
+    .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      // Only update forms belonging to this tenant that are not already filed
+      const updatable = await db
+        .select({ id: taxForms.id })
+        .from(taxForms)
+        .where(and(
+          eq(taxForms.tenantId, tenantId),
+          inArray(taxForms.id, input.ids),
+          ne(taxForms.status, "filed"),
+        ));
+      if (updatable.length === 0) return { updated: 0, skipped: input.ids.length };
+      const updatableIds = updatable.map(r => r.id);
+      await db
+        .update(taxForms)
+        .set({ status: "filed", filedAt: new Date(), filedBy: ctx.user.id })
+        .where(and(
+          eq(taxForms.tenantId, tenantId),
+          inArray(taxForms.id, updatableIds),
+        ));
+      return { updated: updatableIds.length, skipped: input.ids.length - updatableIds.length };
     }),
 
   // ── Get year-over-year tax history for a loan ────────────────────────────────

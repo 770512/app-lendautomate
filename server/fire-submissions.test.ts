@@ -677,7 +677,11 @@ describe("P — Integration: submission record lifecycle", () => {
   });
 
   it("submissionId is included in exportToIRS return value", () => {
-    const exportBlock = taxRouter.slice(taxRouter.indexOf("exportToIRS:"), taxRouter.indexOf("getLoanTaxHistory:") > 0 ? taxRouter.indexOf("getLoanTaxHistory:") : taxRouter.indexOf("exportToIRS:") + 3500);
+    // Use batchMarkFiled as the end boundary so we don't pick up its return statement
+    const exportStart = taxRouter.indexOf("exportToIRS:");
+    const batchStart = taxRouter.indexOf("batchMarkFiled:");
+    const exportEnd = batchStart > exportStart ? batchStart : exportStart + 4000;
+    const exportBlock = taxRouter.slice(exportStart, exportEnd);
     const returnBlock = exportBlock.slice(exportBlock.lastIndexOf("return {"));
     expect(returnBlock).toContain("submissionId");
   });
