@@ -331,6 +331,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   maturityAlertDays: int("maturityAlertDays").default(30).notNull(), // show amber banner when a loan matures within this many days
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
+  // Loan Modification Expiry
+  modificationExpiryDays: int("modificationExpiryDays").default(30).notNull(), // auto-reject pending modifications older than this many days
   // Scheduled Report Failure Alerts
   consecutiveFailureThreshold: int("consecutiveFailureThreshold").default(3).notNull(), // notify owner after this many consecutive failures
   // Audit Log Export Schedule
@@ -3830,6 +3832,8 @@ export const loanModifications = mysqlTable("loan_modifications", {
   approvedBy: varchar("approvedBy", { length: 255 }),
   approvedAt: timestamp("approvedAt"),
   rejectionReason: text("rejectionReason"),
+  expiresAt: timestamp("expiresAt"),
+  autoRejectedAt: timestamp("autoRejectedAt"),
   pdfUrl: text("pdfUrl"),
   pdfGeneratedAt: timestamp("pdfGeneratedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -3838,6 +3842,7 @@ export const loanModifications = mysqlTable("loan_modifications", {
   index("idx_loan_modifications_loanId").on(t.loanId),
   index("idx_loan_modifications_tenantId").on(t.tenantId),
   index("idx_loan_modifications_status").on(t.status),
+  index("idx_loan_modifications_expiresAt").on(t.expiresAt),
 ]);
 export type LoanModification = typeof loanModifications.$inferSelect;
 export type InsertLoanModification = typeof loanModifications.$inferInsert;

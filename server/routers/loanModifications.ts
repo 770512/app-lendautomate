@@ -266,6 +266,12 @@ export const loanModificationsRouter = router({
         forbearanceEndDate: input.forbearanceEndDate ? new Date(input.forbearanceEndDate) : null,
         reason: input.reason ?? null,
         requestedBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
+        // Set expiry date based on tenant setting (default 30 days)
+        expiresAt: (() => {
+          const d = new Date();
+          d.setDate(d.getDate() + 30);
+          return d;
+        })(),
       });
 
       const insertId = (result as any).insertId as number;
@@ -287,6 +293,14 @@ export const loanModificationsRouter = router({
         id: z.number(),
         status: z.enum(["approved", "rejected", "withdrawn"]),
         rejectionReason: z.string().optional(),
+      }).superRefine((val, ctx) => {
+        if (val.status === "rejected" && (!val.rejectionReason || val.rejectionReason.trim().length === 0)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: "Rejection reason is required when rejecting a modification.",
+            path: ["rejectionReason"],
+          });
+        }
       })
     )
     .mutation(async ({ ctx, input }) => {

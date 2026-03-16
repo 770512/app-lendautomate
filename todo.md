@@ -3371,3 +3371,17 @@
 - [x] Pending modifications amber badge in sidebar (getPendingCount query + AppLayout badge)
 - [x] CSV export button on LoanModifications list page
 - [x] Bulk-approve action with checkbox selection on LoanModifications list page
+
+## Enhancement: Expiry, Borrower Portal, Rejection Reason (v3)
+- [x] Add expiresAt and autoRejectedAt fields to loanModifications schema
+- [x] Add modificationExpiryDays to tenantSettings schema
+- [x] Run and apply migration for new schema fields
+- [x] Create modification-expiry-cron.ts auto-reject scheduler
+- [x] Register startModificationExpiryCron in server/_core/index.ts
+- [x] Add Zod superRefine making rejectionReason mandatory when status=rejected
+- [x] Add expiresAt calculation in createModification procedure
+- [x] Add getPendingCount procedure to loanModifications router
+- [x] Add bulkApproveModifications procedure to loanModifications router
+- [x] Add getModifications and getModificationHistory procedures to borrower router
+- [x] Add Modifications tab to BorrowerPortal with BorrowerModificationsSection component
+- [x] Add rejection reason required text area in approval drawer (blocks submission when empty)

@@ -21,7 +21,7 @@ import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
   Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap, TrendingUp,
-  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye,
+  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit,
 } from "lucide-react";
 import { useHelpTemplate } from "@/hooks/useHelpTemplate";
 import { HelpSection } from "@/components/HelpSection";
@@ -484,6 +484,9 @@ export default function BorrowerPortal() {
             </TabsTrigger>
             <TabsTrigger value="faq" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
               <HelpCircle className="h-3.5 w-3.5" /> FAQ
+            </TabsTrigger>
+            <TabsTrigger value="modifications" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
+              <FileEdit className="h-3.5 w-3.5" /> Modifications
             </TabsTrigger>
           </TabsList>
 
@@ -1032,6 +1035,10 @@ export default function BorrowerPortal() {
             </Card>
           </TabsContent>
 
+          {/* ─── MODIFICATIONS TAB ────────────────────────────────────── */}
+          <TabsContent value="modifications" className="space-y-4 mt-4">
+            <BorrowerModificationsSection token={token} />
+          </TabsContent>
           {/* ─── FAQ TAB ──────────────────────────────────────────────────── */}
           <TabsContent value="faq" className="mt-4">
             <Card className="bg-slate-800/60 border-slate-700">
@@ -1062,5 +1069,143 @@ export default function BorrowerPortal() {
         </p>
       </div>
     </div>
+  );
+}
+
+// ─── Borrower Modifications Section ──────────────────────────────────────────
+
+const MOD_STATUS_COLORS: Record<string, string> = {
+  pending:   "bg-yellow-100 text-yellow-800",
+  approved:  "bg-green-100 text-green-800",
+  rejected:  "bg-red-100 text-red-800",
+  withdrawn: "bg-gray-100 text-gray-700",
+  applied:   "bg-blue-100 text-blue-800",
+};
+
+const MOD_TYPE_LABELS_B: Record<string, string> = {
+  rate_change:           "Rate Change",
+  term_extension:        "Term Extension",
+  principal_adjustment:  "Principal Adjustment",
+  forbearance:           "Forbearance",
+  other:                 "Other",
+};
+
+function BorrowerModificationsSection({ token }: { token: string }) {
+  const { data: mods = [], isLoading } = trpc.borrower.getModifications.useQuery({ token });
+  const { data: history = [] } = trpc.borrower.getModificationHistory.useQuery({ token });
+
+  if (isLoading) {
+    return (
+      <Card className="bg-slate-800/60 border-slate-700">
+        <CardContent className="py-8 text-center text-slate-400">Loading modifications…</CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      {/* ── Active / Recent Modification Requests ── */}
+      <Card className="bg-slate-800/60 border-slate-700">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-white text-base flex items-center gap-2">
+            <FileEdit className="h-4 w-4 text-amber-400" /> Loan Modification Requests
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {mods.length === 0 ? (
+            <p className="text-slate-400 text-sm py-4 text-center">No modification requests on file.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-700">
+                    <TableHead className="text-slate-400 text-xs">Type</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Field</TableHead>
+                    <TableHead className="text-slate-400 text-xs">From → To</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Effective</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Status</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Submitted</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {mods.map((m) => (
+                    <TableRow key={m.id} className="border-slate-700 hover:bg-slate-700/30">
+                      <TableCell className="text-white text-xs font-medium">
+                        {MOD_TYPE_LABELS_B[m.modType] ?? m.modType}
+                      </TableCell>
+                      <TableCell className="text-slate-300 text-xs">{m.fieldName}</TableCell>
+                      <TableCell className="text-slate-300 text-xs">
+                        <span className="line-through text-slate-500">{m.oldValue}</span>
+                        {" → "}
+                        <span className="text-teal-400 font-medium">{m.newValue}</span>
+                      </TableCell>
+                      <TableCell className="text-slate-300 text-xs">
+                        {m.effectiveDate ? new Date(m.effectiveDate).toLocaleDateString() : "—"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={`text-xs ${MOD_STATUS_COLORS[m.status] ?? "bg-slate-100 text-slate-700"}`}>
+                          {m.status.charAt(0).toUpperCase() + m.status.slice(1)}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-slate-400 text-xs">
+                        {new Date(m.createdAt).toLocaleDateString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          {/* Show rejection reason if any mod was rejected */}
+          {mods.filter((m) => m.status === "rejected" && m.rejectionReason).map((m) => (
+            <div key={`rej-${m.id}`} className="mt-3 p-3 bg-red-900/30 border border-red-700 rounded text-sm">
+              <span className="text-red-400 font-medium">Rejection reason for {MOD_TYPE_LABELS_B[m.modType] ?? m.modType}:</span>
+              <span className="text-red-300 ml-2">{m.rejectionReason}</span>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* ── Applied Modification History Ledger ── */}
+      {history.length > 0 && (
+        <Card className="bg-slate-800/60 border-slate-700">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-white text-base flex items-center gap-2">
+              <CheckCircle className="h-4 w-4 text-emerald-400" /> Applied Modification History
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-slate-700">
+                    <TableHead className="text-slate-400 text-xs">Field</TableHead>
+                    <TableHead className="text-slate-400 text-xs">From → To</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Applied By</TableHead>
+                    <TableHead className="text-slate-400 text-xs">Date</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {history.map((h) => (
+                    <TableRow key={h.id} className="border-slate-700 hover:bg-slate-700/30">
+                      <TableCell className="text-white text-xs font-medium">{h.fieldName}</TableCell>
+                      <TableCell className="text-slate-300 text-xs">
+                        <span className="line-through text-slate-500">{h.oldValue}</span>
+                        {" → "}
+                        <span className="text-teal-400 font-medium">{h.newValue}</span>
+                      </TableCell>
+                      <TableCell className="text-slate-300 text-xs">{h.changedBy}</TableCell>
+                      <TableCell className="text-slate-400 text-xs">
+                        {new Date(h.changedAt).toLocaleDateString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </>
   );
 }

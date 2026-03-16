@@ -488,27 +488,45 @@ function ModificationDetailDrawer({
                 </Button>
               </div>
               {showRejectInput && (
-                <div className="space-y-2">
+                <div className="space-y-2 border border-red-200 rounded-md p-3 bg-red-50">
+                  <label className="text-sm font-medium text-red-800">
+                    Rejection Reason <span className="text-red-600">*</span>
+                  </label>
                   <Textarea
-                    placeholder="Reason for rejection…"
+                    placeholder="Required: explain why this modification is being rejected…"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    rows={2}
+                    rows={3}
+                    className={`bg-white ${!rejectReason.trim() ? 'border-red-400' : 'border-gray-300'}`}
                   />
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    onClick={() =>
-                      updateStatus.mutate({
-                        id: mod.id,
-                        status: "rejected",
-                        rejectionReason: rejectReason,
-                      })
-                    }
-                    disabled={updateStatus.isPending}
-                  >
-                    Confirm Rejection
-                  </Button>
+                  {!rejectReason.trim() && (
+                    <p className="text-xs text-red-600">A rejection reason is required before confirming.</p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        if (!rejectReason.trim()) return;
+                        updateStatus.mutate({
+                          id: mod.id,
+                          status: "rejected",
+                          rejectionReason: rejectReason,
+                        });
+                      }}
+                      disabled={updateStatus.isPending || !rejectReason.trim()}
+                    >
+                      Confirm Rejection
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setShowRejectInput(false); setRejectReason(""); }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

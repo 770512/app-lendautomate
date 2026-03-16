@@ -20,6 +20,7 @@ import { startAuditLogExportCron } from "../audit-log-export-cron";
 import { startQuietHoursDeliveryCron } from "../quiet-hours-delivery-cron";
 import { startDomainMonitoringCron } from "../domain-monitoring-cron";
 import { startMaturingLoansAlertCron } from "../maturing-loans-alert-cron";
+import { startModificationExpiryCron } from "../modification-expiry-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -119,6 +120,7 @@ startAuditLogExportCron();
 startQuietHoursDeliveryCron();
 startDomainMonitoringCron();
 startMaturingLoansAlertCron();
+startModificationExpiryCron();
 
 // Export server for testing
 export { startServer };

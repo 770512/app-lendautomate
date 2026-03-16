@@ -17,7 +17,7 @@ import {
 import { getDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
-  borrowerSubmittedDocs, paymentTransactions, payoffRequests,
+  borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, sum } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -1424,5 +1424,63 @@ export const borrowerRouter = router({
           eq(payoffRequests.tenantId, session.tenantId),
         ))
         .orderBy(desc(payoffRequests.createdAt));
+    }),
+
+  /**
+   * Return approved/applied modifications visible to the borrower.
+   * Pending and rejected modifications are hidden from the borrower view.
+   */
+  getModifications: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select({
+        id: loanModifications.id,
+        modType: loanModifications.modType,
+        fieldName: loanModifications.fieldName,
+        oldValue: loanModifications.oldValue,
+        newValue: loanModifications.newValue,
+        status: loanModifications.status,
+        effectiveDate: loanModifications.effectiveDate,
+        forbearanceEndDate: loanModifications.forbearanceEndDate,
+        reason: loanModifications.reason,
+        approvedBy: loanModifications.approvedBy,
+        approvedAt: loanModifications.approvedAt,
+        createdAt: loanModifications.createdAt,
+      }).from(loanModifications)
+        .where(and(
+          eq(loanModifications.loanId, session.loanId),
+          eq(loanModifications.tenantId, session.tenantId),
+          // Only surface approved modifications to borrowers
+          eq(loanModifications.status, 'approved'),
+        ))
+        .orderBy(desc(loanModifications.createdAt));
+    }),
+
+  /**
+   * Return the immutable modification history ledger for the borrower's loan.
+   */
+  getModificationHistory: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select({
+        id: modificationHistory.id,
+        fieldName: modificationHistory.fieldName,
+        oldValue: modificationHistory.oldValue,
+        newValue: modificationHistory.newValue,
+        changedBy: modificationHistory.changedBy,
+        changedAt: modificationHistory.changedAt,
+        notes: modificationHistory.notes,
+      }).from(modificationHistory)
+        .where(and(
+          eq(modificationHistory.loanId, session.loanId),
+          eq(modificationHistory.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(modificationHistory.changedAt));
     }),
 });
