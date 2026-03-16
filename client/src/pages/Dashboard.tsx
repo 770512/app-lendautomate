@@ -10,10 +10,10 @@ import {
   Users, Building2, Shield, Activity, ArrowRight, PenLine,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  PenLine, CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote,
+  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
-import { HelpSection } from '@/components/HelpSection';;
+import { HelpSection } from '@/components/HelpSection';
 import { useLocation } from "wouter";
 import { PieChart as RechartsPie, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 
