@@ -38,6 +38,8 @@ import {
   XCircle,
   DollarSign,
   Eye,
+  Copy,
+  AlertTriangle,
 } from "lucide-react"
 import {
   Sheet,
@@ -272,6 +274,15 @@ export default function PayoffRequests() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<PayoffStatus>("pending");
   const [detailId, setDetailId] = useState<number | null>(null);
+  const utils = trpc.useUtils();
+  const statusMutation = trpc.servicing.updatePayoffStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Status updated");
+      utils.servicing.listAllPayoffRequests.invalidate();
+      detailQuery.refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const detailQuery = trpc.servicing.getPayoffLetterData.useQuery(
     { id: detailId! },
     { enabled: detailId !== null }
@@ -430,6 +441,20 @@ export default function PayoffRequests() {
                         </TableCell>
                         <TableCell className="text-muted-foreground text-sm">{fmtDate(row.createdAt)}</TableCell>
                         <TableCell className="text-right">
+                          {(() => {
+                            const daysUntil = row.requestedPayoffDate
+                              ? Math.ceil((new Date(row.requestedPayoffDate).getTime() - Date.now()) / 86400000)
+                              : null;
+                            const isExpiringSoon = daysUntil !== null && daysUntil <= 3 && row.status !== "completed" && row.status !== "cancelled";
+                            return isExpiringSoon ? (
+                              <div className="flex items-center justify-end gap-1 mb-1">
+                                <AlertTriangle className="h-3 w-3 text-destructive" />
+                                <span className="text-xs text-destructive font-medium">
+                                  {daysUntil <= 0 ? "Expired" : `${daysUntil} day${daysUntil === 1 ? "" : "s"} left — Expiring Soon`}
+                                </span>
+                              </div>
+                            ) : null;
+                          })()}
                           <div className="flex items-center justify-end gap-2">
                             <Button
                               size="sm"
@@ -552,7 +577,34 @@ export default function PayoffRequests() {
                 </div>
                 {/* Wire instructions */}
                 <div className="space-y-2">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Wire Instructions</p>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Wire Instructions</p>
+                    {settings?.wireBank && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs gap-1"
+                        onClick={() => {
+                          const lines = [
+                            settings.wireBank ? `Bank: ${settings.wireBank}` : "",
+                            settings.wireAccountName ? `Account Name: ${settings.wireAccountName}` : "",
+                            settings.wireRoutingNumber ? `ABA Routing #: ${settings.wireRoutingNumber}` : "",
+                            settings.wireAccountNumber ? `Account #: ${settings.wireAccountNumber}` : "",
+                            settings.wireSwiftCode ? `SWIFT/BIC: ${settings.wireSwiftCode}` : "",
+                            settings.wireReference ? `Reference: ${settings.wireReference}` : "",
+                          ].filter(Boolean).join("\n");
+                          navigator.clipboard.writeText(lines).then(() => {
+                            toast.success("Wire instructions copied to clipboard");
+                          }).catch(() => {
+                            toast.error("Failed to copy");
+                          });
+                        }}
+                      >
+                        <Copy className="h-3 w-3" />
+                        Copy Wire Instructions
+                      </Button>
+                    )}
+                  </div>
                   {settings?.wireBank ? (
                     <div className="border rounded-md divide-y text-sm">
                       <div className="flex justify-between px-3 py-2">
@@ -594,6 +646,24 @@ export default function PayoffRequests() {
                     <p className="text-sm text-muted-foreground">Wire instructions not configured. Set them in Tenant Settings.</p>
                   )}
                 </div>
+                {/* Status-change shortcut */}
+                {req.status !== "completed" && req.status !== "cancelled" && (
+                  <div className="pt-2 border-t">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Quick Actions</p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1"
+                      disabled={statusMutation.isPending}
+                      onClick={() => {
+                        statusMutation.mutate({ id: req.id, status: "completed", notes: "Marked as completed from detail drawer" });
+                      }}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-green-600" />
+                      Mark as Completed
+                    </Button>
+                  </div>
+                )}
                 {/* Letter URL */}
                 {req.letterUrl && (
                   <div className="pt-2">

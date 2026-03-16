@@ -3343,3 +3343,8 @@
 ## Sprint: Payoff Request Workflow — Foundational Completion
 - [x] PDF payoff letter: add wire instructions section to PDFKit generation (bank, routing, account, SWIFT, reference)
 - [x] PayoffRequests page: detail drawer showing full breakdown (principal, interest, fees, per-diem timeline, wire instructions, notes)
+
+## Sprint: Payoff Requests UX Polish
+- [x] Copy Wire Instructions button in detail drawer (clipboard, formatted text)
+- [x] Status-change shortcut in detail drawer (Mark as Completed inline)
+- [x] Per-diem countdown banner on rows expiring within 3 days
