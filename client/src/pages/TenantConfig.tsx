@@ -229,6 +229,17 @@ export default function TenantConfig() {
 
   const [brandingForm, setBrandingForm] = useState({ primaryColor: "", secondaryColor: "", logoUrl: "" });
   const [settingsForm, setSettingsForm] = useState({ emailFromName: "", emailFromAddress: "", borrowerPortalEnabled: false, investorPortalEnabled: false });
+  const [pdfBrandForm, setPdfBrandForm] = useState({ lenderName: "", nmlsNumber: "", disclaimerText: "" });
+  // Sync pdfBrandForm from settings when loaded
+  useEffect(() => {
+    if (settings) {
+      setPdfBrandForm({
+        lenderName: settings.pdfLenderName ?? "",
+        nmlsNumber: settings.pdfNmlsNumber ?? "",
+        disclaimerText: settings.pdfDisclaimerText ?? "",
+      });
+    }
+  }, [settings?.pdfLenderName, settings?.pdfNmlsNumber, settings?.pdfDisclaimerText]);
   const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
   // Custom loan products
@@ -2437,6 +2448,55 @@ export default function TenantConfig() {
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">Export email is sent at this hour on the scheduled day</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ── PDF Report Branding ──────────────────────────────────────────────────── */}
+            <Card className="border shadow-sm col-span-1 lg:col-span-2">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-blue-600" />
+                    PDF Report Branding
+                  </CardTitle>
+                  <CardDescription>Customize the lender name, NMLS number, and compliance disclaimer that appear on exported credit bureau PDFs.</CardDescription>
+                </div>
+                <Button size="sm" onClick={() => updateSettings.mutate({ tenantId, pdfLenderName: pdfBrandForm.lenderName || null, pdfNmlsNumber: pdfBrandForm.nmlsNumber || null, pdfDisclaimerText: pdfBrandForm.disclaimerText || null })} disabled={updateSettings.isPending} className="gap-1.5">
+                  {updateSettings.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Save Branding
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Lender Name</Label>
+                    <Input
+                      placeholder="e.g. Acme Capital LLC"
+                      value={pdfBrandForm.lenderName}
+                      onChange={(e) => setPdfBrandForm(f => ({ ...f, lenderName: e.target.value }))}
+                    />
+                    <p className="text-xs text-muted-foreground">Appears in the PDF header and footer. Defaults to “LendAutomate” if blank.</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>NMLS Number</Label>
+                    <Input
+                      placeholder="e.g. 123456"
+                      value={pdfBrandForm.nmlsNumber}
+                      onChange={(e) => setPdfBrandForm(f => ({ ...f, nmlsNumber: e.target.value }))}
+                    />
+                    <p className="text-xs text-muted-foreground">Displayed as “NMLS# 123456” below the lender name.</p>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Compliance Disclaimer</Label>
+                  <Textarea
+                    className="min-h-[80px]"
+                    placeholder="This report is confidential and intended solely for the use of the named lender..."
+                    value={pdfBrandForm.disclaimerText}
+                    onChange={(e) => setPdfBrandForm(f => ({ ...f, disclaimerText: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">Printed in the PDF footer. A default FCRA-compliant disclaimer is used if left blank.</p>
                 </div>
               </CardContent>
             </Card>

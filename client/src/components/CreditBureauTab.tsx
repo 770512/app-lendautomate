@@ -194,6 +194,9 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
   const [provider, setProvider] = useState<"simulation" | "soft_pull_solutions" | "experian">("simulation");
   const [pullType, setPullType] = useState<"soft" | "hard">("soft");
   const [bureaus, setBureaus] = useState<("experian" | "equifax" | "transunion")[]>(["experian", "equifax", "transunion"]);
+  // Hard-pull consent gate
+  const [showConsentGate, setShowConsentGate] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
 
   const pullMutation = trpc.creditBureau.pullReport.useMutation({
     onSuccess: () => {
@@ -211,6 +214,7 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
@@ -300,7 +304,7 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
             <div className="flex items-start gap-2 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
               <AlertTriangle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-red-700 dark:text-red-300">
-                <strong>Hard pull</strong> will appear as an inquiry on the borrower's credit report and may temporarily lower their score.
+                <strong>Hard pull</strong> will appear as an inquiry on the borrower's credit report and may temporarily lower their score. You will be asked to confirm written borrower consent before proceeding.
               </p>
             </div>
           )}
@@ -309,16 +313,24 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={pullMutation.isPending}>Cancel</Button>
           <Button
-            onClick={() => pullMutation.mutate({
-              dealId,
-              borrowerName,
-              borrowerSsn: ssn || undefined,
-              borrowerDob: dob || undefined,
-              borrowerAddress: address || undefined,
-              bureauProvider: provider,
-              pullType,
-              bureaus,
-            })}
+            onClick={() => {
+              if (pullType === "hard") {
+                setConsentChecked(false);
+                setShowConsentGate(true);
+              } else {
+                pullMutation.mutate({
+                  dealId,
+                  borrowerName,
+                  borrowerSsn: ssn || undefined,
+                  borrowerDob: dob || undefined,
+                  borrowerAddress: address || undefined,
+                  bureauProvider: provider,
+                  pullType,
+                  bureaus,
+                  hardPullConsentConfirmed: false,
+                });
+              }
+            }}
             disabled={pullMutation.isPending || !borrowerName || bureaus.length === 0}
           >
             {pullMutation.isPending ? (
@@ -330,10 +342,70 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    {/* ── Hard-Pull Consent Gate Modal ──────────────────────────────────────────────────── */}
+    <Dialog open={showConsentGate} onOpenChange={(v) => !v && setShowConsentGate(false)}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-red-600">
+            <AlertTriangle className="w-5 h-5" />
+            Hard Pull Consent Required
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <p className="text-sm text-muted-foreground">
+            A <strong>hard credit pull</strong> will be submitted to the credit bureaus and will appear as an inquiry on <strong>{borrowerName}'s</strong> credit report, potentially lowering their score temporarily.
+          </p>
+          <div className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/20 dark:border-red-900 p-4 space-y-3">
+            <p className="text-sm font-semibold text-red-700 dark:text-red-400">Before proceeding, confirm:</p>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <Checkbox
+                checked={consentChecked}
+                onCheckedChange={(v) => setConsentChecked(v === true)}
+                className="mt-0.5 border-red-400"
+              />
+              <span className="text-sm text-red-700 dark:text-red-300">
+                I confirm that <strong>{borrowerName}</strong> has provided written consent for a hard credit inquiry in compliance with the Fair Credit Reporting Act (FCRA) and applicable state laws. A record of this consent is on file.
+              </span>
+            </label>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            The timestamp and your IP address will be recorded in the audit trail for compliance purposes.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setShowConsentGate(false)} disabled={pullMutation.isPending}>Cancel</Button>
+          <Button
+            variant="destructive"
+            disabled={!consentChecked || pullMutation.isPending}
+            onClick={() => {
+              setShowConsentGate(false);
+              pullMutation.mutate({
+                dealId,
+                borrowerName,
+                borrowerSsn: ssn || undefined,
+                borrowerDob: dob || undefined,
+                borrowerAddress: address || undefined,
+                bureauProvider: provider,
+                pullType: "hard",
+                bureaus,
+                hardPullConsentConfirmed: true,
+              });
+            }}
+          >
+            {pullMutation.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Submitting…</>
+            ) : (
+              <><CreditCard className="w-4 h-4 mr-2" />Confirm & Submit Hard Pull</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
-
-// ─── Report Row ───────────────────────────────────────────────────────────────
+// ─── Report Row ────────────────────────────────────────────────────────────────
 function ReportRow({ report }: { report: any }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -395,6 +467,19 @@ function ReportRow({ report }: { report: any }) {
       {/* Expanded detail */}
       {expanded && report.status === "completed" && (
         <div className="border-t px-4 py-4 space-y-5 bg-muted/20">
+          {/* Hard-pull consent audit record */}
+          {report.pullType === "hard" && report.hardPullConsentAt && (
+            <div className="flex items-start gap-2 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+              <div className="text-xs text-emerald-700 dark:text-emerald-300">
+                <strong>Borrower consent recorded</strong> — underwriter confirmed written consent on{" "}
+                {new Date(report.hardPullConsentAt).toLocaleString()}
+                {report.hardPullConsentIp && (
+                  <span className="text-emerald-600/70"> from {report.hardPullConsentIp}</span>
+                )}
+              </div>
+            </div>
+          )}
           {/* Download button */}
           <div className="flex justify-end">
             <Button

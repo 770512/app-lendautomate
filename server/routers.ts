@@ -731,6 +731,11 @@ const tenantsRouter = router({
       modExpiryPrincipalAdj: z.number().int().min(1).max(365).optional(),
       modExpiryForbearance: z.number().int().min(1).max(365).optional(),
       modExpiryOther: z.number().int().min(1).max(365).optional(),
+      // PDF Report Branding
+      pdfLenderName: z.string().max(200).optional().nullable(),
+      pdfNmlsNumber: z.string().max(50).optional().nullable(),
+      pdfLogoUrl: z.string().max(2000).optional().nullable(),
+      pdfDisclaimerText: z.string().max(2000).optional().nullable(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;

@@ -346,6 +346,11 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   auditLogExportCadence: varchar("auditLogExportCadence", { length: 20 }).default("weekly").notNull(),
   /** Hour of day (0-23) to send the export email */
   auditLogExportHour: int("auditLogExportHour").default(7).notNull(),
+  // PDF Report Branding
+  pdfLenderName: varchar("pdfLenderName", { length: 200 }),
+  pdfNmlsNumber: varchar("pdfNmlsNumber", { length: 50 }),
+  pdfLogoUrl: text("pdfLogoUrl"),
+  pdfDisclaimerText: text("pdfDisclaimerText"),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -1617,6 +1622,9 @@ export const creditReports = mysqlTable("credit_reports", {
   errorMessage: text("errorMessage"),
   // Audit
   requestedBy: int("requestedBy").references(() => users.id),
+  // Hard-pull consent gate — recorded when underwriter confirms written borrower consent
+  hardPullConsentAt: timestamp("hardPullConsentAt"),
+  hardPullConsentIp: varchar("hardPullConsentIp", { length: 45 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

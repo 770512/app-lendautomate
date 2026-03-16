@@ -3524,3 +3524,21 @@
 - [x] Add generateCreditReportPdf procedure to creditBureau router (PDFKit, S3 upload, branded layout)
 - [x] Add Download Report button to ReportRow in CreditBureauTab
 - [x] Add score trend line chart (Chart.js) to CreditBureauTab showing recommendedScore over time
+
+## Credit Bureau Sprint 4
+
+- [ ] Experian sandbox test: testExperianConnection procedure (token exchange + mock pull)
+- [ ] Experian sandbox test: Test Connection button in Integrations → Experian Credit API
+- [ ] PDF branding: logo, lender name, NMLS number, compliance disclaimer footer
+- [ ] PDF branding: read lender settings from tenant_settings table
+- [ ] Hard-pull consent gate: ConsentModal component in PullDialog
+- [ ] Hard-pull consent gate: log consent timestamp + IP to credit_report_consents table
+- [ ] Hard-pull consent gate: consentedAt field on credit_reports table
+
+## Credit Bureau Sprint 4
+
+- [ ] Experian sandbox test: testExperianConnection procedure
+- [ ] Experian sandbox test: Test Connection button in Integrations UI
+- [ ] PDF branding: logo, lender name, NMLS number, compliance disclaimer
+- [ ] Hard-pull consent gate: ConsentModal in PullDialog
+- [ ] Hard-pull consent gate: log consent to audit trail

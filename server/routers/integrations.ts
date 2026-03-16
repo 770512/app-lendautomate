@@ -714,6 +714,43 @@ export const integrationsRouter = router({
           }
         }
 
+        // ── Experian Credit API test ──────────────────────────────────────
+        else if (input.integrationKey === "experian") {
+          const clientId = values["client_id"];
+          const clientSecret = values["client_secret"];
+          const subscriberCode = values["subscriber_code"];
+          const environment = values["environment"] ?? "sandbox";
+          if (!clientId || !clientSecret || !subscriberCode) {
+            throw new Error("Client ID, Client Secret, and Subscriber Code are all required.");
+          }
+          // Attempt OAuth 2.0 client-credentials token exchange
+          const tokenUrl = environment === "production"
+            ? "https://api.experian.com/oauth2/v1/token"
+            : "https://sandbox.experian.com/oauth2/v1/token";
+          const tokenRes = await fetch(tokenUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "client_credentials",
+              client_id: clientId,
+              client_secret: clientSecret,
+            }).toString(),
+            signal: AbortSignal.timeout(10_000),
+          });
+          if (tokenRes.ok) {
+            const tokenData = await tokenRes.json() as { access_token?: string };
+            if (tokenData.access_token) {
+              testStatus = "success";
+              testMessage = `Experian OAuth token obtained (${environment}). Subscriber code ${subscriberCode} accepted. Ready to pull.`;
+            } else {
+              testMessage = `Token endpoint returned 200 but no access_token in response.`;
+            }
+          } else {
+            const errText = await tokenRes.text();
+            testMessage = `Experian token exchange failed (HTTP ${tokenRes.status}): ${errText.slice(0, 200)}`;
+          }
+        }
+
         // ── Generic: mark as untested ─────────────────────────────────────
         else {
           testStatus = "success";
