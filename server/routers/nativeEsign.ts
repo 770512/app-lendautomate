@@ -29,7 +29,8 @@ import {
 } from "../../drizzle/schema";
 import { eq, and, desc, inArray, or, like, gte, lte } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
-import { sendSms } from "../_core/sms";
+import { sendSms, TwilioCredentials } from "../_core/sms";
+import { getIntegrationValue } from "./integrations";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 
@@ -1225,8 +1226,18 @@ export const nativeEsignRouter = router({
       const [fr] = await db.select().from(nativeSigners).where(eq(nativeSigners.id, s.id)).limit(1);
       const ph = input.phoneNumber ?? fr?.phoneNumber;
       if (s.verificationMethod === "sms_otp" && ph) {
-        const r = await sendSms({ to: ph, body: `Code: ${otp}` });
-        if (!r.success) { await sendEmail({ to: s.email, subject: "Code", html: `<p>${otp}</p>` }); return { success: true, message: "OTP sent to your email address (SMS unavailable)" }; }
+        // Fetch Twilio credentials from integration_settings (admin-configured in Settings → Integrations)
+        let twilioCreds: TwilioCredentials | undefined;
+        try {
+          const [sid, token, from] = await Promise.all([
+            getIntegrationValue(s.tenantId, "twilio", "account_sid"),
+            getIntegrationValue(s.tenantId, "twilio", "auth_token"),
+            getIntegrationValue(s.tenantId, "twilio", "from_number"),
+          ]);
+          if (sid && token && from) twilioCreds = { accountSid: sid, authToken: token, fromNumber: from };
+        } catch { /* fall through to env-var fallback */ }
+        const r = await sendSms({ to: ph, body: `Your signing verification code is: ${otp}`, credentials: twilioCreds });
+        if (!r.success) { await sendEmail({ to: s.email, subject: "Your Signing Verification Code", html: `<p>Your verification code is: <b>${otp}</b></p>` }); return { success: true, message: "OTP sent to your email address (SMS unavailable)" }; }
         return { success: true, message: "OTP sent to your phone via SMS" };
       }
       // email_otp path
@@ -1319,12 +1330,15 @@ export const nativeEsignRouter = router({
         if (envelopeIds.length === 0) return { envelopes: [], total: 0 };
         conditions.push(inArray(nativeEnvelopes.id, envelopeIds));
       }
+      // Fetch one extra row to determine if there are more pages
       const rows = await db.select().from(nativeEnvelopes)
         .where(and(...conditions))
         .orderBy(desc(nativeEnvelopes.createdAt))
-        .limit(input.limit)
+        .limit(input.limit + 1)
         .offset(input.offset);
-      return { envelopes: rows, total: rows.length };
+      const hasMore = rows.length > input.limit;
+      const envelopes = hasMore ? rows.slice(0, input.limit) : rows;
+      return { envelopes, total: envelopes.length, hasMore };
     }),
 
   // ── getSignerProgress ─────────────────────────────────────────────────────

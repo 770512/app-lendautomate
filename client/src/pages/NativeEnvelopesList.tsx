@@ -4,8 +4,10 @@
  *
  * Sprint 6: Added dateFrom/dateTo date range filter, signerEmail filter,
  * and wired to searchEnvelopes procedure when any filter is active.
+ *
+ * Sprint 6b: Load More pagination — offset-based, works for both search and base list.
  */
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -27,7 +29,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PenLine, Plus, Search, FileCheck, Clock, CheckCircle, XCircle, Send, Filter } from "lucide-react";
+import {
+  PenLine,
+  Plus,
+  Search,
+  FileCheck,
+  Clock,
+  CheckCircle,
+  XCircle,
+  Send,
+  Filter,
+  ChevronDown,
+  Loader2,
+} from "lucide-react";
+
+const PAGE_SIZE = 25;
 
 const STATUS_CONFIG: Record<
   string,
@@ -41,6 +57,16 @@ const STATUS_CONFIG: Record<
   expired: { label: "Expired", variant: "destructive", icon: <XCircle className="w-3 h-3" /> },
 };
 
+type EnvelopeRow = {
+  id: number;
+  title: string;
+  status: string;
+  createdAt: Date | string | number;
+  signerCount?: number;
+  signedCount?: number;
+  [key: string]: unknown;
+};
+
 export default function NativeEnvelopesList() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -48,31 +74,90 @@ export default function NativeEnvelopesList() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  // Determine if any advanced filter is active
-  const hasFilters = search !== "" || statusFilter !== "all" || signerEmail !== "" || dateFrom !== "" || dateTo !== "";
+  // Accumulated envelope pages for Load More
+  const [pages, setPages] = useState<EnvelopeRow[][]>([]);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
-  // Use searchEnvelopes when any filter is active
+  // Determine if any advanced filter is active
+  const hasFilters =
+    search !== "" || statusFilter !== "all" || signerEmail !== "" || dateFrom !== "" || dateTo !== "";
+
+  // ── Search query (filter mode) ─────────────────────────────────────────────
   const searchQuery = trpc.nativeEsign.searchEnvelopes.useQuery(
     {
       query: search || undefined,
-      status: statusFilter !== "all" ? (statusFilter as "draft" | "sent" | "in_progress" | "completed" | "voided" | "expired") : undefined,
+      status:
+        statusFilter !== "all"
+          ? (statusFilter as "draft" | "sent" | "in_progress" | "completed" | "voided" | "expired")
+          : undefined,
       signerEmail: signerEmail || undefined,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,
-      limit: 100,
+      limit: PAGE_SIZE,
       offset: 0,
     },
-    { enabled: hasFilters }
+    {
+      enabled: hasFilters,
+      onSuccess: (data) => {
+        setPages([data.envelopes as EnvelopeRow[]]);
+        setOffset(data.envelopes.length);
+        setHasMore(data.hasMore ?? false);
+      },
+    }
   );
 
-  // Use listEnvelopes for the base list (no filters)
+  // ── Base list query (no filters) ───────────────────────────────────────────
   const listQuery = trpc.nativeEsign.listEnvelopes.useQuery(
-    { limit: 100, offset: 0 },
-    { enabled: !hasFilters }
+    { limit: PAGE_SIZE, offset: 0 },
+    {
+      enabled: !hasFilters,
+      onSuccess: (data) => {
+        setPages([data as EnvelopeRow[]]);
+        setOffset(data.length);
+        // listEnvelopes doesn't return hasMore — assume more if full page returned
+        setHasMore(data.length === PAGE_SIZE);
+      },
+    }
   );
 
-  const isLoading = hasFilters ? searchQuery.isLoading : listQuery.isLoading;
-  const envelopes = hasFilters ? (searchQuery.data?.envelopes ?? []) : (listQuery.data ?? []);
+  const utils = trpc.useUtils();
+
+  // ── Load More handler ──────────────────────────────────────────────────────
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      if (hasFilters) {
+        const data = await utils.nativeEsign.searchEnvelopes.fetch({
+          query: search || undefined,
+          status:
+            statusFilter !== "all"
+              ? (statusFilter as "draft" | "sent" | "in_progress" | "completed" | "voided" | "expired")
+              : undefined,
+          signerEmail: signerEmail || undefined,
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
+          limit: PAGE_SIZE,
+          offset,
+        });
+        setPages((prev) => [...prev, data.envelopes as EnvelopeRow[]]);
+        setOffset((prev) => prev + data.envelopes.length);
+        setHasMore(data.hasMore ?? false);
+      } else {
+        const data = await utils.nativeEsign.listEnvelopes.fetch({
+          limit: PAGE_SIZE,
+          offset,
+        });
+        setPages((prev) => [...prev, data as EnvelopeRow[]]);
+        setOffset((prev) => prev + (data as EnvelopeRow[]).length);
+        setHasMore((data as EnvelopeRow[]).length === PAGE_SIZE);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, hasFilters, search, statusFilter, signerEmail, dateFrom, dateTo, offset, utils]);
 
   const clearFilters = () => {
     setSearch("");
@@ -80,7 +165,21 @@ export default function NativeEnvelopesList() {
     setSignerEmail("");
     setDateFrom("");
     setDateTo("");
+    setPages([]);
+    setOffset(0);
+    setHasMore(false);
   };
+
+  const isLoading = hasFilters ? searchQuery.isLoading : listQuery.isLoading;
+  // Flatten all loaded pages
+  const envelopes: EnvelopeRow[] = pages.flat();
+  // While the first page hasn't loaded yet, show the query data directly
+  const displayEnvelopes =
+    envelopes.length > 0
+      ? envelopes
+      : hasFilters
+      ? ((searchQuery.data?.envelopes ?? []) as EnvelopeRow[])
+      : ((listQuery.data ?? []) as EnvelopeRow[]);
 
   return (
     <div className="p-6 space-y-6">
@@ -109,8 +208,11 @@ export default function NativeEnvelopesList() {
           const count = (listQuery.data ?? []).filter((e) => e.status === status).length;
           const cfg = STATUS_CONFIG[status];
           return (
-            <Card key={status} className="cursor-pointer hover:border-primary/50 transition-colors"
-              onClick={() => setStatusFilter(status)}>
+            <Card
+              key={status}
+              className="cursor-pointer hover:border-primary/50 transition-colors"
+              onClick={() => setStatusFilter(status)}
+            >
               <CardContent className="pt-4 pb-4">
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-muted-foreground capitalize">{cfg.label}</p>
@@ -122,11 +224,18 @@ export default function NativeEnvelopesList() {
         })}
       </div>
 
-      {/* Filters */}
+      {/* Filters + Table */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-base">Envelopes</CardTitle>
+            <CardTitle className="text-base">
+              Envelopes
+              {displayEnvelopes.length > 0 && (
+                <span className="ml-2 text-sm font-normal text-muted-foreground">
+                  ({displayEnvelopes.length}{hasMore ? "+" : ""} shown)
+                </span>
+              )}
+            </CardTitle>
             {hasFilters && (
               <Button variant="ghost" size="sm" onClick={clearFilters} className="text-xs gap-1">
                 <Filter className="w-3 h-3" />
@@ -195,7 +304,7 @@ export default function NativeEnvelopesList() {
 
           {isLoading ? (
             <div className="py-12 text-center text-muted-foreground text-sm">Loading envelopes…</div>
-          ) : envelopes.length === 0 ? (
+          ) : displayEnvelopes.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <FileCheck className="w-10 h-10 text-muted-foreground/30 mx-auto" />
               <p className="text-muted-foreground text-sm">
@@ -213,53 +322,88 @@ export default function NativeEnvelopesList() {
               )}
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Signers</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {envelopes.map((env) => {
-                  const cfg = STATUS_CONFIG[env.status] ?? STATUS_CONFIG.draft;
-                  return (
-                    <TableRow key={env.id} className="hover:bg-muted/30">
-                      <TableCell>
-                        <Link href={`/native-esign/${env.id}`}>
-                          <span className="font-medium hover:text-primary cursor-pointer">{env.title}</span>
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={cfg.variant}
-                          className={`gap-1 capitalize ${env.status === "completed" ? "bg-emerald-100 text-emerald-700 border-emerald-200" : ""}`}
-                        >
-                          {cfg.icon}
-                          {cfg.label}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-sm">
-                          {(env as any).signedCount ?? 0} / {(env as any).signerCount ?? 0} signed
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {new Date(env.createdAt).toLocaleDateString()}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Link href={`/native-esign/${env.id}`}>
-                          <Button variant="ghost" size="sm">View</Button>
-                        </Link>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Signers</TableHead>
+                    <TableHead>Created</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {displayEnvelopes.map((env) => {
+                    const cfg = STATUS_CONFIG[env.status] ?? STATUS_CONFIG.draft;
+                    return (
+                      <TableRow key={env.id} className="hover:bg-muted/30">
+                        <TableCell>
+                          <Link href={`/native-esign/${env.id}`}>
+                            <span className="font-medium hover:text-primary cursor-pointer">
+                              {env.title}
+                            </span>
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={cfg.variant}
+                            className={`gap-1 capitalize ${
+                              env.status === "completed"
+                                ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                                : ""
+                            }`}
+                          >
+                            {cfg.icon}
+                            {cfg.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <span className="text-sm">
+                            {(env.signedCount ?? 0)} / {(env.signerCount ?? 0)} signed
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {new Date(env.createdAt as string | number | Date).toLocaleDateString()}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link href={`/native-esign/${env.id}`}>
+                            <Button variant="ghost" size="sm">
+                              View
+                            </Button>
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+
+              {/* Load More button */}
+              {hasMore && (
+                <div className="flex justify-center pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="gap-2 min-w-32"
+                  >
+                    {loadingMore ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Loading…
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-4 h-4" />
+                        Load More
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       </Card>

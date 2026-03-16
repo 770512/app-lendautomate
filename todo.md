@@ -3490,3 +3490,9 @@
 - [x] Frontend: SMS OTP phone number input on SigningCeremonyPage
 - [x] Frontend: Search bar + status/date filters on NativeEnvelopesList
 - [x] Frontend: Visual signing progress stepper on NativeEnvelopeDetail
+
+## Native e-Sign Sprint 6b (Twilio Credentials + Pagination)
+- [x] Secrets: Add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM_NUMBER (via Integrations settings page)
+- [x] Backend: sms.ts updated to accept DB-sourced credentials; sendOtp wired to getIntegrationValue
+- [x] Frontend: Load More pagination on NativeEnvelopesList (offset-based)
+- [x] Backend: searchEnvelopes returns hasMore flag for proper Load More pagination
