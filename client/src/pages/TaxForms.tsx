@@ -261,6 +261,20 @@ function GenerateFormDialog({
   const [borrowerTin, setBorrowerTin] = useState("");
   const [lenderTin, setLenderTin] = useState("");
 
+  // Parsed values for preview query
+  const parsedLoanId = parseInt(loanId) || 0;
+  const parsedTaxYear = parseInt(taxYear) || 0;
+
+  // Live preview: fetch computed interest/principal from payment history
+  const { data: previewData, isLoading: previewLoading, error: previewError } =
+    trpc.taxForms.preview.useQuery(
+      { loanId: parsedLoanId, taxYear: parsedTaxYear },
+      {
+        enabled: parsedLoanId > 0 && parsedTaxYear >= 2000,
+        retry: false,
+      }
+    );
+
   const gen1098 = trpc.taxForms.generate1098.useMutation({
     onSuccess: () => { toast.success("1098 generated"); onSuccess(); onClose(); },
     onError: (e) => toast.error(e.message),
@@ -273,9 +287,7 @@ function GenerateFormDialog({
     onSuccess: () => { toast.success("T5 generated"); onSuccess(); onClose(); },
     onError: (e) => toast.error(e.message),
   });
-
   const loading = gen1098.isPending || gen1099.isPending || genT5.isPending;
-
   const handleGenerate = () => {
     const lid = parseInt(loanId);
     const yr = parseInt(taxYear);
@@ -288,7 +300,6 @@ function GenerateFormDialog({
       gen1099.mutate({ loanId: lid, taxYear: yr, payerTin: lenderTin, recipientTin: borrowerTin });
     }
   };
-
   return (
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="max-w-md">
@@ -317,6 +328,56 @@ function GenerateFormDialog({
               <Input placeholder={String(new Date().getFullYear() - 1)} value={taxYear} onChange={(e) => setTaxYear(e.target.value)} />
             </div>
           </div>
+
+          {/* Live computed preview from payment history */}
+          {parsedLoanId > 0 && parsedTaxYear >= 2000 && (
+            <div className="rounded-md border bg-muted/40 p-3 space-y-2" data-testid="tax-preview-panel">
+              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                Computed from Payment History
+              </div>
+              {previewLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <RefreshCw className="h-3 w-3 animate-spin" />
+                  Loading payment data…
+                </div>
+              ) : previewError ? (
+                <div className="text-sm text-destructive">
+                  {previewError.message.includes("NOT_FOUND") ? "Loan not found or not in your account." : "Could not load payment data."}
+                </div>
+              ) : previewData ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2 text-sm">
+                    <div>
+                      <div className="text-xs text-muted-foreground">Interest Paid</div>
+                      <div className="font-mono font-semibold text-green-700">
+                        ${previewData.summary.totalInterest.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground">Principal Paid</div>
+                      <div className="font-mono font-semibold">
+                        ${previewData.summary.totalPrincipal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-xs text-muted-foreground">Payments</div>
+                      <div className="font-mono font-semibold">{previewData.summary.paymentCount}</div>
+                    </div>
+                  </div>
+                  {previewData.summary.paymentCount === 0 && (
+                    <div className="text-xs text-amber-600 flex items-center gap-1">
+                      <AlertTriangle className="h-3 w-3" />
+                      No posted payments found for {parsedTaxYear}. The form will show $0.00.
+                    </div>
+                  )}
+                  <div className="text-xs text-muted-foreground">
+                    Loan: {(previewData.loan as any).loanNumber} — {(previewData.loan as any).borrowerFirstName} {(previewData.loan as any).borrowerLastName}
+                  </div>
+                </>
+              ) : null}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label>Borrower TIN (last 4)</Label>

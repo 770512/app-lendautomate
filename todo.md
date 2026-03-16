@@ -3555,3 +3555,16 @@
 - [ ] Webhook Events audit tab in IntegrationSettings with manual retry
 - [ ] Dispute Letter Template card in TenantConfig settings tab
 - [ ] Live bulk pull progress tracker on Deals page
+
+## Tax Module Sprint 4 — 1098/1099/T5 Calculation Backend
+- [x] computeLoanTaxSummary: aggregates allocatedInterest/allocatedPrincipal/allocatedFees from payment_transactions for a given loan and tax year (status=posted, date range filter)
+- [x] generate1098: maps totalInterest → mortgageInterestReceived (Box 1), currentPrincipal → outstandingPrincipal (Box 2), fundedDate → originationDate (Box 3), TIN masking, duplicate guard, tenant isolation
+- [x] generate1099: maps totalInterest → interestIncome (Box 1), federalTaxWithheld → Box 4, duplicate guard
+- [x] generateT5: maps totalInterest → interestIncome (Box 13), SIN masking (last 3), BN masking (last 4), duplicate guard
+- [x] batchGenerate1098 / batchGenerateT5: skips zero-payment loans, skips existing forms, per-loan error isolation
+- [x] preview: returns summary without persisting, verifies tenant ownership
+- [x] getLoanTaxSummary: returns form1098 reference when form exists, defaults taxYear to current year
+- [x] markFiled: sets status=filed, records filedAt/filedBy
+- [x] delete: blocks deletion of filed forms
+- [x] GenerateFormDialog: live computed preview panel showing Interest Paid, Principal Paid, Payment Count from payment history before generate
+- [x] 149 comprehensive tests covering all procedures, edge cases, TIN masking, duplicate guards, UI wiring, and preview panel
