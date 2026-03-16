@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "zod/v4";
 import { protectedProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
@@ -6,8 +6,25 @@ import {
   dealSyndications,
   syndicationParticipants,
   syndicationActivity,
+  syndicationDocuments,
+  syndicationMessages,
+  deals,
+  tenants,
 } from "../../drizzle/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
+import { storagePut } from "../storage";
+import { sendEmail } from "../_core/email";
+import { notifyOwner } from "../_core/notification";
+
+function centsToDisplay(cents: number | null | undefined): string {
+  if (cents == null) return "N/A";
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function bpToDisplay(bp: number | null | undefined): string {
+  if (bp == null) return "N/A";
+  return `${(bp / 100).toFixed(2)}%`;
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 async function logActivity(
@@ -462,4 +479,332 @@ export const syndicationRouter = router({
           : 0,
       };
     }),
+  // ── 9. List all rooms for tenant ──────────────────────────────────────────
+  listRooms: protectedProcedure
+    .input(
+      z.object({
+        status: z.enum(["open", "soft_closed", "closed", "cancelled"]).optional(),
+        dealId: z.number().int().optional(),
+        page: z.number().int().min(1).default(1),
+        pageSize: z.number().int().min(1).max(100).default(20),
+      }).optional()
+    )
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) return { rooms: [], total: 0 };
+
+      const conditions = [eq(dealSyndications.tenantId, tenantId)];
+      if (input?.status) conditions.push(eq(dealSyndications.status, input.status));
+      if (input?.dealId) conditions.push(eq(dealSyndications.dealId, input.dealId));
+
+      const offset = ((input?.page ?? 1) - 1) * (input?.pageSize ?? 20);
+
+      const [rooms, countRows] = await Promise.all([
+        db
+          .select({
+            id: dealSyndications.id,
+            dealId: dealSyndications.dealId,
+            roomName: dealSyndications.roomName,
+            description: dealSyndications.description,
+            status: dealSyndications.status,
+            totalLoanAmount: dealSyndications.totalLoanAmount,
+            targetSyndicatedAmount: dealSyndications.targetSyndicatedAmount,
+            syndicatedAmount: dealSyndications.syndicatedAmount,
+            closingDeadline: dealSyndications.closingDeadline,
+            createdAt: dealSyndications.createdAt,
+            dealName: deals.projectName,
+          })
+          .from(dealSyndications)
+          .leftJoin(deals, eq(deals.id, dealSyndications.dealId))
+          .where(and(...conditions))
+          .orderBy(desc(dealSyndications.createdAt))
+          .limit(input?.pageSize ?? 20)
+          .offset(offset),
+        db
+          .select({ count: sql<number>`count(*)` })
+          .from(dealSyndications)
+          .where(and(...conditions)),
+      ]);
+
+      return {
+        rooms: rooms.map((r) => ({
+          ...r,
+          fundingProgress:
+            r.targetSyndicatedAmount > 0
+              ? Math.min(100, Math.round((r.syndicatedAmount / r.targetSyndicatedAmount) * 100))
+              : 0,
+        })),
+        total: countRows[0]?.count ?? 0,
+      };
+    }),
+
+  // ── 10. Post a message to the workspace chat ──────────────────────────────
+  postMessage: protectedProcedure
+    .input(
+      z.object({
+        syndicationId: z.number().int(),
+        body: z.string().min(1).max(5000),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [result] = await db.insert(syndicationMessages).values({
+        syndicationId: input.syndicationId,
+        tenantId,
+        senderUserId: ctx.user.id,
+        senderName: ctx.user.name ?? "Team Member",
+        body: input.body,
+        isSystem: false,
+      });
+
+      return { id: (result as { insertId: number }).insertId };
+    }),
+
+  // ── 11. Get paginated messages ────────────────────────────────────────────
+  getMessages: protectedProcedure
+    .input(
+      z.object({
+        syndicationId: z.number().int(),
+        page: z.number().int().min(1).default(1),
+        pageSize: z.number().int().min(1).max(100).default(50),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { messages: [], total: 0 };
+
+      const offset = (input.page - 1) * input.pageSize;
+
+      const [messages, countRows] = await Promise.all([
+        db
+          .select()
+          .from(syndicationMessages)
+          .where(eq(syndicationMessages.syndicationId, input.syndicationId))
+          .orderBy(desc(syndicationMessages.createdAt))
+          .limit(input.pageSize)
+          .offset(offset),
+        db
+          .select({ count: sql<number>`count(*)` })
+          .from(syndicationMessages)
+          .where(eq(syndicationMessages.syndicationId, input.syndicationId)),
+      ]);
+
+      return { messages: messages.reverse(), total: countRows[0]?.count ?? 0 };
+    }),
+
+  // ── 12. Upload / record a document ────────────────────────────────────────
+  uploadDocument: protectedProcedure
+    .input(
+      z.object({
+        syndicationId: z.number().int(),
+        fileName: z.string().min(1).max(255),
+        fileUrl: z.string().url(),
+        fileKey: z.string().min(1).max(500),
+        fileSize: z.number().int().optional(),
+        mimeType: z.string().max(100).optional(),
+        docType: z.enum(["agreement", "term_sheet", "due_diligence", "appraisal", "financial", "other"]).default("other"),
+        visibleToAll: z.boolean().default(true),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [result] = await db.insert(syndicationDocuments).values({
+        syndicationId: input.syndicationId,
+        tenantId,
+        uploadedByUserId: ctx.user.id,
+        fileName: input.fileName,
+        fileUrl: input.fileUrl,
+        fileKey: input.fileKey,
+        fileSize: input.fileSize ?? null,
+        mimeType: input.mimeType ?? null,
+        docType: input.docType,
+        visibleToAll: input.visibleToAll,
+      });
+
+      await logActivity(db, {
+        syndicationId: input.syndicationId,
+        tenantId,
+        userId: ctx.user.id,
+        activityType: "document_shared",
+        description: `Document "${input.fileName}" uploaded by ${ctx.user.name ?? "a team member"}.`,
+        metadata: { fileName: input.fileName, docType: input.docType },
+      });
+
+      return { id: (result as { insertId: number }).insertId };
+    }),
+
+  // ── 13. Delete a document ─────────────────────────────────────────────────
+  deleteDocument: protectedProcedure
+    .input(z.object({ id: z.number().int(), syndicationId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      await db
+        .delete(syndicationDocuments)
+        .where(
+          and(
+            eq(syndicationDocuments.id, input.id),
+            eq(syndicationDocuments.tenantId, tenantId)
+          )
+        );
+
+      return { success: true };
+    }),
+
+  // ── 14. Generate syndication agreement PDF ────────────────────────────────
+  generateAgreement: protectedProcedure
+    .input(z.object({ syndicationId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [room] = await db
+        .select({
+          id: dealSyndications.id,
+          roomName: dealSyndications.roomName,
+          totalLoanAmount: dealSyndications.totalLoanAmount,
+          leadLenderAmount: dealSyndications.leadLenderAmount,
+          targetSyndicatedAmount: dealSyndications.targetSyndicatedAmount,
+          syndicatedAmount: dealSyndications.syndicatedAmount,
+          closingDeadline: dealSyndications.closingDeadline,
+          dealName: deals.projectName,
+        })
+        .from(dealSyndications)
+        .leftJoin(deals, eq(deals.id, dealSyndications.dealId))
+        .where(and(eq(dealSyndications.id, input.syndicationId), eq(dealSyndications.tenantId, tenantId)))
+        .limit(1);
+
+      if (!room) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const participants = await db
+        .select()
+        .from(syndicationParticipants)
+        .where(and(eq(syndicationParticipants.syndicationId, input.syndicationId), eq(syndicationParticipants.tenantId, tenantId)));
+
+      const [tenantRow] = await db
+        .select({ name: tenants.name })
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+        .limit(1);
+
+      const PDFDocument = (await import("pdfkit")).default;
+      const chunks: Buffer[] = [];
+      const doc = new PDFDocument({ margin: 50, size: "LETTER" });
+
+      await new Promise<void>((resolve, reject) => {
+        doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+        doc.on("end", resolve);
+        doc.on("error", reject);
+
+        const now = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+
+        doc.fontSize(20).font("Helvetica-Bold").text("SYNDICATION PARTICIPATION AGREEMENT", { align: "center" });
+        doc.moveDown(0.5);
+        doc.fontSize(11).font("Helvetica").text(`Date: ${now}`, { align: "center" });
+        doc.moveDown(1.5);
+
+        doc.fontSize(14).font("Helvetica-Bold").text("1. DEAL OVERVIEW");
+        doc.moveDown(0.5);
+        doc.fontSize(11).font("Helvetica");
+        doc.text(`Lead Lender: ${tenantRow?.name ?? "N/A"}`);
+        doc.text(`Room Name: ${room.roomName}`);
+        if (room.dealName) doc.text(`Deal / Project: ${room.dealName}`);
+        doc.text(`Total Loan Amount: ${centsToDisplay(room.totalLoanAmount)}`);
+        doc.text(`Lead Lender Retention: ${centsToDisplay(room.leadLenderAmount)}`);
+        doc.text(`Target Syndicated Amount: ${centsToDisplay(room.targetSyndicatedAmount)}`);
+        doc.text(`Committed Syndicated Amount: ${centsToDisplay(room.syndicatedAmount)}`);
+        if (room.closingDeadline) doc.text(`Closing Deadline: ${new Date(room.closingDeadline).toLocaleDateString()}`);
+        doc.moveDown(1.5);
+
+        doc.fontSize(14).font("Helvetica-Bold").text("2. PARTICIPATING CO-LENDERS");
+        doc.moveDown(0.5);
+        doc.fontSize(11).font("Helvetica");
+
+        if (participants.length === 0) {
+          doc.text("No participants have been invited yet.");
+        } else {
+          const colX = [50, 200, 310, 420];
+          doc.font("Helvetica-Bold");
+          const headerY = doc.y;
+          doc.text("Name", colX[0], headerY, { continued: false });
+          doc.text("Type", colX[1], headerY, { continued: false });
+          doc.text("Participation", colX[2], headerY, { continued: false });
+          doc.text("Commitment", colX[3], headerY, { continued: false });
+          doc.moveDown(0.3);
+          doc.moveTo(50, doc.y).lineTo(540, doc.y).stroke();
+          doc.moveDown(0.3);
+          doc.font("Helvetica");
+          for (const p of participants) {
+            const rowY = doc.y;
+            doc.text(p.lenderName.substring(0, 25), colX[0], rowY, { continued: false });
+            doc.text(p.lenderType, colX[1], rowY, { continued: false });
+            doc.text(bpToDisplay(p.participationPct), colX[2], rowY, { continued: false });
+            doc.text(centsToDisplay(p.commitmentAmount), colX[3], rowY, { continued: false });
+            doc.moveDown(0.3);
+          }
+        }
+
+        doc.moveDown(1.5);
+        doc.fontSize(14).font("Helvetica-Bold").text("3. TERMS AND CONDITIONS");
+        doc.moveDown(0.5);
+        doc.fontSize(10).font("Helvetica").text(
+          "Each co-lender agrees to fund their committed amount by the closing deadline. Participation percentages are fixed at signing. The lead lender retains all servicing rights and is responsible for loan administration. This agreement is governed by the laws of the applicable jurisdiction. All parties acknowledge that this document is generated for informational purposes and must be reviewed by qualified legal counsel before execution.",
+          { align: "justify" }
+        );
+        doc.moveDown(1.5);
+
+        doc.fontSize(14).font("Helvetica-Bold").text("4. SIGNATURES");
+        doc.moveDown(0.5);
+        doc.fontSize(11).font("Helvetica");
+        doc.text(`Lead Lender: ${tenantRow?.name ?? "___________________________"}`);
+        doc.moveDown(0.3);
+        doc.text("Signature: ___________________________    Date: _______________");
+        doc.moveDown(1);
+        for (const p of participants.slice(0, 4)) {
+          doc.text(`Co-Lender: ${p.lenderName}`);
+          doc.moveDown(0.3);
+          doc.text("Signature: ___________________________    Date: _______________");
+          doc.moveDown(0.8);
+        }
+        doc.end();
+      });
+
+      const pdfBuffer = Buffer.concat(chunks);
+      const fileKey = `syndication-agreements/${tenantId}/${input.syndicationId}-agreement-${Date.now()}.pdf`;
+      const { url: pdfUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+
+      await db.insert(syndicationDocuments).values({
+        syndicationId: input.syndicationId,
+        tenantId,
+        uploadedByUserId: ctx.user.id,
+        fileName: `Syndication Agreement - ${room.roomName}.pdf`,
+        fileUrl: pdfUrl,
+        fileKey,
+        mimeType: "application/pdf",
+        docType: "agreement",
+        visibleToAll: true,
+      });
+
+      await logActivity(db, {
+        syndicationId: input.syndicationId,
+        tenantId,
+        userId: ctx.user.id,
+        activityType: "document_shared",
+        description: `Syndication agreement PDF generated by ${ctx.user.name ?? "a team member"}.`,
+        metadata: { docType: "agreement", pdfUrl },
+      });
+
+      return { pdfUrl };
+    }),
+
 });

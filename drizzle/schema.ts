@@ -2087,6 +2087,7 @@ export const dealSyndications = mysqlTable("deal_syndications", {
   description: text("description"),
   status: mysqlEnum("status", ["open", "soft_closed", "closed", "cancelled"]).default("open").notNull(),
   // Capital stack
+  totalDealSize: int("totalDealSize"),
   totalLoanAmount: int("totalLoanAmount").notNull(), // cents
   leadLenderAmount: int("leadLenderAmount").notNull(), // cents — amount retained by originator
   syndicatedAmount: int("syndicatedAmount").default(0).notNull(), // cents — total committed by co-lenders
@@ -2115,6 +2116,7 @@ export const syndicationParticipants = mysqlTable("syndication_participants", {
   lenderEmail: varchar("lenderEmail", { length: 300 }),
   lenderPhone: varchar("lenderPhone", { length: 50 }),
   lenderType: mysqlEnum("lenderType", ["individual", "fund", "bank", "family_office", "other"]).default("individual").notNull(),
+  role: mysqlEnum("role", ["lead", "co_lender", "observer"]).default("co_lender").notNull(),
   // Participation
   participationPct: int("participationPct").notNull(), // basis points (e.g. 2500 = 25.00%)
   commitmentAmount: int("commitmentAmount").notNull(), // cents
@@ -2160,7 +2162,43 @@ export const syndicationActivity = mysqlTable("syndication_activity", {
 export type SyndicationActivityEntry = typeof syndicationActivity.$inferSelect;
 export type InsertSyndicationActivity = typeof syndicationActivity.$inferInsert;
 
-// ─── Borrower Portal: Messages ────────────────────────────────────────────────
+export const syndicationDocuments = mysqlTable("syndication_documents", {
+  id: int("id").primaryKey().autoincrement(),
+  syndicationId: int("syndicationId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  uploadedByUserId: int("uploadedByUserId"),
+  fileName: varchar("fileName", { length: 255 }).notNull(),
+  fileUrl: text("fileUrl").notNull(),
+  fileKey: varchar("fileKey", { length: 500 }).notNull(),
+  fileSize: int("fileSize"),
+  mimeType: varchar("mimeType", { length: 100 }),
+  docType: mysqlEnum("docType", ["agreement", "term_sheet", "due_diligence", "appraisal", "financial", "other"]).notNull().default("other"),
+  visibleToAll: boolean("visibleToAll").default(true),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_synd_docs_syndicationId").on(t.syndicationId),
+]);
+export type SyndicationDocument = typeof syndicationDocuments.$inferSelect;
+export type InsertSyndicationDocument = typeof syndicationDocuments.$inferInsert;
+
+export const syndicationMessages = mysqlTable("syndication_messages", {
+  id: int("id").primaryKey().autoincrement(),
+  syndicationId: int("syndicationId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  senderUserId: int("senderUserId"),
+  senderId: int("senderId"),
+  senderName: varchar("senderName", { length: 255 }).notNull(),
+  body: text("body").notNull(),
+  content: text("content"),
+  isSystem: boolean("isSystem").default(false),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_synd_msgs_syndicationId").on(t.syndicationId),
+]);
+export type SyndicationMessage = typeof syndicationMessages.$inferSelect;
+export type InsertSyndicationMessage = typeof syndicationMessages.$inferInsert;
+
+// ─── Borrower Portal: Messagess ────────────────────────────────────────────────
 export const borrowerMessages = mysqlTable("borrower_messages", {
   id: int("id").primaryKey().autoincrement(),
   loanId: int("loanId").notNull(),

@@ -42,6 +42,8 @@ const DelinquentLoans = lazy(() => import("./pages/DelinquentLoans"));
 const MaturingSoon = lazy(() => import("./pages/MaturingSoon"));
 const PayoffRequests = lazy(() => import("./pages/PayoffRequests"));
 const LoanModifications = lazy(() => import("./pages/LoanModifications"));
+const SyndicationRooms = lazy(() => import("./pages/SyndicationRooms"));
+const SyndicationRoomDetail = lazy(() => import("./pages/SyndicationRoomDetail"));
 const LoanDetail = lazy(() => import("./pages/LoanDetail"));
 const Funds = lazy(() => import("./pages/Funds"));
 const FundDetail = lazy(() => import("./pages/FundDetail"));
@@ -240,6 +242,8 @@ function Router() {
       <Route path="/loans/maturing" component={() => <ProtectedRoute component={MaturingSoon} skeleton={<TableSkeleton />} />} />
       <Route path="/loans/payoff-requests" component={() => <ProtectedRoute component={PayoffRequests} skeleton={<TableSkeleton />} />} />
       <Route path="/loans/modifications" component={() => <ProtectedRoute component={LoanModifications} skeleton={<TableSkeleton />} />} />
+      <Route path="/syndication/:id" component={() => <ProtectedRoute component={SyndicationRoomDetail} skeleton={<DetailSkeleton />} />} />
+      <Route path="/syndication" component={() => <ProtectedRoute component={SyndicationRooms} skeleton={<TableSkeleton />} />} />
       <Route path="/loans/:id" component={() => <ProtectedRoute component={LoanDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} skeleton={<TableSkeleton />} />} />
       <Route path="/funds/:id" component={() => <ProtectedRoute component={FundDetail} skeleton={<DetailSkeleton />} />} />

@@ -615,6 +615,46 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
   },
 
+  "/syndication": {
+    pageTitle: "Syndication Rooms",
+    summary: "Manage co-lending deals where multiple lenders participate in a single loan — with participation percentages, syndication agreements, and a shared deal workspace.",
+    sections: [
+      {
+        title: "What is a Syndication Room?",
+        content: "A syndication room is a shared workspace for a co-lending deal. The lead lender creates the room, sets the total deal size, and invites co-lenders to participate. Each participant commits a percentage of the total, and the room tracks commitments, messages, and documents in one place.",
+      },
+      {
+        title: "Participant Roles",
+        content: "Each participant has a role: Lead (the originating lender who manages the room), Co-Lender (a participating lender with a committed percentage), or Observer (read-only access for advisors or legal counsel). Only the Lead can change room status, invite participants, or generate the syndication agreement.",
+      },
+      {
+        title: "Commitment Tracking",
+        content: "Each co-lender sets their participation percentage when they join. The room's Overview tab shows a live progress bar of total committed capital vs. the deal size. The room moves to Fully Funded status automatically when commitments reach 100%.",
+      },
+      {
+        title: "Workspace and Documents",
+        content: "The Workspace tab provides a shared message thread for deal discussion. The Documents tab stores syndication agreements, term sheets, and supporting files — all visible to all participants.",
+      },
+      {
+        title: "Syndication Agreement PDF",
+        content: "Click Generate Agreement in the Documents tab to produce a PDF syndication agreement pre-filled with room details, participant names, percentages, and commitment amounts. The PDF is automatically uploaded to the room document vault.",
+      },
+      {
+        title: "Room Status Lifecycle",
+        content: "Rooms progress through: Open to Funded to Closed (or Cancelled). Only the Lead can advance the status. Closed rooms are read-only and preserved for audit purposes.",
+      },
+      {
+        title: "Tips",
+        content: "",
+      },
+    ],
+    tips: [
+      "💡 Set the participation percentage for each co-lender before generating the syndication agreement to ensure accurate figures in the PDF.",
+      "💡 Use the Workspace tab to document key deal decisions — messages are timestamped and visible to all participants.",
+      "💡 The teal badge on the Syndication Rooms sidebar link shows the count of currently open rooms requiring attention.",
+      "💡 Attach the executed term sheet to the Documents tab before inviting co-lenders so they have full deal context from day one.",
+    ],
+  },
   "/funds": {
     pageTitle: "Funds",
     summary: "Manage your private lending funds — pools of investor capital deployed into loans.",
@@ -1579,6 +1619,13 @@ function getHelpForPath(path: string): PageHelp {
       ...HELP_CONTENT["/funds"],
       pageTitle: "Fund Detail",
       summary: "Manage a single fund — investors, capital deployment, and performance metrics.",
+    };
+  }
+  if (path.startsWith("/syndication/")) {
+    return {
+      ...HELP_CONTENT["/syndication"],
+      pageTitle: "Syndication Room Detail",
+      summary: "Manage a single co-lending room — participants, commitments, workspace messages, and syndication documents.",
     };
   }
   return DEFAULT_HELP;

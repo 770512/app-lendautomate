@@ -1,0 +1,1 @@
+ALTER TABLE `deal_syndications` ADD `totalDealSize` int;

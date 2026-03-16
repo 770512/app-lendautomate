@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
@@ -59,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Reminder Analytics", href: "/reminder-analytics", icon: BarChart2, productKey: "deals" },
       { label: "Fee Analytics", href: "/fee-analytics", icon: DollarSign, productKey: "deals" },
       { label: "Copilot Search", href: "/copilot-search", icon: Search, productKey: "deals" },
+      { label: "Syndication Rooms", href: "/syndication", icon: Share2, productKey: "syndication" },
     ],
   },
   {
@@ -163,6 +164,7 @@ function SidebarGroup({
   pendingFeeAlertsCount,
   unreadNotificationsCount,
   pendingModificationsCount,
+  openSyndicationRooms,
   collapsed,
   onToggle,
   products,
@@ -182,6 +184,7 @@ function SidebarGroup({
   pendingFeeAlertsCount: number;
   unreadNotificationsCount: number;
   pendingModificationsCount: number;
+  openSyndicationRooms: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -233,6 +236,7 @@ function SidebarGroup({
                 const isFeeAnalytics = item.href === "/fee-analytics";
                 const isNotifications = item.href === "/notifications";
                 const isLoanModifications = item.href === "/loans/modifications";
+                const isSyndicationRooms = item.href === "/syndication";
 
                 return (
                   <button
@@ -301,13 +305,19 @@ function SidebarGroup({
                         {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
                       </span>
                     )}
+                    {/* Teal badge: open syndication rooms */}
+                    {isSyndicationRooms && openSyndicationRooms > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-teal-500 text-white leading-none">
+                        {openSyndicationRooms > 99 ? "99+" : openSyndicationRooms}
+                      </span>
+                    )}
                     {/* Amber badge: pending loan modifications awaiting approval */}
                     {isLoanModifications && pendingModificationsCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
                         {pendingModificationsCount > 99 ? "99+" : pendingModificationsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -480,6 +490,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   });
   const pendingModificationsCount = pendingModsData?.count ?? 0;
 
+  // Open syndication rooms — teal badge on Syndication Rooms link
+  const { data: openSyndicationData } = trpc.syndication.listRooms.useQuery(
+    { status: "open", page: 1, pageSize: 1 },
+    { refetchInterval: 120_000, retry: false, enabled: !isSuperAdmin }
+  );
+  const openSyndicationRooms = openSyndicationData?.total ?? 0;
+
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
     retry: false,
@@ -577,6 +594,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pendingFeeAlertsCount={pendingFeeAlertsCount}
               unreadNotificationsCount={unreadNotificationsCount}
               pendingModificationsCount={pendingModificationsCount}
+              openSyndicationRooms={openSyndicationRooms}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

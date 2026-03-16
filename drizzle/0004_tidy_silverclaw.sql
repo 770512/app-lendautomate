@@ -1,0 +1,1 @@
+ALTER TABLE `syndication_participants` ADD `role` enum('lead','co_lender','observer') DEFAULT 'co_lender' NOT NULL;
