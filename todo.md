@@ -3319,3 +3319,8 @@
 - [ ] Frontend: Enhanced Last Run / Next Run display on schedule cards (relative time + countdown)
 - [ ] Full-stack: Delivery History drawer — schema, DB helpers, tRPC procedure, drawer UI (last 10 send attempts)
 - [ ] Frontend + Backend: Quarterly cadence option for Audit Log Export in TenantConfig
+
+## Sprint: Delivery Reliability Polish
+- [x] Cron failure path: wrap exportForTenant in try/catch, insert failure delivery record
+- [x] Resend button in Delivery History drawer (re-triggers runNow for the same schedule)
+- [x] Recent-failure badge on schedule card (count of failures in last 7 days)

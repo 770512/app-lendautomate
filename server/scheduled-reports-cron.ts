@@ -6,7 +6,7 @@
 
 import { and, eq, lte, or, isNull, gte, desc } from "drizzle-orm";
 import { getDb } from "./db";
-import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds } from "../drizzle/schema";
+import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds, scheduledReportDeliveries } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 
 // ─── Status pill styles ──────────────────────────────────────────────────────
@@ -426,6 +426,19 @@ async function runDueReports(): Promise<void> {
         console.log(`[ScheduledReports] Ran report "${report.name}" (id=${report.id}), next run: ${next.toISOString()}`);
       } catch (e) {
         console.error(`[ScheduledReports] Failed to run report id=${report.id}:`, e);
+        // Record the failure in delivery history so the History drawer surfaces it
+        try {
+          await db.insert(scheduledReportDeliveries).values({
+            scheduleId: report.id,
+            tenantId: report.tenantId,
+            status: "failure",
+            recipients: report.recipients,
+            rowCount: 0,
+            errorMessage: e instanceof Error ? e.message : String(e),
+          });
+        } catch (insertErr) {
+          console.error(`[ScheduledReports] Failed to record delivery failure for report id=${report.id}:`, insertErr);
+        }
       }
     }
   } catch (e) {

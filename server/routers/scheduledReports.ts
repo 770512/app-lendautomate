@@ -3,7 +3,7 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { scheduledReports, scheduledReportDeliveries } from "../../drizzle/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, gte } from "drizzle-orm";
 import { runBrokerReport, runConstructionDrawsReport, runGenericReport } from "../scheduled-reports-cron";
 
 function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
@@ -235,4 +235,28 @@ export const scheduledReportsRouter = router({
       await runBrokerReport(syntheticReport);
       return { success: true, sentTo: input.recipients };
     }),
+
+  // Returns a map of scheduleId → failure count for the last 7 days
+  getRecentFailureCounts: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const rows = await db
+      .select()
+      .from(scheduledReportDeliveries)
+      .where(
+        and(
+          eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+          eq(scheduledReportDeliveries.status, "failure"),
+          gte(scheduledReportDeliveries.sentAt, sevenDaysAgo)
+        )
+      );
+    // Aggregate by scheduleId
+    const counts: Record<number, number> = {};
+    for (const row of rows) {
+      counts[row.scheduleId] = (counts[row.scheduleId] ?? 0) + 1;
+    }
+    return counts;
+  }),
 });

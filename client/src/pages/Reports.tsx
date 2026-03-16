@@ -806,6 +806,9 @@ export default function Reports() {
     { scheduleId: historyScheduleId! },
     { enabled: historyScheduleId !== null }
   );
+  // Recent failure counts for badge display (last 7 days)
+  const recentFailureCountsQ = trpc.scheduledReports.getRecentFailureCounts.useQuery();
+  const failCounts = recentFailureCountsQ.data ?? {};
   // Edit schedule state
   const [editScheduleId, setEditScheduleId] = useState<number | null>(null);
   const [editSchedName, setEditSchedName] = useState("");
@@ -1967,6 +1970,13 @@ export default function Reports() {
                               : <span className="italic">Not scheduled</span>
                             }
                           </p>
+                          {(failCounts[s.id] ?? 0) > 0 && (
+                            <p className="mt-1">
+                              <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+                                {failCounts[s.id]} failed in last 7 days
+                              </Badge>
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
                           <Button
@@ -2285,6 +2295,18 @@ export default function Reports() {
                       )}
                       {d.errorMessage && (
                         <p className="text-xs text-red-500 mt-1">{d.errorMessage}</p>
+                      )}
+                      {d.status === "failure" && historyScheduleId !== null && (
+                        <Button
+                          size="sm" variant="outline" className="mt-2 h-7 text-xs gap-1"
+                          disabled={runningNowId === historyScheduleId}
+                          onClick={() => {
+                            setRunningNowId(historyScheduleId);
+                            runNowMutation.mutate({ id: historyScheduleId });
+                          }}
+                        >
+                          <Activity className="w-3 h-3" /> Resend
+                        </Button>
                       )}
                     </div>
                   );
