@@ -351,6 +351,10 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   pdfNmlsNumber: varchar("pdfNmlsNumber", { length: 50 }),
   pdfLogoUrl: text("pdfLogoUrl"),
   pdfDisclaimerText: text("pdfDisclaimerText"),
+  // Dispute Letter Template
+  disputeLetterBureauAddress: text("disputeLetterBureauAddress"),
+  disputeLetterOpening: text("disputeLetterOpening"),
+  disputeLetterClosing: text("disputeLetterClosing"),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -3800,6 +3804,10 @@ export const webhookEvents = mysqlTable("webhook_events", {
   provider: varchar("provider", { length: 50 }).notNull().default("dropbox_sign"),
   eventType: varchar("eventType", { length: 100 }).notNull(),
   envelopeId: varchar("envelopeId", { length: 255 }),
+  dealId: int("dealId"),
+  scoreDelta: int("scoreDelta"),
+  signatureStatus: mysqlEnum("signatureStatus", ["verified", "missing", "invalid", "skipped"]).default("skipped"),
+  retryCount: int("retryCount").default(0).notNull(),
   payload: json("payload"),
   receivedAt: timestamp("receivedAt").defaultNow().notNull(),
 }, (t) => [

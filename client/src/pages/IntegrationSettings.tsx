@@ -40,6 +40,10 @@ import {
   RefreshCw,
   X,
   Download,
+  RotateCcw,
+  ShieldCheck,
+  ShieldAlert,
+  ShieldOff,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -229,14 +233,27 @@ function IntegrationCard({
     id: number;
     eventType: string;
     envelopeId: string | null;
+    dealId?: number | null;
+    scoreDelta?: number | null;
+    signatureStatus?: string | null;
+    retryCount?: number | null;
     payload: unknown;
     receivedAt: Date;
   } | null>(null);
+  const isCreditBureau = integration.key === "soft_pull_solutions" || integration.key === "experian";
+  const showsEventLog = integration.key === "dropbox_sign" || isCreditBureau;
 
   const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
-    { provider: "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined, limit: eventLogLimit, offset: 0 },
-    { enabled: integration.key === "dropbox_sign" && showEventLog }
+    { provider: isCreditBureau ? integration.key : "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined, limit: eventLogLimit, offset: 0 },
+    { enabled: showsEventLog && showEventLog }
   );
+  const retryEvent = trpc.integrations.retryWebhookEvent.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Retried — attempt #${data.retryCount}`);
+      webhookEventLog.refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   // Reset limit when filter changes
   const handleEventTypeFilterChange = (v: string) => {
@@ -453,8 +470,8 @@ function IntegrationCard({
         )}
       </Card>
 
-      {/* Webhook Event Log — Dropbox Sign only */}
-      {integration.key === "dropbox_sign" && (
+      {/* Webhook Event Log — Dropbox Sign + Credit Bureau */}
+      {showsEventLog && (
         <div className="mt-1 px-1">
           <button
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors py-1"
@@ -539,30 +556,56 @@ function IntegrationCard({
                 </div>
               ) : !webhookEventLog.data || webhookEventLog.data.rows.length === 0 ? (
                 <div className="py-6 text-center text-xs text-muted-foreground">
-                  No webhook events received yet. Configure your Dropbox Sign webhook URL to start receiving events.
+                  {isCreditBureau ? "No credit alert events received yet. Configure the webhook secret and register the webhook URL with your provider." : "No webhook events received yet. Configure your Dropbox Sign webhook URL to start receiving events."}
                 </div>
               ) : (
                 <>
                   <div className="divide-y divide-border/30">
                     {webhookEventLog.data.rows.map((evt) => (
-                      <button
+                      <div
                         key={evt.id}
-                        className="w-full flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20 cursor-pointer text-left transition-colors"
-                        onClick={() => setSelectedEvent(evt)}
-                        title="Click to view full payload"
+                        className="w-full flex items-center gap-3 px-3 py-2 text-xs hover:bg-muted/20 text-left"
                       >
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-medium whitespace-nowrap">
-                          {evt.eventType}
-                        </span>
-                        {evt.envelopeId && (
-                          <span className="text-muted-foreground font-mono truncate max-w-[180px]" title={evt.envelopeId}>
-                            {evt.envelopeId.slice(0, 12)}…
+                        <button
+                          className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer"
+                          onClick={() => setSelectedEvent(evt)}
+                          title="Click to view full payload"
+                        >
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-medium whitespace-nowrap">
+                            {evt.eventType}
                           </span>
+                          {isCreditBureau && (evt as any).scoreDelta != null && (
+                            <span className={`font-semibold whitespace-nowrap ${
+                              (evt as any).scoreDelta > 0 ? "text-emerald-600" : (evt as any).scoreDelta < 0 ? "text-red-500" : "text-muted-foreground"
+                            }`}>
+                              {(evt as any).scoreDelta > 0 ? "+" : ""}{(evt as any).scoreDelta} pts
+                            </span>
+                          )}
+                          {isCreditBureau && (evt as any).signatureStatus && (
+                            <span className="flex items-center gap-1">
+                              {(evt as any).signatureStatus === "valid" ? <ShieldCheck className="w-3 h-3 text-emerald-600" /> : (evt as any).signatureStatus === "invalid" ? <ShieldAlert className="w-3 h-3 text-red-500" /> : <ShieldOff className="w-3 h-3 text-muted-foreground" />}
+                            </span>
+                          )}
+                          {!isCreditBureau && evt.envelopeId && (
+                            <span className="text-muted-foreground font-mono truncate max-w-[180px]" title={evt.envelopeId}>
+                              {evt.envelopeId.slice(0, 12)}…
+                            </span>
+                          )}
+                          <span className="ml-auto text-muted-foreground whitespace-nowrap">
+                            {new Date(evt.receivedAt).toLocaleString()}
+                          </span>
+                        </button>
+                        {isCreditBureau && (
+                          <button
+                            className="flex-shrink-0 text-muted-foreground hover:text-primary transition-colors disabled:opacity-40"
+                            title={`Retry (attempt #${((evt as any).retryCount ?? 0) + 1})`}
+                            disabled={retryEvent.isPending}
+                            onClick={() => retryEvent.mutate({ eventId: evt.id })}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
                         )}
-                        <span className="ml-auto text-muted-foreground whitespace-nowrap">
-                          {new Date(evt.receivedAt).toLocaleString()}
-                        </span>
-                      </button>
+                      </div>
                     ))}
                   </div>
                   {webhookEventLog.data.rows.length < webhookEventLog.data.total && (

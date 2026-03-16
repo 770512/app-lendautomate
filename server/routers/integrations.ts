@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, and, count } from "drizzle-orm";
 import { getDb } from "../db";
-import { integrationSettings, webhookEvents } from "../../drizzle/schema";
+import { integrationSettings, webhookEvents, creditReports } from "../../drizzle/schema";
 import { desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import crypto from "crypto";
@@ -871,6 +871,45 @@ export const integrationsRouter = router({
         .limit(input?.limit ?? 20)
         .offset(input?.offset ?? 0);
       return { rows, total };
+    }),
+
+  /** Retry a webhook event — increments retryCount and re-dispatches the payload */
+  retryWebhookEvent: protectedProcedure
+    .input(z.object({ eventId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [evt] = await db.select().from(webhookEvents)
+        .where(and(eq(webhookEvents.id, input.eventId), eq(webhookEvents.tenantId, tenantId)));
+      if (!evt) throw new TRPCError({ code: "NOT_FOUND", message: "Webhook event not found" });
+      if ((evt.retryCount ?? 0) >= 5) throw new TRPCError({ code: "BAD_REQUEST", message: "Max retries (5) reached" });
+      if (evt.eventType === "credit_score_alert" && evt.dealId && evt.payload) {
+        const p = evt.payload as Record<string, unknown>;
+        const score = Number(p.newScore ?? 0);
+        const bureauList = Array.isArray(p.bureaus) ? p.bureaus as string[] : ["experian"];
+        await db.insert(creditReports).values({
+          tenantId,
+          dealId: evt.dealId,
+          borrowerName: String(p.borrowerName ?? "Unknown"),
+          bureauProvider: evt.provider === "experian" ? "experian" : "soft_pull_solutions",
+          pullType: "soft",
+          bureaus: bureauList,
+          status: "completed",
+          recommendedScore: score,
+          experianScore: bureauList.includes("experian") ? score : null,
+          equifaxScore: bureauList.includes("equifax") ? score : null,
+          transunionScore: bureauList.includes("transunion") ? score : null,
+          reportJson: { source: "webhook_retry", originalEventId: evt.id, payload: p },
+          requestedBy: null,
+          requestedByName: `${evt.provider ?? "Credit Bureau"} Alert (retry)`,
+        });
+      }
+      await db.update(webhookEvents)
+        .set({ retryCount: (evt.retryCount ?? 0) + 1 })
+        .where(eq(webhookEvents.id, input.eventId));
+      return { success: true, retryCount: (evt.retryCount ?? 0) + 1 };
     }),
 
   /** Delete / clear an integration's credentials */

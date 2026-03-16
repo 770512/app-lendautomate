@@ -230,6 +230,7 @@ export default function TenantConfig() {
   const [brandingForm, setBrandingForm] = useState({ primaryColor: "", secondaryColor: "", logoUrl: "" });
   const [settingsForm, setSettingsForm] = useState({ emailFromName: "", emailFromAddress: "", borrowerPortalEnabled: false, investorPortalEnabled: false });
   const [pdfBrandForm, setPdfBrandForm] = useState({ lenderName: "", nmlsNumber: "", disclaimerText: "" });
+  const [disputeLetterForm, setDisputeLetterForm] = useState({ bureauAddress: "", opening: "", closing: "" });
   // Sync pdfBrandForm from settings when loaded
   useEffect(() => {
     if (settings) {
@@ -240,6 +241,17 @@ export default function TenantConfig() {
       });
     }
   }, [settings?.pdfLenderName, settings?.pdfNmlsNumber, settings?.pdfDisclaimerText]);
+  // Sync disputeLetterForm from settings when loaded
+  useEffect(() => {
+    if (settings) {
+      const s = settings as any;
+      setDisputeLetterForm({
+        bureauAddress: s.disputeLetterBureauAddress ?? "",
+        opening: s.disputeLetterOpening ?? "",
+        closing: s.disputeLetterClosing ?? "",
+      });
+    }
+  }, [(settings as any)?.disputeLetterBureauAddress, (settings as any)?.disputeLetterOpening, (settings as any)?.disputeLetterClosing]);
   const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
   // Custom loan products
@@ -2497,6 +2509,65 @@ export default function TenantConfig() {
                     onChange={(e) => setPdfBrandForm(f => ({ ...f, disclaimerText: e.target.value }))}
                   />
                   <p className="text-xs text-muted-foreground">Printed in the PDF footer. A default FCRA-compliant disclaimer is used if left blank.</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ── Dispute Letter Template ──────────────────────────────────────────────── */}
+            <Card className="border shadow-sm col-span-1 lg:col-span-2">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <FileSignature className="w-4 h-4 text-amber-600" />
+                    Dispute Letter Template
+                  </CardTitle>
+                  <CardDescription>Customise the bureau address, opening paragraph, and closing statement used in auto-generated tradeline dispute letter PDFs.</CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => updateSettings.mutate({
+                    tenantId,
+                    disputeLetterBureauAddress: disputeLetterForm.bureauAddress || null,
+                    disputeLetterOpening: disputeLetterForm.opening || null,
+                    disputeLetterClosing: disputeLetterForm.closing || null,
+                  } as any)}
+                  disabled={updateSettings.isPending}
+                  className="gap-1.5"
+                >
+                  {updateSettings.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Save Template
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label>Bureau Address</Label>
+                  <Textarea
+                    className="min-h-[72px] font-mono text-xs"
+                    placeholder={`Equifax Information Services LLC\nP.O. Box 740256\nAtlanta, GA 30374`}
+                    value={disputeLetterForm.bureauAddress}
+                    onChange={(e) => setDisputeLetterForm(f => ({ ...f, bureauAddress: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">The credit bureau's mailing address printed at the top of the letter. A default Equifax address is used if blank.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Opening Paragraph</Label>
+                  <Textarea
+                    className="min-h-[96px]"
+                    placeholder="I am writing to dispute the following information in my credit report. The items I dispute are inaccurate or incomplete..."
+                    value={disputeLetterForm.opening}
+                    onChange={(e) => setDisputeLetterForm(f => ({ ...f, opening: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">Appears after the borrower's address block. Use <span className="font-mono">{`{borrowerName}`}</span> and <span className="font-mono">{`{date}`}</span> as placeholders.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Closing Statement</Label>
+                  <Textarea
+                    className="min-h-[72px]"
+                    placeholder="Please investigate this matter and correct or delete the disputed item as soon as possible. Thank you for your assistance."
+                    value={disputeLetterForm.closing}
+                    onChange={(e) => setDisputeLetterForm(f => ({ ...f, closing: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">Printed before the borrower's signature block. Defaults to a standard FCRA-compliant closing if blank.</p>
                 </div>
               </CardContent>
             </Card>

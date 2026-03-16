@@ -3548,3 +3548,10 @@
 - [ ] Bulk credit pull: bulkPullCredit procedure + UI on Deals list with pipeline stage filter
 - [ ] Credit alert webhook: POST /api/webhooks/credit-alert with HMAC signature verification
 - [x] Tradeline dispute flagging: Flag for Dispute button, activity log entry, dispute letter PDF
+
+## Credit Bureau Sprint 6
+
+- [ ] webhook_events table: add schema, migration, log deliveries in credit-alert handler
+- [ ] Webhook Events audit tab in IntegrationSettings with manual retry
+- [ ] Dispute Letter Template card in TenantConfig settings tab
+- [ ] Live bulk pull progress tracker on Deals page

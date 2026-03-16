@@ -308,6 +308,7 @@ webhookRouter.post("/credit-alert", async (req: Request, res: Response) => {
     const did = Number(dealId);
 
     // Verify HMAC signature if provided
+    let sigStatus: "verified" | "missing" | "invalid" | "skipped" = "missing";
     if (signature) {
       const integrationKey = provider === "experian" ? "experian" : "soft_pull_solutions";
       try {
@@ -318,11 +319,16 @@ webhookRouter.post("/credit-alert", async (req: Request, res: Response) => {
           const expBuf = Buffer.from(expected, "hex");
           if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
             console.warn(`[CreditAlert] Invalid signature from ${provider} for tenant ${tid}`);
+            sigStatus = "invalid";
             return res.status(401).json({ error: "Invalid signature" });
           }
+          sigStatus = "verified";
+        } else {
+          sigStatus = "skipped"; // secret not configured
         }
       } catch (sigErr) {
         console.warn("[CreditAlert] Could not verify signature", sigErr);
+        sigStatus = "skipped";
       }
     }
 
@@ -352,6 +358,28 @@ webhookRouter.post("/credit-alert", async (req: Request, res: Response) => {
       requestedByName: `${provider ?? "Credit Bureau"} Alert`,
     });
 
+    // Log to webhook_events for audit trail (non-fatal)
+    try {
+      const priorRows = await db.select({ recommendedScore: creditReports.recommendedScore })
+        .from(creditReports)
+        .where(and(eq(creditReports.dealId, did), eq(creditReports.tenantId, tid)))
+        .orderBy(creditReports.createdAt)
+        .limit(10);
+      const priorScore = priorRows.length > 1 ? priorRows[priorRows.length - 2].recommendedScore : null;
+      const scoreDelta = priorScore !== null ? score - priorScore : null;
+      await db.insert(webhookEvents).values({
+        tenantId: tid,
+        provider: provider === "experian" ? "experian" : "soft_pull_solutions",
+        eventType: "credit_score_alert",
+        dealId: did,
+        scoreDelta: scoreDelta ?? undefined,
+        signatureStatus: sigStatus,
+        retryCount: 0,
+        payload: req.body,
+      });
+    } catch (logErr) {
+      console.warn("[CreditAlert] Could not persist webhook event to DB", logErr);
+    }
     // Notify the owner about the score change (non-blocking)
     const { notifyOwner } = await import("./_core/notification");
     notifyOwner({

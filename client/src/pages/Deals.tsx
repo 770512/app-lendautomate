@@ -110,7 +110,7 @@ export default function Deals() {
   const [bulkPullStage, setBulkPullStage] = useState<string>("underwriting");
   const [bulkPullType, setBulkPullType] = useState<"soft" | "hard">("soft");
   const [bulkPullConsent, setBulkPullConsent] = useState(false);
-  const [bulkPullResult, setBulkPullResult] = useState<{ queued: number; skipped: number } | null>(null);
+  const [bulkPullResult, setBulkPullResult] = useState<{ queued: number; skipped: number; failed: number; results: Array<{ dealId: number; borrowerName: string; status: "queued"|"skipped"|"failed"; reason?: string }> } | null>(null);
   const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
   const [structuringDealId, setStructuringDealId] = useState<number | null>(null);
   const { user } = useAuth();
@@ -120,8 +120,8 @@ export default function Deals() {
   const utils = trpc.useUtils();
   const bulkPullMutation = trpc.creditBureau.bulkPullCredit.useMutation({
     onSuccess: (res) => {
-      setBulkPullResult({ queued: res.queued, skipped: res.skipped });
-      toast.success(`Bulk pull queued for ${res.queued} deal(s)`);
+      setBulkPullResult({ queued: res.queued, skipped: res.skipped, failed: res.failed, results: res.results });
+      toast.success(`Bulk pull complete: ${res.queued} queued, ${res.skipped} skipped`);
       setBulkPullConsent(false);
     },
     onError: (err) => toast.error(err.message),
@@ -556,14 +556,37 @@ export default function Deals() {
             </DialogTitle>
           </DialogHeader>
           {bulkPullResult ? (
-            <div className="py-4 text-center">
-              <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-              <p className="font-semibold text-lg">Pull Queued Successfully</p>
-              <p className="text-muted-foreground text-sm mt-1">
-                <span className="font-medium text-foreground">{bulkPullResult.queued}</span> deal(s) queued &nbsp;·&nbsp;
-                <span className="font-medium text-foreground">{bulkPullResult.skipped}</span> skipped (already pulled today)
-              </p>
-              <Button className="mt-4" onClick={() => setBulkPullOpen(false)}>Close</Button>
+            <div className="py-2">
+              {/* Summary row */}
+              <div className="flex items-center gap-3 mb-3">
+                <CheckCircle2 className="w-8 h-8 text-emerald-500 shrink-0" />
+                <div>
+                  <p className="font-semibold">Bulk Pull Complete</p>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="text-emerald-600 font-medium">{bulkPullResult.queued} queued</span>
+                    {bulkPullResult.skipped > 0 && <> · <span className="text-amber-600 font-medium">{bulkPullResult.skipped} skipped</span></>}
+                    {bulkPullResult.failed > 0 && <> · <span className="text-red-600 font-medium">{bulkPullResult.failed} failed</span></>}
+                  </p>
+                </div>
+              </div>
+              {/* Per-deal progress list */}
+              <div className="max-h-64 overflow-y-auto border rounded-md divide-y text-sm">
+                {bulkPullResult.results.map((r) => (
+                  <div key={r.dealId} className="flex items-center justify-between px-3 py-2 gap-2">
+                    <span className="truncate text-foreground">{r.borrowerName}</span>
+                    <span className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium border ${
+                      r.status === "queued" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+                      r.status === "skipped" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                      "bg-red-50 text-red-700 border-red-200"
+                    }`}>
+                      {r.status === "queued" ? <CheckCircle2 className="w-3 h-3" /> : null}
+                      {r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                      {r.reason ? ` — ${r.reason}` : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <Button className="mt-4 w-full" onClick={() => setBulkPullOpen(false)}>Close</Button>
             </div>
           ) : (
             <>
