@@ -29,6 +29,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { Textarea } from "@/components/ui/textarea";
 import {
   FileText,
   Download,
@@ -38,6 +39,9 @@ import {
   Plus,
   Printer,
   AlertTriangle,
+  Send,
+  GitBranch,
+  ArrowRight,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -64,9 +68,279 @@ type TaxForm = {
   paymentCount?: number | null;
   lenderTin?: string | null;
   borrowerTin?: string | null;
+  correctedFormId?: number | null;
+  correctionReason?: string | null;
+  exportedAt?: Date | null;
   createdAt: Date;
   filedAt?: Date | null;
 };
+
+// ─── IRS FIRE Export Dialog ──────────────────────────────────────────────────
+function IRSExportDialog({ open, onClose, defaultYear }: { open: boolean; onClose: () => void; defaultYear: number }) {
+  const [formType, setFormType] = useState<"1098" | "1099-INT">("1098");
+  const [taxYear, setTaxYear] = useState(String(defaultYear));
+  const [transmitterTin, setTransmitterTin] = useState("");
+  const [transmitterName, setTransmitterName] = useState("");
+  const [contactName, setContactName] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [isTest, setIsTest] = useState(true);
+
+  const exportMutation = trpc.taxForms.exportToIRS.useMutation({
+    onSuccess: (result) => {
+      const blob = new Blob([result.content], { type: "text/plain" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${result.recordCount} records (${result.isTest ? "TEST" : "PRODUCTION"} file)`);
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleExport = () => {
+    if (!transmitterTin || transmitterTin.replace(/[^0-9]/g, "").length !== 9) {
+      toast.error("Transmitter TIN must be exactly 9 digits");
+      return;
+    }
+    if (!transmitterName.trim()) {
+      toast.error("Transmitter name is required");
+      return;
+    }
+    exportMutation.mutate({
+      taxYear: parseInt(taxYear),
+      formType,
+      transmitterTin: transmitterTin.replace(/[^0-9]/g, ""),
+      transmitterName,
+      contactName: contactName || undefined,
+      contactPhone: contactPhone || undefined,
+      contactEmail: contactEmail || undefined,
+      isTest,
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Send className="h-4 w-4 text-blue-600" />
+            Export to IRS FIRE (Publication 1220)
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
+            <strong>Test mode is ON by default.</strong> The generated .txt file should be submitted to the IRS FIRE Test System before production filing.
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs">Form Type</Label>
+              <Select value={formType} onValueChange={(v) => setFormType(v as "1098" | "1099-INT")}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1098">Form 1098</SelectItem>
+                  <SelectItem value="1099-INT">Form 1099-INT</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-xs">Tax Year</Label>
+              <Select value={taxYear} onValueChange={setTaxYear}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {[2025, 2024, 2023, 2022].map(y => <SelectItem key={y} value={String(y)}>{y}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div>
+            <Label className="text-xs">Transmitter TIN (9 digits, no dashes) *</Label>
+            <Input className="mt-1" placeholder="123456789" maxLength={9} value={transmitterTin} onChange={(e) => setTransmitterTin(e.target.value)} />
+          </div>
+          <div>
+            <Label className="text-xs">Transmitter Name *</Label>
+            <Input className="mt-1" placeholder="Your Company LLC" maxLength={80} value={transmitterName} onChange={(e) => setTransmitterName(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs">Contact Name</Label>
+              <Input className="mt-1" placeholder="Jane Smith" maxLength={40} value={contactName} onChange={(e) => setContactName(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs">Contact Phone</Label>
+              <Input className="mt-1" placeholder="5551234567" maxLength={15} value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <Label className="text-xs">Contact Email</Label>
+            <Input className="mt-1" placeholder="tax@yourcompany.com" maxLength={50} value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+          </div>
+          <div className="flex items-center gap-2">
+            <input type="checkbox" id="isTestFire" checked={isTest} onChange={(e) => setIsTest(e.target.checked)} className="h-4 w-4" />
+            <Label htmlFor="isTestFire" className="text-xs cursor-pointer">Test submission (recommended — submit to FIRE Test System first)</Label>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleExport} disabled={exportMutation.isPending}>
+            {exportMutation.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
+            Generate FIRE File
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Correction Dialog ────────────────────────────────────────────────────────
+function CorrectionDialog({ form, onClose, onSuccess }: { form: TaxForm | null; onClose: () => void; onSuccess: () => void }) {
+  const [reason, setReason] = useState("");
+  const [showDiff, setShowDiff] = useState(false);
+  const [correctedId, setCorrectedId] = useState<number | null>(null);
+
+  const diffQuery = trpc.taxForms.getCorrectionDiff.useQuery(
+    { correctedFormId: correctedId! },
+    { enabled: !!correctedId }
+  );
+
+  const correctMutation = trpc.taxForms.correct.useMutation({
+    onSuccess: (result) => {
+      setCorrectedId(result.id);
+      setShowDiff(true);
+      onSuccess();
+      toast.success("Correction form created successfully");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (!form) return null;
+
+  const handleCorrect = () => {
+    if (reason.trim().length < 10) {
+      toast.error("Please provide a correction reason (min 10 characters)");
+      return;
+    }
+    correctMutation.mutate({ originalFormId: form.id, correctionReason: reason });
+  };
+
+  const handleClose = () => {
+    setReason("");
+    setShowDiff(false);
+    setCorrectedId(null);
+    onClose();
+  };
+
+  const fieldLabel: Record<string, string> = {
+    mortgageInterestReceived: "Box 1 — Mortgage Interest",
+    outstandingPrincipal: "Box 2 — Outstanding Principal",
+    originationDate: "Box 3 — Origination Date",
+    pointsPaid: "Box 6 — Points Paid",
+    interestIncome: "Box 1 — Interest Income",
+    federalIncomeTaxWithheld: "Box 4 — Federal Tax Withheld",
+    totalInterestPaid: "Total Interest Paid",
+    totalPrincipalPaid: "Total Principal Paid",
+    paymentCount: "Payment Count",
+    borrowerName: "Borrower Name",
+    borrowerTin: "Borrower TIN",
+    lenderName: "Lender Name",
+    lenderTin: "Lender TIN",
+    borrowerAddress: "Borrower Address",
+    lenderAddress: "Lender Address",
+    propertyAddress: "Property Address",
+  };
+
+  return (
+    <Dialog open={!!form} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <GitBranch className="h-4 w-4 text-orange-600" />
+            Correct Form {form.formType} — {form.taxYear}
+          </DialogTitle>
+        </DialogHeader>
+        {!showDiff ? (
+          <div className="space-y-4 py-2">
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded text-xs text-blue-800">
+              A corrected form will be created with re-computed amounts from current payment history.
+              The original form (ID #{form.id}) will be marked as <strong>Corrected</strong>.
+            </div>
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div><span className="text-muted-foreground">Loan ID:</span> {form.loanId}</div>
+              <div><span className="text-muted-foreground">Form Type:</span> {form.formType}</div>
+              <div><span className="text-muted-foreground">Tax Year:</span> {form.taxYear}</div>
+              <div><span className="text-muted-foreground">Filed Interest:</span> ${parseFloat(form.mortgageInterestReceived ?? form.interestIncome ?? "0").toFixed(2)}</div>
+            </div>
+            <div>
+              <Label className="text-xs">Reason for Correction *</Label>
+              <Textarea
+                className="mt-1"
+                placeholder="e.g., Payment reversal on 2025-03-15 reduced total interest paid by $450.00"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                rows={3}
+              />
+              <p className="text-xs text-muted-foreground mt-1">{reason.length} / 10 minimum characters</p>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4 py-2">
+            <div className="p-3 bg-green-50 border border-green-200 rounded text-xs text-green-800">
+              Correction created (Form ID #{correctedId}). Review the changes below before filing.
+            </div>
+            {diffQuery.isLoading ? (
+              <div className="text-sm text-muted-foreground">Loading diff...</div>
+            ) : diffQuery.data && diffQuery.data.diff.length > 0 ? (
+              <div>
+                <p className="text-sm font-semibold mb-2">Changed Fields:</p>
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-muted">
+                      <th className="text-left p-2 border">Field</th>
+                      <th className="text-left p-2 border text-red-600">Original (Filed)</th>
+                      <th className="text-left p-2 border text-green-600">Corrected</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diffQuery.data.diff.map((d) => (
+                      <tr key={d.field}>
+                        <td className="p-2 border font-medium">{fieldLabel[d.field] ?? d.field}</td>
+                        <td className="p-2 border text-red-700 line-through">{d.original ?? "—"}</td>
+                        <td className="p-2 border text-green-700 font-semibold">
+                          <span className="flex items-center gap-1"><ArrowRight className="h-3 w-3" />{d.corrected ?? "—"}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No field changes detected — amounts are identical to the original.</p>
+            )}
+            {diffQuery.data?.correctionReason && (
+              <p className="text-xs text-muted-foreground"><strong>Reason:</strong> {diffQuery.data.correctionReason}</p>
+            )}
+          </div>
+        )}
+        <DialogFooter>
+          {!showDiff ? (
+            <>
+              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button onClick={handleCorrect} disabled={correctMutation.isPending} className="bg-orange-600 hover:bg-orange-700">
+                {correctMutation.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <GitBranch className="h-4 w-4 mr-2" />}
+                Create Correction
+              </Button>
+            </>
+          ) : (
+            <Button onClick={handleClose}>Done</Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
 function StatusBadge({ status }: { status: string }) {
@@ -434,6 +708,8 @@ export default function TaxForms() {
   const [formType, setFormType] = useState<string>("all");
   const [showGenerate, setShowGenerate] = useState(false);
   const [previewForm, setPreviewForm] = useState<TaxForm | null>(null);
+  const [showIRSExport, setShowIRSExport] = useState(false);
+  const [correctionForm, setCorrectionForm] = useState<TaxForm | null>(null);
 
   const currentYear = new Date().getFullYear();
   const years = Array.from({ length: 5 }, (_, i) => String(currentYear - 1 - i));
@@ -500,6 +776,9 @@ export default function TaxForms() {
           >
             {batchGenerateT5.isPending ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Download className="h-4 w-4 mr-2" />}
             Batch Generate T5s
+          </Button>
+          <Button variant="outline" onClick={() => setShowIRSExport(true)}>
+            <Send className="h-4 w-4 mr-2" /> Export to IRS FIRE
           </Button>
           <Button onClick={() => setShowGenerate(true)}>
             <Plus className="h-4 w-4 mr-2" /> New Form
@@ -640,6 +919,16 @@ export default function TaxForms() {
                             <CheckCircle className="h-4 w-4 text-green-600" />
                           </Button>
                         )}
+                        {form.status === "filed" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setCorrectionForm(form as TaxForm)}
+                            title="Create Correction"
+                          >
+                            <GitBranch className="h-4 w-4 text-orange-500" />
+                          </Button>
+                        )}
                         {form.status !== "filed" && (
                           <Button
                             variant="ghost"
@@ -675,6 +964,8 @@ export default function TaxForms() {
         onSuccess={() => refetch()}
       />
       <PreviewDialog form={previewForm} onClose={() => setPreviewForm(null)} />
+      <IRSExportDialog open={showIRSExport} onClose={() => setShowIRSExport(false)} defaultYear={currentYear - 1} />
+      <CorrectionDialog form={correctionForm} onClose={() => setCorrectionForm(null)} onSuccess={() => refetch()} />
     </div>
   );
 }

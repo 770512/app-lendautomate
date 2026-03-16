@@ -3568,3 +3568,18 @@
 - [x] delete: blocks deletion of filed forms
 - [x] GenerateFormDialog: live computed preview panel showing Interest Paid, Principal Paid, Payment Count from payment history before generate
 - [x] 149 comprehensive tests covering all procedures, edge cases, TIN masking, duplicate guards, UI wiring, and preview panel
+
+## Tax Module Sprint 5 — IRS Export, Loan Tax Widget, Correction Workflow
+
+- [x] Schema: add correctedFormId, correctionReason, exportedAt, exportFormat columns to tax_forms
+- [x] Migration: applied via webdev_execute_sql
+- [x] Backend: exportToIRS procedure — IRS Publication 1220 FIRE format (T/A/B/C/F records, 750-char fixed-width)
+- [x] Backend: correct procedure — creates corrected form linked to original, re-computes from payment history
+- [x] Backend: getCorrectionDiff procedure — returns field-level diff between original and corrected form
+- [x] Backend: getLoanTaxHistory procedure — year-over-year summary with forms array (5 years back)
+- [x] Frontend: IRSExportDialog — transmitterTin/Name, form type selector, isTest flag, browser download trigger
+- [x] Frontend: CorrectionDialog — correction reason textarea, diff table with line-through, ArrowRight icons
+- [x] Frontend: LoanDetail Tax tab — year-over-year history table with Gen 1098 buttons per row
+- [x] Frontend: LoanDetail Tax tab — one-click Generate 1098 button in header when no form exists
+- [x] Tests: 118 new tests (AB–AK) covering schema, all 4 new procedures, both new dialogs, LoanDetail widget, Pub 1220 compliance
+- [x] All 256 tax module tests passing

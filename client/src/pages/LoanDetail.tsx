@@ -126,6 +126,14 @@ export default function LoanDetail() {
     { loanId, taxYear },
     { enabled: loanId > 0 }
   );
+  const { data: taxHistory, refetch: refetchTaxHistory } = trpc.taxForms.getLoanTaxHistory.useQuery(
+    { loanId, yearsBack: 5 },
+    { enabled: loanId > 0 }
+  );
+  const quickGenerate1098 = trpc.taxForms.generate1098.useMutation({
+    onSuccess: () => { toast.success("Form 1098 generated"); refetchTaxHistory(); utils.taxForms.getLoanTaxSummary.invalidate({ loanId, taxYear }); },
+    onError: (e: any) => toast.error(e.message),
+  });
   const { data: payoffRequestsData } = trpc.servicing.listPayoffRequests.useQuery(
     { loanId },
     { enabled: loanId > 0 }
@@ -1008,71 +1016,160 @@ export default function LoanDetail() {
 
         {/* Tax Summary Tab */}
         <TabsContent value="tax">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Receipt className="h-4 w-4 text-emerald-600" /> Tax Summary
-                </CardTitle>
-                <Select value={String(taxYear)} onValueChange={(v) => setTaxYear(parseInt(v))}>
-                  <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {[2026, 2025, 2024, 2023, 2022].map(y => (
-                      <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {!taxSummaryData ? (
-                <div className="space-y-2"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-3 gap-4">
-                    <div className="bg-muted/50 rounded-lg p-4 text-center">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Interest Paid {taxSummaryData.taxYear}</p>
-                      <p className="text-2xl font-bold mt-1 text-emerald-600">
-                        {fmtCurrency(taxSummaryData.totalInterest)}
-                      </p>
-                    </div>
-                    <div className="bg-muted/50 rounded-lg p-4 text-center">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Principal Paid {taxSummaryData.taxYear}</p>
-                      <p className="text-2xl font-bold mt-1">{fmtCurrency(taxSummaryData.totalPrincipal)}</p>
-                    </div>
-                    <div className="bg-muted/50 rounded-lg p-4 text-center">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wide">Payments Made</p>
-                      <p className="text-2xl font-bold mt-1">{taxSummaryData.paymentCount}</p>
-                    </div>
-                  </div>
-                  <div className="border rounded-lg p-4">
-                    <p className="text-sm font-semibold mb-3">Form 1098 Status — Tax Year {taxSummaryData.taxYear}</p>
-                    {taxSummaryData.form1098 ? (
-                      <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                        <span className="text-sm">Form generated</span>
-                        <Badge className={taxSummaryData.form1098.status === "filed" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}>
-                          {taxSummaryData.form1098.status}
-                        </Badge>
-                        <span className="text-xs text-muted-foreground ml-auto">
-                          {new Date(taxSummaryData.form1098.createdAt).toLocaleDateString()}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-muted-foreground">
-                        <Clock className="h-4 w-4" />
-                        <span className="text-sm">
-                          {taxSummaryData.paymentCount > 0
-                            ? "No 1098 generated yet — go to Tax Forms to generate"
-                            : "No payments recorded for this tax year"}
-                        </span>
-                      </div>
+          <div className="space-y-4">
+            {/* Current year spotlight */}
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Receipt className="h-4 w-4 text-emerald-600" /> Tax Summary
+                  </CardTitle>
+                  <div className="flex items-center gap-2">
+                    <Select value={String(taxYear)} onValueChange={(v) => setTaxYear(parseInt(v))}>
+                      <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {[2026, 2025, 2024, 2023, 2022].map(y => (
+                          <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {taxSummaryData && !taxSummaryData.form1098 && taxSummaryData.paymentCount > 0 && (
+                      <Button
+                        size="sm"
+                        onClick={() => quickGenerate1098.mutate({ loanId, taxYear })}
+                        disabled={quickGenerate1098.isPending}
+                        className="bg-emerald-600 hover:bg-emerald-700"
+                      >
+                        {quickGenerate1098.isPending
+                          ? <><RotateCcw className="h-3 w-3 animate-spin mr-1" /> Generating...</>
+                          : <><FileText className="h-3 w-3 mr-1" /> Generate 1098</>}
+                      </Button>
                     )}
                   </div>
                 </div>
-              )}
-            </CardContent>
-          </Card>
+              </CardHeader>
+              <CardContent>
+                {!taxSummaryData ? (
+                  <div className="space-y-2"><Skeleton className="h-16 w-full" /><Skeleton className="h-16 w-full" /></div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-3 gap-4">
+                      <div className="bg-muted/50 rounded-lg p-4 text-center">
+                        <p className="text-xs text-muted-foreground uppercase tracking-wide">Interest Paid {taxSummaryData.taxYear}</p>
+                        <p className="text-2xl font-bold mt-1 text-emerald-600">
+                          {fmtCurrency(taxSummaryData.totalInterest)}
+                        </p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-4 text-center">
+                        <p className="text-xs text-muted-foreground uppercase tracking-wide">Principal Paid {taxSummaryData.taxYear}</p>
+                        <p className="text-2xl font-bold mt-1">{fmtCurrency(taxSummaryData.totalPrincipal)}</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-4 text-center">
+                        <p className="text-xs text-muted-foreground uppercase tracking-wide">Payments Made</p>
+                        <p className="text-2xl font-bold mt-1">{taxSummaryData.paymentCount}</p>
+                      </div>
+                    </div>
+                    <div className="border rounded-lg p-4">
+                      <p className="text-sm font-semibold mb-3">Form 1098 Status — Tax Year {taxSummaryData.taxYear}</p>
+                      {taxSummaryData.form1098 ? (
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          <span className="text-sm">Form generated</span>
+                          <Badge className={taxSummaryData.form1098.status === "filed" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}>
+                            {taxSummaryData.form1098.status}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground ml-auto">
+                            {new Date(taxSummaryData.form1098.createdAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Clock className="h-4 w-4" />
+                          <span className="text-sm">
+                            {taxSummaryData.paymentCount > 0
+                              ? "No 1098 generated yet — click \"Generate 1098\" above"
+                              : "No payments recorded for this tax year"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Year-over-year history table */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Year-over-Year Tax History</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                {!taxHistory ? (
+                  <div className="p-4 space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Tax Year</TableHead>
+                        <TableHead className="text-right">Interest Paid</TableHead>
+                        <TableHead className="text-right">Principal Paid</TableHead>
+                        <TableHead className="text-right">Fees</TableHead>
+                        <TableHead>Payments</TableHead>
+                        <TableHead>Forms</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {taxHistory.map((row) => {
+                        const has1098 = row.forms.some(f => f.formType === "1098");
+                        const allFiled = row.forms.length > 0 && row.forms.every(f => f.status === "filed");
+                        return (
+                          <TableRow key={row.taxYear}>
+                            <TableCell className="font-semibold">{row.taxYear}</TableCell>
+                            <TableCell className="text-right font-mono text-emerald-700">{fmtCurrency(row.totalInterest)}</TableCell>
+                            <TableCell className="text-right font-mono">{fmtCurrency(row.totalPrincipal)}</TableCell>
+                            <TableCell className="text-right font-mono text-muted-foreground">{fmtCurrency(row.totalFees)}</TableCell>
+                            <TableCell>{row.paymentCount}</TableCell>
+                            <TableCell>
+                              {row.forms.length === 0 ? (
+                                <span className="text-xs text-muted-foreground">None</span>
+                              ) : (
+                                <div className="flex gap-1 flex-wrap">
+                                  {row.forms.map(f => (
+                                    <Badge key={f.id} variant={f.status === "filed" ? "outline" : "secondary"} className="text-xs">
+                                      {f.formType}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                              {!has1098 && row.paymentCount > 0 && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => quickGenerate1098.mutate({ loanId, taxYear: row.taxYear })}
+                                  disabled={quickGenerate1098.isPending}
+                                  className="text-xs h-7"
+                                >
+                                  <FileText className="h-3 w-3 mr-1" /> Gen 1098
+                                </Button>
+                              )}
+                              {allFiled && (
+                                <span className="text-xs text-emerald-600 flex items-center gap-1">
+                                  <CheckCircle2 className="h-3 w-3" /> Filed
+                                </span>
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
 
         {/* Payoff Requests Tab */}

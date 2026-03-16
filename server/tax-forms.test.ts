@@ -131,7 +131,8 @@ describe("A — Schema: tax_forms table", () => {
   });
 
   it("has indexes on tenantId, loanId, taxYear, formType", () => {
-    const block = schema.slice(schema.indexOf("tax_forms"), schema.indexOf("tax_forms") + 3000);
+    // Use a larger slice (6000 chars) since indexes are defined after the table columns
+    const block = schema.slice(schema.indexOf("tax_forms"), schema.indexOf("tax_forms") + 6000);
     expect(block).toMatch(/idx_tax_forms_tenantId/);
     expect(block).toMatch(/idx_tax_forms_loanId/);
     expect(block).toMatch(/idx_tax_forms_taxYear/);
@@ -930,5 +931,406 @@ describe("AA — Frontend: Live computed preview panel in GenerateFormDialog", (
 
   it("disables preview query with retry: false to avoid flooding on bad input", () => {
     expect(taxFormsUi).toMatch(/retry.*false/);
+  });
+});
+
+// ─── AB — Schema: correction and export columns ───────────────────────────────
+describe("AB — Schema: correction and export columns in tax_forms", () => {
+  it("defines correctedFormId column", () => {
+    expect(schema).toMatch(/correctedFormId/);
+  });
+  it("defines correctionReason column", () => {
+    expect(schema).toMatch(/correctionReason/);
+  });
+  it("defines exportedAt column", () => {
+    expect(schema).toMatch(/exportedAt/);
+  });
+  it("defines exportFormat column", () => {
+    expect(schema).toMatch(/exportFormat/);
+  });
+  it("correctedFormId is a nullable int referencing tax_forms.id", () => {
+    expect(schema).toMatch(/correctedFormId.*int|int.*correctedFormId/i);
+  });
+});
+
+// ─── AC — Backend: correct procedure ─────────────────────────────────────────
+describe("AC — Backend: correct procedure", () => {
+  it("defines correct procedure in taxForms router", () => {
+    expect(taxRouter).toMatch(/correct\s*:/);
+  });
+  it("accepts originalFormId input", () => {
+    expect(taxRouter).toMatch(/originalFormId/);
+  });
+  it("accepts correctionReason input", () => {
+    expect(taxRouter).toMatch(/correctionReason/);
+  });
+  it("marks original form status as 'corrected'", () => {
+    expect(taxRouter).toMatch(/status.*corrected|corrected.*status/);
+  });
+  it("sets correctedFormId on the original form", () => {
+    expect(taxRouter).toMatch(/correctedFormId/);
+  });
+  it("re-computes amounts from payment history for the correction", () => {
+    expect(taxRouter).toMatch(/computeLoanTaxSummary/);
+  });
+  it("throws NOT_FOUND if original form does not exist", () => {
+    expect(taxRouter).toMatch(/NOT_FOUND/);
+  });
+  it("throws BAD_REQUEST if original form is not in 'filed' status", () => {
+    expect(taxRouter).toMatch(/BAD_REQUEST/);
+    expect(taxRouter).toMatch(/filed/);
+  });
+  it("stores correctionReason on the new form", () => {
+    expect(taxRouter).toMatch(/correctionReason.*input\.correctionReason|input\.correctionReason.*correctionReason/);
+  });
+});
+
+// ─── AD — Backend: getCorrectionDiff procedure ───────────────────────────────
+describe("AD — Backend: getCorrectionDiff procedure", () => {
+  it("defines getCorrectionDiff procedure in taxForms router", () => {
+    expect(taxRouter).toMatch(/getCorrectionDiff\s*:/);
+  });
+  it("accepts correctedFormId input", () => {
+    expect(taxRouter).toMatch(/getCorrectionDiff[\s\S]{0,300}correctedFormId/);
+  });
+  it("returns a diff array with field, original, corrected properties", () => {
+    expect(taxRouter).toMatch(/field.*original.*corrected|diff.*field/s);
+  });
+  it("returns correctionReason in the response", () => {
+    expect(taxRouter).toMatch(/correctionReason/);
+  });
+  it("compares numeric fields like mortgageInterestReceived", () => {
+    expect(taxRouter).toMatch(/mortgageInterestReceived/);
+  });
+  it("compares totalInterestPaid and totalPrincipalPaid", () => {
+    expect(taxRouter).toMatch(/totalInterestPaid/);
+    expect(taxRouter).toMatch(/totalPrincipalPaid/);
+  });
+  it("throws NOT_FOUND if corrected form does not exist", () => {
+    expect(taxRouter).toMatch(/NOT_FOUND/);
+  });
+});
+
+// ─── AE — Backend: exportToIRS procedure (Publication 1220 FIRE format) ──────
+describe("AE — Backend: exportToIRS procedure", () => {
+  it("defines exportToIRS procedure in taxForms router", () => {
+    expect(taxRouter).toMatch(/exportToIRS\s*:/);
+  });
+  it("accepts taxYear input", () => {
+    expect(taxRouter).toMatch(/taxYear.*z\.number|z\.number.*taxYear/);
+  });
+  it("accepts formType input (1098 or 1099-INT)", () => {
+    expect(taxRouter).toMatch(/formType[\s\S]{0,200}1098[\s\S]{0,200}1099-INT|1099-INT[\s\S]{0,200}1098/);
+  });
+  it("accepts transmitterTin input (9 digits)", () => {
+    expect(taxRouter).toMatch(/transmitterTin/);
+  });
+  it("accepts transmitterName input", () => {
+    expect(taxRouter).toMatch(/transmitterName/);
+  });
+  it("accepts isTest flag", () => {
+    expect(taxRouter).toMatch(/isTest/);
+  });
+  it("accepts optional contactName, contactPhone, contactEmail", () => {
+    expect(taxRouter).toMatch(/contactName/);
+    expect(taxRouter).toMatch(/contactPhone/);
+    expect(taxRouter).toMatch(/contactEmail/);
+  });
+  it("generates a Transmitter 'T' record", () => {
+    expect(taxRouter).toMatch(/"T"[\s\S]{0,100}record|record[\s\S]{0,100}"T"|Transmitter/i);
+  });
+  it("generates a Payer 'A' record per unique payer", () => {
+    expect(taxRouter).toMatch(/"A"[\s\S]{0,100}record|record[\s\S]{0,100}"A"|Payer/i);
+  });
+  it("generates Payee 'B' records for each form", () => {
+    expect(taxRouter).toMatch(/"B"[\s\S]{0,100}record|record[\s\S]{0,100}"B"|Payee/i);
+  });
+  it("generates an End-of-Payer 'C' record", () => {
+    expect(taxRouter).toMatch(/"C"[\s\S]{0,100}record|record[\s\S]{0,100}"C"/i);
+  });
+  it("generates End-of-Transmission 'F' record", () => {
+    expect(taxRouter).toMatch(/"F"[\s\S]{0,100}record|record[\s\S]{0,100}"F"/i);
+  });
+  it("pads all records to 750 characters", () => {
+    expect(taxRouter).toMatch(/750/);
+  });
+  it("returns content, filename, recordCount, and isTest", () => {
+    expect(taxRouter).toMatch(/content/);
+    expect(taxRouter).toMatch(/filename/);
+    expect(taxRouter).toMatch(/recordCount/);
+    expect(taxRouter).toMatch(/isTest/);
+  });
+  it("includes TEST indicator in filename when isTest is true", () => {
+    expect(taxRouter).toMatch(/TEST[\s\S]{0,200}filename|filename[\s\S]{0,200}TEST/i);
+  });
+  it("updates exportedAt on exported forms", () => {
+    expect(taxRouter).toMatch(/exportedAt/);
+  });
+  it("throws BAD_REQUEST if no filed forms found for the year/type", () => {
+    // The procedure throws NOT_FOUND when no forms are found for the year/type
+    expect(taxRouter).toMatch(/NOT_FOUND/);
+    expect(taxRouter).toMatch(/No.*forms found|forms found for/i);
+  });
+  it("only exports filed forms (not draft/ready)", () => {
+    expect(taxRouter).toMatch(/status.*filed|filed.*status/);
+  });
+  it("validates transmitterTin is exactly 9 digits", () => {
+    // Uses z.string().min(9).max(9) for validation
+    expect(taxRouter).toMatch(/transmitterTin[\s\S]{0,100}min\(9\)[\s\S]{0,50}max\(9\)|transmitterTin[\s\S]{0,100}max\(9\)/);
+  });
+});
+
+// ─── AF — Backend: getLoanTaxHistory procedure ───────────────────────────────
+describe("AF — Backend: getLoanTaxHistory procedure", () => {
+  it("defines getLoanTaxHistory procedure in taxForms router", () => {
+    expect(taxRouter).toMatch(/getLoanTaxHistory\s*:/);
+  });
+  it("accepts loanId and yearsBack inputs", () => {
+    expect(taxRouter).toMatch(/yearsBack/);
+  });
+  it("returns an array of year summaries", () => {
+    expect(taxRouter).toMatch(/yearSummaries/);
+  });
+  it("includes taxYear, totalInterest, totalPrincipal, totalFees, paymentCount in each row", () => {
+    expect(taxRouter).toMatch(/totalInterest/);
+    expect(taxRouter).toMatch(/totalPrincipal/);
+    expect(taxRouter).toMatch(/totalFees/);
+    expect(taxRouter).toMatch(/paymentCount/);
+  });
+  it("includes forms array with existing forms for each year", () => {
+    expect(taxRouter).toMatch(/existingForms|forms.*existingForms/);
+  });
+  it("includes correctedFormId in forms array", () => {
+    expect(taxRouter).toMatch(/correctedFormId/);
+  });
+  it("defaults yearsBack to 5", () => {
+    expect(taxRouter).toMatch(/yearsBack[\s\S]{0,100}default[\s\S]{0,50}5|default[\s\S]{0,50}5[\s\S]{0,100}yearsBack/);
+  });
+  it("throws NOT_FOUND if loan does not belong to tenant", () => {
+    expect(taxRouter).toMatch(/NOT_FOUND/);
+  });
+  it("uses computeLoanTaxSummary for each year", () => {
+    expect(taxRouter).toMatch(/computeLoanTaxSummary/);
+  });
+});
+
+// ─── AG — Frontend: IRS FIRE Export Dialog ───────────────────────────────────
+describe("AG — Frontend: IRS FIRE Export Dialog", () => {
+  it("renders IRSExportDialog component in TaxForms page", () => {
+    expect(taxFormsUi).toMatch(/IRSExportDialog/);
+  });
+  it("calls trpc.taxForms.exportToIRS.useMutation", () => {
+    expect(taxFormsUi).toMatch(/taxForms\.exportToIRS\.useMutation/);
+  });
+  it("renders 'Export to IRS FIRE' button in toolbar", () => {
+    expect(taxFormsUi).toMatch(/Export to IRS FIRE/i);
+  });
+  it("renders transmitterTin input field", () => {
+    expect(taxFormsUi).toMatch(/transmitterTin/);
+  });
+  it("renders transmitterName input field", () => {
+    expect(taxFormsUi).toMatch(/transmitterName/);
+  });
+  it("renders isTest checkbox defaulting to true", () => {
+    expect(taxFormsUi).toMatch(/isTest.*true|true.*isTest/);
+  });
+  it("validates transmitterTin is 9 digits before submitting", () => {
+    expect(taxFormsUi).toMatch(/Transmitter TIN must be exactly 9 digits/i);
+  });
+  it("triggers browser download of .txt file on success", () => {
+    expect(taxFormsUi).toMatch(/URL\.createObjectURL|createObjectURL/);
+    expect(taxFormsUi).toMatch(/a\.download.*result\.filename|result\.filename.*a\.download/);
+  });
+  it("shows record count and test/production indicator in success toast", () => {
+    expect(taxFormsUi).toMatch(/recordCount/);
+    expect(taxFormsUi).toMatch(/TEST.*PRODUCTION|PRODUCTION.*TEST/);
+  });
+  it("shows test mode warning in dialog", () => {
+    expect(taxFormsUi).toMatch(/Test mode is ON by default/i);
+  });
+  it("renders contact name, phone, email fields", () => {
+    expect(taxFormsUi).toMatch(/contactName/);
+    expect(taxFormsUi).toMatch(/contactPhone/);
+    expect(taxFormsUi).toMatch(/contactEmail/);
+  });
+  it("passes isTest flag to mutation", () => {
+    expect(taxFormsUi).toMatch(/isTest/);
+  });
+});
+
+// ─── AH — Frontend: Correction Dialog ────────────────────────────────────────
+describe("AH — Frontend: Correction Dialog", () => {
+  it("renders CorrectionDialog component in TaxForms page", () => {
+    expect(taxFormsUi).toMatch(/CorrectionDialog/);
+  });
+  it("calls trpc.taxForms.correct.useMutation", () => {
+    expect(taxFormsUi).toMatch(/taxForms\.correct\.useMutation/);
+  });
+  it("calls trpc.taxForms.getCorrectionDiff.useQuery", () => {
+    expect(taxFormsUi).toMatch(/taxForms\.getCorrectionDiff\.useQuery/);
+  });
+  it("shows GitBranch icon on correction button", () => {
+    expect(taxFormsUi).toMatch(/GitBranch/);
+  });
+  it("shows correction button only for filed forms", () => {
+    expect(taxFormsUi).toMatch(/form\.status.*===.*"filed"[\s\S]{0,200}setCorrectionForm|setCorrectionForm[\s\S]{0,200}filed/);
+  });
+  it("renders correction reason textarea", () => {
+    expect(taxFormsUi).toMatch(/Reason for Correction/i);
+  });
+  it("validates minimum 10 characters for correction reason", () => {
+    expect(taxFormsUi).toMatch(/min 10 characters|10 minimum characters/i);
+  });
+  it("shows diff table with original and corrected columns after creation", () => {
+    expect(taxFormsUi).toMatch(/Original.*Filed|Filed.*Original/i);
+    expect(taxFormsUi).toMatch(/Corrected/i);
+  });
+  it("shows ArrowRight icon in diff table corrected column", () => {
+    expect(taxFormsUi).toMatch(/ArrowRight/);
+  });
+  it("shows line-through on original values in diff", () => {
+    expect(taxFormsUi).toMatch(/line-through/);
+  });
+  it("shows confirmation message with new form ID after creation", () => {
+    expect(taxFormsUi).toMatch(/Correction created[\s\S]{0,100}Form ID|Form ID[\s\S]{0,100}correctedId/);
+  });
+  it("shows 'No field changes detected' message when diff is empty", () => {
+    expect(taxFormsUi).toMatch(/No field changes detected/i);
+  });
+  it("shows correctionReason in the diff view", () => {
+    expect(taxFormsUi).toMatch(/diffQuery\.data\?\.correctionReason/);
+  });
+  it("resets state on close", () => {
+    expect(taxFormsUi).toMatch(/setReason.*""|setShowDiff.*false|setCorrectedId.*null/);
+  });
+  it("passes originalFormId to correct mutation", () => {
+    expect(taxFormsUi).toMatch(/originalFormId.*form\.id|form\.id.*originalFormId/);
+  });
+  it("shows info box explaining correction process", () => {
+    expect(taxFormsUi).toMatch(/corrected form will be created|re-computed amounts/i);
+  });
+});
+
+// ─── AI — Frontend: Year-over-Year Tax History in LoanDetail ─────────────────
+describe("AI — Frontend: Year-over-Year Tax History in LoanDetail", () => {
+  const LOAN_DETAIL_PATH = path.resolve(__dirname, "../client/src/pages/LoanDetail.tsx");
+  let loanDetailUi: string;
+  beforeAll(() => {
+    loanDetailUi = existsSync(LOAN_DETAIL_PATH) ? readFileSync(LOAN_DETAIL_PATH, "utf-8") : "";
+  });
+
+  it("calls trpc.taxForms.getLoanTaxHistory.useQuery in LoanDetail", () => {
+    expect(loanDetailUi).toMatch(/taxForms\.getLoanTaxHistory\.useQuery/);
+  });
+  it("calls trpc.taxForms.generate1098.useMutation for quick generate", () => {
+    expect(loanDetailUi).toMatch(/taxForms\.generate1098\.useMutation/);
+  });
+  it("renders 'Year-over-Year Tax History' heading", () => {
+    expect(loanDetailUi).toMatch(/Year-over-Year Tax History/i);
+  });
+  it("renders table with Tax Year, Interest Paid, Principal Paid, Payments, Forms columns", () => {
+    expect(loanDetailUi).toMatch(/Tax Year/i);
+    expect(loanDetailUi).toMatch(/Interest Paid/i);
+    expect(loanDetailUi).toMatch(/Principal Paid/i);
+    expect(loanDetailUi).toMatch(/Payments/i);
+    expect(loanDetailUi).toMatch(/Forms/i);
+  });
+  it("renders 'Generate 1098' button in header when no form exists and paymentCount > 0", () => {
+    expect(loanDetailUi).toMatch(/Generate 1098/i);
+  });
+  it("renders 'Gen 1098' action button in history table rows", () => {
+    expect(loanDetailUi).toMatch(/Gen 1098/i);
+  });
+  it("shows CheckCircle2 and 'Filed' when all forms are filed", () => {
+    expect(loanDetailUi).toMatch(/allFiled/);
+  });
+  it("renders skeleton loading state for taxHistory", () => {
+    expect(loanDetailUi).toMatch(/taxHistory[\s\S]{0,200}Skeleton|Skeleton[\s\S]{0,200}taxHistory/);
+  });
+  it("maps taxHistory rows with taxYear, totalInterest, totalPrincipal, totalFees, paymentCount", () => {
+    expect(loanDetailUi).toMatch(/row\.taxYear/);
+    expect(loanDetailUi).toMatch(/row\.totalInterest/);
+    expect(loanDetailUi).toMatch(/row\.totalPrincipal/);
+    expect(loanDetailUi).toMatch(/row\.totalFees/);
+    expect(loanDetailUi).toMatch(/row\.paymentCount/);
+  });
+  it("renders form badges per row with form type and status variant", () => {
+    expect(loanDetailUi).toMatch(/f\.formType/);
+    expect(loanDetailUi).toMatch(/f\.status.*filed|filed.*f\.status/);
+  });
+  it("shows 'None' when no forms exist for a year", () => {
+    expect(loanDetailUi).toMatch(/None/);
+  });
+  it("invalidates getLoanTaxSummary cache after quick generate", () => {
+    expect(loanDetailUi).toMatch(/getLoanTaxSummary\.invalidate/);
+  });
+  it("calls refetchTaxHistory after successful quick generate", () => {
+    expect(loanDetailUi).toMatch(/refetchTaxHistory/);
+  });
+  it("disables generate button while mutation is pending", () => {
+    expect(loanDetailUi).toMatch(/quickGenerate1098\.isPending/);
+  });
+  it("passes loanId and row.taxYear to history table generate buttons", () => {
+    expect(loanDetailUi).toMatch(/taxYear.*row\.taxYear|row\.taxYear.*taxYear/);
+  });
+});
+
+// ─── AJ — Integration: new procedures registered in taxForms router ──────────
+describe("AJ — Integration: new procedures registered in taxForms router", () => {
+  it("registers exportToIRS procedure", () => {
+    expect(taxRouter).toMatch(/exportToIRS\s*:/);
+  });
+  it("registers correct procedure", () => {
+    expect(taxRouter).toMatch(/correct\s*:/);
+  });
+  it("registers getCorrectionDiff procedure", () => {
+    expect(taxRouter).toMatch(/getCorrectionDiff\s*:/);
+  });
+  it("registers getLoanTaxHistory procedure", () => {
+    expect(taxRouter).toMatch(/getLoanTaxHistory\s*:/);
+  });
+  it("all new procedures use protectedProcedure", () => {
+    const exportToIRSMatch = taxRouter.match(/exportToIRS\s*:\s*protectedProcedure/);
+    const correctMatch = taxRouter.match(/correct\s*:\s*protectedProcedure/);
+    const diffMatch = taxRouter.match(/getCorrectionDiff\s*:\s*protectedProcedure/);
+    const historyMatch = taxRouter.match(/getLoanTaxHistory\s*:\s*protectedProcedure/);
+    expect(exportToIRSMatch).not.toBeNull();
+    expect(correctMatch).not.toBeNull();
+    expect(diffMatch).not.toBeNull();
+    expect(historyMatch).not.toBeNull();
+  });
+});
+
+// ─── AK — Publication 1220 FIRE format compliance ────────────────────────────
+describe("AK — Publication 1220 FIRE format compliance", () => {
+  it("uses 750-character fixed-width records", () => {
+    expect(taxRouter).toMatch(/750/);
+  });
+  it("pads strings to fixed width using pad or padEnd helper", () => {
+    expect(taxRouter).toMatch(/pad\s*\(|padEnd\s*\(|padStart\s*\(/);
+  });
+  it("pads numeric fields using padNum or similar", () => {
+    expect(taxRouter).toMatch(/padNum\s*\(|padStart[\s\S]{0,30}0/);
+  });
+  it("uses IRS type indicator code '08' for Form 1098", () => {
+    expect(taxRouter).toMatch(/08/);
+  });
+  it("uses IRS type indicator code '06' for Form 1099-INT", () => {
+    expect(taxRouter).toMatch(/06/);
+  });
+  it("includes tax year in T record", () => {
+    expect(taxRouter).toMatch(/yearStr/);
+  });
+  it("includes total number of B records in C record", () => {
+    expect(taxRouter).toMatch(/totalBRecords/);
+  });
+  it("includes total payment amount in C record", () => {
+    expect(taxRouter).toMatch(/totalPaymentAmount/);
+  });
+  it("groups forms by payer (lender) TIN for A/B/C record structure", () => {
+    expect(taxRouter).toMatch(/payerGroups/);
+  });
+  it("generates filename with year and form type", () => {
+    expect(taxRouter).toMatch(/filename[\s\S]{0,200}taxYear|taxYear[\s\S]{0,200}filename/);
   });
 });

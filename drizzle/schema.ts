@@ -1735,6 +1735,12 @@ export const taxForms = mysqlTable("tax_forms", {
   totalPrincipalPaid: varchar("totalPrincipalPaid", { length: 20 }),
   paymentCount: int("paymentCount"),
   generatedBy: int("generatedBy").references(() => users.id),
+  // Correction workflow — links a corrected form back to the original filed form
+  correctedFormId: int("correctedFormId"),                  // FK to original filed form (self-ref)
+  correctionReason: text("correctionReason"),               // Mandatory reason for the correction
+  // IRS FIRE export tracking
+  exportedAt: timestamp("exportedAt"),                      // When last exported to FIRE format
+  exportFormat: varchar("exportFormat", { length: 20 }),    // 'pub1220'
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -1742,6 +1748,7 @@ export const taxForms = mysqlTable("tax_forms", {
   index("idx_tax_forms_loanId").on(t.loanId),
   index("idx_tax_forms_taxYear").on(t.taxYear),
   index("idx_tax_forms_formType").on(t.formType),
+  index("idx_tax_forms_correctedFormId").on(t.correctedFormId),
 ]);
 export type TaxForm = typeof taxForms.$inferSelect;
 export type InsertTaxForm = typeof taxForms.$inferInsert;

@@ -554,4 +554,447 @@ export const taxFormsRouter = router({
       }
       return { generated, skipped, errors };
     }),
+
+  // ── Correct a filed form ────────────────────────────────────────────────────
+  // Creates a new 'corrected' form linked to the original, re-computing amounts
+  // from current payment history. The original form is marked 'corrected'.
+  correct: protectedProcedure
+    .input(z.object({
+      originalFormId: z.number().int().positive(),
+      correctionReason: z.string().min(10, "Please provide a reason (min 10 characters)"),
+      // Optional overrides — if not provided, re-computed from payment history
+      borrowerTin: z.string().optional(),
+      lenderTin: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      // Load the original form
+      const [original] = await db
+        .select()
+        .from(taxForms)
+        .where(and(eq(taxForms.id, input.originalFormId), eq(taxForms.tenantId, tenantId)));
+      if (!original) throw new TRPCError({ code: "NOT_FOUND", message: "Original form not found" });
+      if (original.status !== "filed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only filed forms can be corrected. File the original form first." });
+      }
+
+      // Check no correction already exists for this original
+      const [existingCorrection] = await db
+        .select({ id: taxForms.id })
+        .from(taxForms)
+        .where(and(
+          eq(taxForms.correctedFormId, input.originalFormId),
+          eq(taxForms.tenantId, tenantId)
+        ))
+        .limit(1);
+      if (existingCorrection) {
+        throw new TRPCError({ code: "CONFLICT", message: "A correction for this form already exists." });
+      }
+
+      // Re-compute amounts from current payment history
+      const summary = await computeLoanTaxSummary(db, original.loanId, original.taxYear);
+
+      // Build the corrected form values — copy original, override with fresh computation
+      const correctedValues: any = {
+        tenantId,
+        loanId: original.loanId,
+        taxYear: original.taxYear,
+        formType: original.formType,
+        borrowerName: original.borrowerName,
+        borrowerTin: input.borrowerTin
+          ? `***-**-${input.borrowerTin.slice(-4)}`
+          : original.borrowerTin,
+        borrowerAddress: original.borrowerAddress,
+        lenderName: original.lenderName,
+        lenderTin: input.lenderTin
+          ? `**-***${input.lenderTin.slice(-4)}`
+          : original.lenderTin,
+        lenderAddress: original.lenderAddress,
+        propertyAddress: original.propertyAddress,
+        // Re-computed amounts
+        totalInterestPaid: fmt(summary.totalInterest),
+        totalPrincipalPaid: fmt(summary.totalPrincipal),
+        paymentCount: summary.paymentCount,
+        generatedBy: ctx.user.id,
+        status: "ready",
+        correctedFormId: original.id,
+        correctionReason: input.correctionReason,
+      };
+
+      // Map amounts to form-type-specific fields
+      if (original.formType === "1098") {
+        correctedValues.mortgageInterestReceived = fmt(summary.totalInterest);
+        correctedValues.outstandingPrincipal = original.outstandingPrincipal;
+        correctedValues.originationDate = original.originationDate;
+        correctedValues.pointsPaid = original.pointsPaid;
+        correctedValues.mortgageInsurancePremiums = original.mortgageInsurancePremiums;
+      } else if (original.formType === "1099-INT" || original.formType === "T5") {
+        correctedValues.interestIncome = fmt(summary.totalInterest);
+        correctedValues.federalIncomeTaxWithheld = original.federalIncomeTaxWithheld ?? "0.00";
+      }
+
+      // Insert the corrected form
+      const [inserted] = await db.insert(taxForms).values(correctedValues);
+      const newId = (inserted as any).insertId;
+
+      // Mark the original form as 'corrected'
+      await db.update(taxForms)
+        .set({ status: "corrected", updatedAt: new Date() })
+        .where(eq(taxForms.id, original.id));
+
+      const [correctedForm] = await db.select().from(taxForms).where(eq(taxForms.id, newId));
+      return correctedForm;
+    }),
+
+  // ── Get correction diff: compare corrected form vs original ─────────────────
+  getCorrectionDiff: protectedProcedure
+    .input(z.object({ correctedFormId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const [corrected] = await db
+        .select()
+        .from(taxForms)
+        .where(and(eq(taxForms.id, input.correctedFormId), eq(taxForms.tenantId, tenantId)));
+      if (!corrected) throw new TRPCError({ code: "NOT_FOUND", message: "Corrected form not found" });
+      if (!corrected.correctedFormId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "This form is not a correction" });
+      }
+
+      const [original] = await db
+        .select()
+        .from(taxForms)
+        .where(and(eq(taxForms.id, corrected.correctedFormId), eq(taxForms.tenantId, tenantId)));
+      if (!original) throw new TRPCError({ code: "NOT_FOUND", message: "Original form not found" });
+
+      // Build a diff of changed fields
+      const TRACKED_FIELDS = [
+        "mortgageInterestReceived", "outstandingPrincipal", "originationDate",
+        "pointsPaid", "mortgageInsurancePremiums", "refundOfOverpaidInterest",
+        "interestIncome", "federalIncomeTaxWithheld",
+        "totalInterestPaid", "totalPrincipalPaid", "paymentCount",
+        "borrowerName", "borrowerTin", "lenderName", "lenderTin",
+        "borrowerAddress", "lenderAddress", "propertyAddress",
+      ] as const;
+
+      const diff: { field: string; original: string | null; corrected: string | null }[] = [];
+      for (const field of TRACKED_FIELDS) {
+        const origVal = String((original as any)[field] ?? "");
+        const corrVal = String((corrected as any)[field] ?? "");
+        if (origVal !== corrVal) {
+          diff.push({ field, original: origVal || null, corrected: corrVal || null });
+        }
+      }
+
+      return {
+        original,
+        corrected,
+        diff,
+        correctionReason: corrected.correctionReason,
+      };
+    }),
+
+  // ── Export to IRS FIRE (Publication 1220 fixed-width format) ────────────────
+  // Returns a .txt file content string ready for upload to the IRS FIRE system.
+  // Supports 1098 (form type A) and 1099-INT (form type B).
+  exportToIRS: protectedProcedure
+    .input(z.object({
+      taxYear: z.number().int().min(2000).max(2100),
+      formType: z.enum(["1098", "1099-INT"]),
+      // Transmitter info (required by IRS Pub 1220)
+      transmitterTin: z.string().min(9).max(9),
+      transmitterName: z.string().max(80),
+      transmitterCity: z.string().max(40).optional(),
+      transmitterState: z.string().max(2).optional(),
+      transmitterZip: z.string().max(9).optional(),
+      contactName: z.string().max(40).optional(),
+      contactPhone: z.string().max(15).optional(),
+      contactEmail: z.string().max(50).optional(),
+      // Test or production submission
+      isTest: z.boolean().default(true),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      // Load all filed/ready forms for the year and type
+      const forms = await db
+        .select()
+        .from(taxForms)
+        .where(and(
+          eq(taxForms.tenantId, tenantId),
+          eq(taxForms.taxYear, input.taxYear),
+          eq(taxForms.formType, input.formType),
+        ))
+        .orderBy(taxForms.id);
+
+      if (forms.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: `No ${input.formType} forms found for ${input.taxYear}` });
+      }
+
+      // ── IRS Publication 1220 Fixed-Width Format ──────────────────────────────
+      // Record types: T (Transmitter), A (Payer), B (Payee), C (End of Payer), F (End of File)
+      // All records are exactly 750 characters wide.
+
+      const pad = (s: string | null | undefined, len: number, right = false): string => {
+        const str = (s ?? "").replace(/[^\x20-\x7E]/g, " ").substring(0, len);
+        return right ? str.padStart(len, " ") : str.padEnd(len, " ");
+      };
+      const padNum = (n: string | null | undefined, len: number): string => {
+        const digits = (n ?? "0").replace(/[^0-9]/g, "").substring(0, len);
+        return digits.padStart(len, "0");
+      };
+      const fmtAmount = (s: string | null | undefined): string => {
+        // IRS format: 12-digit cents, no decimal point
+        const dollars = parseFloat(s ?? "0");
+        const cents = Math.round(dollars * 100);
+        return String(cents).padStart(12, "0");
+      };
+      const yearStr = String(input.taxYear);
+      const now = new Date();
+      const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+
+      const lines: string[] = [];
+
+      // ── T Record (Transmitter) ───────────────────────────────────────────────
+      const tRecord = [
+        "T",                                          // pos 1: record type
+        yearStr,                                       // pos 2-5: tax year
+        input.isTest ? "T" : " ",                     // pos 6: test file indicator
+        padNum(input.transmitterTin, 9),              // pos 7-15: transmitter TIN
+        pad("0001", 4),                               // pos 16-19: transmitter control code
+        pad(" ", 7),                                  // pos 20-26: blank
+        input.isTest ? "T" : " ",                     // pos 27: prior year indicator
+        pad(input.transmitterName, 80),               // pos 28-107: transmitter name
+        pad(input.transmitterCity ?? "", 40),         // pos 108-147: city
+        pad(input.transmitterState ?? "  ", 2),       // pos 148-149: state
+        padNum(input.transmitterZip ?? "0", 9),       // pos 150-158: ZIP
+        pad(" ", 15),                                 // pos 159-173: blank
+        padNum(String(forms.length), 8),              // pos 174-181: total payee records
+        pad(input.contactName ?? "", 40),             // pos 182-221: contact name
+        pad(input.contactPhone ?? "", 15),            // pos 222-236: contact phone
+        pad(input.contactEmail ?? "", 50),            // pos 237-286: contact email
+        pad(" ", 91),                                 // pos 287-377: blank
+        pad("0001", 4),                               // pos 378-381: sequence number
+        pad(" ", 10),                                 // pos 382-391: blank
+        pad("IRSTAX", 6),                             // pos 392-397: vendor indicator
+        pad(" ", 353),                                // pos 398-750: blank
+      ].join("");
+      lines.push(tRecord.substring(0, 750));
+
+      // ── A Record (Payer) — one per unique payer (lender) ────────────────────
+      // Group forms by lender TIN
+      const payerGroups = new Map<string, typeof forms>();
+      for (const f of forms) {
+        const key = f.lenderTin ?? "UNKNOWN";
+        if (!payerGroups.has(key)) payerGroups.set(key, []);
+        payerGroups.get(key)!.push(f);
+      }
+
+      let totalBRecords = 0;
+      let totalPaymentAmount = 0;
+
+      for (const [, groupForms] of Array.from(payerGroups)) {
+        const payer = groupForms[0];
+        const amountCode = input.formType === "1098" ? "1" : "1"; // Box 1 for both
+        const typeCode = input.formType === "1098" ? "08" : "06"; // IRS form type codes
+
+        const aRecord = [
+          "A",                                         // pos 1: record type
+          yearStr,                                      // pos 2-5: tax year
+          pad(" ", 1),                                  // pos 6: blank
+          padNum((payer.lenderTin ?? "").replace(/[^0-9]/g, ""), 9), // pos 7-15: payer TIN
+          pad("0001", 4),                               // pos 16-19: payer name control
+          pad(" ", 1),                                  // pos 20: last filing indicator
+          typeCode,                                     // pos 21-22: type of return
+          amountCode.padEnd(16, "0"),                   // pos 23-38: amount codes
+          pad(" ", 8),                                  // pos 39-46: blank
+          input.isTest ? "1" : "0",                    // pos 47: foreign entity indicator
+          pad(payer.lenderName, 80),                   // pos 48-127: first payer name line
+          pad(" ", 40),                                // pos 128-167: second payer name line
+          pad(payer.lenderAddress ?? "", 40),          // pos 168-207: payer address
+          pad(" ", 40),                                // pos 208-247: payer city
+          pad(" ", 2),                                 // pos 248-249: payer state
+          padNum("0", 9),                              // pos 250-258: payer ZIP
+          pad(" ", 1),                                 // pos 259: blank
+          padNum(String(groupForms.length), 8),        // pos 260-267: number of payees
+          pad(" ", 36),                                // pos 268-303: blank
+          pad(" ", 447),                               // pos 304-750: blank
+        ].join("");
+        lines.push(aRecord.substring(0, 750));
+
+        // ── B Records (Payee) — one per form ──────────────────────────────────
+        let seqNum = 1;
+        let groupTotal = 0;
+        for (const form of groupForms) {
+          const amount = input.formType === "1098"
+            ? parseFloat(form.mortgageInterestReceived ?? "0")
+            : parseFloat(form.interestIncome ?? "0");
+          groupTotal += amount;
+          totalPaymentAmount += amount;
+
+          const bRecord = [
+            "B",                                       // pos 1: record type
+            yearStr,                                    // pos 2-5: tax year
+            pad(" ", 1),                               // pos 6: correction indicator (blank = original, G = corrected)
+            pad(" ", 2),                               // pos 7-8: blank
+            padNum((form.borrowerTin ?? "").replace(/[^0-9]/g, ""), 9), // pos 9-17: payee TIN
+            pad(String(form.id), 20),                  // pos 18-37: payer account number
+            pad(" ", 4),                               // pos 38-41: payee name control
+            pad(" ", 1),                               // pos 42: type of TIN
+            fmtAmount(input.formType === "1098" ? form.mortgageInterestReceived : form.interestIncome), // pos 43-54: payment amount 1
+            fmtAmount("0"),                            // pos 55-66: payment amount 2
+            fmtAmount("0"),                            // pos 67-78: payment amount 3
+            fmtAmount("0"),                            // pos 79-90: payment amount 4
+            fmtAmount(input.formType === "1099-INT" ? (form.federalIncomeTaxWithheld ?? "0") : "0"), // pos 91-102: amount 5 (withholding)
+            fmtAmount("0"),                            // pos 103-114: amount 6
+            fmtAmount("0"),                            // pos 115-126: amount 7
+            fmtAmount("0"),                            // pos 127-138: amount 8
+            fmtAmount("0"),                            // pos 139-150: amount 9
+            fmtAmount("0"),                            // pos 151-162: amount A
+            fmtAmount("0"),                            // pos 163-174: amount B
+            fmtAmount("0"),                            // pos 175-186: amount C
+            fmtAmount("0"),                            // pos 187-198: amount D
+            fmtAmount("0"),                            // pos 199-210: amount E
+            fmtAmount("0"),                            // pos 211-222: amount F
+            fmtAmount("0"),                            // pos 223-234: amount G
+            pad(" ", 1),                               // pos 235: foreign country indicator
+            pad(form.borrowerName, 40),               // pos 236-275: first payee name
+            pad(" ", 40),                              // pos 276-315: second payee name
+            pad(" ", 40),                              // pos 316-355: blank
+            pad(form.borrowerAddress ?? "", 40),      // pos 356-395: payee address
+            pad(" ", 40),                              // pos 396-435: blank city
+            pad(" ", 2),                               // pos 436-437: payee state
+            padNum("0", 9),                            // pos 438-446: payee ZIP
+            pad(" ", 1),                               // pos 447: blank
+            padNum(String(seqNum++), 8),               // pos 448-455: sequence number
+            pad(" ", 36),                              // pos 456-491: blank
+            // 1098-specific fields (pos 492+)
+            input.formType === "1098" ? fmtAmount(form.outstandingPrincipal ?? "0") : fmtAmount("0"), // outstanding principal
+            pad(form.originationDate ?? "", 8),        // origination date
+            pad(" ", 243),                             // remaining blank to 750
+          ].join("");
+          lines.push(bRecord.substring(0, 750));
+          totalBRecords++;
+        }
+
+        // ── C Record (End of Payer) ────────────────────────────────────────────
+        const cRecord = [
+          "C",                                         // pos 1: record type
+          padNum(String(groupForms.length), 8),        // pos 2-9: number of payees
+          pad(" ", 6),                                 // pos 10-15: blank
+          fmtAmount(fmt(groupTotal)),                  // pos 16-27: control total 1
+          fmtAmount("0"),                              // pos 28-39: control total 2
+          fmtAmount("0"),                              // pos 40-51: control total 3
+          fmtAmount("0"),                              // pos 52-63: control total 4
+          fmtAmount("0"),                              // pos 64-75: control total 5
+          fmtAmount("0"),                              // pos 76-87: control total 6
+          fmtAmount("0"),                              // pos 88-99: control total 7
+          fmtAmount("0"),                              // pos 100-111: control total 8
+          fmtAmount("0"),                              // pos 112-123: control total 9
+          fmtAmount("0"),                              // pos 124-135: control total A
+          fmtAmount("0"),                              // pos 136-147: control total B
+          fmtAmount("0"),                              // pos 148-159: control total C
+          fmtAmount("0"),                              // pos 160-171: control total D
+          fmtAmount("0"),                              // pos 172-183: control total E
+          fmtAmount("0"),                              // pos 184-195: control total F
+          fmtAmount("0"),                              // pos 196-207: control total G
+          pad(" ", 196),                               // pos 208-403: blank
+          padNum(String(seqNum), 8),                   // pos 404-411: sequence number
+          pad(" ", 339),                               // pos 412-750: blank
+        ].join("");
+        lines.push(cRecord.substring(0, 750));
+      }
+
+      // ── F Record (End of File) ────────────────────────────────────────────────
+      const fRecord = [
+        "F",                                           // pos 1: record type
+        padNum(String(payerGroups.size), 8),           // pos 2-9: number of A records
+        padNum("0", 21),                               // pos 10-30: zero
+        pad(" ", 19),                                  // pos 31-49: blank
+        padNum(String(totalBRecords), 8),              // pos 50-57: total B records
+        pad(" ", 693),                                 // pos 58-750: blank
+      ].join("");
+      lines.push(fRecord.substring(0, 750));
+
+      const fileContent = lines.join("\r\n");
+      const filename = `IRS_FIRE_${input.formType.replace("-", "_")}_${input.taxYear}_${input.isTest ? "TEST" : "PROD"}.txt`;
+
+      // Mark forms as exported
+      await db.update(taxForms)
+        .set({ exportedAt: new Date(), exportFormat: "pub1220", updatedAt: new Date() })
+        .where(and(
+          eq(taxForms.tenantId, tenantId),
+          eq(taxForms.taxYear, input.taxYear),
+          eq(taxForms.formType, input.formType),
+        ));
+
+      return {
+        filename,
+        content: fileContent,
+        recordCount: totalBRecords,
+        totalAmount: totalPaymentAmount,
+        formCount: forms.length,
+        isTest: input.isTest,
+        exportedAt: new Date().toISOString(),
+      };
+    }),
+
+  // ── Get year-over-year tax history for a loan ────────────────────────────────
+  getLoanTaxHistory: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      yearsBack: z.number().int().min(1).max(10).default(5),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+
+      // Verify loan belongs to tenant
+      const [loan] = await db
+        .select({ id: loans.id, loanNumber: loans.loanNumber, fundedDate: loans.fundedDate })
+        .from(loans)
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+
+      const currentYear = new Date().getFullYear();
+      const years = Array.from({ length: input.yearsBack }, (_, i) => currentYear - i);
+
+      // Compute summary for each year in parallel
+      const yearSummaries = await Promise.all(
+        years.map(async (year) => {
+          const summary = await computeLoanTaxSummary(db, input.loanId, year);
+          // Check for existing forms
+          const existingForms = await db
+            .select({ id: taxForms.id, formType: taxForms.formType, status: taxForms.status, createdAt: taxForms.createdAt, correctedFormId: taxForms.correctedFormId })
+            .from(taxForms)
+            .where(and(
+              eq(taxForms.loanId, input.loanId),
+              eq(taxForms.tenantId, tenantId),
+              eq(taxForms.taxYear, year),
+            ));
+          return {
+            taxYear: year,
+            totalInterest: summary.totalInterest,
+            totalPrincipal: summary.totalPrincipal,
+            totalFees: summary.totalFees,
+            paymentCount: summary.paymentCount,
+            forms: existingForms,
+          };
+        })
+      );
+
+      return yearSummaries;
+    }),
 });

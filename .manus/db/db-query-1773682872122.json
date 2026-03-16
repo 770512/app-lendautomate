@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `tax_forms` ADD `correctedFormId` int;\nALTER TABLE `tax_forms` ADD `correctionReason` text;\nALTER TABLE `tax_forms` ADD `exportedAt` timestamp;\nALTER TABLE `tax_forms` ADD `exportFormat` varchar(20);\nCREATE INDEX `idx_tax_forms_correctedFormId` ON `tax_forms` (`correctedFormId`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `tax_forms` ADD `correctedFormId` int;\nALTER TABLE `tax_forms` ADD `correctionReason` text;\nALTER TABLE `tax_forms` ADD `exportedAt` timestamp;\nALTER TABLE `tax_forms` ADD `exportFormat` varchar(20);\nCREATE INDEX `idx_tax_forms_correctedFormId` ON `tax_forms` (`correctedFormId`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3594
+}
