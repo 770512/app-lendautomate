@@ -14,6 +14,9 @@ export enum WebSocketEventType {
   SCORE_STATS_INVALIDATED = "stats:invalidated",
   TENANT_CACHE_CLEARED = "tenant:cache:cleared",
 
+  // Syndication real-time events
+  SYNDICATION_COMMITMENT_UPDATED = "syndication:commitment:updated",
+
   // Connection events
   CONNECTED = "connected",
   DISCONNECTED = "disconnected",

@@ -1,6 +1,7 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useLocation, useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useWebSocket, WebSocketEventType } from "@/hooks/useWebSocket";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -194,7 +195,7 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
         <Card>
           <CardContent className="pt-4 pb-3">
             <p className="text-xs text-muted-foreground uppercase tracking-wide">Closing</p>
-            <p className="text-lg font-bold mt-1">{fmtDate(room.closingDate as number)}</p>
+            <p className="text-lg font-bold mt-1">{fmtDate(room.closingDeadline as number)}</p>
           </CardContent>
         </Card>
       </div>
@@ -588,11 +589,27 @@ export default function SyndicationRoomDetail() {
   const params = useParams<{ id: string }>();
   const [, navigate] = useLocation();
   const roomId = parseInt(params.id ?? "0", 10);
-
+  const utils = trpc.useUtils();
   const { data: room, isLoading, refetch } = trpc.syndication.getRoom.useQuery(
     { roomId },
     { enabled: !!roomId }
   );
+
+  // ── Real-time: invalidate room query when a commitment update is broadcast ──
+  const tenantId = (room as any)?.tenantId ?? 0;
+  const { on } = useWebSocket({
+    tenantId,
+    autoConnect: !!tenantId,
+    eventTypes: [WebSocketEventType.SYNDICATION_COMMITMENT_UPDATED],
+  });
+  useEffect(() => {
+    const unsubscribe = on(WebSocketEventType.SYNDICATION_COMMITMENT_UPDATED, (msg) => {
+      if (msg.data?.syndicationId === roomId) {
+        utils.syndication.getRoom.invalidate({ roomId });
+      }
+    });
+    return unsubscribe;
+  }, [on, roomId, utils]);;
 
   if (isLoading) {
     return (

@@ -21,6 +21,7 @@ import { startQuietHoursDeliveryCron } from "../quiet-hours-delivery-cron";
 import { startDomainMonitoringCron } from "../domain-monitoring-cron";
 import { startMaturingLoansAlertCron } from "../maturing-loans-alert-cron";
 import { startModificationExpiryCron } from "../modification-expiry-cron";
+import { startSyndicationDeadlineCron } from "../syndication-deadline-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -121,6 +122,7 @@ startQuietHoursDeliveryCron();
 startDomainMonitoringCron();
 startMaturingLoansAlertCron();
 startModificationExpiryCron();
+startSyndicationDeadlineCron();
 
 // Export server for testing
 export { startServer };

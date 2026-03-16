@@ -15,6 +15,8 @@ export enum WebSocketEventType {
   SUBSCRIBED = "subscribed",
   UNSUBSCRIBED = "unsubscribed",
   ERROR = "error",
+  // Syndication real-time events
+  SYNDICATION_COMMITMENT_UPDATED = "syndication:commitment:updated",
 }
 
 /**

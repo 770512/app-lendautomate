@@ -3414,3 +3414,16 @@
 - [x] Backend: updateSettings accepts all 5 per-type fields
 - [x] Frontend: Tenant Settings SLA card shows global + per-type expiry grid
 - [x] Frontend: Borrower portal Modifications tab shows amber badge with pending count
+
+## Enhancement: Syndication Real-Time + Deadline + Email Notifications (Sprint)
+- [x] Backend: add SYNDICATION_COMMITMENT_UPDATED WebSocket event type (server + client enums)
+- [x] Backend: broadcast commitment update in updateParticipant procedure
+- [x] Frontend: useWebSocket in SyndicationRoomDetail to invalidate getRoom on commitment event
+- [x] Backend: closingDeadline field already in dealSyndications schema (verified)
+- [x] Backend: create syndication-deadline-cron.ts to auto-cancel rooms past deadline
+- [x] Backend: register syndication deadline cron in server/_core/index.ts
+- [x] Frontend: show amber warning badge on SyndicationRooms list for rooms expiring within 7 days
+- [x] Backend: send email to all participants when a new participant joins (inviteParticipant)
+- [x] Backend: send email to all participants when a document is uploaded (uploadDocument)
+- [x] Backend: send email to all participants when room status changes (updateRoomStatus)
+- [x] Tests: write sprint-syndication-enhancements.test.ts with all TDD tests

@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Share2, Plus, Search, Users, DollarSign, Calendar,
-  ChevronRight, RefreshCw, Building2, Percent,
+  ChevronRight, RefreshCw, Building2, Percent, AlertTriangle,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ type Room = {
   fundedAmount: string | null;
   minParticipation: string | null;
   maxParticipation: string | null;
-  closingDate: number | null;
+  closingDeadline: number | null;
   createdAt: number;
   participantCount?: number;
   dealTitle?: string | null;
@@ -83,7 +83,7 @@ function CreateRoomDialog({
     targetAmount: "",
     minParticipation: "",
     maxParticipation: "",
-    closingDate: "",
+    closingDeadline: "",
   });
 
   const utils = trpc.useUtils();
@@ -93,7 +93,7 @@ function CreateRoomDialog({
       utils.syndication.listRooms.invalidate();
       onCreated();
       onClose();
-      setForm({ name: "", description: "", targetAmount: "", minParticipation: "", maxParticipation: "", closingDate: "" });
+      setForm({ name: "", description: "", targetAmount: "", minParticipation: "", maxParticipation: "", closingDeadline: "" });
     },
     onError: (err) => toast.error(err.message || "Failed to create room"),
   });
@@ -106,7 +106,7 @@ function CreateRoomDialog({
       targetAmount: form.targetAmount ? parseFloat(form.targetAmount) : undefined,
       minParticipation: form.minParticipation ? parseFloat(form.minParticipation) : undefined,
       maxParticipation: form.maxParticipation ? parseFloat(form.maxParticipation) : undefined,
-      closingDate: form.closingDate ? new Date(form.closingDate).getTime() : undefined,
+      closingDeadline: form.closingDeadline ? new Date(form.closingDeadline).getTime() : undefined,
     });
   };
 
@@ -156,8 +156,8 @@ function CreateRoomDialog({
               <Input
                 className="mt-1"
                 type="date"
-                value={form.closingDate}
-                onChange={(e) => setForm(f => ({ ...f, closingDate: e.target.value }))}
+                value={form.closingDeadline}
+                onChange={(e) => setForm(f => ({ ...f, closingDeadline: e.target.value }))}
               />
             </div>
           </div>
@@ -250,12 +250,23 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
               <span className="text-xs">{room.minParticipation}% – {room.maxParticipation}% participation</span>
             </div>
           )}
-          {room.closingDate && (
-            <div className="flex items-center gap-1.5 text-muted-foreground">
-              <Calendar className="w-3.5 h-3.5 text-primary/70" />
-              <span className="text-xs">Closes {fmtDate(room.closingDate)}</span>
-            </div>
-          )}
+          {room.closingDeadline && (() => {
+            const msUntilDeadline = room.closingDeadline! - Date.now();
+            const daysUntilDeadline = msUntilDeadline / (24 * 60 * 60 * 1000);
+            const isExpiringSoon = daysUntilDeadline >= 0 && daysUntilDeadline <= 7;
+            return (
+              <div className={`flex items-center gap-1.5 ${isExpiringSoon ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`}>
+                {isExpiringSoon
+                  ? <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                  : <Calendar className="w-3.5 h-3.5 text-primary/70" />}
+                <span className="text-xs">
+                  {isExpiringSoon
+                    ? `Deadline in ${Math.ceil(daysUntilDeadline)} day${Math.ceil(daysUntilDeadline) !== 1 ? "s" : ""}`
+                    : `Closes ${fmtDate(room.closingDeadline)}`}
+                </span>
+              </div>
+            );
+          })()}
         </div>
         {pct !== null && (
           <div>

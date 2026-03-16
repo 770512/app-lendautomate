@@ -15,6 +15,7 @@ import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
+import { broadcastWebSocketMessage, WebSocketEventType } from "../_core/websocket";
 
 function centsToDisplay(cents: number | null | undefined): string {
   if (cents == null) return "N/A";
@@ -52,6 +53,32 @@ async function logActivity(
 
 function fmtUsd(cents: number) {
   return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+/**
+ * Fetch all participants with email addresses for a syndication room.
+ * Used to send bulk notifications to all co-lenders.
+ */
+async function getParticipantEmails(
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  syndicationId: number,
+  tenantId: number
+): Promise<Array<{ lenderName: string; lenderEmail: string }>> {
+  const participants = await db
+    .select({
+      lenderName: syndicationParticipants.lenderName,
+      lenderEmail: syndicationParticipants.lenderEmail,
+    })
+    .from(syndicationParticipants)
+    .where(and(
+      eq(syndicationParticipants.syndicationId, syndicationId),
+      eq(syndicationParticipants.tenantId, tenantId),
+    ));
+
+  return participants.filter(
+    (p): p is { lenderName: string; lenderEmail: string } =>
+      typeof p.lenderEmail === "string" && p.lenderEmail.length > 0
+  );
 }
 
 // ─── Router ───────────────────────────────────────────────────────────────────
@@ -218,6 +245,11 @@ export const syndicationRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot invite to a closed or cancelled room." });
       }
 
+      const room = rooms[0];
+
+      // Fetch existing participants before inserting the new one (for notification)
+      const existingParticipants = await getParticipantEmails(db, input.syndicationId, tenantId);
+
       const [result] = await db.insert(syndicationParticipants).values({
         syndicationId: input.syndicationId,
         tenantId: tenantId,
@@ -244,6 +276,34 @@ export const syndicationRouter = router({
         description: `${input.lenderName} invited to participate — ${(input.participationPct / 100).toFixed(2)}% (${fmtUsd(input.commitmentAmount)}).`,
         metadata: { lenderName: input.lenderName, participationPct: input.participationPct, commitmentAmount: input.commitmentAmount },
       });
+
+      // ── Email: notify existing participants that a new co-lender joined ──────
+      if (existingParticipants.length > 0) {
+        const pctDisplay = (input.participationPct / 100).toFixed(2);
+        for (const ep of existingParticipants) {
+          try {
+            await sendEmail({
+              to: ep.lenderEmail,
+              subject: `New Participant Joined — ${room.roomName}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+                  <h2 style="color:#0f4c81">New Co-Lender Invited</h2>
+                  <p>Dear ${ep.lenderName},</p>
+                  <p>A new participant has been invited to the syndication room <strong>${room.roomName}</strong>:</p>
+                  <table style="border-collapse:collapse;width:100%;margin:12px 0">
+                    <tr><td style="padding:6px;font-weight:bold">Name</td><td style="padding:6px">${input.lenderName}</td></tr>
+                    <tr><td style="padding:6px;font-weight:bold">Participation</td><td style="padding:6px">${pctDisplay}%</td></tr>
+                    <tr><td style="padding:6px;font-weight:bold">Commitment</td><td style="padding:6px">${fmtUsd(input.commitmentAmount)}</td></tr>
+                  </table>
+                  <p>Log in to the platform to view the updated capital stack.</p>
+                </div>
+              `,
+            });
+          } catch (emailErr) {
+            console.error(`[Syndication] Failed to notify ${ep.lenderEmail} of new participant:`, emailErr);
+          }
+        }
+      }
 
       return { success: true, participantId };
     }),
@@ -290,11 +350,29 @@ export const syndicationRouter = router({
       }
       if (input.notes !== undefined) updateData.notes = input.notes;
 
-      await db
+       await db
         .update(syndicationParticipants)
         .set(updateData)
         .where(eq(syndicationParticipants.id, input.participantId));
-
+      // ── WebSocket: broadcast commitment update immediately after DB write ──
+      try {
+        broadcastWebSocketMessage({
+          type: WebSocketEventType.SYNDICATION_COMMITMENT_UPDATED,
+          tenantId: tenantId,
+          userId: ctx.user.id,
+          data: {
+            syndicationId: participant.syndicationId,
+            participantId: input.participantId,
+            participationPct: participant.participationPct,
+            commitmentAmount: participant.commitmentAmount,
+            newStatus: input.status,
+            lenderName: participant.lenderName,
+          },
+          timestamp: Date.now(),
+        });
+      } catch (wsErr) {
+        console.error("[Syndication] WebSocket broadcast failed:", wsErr);
+      }
       // Map status to activity type
       const activityTypeMap: Record<string, typeof syndicationActivity.$inferInsert["activityType"]> = {
         committed: "participant_committed",
@@ -319,7 +397,7 @@ export const syndicationRouter = router({
         metadata: { oldStatus, newStatus: input.status, fundedAmount: updateData.fundedAmount },
       });
 
-      return { success: true };
+      return { success: true };;
     }),
 
   // ── 5. Remove a participant ─────────────────────────────────────────────────
@@ -401,6 +479,7 @@ export const syndicationRouter = router({
         .limit(1);
 
       if (rooms.length === 0) throw new TRPCError({ code: "NOT_FOUND", message: "Syndication room not found." });
+      const room = rooms[0];
 
       const updateData: Partial<typeof dealSyndications.$inferInsert> = { status: input.status };
       if (input.status === "closed" || input.status === "cancelled") {
@@ -431,6 +510,32 @@ export const syndicationRouter = router({
         description: `Syndication room status updated to ${statusLabels[input.status]}.`,
         metadata: { newStatus: input.status },
       });
+
+      // ── Email: notify all participants of status change ───────────────────────
+      const participantEmails = await getParticipantEmails(db, input.syndicationId, tenantId);
+      if (participantEmails.length > 0) {
+        const statusLabel = statusLabels[input.status] ?? input.status;
+        for (const ep of participantEmails) {
+          try {
+            await sendEmail({
+              to: ep.lenderEmail,
+              subject: `Syndication Room Status Changed — ${room.roomName}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+                  <h2 style="color:#0f4c81">Room Status Update</h2>
+                  <p>Dear ${ep.lenderName},</p>
+                  <p>The syndication room <strong>${room.roomName}</strong> has been updated to status: <strong>${statusLabel}</strong>.</p>
+                  ${input.status === "closed" ? "<p>The room is now closed. All commitments have been finalised.</p>" : ""}
+                  ${input.status === "cancelled" ? "<p>The room has been cancelled. Please contact the lead lender for further details.</p>" : ""}
+                  <p>Log in to the platform to view the latest room details.</p>
+                </div>
+              `,
+            });
+          } catch (emailErr) {
+            console.error(`[Syndication] Failed to notify ${ep.lenderEmail} of status change:`, emailErr);
+          }
+        }
+      }
 
       return { success: true };
     }),
@@ -479,6 +584,7 @@ export const syndicationRouter = router({
           : 0,
       };
     }),
+
   // ── 9. List all rooms for tenant ──────────────────────────────────────────
   listRooms: protectedProcedure
     .input(
@@ -615,6 +721,13 @@ export const syndicationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
+      // Fetch room name for email subject
+      const [roomRow] = await db
+        .select({ roomName: dealSyndications.roomName })
+        .from(dealSyndications)
+        .where(and(eq(dealSyndications.id, input.syndicationId), eq(dealSyndications.tenantId, tenantId)))
+        .limit(1);
+
       const [result] = await db.insert(syndicationDocuments).values({
         syndicationId: input.syndicationId,
         tenantId,
@@ -636,6 +749,34 @@ export const syndicationRouter = router({
         description: `Document "${input.fileName}" uploaded by ${ctx.user.name ?? "a team member"}.`,
         metadata: { fileName: input.fileName, docType: input.docType },
       });
+
+      // ── Email: notify all participants of the new document ────────────────────
+      const participantEmails = await getParticipantEmails(db, input.syndicationId, tenantId);
+      if (participantEmails.length > 0 && roomRow) {
+        for (const ep of participantEmails) {
+          try {
+            await sendEmail({
+              to: ep.lenderEmail,
+              subject: `New Document Added — ${roomRow.roomName}`,
+              html: `
+                <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+                  <h2 style="color:#0f4c81">New Document Available</h2>
+                  <p>Dear ${ep.lenderName},</p>
+                  <p>A new document has been uploaded to the syndication room <strong>${roomRow.roomName}</strong>:</p>
+                  <table style="border-collapse:collapse;width:100%;margin:12px 0">
+                    <tr><td style="padding:6px;font-weight:bold">File Name</td><td style="padding:6px">${input.fileName}</td></tr>
+                    <tr><td style="padding:6px;font-weight:bold">Document Type</td><td style="padding:6px">${input.docType}</td></tr>
+                    <tr><td style="padding:6px;font-weight:bold">Uploaded By</td><td style="padding:6px">${ctx.user.name ?? "A team member"}</td></tr>
+                  </table>
+                  <p>Log in to the platform to view and download the document.</p>
+                </div>
+              `,
+            });
+          } catch (emailErr) {
+            console.error(`[Syndication] Failed to notify ${ep.lenderEmail} of new document:`, emailErr);
+          }
+        }
+      }
 
       return { id: (result as { insertId: number }).insertId };
     }),
