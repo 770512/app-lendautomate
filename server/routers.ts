@@ -712,6 +712,8 @@ const tenantsRouter = router({
       feeReminderDays: z.number().int().min(1).max(365).optional(),
       feeReminderEnabled: z.boolean().optional(),
       feeReminderIntervalDays: z.number().int().min(1).max(90).optional(),
+      // Scheduled Report Failure Alerts
+      consecutiveFailureThreshold: z.number().int().min(1).max(20).optional(),
       // Audit Log Export
       auditLogExportEnabled: z.boolean().optional(),
       auditLogExportCadence: z.enum(["daily", "weekly", "monthly", "quarterly"]).optional(),

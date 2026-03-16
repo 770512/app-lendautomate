@@ -83,7 +83,7 @@ describe("server/routers/scheduledReports.ts — getRecentFailureCounts excludes
   it("filters out acknowledged records (acknowledgedAt is null)", () => {
     const idx = src.indexOf("getRecentFailureCounts");
     expect(idx).toBeGreaterThan(-1);
-    const block = src.slice(idx, idx + 800);
+    const block = src.slice(idx, idx + 1200);
     expect(block).toMatch(/acknowledgedAt|isNull/);
   });
 });

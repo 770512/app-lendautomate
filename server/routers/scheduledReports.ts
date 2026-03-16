@@ -3,7 +3,7 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { scheduledReports, scheduledReportDeliveries } from "../../drizzle/schema";
-import { eq, and, desc, gte, isNull } from "drizzle-orm";
+import { eq, and, desc, gte, isNull, gt, lte, max } from "drizzle-orm";
 import { runBrokerReport, runConstructionDrawsReport, runGenericReport } from "../scheduled-reports-cron";
 
 function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
@@ -242,6 +242,13 @@ export const scheduledReportsRouter = router({
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const now = new Date();
+    // Get all schedules for this tenant to check mutedUntil
+    const allSchedules = await db
+      .select({ id: scheduledReports.id, mutedUntil: scheduledReports.mutedUntil })
+      .from(scheduledReports)
+      .where(eq(scheduledReports.tenantId, ctx.user.tenantId));
+    const mutedIds = new Set(allSchedules.filter(s => s.mutedUntil && s.mutedUntil > now).map(s => s.id));
     const rows = await db
       .select()
       .from(scheduledReportDeliveries)
@@ -253,13 +260,76 @@ export const scheduledReportsRouter = router({
           isNull(scheduledReportDeliveries.acknowledgedAt)
         )
       );
-    // Aggregate by scheduleId
+    // Aggregate by scheduleId, excluding muted schedules
     const counts: Record<number, number> = {};
     for (const row of rows) {
-      counts[row.scheduleId] = (counts[row.scheduleId] ?? 0) + 1;
+      if (!mutedIds.has(row.scheduleId)) {
+        counts[row.scheduleId] = (counts[row.scheduleId] ?? 0) + 1;
+      }
     }
     return counts;
   }),
+
+  // Global delivery health summary for the Reports page header card
+  getDeliveryHealth: protectedProcedure.query(async ({ ctx }) => {
+    if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    // Count active schedules
+    const allSchedules = await db
+      .select({ id: scheduledReports.id, isActive: scheduledReports.isActive })
+      .from(scheduledReports)
+      .where(eq(scheduledReports.tenantId, ctx.user.tenantId));
+    const totalActive = allSchedules.filter(s => s.isActive).length;
+    // Get recent failures per schedule
+    const recentFailures = await db
+      .select({ scheduleId: scheduledReportDeliveries.scheduleId })
+      .from(scheduledReportDeliveries)
+      .where(
+        and(
+          eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+          eq(scheduledReportDeliveries.status, "failure"),
+          gte(scheduledReportDeliveries.sentAt, sevenDaysAgo),
+          isNull(scheduledReportDeliveries.acknowledgedAt)
+        )
+      );
+    const schedulesWithFailures = new Set(recentFailures.map(r => r.scheduleId)).size;
+    // Get last successful delivery timestamp
+    const lastSuccessRows = await db
+      .select({ sentAt: scheduledReportDeliveries.sentAt })
+      .from(scheduledReportDeliveries)
+      .where(
+        and(
+          eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+          eq(scheduledReportDeliveries.status, "success")
+        )
+      )
+      .orderBy(desc(scheduledReportDeliveries.sentAt))
+      .limit(1);
+    const lastSuccessAt = lastSuccessRows[0]?.sentAt ?? null;
+    return { totalActive, schedulesWithFailures, lastSuccessAt };
+  }),
+
+  // Mute the failure badge for a schedule for 24 hours
+  muteSchedule: protectedProcedure
+    .input(z.object({ scheduleId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const mutedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours from now
+      await db
+        .update(scheduledReports)
+        .set({ mutedUntil })
+        .where(
+          and(
+            eq(scheduledReports.id, input.scheduleId),
+            eq(scheduledReports.tenantId, ctx.user.tenantId)
+          )
+        );
+      return { mutedUntil };
+    }),
 
   // Mark all unacknowledged failure records for a schedule as acknowledged,
   // dismissing the badge without deleting delivery history.

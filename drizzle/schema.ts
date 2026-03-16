@@ -331,6 +331,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   maturityAlertDays: int("maturityAlertDays").default(30).notNull(), // show amber banner when a loan matures within this many days
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
+  // Scheduled Report Failure Alerts
+  consecutiveFailureThreshold: int("consecutiveFailureThreshold").default(3).notNull(), // notify owner after this many consecutive failures
   // Audit Log Export Schedule
   auditLogExportEnabled: boolean("auditLogExportEnabled").default(true).notNull(),
   /** Cadence: daily | weekly | monthly */
@@ -2242,6 +2244,7 @@ export const scheduledReports = mysqlTable("scheduled_reports", {
   isActive: boolean("isActive").default(true).notNull(),
   lastRunAt: timestamp("lastRunAt"),
   nextRunAt: timestamp("nextRunAt"),
+  mutedUntil: timestamp("mutedUntil"), // when set, suppresses failure badge until this time
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

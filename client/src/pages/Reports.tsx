@@ -32,7 +32,7 @@ import {
   TrendingUp, TrendingDown, DollarSign, Percent, Clock, AlertTriangle,
   Download, BarChart2, Activity, MapPin, ArrowUpRight, ArrowDownRight,
   Minus, GitCompare, Users, Medal, Trophy, CalendarClock, Plus, Trash2, Send,
-  Pencil, Settings, History,
+  Pencil, Settings, History, BellOff, CheckCircle2, XCircle,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -845,6 +845,13 @@ export default function Reports() {
     onSuccess: () => { utils.scheduledReports.getRecentFailureCounts.invalidate(); toast.success("Failures cleared"); },
     onError: (e) => toast.error(e.message),
   });
+  const muteScheduleMutation = trpc.scheduledReports.muteSchedule.useMutation({
+    onSuccess: () => { utils.scheduledReports.list.invalidate(); utils.scheduledReports.getRecentFailureCounts.invalidate(); toast.success("Schedule muted for 24 hours"); },
+    onError: (e) => toast.error(e.message),
+  });
+  // Delivery Health summary
+  const deliveryHealthQ = trpc.scheduledReports.getDeliveryHealth.useQuery();
+  const deliveryHealth = deliveryHealthQ.data;
 
   const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0), [fundsQ.data]);
   const kpis = kpisQ.data;
@@ -1916,6 +1923,45 @@ export default function Reports() {
             </Button>
           </div>
 
+          {/* ── Delivery Health Summary Card ──────────────────────────────── */}
+          {deliveryHealth && (
+            <div className="grid grid-cols-3 gap-3">
+              <Card className="border shadow-sm">
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Active Schedules</p>
+                      <p className="text-lg font-semibold leading-tight">{deliveryHealth.totalActive}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="border shadow-sm">
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2">
+                    <XCircle className={`w-4 h-4 flex-shrink-0 ${deliveryHealth.schedulesWithFailures > 0 ? "text-destructive" : "text-muted-foreground"}`} />
+                    <div>
+                      <p className="text-xs text-muted-foreground">With Recent Failures</p>
+                      <p className={`text-lg font-semibold leading-tight ${deliveryHealth.schedulesWithFailures > 0 ? "text-destructive" : ""}`}>{deliveryHealth.schedulesWithFailures}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="border shadow-sm">
+                <CardContent className="pt-4 pb-3">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Last Successful Run</p>
+                      <p className="text-sm font-medium leading-tight">{deliveryHealth.lastSuccessfulRun ? relativeTime(deliveryHealth.lastSuccessfulRun) : "No runs yet"}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
           {scheduledQ.isLoading ? (
             <div className="space-y-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>
           ) : !scheduledQ.data || scheduledQ.data.length === 0 ? (
@@ -1974,7 +2020,16 @@ export default function Reports() {
                               : <span className="italic">Not scheduled</span>
                             }
                           </p>
-                          {(failCounts[s.id] ?? 0) > 0 && (
+                          {/* Muted indicator */}
+                          {s.mutedUntil && new Date(s.mutedUntil) > new Date() && (
+                            <p className="mt-1 flex items-center gap-1">
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-amber-600 border-amber-300">
+                                <BellOff className="w-2.5 h-2.5 mr-1" /> Muted until {relativeTime(s.mutedUntil)}
+                              </Badge>
+                            </p>
+                          )}
+                          {/* Failure badge — hidden when muted */}
+                          {(failCounts[s.id] ?? 0) > 0 && !(s.mutedUntil && new Date(s.mutedUntil) > new Date()) && (
                             <p className="mt-1 flex items-center gap-1.5">
                               <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
                                 {failCounts[s.id]} failed in last 7 days
@@ -1986,6 +2041,14 @@ export default function Reports() {
                                 onClick={() => clearFailuresMutation.mutate({ scheduleId: s.id })}
                               >
                                 Clear
+                              </Button>
+                              <Button
+                                size="sm" variant="ghost"
+                                className="h-5 text-[10px] px-1.5 py-0 text-muted-foreground hover:text-amber-600"
+                                title="Mute failure badge for 24 hours while investigating"
+                                onClick={() => muteScheduleMutation.mutate({ scheduleId: s.id })}
+                              >
+                                <BellOff className="w-2.5 h-2.5 mr-0.5" /> Mute 24h
                               </Button>
                             </p>
                           )}

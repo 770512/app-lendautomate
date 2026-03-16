@@ -77,7 +77,7 @@ describe("server/routers/scheduledReports.ts — getRecentFailureCounts procedur
 
   it("filters by status = 'failure'", () => {
     const idx = src.indexOf("getRecentFailureCounts");
-    const block = src.slice(idx, idx + 600);
+    const block = src.slice(idx, idx + 1100);
     expect(block).toMatch(/failure/);
   });
 
@@ -90,7 +90,7 @@ describe("server/routers/scheduledReports.ts — getRecentFailureCounts procedur
 
   it("groups or counts by scheduleId", () => {
     const idx = src.indexOf("getRecentFailureCounts");
-    const block = src.slice(idx, idx + 1000);
+    const block = src.slice(idx, idx + 1300);
     expect(block).toMatch(/scheduleId/);
   });
 });

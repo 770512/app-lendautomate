@@ -6,7 +6,7 @@
 
 import { and, eq, lte, or, isNull, gte, desc } from "drizzle-orm";
 import { getDb } from "./db";
-import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds, scheduledReportDeliveries } from "../drizzle/schema";
+import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds, scheduledReportDeliveries, tenantSettings } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
 
@@ -437,8 +437,14 @@ async function runDueReports(): Promise<void> {
             rowCount: 0,
             errorMessage: e instanceof Error ? e.message : String(e),
           });
-          // Check for 3+ consecutive failures and notify owner
+          // Check for N+ consecutive failures (threshold from tenantSettings) and notify owner
           try {
+            const settingsRows = await db
+              .select({ consecutiveFailureThreshold: tenantSettings.consecutiveFailureThreshold })
+              .from(tenantSettings)
+              .where(eq(tenantSettings.tenantId, report.tenantId))
+              .limit(1);
+            const consecutiveFailureThreshold = settingsRows[0]?.consecutiveFailureThreshold ?? 3;
             const recentRows = await db
               .select()
               .from(scheduledReportDeliveries)
@@ -449,12 +455,12 @@ async function runDueReports(): Promise<void> {
                 )
               )
               .orderBy(desc(scheduledReportDeliveries.sentAt))
-              .limit(3);
-            const consecutiveFailures = recentRows.length === 3 && recentRows.every(r => r.status === "failure");
+              .limit(consecutiveFailureThreshold);
+            const consecutiveFailures = recentRows.length === consecutiveFailureThreshold && recentRows.every(r => r.status === "failure");
             if (consecutiveFailures) {
               await notifyOwner({
                 title: `Scheduled Report Alert: ${report.name}`,
-                content: `The scheduled report "${report.name}" has failed 3 consecutive times. Latest error: ${e instanceof Error ? e.message : String(e)}`,
+                content: `The scheduled report "${report.name}" has failed ${consecutiveFailureThreshold} consecutive times. Latest error: ${e instanceof Error ? e.message : String(e)}`,
               });
             }
           } catch (notifyErr) {

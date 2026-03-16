@@ -3334,3 +3334,8 @@
 - [ ] Clear Failures action: acknowledgedAt column, clearFailures procedure, badge dismissal
 - [ ] Owner notification when schedule accumulates 3+ consecutive failures in cron
 - [x] DB index on scheduled_report_deliveries(schedule_id, sent_at) for query performance
+
+## Sprint: Delivery Health UX Polish
+- [x] Mute for 24h option on schedule cards (mutedUntil column, muteSchedule procedure, badge suppression)
+- [x] Configurable consecutive-failure threshold in Tenant Settings (schema column, migration, UI, cron)
+- [ ] Delivery Health summary card on Reports page Scheduled tab header

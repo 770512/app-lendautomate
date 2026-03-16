@@ -2276,6 +2276,39 @@ export default function TenantConfig() {
                 </Button>
               </CardContent>
             </Card>
+            {/* ── Scheduled Report Failure Alert Threshold ─────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-500" />
+                  Report Failure Alert Threshold
+                </CardTitle>
+                <CardDescription>Set how many consecutive delivery failures trigger an owner notification for a scheduled report.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="consecutiveFailureThreshold">Consecutive Failure Threshold</Label>
+                  <div className="flex items-center gap-3">
+                    <Input
+                      id="consecutiveFailureThreshold"
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="w-24"
+                      defaultValue={settings?.consecutiveFailureThreshold ?? 3}
+                      onBlur={(e) => {
+                        const val = parseInt(e.target.value);
+                        if (!isNaN(val) && val >= 1 && val <= 20) {
+                          updateSettings.mutate({ tenantId, consecutiveFailureThreshold: val });
+                        }
+                      }}
+                    />
+                    <span className="text-sm text-muted-foreground">consecutive failures</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">After this many back-to-back failures for the same schedule, the platform owner receives an alert notification. Default is 3.</p>
+                </div>
+              </CardContent>
+            </Card>
             {/* ── Audit Log Export ─────────────────────────────────────────── */}
             <Card className="border shadow-sm">
               <CardHeader>
