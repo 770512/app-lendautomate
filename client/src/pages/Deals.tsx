@@ -11,8 +11,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert, Sparkles,
-  Activity, Users2,
+  Activity, Users2, CreditCard, CheckCircle2,
 } from "lucide-react"
+import { Checkbox } from "@/components/ui/checkbox";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -105,6 +106,11 @@ export default function Deals() {
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
+  const [bulkPullOpen, setBulkPullOpen] = useState(false);
+  const [bulkPullStage, setBulkPullStage] = useState<string>("underwriting");
+  const [bulkPullType, setBulkPullType] = useState<"soft" | "hard">("soft");
+  const [bulkPullConsent, setBulkPullConsent] = useState(false);
+  const [bulkPullResult, setBulkPullResult] = useState<{ queued: number; skipped: number } | null>(null);
   const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
   const [structuringDealId, setStructuringDealId] = useState<number | null>(null);
   const { user } = useAuth();
@@ -112,6 +118,14 @@ export default function Deals() {
   const tenantId = localUser?.tenantId ?? 1;
   const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
   const utils = trpc.useUtils();
+  const bulkPullMutation = trpc.creditBureau.bulkPullCredit.useMutation({
+    onSuccess: (res) => {
+      setBulkPullResult({ queued: res.queued, skipped: res.skipped });
+      toast.success(`Bulk pull queued for ${res.queued} deal(s)`);
+      setBulkPullConsent(false);
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const overrideMutation = trpc.deals.overrideEligibility.useMutation({
     onSuccess: () => {
       toast.success("Eligibility override applied");
@@ -187,6 +201,9 @@ export default function Deals() {
             })))}
           >
             <Download className="w-4 h-4 mr-1.5" /> Export CSV
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => { setBulkPullOpen(true); setBulkPullResult(null); }}>
+            <CreditCard className="w-4 h-4 mr-1.5" /> Bulk Credit Pull
           </Button>
           <Button onClick={() => navigate("/deals/new")}>
             <Plus className="w-4 h-4 mr-2" /> New Deal
@@ -529,6 +546,89 @@ export default function Deals() {
       {selectedDealId && (
         <FloatingCopilot dealId={selectedDealId} onClose={() => setSelectedDealId(null)} />
       )}
+
+      {/* Bulk Credit Pull Dialog */}
+      <Dialog open={bulkPullOpen} onOpenChange={(o) => { setBulkPullOpen(o); if (!o) setBulkPullResult(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-primary" /> Bulk Credit Pull
+            </DialogTitle>
+          </DialogHeader>
+          {bulkPullResult ? (
+            <div className="py-4 text-center">
+              <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
+              <p className="font-semibold text-lg">Pull Queued Successfully</p>
+              <p className="text-muted-foreground text-sm mt-1">
+                <span className="font-medium text-foreground">{bulkPullResult.queued}</span> deal(s) queued &nbsp;·&nbsp;
+                <span className="font-medium text-foreground">{bulkPullResult.skipped}</span> skipped (already pulled today)
+              </p>
+              <Button className="mt-4" onClick={() => setBulkPullOpen(false)}>Close</Button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-4 py-2">
+                <div>
+                  <Label className="text-sm font-medium">Pipeline Stage</Label>
+                  <Select value={bulkPullStage} onValueChange={setBulkPullStage}>
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STAGES.filter(s => !["funded","withdrawn","declined"].includes(s.key)).map(s => (
+                        <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>
+                      ))}
+                      <SelectItem value="all_active">All Active Stages</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground mt-1">Pull credit for all borrowers in this stage.</p>
+                </div>
+                <div>
+                  <Label className="text-sm font-medium">Pull Type</Label>
+                  <Select value={bulkPullType} onValueChange={(v) => { setBulkPullType(v as "soft" | "hard"); setBulkPullConsent(false); }}>
+                    <SelectTrigger className="mt-1.5">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="soft">Soft Pull (no credit impact)</SelectItem>
+                      <SelectItem value="hard">Hard Pull (FCRA consent required)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                {bulkPullType === "hard" && (
+                  <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-md">
+                    <Checkbox
+                      id="bulk-consent"
+                      checked={bulkPullConsent}
+                      onCheckedChange={(v) => setBulkPullConsent(Boolean(v))}
+                      className="mt-0.5"
+                    />
+                    <label htmlFor="bulk-consent" className="text-xs text-amber-800 cursor-pointer leading-relaxed">
+                      I confirm that written FCRA consent has been obtained from all borrowers in the selected stage before initiating this hard pull.
+                    </label>
+                  </div>
+                )}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setBulkPullOpen(false)}>Cancel</Button>
+                <Button
+                  disabled={
+                    bulkPullMutation.isPending ||
+                    (bulkPullType === "hard" && !bulkPullConsent)
+                  }
+                  onClick={() => bulkPullMutation.mutate({
+                    pipelineStage: bulkPullStage,
+                    pullType: bulkPullType,
+                    hardPullConsentConfirmed: bulkPullType === "hard" ? bulkPullConsent : undefined,
+                  })}
+                >
+                  {bulkPullMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Queuing...</> : "Start Bulk Pull"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

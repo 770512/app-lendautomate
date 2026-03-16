@@ -2690,6 +2690,32 @@ export const brokerPortalNotifications = mysqlTable("broker_portal_notifications
 ]);
 export type BrokerPortalNotification = typeof brokerPortalNotifications.$inferSelect;
 
+// ── Tradeline Disputes ──────────────────────────────────────────────────────
+export const tradelineDisputes = mysqlTable("tradeline_disputes", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  creditReportId: int("creditReportId").notNull().references(() => creditReports.id),
+  tradelineCreditor: varchar("tradelineCreditor", { length: 255 }).notNull(),
+  tradelineAccountNumber: varchar("tradelineAccountNumber", { length: 100 }),
+  tradelineBalance: varchar("tradelineBalance", { length: 50 }),
+  disputeReason: text("disputeReason").notNull(),
+  status: mysqlEnum("status", ["open", "resolved", "withdrawn"]).default("open").notNull(),
+  disputeLetterUrl: varchar("disputeLetterUrl", { length: 1024 }),
+  flaggedBy: int("flaggedBy").references(() => users.id),
+  flaggedByName: varchar("flaggedByName", { length: 200 }),
+  resolvedAt: timestamp("resolvedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_td_tenantId").on(t.tenantId),
+  index("idx_td_dealId").on(t.dealId),
+  index("idx_td_creditReportId").on(t.creditReportId),
+  index("idx_td_status").on(t.status),
+]);
+export type TradelineDispute = typeof tradelineDisputes.$inferSelect;
+export type InsertTradelineDispute = typeof tradelineDisputes.$inferInsert;
+
 // ── Commission Disputes ──────────────────────────────────────────────────────
 export const commissionDisputes = mysqlTable("commission_disputes", {
   id: int("id").autoincrement().primaryKey(),

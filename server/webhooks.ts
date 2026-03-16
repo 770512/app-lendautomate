@@ -20,9 +20,10 @@ import {
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 import { getDb } from "./db";
-import { integrationSettings, webhookEvents, eSignEnvelopes } from "../drizzle/schema";
+import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
-import { decryptValue } from "./routers/integrations";
+import { decryptValue, getIntegrationValue } from "./routers/integrations";
+import crypto from "crypto";
 
 const webhookRouter = Router();
 
@@ -278,6 +279,90 @@ webhookRouter.post("/dropbox-sign", async (req: Request, res: Response) => {
     return res.status(200).send("Hello API Event Received");
   } catch (error) {
     console.error("[Dropbox Sign] Error processing webhook:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * Credit Alert Webhook
+ * POST /api/webhooks/credit-alert
+ *
+ * Accepts score-change notifications from Soft Pull Solutions or Experian.
+ * Body: { provider, tenantId, dealId, borrowerName, newScore, bureaus?, reportJson?, timestamp? }
+ * Header: x-credit-alert-signature (HMAC-SHA256 hex of JSON body, optional but recommended)
+ */
+webhookRouter.post("/credit-alert", async (req: Request, res: Response) => {
+  try {
+    const db = await getDb();
+    if (!db) return res.status(503).json({ error: "DB unavailable" });
+
+    const payload = JSON.stringify(req.body);
+    const signature = req.headers["x-credit-alert-signature"] as string | undefined;
+    const { provider, tenantId, dealId, borrowerName, newScore, bureaus, reportJson, timestamp } = req.body;
+
+    if (!tenantId || !dealId || !borrowerName || newScore === undefined) {
+      return res.status(400).json({ error: "Missing required fields: tenantId, dealId, borrowerName, newScore" });
+    }
+
+    const tid = Number(tenantId);
+    const did = Number(dealId);
+
+    // Verify HMAC signature if provided
+    if (signature) {
+      const integrationKey = provider === "experian" ? "experian" : "soft_pull_solutions";
+      try {
+        const secret = await getIntegrationValue(tid, integrationKey, "webhook_secret");
+        if (secret) {
+          const expected = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+          const sigBuf = Buffer.from(signature, "hex");
+          const expBuf = Buffer.from(expected, "hex");
+          if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+            console.warn(`[CreditAlert] Invalid signature from ${provider} for tenant ${tid}`);
+            return res.status(401).json({ error: "Invalid signature" });
+          }
+        }
+      } catch (sigErr) {
+        console.warn("[CreditAlert] Could not verify signature", sigErr);
+      }
+    }
+
+    // Verify the deal belongs to the tenant
+    const [deal] = await db.select({ id: deals.id })
+      .from(deals)
+      .where(and(eq(deals.id, did), eq(deals.tenantId, tid)));
+    if (!deal) return res.status(404).json({ error: "Deal not found for this tenant" });
+
+    // Insert a new credit report row for the alert
+    const bureauList: string[] = Array.isArray(bureaus) ? bureaus : ["experian"];
+    const score = Number(newScore);
+    const [ins] = await db.insert(creditReports).values({
+      tenantId: tid,
+      dealId: did,
+      borrowerName: String(borrowerName),
+      bureauProvider: provider === "experian" ? "experian" : "soft_pull_solutions",
+      pullType: "soft",
+      bureaus: bureauList,
+      status: "completed",
+      recommendedScore: score,
+      experianScore: bureauList.includes("experian") ? score : null,
+      equifaxScore: bureauList.includes("equifax") ? score : null,
+      transunionScore: bureauList.includes("transunion") ? score : null,
+      reportJson: reportJson ?? { source: "credit_alert_webhook", timestamp, newScore: score },
+      requestedBy: null,
+      requestedByName: `${provider ?? "Credit Bureau"} Alert`,
+    });
+
+    // Notify the owner about the score change (non-blocking)
+    const { notifyOwner } = await import("./_core/notification");
+    notifyOwner({
+      title: `Credit Score Alert — ${borrowerName}`,
+      content: `Score changed to ${score} for deal #${did}. Provider: ${provider ?? "unknown"}. Review the credit tab for details.`,
+    }).catch(() => {});
+
+    console.log(`[CreditAlert] Recorded score ${score} for deal ${did} (tenant ${tid})`);
+    return res.status(200).json({ success: true, reportId: (ins as any).insertId });
+  } catch (error: any) {
+    console.error("[CreditAlert] Error processing webhook:", error);
     return res.status(500).json({ error: "Internal server error" });
   }
 });

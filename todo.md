@@ -3542,3 +3542,9 @@
 - [ ] PDF branding: logo, lender name, NMLS number, compliance disclaimer
 - [ ] Hard-pull consent gate: ConsentModal in PullDialog
 - [ ] Hard-pull consent gate: log consent to audit trail
+
+## Credit Bureau Sprint 5
+
+- [ ] Bulk credit pull: bulkPullCredit procedure + UI on Deals list with pipeline stage filter
+- [ ] Credit alert webhook: POST /api/webhooks/credit-alert with HMAC signature verification
+- [x] Tradeline dispute flagging: Flag for Dispute button, activity log entry, dispute letter PDF

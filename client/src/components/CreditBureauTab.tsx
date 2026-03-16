@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, CreditCard, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, RefreshCw, FileText, Download, TrendingUp } from "lucide-react";
+import { Loader2, CreditCard, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, RefreshCw, FileText, Download, TrendingUp, Flag, ExternalLink } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -408,10 +409,22 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
 // ─── Report Row ────────────────────────────────────────────────────────────────
 function ReportRow({ report }: { report: any }) {
   const [expanded, setExpanded] = useState(false);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeTradeline, setDisputeTradeline] = useState<any>(null);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [disputeLetterUrl, setDisputeLetterUrl] = useState<string | null>(null);
 
   const tradelines: any[] = (report.reportJson as any)?.tradelines ?? [];
   const inquiries: any[] = (report.reportJson as any)?.inquiries ?? [];
   const isSimulation = (report.reportJson as any)?.simulation === true;
+
+  const flagMutation = trpc.creditBureau.flagTradeline.useMutation({
+    onSuccess: (res) => {
+      setDisputeLetterUrl(res.disputeLetterUrl ?? null);
+      toast.success("Tradeline flagged — dispute note added to deal activity");
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const pdfMutation = trpc.creditBureau.generatePdf.useMutation({
     onSuccess: ({ url }) => {
@@ -538,6 +551,7 @@ function ReportRow({ report }: { report: any }) {
                       <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Limit</th>
                       <th className="text-center px-3 py-2 text-xs font-medium text-muted-foreground">Status</th>
                       <th className="text-right px-3 py-2 text-xs font-medium text-muted-foreground">Opened</th>
+                      <th className="px-3 py-2"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -553,6 +567,16 @@ function ReportRow({ report }: { report: any }) {
                           </Badge>
                         </td>
                         <td className="px-3 py-2 text-right text-muted-foreground">{t.opened}</td>
+                        <td className="px-3 py-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 px-2 text-xs text-amber-600 hover:text-amber-700 hover:bg-amber-50"
+                            onClick={(e) => { e.stopPropagation(); setDisputeTradeline(t); setDisputeReason(""); setDisputeLetterUrl(null); setDisputeOpen(true); }}
+                          >
+                            <Flag className="w-3 h-3 mr-1" /> Dispute
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -579,6 +603,60 @@ function ReportRow({ report }: { report: any }) {
           )}
         </div>
       )}
+      {/* Tradeline Dispute Dialog */}
+      <Dialog open={disputeOpen} onOpenChange={(o) => { setDisputeOpen(o); if (!o) setDisputeLetterUrl(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Flag className="w-5 h-5 text-amber-500" /> Flag Tradeline for Dispute
+            </DialogTitle>
+          </DialogHeader>
+          {disputeLetterUrl ? (
+            <div className="py-4 text-center space-y-3">
+              <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+              <p className="font-semibold">Dispute Flagged Successfully</p>
+              <p className="text-sm text-muted-foreground">A dispute note has been added to the deal activity log.</p>
+              <Button variant="outline" className="gap-2" onClick={() => window.open(disputeLetterUrl!, "_blank")}>
+                <ExternalLink className="w-4 h-4" /> Download Dispute Letter PDF
+              </Button>
+              <div><Button onClick={() => setDisputeOpen(false)}>Close</Button></div>
+            </div>
+          ) : (
+            <>
+              {disputeTradeline && (
+                <div className="bg-muted rounded-lg px-3 py-2 text-sm space-y-1">
+                  <p className="font-medium">{disputeTradeline.creditor}</p>
+                  <p className="text-muted-foreground text-xs">{disputeTradeline.type} · Balance: {disputeTradeline.balance ? `$${disputeTradeline.balance.toLocaleString()}` : "—"} · Status: {disputeTradeline.status}</p>
+                </div>
+              )}
+              <div className="space-y-1">
+                <Label className="text-sm font-medium">Dispute Reason <span className="text-red-500">*</span></Label>
+                <Textarea
+                  value={disputeReason}
+                  onChange={(e) => setDisputeReason(e.target.value)}
+                  placeholder="Describe the inaccuracy or reason for dispute (e.g., account not recognized, balance incorrect, account closed but showing open)..."
+                  rows={4}
+                />
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDisputeOpen(false)}>Cancel</Button>
+                <Button
+                  disabled={!disputeReason.trim() || flagMutation.isPending}
+                  onClick={() => flagMutation.mutate({
+                    reportId: report.id,
+                    dealId: report.dealId,
+                    tradelineIndex: tradelines.indexOf(disputeTradeline),
+                    tradelineCreditor: disputeTradeline?.creditor ?? "",
+                    disputeReason,
+                  })}
+                >
+                  {flagMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Flagging...</> : "Flag & Generate Letter"}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
