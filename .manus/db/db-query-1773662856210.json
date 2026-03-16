@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `esign_envelopes` ADD `expiresAt` timestamp;\nALTER TABLE `native_envelopes` ADD `expiresAt` timestamp;\nALTER TABLE `native_signers` ADD `verificationMethod` enum('none','email_otp','sms_otp') DEFAULT 'none' NOT NULL;\nALTER TABLE `native_signers` ADD `otpCode` varchar(10);\nALTER TABLE `native_signers` ADD `otpExpiresAt` timestamp;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `esign_envelopes` ADD `expiresAt` timestamp;\nALTER TABLE `native_envelopes` ADD `expiresAt` timestamp;\nALTER TABLE `native_signers` ADD `verificationMethod` enum('none','email_otp','sms_otp') DEFAULT 'none' NOT NULL;\nALTER TABLE `native_signers` ADD `otpCode` varchar(10);\nALTER TABLE `native_signers` ADD `otpExpiresAt` timestamp;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3602
+}

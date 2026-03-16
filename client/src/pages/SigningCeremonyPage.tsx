@@ -170,6 +170,10 @@ export default function SigningCeremonyPage() {
   const [declineReason, setDeclineReason] = useState("");
   const [isDeclined, setIsDeclined] = useState(false);
   const [certificateUrl, setCertificateUrl] = useState<string | null>(null);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
 
   const { data: session, isLoading, error } = trpc.nativeEsign.getSigningSession.useQuery(
     { signerToken: signerToken ?? "" },
@@ -179,6 +183,28 @@ export default function SigningCeremonyPage() {
   const captureMutation = trpc.nativeEsign.captureSignature.useMutation();
   const completeMutation = trpc.nativeEsign.completeSigning.useMutation();
   const declineMutation = trpc.nativeEsign.declineSigning.useMutation();
+  const sendOtpMutation = trpc.nativeEsign.sendOtp.useMutation();
+  const verifyOtpMutation = trpc.nativeEsign.verifyOtp.useMutation();
+  const handleSendOtp = async () => {
+    if (!signerToken) return;
+    setOtpError(null);
+    try {
+      await sendOtpMutation.mutateAsync({ signerToken });
+      setOtpSent(true);
+    } catch (err: any) {
+      setOtpError(err?.message ?? "Failed to send OTP.");
+    }
+  };
+  const handleVerifyOtp = async () => {
+    if (!signerToken) return;
+    setOtpError(null);
+    try {
+      await verifyOtpMutation.mutateAsync({ signerToken, otpCode });
+      setOtpVerified(true);
+    } catch (err: any) {
+      setOtpError(err?.message ?? "Invalid code. Please try again.");
+    }
+  };
 
   const handleDecline = async () => {
     if (!signerToken) return;
@@ -276,6 +302,53 @@ export default function SigningCeremonyPage() {
     );
   }
 
+  // OTP gate: show verification screen if verificationMethod !== 'none' and not yet verified
+  const signerVerificationMethod = (session?.signer as any)?.verificationMethod;
+  if (!isComplete && signerVerificationMethod && signerVerificationMethod !== "none" && !otpVerified) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full space-y-4">
+          <div className="text-center space-y-2">
+            <h2 className="font-semibold text-xl">Identity Verification Required</h2>
+            <p className="text-muted-foreground text-sm">
+              {!otpSent
+                ? "This envelope requires identity verification. Click below to receive a one-time code."
+                : "Enter the 6-digit code sent to your email address."}
+            </p>
+          </div>
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              {!otpSent ? (
+                <Button className="w-full" onClick={handleSendOtp} disabled={sendOtpMutation.isPending}>
+                  {sendOtpMutation.isPending ? "Sending…" : "Send Verification Code"}
+                </Button>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={otpCode}
+                    onChange={e => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                    className="w-full border rounded-md px-3 py-2 text-center text-2xl tracking-widest font-mono"
+                    placeholder="000000"
+                    aria-label="OTP verification code"
+                  />
+                  {otpError && <p className="text-sm text-destructive">{otpError}</p>}
+                  <Button className="w-full" onClick={handleVerifyOtp} disabled={otpCode.length < 6 || verifyOtpMutation.isPending}>
+                    {verifyOtpMutation.isPending ? "Verifying…" : "Verify Code"}
+                  </Button>
+                  <Button variant="ghost" size="sm" className="w-full" onClick={handleSendOtp} disabled={sendOtpMutation.isPending}>
+                    Resend Code
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
   const { signer, envelope } = session;
 
   return (

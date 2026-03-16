@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Users, Building2, Shield, Activity, ArrowRight,
+  Users, Building2, Shield, Activity, ArrowRight, PenLine,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
   PenLine, CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote,
@@ -108,6 +108,7 @@ export default function Dashboard() {
   const { data: uwWorkload, isLoading: uwWorkloadLoading } = trpc.dashboard.getUWWorkload.useQuery();
   const { data: pendingSignatures, isLoading: pendingSignaturesLoading } = trpc.dashboard.getPendingSignatures.useQuery();
   const { data: remindersSentToday, isLoading: remindersLoading } = trpc.esign.getRemindersSentToday.useQuery();
+  const { data: esignActivity, isLoading: esignActivityLoading } = trpc.nativeEsign.getNativeEsignActivity.useQuery({ limit: 5 });
   const { data: tenantSettingsData } = trpc.tenants.getSettings.useQuery(
     { tenantId: localUser?.tenantId ?? 0 },
     { enabled: !!localUser?.tenantId }
@@ -1352,6 +1353,55 @@ export default function Dashboard() {
                   onClick={() => navigate("/funds")}>
                   View Funds
                 </Button>
+              </CardContent>
+            </Card>
+          )}
+        {/* ── Native E-Sign Activity Widget ──────────────────────────── */}
+          {(esignActivityLoading || (esignActivity && esignActivity.length > 0)) && (
+            <Card className="border shadow-sm">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-base flex items-center gap-1.5">
+                      <PenLine className="w-4 h-4 text-violet-500" />
+                      E-Sign Activity
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-0.5">Recent native envelope events</CardDescription>
+                  </div>
+                  <Button variant="ghost" size="sm" className="text-xs h-7" onClick={() => navigate("/native-esign")}>
+                    View All
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="p-0">
+                {esignActivityLoading ? (
+                  <div className="px-4 py-3 space-y-2">
+                    {[1, 2, 3].map(i => <Skeleton key={i} className="h-10 w-full rounded" />)}
+                  </div>
+                ) : !esignActivity || esignActivity.length === 0 ? (
+                  <div className="px-4 py-6 text-center text-muted-foreground text-sm">No recent e-sign activity.</div>
+                ) : (
+                  <div className="divide-y">
+                    {esignActivity.map((event) => (
+                      <div
+                        key={event.id}
+                        className="flex items-start gap-3 px-4 py-3 hover:bg-muted/40 cursor-pointer transition-colors"
+                        onClick={() => navigate(`/native-esign/${event.envelopeId}`)}
+                      >
+                        <div className="w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center shrink-0 mt-0.5">
+                          <PenLine className="w-3.5 h-3.5 text-violet-600" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{event.envelopeTitle}</p>
+                          <p className="text-xs text-muted-foreground truncate">{event.description}</p>
+                        </div>
+                        <div className="text-xs text-muted-foreground shrink-0 pt-0.5">
+                          {new Date(event.createdAt as string | number).toLocaleDateString()}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

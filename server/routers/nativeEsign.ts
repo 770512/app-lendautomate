@@ -87,6 +87,7 @@ export const nativeEsignRouter = router({
         s3Key: z.string().optional(),
       })).min(1),
       routingMode: z.enum(["all_at_once", "sequential"]).default("all_at_once"),
+      expiresAt: z.string().datetime().optional(),
       signers: z.array(z.object({
         name: z.string().min(1),
         email: z.string().email(),
@@ -111,6 +112,7 @@ export const nativeEsignRouter = router({
         routingMode: input.routingMode,
         signingToken,
         documentUrls: input.documentUrls,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
         createdBy: ctx.user.id,
       });
       const envelopeId = (result as any).insertId as number;
@@ -645,6 +647,7 @@ export const nativeEsignRouter = router({
       email: z.string().email(),
       role: z.string().default("signer"),
       signingOrder: z.number().int().min(1).default(1),
+      verificationMethod: z.enum(["none", "email_otp", "sms_otp"]).default("none"),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -667,6 +670,7 @@ export const nativeEsignRouter = router({
         signingOrder: input.signingOrder,
         signerToken,
         status: "pending",
+        verificationMethod: input.verificationMethod ?? "none",
       }).$returningId();
       await logAuditEvent(db, {
         envelopeId: input.envelopeId,
@@ -1204,4 +1208,91 @@ export const nativeEsignRouter = router({
       });
       return { success: true, pdfUrl };
     }),
+  // ── sendOtp ───────────────────────────────────────────────────────────────
+  sendOtp: publicProcedure
+    .input(z.object({
+      signerToken: z.string().min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [signer] = await db.select().from(nativeSigners)
+        .where(eq(nativeSigners.signerToken, input.signerToken))
+        .limit(1);
+      if (!signer) throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
+      if (signer.verificationMethod === "none")
+        throw new TRPCError({ code: "BAD_REQUEST", message: "OTP not required for this signer" });
+      // Generate 6-digit OTP
+      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+      const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+      await db.update(nativeSigners)
+        .set({ otpCode, otpExpiresAt })
+        .where(eq(nativeSigners.id, signer.id));
+      // Send OTP via email
+      await sendEmail({
+        to: signer.email,
+        subject: "Your Signing Verification Code",
+        html: `
+          <p>Dear ${signer.name},</p>
+          <p>Your one-time verification code for signing is:</p>
+          <h2 style="letter-spacing: 4px; font-size: 32px;">${otpCode}</h2>
+          <p>This code expires in 10 minutes.</p>
+          <p>If you did not request this code, please ignore this email.</p>
+        `,
+      });
+      return { success: true, message: "OTP sent to your email address" };
+    }),
+
+  // ── verifyOtp ─────────────────────────────────────────────────────────────
+  verifyOtp: publicProcedure
+    .input(z.object({
+      signerToken: z.string().min(1),
+      otpCode: z.string().min(4).max(10),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [signer] = await db.select().from(nativeSigners)
+        .where(eq(nativeSigners.signerToken, input.signerToken))
+        .limit(1);
+      if (!signer) throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
+      if (!signer.otpCode || !signer.otpExpiresAt)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "No OTP pending. Please request a new code." });
+      if (new Date() > new Date(signer.otpExpiresAt))
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "OTP has expired. Please request a new code." });
+      if (signer.otpCode !== input.otpCode)
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid OTP code. Please try again." });
+      // Clear OTP after successful verification
+      await db.update(nativeSigners)
+        .set({ otpCode: null, otpExpiresAt: null })
+        .where(eq(nativeSigners.id, signer.id));
+      return { verified: true };
+    }),
+
+  // ── getNativeEsignActivity ────────────────────────────────────────────────
+  getNativeEsignActivity: protectedProcedure
+    .input(z.object({
+      limit: z.number().int().min(1).max(50).default(5),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const events = await db
+        .select({
+          id: nativeAuditEvents.id,
+          envelopeId: nativeAuditEvents.envelopeId,
+          eventType: nativeAuditEvents.eventType,
+          description: nativeAuditEvents.description,
+          createdAt: nativeAuditEvents.createdAt,
+          envelopeTitle: nativeEnvelopes.title,
+        })
+        .from(nativeAuditEvents)
+        .innerJoin(nativeEnvelopes, eq(nativeAuditEvents.envelopeId, nativeEnvelopes.id))
+        .where(eq(nativeAuditEvents.tenantId, tenantId))
+        .orderBy(desc(nativeAuditEvents.createdAt))
+        .limit(input.limit);
+      return events;
+    }),
+
 });

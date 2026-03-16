@@ -3470,3 +3470,14 @@
 - [x] Frontend: Send to Multiple modal on EnvelopeTemplateLibrary
 - [ ] Frontend: Signing order toggle on CreateEnvelopePage
 - [x] Frontend: Export Audit Trail button on NativeEnvelopeDetail
+
+## Sprint 5 — Native e-Sign Enhancements (Expiry, OTP, Activity Feed)
+- [ ] Schema: expiresAt on nativeEnvelopes
+- [ ] Schema: verificationMethod + otpCode + otpExpiresAt on nativeSigners
+- [ ] Backend: envelope-expiry-cron (daily auto-void)
+- [ ] Backend: sendOtp procedure
+- [ ] Backend: verifyOtp procedure
+- [ ] Backend: getRecentActivity procedure
+- [x] Frontend: expiresAt date picker on CreateEnvelopePage
+- [ ] Frontend: OTP verification gate on SigningCeremonyPage
+- [x] Frontend: E-Sign Activity widget on Dashboard

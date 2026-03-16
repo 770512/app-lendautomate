@@ -77,6 +77,7 @@ export default function CreateEnvelopePage() {
   ]);
 
   const [routingMode, setRoutingMode] = useState<"all_at_once" | "sequential">("all_at_once");
+  const [expiresAt, setExpiresAt] = useState<string>("");
   // Created envelope id (after step 1 mutation)
   const [envelopeId, setEnvelopeId] = useState<number | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -139,6 +140,7 @@ export default function CreateEnvelopePage() {
             title: title.trim(),
             message: message.trim() || undefined,
             routingMode,
+            expiresAt: expiresAt ? new Date(expiresAt).toISOString() : undefined,
             documentUrls: [],
             signers: [],
           });
@@ -349,6 +351,18 @@ export default function CreateEnvelopePage() {
                   <span className="text-xs text-muted-foreground">Signer 2 gets link after Signer 1 completes</span>
                 </button>
               </div>
+            <div className="space-y-2">
+              <Label htmlFor="expiresAt">Expiry Date <span className="text-muted-foreground text-xs">(optional)</span></Label>
+              <input
+                id="expiresAt"
+                type="date"
+                value={expiresAt}
+                onChange={e => setExpiresAt(e.target.value)}
+                min={new Date().toISOString().split('T')[0]}
+                className="w-full border rounded-md px-3 py-2 text-sm bg-background text-foreground"
+              />
+              <p className="text-xs text-muted-foreground">Envelope will be auto-voided after this date if not fully signed.</p>
+            </div>
             </div>
           </div>
         )}
