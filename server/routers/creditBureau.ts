@@ -5,6 +5,8 @@ import { getDb } from "../db";
 import { creditReports, deals } from "../../drizzle/schema";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getIntegrationValue } from "./integrations";
+import { storagePut } from "../storage";
+import PDFDocument from "pdfkit";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 /** Maximum one pull per deal per this many milliseconds (24 hours) */
@@ -59,14 +61,12 @@ function simulateCreditReport(borrowerName: string, bureaus: string[]) {
   };
 }
 
-// ─── Live provider call (Soft Pull Solutions) ─────────────────────────────────
+// ─── Soft Pull Solutions API call ─────────────────────────────────────────────
 async function callSoftPullSolutions(
   apiKey: string,
   borrower: { name: string; ssn?: string; dob?: string; address?: string },
   bureaus: string[]
 ) {
-  // Soft Pull Solutions API — https://www.softpullsolutions.com/
-  // POST /api/v1/credit-report
   const [firstName, ...rest] = borrower.name.split(" ");
   const lastName = rest.join(" ") || firstName;
 
@@ -113,11 +113,288 @@ async function callSoftPullSolutions(
   };
 }
 
+// ─── Experian Connect API call ────────────────────────────────────────────────
+/**
+ * Experian Connect API — OAuth 2.0 client credentials flow.
+ * Docs: https://developer.experian.com/
+ *
+ * Step 1: Exchange client_id + client_secret for an access token
+ * Step 2: POST to /consumerservices/credit-profile/v2/credit-report with Bearer token
+ */
+async function callExperian(
+  credentials: { clientId: string; clientSecret: string; subscriberCode: string; environment: string },
+  borrower: { name: string; ssn?: string; dob?: string; address?: string },
+  bureaus: string[]
+) {
+  const baseUrl = credentials.environment === "production"
+    ? "https://us-api.experian.com"
+    : "https://sandbox.experian.com";
+
+  // Step 1: Get OAuth access token
+  const tokenRes = await fetch(`${baseUrl}/oauth2/v1/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: credentials.clientId,
+      client_secret: credentials.clientSecret,
+    }).toString(),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+  });
+
+  if (!tokenRes.ok) {
+    const text = await tokenRes.text();
+    throw new Error(`Experian OAuth token error ${tokenRes.status}: ${text}`);
+  }
+
+  const { access_token } = await tokenRes.json() as { access_token: string };
+
+  // Step 2: Pull credit report
+  const [firstName, ...rest] = borrower.name.split(" ");
+  const lastName = rest.join(" ") || firstName;
+
+  const reportRes = await fetch(`${baseUrl}/consumerservices/credit-profile/v2/credit-report`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${access_token}`,
+      "clientReferenceId": `lendautomate-${Date.now()}`,
+    },
+    body: JSON.stringify({
+      consumerPii: {
+        primaryApplicant: {
+          name: { firstName, lastName },
+          ssn: borrower.ssn?.replace(/\D/g, ""),
+          dob: { dob: borrower.dob },
+          currentAddress: borrower.address ? { line1: borrower.address } : undefined,
+        },
+      },
+      requestor: {
+        subscriberCode: credentials.subscriberCode,
+      },
+      permissiblePurpose: { type: "07" }, // Credit transaction
+      addOns: {
+        riskModels: {
+          modelIndicator: bureaus.includes("experian") ? ["V4"] : [],
+          scorePercentile: "Y",
+        },
+      },
+    }),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+  });
+
+  if (!reportRes.ok) {
+    const text = await reportRes.text();
+    throw new Error(`Experian credit report error ${reportRes.status}: ${text}`);
+  }
+
+  const data = await reportRes.json();
+
+  // Map Experian response to our standard format
+  const vantageScore = data.creditProfile?.riskModel?.[0]?.score;
+  const tradelines = (data.creditProfile?.tradeline ?? []).map((t: any) => ({
+    creditor: t.subscriberName ?? "Unknown",
+    type: t.accountType ?? "Unknown",
+    balance: t.balanceAmount ?? 0,
+    limit: t.creditLimit ?? 0,
+    status: t.accountStatus ?? "Unknown",
+    opened: t.openDate ?? "",
+  }));
+  const inquiryList = (data.creditProfile?.inquiry ?? []).map((i: any) => ({
+    creditor: i.subscriberName ?? "Unknown",
+    date: i.inquiryDate ?? "",
+    type: "Hard",
+  }));
+
+  return {
+    experianScore: vantageScore ? Number(vantageScore) : null,
+    equifaxScore: null,
+    transunionScore: null,
+    recommendedScore: vantageScore ? Number(vantageScore) : null,
+    totalAccounts: data.creditProfile?.summary?.totalTrades ?? null,
+    openAccounts: data.creditProfile?.summary?.openTrades ?? null,
+    derogAccounts: data.creditProfile?.summary?.negativeItems ?? null,
+    publicRecords: data.creditProfile?.summary?.publicRecords ?? null,
+    inquiries: data.creditProfile?.summary?.inquiries ?? null,
+    totalDebt: data.creditProfile?.summary?.totalBalance ? Math.round(data.creditProfile.summary.totalBalance * 100) : null,
+    monthlyObligations: data.creditProfile?.summary?.monthlyPayment ? Math.round(data.creditProfile.summary.monthlyPayment * 100) : null,
+    reportJson: { ...data, tradelines, inquiries: inquiryList },
+  };
+}
+
+// ─── PDF generation helper ────────────────────────────────────────────────────
+function scoreLabel(score: number | null): string {
+  if (!score) return "N/A";
+  if (score >= 800) return "Exceptional";
+  if (score >= 740) return "Very Good";
+  if (score >= 670) return "Good";
+  if (score >= 580) return "Fair";
+  return "Poor";
+}
+
+async function buildCreditReportPdf(report: any, tenantId: number): Promise<Buffer> {
+  const navy = "#1e3a5f";
+  const teal = "#0d9488";
+  const gray = "#6b7280";
+  const dark = "#111827";
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const pdfDoc = new PDFDocument({ margin: 50, size: "LETTER" });
+    const chunks: Buffer[] = [];
+    pdfDoc.on("data", (chunk: Buffer) => chunks.push(chunk));
+    pdfDoc.on("end", () => resolve(Buffer.concat(chunks)));
+    pdfDoc.on("error", reject);
+
+    const pageW = pdfDoc.page.width;
+
+    // ── Header bar ──
+    pdfDoc.rect(0, 0, pageW, 80).fill(navy);
+    pdfDoc.fillColor("#ffffff").fontSize(20).font("Helvetica-Bold")
+      .text("LendAutomate", 50, 20);
+    pdfDoc.fillColor("#93c5fd").fontSize(9).font("Helvetica")
+      .text("Private Lending Platform", 50, 46);
+    pdfDoc.fillColor("#ffffff").fontSize(11).font("Helvetica-Bold")
+      .text("CREDIT BUREAU REPORT", pageW - 240, 30, { width: 190, align: "right" });
+
+    pdfDoc.moveDown(4);
+
+    // ── Borrower info ──
+    pdfDoc.fillColor(navy).fontSize(13).font("Helvetica-Bold").text("Borrower Information");
+    pdfDoc.moveTo(50, pdfDoc.y + 4).lineTo(pageW - 50, pdfDoc.y + 4).stroke(teal);
+    pdfDoc.moveDown(0.5);
+
+    const info = [
+      ["Name", report.borrowerName],
+      ["SSN (masked)", report.borrowerSsn ?? "Not provided"],
+      ["Date of Birth", report.borrowerDob ?? "Not provided"],
+      ["Address", report.borrowerAddress ?? "Not provided"],
+      ["Pull Date", new Date(report.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })],
+      ["Provider", report.bureauProvider],
+      ["Pull Type", report.pullType.toUpperCase()],
+      ["Bureaus", (report.bureaus as string[]).join(", ")],
+    ];
+
+    pdfDoc.fontSize(9).font("Helvetica").fillColor(dark);
+    for (const [label, value] of info) {
+      pdfDoc.font("Helvetica-Bold").fillColor(gray).text(`${label}:`, 50, pdfDoc.y, { continued: true, width: 130 });
+      pdfDoc.font("Helvetica").fillColor(dark).text(`  ${value}`, { lineGap: 2 });
+    }
+
+    pdfDoc.moveDown(1);
+
+    // ── Credit scores ──
+    pdfDoc.fillColor(navy).fontSize(13).font("Helvetica-Bold").text("Credit Scores");
+    pdfDoc.moveTo(50, pdfDoc.y + 4).lineTo(pageW - 50, pdfDoc.y + 4).stroke(teal);
+    pdfDoc.moveDown(0.5);
+
+    const scores = [
+      ["Experian", report.experianScore],
+      ["Equifax", report.equifaxScore],
+      ["TransUnion", report.transunionScore],
+      ["Recommended (Composite)", report.recommendedScore],
+    ];
+
+    pdfDoc.fontSize(9).font("Helvetica").fillColor(dark);
+    for (const [bureau, score] of scores) {
+      const label = scoreLabel(score as number | null);
+      pdfDoc.font("Helvetica-Bold").fillColor(gray).text(`${bureau}:`, 50, pdfDoc.y, { continued: true, width: 200 });
+      pdfDoc.font("Helvetica").fillColor(dark).text(`  ${score ?? "—"}  (${label})`, { lineGap: 2 });
+    }
+
+    pdfDoc.moveDown(1);
+
+    // ── Summary statistics ──
+    if (report.totalAccounts != null) {
+      pdfDoc.fillColor(navy).fontSize(13).font("Helvetica-Bold").text("Summary Statistics");
+      pdfDoc.moveTo(50, pdfDoc.y + 4).lineTo(pageW - 50, pdfDoc.y + 4).stroke(teal);
+      pdfDoc.moveDown(0.5);
+
+      const fmt = (v: number | null, cents = false) =>
+        v == null ? "—" : cents ? `$${(v / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}` : String(v);
+
+      const stats = [
+        ["Total Accounts", fmt(report.totalAccounts)],
+        ["Open Accounts", fmt(report.openAccounts)],
+        ["Derogatory Accounts", fmt(report.derogAccounts)],
+        ["Public Records", fmt(report.publicRecords)],
+        ["Inquiries (last 2 yrs)", fmt(report.inquiries)],
+        ["Total Debt", fmt(report.totalDebt, true)],
+        ["Monthly Obligations", fmt(report.monthlyObligations, true)],
+      ];
+
+      pdfDoc.fontSize(9).font("Helvetica").fillColor(dark);
+      for (const [label, value] of stats) {
+        pdfDoc.font("Helvetica-Bold").fillColor(gray).text(`${label}:`, 50, pdfDoc.y, { continued: true, width: 200 });
+        pdfDoc.font("Helvetica").fillColor(dark).text(`  ${value}`, { lineGap: 2 });
+      }
+    }
+
+    pdfDoc.moveDown(1);
+
+    // ── Tradelines ──
+    const tradelines: any[] = (report.reportJson as any)?.tradelines ?? [];
+    if (tradelines.length > 0) {
+      pdfDoc.fillColor(navy).fontSize(13).font("Helvetica-Bold").text("Tradelines");
+      pdfDoc.moveTo(50, pdfDoc.y + 4).lineTo(pageW - 50, pdfDoc.y + 4).stroke(teal);
+      pdfDoc.moveDown(0.5);
+
+      // Table header
+      const cols = [50, 200, 280, 340, 400, 460];
+      const headers = ["Creditor", "Type", "Balance", "Limit", "Status", "Opened"];
+      pdfDoc.fontSize(8).font("Helvetica-Bold").fillColor(navy);
+      headers.forEach((h, i) => pdfDoc.text(h, cols[i], pdfDoc.y, { width: cols[i + 1] ? cols[i + 1] - cols[i] : 100, continued: i < headers.length - 1 }));
+      pdfDoc.moveDown(0.3);
+      pdfDoc.moveTo(50, pdfDoc.y).lineTo(pageW - 50, pdfDoc.y).stroke("#e5e7eb");
+      pdfDoc.moveDown(0.3);
+
+      pdfDoc.fontSize(8).font("Helvetica").fillColor(dark);
+      for (const tl of tradelines.slice(0, 30)) {
+        const row = [
+          String(tl.creditor ?? "").slice(0, 22),
+          String(tl.type ?? ""),
+          tl.balance != null ? `$${Number(tl.balance).toLocaleString()}` : "—",
+          tl.limit != null && tl.limit > 0 ? `$${Number(tl.limit).toLocaleString()}` : "—",
+          String(tl.status ?? ""),
+          String(tl.opened ?? ""),
+        ];
+        const y = pdfDoc.y;
+        row.forEach((v, i) => pdfDoc.text(v, cols[i], y, { width: cols[i + 1] ? cols[i + 1] - cols[i] : 100, continued: i < row.length - 1 }));
+        pdfDoc.moveDown(0.3);
+      }
+    }
+
+    // ── Inquiries ──
+    const inquiries: any[] = (report.reportJson as any)?.inquiries ?? [];
+    if (inquiries.length > 0) {
+      pdfDoc.moveDown(0.5);
+      pdfDoc.fillColor(navy).fontSize(13).font("Helvetica-Bold").text("Recent Inquiries");
+      pdfDoc.moveTo(50, pdfDoc.y + 4).lineTo(pageW - 50, pdfDoc.y + 4).stroke(teal);
+      pdfDoc.moveDown(0.5);
+
+      pdfDoc.fontSize(8).font("Helvetica").fillColor(dark);
+      for (const inq of inquiries.slice(0, 20)) {
+        pdfDoc.text(`• ${inq.creditor ?? "Unknown"} — ${inq.date ?? ""}  (${inq.type ?? "Hard"})`, { lineGap: 2 });
+      }
+    }
+
+    // ── Footer ──
+    pdfDoc.fontSize(8).fillColor(gray)
+      .text(
+        `Generated by LendAutomate on ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })} | Tenant ${tenantId} | Report ID ${report.id}`,
+        50,
+        pdfDoc.page.height - 40,
+        { align: "center", width: pageW - 100 }
+      );
+
+    pdfDoc.end();
+  });
+}
+
 // ─── Router ───────────────────────────────────────────────────────────────────
 export const creditBureauRouter = router({
   /**
    * Pull a credit report for a deal's borrower.
-   * Uses simulation mode if no API key is configured.
+   * Supports simulation, Soft Pull Solutions, and Experian Connect.
    * Rate-limited to 1 pull per deal per 24 hours.
    */
   pullReport: protectedProcedure
@@ -185,25 +462,39 @@ export const creditBureauRouter = router({
         let result;
 
         if (input.bureauProvider === "simulation") {
-          // Simulate a 1-second delay for realism
           await new Promise((r) => setTimeout(r, 1000));
           result = simulateCreditReport(input.borrowerName, input.bureaus);
         } else if (input.bureauProvider === "soft_pull_solutions") {
-          // Use getIntegrationValue to safely fetch the API key (checks isEnabled, parses JSON)
           const apiKey = await getIntegrationValue(tenantId, "soft_pull_solutions", "api_key");
-
           if (!apiKey) {
             throw new Error("Soft Pull Solutions API key not configured. Go to Admin → Integrations to add it.");
           }
-
           result = await callSoftPullSolutions(apiKey, {
             name: input.borrowerName,
             ssn: input.borrowerSsn,
             dob: input.borrowerDob,
             address: input.borrowerAddress,
           }, input.bureaus);
+        } else if (input.bureauProvider === "experian") {
+          // Fetch all three Experian credentials from integration_settings
+          const [clientId, clientSecret, subscriberCode, environment] = await Promise.all([
+            getIntegrationValue(tenantId, "experian", "client_id"),
+            getIntegrationValue(tenantId, "experian", "client_secret"),
+            getIntegrationValue(tenantId, "experian", "subscriber_code"),
+            getIntegrationValue(tenantId, "experian", "environment"),
+          ]);
+
+          if (!clientId || !clientSecret || !subscriberCode) {
+            throw new Error("Experian credentials not configured. Go to Integrations → Experian.");
+          }
+
+          result = await callExperian(
+            { clientId, clientSecret, subscriberCode, environment: environment ?? "sandbox" },
+            { name: input.borrowerName, ssn: input.borrowerSsn, dob: input.borrowerDob, address: input.borrowerAddress },
+            input.bureaus
+          );
         } else {
-          throw new Error(`Provider "${input.bureauProvider}" not yet integrated. Use simulation mode or configure Soft Pull Solutions.`);
+          throw new Error(`Provider "${input.bureauProvider}" not integrated.`);
         }
 
         // Update record with results
@@ -234,6 +525,35 @@ export const creditBureauRouter = router({
 
         throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: err?.message ?? "Credit pull failed" });
       }
+    }),
+
+  /**
+   * Generate a branded PDF for a completed credit report and return an S3 download URL.
+   */
+  generatePdf: protectedProcedure
+    .input(z.object({ reportId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      const [report] = await db.select().from(creditReports)
+        .where(and(eq(creditReports.id, input.reportId), eq(creditReports.tenantId, tenantId)));
+
+      if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "Credit report not found" });
+      if (report.status !== "completed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Only completed reports can be exported as PDF" });
+      }
+
+      const pdfBuffer = await buildCreditReportPdf(report, tenantId);
+
+      const safeName = report.borrowerName.replace(/[^a-z0-9_\-]/gi, "_").slice(0, 60);
+      const fileKey = `credit-reports/${tenantId}/${safeName}-${report.id}-${Date.now()}.pdf`;
+      const { url } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+
+      return { url };
     }),
 
   /**
@@ -276,7 +596,6 @@ export const creditBureauRouter = router({
 
   /**
    * Delete a credit report record (admin-only).
-   * Enforces tenant isolation — admins can only delete reports within their tenant.
    */
   deleteReport: protectedProcedure
     .input(z.object({ reportId: z.number().int().positive() }))
@@ -287,12 +606,10 @@ export const creditBureauRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
 
-      // Only admin or super_admin may delete credit reports
       if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
         throw new TRPCError({ code: "FORBIDDEN", message: "Only administrators can delete credit reports." });
       }
 
-      // Verify report belongs to this tenant before deleting
       const [report] = await db
         .select({ id: creditReports.id })
         .from(creditReports)

@@ -3517,3 +3517,10 @@
 - [ ] Harden callSoftPullSolutions: add timeout, retry on 5xx
 - [ ] Add deleteReport procedure (admin only, soft delete)
 - [ ] Run all tests and confirm 0 regressions
+
+## Credit Bureau Sprint 3
+
+- [x] Wire Experian Connect API provider path in pullReport (callExperian helper, OAuth token, getIntegrationValue)
+- [x] Add generateCreditReportPdf procedure to creditBureau router (PDFKit, S3 upload, branded layout)
+- [x] Add Download Report button to ReportRow in CreditBureauTab
+- [x] Add score trend line chart (Chart.js) to CreditBureauTab showing recommendedScore over time

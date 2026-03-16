@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Loader2, CreditCard, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, Clock, TrendingUp, TrendingDown, Minus, RefreshCw, FileText } from "lucide-react";
+import { Loader2, CreditCard, ChevronDown, ChevronUp, AlertTriangle, CheckCircle2, RefreshCw, FileText, Download, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -17,7 +17,7 @@ interface CreditBureauTabProps {
   borrowerAddress?: string;
 }
 
-// ─── Score colour helper ──────────────────────────────────────────────────────
+// ─── Score colour helpers ─────────────────────────────────────────────────────
 function scoreColor(score: number | null | undefined): string {
   if (!score) return "text-muted-foreground";
   if (score >= 740) return "text-emerald-600";
@@ -50,7 +50,6 @@ function ScoreGauge({ score, bureau }: { score: number | null | undefined; burea
       <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{bureau}</p>
       <p className={`text-3xl font-bold tabular-nums ${scoreColor(score)}`}>{score ?? "—"}</p>
       <p className={`text-xs font-medium ${scoreColor(score)}`}>{scoreLabel(score)}</p>
-      {/* Mini bar */}
       <div className="w-full h-1.5 rounded-full bg-muted mt-1">
         <div
           className={`h-1.5 rounded-full transition-all ${score && score >= 740 ? "bg-emerald-500" : score && score >= 670 ? "bg-blue-500" : score && score >= 580 ? "bg-amber-500" : "bg-red-500"}`}
@@ -58,6 +57,121 @@ function ScoreGauge({ score, bureau }: { score: number | null | undefined; burea
         />
       </div>
       <p className="text-[10px] text-muted-foreground">300 – 850</p>
+    </div>
+  );
+}
+
+// ─── Score Trend Chart ────────────────────────────────────────────────────────
+function ScoreTrendChart({ reports }: { reports: any[] }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const chartRef = useRef<any>(null);
+
+  // Only completed reports with a recommendedScore, oldest first
+  const dataPoints = reports
+    .filter((r) => r.status === "completed" && r.recommendedScore != null)
+    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  useEffect(() => {
+    if (!canvasRef.current || dataPoints.length < 2) return;
+
+    // Lazy-load Chart.js from CDN if not already loaded
+    const loadChart = async () => {
+      if (!(window as any).Chart) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js";
+          script.onload = () => resolve();
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      const Chart = (window as any).Chart;
+
+      if (chartRef.current) {
+        chartRef.current.destroy();
+      }
+
+      const labels = dataPoints.map((r) =>
+        new Date(r.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+      );
+      const scores = dataPoints.map((r) => r.recommendedScore);
+
+      chartRef.current = new Chart(canvasRef.current, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [{
+            label: "Recommended Score",
+            data: scores,
+            borderColor: "#0d9488",
+            backgroundColor: "rgba(13,148,136,0.1)",
+            borderWidth: 2,
+            pointBackgroundColor: "#0d9488",
+            pointRadius: 4,
+            fill: true,
+            tension: 0.3,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx: any) => ` Score: ${ctx.parsed.y}`,
+              },
+            },
+          },
+          scales: {
+            y: {
+              min: 300,
+              max: 850,
+              ticks: { stepSize: 100, font: { size: 10 } },
+              grid: { color: "rgba(0,0,0,0.05)" },
+            },
+            x: {
+              ticks: { font: { size: 10 } },
+              grid: { display: false },
+            },
+          },
+        },
+      });
+    };
+
+    loadChart().catch(console.error);
+
+    return () => {
+      if (chartRef.current) {
+        chartRef.current.destroy();
+        chartRef.current = null;
+      }
+    };
+  }, [dataPoints.length]);
+
+  if (dataPoints.length < 2) return null;
+
+  const first = dataPoints[0].recommendedScore;
+  const last = dataPoints[dataPoints.length - 1].recommendedScore;
+  const delta = last - first;
+
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="w-4 h-4 text-teal-600" />
+          <p className="text-sm font-semibold">Score Trend</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">{dataPoints.length} pulls</span>
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${delta > 0 ? "bg-emerald-500/10 text-emerald-700" : delta < 0 ? "bg-red-500/10 text-red-700" : "bg-muted text-muted-foreground"}`}>
+            {delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : "No change"}
+          </span>
+        </div>
+      </div>
+      <div style={{ height: "140px" }}>
+        <canvas ref={canvasRef} />
+      </div>
     </div>
   );
 }
@@ -77,7 +191,7 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
   const [ssn, setSsn] = useState("");
   const [dob, setDob] = useState("");
   const [address, setAddress] = useState(defaultAddress);
-  const [provider, setProvider] = useState<"simulation" | "soft_pull_solutions">("simulation");
+  const [provider, setProvider] = useState<"simulation" | "soft_pull_solutions" | "experian">("simulation");
   const [pullType, setPullType] = useState<"soft" | "hard">("soft");
   const [bureaus, setBureaus] = useState<("experian" | "equifax" | "transunion")[]>(["experian", "equifax", "transunion"]);
 
@@ -107,7 +221,6 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Borrower */}
           <div className="space-y-1">
             <Label>Borrower Full Name <span className="text-red-500">*</span></Label>
             <Input value={borrowerName} onChange={(e) => setBorrowerName(e.target.value)} placeholder="John Smith" />
@@ -129,7 +242,6 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
             <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="123 Main St, City, ST 12345" />
           </div>
 
-          {/* Provider */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Bureau Provider</Label>
@@ -138,6 +250,7 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
                 <SelectContent>
                   <SelectItem value="simulation">Simulation (Demo)</SelectItem>
                   <SelectItem value="soft_pull_solutions">Soft Pull Solutions</SelectItem>
+                  <SelectItem value="experian">Experian Connect</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -153,16 +266,12 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
             </div>
           </div>
 
-          {/* Bureaus */}
           <div className="space-y-2">
             <Label>Bureaus to Pull</Label>
             <div className="flex gap-4">
               {(["experian", "equifax", "transunion"] as const).map((b) => (
                 <label key={b} className="flex items-center gap-2 cursor-pointer select-none">
-                  <Checkbox
-                    checked={bureaus.includes(b)}
-                    onCheckedChange={() => toggleBureau(b)}
-                  />
+                  <Checkbox checked={bureaus.includes(b)} onCheckedChange={() => toggleBureau(b)} />
                   <span className="text-sm capitalize">{b}</span>
                 </label>
               ))}
@@ -174,6 +283,15 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
               <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
               <p className="text-xs text-amber-700 dark:text-amber-300">
                 Requires a configured Soft Pull Solutions API key. Go to <strong>Admin → Integrations</strong> to add it.
+              </p>
+            </div>
+          )}
+
+          {provider === "experian" && (
+            <div className="flex items-start gap-2 bg-blue-500/10 border border-blue-500/20 rounded-lg px-3 py-2">
+              <AlertTriangle className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+              <p className="text-xs text-blue-700 dark:text-blue-300">
+                Requires Experian Client ID, Client Secret, and Subscriber Code. Go to <strong>Admin → Integrations → Experian Credit API</strong> to configure.
               </p>
             </div>
           )}
@@ -215,13 +333,21 @@ function PullDialog({ open, onClose, dealId, defaultBorrowerName, defaultAddress
   );
 }
 
-// ─── Report Detail Accordion ──────────────────────────────────────────────────
+// ─── Report Row ───────────────────────────────────────────────────────────────
 function ReportRow({ report }: { report: any }) {
   const [expanded, setExpanded] = useState(false);
 
   const tradelines: any[] = (report.reportJson as any)?.tradelines ?? [];
   const inquiries: any[] = (report.reportJson as any)?.inquiries ?? [];
   const isSimulation = (report.reportJson as any)?.simulation === true;
+
+  const pdfMutation = trpc.creditBureau.generatePdf.useMutation({
+    onSuccess: ({ url }) => {
+      window.open(url, "_blank");
+      toast.success("PDF generated — opening in new tab");
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   return (
     <div className="border rounded-xl overflow-hidden">
@@ -230,7 +356,6 @@ function ReportRow({ report }: { report: any }) {
         className="w-full flex items-center gap-4 px-4 py-3 hover:bg-muted/40 transition-colors text-left"
         onClick={() => setExpanded((v) => !v)}
       >
-        {/* Status icon */}
         <div className="flex-shrink-0">
           {report.status === "completed" ? (
             <CheckCircle2 className="w-5 h-5 text-emerald-500" />
@@ -241,7 +366,6 @@ function ReportRow({ report }: { report: any }) {
           )}
         </div>
 
-        {/* Borrower + date */}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{report.borrowerName}</p>
           <p className="text-xs text-muted-foreground">
@@ -250,7 +374,6 @@ function ReportRow({ report }: { report: any }) {
           </p>
         </div>
 
-        {/* Scores */}
         {report.status === "completed" && (
           <div className="flex gap-3 text-right flex-shrink-0">
             {report.recommendedScore && (
@@ -272,6 +395,25 @@ function ReportRow({ report }: { report: any }) {
       {/* Expanded detail */}
       {expanded && report.status === "completed" && (
         <div className="border-t px-4 py-4 space-y-5 bg-muted/20">
+          {/* Download button */}
+          <div className="flex justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                pdfMutation.mutate({ reportId: report.id });
+              }}
+              disabled={pdfMutation.isPending}
+            >
+              {pdfMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-1.5 animate-spin" />Generating PDF…</>
+              ) : (
+                <><Download className="w-4 h-4 mr-1.5" />Download Report (PDF)</>
+              )}
+            </Button>
+          </div>
+
           {/* Score gauges */}
           <div className="grid grid-cols-3 gap-3">
             <ScoreGauge score={report.experianScore} bureau="Experian" />
@@ -419,6 +561,9 @@ export function CreditBureauTab({ dealId, borrowerName = "", borrowerAddress = "
           </div>
         </div>
       )}
+
+      {/* Score trend chart — only shown when 2+ completed pulls exist */}
+      <ScoreTrendChart reports={reports} />
 
       {/* Report history */}
       {isLoading ? (
