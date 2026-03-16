@@ -3441,3 +3441,18 @@
 - [x] AppLayout sidebar: Native E-Sign nav item under Origination
 - [x] App.tsx: all three routes registered
 - [x] 60 TDD tests all passing
+
+## Native e-Sign Enhancements Sprint 2
+- [ ] Backend: addSigner procedure (add signer to existing envelope)
+- [ ] Backend: addSignatureField procedure (add field to envelope)
+- [ ] Backend: PDF upload endpoint (multipart → S3)
+- [ ] Backend: signing reminder cron (daily, 48h default, configurable per tenant)
+- [ ] Backend: esignReminderIntervalHours field in tenant_settings
+- [ ] Frontend: CreateEnvelopePage multi-step form (/native-esign/new)
+  - [ ] Step 1: Envelope title + message
+  - [ ] Step 2: PDF document upload to S3
+  - [ ] Step 3: Signer list (name + email + role)
+  - [ ] Step 4: Review + Save as Draft / Send Now
+- [ ] Frontend: PDF.js signature field placement on NativeEnvelopeDetail
+- [ ] App.tsx: /native-esign/new route registered
+- [ ] Tenant Config UI: esignReminderIntervalHours field

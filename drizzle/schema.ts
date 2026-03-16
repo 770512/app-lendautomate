@@ -1531,6 +1531,7 @@ export const eSignEnvelopes = mysqlTable("esign_envelopes", {
     s3Key?: string;
     url: string;
   }>>(),
+  sentAt: timestamp("sentAt"),
   completedAt: timestamp("completedAt"),
   voidedAt: timestamp("voidedAt"),
   voidReason: text("voidReason"),
@@ -3928,6 +3929,7 @@ export const nativeEnvelopes = mysqlTable("native_envelopes", {
   signingToken: varchar("signingToken", { length: 128 }).notNull(),
   certificateUrl: text("certificateUrl"),
   documentUrls: json("documentUrls").notNull().$type<Array<{ name: string; s3Key?: string; url: string }>>(),
+  sentAt: timestamp("sentAt"),
   completedAt: timestamp("completedAt"),
   voidedAt: timestamp("voidedAt"),
   voidReason: text("voidReason"),
@@ -3957,6 +3959,7 @@ export const nativeSigners = mysqlTable("native_signers", {
   signerToken: varchar("signerToken", { length: 128 }).notNull(),
   signatureDataUrl: text("signatureDataUrl"),
   initialsDataUrl: text("initialsDataUrl"),
+  lastReminderAt: timestamp("lastReminderAt"),
   signedAt: timestamp("signedAt"),
   declinedAt: timestamp("declinedAt"),
   declineReason: text("declineReason"),

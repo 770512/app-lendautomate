@@ -1,0 +1,1 @@
+ALTER TABLE `native_envelopes` ADD `sentAt` timestamp;

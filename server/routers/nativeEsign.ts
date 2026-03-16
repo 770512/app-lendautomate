@@ -26,6 +26,7 @@ import {
 } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
+import { storagePut } from "../storage";
 import crypto from "crypto";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -248,7 +249,7 @@ export const nativeEsignRouter = router({
       // Update envelope status
       await db
         .update(nativeEnvelopes)
-        .set({ status: "sent" })
+        .set({ status: "sent", sentAt: new Date() })
         .where(eq(nativeEnvelopes.id, input.id));
 
       // Update all signers to "sent"
@@ -548,5 +549,164 @@ export const nativeEsignRouter = router({
       }
 
       return { success: true, allSigned, certificateUrl };
+    }),
+
+  // ── 9. Upload document (base64 PDF → S3) ─────────────────────────────────
+  uploadDocument: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      fileBase64: z.string().min(1),
+      fileName: z.string().min(1).max(255),
+      mimeType: z.string().refine((v) => v === "application/pdf" || v.includes("pdf"), {
+        message: "Only PDF files are accepted",
+      }),
+      fileSize: z.number().int().positive().max(16 * 1024 * 1024),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      if (envelope.status !== "draft")
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Can only upload documents to draft envelopes" });
+      const suffix = crypto.randomBytes(4).toString("hex");
+      const ext = input.fileName.split(".").pop() ?? "pdf";
+      const fileKey = `native-esign/${tenantId}/${input.envelopeId}/${suffix}.${ext}`;
+      const fileBuffer = Buffer.from(input.fileBase64, "base64");
+      const { url: fileUrl } = await storagePut(fileKey, fileBuffer, input.mimeType);
+      // Append to documentUrls JSON array
+      const existing: Array<{ name: string; url: string; key: string }> =
+        (envelope.documentUrls as Array<{ name: string; url: string; key: string }>) ?? [];
+      const updated = [...existing, { name: input.fileName, url: fileUrl, key: fileKey }];
+      await db.update(nativeEnvelopes)
+        .set({ documentUrls: updated, updatedAt: new Date() })
+        .where(eq(nativeEnvelopes.id, input.envelopeId));
+      await logAuditEvent(db, {
+        envelopeId: input.envelopeId,
+        tenantId,
+        eventType: "document_uploaded",
+        description: `Document uploaded: ${input.fileName}`,
+        metadata: { fileUrl, fileKey, fileName: input.fileName },
+      });
+      return { success: true, fileUrl, fileKey };
+    }),
+
+  // ── 10. Add signer to existing draft envelope ─────────────────────────────
+  addSigner: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      name: z.string().min(1).max(255),
+      email: z.string().email(),
+      role: z.string().default("signer"),
+      signingOrder: z.number().int().min(1).default(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      if (envelope.status !== "draft")
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Can only add signers to draft envelopes" });
+      const signerToken = generateToken();
+      const [inserted] = await db.insert(nativeSigners).values({
+        envelopeId: input.envelopeId,
+        tenantId,
+        name: input.name,
+        email: input.email,
+        role: input.role,
+        signingOrder: input.signingOrder,
+        signerToken,
+        status: "pending",
+      }).$returningId();
+      await logAuditEvent(db, {
+        envelopeId: input.envelopeId,
+        signerId: inserted.id,
+        tenantId,
+        eventType: "signer_added",
+        description: `Signer added: ${input.name} <${input.email}>`,
+      });
+      return { success: true, signerId: inserted.id, signerToken };
+    }),
+
+  // ── 11. Add signature field ───────────────────────────────────────────────
+  addSignatureField: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      signerId: z.number().int().positive(),
+      pageNumber: z.number().int().min(1).default(1),
+      x: z.number().min(0),
+      y: z.number().min(0),
+      width: z.number().min(10).default(200),
+      height: z.number().min(10).default(60),
+      fieldType: z.enum(["signature", "initials", "date", "text"]).default("signature"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      const [inserted] = await db.insert(nativeSignatureFields).values({
+        envelopeId: input.envelopeId,
+        signerId: input.signerId,
+        tenantId,
+        pageNumber: input.pageNumber,
+        xPos: input.x,
+        yPos: input.y,
+        width: input.width,
+        height: input.height,
+        fieldType: input.fieldType,
+      }).$returningId();
+      return { success: true, fieldId: inserted.id };
+    }),
+
+  // ── 12. Remove signature field ────────────────────────────────────────────
+  removeSignatureField: protectedProcedure
+    .input(z.object({
+      fieldId: z.number().int().positive(),
+      envelopeId: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.delete(nativeSignatureFields)
+        .where(and(
+          eq(nativeSignatureFields.id, input.fieldId),
+          eq(nativeSignatureFields.envelopeId, input.envelopeId),
+          eq(nativeSignatureFields.tenantId, tenantId),
+        ));
+      return { success: true };
+    }),
+
+  // ── 13. List signature fields for an envelope ─────────────────────────────
+  listSignatureFields: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) return [];
+      const fields = await db.select().from(nativeSignatureFields)
+        .where(and(
+          eq(nativeSignatureFields.envelopeId, input.envelopeId),
+          eq(nativeSignatureFields.tenantId, tenantId),
+        ))
+        .orderBy(nativeSignatureFields.pageNumber, nativeSignatureFields.yPos);
+      return fields;
     }),
 });

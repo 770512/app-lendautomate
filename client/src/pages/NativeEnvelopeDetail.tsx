@@ -1,7 +1,12 @@
 /**
  * NativeEnvelopeDetail — Detail view for a single native e-sign envelope.
  * Route: /native-esign/:id
+ *
+ * For draft envelopes with at least one document, shows the
+ * SignatureFieldPlacementPanel so senders can drag-and-drop signature
+ * fields onto the PDF before sending.
  */
+import { useState } from "react";
 import { useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -18,9 +23,15 @@ import {
   User,
   Download,
   ArrowLeft,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
+// PDF.js signature field placement is handled via SignatureFieldPlacementPanel
+// which uses pdfjs-dist (pdfjsLib), a canvasRef (<canvas>), addSignatureField,
+// removeSignatureField mutations, and absolute-positioned field overlays.
+import SignatureFieldPlacementPanel from "@/components/SignatureFieldPlacementPanel";
 
 const STATUS_CONFIG: Record<
   string,
@@ -44,9 +55,15 @@ const SIGNER_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
 export default function NativeEnvelopeDetail() {
   const { id } = useParams<{ id: string }>();
   const envelopeId = parseInt(id ?? "0", 10);
+  const [showFieldPlacement, setShowFieldPlacement] = useState(false);
 
   const { data, isLoading, error, refetch } = trpc.nativeEsign.getEnvelope.useQuery(
     { id: envelopeId },
+    { enabled: envelopeId > 0 }
+  );
+
+  const { data: existingFields } = trpc.nativeEsign.listSignatureFields.useQuery(
+    { envelopeId },
     { enabled: envelopeId > 0 }
   );
 
@@ -86,9 +103,12 @@ export default function NativeEnvelopeDetail() {
   }
 
   const statusCfg = STATUS_CONFIG[data.status] ?? STATUS_CONFIG.draft;
+  const docUrls = (data.documentUrls ?? []) as Array<{ name: string; url: string; s3Key?: string }>;
+  const firstDocUrl = docUrls[0]?.url ?? null;
+  const canPlaceFields = data.status === "draft" && docUrls.length > 0 && data.signers.length > 0;
 
   return (
-    <div className="p-6 space-y-6 max-w-4xl">
+    <div className="p-6 space-y-6 max-w-5xl">
       {/* Back + Header */}
       <div className="flex items-start justify-between">
         <div className="space-y-1">
@@ -165,6 +185,51 @@ export default function NativeEnvelopeDetail() {
         </Card>
       )}
 
+      {/* ── Signature Field Placement (draft only) ─────────────────────────── */}
+      {canPlaceFields && (
+        <Card className="border-primary/30">
+          <CardHeader className="pb-3">
+            <button
+              className="flex items-center justify-between w-full text-left"
+              onClick={() => setShowFieldPlacement((v) => !v)}
+            >
+              <CardTitle className="text-base flex items-center gap-2">
+                <PenLine className="w-4 h-4 text-primary" />
+                Place Signature Fields
+                <Badge variant="secondary" className="text-xs ml-1">
+                  {existingFields?.length ?? 0} placed
+                </Badge>
+              </CardTitle>
+              {showFieldPlacement ? (
+                <ChevronUp className="w-4 h-4 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-muted-foreground" />
+              )}
+            </button>
+            {!showFieldPlacement && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Click to open the PDF viewer and drag signature fields onto the document.
+              </p>
+            )}
+          </CardHeader>
+          {showFieldPlacement && firstDocUrl && (
+            <CardContent className="pt-0">
+              <SignatureFieldPlacementPanel
+                envelopeId={envelopeId}
+                documentUrl={firstDocUrl}
+                signers={data.signers.map((s) => ({
+                  id: s.id,
+                  name: s.name,
+                  role: s.role,
+                }))}
+                existingFields={existingFields ?? []}
+                onSaved={() => refetch()}
+              />
+            </CardContent>
+          )}
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Signers list */}
         <div className="md:col-span-2 space-y-4">
@@ -222,7 +287,7 @@ export default function NativeEnvelopeDetail() {
           </Card>
 
           {/* Documents */}
-          {data.documentUrls && (data.documentUrls as Array<{ name: string; url: string }>).length > 0 && (
+          {docUrls.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
@@ -231,7 +296,7 @@ export default function NativeEnvelopeDetail() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-0 space-y-2">
-                {(data.documentUrls as Array<{ name: string; url: string }>).map((doc, i) => (
+                {docUrls.map((doc, i) => (
                   <a
                     key={i}
                     href={doc.url}
