@@ -3799,3 +3799,66 @@ export const borrowerSubmittedDocs = mysqlTable("borrower_submitted_docs", {
 ]);
 export type BorrowerSubmittedDoc = typeof borrowerSubmittedDocs.$inferSelect;
 export type InsertBorrowerSubmittedDoc = typeof borrowerSubmittedDocs.$inferInsert;
+
+// ─── Loan Modification Workflow ───────────────────────────────────────────────
+// Tracks formal modification requests (rate change, term extension, principal
+// adjustment, forbearance, other) with a full approval workflow and PDF generation.
+export const loanModifications = mysqlTable("loan_modifications", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  modType: mysqlEnum("modType", [
+    "rate_change",
+    "term_extension",
+    "principal_adjustment",
+    "forbearance",
+    "other",
+  ]).notNull(),
+  status: mysqlEnum("status", [
+    "pending",
+    "approved",
+    "rejected",
+    "withdrawn",
+  ]).default("pending").notNull(),
+  fieldName: varchar("fieldName", { length: 100 }).notNull(),
+  oldValue: text("oldValue").notNull(),
+  newValue: text("newValue").notNull(),
+  effectiveDate: timestamp("effectiveDate"),
+  forbearanceEndDate: timestamp("forbearanceEndDate"),
+  reason: text("reason"),
+  requestedBy: varchar("requestedBy", { length: 255 }).notNull(),
+  approvedBy: varchar("approvedBy", { length: 255 }),
+  approvedAt: timestamp("approvedAt"),
+  rejectionReason: text("rejectionReason"),
+  pdfUrl: text("pdfUrl"),
+  pdfGeneratedAt: timestamp("pdfGeneratedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_loan_modifications_loanId").on(t.loanId),
+  index("idx_loan_modifications_tenantId").on(t.tenantId),
+  index("idx_loan_modifications_status").on(t.status),
+]);
+export type LoanModification = typeof loanModifications.$inferSelect;
+export type InsertLoanModification = typeof loanModifications.$inferInsert;
+
+// ─── Modification History Ledger ─────────────────────────────────────────────
+// Immutable audit trail of every field change applied to a loan via a modification.
+export const modificationHistory = mysqlTable("modification_history", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull(),
+  modificationId: int("modificationId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  fieldName: varchar("fieldName", { length: 100 }).notNull(),
+  oldValue: text("oldValue").notNull(),
+  newValue: text("newValue").notNull(),
+  changedBy: varchar("changedBy", { length: 255 }).notNull(),
+  changedAt: timestamp("changedAt").defaultNow().notNull(),
+  notes: text("notes"),
+}, (t) => [
+  index("idx_mod_history_loanId").on(t.loanId),
+  index("idx_mod_history_modificationId").on(t.modificationId),
+  index("idx_mod_history_tenantId").on(t.tenantId),
+]);
+export type ModificationHistory = typeof modificationHistory.$inferSelect;
+export type InsertModificationHistory = typeof modificationHistory.$inferInsert;

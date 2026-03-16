@@ -3348,3 +3348,20 @@
 - [x] Copy Wire Instructions button in detail drawer (clipboard, formatted text)
 - [x] Status-change shortcut in detail drawer (Mark as Completed inline)
 - [x] Per-diem countdown banner on rows expiring within 3 days
+
+## Sprint: Loan Modification Workflow (15 items)
+- [x] loanModifications table in schema (type, status, old/new values, approver, pdf)
+- [x] modificationHistory table in schema (ledger of all changes per loan)
+- [x] DB migration applied
+- [x] listModifications tRPC procedure (by tenant, by loan, with filters)
+- [x] createModification tRPC procedure (rate change, term extension, principal adjustment, forbearance, other)
+- [x] updateModificationStatus tRPC procedure (pending → approved/rejected/withdrawn)
+- [x] applyModification tRPC procedure (writes changes back to loans table on approval)
+- [x] getModificationHistory tRPC procedure (ledger per loan)
+- [x] PDF modification agreement generation (PDFKit, all 5 types)
+- [x] LoanModifications list page (filterable by type/status, sortable)
+- [x] Modification detail/approval drawer (full breakdown, approve/reject buttons)
+- [x] Loan Modifications sidebar nav item under Servicing
+- [x] Route registered in App.tsx
+- [x] /loans/modifications help entry in HelpPanel (6 sections, 4 tips)
+- [x] Modification history tab on LoanDetail page

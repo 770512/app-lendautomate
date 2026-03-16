@@ -1,0 +1,711 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock } from "lucide-react";
+
+
+// ─── Modification record type (mirrors DB row) ────────────────────────────────
+type ModRecord = {
+  id: number;
+  loanId: number;
+  tenantId: number;
+  modType: string;
+  status: string;
+  fieldName: string;
+  oldValue: string;
+  newValue: string;
+  reason: string | null;
+  requestedBy: string;
+  approvedBy: string | null;
+  approvedAt: Date | null;
+  rejectionReason: string | null;
+  effectiveDate: Date | null;
+  forbearanceEndDate: Date | null;
+  pdfUrl: string | null;
+  pdfGeneratedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type ModType =
+  | "rate_change"
+  | "term_extension"
+  | "principal_adjustment"
+  | "forbearance"
+  | "other";
+
+type ModStatus = "pending" | "approved" | "rejected" | "withdrawn";
+
+const MOD_TYPE_LABELS: Record<ModType, string> = {
+  rate_change: "Rate Change",
+  term_extension: "Term Extension",
+  principal_adjustment: "Principal Adjustment",
+  forbearance: "Forbearance",
+  other: "Other",
+};
+
+const STATUS_COLORS: Record<ModStatus, string> = {
+  pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
+  approved: "bg-green-100 text-green-800 border-green-200",
+  rejected: "bg-red-100 text-red-800 border-red-200",
+  withdrawn: "bg-gray-100 text-gray-700 border-gray-200",
+};
+
+const STATUS_ICONS: Record<ModStatus, React.ReactNode> = {
+  pending: <Clock className="h-3 w-3" />,
+  approved: <CheckCircle className="h-3 w-3" />,
+  rejected: <XCircle className="h-3 w-3" />,
+  withdrawn: <AlertCircle className="h-3 w-3" />,
+};
+
+// ─── Create Modification Dialog ───────────────────────────────────────────────
+
+function CreateModificationDialog({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const utils = trpc.useUtils();
+
+  const [loanId, setLoanId] = useState("");
+  const [modType, setModType] = useState<ModType>("rate_change");
+  const [fieldName, setFieldName] = useState("interestRate");
+  const [oldValue, setOldValue] = useState("");
+  const [newValue, setNewValue] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState("");
+  const [forbearanceEndDate, setForbearanceEndDate] = useState("");
+  const [reason, setReason] = useState("");
+
+  const createMutation = trpc.loanModifications.createModification.useMutation({
+    onSuccess: () => {
+      toast.success("The request is now pending review.");
+      utils.loanModifications.listModifications.invalidate();
+      onCreated();
+      onClose();
+      // Reset form
+      setLoanId(""); setOldValue(""); setNewValue(""); setEffectiveDate(""); setForbearanceEndDate(""); setReason("");
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  // Auto-set fieldName based on modType
+  const handleModTypeChange = (t: ModType) => {
+    setModType(t);
+    const defaults: Record<ModType, string> = {
+      rate_change: "interestRate",
+      term_extension: "termMonths",
+      principal_adjustment: "currentPrincipal",
+      forbearance: "forbearancePeriod",
+      other: "other",
+    };
+    setFieldName(defaults[t]);
+  };
+
+  const handleSubmit = () => {
+    if (!loanId || !oldValue || !newValue) {
+      toast.error("Loan ID, current value, and new value are required.");
+      return;
+    }
+    createMutation.mutate({
+      loanId: parseInt(loanId),
+      modType,
+      fieldName,
+      oldValue,
+      newValue,
+      effectiveDate: effectiveDate || undefined,
+      forbearanceEndDate: forbearanceEndDate || undefined,
+      reason: reason || undefined,
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Request Modification</DialogTitle>
+          <DialogDescription>
+            Submit a formal loan modification request for review and approval.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4 py-2">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label>Loan ID *</Label>
+              <Input
+                type="number"
+                placeholder="e.g. 42"
+                value={loanId}
+                onChange={(e) => setLoanId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Modification Type *</Label>
+              <Select value={modType} onValueChange={(v) => handleModTypeChange(v as ModType)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(MOD_TYPE_LABELS) as ModType[]).map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {MOD_TYPE_LABELS[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Field Being Modified</Label>
+            <Input
+              value={fieldName}
+              onChange={(e) => setFieldName(e.target.value)}
+              placeholder="e.g. interestRate"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label>Current Value *</Label>
+              <Input
+                value={oldValue}
+                onChange={(e) => setOldValue(e.target.value)}
+                placeholder="e.g. 8.5%"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>New Value *</Label>
+              <Input
+                value={newValue}
+                onChange={(e) => setNewValue(e.target.value)}
+                placeholder="e.g. 7.0%"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label>Effective Date</Label>
+              <Input
+                type="date"
+                value={effectiveDate}
+                onChange={(e) => setEffectiveDate(e.target.value)}
+              />
+            </div>
+            {modType === "forbearance" && (
+              <div className="space-y-1">
+                <Label>Forbearance End Date</Label>
+                <Input
+                  type="date"
+                  value={forbearanceEndDate}
+                  onChange={(e) => setForbearanceEndDate(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <Label>Reason / Notes</Label>
+            <Textarea
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Explain the reason for this modification…"
+              rows={3}
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={handleSubmit} disabled={createMutation.isPending}>
+            {createMutation.isPending ? "Submitting…" : "Submit Request"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Detail / Approval Drawer ─────────────────────────────────────────────────
+
+function ModificationDetailDrawer({
+  mod,
+  onClose,
+  onUpdated,
+}: {
+  mod: ModRecord | null;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const [rejectReason, setRejectReason] = useState("");
+  const [showRejectInput, setShowRejectInput] = useState(false);
+
+  const updateStatus = trpc.loanModifications.updateModificationStatus.useMutation({
+    onSuccess: (updated) => {
+      toast.success(`The modification has been ${updated.status}.`);
+      utils.loanModifications.listModifications.invalidate();
+      onUpdated();
+      onClose();
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  const applyMutation = trpc.loanModifications.applyModification.useMutation({
+    onSuccess: () => {
+      toast.success("The loan has been updated with the new values.");
+      utils.loanModifications.listModifications.invalidate();
+      onUpdated();
+      onClose();
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  const generatePdf = trpc.loanModifications.generateModificationPdf.useMutation({
+    onSuccess: ({ pdfUrl }) => {
+      window.open(pdfUrl, "_blank");
+      toast.success("The modification agreement PDF has been generated.");
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
+  if (!mod) return null;
+
+  const status = mod.status as ModStatus;
+  const modType = mod.modType as ModType;
+
+  return (
+    <Sheet open={!!mod} onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-blue-600" />
+            {MOD_TYPE_LABELS[modType]}
+          </SheetTitle>
+          <SheetDescription>
+            Modification #{mod.id} — Loan #{mod.loanId}
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="mt-6 space-y-5">
+          {/* Status badge */}
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-muted-foreground">Status:</span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}
+            >
+              {STATUS_ICONS[status]}
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </span>
+          </div>
+
+          {/* Modification details */}
+          <div className="rounded-lg border p-4 space-y-3">
+            <h3 className="text-sm font-semibold">Modification Details</h3>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <span className="text-muted-foreground">Type</span>
+                <p className="font-medium">{MOD_TYPE_LABELS[modType]}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Field</span>
+                <p className="font-medium">{mod.fieldName}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Current Value</span>
+                <p className="font-medium text-red-600">{mod.oldValue}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">New Value</span>
+                <p className="font-medium text-green-700">{mod.newValue}</p>
+              </div>
+              {mod.effectiveDate && (
+                <div>
+                  <span className="text-muted-foreground">Effective Date</span>
+                  <p className="font-medium">{new Date(mod.effectiveDate).toLocaleDateString()}</p>
+                </div>
+              )}
+              {mod.forbearanceEndDate && (
+                <div>
+                  <span className="text-muted-foreground">Forbearance End</span>
+                  <p className="font-medium">{new Date(mod.forbearanceEndDate).toLocaleDateString()}</p>
+                </div>
+              )}
+            </div>
+            {mod.reason && (
+              <div>
+                <span className="text-sm text-muted-foreground">Reason</span>
+                <p className="text-sm mt-1">{mod.reason}</p>
+              </div>
+            )}
+          </div>
+
+          {/* Workflow info */}
+          <div className="rounded-lg border p-4 space-y-2 text-sm">
+            <h3 className="font-semibold">Workflow</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <span className="text-muted-foreground">Requested By</span>
+                <p className="font-medium">{mod.requestedBy}</p>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Requested At</span>
+                <p className="font-medium">{new Date(mod.createdAt).toLocaleDateString()}</p>
+              </div>
+              {mod.approvedBy && (
+                <div>
+                  <span className="text-muted-foreground">Approved By</span>
+                  <p className="font-medium">{mod.approvedBy}</p>
+                </div>
+              )}
+              {mod.approvedAt && (
+                <div>
+                  <span className="text-muted-foreground">Approved At</span>
+                  <p className="font-medium">{new Date(mod.approvedAt).toLocaleDateString()}</p>
+                </div>
+              )}
+              {mod.rejectionReason && (
+                <div className="col-span-2">
+                  <span className="text-muted-foreground">Rejection Reason</span>
+                  <p className="font-medium text-red-600">{mod.rejectionReason}</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* PDF section */}
+          <div className="rounded-lg border p-4 space-y-2">
+            <h3 className="text-sm font-semibold">Agreement Document</h3>
+            {mod.pdfUrl ? (
+              <div className="flex items-center gap-2">
+                <a
+                  href={mod.pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-blue-600 hover:underline text-sm flex items-center gap-1"
+                >
+                  <FileText className="h-4 w-4" />
+                  View PDF Agreement
+                </a>
+                <span className="text-xs text-muted-foreground">
+                  Generated {mod.pdfGeneratedAt ? new Date(mod.pdfGeneratedAt).toLocaleDateString() : ""}
+                </span>
+              </div>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => generatePdf.mutate({ id: mod.id })}
+                disabled={generatePdf.isPending}
+              >
+                <FileText className="h-4 w-4 mr-1" />
+                {generatePdf.isPending ? "Generating…" : "Generate PDF Agreement"}
+              </Button>
+            )}
+          </div>
+
+          {/* Approval actions */}
+          {status === "pending" && (
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold">Actions</h3>
+              <div className="flex gap-2">
+                <Button
+                  className="flex-1"
+                  onClick={() => updateStatus.mutate({ id: mod.id, status: "approved" })}
+                  disabled={updateStatus.isPending}
+                >
+                  <CheckCircle className="h-4 w-4 mr-1" />
+                  Approve
+                </Button>
+                <Button
+                  variant="outline"
+                  className="flex-1 border-red-200 text-red-700 hover:bg-red-50"
+                  onClick={() => setShowRejectInput(!showRejectInput)}
+                >
+                  <XCircle className="h-4 w-4 mr-1" />
+                  Reject
+                </Button>
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => updateStatus.mutate({ id: mod.id, status: "withdrawn" })}
+                  disabled={updateStatus.isPending}
+                >
+                  Withdraw
+                </Button>
+              </div>
+              {showRejectInput && (
+                <div className="space-y-2">
+                  <Textarea
+                    placeholder="Reason for rejection…"
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    rows={2}
+                  />
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() =>
+                      updateStatus.mutate({
+                        id: mod.id,
+                        status: "rejected",
+                        rejectionReason: rejectReason,
+                      })
+                    }
+                    disabled={updateStatus.isPending}
+                  >
+                    Confirm Rejection
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Apply button for approved modifications */}
+          {status === "approved" && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Apply to Loan</h3>
+              <p className="text-xs text-muted-foreground">
+                Applying this modification will update the loan's {mod.fieldName} from{" "}
+                <strong>{mod.oldValue}</strong> to <strong>{mod.newValue}</strong> and record it in the
+                history ledger.
+              </p>
+              <Button
+                onClick={() => applyMutation.mutate({ id: mod.id })}
+                disabled={applyMutation.isPending}
+                className="w-full"
+              >
+                {applyMutation.isPending ? "Applying…" : "Apply Modification to Loan"}
+              </Button>
+            </div>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export default function LoanModifications() {
+  const [filterType, setFilterType] = useState<ModType | "all">("all");
+  const [filterStatus, setFilterStatus] = useState<ModStatus | "all">("all");
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedMod, setSelectedMod] = useState<
+    ModRecord | null
+  >(null);
+
+  const { data: modifications = [], isLoading, refetch } = trpc.loanModifications.listModifications.useQuery({
+    modType: filterType !== "all" ? filterType : undefined,
+    status: filterStatus !== "all" ? filterStatus : undefined,
+  });
+
+  const pendingCount = modifications.filter((m: ModRecord) => m.status === "pending").length;
+
+  return (
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Loan Modifications</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            Manage rate changes, term extensions, principal adjustments, and forbearance agreements.
+          </p>
+        </div>
+        <Button onClick={() => setShowCreate(true)}>
+          <Plus className="h-4 w-4 mr-2" />
+          Request Modification
+        </Button>
+      </div>
+
+      {/* Summary badges */}
+      {pendingCount > 0 && (
+        <div className="flex items-center gap-2 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
+          <Clock className="h-4 w-4" />
+          <span>
+            <strong>{pendingCount}</strong> modification{pendingCount !== 1 ? "s" : ""} pending review
+          </span>
+        </div>
+      )}
+
+      {/* Filters */}
+      <div className="flex gap-3 flex-wrap">
+        <Select value={filterType} onValueChange={(v) => setFilterType(v as ModType | "all")}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="Filter by type" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Types</SelectItem>
+            {(Object.keys(MOD_TYPE_LABELS) as ModType[]).map((t) => (
+              <SelectItem key={t} value={t}>
+                {MOD_TYPE_LABELS[t]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select value={filterStatus} onValueChange={(v) => setFilterStatus(v as ModStatus | "all")}>
+          <SelectTrigger className="w-48">
+            <SelectValue placeholder="Filter by status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Statuses</SelectItem>
+            <SelectItem value="pending">Pending</SelectItem>
+            <SelectItem value="approved">Approved</SelectItem>
+            <SelectItem value="rejected">Rejected</SelectItem>
+            <SelectItem value="withdrawn">Withdrawn</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Table */}
+      <div className="rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>ID</TableHead>
+              <TableHead>Loan</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Field</TableHead>
+              <TableHead>Change</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Requested By</TableHead>
+              <TableHead>Date</TableHead>
+              <TableHead className="w-12"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableRow>
+                <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                  Loading modifications…
+                </TableCell>
+              </TableRow>
+            ) : modifications.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9} className="text-center py-12">
+                  <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                    <FileText className="h-8 w-8 opacity-40" />
+                    <p className="font-medium">No modifications found</p>
+                    <p className="text-sm">
+                      {filterType !== "all" || filterStatus !== "all"
+                        ? "Try adjusting your filters."
+                        : 'Click “Request Modification” to submit the first one.'}
+                    </p>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : (
+              modifications.map((mod: ModRecord) => {
+                const status = mod.status as ModStatus;
+                const modType = mod.modType as ModType;
+                return (
+                  <TableRow key={mod.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setSelectedMod(mod)}>
+                    <TableCell className="font-mono text-xs">#{mod.id}</TableCell>
+                    <TableCell className="font-medium">#{mod.loanId}</TableCell>
+                    <TableCell>{MOD_TYPE_LABELS[modType]}</TableCell>
+                    <TableCell className="font-mono text-xs">{mod.fieldName}</TableCell>
+                    <TableCell>
+                      <span className="text-red-600 line-through text-xs mr-1">{mod.oldValue}</span>
+                      <span className="text-green-700 text-xs font-medium">→ {mod.newValue}</span>
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}
+                      >
+                        {STATUS_ICONS[status]}
+                        {status.charAt(0).toUpperCase() + status.slice(1)}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-sm">{mod.requestedBy}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(mod.createdAt).toLocaleDateString()}
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedMod(mod);
+                        }}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* Create dialog */}
+      <CreateModificationDialog
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onCreated={() => refetch()}
+      />
+
+      {/* Detail drawer */}
+      <ModificationDetailDrawer
+        mod={selectedMod}
+        onClose={() => setSelectedMod(null)}
+        onUpdated={() => refetch()}
+      />
+    </div>
+  );
+}

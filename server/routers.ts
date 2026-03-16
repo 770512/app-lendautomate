@@ -5,6 +5,7 @@ import { leadsRouter } from "./routers/leads";
 import { fundsRouter } from "./routers/funds";
 import { dealsRouter } from "./routers/deals";
 import { servicingRouter } from "./routers/servicing";
+import { loanModificationsRouter } from "./routers/loanModifications";
 import { borrowerRouter } from "./routers/borrower";
 import { reportsRouter } from "./routers/reports";
 import { automationRouter } from "./routers/automation";
@@ -1627,6 +1628,7 @@ export const appRouter = router({
       return { onboardingRole: row?.onboardingRole ?? null };
     }),
   }),
+  loanModifications: loanModificationsRouter,
   myProducts: router({
     get: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();

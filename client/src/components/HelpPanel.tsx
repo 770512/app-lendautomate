@@ -566,6 +566,55 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
   },
 
+
+  "/loans/modifications": {
+    pageTitle: "Loan Modifications",
+    summary: "Manage formal loan modification requests — rate changes, term extensions, principal adjustments, and forbearance agreements — with a full approval workflow and PDF agreement generation.",
+    sections: [
+      {
+        title: "What Is a Loan Modification?",
+        content:
+          "<h2>What Is a Loan Modification?</h2>A loan modification is a formal change to the original terms of an active loan. Modifications must go through a request → review → approve/reject workflow before any changes are applied to the loan record. All modifications are permanently recorded in the modification history ledger for compliance and audit purposes.",
+      },
+      {
+        title: "Rate Change Modifications",
+        content:
+          "<h2>Rate Change Modifications</h2>A rate change modification adjusts the interest rate on an active loan. Enter the current interest rate as the 'Current Value' and the new rate as the 'New Value'. Once approved and applied, the loan's interest rate is updated and future interest calculations use the new rate. The modification agreement PDF documents the old and new rate for both parties.",
+      },
+      {
+        title: "Term Extension Modifications",
+        content:
+          "<h2>Term Extension Modifications</h2>A term extension modification increases the loan's maturity period. Enter the current term in months as the 'Current Value' and the extended term as the 'New Value'. Specify an effective date for when the extension takes effect. This is commonly used when a borrower needs additional time to complete a construction project or refinance.",
+      },
+      {
+        title: "Principal Adjustments",
+        content:
+          "<h2>Principal Adjustments</h2>A principal adjustment modification changes the outstanding principal balance. This may be used to capitalise accrued interest, apply a principal reduction as part of a workout agreement, or correct a data entry error. Enter the current principal as 'Current Value' and the adjusted amount as 'New Value'. Principal adjustments require careful review before approval.",
+      },
+      {
+        title: "Forbearance Agreements",
+        content:
+          "<h2>Forbearance Agreements</h2>A forbearance agreement temporarily suspends or reduces the borrower's payment obligations. Set the modification type to 'Forbearance', enter the forbearance period details, and specify both the start date (Effective Date) and the Forbearance End Date. The PDF agreement clearly states the suspension period and any conditions for resuming regular payments.",
+      },
+      {
+        title: "Approval Workflow",
+        content:
+          "<h2>Approval Workflow</h2>All modification requests start in 'Pending' status. Authorised users can Approve, Reject (with a reason), or Withdraw the request from the detail drawer. Once approved, click 'Apply Modification to Loan' to write the changes to the loan record and create an immutable history entry. Rejected and withdrawn modifications are preserved in the ledger for audit purposes.",
+      },
+      {
+        title: "Modification Agreement PDF",
+        content:
+          "<h2>Modification Agreement PDF</h2>Generate a formal PDF modification agreement from the detail drawer by clicking 'Generate PDF Agreement'. The document includes the modification type, old and new values, effective date, reason, and signature lines for both lender and borrower. The PDF is stored in S3 and linked to the modification record for future reference.",
+      },
+    ],
+    tips: [
+      "💡 Always generate and obtain signed PDF agreements before applying modifications — the signed document is your legal record.",
+      "💡 Use the Reason field to document the business justification for the modification. This is critical for regulatory audits.",
+      "💡 Forbearance agreements should include a clear end date and resumption terms to avoid ambiguity.",
+      "💡 Check the modification history ledger on the Loan Detail page to see a full timeline of all changes applied to a loan.",
+    ],
+  },
+
   "/funds": {
     pageTitle: "Funds",
     summary: "Manage your private lending funds — pools of investor capital deployed into loans.",

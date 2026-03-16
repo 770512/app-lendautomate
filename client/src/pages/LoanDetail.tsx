@@ -134,6 +134,11 @@ export default function LoanDetail() {
     { loanId },
     { enabled: loanId > 0 }
   );
+  // Modification history ledger — also used by LoanModificationRequest component
+  const { data: modificationHistory = [] } = trpc.loanModifications.getModificationHistory.useQuery(
+    { loanId },
+    { enabled: loanId > 0 }
+  );
   const reviewSubmissionMutation = trpc.borrower.reviewBorrowerSubmission.useMutation({
     onSuccess: () => {
       toast.success("Document review saved.");

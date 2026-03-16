@@ -1,255 +1,180 @@
+/**
+ * LoanModificationRequest
+ *
+ * Embedded in the Loan Detail page's "Loan Modifications" tab.
+ * Shows the modification history ledger for this loan and allows
+ * submitting new modification requests via the tRPC backend.
+ */
 import { useState } from "react";
+import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { AlertCircle, CheckCircle, Clock, FileText, Send } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { AlertCircle, CheckCircle, Clock, FileText, Plus, XCircle, History } from "lucide-react";
 import { toast } from "sonner";
 
-interface LoanModificationRequestProps {
-  loanId: string;
-  currentRate: number;
-  currentTerm: number;
-  currentPayment: number;
-  onSubmit?: (data: ModificationRequest) => void;
+type ModType = "rate_change" | "term_extension" | "principal_adjustment" | "forbearance" | "other";
+
+const MOD_TYPE_LABELS: Record<ModType, string> = {
+  rate_change: "Rate Change",
+  term_extension: "Term Extension",
+  principal_adjustment: "Principal Adjustment",
+  forbearance: "Forbearance",
+  other: "Other",
+};
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: "bg-yellow-100 text-yellow-800",
+  approved: "bg-green-100 text-green-800",
+  rejected: "bg-red-100 text-red-800",
+  withdrawn: "bg-gray-100 text-gray-700",
+};
+
+const STATUS_ICONS: Record<string, React.ReactNode> = {
+  pending: <Clock className="h-3 w-3" />,
+  approved: <CheckCircle className="h-3 w-3" />,
+  rejected: <XCircle className="h-3 w-3" />,
+  withdrawn: <AlertCircle className="h-3 w-3" />,
+};
+
+interface Props {
+  loanId: string | number;
+  loan?: { interestRate?: number | string | null; termMonths?: number | null; currentPrincipal?: number | string | null } | null;
 }
 
-export interface ModificationRequest {
-  loanId: string;
-  requestType: "rate_change" | "term_change" | "payment_change" | "combined";
-  newRate?: number;
-  newTerm?: number;
-  newPayment?: number;
-  reason: string;
-  documents?: File[];
-  status: "pending" | "approved" | "rejected";
-}
+export function LoanModificationRequest({ loanId, loan }: Props) {
+  const numericLoanId = typeof loanId === "string" ? parseInt(loanId) : loanId;
+  const utils = trpc.useUtils();
 
-export function LoanModificationRequest({
-  loanId,
-  currentRate,
-  currentTerm,
-  currentPayment,
-  onSubmit,
-}: LoanModificationRequestProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [requestType, setRequestType] = useState<"rate_change" | "term_change" | "payment_change" | "combined">("rate_change");
-  const [newRate, setNewRate] = useState(currentRate);
-  const [newTerm, setNewTerm] = useState(currentTerm);
-  const [newPayment, setNewPayment] = useState(currentPayment);
+  const [modType, setModType] = useState<ModType>("rate_change");
+  const [fieldName, setFieldName] = useState("interestRate");
+  const [oldValue, setOldValue] = useState("");
+  const [newValue, setNewValue] = useState("");
+  const [effectiveDate, setEffectiveDate] = useState("");
+  const [forbearanceEndDate, setForbearanceEndDate] = useState("");
   const [reason, setReason] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [modifications, setModifications] = useState<ModificationRequest[]>([
-    {
-      loanId: "LN-2026-001",
-      requestType: "rate_change",
-      newRate: 5.5,
-      reason: "Market rate reduction",
-      status: "approved",
-    },
-  ]);
 
-  const handleSubmitRequest = async () => {
-    if (!reason.trim()) {
-      toast.error("Please provide a reason for the modification");
-      return;
-    }
+  const { data: modifications = [], isLoading: modsLoading } = trpc.loanModifications.listModifications.useQuery(
+    { loanId: numericLoanId },
+    { enabled: !isNaN(numericLoanId) }
+  );
 
-    setIsSubmitting(true);
-    try {
-      const request: ModificationRequest = {
-        loanId,
-        requestType,
-        newRate: requestType === "rate_change" || requestType === "combined" ? newRate : undefined,
-        newTerm: requestType === "term_change" || requestType === "combined" ? newTerm : undefined,
-        newPayment: requestType === "payment_change" || requestType === "combined" ? newPayment : undefined,
-        reason,
-        status: "pending",
-      };
+  const { data: historyEntries = [], isLoading: historyLoading } = trpc.loanModifications.getModificationHistory.useQuery(
+    { loanId: numericLoanId },
+    { enabled: !isNaN(numericLoanId) }
+  );
 
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      setModifications([...modifications, request]);
-      toast.success("Modification request submitted for underwriting review");
+  const createMutation = trpc.loanModifications.createModification.useMutation({
+    onSuccess: () => {
+      toast.success("Modification request submitted — pending review.");
+      utils.loanModifications.listModifications.invalidate({ loanId: numericLoanId });
       setIsOpen(false);
-      setReason("");
-      onSubmit?.(request);
-    } catch (error) {
-      toast.error("Failed to submit modification request");
-    } finally {
-      setIsSubmitting(false);
-    }
+      setOldValue(""); setNewValue(""); setEffectiveDate(""); setForbearanceEndDate(""); setReason("");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const handleModTypeChange = (t: ModType) => {
+    setModType(t);
+    const defaults: Record<ModType, string> = {
+      rate_change: "interestRate",
+      term_extension: "termMonths",
+      principal_adjustment: "currentPrincipal",
+      forbearance: "forbearancePeriod",
+      other: "other",
+    };
+    setFieldName(defaults[t]);
+    if (t === "rate_change" && loan?.interestRate != null) setOldValue(String(loan.interestRate));
+    else if (t === "term_extension" && loan?.termMonths != null) setOldValue(String(loan.termMonths));
+    else if (t === "principal_adjustment" && loan?.currentPrincipal != null) setOldValue(String(loan.currentPrincipal));
+    else setOldValue("");
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "approved":
-        return "bg-green-100 text-green-700";
-      case "rejected":
-        return "bg-red-100 text-red-700";
-      case "pending":
-        return "bg-yellow-100 text-yellow-700";
-      default:
-        return "bg-gray-100 text-gray-700";
-    }
+  const handleSubmit = () => {
+    if (!oldValue || !newValue) { toast.error("Current value and new value are required."); return; }
+    createMutation.mutate({
+      loanId: numericLoanId,
+      modType,
+      fieldName,
+      oldValue,
+      newValue,
+      effectiveDate: effectiveDate || undefined,
+      forbearanceEndDate: forbearanceEndDate || undefined,
+      reason: reason || undefined,
+    });
   };
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "approved":
-        return <CheckCircle className="w-4 h-4" />;
-      case "rejected":
-        return <AlertCircle className="w-4 h-4" />;
-      case "pending":
-        return <Clock className="w-4 h-4" />;
-      default:
-        return null;
-    }
-  };
+  const pendingCount = modifications.filter((m: { status: string }) => m.status === "pending").length;
 
   return (
-    <div className="space-y-4">
-      {/* Request Form Button */}
-      <div className="flex justify-between items-center">
-        <h3 className="text-lg font-semibold">Loan Modifications</h3>
-        <Button onClick={() => setIsOpen(true)} className="gap-2">
-          <FileText className="w-4 h-4" />
+    <div className="space-y-4 p-1">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-semibold">Loan Modifications</h3>
+          <p className="text-xs text-muted-foreground">
+            {modifications.length} modification{modifications.length !== 1 ? "s" : ""}
+            {pendingCount > 0 && ` · ${pendingCount} pending`}
+          </p>
+        </div>
+        <Button size="sm" onClick={() => { setIsOpen(true); handleModTypeChange("rate_change"); }}>
+          <Plus className="h-4 w-4 mr-1" />
           Request Modification
         </Button>
       </div>
 
-      {/* Modification Request Dialog */}
-      <Dialog open={isOpen} onOpenChange={setIsOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Request Loan Modification</DialogTitle>
-          </DialogHeader>
-
-          <div className="space-y-4">
-            {/* Request Type Selection */}
-            <div>
-              <label className="text-sm font-medium mb-2 block">Modification Type</label>
-              <select
-                value={requestType}
-                onChange={(e) => setRequestType(e.target.value as any)}
-                className="w-full px-3 py-2 border rounded-md text-sm"
-              >
-                <option value="rate_change">Interest Rate Change</option>
-                <option value="term_change">Loan Term Change</option>
-                <option value="payment_change">Payment Amount Change</option>
-                <option value="combined">Combined Modifications</option>
-              </select>
-            </div>
-
-            {/* Rate Change */}
-            {(requestType === "rate_change" || requestType === "combined") && (
-              <div>
-                <label className="text-sm font-medium mb-2 block">
-                  New Interest Rate (Current: {currentRate}%)
-                </label>
-                <input
-                  type="number"
-                  value={newRate}
-                  onChange={(e) => setNewRate(parseFloat(e.target.value))}
-                  step="0.01"
-                  className="w-full px-3 py-2 border rounded-md text-sm"
-                  placeholder="Enter new rate"
-                />
-              </div>
-            )}
-
-            {/* Term Change */}
-            {(requestType === "term_change" || requestType === "combined") && (
-              <div>
-                <label className="text-sm font-medium mb-2 block">
-                  New Loan Term in Months (Current: {currentTerm})
-                </label>
-                <input
-                  type="number"
-                  value={newTerm}
-                  onChange={(e) => setNewTerm(parseInt(e.target.value))}
-                  step="1"
-                  className="w-full px-3 py-2 border rounded-md text-sm"
-                  placeholder="Enter new term"
-                />
-              </div>
-            )}
-
-            {/* Payment Change */}
-            {(requestType === "payment_change" || requestType === "combined") && (
-              <div>
-                <label className="text-sm font-medium mb-2 block">
-                  New Monthly Payment (Current: ${currentPayment.toFixed(2)})
-                </label>
-                <input
-                  type="number"
-                  value={newPayment}
-                  onChange={(e) => setNewPayment(parseFloat(e.target.value))}
-                  step="0.01"
-                  className="w-full px-3 py-2 border rounded-md text-sm"
-                  placeholder="Enter new payment"
-                />
-              </div>
-            )}
-
-            {/* Reason */}
-            <div>
-              <label className="text-sm font-medium mb-2 block">Reason for Modification</label>
-              <textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                className="w-full px-3 py-2 border rounded-md text-sm"
-                rows={3}
-                placeholder="Explain the reason for this modification request..."
-              />
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmitRequest} disabled={isSubmitting} className="gap-2">
-              <Send className="w-4 h-4" />
-              {isSubmitting ? "Submitting..." : "Submit Request"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modification History */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Modification History</CardTitle>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium">Active Requests</CardTitle>
         </CardHeader>
         <CardContent>
-          {modifications.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">No modification requests yet</p>
+          {modsLoading ? (
+            <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
+          ) : modifications.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">No modification requests for this loan.</p>
           ) : (
-            <div className="space-y-3">
-              {modifications.map((mod, idx) => (
-                <div key={idx} className="border rounded-lg p-3 space-y-2">
-                  <div className="flex items-start justify-between">
+            <div className="space-y-2">
+              {modifications.map((mod: { id: number; modType: string; status: string; fieldName: string; oldValue: string; newValue: string; reason: string | null; requestedBy: string; pdfUrl: string | null; createdAt: Date }) => (
+                <div key={mod.id} className="border rounded-lg p-3 space-y-1">
+                  <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-sm font-medium">
-                        {mod.requestType === "rate_change" && "Interest Rate Change"}
-                        {mod.requestType === "term_change" && "Loan Term Change"}
-                        {mod.requestType === "payment_change" && "Payment Amount Change"}
-                        {mod.requestType === "combined" && "Combined Modifications"}
+                      <p className="text-sm font-medium">{MOD_TYPE_LABELS[mod.modType as ModType] ?? mod.modType}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {mod.fieldName}: <span className="line-through text-red-500">{mod.oldValue}</span>
+                        {" → "}<span className="text-green-700 font-medium">{mod.newValue}</span>
                       </p>
-                      <p className="text-xs text-muted-foreground mt-1">{mod.reason}</p>
+                      {mod.reason && <p className="text-xs text-muted-foreground mt-0.5">{mod.reason}</p>}
                     </div>
-                    <span className={`flex items-center gap-1 text-xs px-2 py-1 rounded-full ${getStatusColor(mod.status)}`}>
-                      {getStatusIcon(mod.status)}
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${STATUS_COLORS[mod.status] ?? ""}`}>
+                      {STATUS_ICONS[mod.status]}
                       {mod.status.charAt(0).toUpperCase() + mod.status.slice(1)}
                     </span>
                   </div>
-
-                  {/* Modification Details */}
-                  <div className="text-xs text-muted-foreground space-y-1">
-                    {mod.newRate && <p>• New Rate: {mod.newRate}%</p>}
-                    {mod.newTerm && <p>• New Term: {mod.newTerm} months</p>}
-                    {mod.newPayment && <p>• New Payment: ${mod.newPayment.toFixed(2)}</p>}
+                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                    <span>By {mod.requestedBy}</span>
+                    <span>{new Date(mod.createdAt).toLocaleDateString()}</span>
+                    {mod.pdfUrl && (
+                      <a href={mod.pdfUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-0.5">
+                        <FileText className="h-3 w-3" />PDF
+                      </a>
+                    )}
                   </div>
                 </div>
               ))}
@@ -257,6 +182,100 @@ export function LoanModificationRequest({
           )}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <History className="h-4 w-4 text-muted-foreground" />
+            Modification History Ledger
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {historyLoading ? (
+            <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
+          ) : historyEntries.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              No applied modifications yet. History entries appear here after a modification is approved and applied.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {historyEntries.map((entry: { id: number; fieldName: string; oldValue: string; newValue: string; changedAt: Date; changedBy: string; notes: string | null }) => (
+                <div key={entry.id} className="border rounded-lg p-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">{entry.fieldName}</span>
+                    <span className="text-xs text-muted-foreground">{new Date(entry.changedAt).toLocaleDateString()}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    <span className="line-through text-red-500">{entry.oldValue}</span>
+                    {" → "}
+                    <span className="text-green-700 font-medium">{entry.newValue}</span>
+                    {" · by "}{entry.changedBy}
+                  </p>
+                  {entry.notes && <p className="text-xs text-muted-foreground mt-0.5 italic">{entry.notes}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={isOpen} onOpenChange={(o) => !o && setIsOpen(false)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Request Loan Modification</DialogTitle>
+            <DialogDescription>Submit a formal modification request. It will be reviewed before any changes are applied.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1">
+              <Label>Modification Type *</Label>
+              <Select value={modType} onValueChange={(v) => handleModTypeChange(v as ModType)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(MOD_TYPE_LABELS) as ModType[]).map((t) => (
+                    <SelectItem key={t} value={t}>{MOD_TYPE_LABELS[t]}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Field Being Modified</Label>
+              <Input value={fieldName} onChange={(e) => setFieldName(e.target.value)} placeholder="e.g. interestRate" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label>Current Value *</Label>
+                <Input value={oldValue} onChange={(e) => setOldValue(e.target.value)} placeholder="e.g. 8.5%" />
+              </div>
+              <div className="space-y-1">
+                <Label>New Value *</Label>
+                <Input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="e.g. 7.0%" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <Label>Effective Date</Label>
+                <Input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} />
+              </div>
+              {modType === "forbearance" && (
+                <div className="space-y-1">
+                  <Label>Forbearance End Date</Label>
+                  <Input type="date" value={forbearanceEndDate} onChange={(e) => setForbearanceEndDate(e.target.value)} />
+                </div>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label>Reason / Notes</Label>
+              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain the reason for this modification…" rows={3} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
+            <Button onClick={handleSubmit} disabled={createMutation.isPending}>
+              {createMutation.isPending ? "Submitting…" : "Submit Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

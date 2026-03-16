@@ -69,6 +69,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Delinquent Loans", href: "/loans/delinquent", icon: AlertTriangle, productKey: "loans" },
       { label: "Maturing Soon", href: "/loans/maturing", icon: CalendarClock, productKey: "loans" },
       { label: "Payoff Requests", href: "/loans/payoff-requests", icon: FileText, productKey: "loans" },
+      { label: "Loan Modifications", href: "/loans/modifications", icon: FileText, productKey: "loans" },
       { label: "Collections", href: "/collections", icon: Gavel, productKey: "collections" },
       { label: "Documents", href: "/documents", icon: FolderOpen, productKey: "documents" },
     ],
@@ -138,7 +139,7 @@ function isItemActive(href: string, location: string): boolean {
     // Active for /loans and /loans/:id but NOT /loans/delinquent
     return (
       location === "/loans" ||
-      (location.startsWith("/loans/") && !location.startsWith("/loans/delinquent") && !location.startsWith("/loans/maturing"))
+      (location.startsWith("/loans/") && !location.startsWith("/loans/delinquent") && !location.startsWith("/loans/maturing") && !location.startsWith("/loans/payoff-requests") && !location.startsWith("/loans/modifications"))
     );
   }
   return location === href || location.startsWith(href + "/");
