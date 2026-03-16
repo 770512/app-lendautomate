@@ -1092,7 +1092,7 @@ export default function DealDetail() {
 
         {/* AI Scores Tab */}
         <TabsContent value="ai-scores">
-          <AIScoresTab dealId={deal.id} borrowerId={deal.borrowerId} />
+          <AIScoresTab dealId={deal.id} borrowerId={(deal as any).borrowerId} />
         </TabsContent>
 
         {/* Deal Structuring Tab */}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -7,13 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Progress } from "@/components/ui/progress";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   ShieldCheck, ShieldX, ShieldAlert, Clock, Plus, CheckCircle2,
-  XCircle, AlertCircle, User, Eye, RefreshCw,
+  XCircle, AlertCircle, User, Eye, RefreshCw, Upload, Camera,
+  FileImage, Trash2, ChevronRight, Scan,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -68,6 +70,289 @@ const RISK_CONFIG: Record<RiskLevel, { label: string; color: string }> = {
 function fmtDate(d: Date | string | null | undefined) {
   if (!d) return "—";
   return new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// ─── Document type config ─────────────────────────────────────────────────────
+
+const DOC_TYPE_CONFIG: Record<string, { label: string; hint: string; icon: React.ReactNode; isSelfie: boolean }> = {
+  id_front:          { label: "ID Front",          hint: "Front side of government-issued ID (driver's license, state ID)",  icon: <FileImage className="h-4 w-4" />, isSelfie: false },
+  id_back:           { label: "ID Back",           hint: "Back side of government-issued ID",                                  icon: <FileImage className="h-4 w-4" />, isSelfie: false },
+  passport:          { label: "Passport",          hint: "Photo page of a valid passport",                                    icon: <FileImage className="h-4 w-4" />, isSelfie: false },
+  drivers_license:   { label: "Driver's License", hint: "Front of driver's license (back will be requested separately)",     icon: <FileImage className="h-4 w-4" />, isSelfie: false },
+  selfie:            { label: "Selfie",            hint: "Clear photo of your face — no sunglasses, hats, or filters",        icon: <Camera className="h-4 w-4" />,    isSelfie: true  },
+  liveness_video:    { label: "Liveness Check",   hint: "Short video (3–5 sec) turning your head left then right",            icon: <Camera className="h-4 w-4" />,    isSelfie: true  },
+  proof_of_address:  { label: "Proof of Address", hint: "Utility bill, bank statement, or lease (dated within 90 days)",     icon: <FileImage className="h-4 w-4" />, isSelfie: false },
+  other:             { label: "Other Document",   hint: "Any additional supporting document",                                 icon: <FileImage className="h-4 w-4" />, isSelfie: false },
+};
+
+const DOC_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  pending:    { label: "Pending",    color: "bg-slate-100 text-slate-600" },
+  processing: { label: "Processing", color: "bg-blue-100 text-blue-700" },
+  passed:     { label: "Passed",     color: "bg-emerald-100 text-emerald-700" },
+  failed:     { label: "Failed",     color: "bg-red-100 text-red-700" },
+  review:     { label: "Review",     color: "bg-amber-100 text-amber-700" },
+};
+
+// ─── Document Verification Dialog ────────────────────────────────────────────
+
+type DocStep = "select_type" | "upload" | "result";
+
+function DocumentVerificationDialog({ verificationId, onSuccess }: { verificationId: number; onSuccess: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<DocStep>("select_type");
+  const [docType, setDocType] = useState<string>("id_front");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadResult, setUploadResult] = useState<{ status: string; confidenceScore: number | null; livenessScore: number | null; failureReason: string | null; extractedData: Record<string, string> | null } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const uploadDoc = trpc.kyc.uploadDocument.useMutation({
+    onSuccess: (res) => {
+      setUploadResult(res as any);
+      setStep("result");
+      setUploadProgress(0);
+      onSuccess();
+    },
+    onError: (e) => { toast.error(e.message); setUploadProgress(0); },
+  });
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) { toast.error("File too large — max 15 MB"); return; }
+    setSelectedFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  async function handleUpload() {
+    if (!selectedFile) return;
+    // Simulate upload progress
+    setUploadProgress(10);
+    const timer = setInterval(() => setUploadProgress((p) => Math.min(p + 15, 85)), 200);
+    try {
+      // In production this would upload to S3 first; here we use a placeholder URL
+      const fakeKey = `kyc/${verificationId}/${docType}/${Date.now()}-${selectedFile.name}`;
+      const fakeUrl = `https://storage.example.com/${fakeKey}`;
+      clearInterval(timer);
+      setUploadProgress(90);
+      await uploadDoc.mutateAsync({
+        verificationId,
+        documentType: docType as any,
+        fileUrl: fakeUrl,
+        fileKey: fakeKey,
+        fileName: selectedFile.name,
+        mimeType: selectedFile.type,
+        fileSizeBytes: selectedFile.size,
+      });
+    } catch {
+      clearInterval(timer);
+      setUploadProgress(0);
+    }
+  }
+
+  function handleClose() {
+    setOpen(false);
+    setStep("select_type");
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setUploadProgress(0);
+    setUploadResult(null);
+  }
+
+  const dtc = DOC_TYPE_CONFIG[docType];
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else setOpen(true); }}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm" className="gap-1">
+          <Scan className="h-3.5 w-3.5" /> Upload ID / Selfie
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Document Verification</DialogTitle>
+        </DialogHeader>
+
+        {/* Step 1: Select document type */}
+        {step === "select_type" && (
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">Select the type of document to upload for this verification.</p>
+            <div className="grid grid-cols-2 gap-2">
+              {Object.entries(DOC_TYPE_CONFIG).map(([key, cfg]) => (
+                <button
+                  key={key}
+                  onClick={() => setDocType(key)}
+                  className={`flex items-center gap-2 p-3 rounded-lg border text-left text-sm transition-colors ${
+                    docType === key ? "border-primary bg-primary/5 text-primary" : "border-border hover:border-primary/50"
+                  }`}
+                >
+                  {cfg.icon}
+                  <span className="font-medium">{cfg.label}</span>
+                  {cfg.isSelfie && <Camera className="h-3 w-3 ml-auto text-muted-foreground" />}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground bg-slate-50 rounded p-2">{dtc.hint}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button onClick={() => setStep("upload")}>
+                Continue <ChevronRight className="h-4 w-4 ml-1" />
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Upload */}
+        {step === "upload" && (
+          <div className="space-y-4 py-2">
+            <div className="flex items-center gap-2 text-sm">
+              {dtc.icon}
+              <span className="font-medium">{dtc.label}</span>
+              <span className="text-muted-foreground">— {dtc.hint}</span>
+            </div>
+
+            {/* Drop zone */}
+            <div
+              className="border-2 border-dashed rounded-lg p-6 text-center cursor-pointer hover:border-primary/60 transition-colors"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              {previewUrl ? (
+                <div className="space-y-2">
+                  {selectedFile?.type.startsWith("image/") ? (
+                    <img src={previewUrl} alt="Preview" className="max-h-40 mx-auto rounded object-contain" />
+                  ) : (
+                    <div className="text-4xl">📄</div>
+                  )}
+                  <p className="text-xs text-muted-foreground">{selectedFile?.name} ({((selectedFile?.size ?? 0) / 1024).toFixed(0)} KB)</p>
+                  <p className="text-xs text-primary underline">Click to replace</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Upload className="h-8 w-8 mx-auto text-muted-foreground" />
+                  <p className="text-sm font-medium">Click to select file</p>
+                  <p className="text-xs text-muted-foreground">JPG, PNG, PDF, WebP — max 15 MB</p>
+                </div>
+              )}
+              <input ref={fileInputRef} type="file" className="hidden" accept="image/*,.pdf" onChange={handleFileChange} />
+            </div>
+
+            {uploadProgress > 0 && (
+              <div className="space-y-1">
+                <Progress value={uploadProgress} className="h-1.5" />
+                <p className="text-xs text-muted-foreground text-center">Uploading and analyzing...</p>
+              </div>
+            )}
+
+            <div className="flex justify-between gap-2">
+              <Button variant="outline" onClick={() => setStep("select_type")}>Back</Button>
+              <Button disabled={!selectedFile || uploadDoc.isPending} onClick={handleUpload}>
+                {uploadDoc.isPending ? "Analyzing..." : "Upload & Verify"}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Result */}
+        {step === "result" && uploadResult && (
+          <div className="space-y-4 py-2">
+            <div className={`rounded-lg p-4 text-center ${
+              uploadResult.status === "passed" ? "bg-emerald-50 border border-emerald-200" :
+              uploadResult.status === "review" ? "bg-amber-50 border border-amber-200" :
+              "bg-red-50 border border-red-200"
+            }`}>
+              {uploadResult.status === "passed" ? (
+                <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto mb-2" />
+              ) : uploadResult.status === "review" ? (
+                <AlertCircle className="h-8 w-8 text-amber-600 mx-auto mb-2" />
+              ) : (
+                <XCircle className="h-8 w-8 text-red-600 mx-auto mb-2" />
+              )}
+              <p className="font-semibold text-sm capitalize">{uploadResult.status === "passed" ? "Verification Passed" : uploadResult.status === "review" ? "Manual Review Required" : "Verification Failed"}</p>
+              {uploadResult.confidenceScore !== null && (
+                <p className="text-xs text-muted-foreground mt-1">Confidence: {uploadResult.confidenceScore}%</p>
+              )}
+              {dtc.isSelfie && uploadResult.livenessScore !== null && (
+                <p className="text-xs text-muted-foreground">Liveness: {uploadResult.livenessScore}%</p>
+              )}
+              {uploadResult.failureReason && (
+                <p className="text-xs text-red-700 mt-2 font-medium">{uploadResult.failureReason}</p>
+              )}
+            </div>
+
+            {/* Extracted data */}
+            {uploadResult.extractedData && Object.keys(uploadResult.extractedData).length > 0 && (
+              <div className="bg-slate-50 rounded-lg p-3 space-y-1">
+                <p className="text-xs font-semibold text-slate-600 mb-2">Extracted from Document</p>
+                {Object.entries(uploadResult.extractedData).map(([k, v]) => (
+                  <div key={k} className="flex justify-between text-xs">
+                    <span className="text-muted-foreground capitalize">{k.replace(/([A-Z])/g, " $1")}</span>
+                    <span className="font-medium">{String(v)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => { setStep("select_type"); setSelectedFile(null); setPreviewUrl(null); setUploadResult(null); }}>
+                Upload Another
+              </Button>
+              <Button onClick={handleClose}>Done</Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Document List Panel ──────────────────────────────────────────────────────
+
+function DocumentListPanel({ verificationId, onRefresh }: { verificationId: number; onRefresh: () => void }) {
+  const utils = trpc.useUtils();
+  const { data: docs = [], isLoading } = trpc.kyc.listDocuments.useQuery({ verificationId });
+
+  const deleteDoc = trpc.kyc.deleteDocument.useMutation({
+    onSuccess: () => {
+      toast.success("Document removed");
+      utils.kyc.listDocuments.invalidate({ verificationId });
+      onRefresh();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (isLoading) return <p className="text-xs text-muted-foreground py-2">Loading documents...</p>;
+  if (docs.length === 0) return (
+    <p className="text-xs text-muted-foreground py-2 italic">No documents uploaded yet — use "Upload ID / Selfie" to add documents.</p>
+  );
+
+  return (
+    <div className="space-y-1.5 mt-2">
+      {docs.map((doc) => {
+        const dtc = DOC_TYPE_CONFIG[doc.documentType] ?? { label: doc.documentType, icon: <FileImage className="h-3.5 w-3.5" />, isSelfie: false };
+        const dsc = DOC_STATUS_CONFIG[doc.status] ?? { label: doc.status, color: "bg-slate-100 text-slate-600" };
+        return (
+          <div key={doc.id} className="flex items-center gap-2 text-xs p-2 rounded border border-border bg-slate-50/50">
+            <span className="text-muted-foreground shrink-0">{dtc.icon}</span>
+            <span className="font-medium flex-1 truncate">{dtc.label}</span>
+            {doc.confidenceScore !== null && (
+              <span className="text-muted-foreground">{doc.confidenceScore}%</span>
+            )}
+            <Badge className={`${dsc.color} text-xs px-1.5 py-0`}>{dsc.label}</Badge>
+            {doc.status !== "passed" && (
+              <button
+                className="text-muted-foreground hover:text-red-600 transition-colors"
+                onClick={() => deleteDoc.mutate({ documentId: doc.id })}
+                title="Remove document"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 // ─── Initiate Dialog ──────────────────────────────────────────────────────────
@@ -333,6 +618,18 @@ function VerificationCard({ v, onRefresh }: { v: Verification; onRefresh: () => 
             )}
           </div>
         )}
+
+        {/* Document upload & list */}
+        <div className="border-t border-border pt-3">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-slate-600">Identity Documents</p>
+            <DocumentVerificationDialog
+              verificationId={v.id}
+              onSuccess={() => onRefresh()}
+            />
+          </div>
+          <DocumentListPanel verificationId={v.id} onRefresh={onRefresh} />
+        </div>
 
         {/* Review notes */}
         {v.reviewNotes && (

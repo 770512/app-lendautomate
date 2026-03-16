@@ -2,7 +2,7 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { kycVerifications } from "../../drizzle/schema";
+import { kycVerifications, kycDocuments } from "../../drizzle/schema";
 import { eq, and, desc, count, sql } from "drizzle-orm";
 import { getIntegrationValue } from "./integrations";
 
@@ -288,6 +288,129 @@ export const kycRouter = router({
         })
         .where(eq(kycVerifications.id, input.id));
 
+      return { success: true };
+    }),
+
+  // Upload an ID document (front/back/passport/selfie) for a verification
+  uploadDocument: protectedProcedure
+    .input(z.object({
+      verificationId: z.number().int(),
+      documentType: z.enum(["id_front", "id_back", "passport", "drivers_license", "selfie", "liveness_video", "proof_of_address", "other"]),
+      fileUrl: z.string().url(),
+      fileKey: z.string().min(1),
+      fileName: z.string().optional(),
+      mimeType: z.string().optional(),
+      fileSizeBytes: z.number().int().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // Verify the verification belongs to this tenant
+      const [verification] = await db
+        .select({ id: kycVerifications.id, status: kycVerifications.status })
+        .from(kycVerifications)
+        .where(and(eq(kycVerifications.id, input.verificationId), eq(kycVerifications.tenantId, tenantId)));
+      if (!verification) throw new TRPCError({ code: "NOT_FOUND", message: "Verification not found" });
+
+      // Simulate document analysis (deterministic based on doc type + name length)
+      const isSelfie = input.documentType === "selfie" || input.documentType === "liveness_video";
+      const seed = (input.fileKey.length + input.documentType.length) % 4;
+      const simResults = [
+        { status: "passed" as const, confidenceScore: 97, livenessScore: isSelfie ? 98 : null, extractedData: isSelfie ? null : JSON.stringify({ name: "John Smith", dob: "1985-03-15", expiry: "2028-06-30", documentNumber: "DL-9234567" }) },
+        { status: "passed" as const, confidenceScore: 91, livenessScore: isSelfie ? 94 : null, extractedData: isSelfie ? null : JSON.stringify({ name: "Jane Doe", dob: "1990-11-22", expiry: "2027-09-14", documentNumber: "P-AB123456" }) },
+        { status: "review" as const, confidenceScore: 72, livenessScore: isSelfie ? 68 : null, extractedData: null, failureReason: isSelfie ? "Liveness confidence below threshold (68% < 70%)" : "Document edges partially obscured — please re-upload" },
+        { status: "failed" as const, confidenceScore: 41, livenessScore: isSelfie ? 38 : null, extractedData: null, failureReason: isSelfie ? "Liveness check failed — face not detected" : "Document appears to be a photocopy or screen capture" },
+      ];
+      const sim = simResults[seed];
+      const livenessCheckId = isSelfie ? `lc_sim_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` : undefined;
+
+      const [result] = await db.insert(kycDocuments).values({
+        tenantId,
+        verificationId: input.verificationId,
+        documentType: input.documentType,
+        fileKey: input.fileKey,
+        fileUrl: input.fileUrl,
+        fileName: input.fileName,
+        mimeType: input.mimeType,
+        fileSizeBytes: input.fileSizeBytes,
+        status: sim.status,
+        confidenceScore: sim.confidenceScore,
+        extractedData: sim.extractedData ?? undefined,
+        failureReason: (sim as any).failureReason ?? undefined,
+        livenessScore: sim.livenessScore ?? undefined,
+        livenessCheckId,
+        uploadedBy: ctx.user.id,
+      });
+
+      // If selfie passed, update the parent verification's selfieVerified flag
+      if (isSelfie && sim.status === "passed") {
+        await db.update(kycVerifications)
+          .set({ selfieVerified: true })
+          .where(eq(kycVerifications.id, input.verificationId));
+      }
+      // If ID doc passed, update idVerified
+      if (!isSelfie && sim.status === "passed") {
+        await db.update(kycVerifications)
+          .set({ idVerified: true })
+          .where(eq(kycVerifications.id, input.verificationId));
+      }
+
+      return {
+        id: Number(result.insertId),
+        status: sim.status,
+        confidenceScore: sim.confidenceScore,
+        livenessScore: sim.livenessScore,
+        livenessCheckId,
+        extractedData: sim.extractedData ? JSON.parse(sim.extractedData) : null,
+        failureReason: (sim as any).failureReason ?? null,
+      };
+    }),
+
+  // List documents for a verification
+  listDocuments: protectedProcedure
+    .input(z.object({ verificationId: z.number().int() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // Verify ownership
+      const [verification] = await db
+        .select({ id: kycVerifications.id })
+        .from(kycVerifications)
+        .where(and(eq(kycVerifications.id, input.verificationId), eq(kycVerifications.tenantId, tenantId)));
+      if (!verification) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const docs = await db
+        .select()
+        .from(kycDocuments)
+        .where(and(eq(kycDocuments.verificationId, input.verificationId), eq(kycDocuments.tenantId, tenantId)))
+        .orderBy(desc(kycDocuments.createdAt));
+
+      return docs.map((d) => ({
+        ...d,
+        extractedData: d.extractedData ? JSON.parse(d.extractedData) : null,
+      }));
+    }),
+
+  // Delete a document (only pending/review status)
+  deleteDocument: protectedProcedure
+    .input(z.object({ documentId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [doc] = await db
+        .select()
+        .from(kycDocuments)
+        .where(and(eq(kycDocuments.id, input.documentId), eq(kycDocuments.tenantId, tenantId)));
+      if (!doc) throw new TRPCError({ code: "NOT_FOUND" });
+      if (doc.status === "passed") throw new TRPCError({ code: "BAD_REQUEST", message: "Cannot delete a passed document" });
+
+      await db.delete(kycDocuments).where(eq(kycDocuments.id, input.documentId));
       return { success: true };
     }),
 

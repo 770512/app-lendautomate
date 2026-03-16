@@ -2015,6 +2015,44 @@ export const kycVerifications = mysqlTable("kyc_verifications", {
 export type KycVerification = typeof kycVerifications.$inferSelect;
 export type InsertKycVerification = typeof kycVerifications.$inferInsert;
 
+// ─── KYC Documents (ID scans, selfies, supporting docs) ──────────────────────
+export const kycDocuments = mysqlTable("kyc_documents", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  verificationId: int("verificationId").notNull(), // FK → kyc_verifications.id
+  documentType: mysqlEnum("documentType", [
+    "id_front", "id_back", "passport", "drivers_license",
+    "selfie", "liveness_video", "proof_of_address", "other",
+  ]).notNull(),
+  // Storage
+  fileKey: varchar("fileKey", { length: 500 }).notNull(),
+  fileUrl: text("fileUrl").notNull(),
+  fileName: varchar("fileName", { length: 300 }),
+  mimeType: varchar("mimeType", { length: 100 }),
+  fileSizeBytes: int("fileSizeBytes"),
+  // Verification result for this document
+  status: mysqlEnum("status", ["pending", "processing", "passed", "failed", "review"]).default("pending").notNull(),
+  confidenceScore: int("confidenceScore"), // 0-100
+  extractedData: text("extractedData"), // JSON: name, dob, expiry, doc number, etc.
+  failureReason: text("failureReason"),
+  // Liveness check fields
+  livenessScore: int("livenessScore"), // 0-100
+  livenessCheckId: varchar("livenessCheckId", { length: 200 }),
+  // Metadata
+  uploadedBy: int("uploadedBy").notNull(),
+  reviewedBy: int("reviewedBy"),
+  reviewNotes: text("reviewNotes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_kyc_docs_tenantId").on(t.tenantId),
+  index("idx_kyc_docs_verificationId").on(t.verificationId),
+  index("idx_kyc_docs_type").on(t.documentType),
+  index("idx_kyc_docs_status").on(t.status),
+]);
+export type KycDocument = typeof kycDocuments.$inferSelect;
+export type InsertKycDocument = typeof kycDocuments.$inferInsert;
+
 // ─── Sprint 9: Open Banking (Plaid) ────────────────────────────────────────
 export const plaidItems = mysqlTable("plaid_items", {
   id: int("id").primaryKey().autoincrement(),

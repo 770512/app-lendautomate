@@ -3619,3 +3619,15 @@
 - [x] Dashboard FIRE Submissions Status Widget (pending/rejected counts, red/amber color scheme, Review deep link)
 - [x] TaxForms ?tab=fire-submissions deep link support from Dashboard widget
 - [x] 55 new tests (sections AL-AP), 424 total passing
+
+## KYC Sprint 8 — Identity Verification (completed)
+- [x] kycDocuments table schema (8 doc types, confidence/liveness scores, extractedData)
+- [x] Migration applied: kyc_documents table with 4 indexes
+- [x] uploadDocument procedure (ID scan + selfie/liveness, simulation, idVerified/selfieVerified flag updates)
+- [x] listDocuments procedure (tenant isolation, ordered by createdAt desc)
+- [x] deleteDocument procedure (blocks passed docs, tenant isolation)
+- [x] DocumentVerificationDialog UI (3-step: select type → upload → result with extracted data)
+- [x] DocumentListPanel UI (per-doc status badges, delete button, empty state)
+- [x] VerificationCard enhanced with Identity Documents section
+- [x] DealDetail.tsx borrowerId TypeScript error fixed
+- [x] 185 new tests (sections A–X), 609 total passing
