@@ -1483,4 +1483,53 @@ export const borrowerRouter = router({
         ))
         .orderBy(desc(modificationHistory.changedAt));
     }),
+
+  /**
+   * Borrower-initiated modification request — creates a pending request visible
+   * to the lender in the Loan Modifications queue.
+   */
+  submitModificationRequest: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      modType: z.enum(["rate_change", "term_extension", "principal_adjustment", "forbearance", "other"]),
+      fieldName: z.string().min(1).max(100),
+      oldValue: z.string().min(1).max(255),
+      newValue: z.string().min(1).max(255),
+      effectiveDate: z.string().optional(),
+      reason: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+
+      // Fetch tenant expiry setting
+      const [tSettings] = await db.select({ modificationExpiryDays: tenantSettings.modificationExpiryDays })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, session.tenantId)).limit(1);
+      const expiryDays = tSettings?.modificationExpiryDays ?? 30;
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + expiryDays);
+
+      await db.insert(loanModifications).values({
+        loanId: session.loanId,
+        tenantId: session.tenantId,
+        modType: input.modType,
+        fieldName: input.fieldName,
+        oldValue: input.oldValue,
+        newValue: input.newValue,
+        effectiveDate: input.effectiveDate ? new Date(input.effectiveDate) : null,
+        reason: input.reason ?? null,
+        status: "pending",
+        requestedBy: "borrower",
+        expiresAt,
+      });
+
+      // Notify lender
+      await notifyOwner({
+        title: "New Borrower Modification Request",
+        content: `Borrower submitted a ${input.modType.replace(/_/g, " ")} request for loan #${session.loanId}: ${input.fieldName} from ${input.oldValue} → ${input.newValue}.`,
+      });
+
+      return { success: true };
+    }),
 });

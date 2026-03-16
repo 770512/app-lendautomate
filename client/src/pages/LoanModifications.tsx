@@ -59,6 +59,8 @@ type ModRecord = {
   forbearanceEndDate: Date | null;
   pdfUrl: string | null;
   pdfGeneratedAt: Date | null;
+  expiresAt: Date | null;
+  autoRejectedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -96,6 +98,12 @@ const STATUS_ICONS: Record<ModStatus, React.ReactNode> = {
   withdrawn: <AlertCircle className="h-3 w-3" />,
 };
 
+// ─── Expiry warning helper ────────────────────────────────────────────────────
+function isExpiringSoon(expiresAt: Date | null, status: string): boolean {
+  if (status !== "pending" || !expiresAt) return false;
+  const msLeft = new Date(expiresAt).getTime() - Date.now();
+  return msLeft > 0 && msLeft < 3 * 24 * 60 * 60 * 1000; // within 3 days
+}
 // ─── Create Modification Dialog ───────────────────────────────────────────────
 
 function CreateModificationDialog({
@@ -760,12 +768,20 @@ export default function LoanModifications() {
                       <span className="text-green-700 text-xs font-medium">→ {mod.newValue}</span>
                     </TableCell>
                     <TableCell>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}
-                      >
-                        {STATUS_ICONS[status]}
-                        {status.charAt(0).toUpperCase() + status.slice(1)}
-                      </span>
+                      <div className="flex flex-col gap-1">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}
+                        >
+                          {STATUS_ICONS[status]}
+                          {status.charAt(0).toUpperCase() + status.slice(1)}
+                        </span>
+                        {isExpiringSoon(mod.expiresAt, status) && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">
+                            <AlertTriangle className="h-3 w-3" />
+                            Expiring soon
+                          </span>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell className="text-sm">{mod.requestedBy}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">

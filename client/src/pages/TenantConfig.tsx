@@ -454,7 +454,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30" });
   const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
@@ -507,6 +507,7 @@ export default function TenantConfig() {
       setSlaForm({
         overdueThresholdDays: settings.overdueThresholdDays != null ? String(settings.overdueThresholdDays) : "1",
         maturityAlertDays: settings.maturityAlertDays != null ? String(settings.maturityAlertDays) : "30",
+        modificationExpiryDays: settings.modificationExpiryDays != null ? String(settings.modificationExpiryDays) : "30",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -629,6 +630,12 @@ export default function TenantConfig() {
     updateSettings.mutate({
       tenantId,
       overdueThresholdDays: slaForm.overdueThresholdDays !== "" ? Number(slaForm.overdueThresholdDays) : undefined,
+    });
+  };
+  const saveModificationExpirySettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      modificationExpiryDays: slaForm.modificationExpiryDays !== "" ? Number(slaForm.modificationExpiryDays) : undefined,
     });
   };
   const saveFeeReminderTemplate = () => {
@@ -2094,6 +2101,32 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save SLA Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Loan Modification Expiry ─────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-500" />
+                  Loan Modification Expiry
+                </CardTitle>
+                <CardDescription>Pending modification requests older than this many days are automatically rejected by the nightly job, keeping the queue clean.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>Expiry Window (days)</Label>
+                  <p className="text-xs text-muted-foreground">Pending requests will be auto-rejected after this many days if not actioned. Default is 30 days. Set to a higher value (e.g. 60) for complex modification types like forbearance.</p>
+                  <Input
+                    type="number" min={1} max={365} step={1} placeholder="e.g. 30" className="max-w-[160px]"
+                    value={slaForm.modificationExpiryDays}
+                    onChange={e => setSlaForm(f => ({ ...f, modificationExpiryDays: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveModificationExpirySettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Expiry Settings</>}
                   </Button>
                 </div>
               </CardContent>

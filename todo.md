@@ -3385,3 +3385,18 @@
 - [x] Add getModifications and getModificationHistory procedures to borrower router
 - [x] Add Modifications tab to BorrowerPortal with BorrowerModificationsSection component
 - [x] Add rejection reason required text area in approval drawer (blocks submission when empty)
+
+## Enhancement: Configurable Expiry, Borrower Requests, Expiry Badge (v4)
+- [ ] Backend: expose modificationExpiryDays in updateTenantSettings procedure
+- [ ] Backend: add submitModificationRequest procedure to borrower router
+- [ ] Frontend: add modificationExpiryDays field in Tenant Settings UI
+- [ ] Frontend: add "Request Modification" form in borrower portal Modifications tab
+- [ ] Frontend: add expiry warning amber badge on LoanModifications list page (within 3 days)
+
+## Enhancement: Configurable Expiry, Borrower Request Form, Expiry Warning Badge
+- [x] Add modificationExpiryDays to tenantSettings schema and updateSettings procedure
+- [x] Add expiresAt and autoRejectedAt to loanModifications schema
+- [x] Add submitModificationRequest procedure to borrower router
+- [x] Add modificationExpiryDays field to Tenant Settings UI (SLA section)
+- [x] Add Request Modification dialog form to borrower portal Modifications tab
+- [x] Add expiry warning amber badge to LoanModifications list page

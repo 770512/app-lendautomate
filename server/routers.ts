@@ -723,6 +723,8 @@ const tenantsRouter = router({
       overdueThresholdDays: z.number().int().min(1).max(365).optional(),
       // Maturity Alert
       maturityAlertDays: z.number().int().min(1).max(365).optional(),
+      // Loan Modification Expiry
+      modificationExpiryDays: z.number().int().min(1).max(365).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
@@ -752,6 +754,7 @@ const tenantsRouter = router({
         ...(feeReminderIntervalDays !== undefined ? { feeReminderIntervalDays } : {}),
         ...(input.overdueThresholdDays !== undefined ? { overdueThresholdDays: input.overdueThresholdDays } : {}),
         ...(input.maturityAlertDays !== undefined ? { maturityAlertDays: input.maturityAlertDays } : {}),
+        ...(input.modificationExpiryDays !== undefined ? { modificationExpiryDays: input.modificationExpiryDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

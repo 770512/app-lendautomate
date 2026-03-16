@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import { io, Socket } from "socket.io-client";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -21,8 +21,11 @@ import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
   Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap, TrendingUp,
-  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit,
+  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit, Plus, Loader2,
 } from "lucide-react";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
 import { useHelpTemplate } from "@/hooks/useHelpTemplate";
 import { HelpSection } from "@/components/HelpSection";
 import { Bar, BarChart, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
@@ -1091,8 +1094,25 @@ const MOD_TYPE_LABELS_B: Record<string, string> = {
 };
 
 function BorrowerModificationsSection({ token }: { token: string }) {
+  const utils = trpc.useUtils();
   const { data: mods = [], isLoading } = trpc.borrower.getModifications.useQuery({ token });
   const { data: history = [] } = trpc.borrower.getModificationHistory.useQuery({ token });
+  const [open, setOpen] = React.useState(false);
+  const [form, setForm] = React.useState({
+    modType: "rate_change" as "rate_change" | "term_extension" | "principal_adjustment" | "forbearance" | "other",
+    fieldName: "",
+    oldValue: "",
+    newValue: "",
+    effectiveDate: "",
+    reason: "",
+  });
+  const submitMod = trpc.borrower.submitModificationRequest.useMutation({
+    onSuccess: () => {
+      setOpen(false);
+      setForm({ modType: "rate_change", fieldName: "", oldValue: "", newValue: "", effectiveDate: "", reason: "" });
+      void utils.borrower.getModifications.invalidate({ token });
+    },
+  });
 
   if (isLoading) {
     return (
@@ -1107,9 +1127,102 @@ function BorrowerModificationsSection({ token }: { token: string }) {
       {/* ── Active / Recent Modification Requests ── */}
       <Card className="bg-slate-800/60 border-slate-700">
         <CardHeader className="pb-2">
-          <CardTitle className="text-white text-base flex items-center gap-2">
-            <FileEdit className="h-4 w-4 text-amber-400" /> Loan Modification Requests
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-white text-base flex items-center gap-2">
+              <FileEdit className="h-4 w-4 text-amber-400" /> Loan Modification Requests
+            </CardTitle>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" className="bg-teal-600 hover:bg-teal-700 text-white gap-1.5">
+                  <Plus className="h-3.5 w-3.5" /> Request Modification
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
+                <DialogHeader>
+                  <DialogTitle className="text-white">Request a Loan Modification</DialogTitle>
+                  <DialogDescription className="text-slate-400">Submit a modification request to your lender. They will review and respond within the agreed SLA window.</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Modification Type</Label>
+                    <Select value={form.modType} onValueChange={v => setForm(f => ({ ...f, modType: v as typeof f.modType }))}>
+                      <SelectTrigger className="bg-slate-800 border-slate-600 text-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-slate-800 border-slate-600">
+                        <SelectItem value="rate_change">Rate Change</SelectItem>
+                        <SelectItem value="term_extension">Term Extension</SelectItem>
+                        <SelectItem value="principal_adjustment">Principal Adjustment</SelectItem>
+                        <SelectItem value="forbearance">Forbearance</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Field / Parameter Being Changed</Label>
+                    <Input
+                      placeholder="e.g. Interest Rate, Loan Term, Monthly Payment"
+                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                      value={form.fieldName}
+                      onChange={e => setForm(f => ({ ...f, fieldName: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-300">Current Value</Label>
+                      <Input
+                        placeholder="e.g. 8.5%"
+                        className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                        value={form.oldValue}
+                        onChange={e => setForm(f => ({ ...f, oldValue: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label className="text-slate-300">Requested Value</Label>
+                      <Input
+                        placeholder="e.g. 7.0%"
+                        className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                        value={form.newValue}
+                        onChange={e => setForm(f => ({ ...f, newValue: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Requested Effective Date (optional)</Label>
+                    <Input
+                      type="date"
+                      className="bg-slate-800 border-slate-600 text-white"
+                      value={form.effectiveDate}
+                      onChange={e => setForm(f => ({ ...f, effectiveDate: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Reason / Supporting Notes (optional)</Label>
+                    <Textarea
+                      rows={3}
+                      placeholder="Explain why you are requesting this modification..."
+                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500 resize-none"
+                      value={form.reason}
+                      onChange={e => setForm(f => ({ ...f, reason: e.target.value }))}
+                    />
+                  </div>
+                  {submitMod.error && (
+                    <p className="text-red-400 text-sm">{submitMod.error.message}</p>
+                  )}
+                </div>
+                <DialogFooter>
+                  <Button variant="ghost" className="text-slate-400 hover:text-white" onClick={() => setOpen(false)}>Cancel</Button>
+                  <Button
+                    className="bg-teal-600 hover:bg-teal-700 text-white"
+                    disabled={submitMod.isPending || !form.fieldName || !form.oldValue || !form.newValue}
+                    onClick={() => submitMod.mutate({ token, ...form })}
+                  >
+                    {submitMod.isPending ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Submitting...</> : "Submit Request"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
         </CardHeader>
         <CardContent>
           {mods.length === 0 ? (
