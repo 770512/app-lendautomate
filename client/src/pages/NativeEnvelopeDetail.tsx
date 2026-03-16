@@ -1,0 +1,286 @@
+/**
+ * NativeEnvelopeDetail — Detail view for a single native e-sign envelope.
+ * Route: /native-esign/:id
+ */
+import { useParams } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
+import {
+  CheckCircle,
+  Clock,
+  Send,
+  XCircle,
+  PenLine,
+  FileCheck,
+  User,
+  Download,
+  ArrowLeft,
+} from "lucide-react";
+import { Link } from "wouter";
+import { toast } from "sonner";
+
+const STATUS_CONFIG: Record<
+  string,
+  { label: string; color: string; icon: React.ReactNode }
+> = {
+  draft: { label: "Draft", color: "bg-slate-100 text-slate-700", icon: <Clock className="w-3.5 h-3.5" /> },
+  sent: { label: "Sent", color: "bg-blue-100 text-blue-700", icon: <Send className="w-3.5 h-3.5" /> },
+  in_progress: { label: "In Progress", color: "bg-amber-100 text-amber-700", icon: <PenLine className="w-3.5 h-3.5" /> },
+  completed: { label: "Completed", color: "bg-emerald-100 text-emerald-700", icon: <CheckCircle className="w-3.5 h-3.5" /> },
+  voided: { label: "Voided", color: "bg-red-100 text-red-700", icon: <XCircle className="w-3.5 h-3.5" /> },
+};
+
+const SIGNER_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  pending: { label: "Pending", color: "bg-slate-100 text-slate-600" },
+  sent: { label: "Sent", color: "bg-blue-100 text-blue-700" },
+  viewed: { label: "Viewed", color: "bg-amber-100 text-amber-700" },
+  signed: { label: "Signed", color: "bg-emerald-100 text-emerald-700" },
+  declined: { label: "Declined", color: "bg-red-100 text-red-700" },
+};
+
+export default function NativeEnvelopeDetail() {
+  const { id } = useParams<{ id: string }>();
+  const envelopeId = parseInt(id ?? "0", 10);
+
+  const { data, isLoading, error, refetch } = trpc.nativeEsign.getEnvelope.useQuery(
+    { id: envelopeId },
+    { enabled: envelopeId > 0 }
+  );
+
+  const sendMutation = trpc.nativeEsign.sendEnvelope.useMutation({
+    onSuccess: () => {
+      toast.success("Envelope sent to all signers!");
+      refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const voidMutation = trpc.nativeEsign.voidEnvelope.useMutation({
+    onSuccess: () => {
+      toast.success("Envelope voided.");
+      refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="p-6 flex items-center justify-center py-20">
+        <div className="text-center space-y-3">
+          <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-muted-foreground text-sm">Loading envelope…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="p-6">
+        <p className="text-destructive">{error?.message ?? "Envelope not found."}</p>
+      </div>
+    );
+  }
+
+  const statusCfg = STATUS_CONFIG[data.status] ?? STATUS_CONFIG.draft;
+
+  return (
+    <div className="p-6 space-y-6 max-w-4xl">
+      {/* Back + Header */}
+      <div className="flex items-start justify-between">
+        <div className="space-y-1">
+          <Link href="/native-esign">
+            <button className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2">
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Envelopes
+            </button>
+          </Link>
+          <h1 className="text-xl font-bold">{data.title}</h1>
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${statusCfg.color}`}>
+              {statusCfg.icon}
+              {statusCfg.label}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              Created {new Date(data.createdAt).toLocaleDateString()}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          {data.status === "draft" && (
+            <Button
+              onClick={() => sendMutation.mutate({ id: envelopeId, origin: window.location.origin })}
+              disabled={sendMutation.isPending}
+              className="gap-2"
+            >
+              <Send className="w-4 h-4" />
+              {sendMutation.isPending ? "Sending…" : "Send Envelope"}
+            </Button>
+          )}
+          {(data.status === "sent" || data.status === "in_progress") && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                if (confirm("Are you sure you want to void this envelope?")) {
+                  voidMutation.mutate({ id: envelopeId, reason: "Voided by sender" });
+                }
+              }}
+              disabled={voidMutation.isPending}
+            >
+              <XCircle className="w-4 h-4 mr-1" />
+              Void
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Certificate of Completion */}
+      {data.status === "completed" && data.certificateUrl && (
+        <Card className="border-emerald-200 bg-emerald-50">
+          <CardContent className="pt-4 pb-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <CheckCircle className="w-6 h-6 text-emerald-600" />
+              <div>
+                <p className="font-medium text-emerald-800 text-sm">All parties have signed</p>
+                <p className="text-xs text-emerald-600">
+                  Completed {data.completedAt ? new Date(data.completedAt).toLocaleString() : ""}
+                </p>
+              </div>
+            </div>
+            <a
+              href={data.certificateUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-sm text-emerald-700 font-medium hover:underline"
+            >
+              <Download className="w-4 h-4" />
+              Certificate of Completion
+            </a>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Signers list */}
+        <div className="md:col-span-2 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <User className="w-4 h-4" />
+                Signers ({data.signers.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0 space-y-3">
+              {data.signers.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No signers added.</p>
+              ) : (
+                data.signers.map((signer, i) => {
+                  const signerCfg = SIGNER_STATUS_CONFIG[signer.status] ?? SIGNER_STATUS_CONFIG.pending;
+                  return (
+                    <div key={signer.id}>
+                      {i > 0 && <Separator className="my-3" />}
+                      <div className="flex items-center gap-3">
+                        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs shrink-0">
+                          {signer.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm truncate">{signer.name}</p>
+                          <p className="text-xs text-muted-foreground truncate">{signer.email}</p>
+                          {signer.signedAt && (
+                            <p className="text-xs text-emerald-600 mt-0.5">
+                              Signed {new Date(signer.signedAt).toLocaleString()}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge variant="outline" className="text-xs capitalize">{signer.role}</Badge>
+                          <span className={`inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full ${signerCfg.color}`}>
+                            {signerCfg.label}
+                          </span>
+                        </div>
+                      </div>
+                      {signer.signatureDataUrl && (
+                        <div className="mt-2 ml-11">
+                          <p className="text-xs text-muted-foreground mb-1">Captured signature:</p>
+                          <img
+                            src={signer.signatureDataUrl}
+                            alt="Captured signature"
+                            className="h-12 border rounded bg-white object-contain"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Documents */}
+          {data.documentUrls && (data.documentUrls as Array<{ name: string; url: string }>).length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <FileCheck className="w-4 h-4" />
+                  Documents
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0 space-y-2">
+                {(data.documentUrls as Array<{ name: string; url: string }>).map((doc, i) => (
+                  <a
+                    key={i}
+                    href={doc.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 text-sm text-primary hover:underline"
+                  >
+                    <FileCheck className="w-4 h-4 shrink-0" />
+                    {doc.name}
+                  </a>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Audit trail */}
+        <div>
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Audit Trail</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-0">
+              {data.auditEvents.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No events yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {data.auditEvents.map((event) => (
+                    <div key={event.id} className="flex gap-2">
+                      <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+                      <div>
+                        <p className="text-xs font-medium capitalize">
+                          {event.eventType.replace(/_/g, " ")}
+                        </p>
+                        {event.description && (
+                          <p className="text-xs text-muted-foreground">{event.description}</p>
+                        )}
+                        <p className="text-xs text-muted-foreground/60">
+                          {new Date(event.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

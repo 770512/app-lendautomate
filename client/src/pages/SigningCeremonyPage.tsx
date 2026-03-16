@@ -1,0 +1,361 @@
+/**
+ * SigningCeremonyPage — Public, token-gated signing ceremony.
+ * Route: /sign/:token
+ *
+ * Flow:
+ *  1. Load signing session via getSigningSession (public procedure)
+ *  2. Signer draws signature on HTML5 canvas
+ *  3. captureSignature saves the data URL
+ *  4. completeSigning marks signer as done; if all signed → shows certificate link
+ */
+import { useRef, useEffect, useState, useCallback } from "react";
+import { useParams } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { CheckCircle, RotateCcw, PenLine, FileCheck, AlertTriangle } from "lucide-react";
+import { toast } from "sonner";
+
+// ─── Canvas Signature Pad ────────────────────────────────────────────────────
+
+function SignaturePad({
+  onCapture,
+  onClear,
+  label = "Draw your signature",
+}: {
+  onCapture: (dataUrl: string) => void;
+  onClear: () => void;
+  label?: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const isDrawing = useRef(false);
+  const lastPos = useRef<{ x: number; y: number } | null>(null);
+  const [hasSignature, setHasSignature] = useState(false);
+
+  const getPos = (e: MouseEvent | TouchEvent, canvas: HTMLCanvasElement) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    if ("touches" in e) {
+      return {
+        x: (e.touches[0].clientX - rect.left) * scaleX,
+        y: (e.touches[0].clientY - rect.top) * scaleY,
+      };
+    }
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  };
+
+  const startDrawing = useCallback((e: MouseEvent | TouchEvent) => {
+    e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    isDrawing.current = true;
+    lastPos.current = getPos(e, canvas);
+  }, []);
+
+  const draw = useCallback((e: MouseEvent | TouchEvent) => {
+    e.preventDefault();
+    if (!isDrawing.current) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const pos = getPos(e, canvas);
+    ctx.beginPath();
+    ctx.moveTo(lastPos.current!.x, lastPos.current!.y);
+    ctx.lineTo(pos.x, pos.y);
+    ctx.strokeStyle = "#1e3a5f";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    lastPos.current = pos;
+    setHasSignature(true);
+  }, []);
+
+  const stopDrawing = useCallback(() => {
+    if (!isDrawing.current) return;
+    isDrawing.current = false;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    onCapture(canvas.toDataURL("image/png"));
+  }, [onCapture]);
+
+  const handleClear = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasSignature(false);
+    onClear();
+  }, [onClear]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.addEventListener("mousedown", startDrawing);
+    canvas.addEventListener("mousemove", draw);
+    canvas.addEventListener("mouseup", stopDrawing);
+    canvas.addEventListener("mouseleave", stopDrawing);
+    canvas.addEventListener("touchstart", startDrawing, { passive: false });
+    canvas.addEventListener("touchmove", draw, { passive: false });
+    canvas.addEventListener("touchend", stopDrawing);
+    return () => {
+      canvas.removeEventListener("mousedown", startDrawing);
+      canvas.removeEventListener("mousemove", draw);
+      canvas.removeEventListener("mouseup", stopDrawing);
+      canvas.removeEventListener("mouseleave", stopDrawing);
+      canvas.removeEventListener("touchstart", startDrawing);
+      canvas.removeEventListener("touchmove", draw);
+      canvas.removeEventListener("touchend", stopDrawing);
+    };
+  }, [startDrawing, draw, stopDrawing]);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-medium text-muted-foreground">{label}</p>
+      <div className="relative border-2 border-dashed border-border rounded-lg bg-white overflow-hidden">
+        <canvas
+          ref={canvasRef}
+          width={600}
+          height={180}
+          className="w-full touch-none cursor-crosshair block"
+          style={{ height: "180px" }}
+        />
+        {!hasSignature && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <p className="text-muted-foreground/40 text-sm select-none">Sign here</p>
+          </div>
+        )}
+      </div>
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={handleClear}
+          className="text-muted-foreground gap-1"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          Clear
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Page ───────────────────────────────────────────────────────────────
+
+export default function SigningCeremonyPage() {
+  const { token: signerToken } = useParams<{ token: string }>();
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [isComplete, setIsComplete] = useState(false);
+  const [certificateUrl, setCertificateUrl] = useState<string | null>(null);
+
+  const { data: session, isLoading, error } = trpc.nativeEsign.getSigningSession.useQuery(
+    { signerToken: signerToken ?? "" },
+    { enabled: !!signerToken, retry: false }
+  );
+
+  const captureMutation = trpc.nativeEsign.captureSignature.useMutation();
+  const completeMutation = trpc.nativeEsign.completeSigning.useMutation();
+
+  const handleSign = async () => {
+    if (!signatureDataUrl) {
+      toast.error("Please draw your signature before submitting.");
+      return;
+    }
+    if (!signerToken) return;
+
+    try {
+      await captureMutation.mutateAsync({
+        signerToken,
+        signatureDataUrl,
+        ipAddress: undefined,
+        userAgent: navigator.userAgent,
+      });
+
+      const result = await completeMutation.mutateAsync({
+        signerToken,
+        userAgent: navigator.userAgent,
+      });
+
+      setIsComplete(true);
+      if (result.certificateUrl) setCertificateUrl(result.certificateUrl);
+      toast.success("Document signed successfully!");
+    } catch (err: unknown) {
+      toast.error((err as Error)?.message ?? "Signing failed. Please try again.");
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-muted-foreground text-sm">Loading signing session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !session) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full">
+          <CardContent className="pt-8 pb-8 text-center space-y-3">
+            <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
+            <h2 className="font-semibold text-lg">Invalid or Expired Link</h2>
+            <p className="text-muted-foreground text-sm">
+              {error?.message ?? "This signing link is not valid. Please contact the sender."}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (session.alreadySigned || isComplete) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <Card className="max-w-md w-full">
+          <CardContent className="pt-10 pb-10 text-center space-y-4">
+            <CheckCircle className="w-14 h-14 text-emerald-500 mx-auto" />
+            <h2 className="font-semibold text-xl">Document Signed</h2>
+            <p className="text-muted-foreground text-sm">
+              {session.alreadySigned
+                ? "You have already signed this document."
+                : "Your signature has been captured. Thank you!"}
+            </p>
+            {(certificateUrl || session.envelope?.certificateUrl) && (
+              <a
+                href={certificateUrl ?? session.envelope?.certificateUrl ?? "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-primary text-sm underline"
+              >
+                <FileCheck className="w-4 h-4" />
+                Download Certificate of Completion
+              </a>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const { signer, envelope } = session;
+
+  return (
+    <div className="min-h-screen bg-slate-50 py-8 px-4">
+      <div className="max-w-2xl mx-auto space-y-6">
+        {/* Header */}
+        <div className="text-center space-y-1">
+          <div className="flex items-center justify-center gap-2 mb-3">
+            <PenLine className="w-6 h-6 text-primary" />
+            <span className="font-bold text-lg text-primary">Native e-Sign</span>
+          </div>
+          <h1 className="text-2xl font-bold">{envelope.title}</h1>
+          {envelope.message && (
+            <p className="text-muted-foreground text-sm mt-1">{envelope.message}</p>
+          )}
+        </div>
+
+        {/* Signer info */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Signing as</CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm">
+                {signer.name.charAt(0).toUpperCase()}
+              </div>
+              <div>
+                <p className="font-medium text-sm">{signer.name}</p>
+                <p className="text-xs text-muted-foreground">{signer.email}</p>
+              </div>
+              <Badge variant="outline" className="ml-auto capitalize">{signer.role}</Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Documents */}
+        {envelope.documentUrls && (envelope.documentUrls as Array<{ name: string; url: string }>).length > 0 && (
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Documents to Review</CardTitle>
+              <CardDescription className="text-xs">Please review all documents before signing.</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0 space-y-2">
+              {(envelope.documentUrls as Array<{ name: string; url: string }>).map((doc, i) => (
+                <a
+                  key={i}
+                  href={doc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 text-sm text-primary hover:underline"
+                >
+                  <FileCheck className="w-4 h-4 shrink-0" />
+                  {doc.name}
+                </a>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Signature capture */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Your Signature</CardTitle>
+            <CardDescription className="text-xs">
+              Draw your signature in the box below using your mouse or finger.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0 space-y-4">
+            <SignaturePad
+              onCapture={(dataUrl) => setSignatureDataUrl(dataUrl)}
+              onClear={() => setSignatureDataUrl(null)}
+            />
+
+            <Separator />
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              By clicking <strong>Sign Document</strong>, I agree that my electronic signature is the legal equivalent
+              of my manual signature on this document. I consent to be legally bound by this document's terms.
+            </p>
+
+            <Button
+              className="w-full gap-2"
+              size="lg"
+              onClick={handleSign}
+              disabled={!signatureDataUrl || captureMutation.isPending || completeMutation.isPending}
+            >
+              {(captureMutation.isPending || completeMutation.isPending) ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  Signing…
+                </>
+              ) : (
+                <>
+                  <PenLine className="w-4 h-4" />
+                  Sign Document
+                </>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <p className="text-center text-xs text-muted-foreground pb-4">
+          Secured by Native e-Sign · Your IP address and timestamp are recorded for audit purposes.
+        </p>
+      </div>
+    </div>
+  );
+}

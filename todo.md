@@ -3427,3 +3427,17 @@
 - [x] Backend: send email to all participants when a document is uploaded (uploadDocument)
 - [x] Backend: send email to all participants when room status changes (updateRoomStatus)
 - [x] Tests: write sprint-syndication-enhancements.test.ts with all TDD tests
+
+## Native e-Signature Sprint 1 [COMPLETED]
+- [x] Schema: native_envelopes, native_signers, native_signature_fields, native_audit_events tables
+- [x] Migration applied via webdev_execute_sql
+- [x] Backend: createEnvelope, getEnvelope, listEnvelopes procedures
+- [x] Backend: getSigningSession (public), captureSignature, completeSigning procedures
+- [x] Backend: sendEnvelope, voidEnvelope procedures with email notifications
+- [x] Certificate of completion generation on all-signed
+- [x] Frontend: SigningCeremonyPage with HTML5 canvas signature pad (/sign/:token)
+- [x] Frontend: NativeEnvelopesList page (/native-esign)
+- [x] Frontend: NativeEnvelopeDetail page with signers, audit trail, certificate download (/native-esign/:id)
+- [x] AppLayout sidebar: Native E-Sign nav item under Origination
+- [x] App.tsx: all three routes registered
+- [x] 60 TDD tests all passing

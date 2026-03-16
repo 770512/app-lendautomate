@@ -3910,3 +3910,111 @@ export const modificationHistory = mysqlTable("modification_history", {
 ]);
 export type ModificationHistory = typeof modificationHistory.$inferSelect;
 export type InsertModificationHistory = typeof modificationHistory.$inferInsert;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NATIVE E-SIGNATURE (Sprint 1)
+// In-app signature capture, signing ceremony, certificate of completion
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const nativeEnvelopes = mysqlTable("native_envelopes", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").references(() => deals.id),
+  loanId: int("loanId").references(() => loans.id),
+  title: varchar("title", { length: 500 }).notNull(),
+  message: text("message"),
+  status: mysqlEnum("status", ["draft", "sent", "in_progress", "completed", "voided"])
+    .default("draft").notNull(),
+  signingToken: varchar("signingToken", { length: 128 }).notNull(),
+  certificateUrl: text("certificateUrl"),
+  documentUrls: json("documentUrls").notNull().$type<Array<{ name: string; s3Key?: string; url: string }>>(),
+  completedAt: timestamp("completedAt"),
+  voidedAt: timestamp("voidedAt"),
+  voidReason: text("voidReason"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_native_env_tenantId").on(t.tenantId),
+  index("idx_native_env_dealId").on(t.dealId),
+  index("idx_native_env_loanId").on(t.loanId),
+  index("idx_native_env_status").on(t.status),
+  index("idx_native_env_token").on(t.signingToken),
+]);
+export type NativeEnvelope = typeof nativeEnvelopes.$inferSelect;
+export type InsertNativeEnvelope = typeof nativeEnvelopes.$inferInsert;
+
+export const nativeSigners = mysqlTable("native_signers", {
+  id: int("id").autoincrement().primaryKey(),
+  envelopeId: int("envelopeId").notNull().references(() => nativeEnvelopes.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  email: varchar("email", { length: 255 }).notNull(),
+  role: varchar("role", { length: 100 }).default("signer").notNull(),
+  signingOrder: int("signingOrder").default(1).notNull(),
+  status: mysqlEnum("status", ["pending", "sent", "viewed", "signed", "declined"])
+    .default("pending").notNull(),
+  signerToken: varchar("signerToken", { length: 128 }).notNull(),
+  signatureDataUrl: text("signatureDataUrl"),
+  initialsDataUrl: text("initialsDataUrl"),
+  signedAt: timestamp("signedAt"),
+  declinedAt: timestamp("declinedAt"),
+  declineReason: text("declineReason"),
+  ipAddress: varchar("ipAddress", { length: 64 }),
+  userAgent: text("userAgent"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_native_signer_envelopeId").on(t.envelopeId),
+  index("idx_native_signer_tenantId").on(t.tenantId),
+  index("idx_native_signer_token").on(t.signerToken),
+  index("idx_native_signer_status").on(t.status),
+]);
+export type NativeSigner = typeof nativeSigners.$inferSelect;
+export type InsertNativeSigner = typeof nativeSigners.$inferInsert;
+
+export const nativeSignatureFields = mysqlTable("native_signature_fields", {
+  id: int("id").autoincrement().primaryKey(),
+  envelopeId: int("envelopeId").notNull().references(() => nativeEnvelopes.id),
+  signerId: int("signerId").references(() => nativeSigners.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fieldType: mysqlEnum("fieldType", ["signature", "initials", "date", "text", "checkbox"]).notNull(),
+  pageNumber: int("pageNumber").default(1).notNull(),
+  xPos: decimal("xPos", { precision: 7, scale: 4 }).notNull(),
+  yPos: decimal("yPos", { precision: 7, scale: 4 }).notNull(),
+  width: decimal("width", { precision: 7, scale: 4 }).notNull(),
+  height: decimal("height", { precision: 7, scale: 4 }).notNull(),
+  value: text("value"),
+  required: boolean("required").default(true).notNull(),
+  completedAt: timestamp("completedAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_native_field_envelopeId").on(t.envelopeId),
+  index("idx_native_field_signerId").on(t.signerId),
+  index("idx_native_field_tenantId").on(t.tenantId),
+]);
+export type NativeSignatureField = typeof nativeSignatureFields.$inferSelect;
+export type InsertNativeSignatureField = typeof nativeSignatureFields.$inferInsert;
+
+export const nativeAuditEvents = mysqlTable("native_audit_events", {
+  id: int("id").autoincrement().primaryKey(),
+  envelopeId: int("envelopeId").notNull().references(() => nativeEnvelopes.id),
+  signerId: int("signerId").references(() => nativeSigners.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  eventType: mysqlEnum("eventType", [
+    "envelope_created", "envelope_sent", "signer_viewed", "signer_signed",
+    "signer_declined", "field_completed", "envelope_completed",
+    "envelope_voided", "certificate_generated",
+  ]).notNull(),
+  description: text("description"),
+  ipAddress: varchar("ipAddress", { length: 64 }),
+  userAgent: text("userAgent"),
+  metadata: json("metadata").$type<Record<string, unknown>>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_native_audit_envelopeId").on(t.envelopeId),
+  index("idx_native_audit_tenantId").on(t.tenantId),
+  index("idx_native_audit_signerId").on(t.signerId),
+]);
+export type NativeAuditEvent = typeof nativeAuditEvents.$inferSelect;
+export type InsertNativeAuditEvent = typeof nativeAuditEvents.$inferInsert;

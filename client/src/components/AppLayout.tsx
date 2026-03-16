@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
@@ -60,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Fee Analytics", href: "/fee-analytics", icon: DollarSign, productKey: "deals" },
       { label: "Copilot Search", href: "/copilot-search", icon: Search, productKey: "deals" },
       { label: "Syndication Rooms", href: "/syndication", icon: Share2, productKey: "syndication" },
+      { label: "Native E-Sign", href: "/native-esign", icon: PenLine, productKey: "deals" },
     ],
   },
   {
