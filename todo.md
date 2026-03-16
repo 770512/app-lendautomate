@@ -3496,3 +3496,24 @@
 - [x] Backend: sms.ts updated to accept DB-sourced credentials; sendOtp wired to getIntegrationValue
 - [x] Frontend: Load More pagination on NativeEnvelopesList (offset-based)
 - [x] Backend: searchEnvelopes returns hasMore flag for proper Load More pagination
+
+## Credit Bureau Pull Sprint 2 (Backend Tests + Production Hardening)
+- [ ] Write comprehensive vitest test suite: credit-bureau.test.ts
+- [ ] Fix dynamic imports in pullReport (move to static top-level imports)
+- [ ] Fix decryptValue usage: encryptedValue may be JSON-wrapped, use getIntegrationValue instead
+- [ ] Add rate limiting: max 1 pull per deal per 24h (configurable)
+- [ ] Add SSN masking validation: only store last-4 digits
+- [ ] Add audit log entry on every pull (who, when, provider, bureaus)
+- [ ] Harden callSoftPullSolutions: add timeout, retry on 5xx, structured error codes
+- [ ] Add deleteReport procedure (admin only, soft delete)
+- [ ] Run all tests and confirm 0 regressions
+
+## Credit Bureau Pull Sprint 2 (Backend Tests + Production Hardening)
+- [ ] Write comprehensive vitest test suite: credit-bureau.test.ts
+- [ ] Fix dynamic imports in pullReport (move to static top-level imports)
+- [ ] Fix decryptValue usage: use getIntegrationValue instead of raw decryptValue
+- [ ] Add rate limiting: max 1 pull per deal per 24h
+- [ ] Add SSN masking validation: only store last-4 digits
+- [ ] Harden callSoftPullSolutions: add timeout, retry on 5xx
+- [ ] Add deleteReport procedure (admin only, soft delete)
+- [ ] Run all tests and confirm 0 regressions

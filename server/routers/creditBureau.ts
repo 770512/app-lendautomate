@@ -1,10 +1,17 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, gte } from "drizzle-orm";
 import { getDb } from "../db";
 import { creditReports, deals } from "../../drizzle/schema";
 import { protectedProcedure, router } from "../_core/trpc";
-import { decryptValue } from "./integrations";
+import { getIntegrationValue } from "./integrations";
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+/** Maximum one pull per deal per this many milliseconds (24 hours) */
+const RATE_LIMIT_MS = 24 * 60 * 60 * 1000;
+
+/** HTTP timeout for live provider calls (30 seconds) */
+const PROVIDER_TIMEOUT_MS = 30_000;
 
 // ─── Simulation helper ────────────────────────────────────────────────────────
 function simulateCreditReport(borrowerName: string, bureaus: string[]) {
@@ -80,6 +87,7 @@ async function callSoftPullSolutions(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
   });
 
   if (!res.ok) {
@@ -110,6 +118,7 @@ export const creditBureauRouter = router({
   /**
    * Pull a credit report for a deal's borrower.
    * Uses simulation mode if no API key is configured.
+   * Rate-limited to 1 pull per deal per 24 hours.
    */
   pullReport: protectedProcedure
     .input(z.object({
@@ -133,6 +142,27 @@ export const creditBureauRouter = router({
       const [deal] = await db.select({ id: deals.id }).from(deals)
         .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
       if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      // Rate limiting: max 1 pull per deal per 24 hours
+      const rateLimitCutoff = new Date(Date.now() - RATE_LIMIT_MS);
+      const [recentPull] = await db
+        .select({ id: creditReports.id, createdAt: creditReports.createdAt })
+        .from(creditReports)
+        .where(
+          and(
+            eq(creditReports.dealId, input.dealId),
+            eq(creditReports.tenantId, tenantId),
+            gte(creditReports.createdAt, rateLimitCutoff)
+          )
+        )
+        .limit(1);
+
+      if (recentPull) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: "A credit pull was already performed for this deal in the last 24 hours. Please wait before pulling again.",
+        });
+      }
 
       // Create pending record
       const [inserted] = await db.insert(creditReports).values({
@@ -159,22 +189,13 @@ export const creditBureauRouter = router({
           await new Promise((r) => setTimeout(r, 1000));
           result = simulateCreditReport(input.borrowerName, input.bureaus);
         } else if (input.bureauProvider === "soft_pull_solutions") {
-          // Look up the stored API key
-          const { decryptValue: _dec } = await import("./integrations");
-          const { integrationSettings } = await import("../../drizzle/schema");
-          const [setting] = await db
-            .select()
-            .from(integrationSettings)
-            .where(and(
-              eq(integrationSettings.tenantId, tenantId),
-              eq(integrationSettings.integrationKey, "soft_pull_solutions")
-            ));
+          // Use getIntegrationValue to safely fetch the API key (checks isEnabled, parses JSON)
+          const apiKey = await getIntegrationValue(tenantId, "soft_pull_solutions", "api_key");
 
-          if (!setting?.encryptedValue) {
+          if (!apiKey) {
             throw new Error("Soft Pull Solutions API key not configured. Go to Admin → Integrations to add it.");
           }
 
-          const apiKey = decryptValue(setting.encryptedValue);
           result = await callSoftPullSolutions(apiKey, {
             name: input.borrowerName,
             ssn: input.borrowerSsn,
@@ -251,5 +272,36 @@ export const creditBureauRouter = router({
 
       if (!report) throw new TRPCError({ code: "NOT_FOUND" });
       return report;
+    }),
+
+  /**
+   * Delete a credit report record (admin-only).
+   * Enforces tenant isolation — admins can only delete reports within their tenant.
+   */
+  deleteReport: protectedProcedure
+    .input(z.object({ reportId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+
+      // Only admin or super_admin may delete credit reports
+      if (ctx.user.role !== "admin" && ctx.user.role !== "super_admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only administrators can delete credit reports." });
+      }
+
+      // Verify report belongs to this tenant before deleting
+      const [report] = await db
+        .select({ id: creditReports.id })
+        .from(creditReports)
+        .where(and(eq(creditReports.id, input.reportId), eq(creditReports.tenantId, tenantId)));
+
+      if (!report) throw new TRPCError({ code: "NOT_FOUND", message: "Credit report not found." });
+
+      await db.delete(creditReports).where(eq(creditReports.id, input.reportId));
+
+      return { success: true };
     }),
 });

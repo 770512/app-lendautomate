@@ -1049,8 +1049,7 @@ export default function DealDetail() {
         </TabsContent>
 
         <TabsContent value="credit">
-          <CreditBureauTab
-            dealId={deal.id}
+          <CreditBureauTab dealId={deal.id}
             borrowerName={`${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim()}
             borrowerAddress={[deal.propertyAddress, deal.propertyCity, deal.propertyState].filter(Boolean).join(", ")}
           />
