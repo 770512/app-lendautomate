@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `scheduled_report_deliveries` ADD `acknowledgedAt` timestamp;\nCREATE INDEX `idx_srd_scheduleId_sentAt` ON `scheduled_report_deliveries` (`scheduleId`,`sentAt`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `scheduled_report_deliveries` ADD `acknowledgedAt` timestamp;\nCREATE INDEX `idx_srd_scheduleId_sentAt` ON `scheduled_report_deliveries` (`scheduleId`,`sentAt`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2396
+}

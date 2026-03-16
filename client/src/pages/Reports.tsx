@@ -841,6 +841,10 @@ export default function Reports() {
     onSuccess: (r) => toast.success(`Test email sent to ${r.sentTo.join(", ")}`),
     onError: (e) => toast.error(e.message),
   });
+  const clearFailuresMutation = trpc.scheduledReports.clearFailures.useMutation({
+    onSuccess: () => { utils.scheduledReports.getRecentFailureCounts.invalidate(); toast.success("Failures cleared"); },
+    onError: (e) => toast.error(e.message),
+  });
 
   const totalFundNAV = useMemo(() => (fundsQ.data ?? []).reduce((s, f) => s + f.totalNav, 0), [fundsQ.data]);
   const kpis = kpisQ.data;
@@ -1971,10 +1975,18 @@ export default function Reports() {
                             }
                           </p>
                           {(failCounts[s.id] ?? 0) > 0 && (
-                            <p className="mt-1">
+                            <p className="mt-1 flex items-center gap-1.5">
                               <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
                                 {failCounts[s.id]} failed in last 7 days
                               </Badge>
+                              <Button
+                                size="sm" variant="ghost"
+                                className="h-5 text-[10px] px-1.5 py-0 text-muted-foreground hover:text-destructive"
+                                title="Acknowledge and dismiss failure badge"
+                                onClick={() => clearFailuresMutation.mutate({ scheduleId: s.id })}
+                              >
+                                Clear
+                              </Button>
                             </p>
                           )}
                         </div>

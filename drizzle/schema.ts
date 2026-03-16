@@ -2261,10 +2261,12 @@ export const scheduledReportDeliveries = mysqlTable("scheduled_report_deliveries
   rowCount: int("rowCount").default(0),
   errorMessage: text("errorMessage"),
   sentAt: timestamp("sentAt").defaultNow().notNull(),
+  acknowledgedAt: timestamp("acknowledgedAt"),
 }, (t) => [
   index("idx_srd_scheduleId").on(t.scheduleId),
   index("idx_srd_tenantId").on(t.tenantId),
   index("idx_srd_sentAt").on(t.sentAt),
+  index("idx_srd_scheduleId_sentAt").on(t.scheduleId, t.sentAt),
 ]);
 export type ScheduledReportDelivery = typeof scheduledReportDeliveries.$inferSelect;
 export type InsertScheduledReportDelivery = typeof scheduledReportDeliveries.$inferInsert;

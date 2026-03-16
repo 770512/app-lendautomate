@@ -3324,3 +3324,13 @@
 - [x] Cron failure path: wrap exportForTenant in try/catch, insert failure delivery record
 - [x] Resend button in Delivery History drawer (re-triggers runNow for the same schedule)
 - [x] Recent-failure badge on schedule card (count of failures in last 7 days)
+
+## Sprint: Delivery Monitoring Polish
+- [ ] Clear Failures action: acknowledgedAt column, clearFailures procedure, badge dismissal
+- [ ] Owner notification when schedule accumulates 3+ consecutive failures in cron
+- [x] DB index on scheduled_report_deliveries(schedule_id, sent_at) for query performance
+
+## Sprint: Delivery Monitoring Polish
+- [ ] Clear Failures action: acknowledgedAt column, clearFailures procedure, badge dismissal
+- [ ] Owner notification when schedule accumulates 3+ consecutive failures in cron
+- [x] DB index on scheduled_report_deliveries(schedule_id, sent_at) for query performance

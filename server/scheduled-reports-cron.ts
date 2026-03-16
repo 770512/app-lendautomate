@@ -8,6 +8,7 @@ import { and, eq, lte, or, isNull, gte, desc } from "drizzle-orm";
 import { getDb } from "./db";
 import { scheduledReports, brokerDealSubmissions, brokers, brokerages, constructionDraws, loans, deals, funds, scheduledReportDeliveries } from "../drizzle/schema";
 import { sendEmail } from "./_core/email";
+import { notifyOwner } from "./_core/notification";
 
 // ─── Status pill styles ──────────────────────────────────────────────────────
 const STATUS_PILL_STYLES: Record<string, { bg: string; color: string; border: string; label: string }> = {
@@ -436,6 +437,29 @@ async function runDueReports(): Promise<void> {
             rowCount: 0,
             errorMessage: e instanceof Error ? e.message : String(e),
           });
+          // Check for 3+ consecutive failures and notify owner
+          try {
+            const recentRows = await db
+              .select()
+              .from(scheduledReportDeliveries)
+              .where(
+                and(
+                  eq(scheduledReportDeliveries.scheduleId, report.id),
+                  eq(scheduledReportDeliveries.tenantId, report.tenantId)
+                )
+              )
+              .orderBy(desc(scheduledReportDeliveries.sentAt))
+              .limit(3);
+            const consecutiveFailures = recentRows.length === 3 && recentRows.every(r => r.status === "failure");
+            if (consecutiveFailures) {
+              await notifyOwner({
+                title: `Scheduled Report Alert: ${report.name}`,
+                content: `The scheduled report "${report.name}" has failed 3 consecutive times. Latest error: ${e instanceof Error ? e.message : String(e)}`,
+              });
+            }
+          } catch (notifyErr) {
+            console.error(`[ScheduledReports] Failed to send consecutive failure notification for report id=${report.id}:`, notifyErr);
+          }
         } catch (insertErr) {
           console.error(`[ScheduledReports] Failed to record delivery failure for report id=${report.id}:`, insertErr);
         }

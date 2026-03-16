@@ -3,7 +3,7 @@ import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { scheduledReports, scheduledReportDeliveries } from "../../drizzle/schema";
-import { eq, and, desc, gte } from "drizzle-orm";
+import { eq, and, desc, gte, isNull } from "drizzle-orm";
 import { runBrokerReport, runConstructionDrawsReport, runGenericReport } from "../scheduled-reports-cron";
 
 function computeNextRunAt(frequency: string, dayOfWeek?: number | null, dayOfMonth?: number | null): Date {
@@ -249,7 +249,8 @@ export const scheduledReportsRouter = router({
         and(
           eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
           eq(scheduledReportDeliveries.status, "failure"),
-          gte(scheduledReportDeliveries.sentAt, sevenDaysAgo)
+          gte(scheduledReportDeliveries.sentAt, sevenDaysAgo),
+          isNull(scheduledReportDeliveries.acknowledgedAt)
         )
       );
     // Aggregate by scheduleId
@@ -259,4 +260,26 @@ export const scheduledReportsRouter = router({
     }
     return counts;
   }),
+
+  // Mark all unacknowledged failure records for a schedule as acknowledged,
+  // dismissing the badge without deleting delivery history.
+  clearFailures: protectedProcedure
+    .input(z.object({ scheduleId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .update(scheduledReportDeliveries)
+        .set({ acknowledgedAt: new Date() })
+        .where(
+          and(
+            eq(scheduledReportDeliveries.scheduleId, input.scheduleId),
+            eq(scheduledReportDeliveries.tenantId, ctx.user.tenantId),
+            eq(scheduledReportDeliveries.status, "failure"),
+            isNull(scheduledReportDeliveries.acknowledgedAt)
+          )
+        );
+      return { success: true };
+    }),
 });
