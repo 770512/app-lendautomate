@@ -25,6 +25,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  LayoutTemplate,
 } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
@@ -79,6 +80,12 @@ export default function NativeEnvelopeDetail() {
     onSuccess: () => {
       toast.success("Envelope voided.");
       refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  const saveAsTemplateMutation = trpc.nativeEsign.saveAsTemplate.useMutation({
+    onSuccess: () => {
+      toast.success("Template saved! Find it in the Envelope Template Library.");
     },
     onError: (err) => toast.error(err.message),
   });
@@ -185,6 +192,31 @@ export default function NativeEnvelopeDetail() {
         </Card>
       )}
 
+      {/* Save as Template (completed envelopes only) */}
+      {data.status === "completed" && (
+        <div className="flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 text-muted-foreground"
+            onClick={() =>
+              saveAsTemplateMutation.mutate({
+                envelopeId: data.id,
+                name: data.title,
+                description: data.message ?? undefined,
+              })
+            }
+            disabled={saveAsTemplateMutation.isPending}
+          >
+            {saveAsTemplateMutation.isPending ? (
+              <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <LayoutTemplate className="w-3.5 h-3.5" />
+            )}
+            Save as Template
+          </Button>
+        </div>
+      )}
       {/* ── Signature Field Placement (draft only) ─────────────────────────── */}
       {canPlaceFields && (
         <Card className="border-primary/30">

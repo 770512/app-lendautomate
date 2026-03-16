@@ -83,8 +83,27 @@ export default function CreateEnvelopePage() {
   // ─── tRPC mutations ────────────────────────────────────────────────────────
   const createEnvelope = trpc.nativeEsign.createEnvelope.useMutation();
   const uploadDocument = trpc.nativeEsign.uploadDocument.useMutation();
+  const removeDocument = trpc.nativeEsign.removeDocument.useMutation();
   const addSigner = trpc.nativeEsign.addSigner.useMutation();
   const sendEnvelope = trpc.nativeEsign.sendEnvelope.useMutation();
+
+  // ─── Remove uploaded document ──────────────────────────────────────────────
+  const handleRemoveDoc = useCallback(
+    async (fileKey: string) => {
+      if (!envelopeId) {
+        setUploadedDocs((prev) => prev.filter((d) => d.key !== fileKey));
+        return;
+      }
+      try {
+        await removeDocument.mutateAsync({ envelopeId, fileKey });
+        setUploadedDocs((prev) => prev.filter((d) => d.key !== fileKey));
+        toast.success("Document removed.");
+      } catch {
+        toast.error("Failed to remove document.");
+      }
+    },
+    [envelopeId, removeDocument]
+  );
 
   // ─── Validation ────────────────────────────────────────────────────────────
   const step1Valid = title.trim().length >= 1;
@@ -347,12 +366,17 @@ export default function CreateEnvelopePage() {
             {/* Uploaded docs list */}
             {uploadedDocs.length > 0 && (
               <div className="space-y-2">
-                <p className="text-sm font-medium text-foreground">Uploaded documents</p>
-                {uploadedDocs.map((doc) => (
+                <p className="text-sm font-medium text-foreground">
+                  Uploaded documents ({uploadedDocs.length})
+                </p>
+                {uploadedDocs.map((doc, idx) => (
                   <div
                     key={doc.key}
                     className="flex items-center gap-3 p-3 rounded-lg bg-muted/50"
                   >
+                    <span className="text-xs font-mono text-muted-foreground w-5 text-center">
+                      {idx + 1}
+                    </span>
                     <FileText className="w-4 h-4 text-primary flex-shrink-0" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -361,9 +385,25 @@ export default function CreateEnvelopePage() {
                       </p>
                     </div>
                     <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                      onClick={(e) => { e.stopPropagation(); handleRemoveDoc(doc.key); }}
+                      title="Remove document"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
                   </div>
                 ))}
               </div>
+            )}
+
+            {/* Allow uploading additional documents */}
+            {uploadedDocs.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                You can upload multiple documents. Click the area above to add more.
+              </p>
             )}
           </div>
         )}

@@ -20,9 +20,12 @@ import {
   nativeSigners,
   nativeSignatureFields,
   nativeAuditEvents,
+  envelopeTemplates,
+  envelopeTemplateFields,
   deals,
   loans,
   tenants,
+  users,
 } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
@@ -708,5 +711,263 @@ export const nativeEsignRouter = router({
         ))
         .orderBy(nativeSignatureFields.pageNumber, nativeSignatureFields.yPos);
       return fields;
+    }),
+
+  // ── 14. Remove document from envelope ────────────────────────────────────
+  removeDocument: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      fileKey: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      if (envelope.status !== "draft")
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Can only modify draft envelopes" });
+      const existing = (envelope.documentUrls as Array<{ name: string; url: string; key: string }>) ?? [];
+      const updated = existing.filter((doc) => doc.key !== input.fileKey);
+      await db.update(nativeEnvelopes)
+        .set({ documentUrls: updated, updatedAt: new Date() })
+        .where(eq(nativeEnvelopes.id, input.envelopeId));
+      return { success: true, remaining: updated.length };
+    }),
+
+  // ── 15. Reorder documents ─────────────────────────────────────────────────
+  reorderDocuments: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      orderedKeys: z.array(z.string()),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      const existing = (envelope.documentUrls as Array<{ name: string; url: string; key: string }>) ?? [];
+      const docMap = new Map(existing.map((d) => [d.key, d]));
+      const reordered = input.orderedKeys
+        .map((k) => docMap.get(k))
+        .filter(Boolean) as Array<{ name: string; url: string; key: string }>;
+      // Append any docs not in orderedKeys at the end
+      const inOrder = new Set(input.orderedKeys);
+      existing.filter((d) => !inOrder.has(d.key)).forEach((d) => reordered.push(d));
+      await db.update(nativeEnvelopes)
+        .set({ documentUrls: reordered, updatedAt: new Date() })
+        .where(eq(nativeEnvelopes.id, input.envelopeId));
+      return { success: true };
+    }),
+
+  // ── 16. Decline signing (with reason) ────────────────────────────────────
+  declineSigning: publicProcedure
+    .input(z.object({
+      signerToken: z.string().min(1),
+      reason: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [signer] = await db.select().from(nativeSigners)
+        .where(eq(nativeSigners.signerToken, input.signerToken))
+        .limit(1);
+      if (!signer) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid signing token" });
+      if (signer.status === "signed") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Document already signed" });
+      }
+      const declineReason = input.reason ?? "No reason provided";
+      await db.update(nativeSigners)
+        .set({ status: "declined", declinedAt: new Date(), declineReason })
+        .where(eq(nativeSigners.id, signer.id));
+      await logAuditEvent(db, {
+        envelopeId: signer.envelopeId,
+        signerId: signer.id,
+        tenantId: signer.tenantId,
+        eventType: "signer_declined",
+        description: `${signer.name} declined to sign. Reason: ${declineReason}`,
+        metadata: { declineReason },
+      });
+      // Email the envelope creator
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(eq(nativeEnvelopes.id, signer.envelopeId))
+        .limit(1);
+      if (envelope?.createdBy) {
+        const [creator] = await db.select().from(users)
+          .where(eq(users.id, envelope.createdBy))
+          .limit(1);
+        if (creator?.email) {
+          await sendEmail({
+            to: creator.email,
+            subject: `Signing declined: ${envelope.title}`,
+            html: `
+              <p>Hi ${creator.name ?? "there"},</p>
+              <p><strong>${signer.name}</strong> has declined to sign the document: <strong>${envelope.title}</strong>.</p>
+              <p><strong>Reason:</strong> ${declineReason}</p>
+              <p>You may need to void this envelope and resend with corrections.</p>
+            `,
+          });
+        }
+      }
+      return { success: true };
+    }),
+
+  // ── 17. Save envelope as template ────────────────────────────────────────
+  saveAsTemplate: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+      templateName: z.string().min(1).max(255),
+      description: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      // Collect signer roles
+      const signers = await db.select().from(nativeSigners)
+        .where(eq(nativeSigners.envelopeId, input.envelopeId));
+      const signerRoles = signers.map((s) => ({ role: s.role, label: s.role }));
+      // Insert template
+      const [tmpl] = await db.insert(envelopeTemplates).values({
+        tenantId,
+        name: input.templateName,
+        description: input.description ?? null,
+        signerRoles,
+        sourceEnvelopeId: input.envelopeId,
+        createdBy: ctx.user.id,
+      }).$returningId();
+      // Copy signature fields as template fields
+      const fields = await db.select().from(nativeSignatureFields)
+        .where(eq(nativeSignatureFields.envelopeId, input.envelopeId));
+      const signerRoleMap = new Map(signers.map((s) => [s.id, s.role]));
+      for (const field of fields) {
+        await db.insert(envelopeTemplateFields).values({
+          templateId: tmpl.id,
+          tenantId,
+          fieldType: field.fieldType,
+          signerRole: signerRoleMap.get(field.signerId ?? 0) ?? "signer",
+          pageNumber: field.pageNumber,
+          xPos: field.xPos,
+          yPos: field.yPos,
+          width: field.width ?? null,
+          height: field.height ?? null,
+          documentIndex: (field as any).documentIndex ?? 0,
+        });
+      }
+      return { success: true, templateId: tmpl.id, fieldCount: fields.length };
+    }),
+
+  // ── 18. List templates ────────────────────────────────────────────────────
+  listTemplates: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) return [];
+      const templates = await db.select().from(envelopeTemplates)
+        .where(eq(envelopeTemplates.tenantId, tenantId))
+        .orderBy(desc(envelopeTemplates.createdAt));
+      // Attach field count
+      const tmplIds = templates.map((t) => t.id);
+      let fieldCounts: Array<{ templateId: number }> = [];
+      if (tmplIds.length > 0) {
+        fieldCounts = await db.select({ templateId: envelopeTemplateFields.templateId })
+          .from(envelopeTemplateFields)
+          .where(inArray(envelopeTemplateFields.templateId, tmplIds));
+      }
+      return templates.map((t) => ({
+        ...t,
+        fieldCount: fieldCounts.filter((f) => f.templateId === t.id).length,
+      }));
+    }),
+
+  // ── 19. Create envelope from template ────────────────────────────────────
+  createFromTemplate: protectedProcedure
+    .input(z.object({
+      templateId: z.number().int().positive(),
+      title: z.string().min(1).max(500),
+      message: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [template] = await db.select().from(envelopeTemplates)
+        .where(and(eq(envelopeTemplates.id, input.templateId), eq(envelopeTemplates.tenantId, tenantId)))
+        .limit(1);
+      if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found" });
+      // Create a new draft envelope
+      const signingToken = generateToken();
+      const [result] = await db.insert(nativeEnvelopes).values({
+        tenantId,
+        title: input.title,
+        message: input.message ?? null,
+        status: "draft",
+        signingToken,
+        documentUrls: [],
+        createdBy: ctx.user.id,
+      });
+      const envelopeId = (result as any).insertId as number;
+      // Pre-populate signers from template signerRoles
+      const templateSigners = (template.signerRoles ?? []) as Array<{ role: string; label: string }>;
+      for (let i = 0; i < templateSigners.length; i++) {
+        await db.insert(nativeSigners).values({
+          envelopeId,
+          tenantId,
+          name: templateSigners[i].label,
+          email: `placeholder-${i + 1}@example.com`,
+          role: templateSigners[i].role,
+          signingOrder: i + 1,
+          status: "pending",
+          signerToken: generateToken(),
+        });
+      }
+      // Increment usage count
+      await db.update(envelopeTemplates)
+        .set({ usageCount: (template.usageCount ?? 0) + 1 })
+        .where(eq(envelopeTemplates.id, input.templateId));
+      await logAuditEvent(db, {
+        envelopeId,
+        tenantId,
+        eventType: "envelope_created",
+        description: `Envelope created from template: ${template.name}`,
+        metadata: { templateId: input.templateId, createdBy: ctx.user.id },
+      });
+      return { envelopeId, signingToken, signerCount: templateSigners.length };
+    }),
+
+  // ── 20. Delete template ───────────────────────────────────────────────────
+  deleteTemplate: protectedProcedure
+    .input(z.object({ templateId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Delete fields first (FK constraint)
+      await db.delete(envelopeTemplateFields)
+        .where(and(
+          eq(envelopeTemplateFields.templateId, input.templateId),
+          eq(envelopeTemplateFields.tenantId, tenantId),
+        ));
+      await db.delete(envelopeTemplates)
+        .where(and(
+          eq(envelopeTemplates.id, input.templateId),
+          eq(envelopeTemplates.tenantId, tenantId),
+        ));
+      return { success: true };
     }),
 });

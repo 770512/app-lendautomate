@@ -15,7 +15,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { CheckCircle, RotateCcw, PenLine, FileCheck, AlertTriangle } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { CheckCircle, RotateCcw, PenLine, FileCheck, AlertTriangle, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 // ─── Canvas Signature Pad ────────────────────────────────────────────────────
@@ -156,6 +166,9 @@ export default function SigningCeremonyPage() {
   const { token: signerToken } = useParams<{ token: string }>();
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
+  const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
+  const [isDeclined, setIsDeclined] = useState(false);
   const [certificateUrl, setCertificateUrl] = useState<string | null>(null);
 
   const { data: session, isLoading, error } = trpc.nativeEsign.getSigningSession.useQuery(
@@ -165,6 +178,19 @@ export default function SigningCeremonyPage() {
 
   const captureMutation = trpc.nativeEsign.captureSignature.useMutation();
   const completeMutation = trpc.nativeEsign.completeSigning.useMutation();
+  const declineMutation = trpc.nativeEsign.declineSigning.useMutation();
+
+  const handleDecline = async () => {
+    if (!signerToken) return;
+    try {
+      await declineMutation.mutateAsync({ signerToken, reason: declineReason.trim() || undefined });
+      setIsDeclined(true);
+      setShowDeclineModal(false);
+      toast.success("You have declined to sign this document.");
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to decline.");
+    }
+  };
 
   const handleSign = async () => {
     if (!signatureDataUrl) {
@@ -253,6 +279,7 @@ export default function SigningCeremonyPage() {
   const { signer, envelope } = session;
 
   return (
+    <>
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
         {/* Header */}
@@ -357,5 +384,76 @@ export default function SigningCeremonyPage() {
         </p>
       </div>
     </div>
+
+    {/* Decline reason modal */}
+    <Dialog open={showDeclineModal} onOpenChange={setShowDeclineModal}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Decline to Sign</DialogTitle>
+          <DialogDescription>
+            Please let the sender know why you are declining. This is optional but helps them understand your decision.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <Label className="text-sm">Reason for declining (optional)</Label>
+          <Textarea
+            placeholder="e.g. I need to review the terms with my attorney before signing."
+            value={declineReason}
+            onChange={(e) => setDeclineReason(e.target.value)}
+            rows={3}
+            className="resize-none"
+          />
+          <div className="flex flex-wrap gap-2">
+            {[
+              "Need legal review",
+              "Incorrect information",
+              "Not authorized to sign",
+              "Document not ready",
+            ].map((preset) => (
+              <button
+                key={preset}
+                onClick={() => setDeclineReason(preset)}
+                className="px-2 py-1 rounded-full text-xs border border-border bg-muted/40 hover:bg-muted text-muted-foreground transition-colors"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+        </div>
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => setShowDeclineModal(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={handleDecline}
+            disabled={declineMutation.isPending}
+            className="gap-2"
+          >
+            {declineMutation.isPending && (
+              <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+            )}
+            Confirm Decline
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    {/* Declined confirmation screen */}
+    {isDeclined && (
+      <div className="fixed inset-0 bg-background/95 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div className="max-w-md w-full text-center space-y-4">
+          <XCircle className="w-16 h-16 text-destructive mx-auto" />
+          <h2 className="text-xl font-semibold">Signing Declined</h2>
+          <p className="text-muted-foreground text-sm">
+            You have declined to sign this document. The sender has been notified.
+          </p>
+          {declineReason && (
+            <p className="text-xs text-muted-foreground italic">"{declineReason}"</p>
+          )}
+        </div>
+      </div>
+    )}
+    </>
   );
 }

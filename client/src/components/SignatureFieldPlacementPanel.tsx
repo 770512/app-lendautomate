@@ -1,14 +1,15 @@
 /**
  * SignatureFieldPlacementPanel
  *
- * Renders a PDF document using PDF.js and lets the sender drag-and-drop
+ * Renders PDF documents using PDF.js and lets the sender drag-and-drop
  * signature field blocks onto the page. Each block is tied to a specific
  * signer. When the user clicks "Save fields", the positions are persisted
  * via the `nativeEsign.addSignatureField` tRPC mutation.
  *
  * Props:
  *  - envelopeId   — the native envelope id
- *  - documentUrl  — S3 URL of the PDF to display
+ *  - documentUrl  — S3 URL of the primary PDF to display (legacy single-doc support)
+ *  - documents    — array of {name, url, key} for multi-document tab switcher
  *  - signers      — list of signers (id, name, role) for field assignment
  *  - existingFields — already-saved fields (from listSignatureFields)
  *  - onSaved      — callback after fields are saved
@@ -71,9 +72,16 @@ interface ExistingField {
   heightPct: number;
 }
 
+interface Document {
+  name: string;
+  url: string;
+  key: string;
+}
+
 interface Props {
   envelopeId: number;
-  documentUrl: string;
+  documentUrl?: string; // legacy single-doc prop (still supported)
+  documents?: Document[]; // multi-document list
   signers: Signer[];
   existingFields?: ExistingField[];
   onSaved?: () => void;
@@ -99,12 +107,23 @@ const FIELD_DEFAULT_HEIGHT_PCT = 5;
 export default function SignatureFieldPlacementPanel({
   envelopeId,
   documentUrl,
+  documents,
   signers,
   existingFields = [],
   onSaved,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Multi-document support: build a docs list from either `documents` prop or legacy `documentUrl`
+  const docList: Document[] = documents && documents.length > 0
+    ? documents
+    : documentUrl
+    ? [{ name: "Document", url: documentUrl, key: documentUrl }]
+    : [];
+
+  const [activeDocIndex, setActiveDocIndex] = useState(0);
+  const activeDocUrl = docList[activeDocIndex]?.url ?? "";
 
   const [pdfDoc, setPdfDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null);
   const [numPages, setNumPages] = useState(0);
@@ -150,14 +169,16 @@ export default function SignatureFieldPlacementPanel({
   const addSignatureField = trpc.nativeEsign.addSignatureField.useMutation();
   const removeSignatureField = trpc.nativeEsign.removeSignatureField.useMutation();
 
-  // ─── Load PDF ──────────────────────────────────────────────────────────────
+  // ─── Load PDF ────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!documentUrl) return;
+    if (!activeDocUrl) return;
     setLoading(true);
     setRenderError(null);
+    setPdfDoc(null);
+    setCurrentPage(1);
 
     pdfjsLib
-      .getDocument({ url: documentUrl, withCredentials: false })
+      .getDocument({ url: activeDocUrl, withCredentials: false })
       .promise.then((doc) => {
         setPdfDoc(doc);
         setNumPages(doc.numPages);
@@ -169,7 +190,7 @@ export default function SignatureFieldPlacementPanel({
         setRenderError("Could not load the PDF. The URL may have expired.");
         setLoading(false);
       });
-  }, [documentUrl]);
+  }, [activeDocUrl]);
 
   // ─── Render page ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -324,9 +345,28 @@ export default function SignatureFieldPlacementPanel({
   const currentPageFields = fields.filter((f) => f.pageNumber === currentPage);
   const newFieldCount = fields.filter((f) => !f.localId.startsWith("existing-")).length;
 
-  // ─── Render ────────────────────────────────────────────────────────────────
+  // ─── Render ────────────────────────────────────────────────────────────
   return (
     <div className="space-y-4">
+      {/* Document tab switcher */}
+      {docList.length > 1 && (
+        <div className="flex gap-1 flex-wrap border-b border-border pb-2">
+          {docList.map((doc, idx) => (
+            <button
+              key={doc.key}
+              onClick={() => { setActiveDocIndex(idx); setCurrentPage(1); }}
+              className={`px-3 py-1 rounded-t text-xs font-medium border transition-colors ${
+                activeDocIndex === idx
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-muted/40 border-border text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              {idx + 1}. {doc.name.length > 24 ? doc.name.slice(0, 22) + "…" : doc.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-muted/40 border border-border">
         {/* Signer selector */}

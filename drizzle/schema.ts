@@ -4021,3 +4021,42 @@ export const nativeAuditEvents = mysqlTable("native_audit_events", {
 ]);
 export type NativeAuditEvent = typeof nativeAuditEvents.$inferSelect;
 export type InsertNativeAuditEvent = typeof nativeAuditEvents.$inferInsert;
+
+// ─── Envelope Templates ───────────────────────────────────────────────────────
+export const envelopeTemplates = mysqlTable("envelope_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  signerRoles: json("signerRoles").$type<Array<{ role: string; label: string }>>(),
+  sourceEnvelopeId: int("sourceEnvelopeId").references(() => nativeEnvelopes.id),
+  createdBy: int("createdBy").references(() => users.id),
+  usageCount: int("usageCount").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_env_tmpl_tenantId").on(t.tenantId),
+  index("idx_env_tmpl_createdBy").on(t.createdBy),
+]);
+export type EnvelopeTemplate = typeof envelopeTemplates.$inferSelect;
+export type InsertEnvelopeTemplate = typeof envelopeTemplates.$inferInsert;
+
+export const envelopeTemplateFields = mysqlTable("envelope_template_fields", {
+  id: int("id").autoincrement().primaryKey(),
+  templateId: int("templateId").notNull().references(() => envelopeTemplates.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fieldType: mysqlEnum("fieldType", ["signature", "initials", "date", "text"]).notNull(),
+  signerRole: varchar("signerRole", { length: 100 }).notNull(),
+  pageNumber: int("pageNumber").default(1).notNull(),
+  xPos: decimal("xPos", { precision: 8, scale: 4 }).notNull(),
+  yPos: decimal("yPos", { precision: 8, scale: 4 }).notNull(),
+  width: decimal("width", { precision: 8, scale: 4 }),
+  height: decimal("height", { precision: 8, scale: 4 }),
+  documentIndex: int("documentIndex").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_env_tmpl_field_templateId").on(t.templateId),
+  index("idx_env_tmpl_field_tenantId").on(t.tenantId),
+]);
+export type EnvelopeTemplateField = typeof envelopeTemplateFields.$inferSelect;
+export type InsertEnvelopeTemplateField = typeof envelopeTemplateFields.$inferInsert;
