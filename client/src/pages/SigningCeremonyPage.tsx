@@ -174,6 +174,7 @@ export default function SigningCeremonyPage() {
   const [otpCode, setOtpCode] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
+  const [phoneNumber, setPhoneNumber] = useState("");
 
   const { data: session, isLoading, error } = trpc.nativeEsign.getSigningSession.useQuery(
     { signerToken: signerToken ?? "" },
@@ -185,11 +186,17 @@ export default function SigningCeremonyPage() {
   const declineMutation = trpc.nativeEsign.declineSigning.useMutation();
   const sendOtpMutation = trpc.nativeEsign.sendOtp.useMutation();
   const verifyOtpMutation = trpc.nativeEsign.verifyOtp.useMutation();
+  // Derive verificationMethod early so handleSendOtp can reference it
+  const signerVerificationMethod = (session?.signer as any)?.verificationMethod as string | undefined;
   const handleSendOtp = async () => {
     if (!signerToken) return;
     setOtpError(null);
     try {
-      await sendOtpMutation.mutateAsync({ signerToken });
+      const mutationInput: { signerToken: string; phoneNumber?: string } = { signerToken };
+      if (signerVerificationMethod === "sms_otp" && phoneNumber.trim()) {
+        mutationInput.phoneNumber = phoneNumber.trim();
+      }
+      await sendOtpMutation.mutateAsync(mutationInput);
       setOtpSent(true);
     } catch (err: any) {
       setOtpError(err?.message ?? "Failed to send OTP.");
@@ -303,7 +310,6 @@ export default function SigningCeremonyPage() {
   }
 
   // OTP gate: show verification screen if verificationMethod !== 'none' and not yet verified
-  const signerVerificationMethod = (session?.signer as any)?.verificationMethod;
   if (!isComplete && signerVerificationMethod && signerVerificationMethod !== "none" && !otpVerified) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
@@ -319,9 +325,29 @@ export default function SigningCeremonyPage() {
           <Card>
             <CardContent className="pt-6 space-y-4">
               {!otpSent ? (
-                <Button className="w-full" onClick={handleSendOtp} disabled={sendOtpMutation.isPending}>
-                  {sendOtpMutation.isPending ? "Sending…" : "Send Verification Code"}
-                </Button>
+                <>
+                  {signerVerificationMethod === "sms_otp" && (
+                    <div className="space-y-1">
+                      <label className="text-sm font-medium">Mobile Phone Number</label>
+                      <input
+                        type="tel"
+                        value={phoneNumber}
+                        onChange={e => setPhoneNumber(e.target.value)}
+                        className="w-full border rounded-md px-3 py-2"
+                        placeholder="+1 555 000 0000"
+                        aria-label="Phone number for SMS OTP"
+                      />
+                      <p className="text-xs text-muted-foreground">We will send a verification code to this number.</p>
+                    </div>
+                  )}
+                  <Button
+                    className="w-full"
+                    onClick={handleSendOtp}
+                    disabled={sendOtpMutation.isPending || (signerVerificationMethod === "sms_otp" && !phoneNumber.trim())}
+                  >
+                    {sendOtpMutation.isPending ? "Sending…" : "Send Verification Code"}
+                  </Button>
+                </>
               ) : (
                 <>
                   <input

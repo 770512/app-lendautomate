@@ -1,0 +1,1 @@
+ALTER TABLE `native_signers` ADD `phoneNumber` varchar(30);

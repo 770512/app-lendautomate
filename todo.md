@@ -3481,3 +3481,12 @@
 - [x] Frontend: expiresAt date picker on CreateEnvelopePage
 - [ ] Frontend: OTP verification gate on SigningCeremonyPage
 - [x] Frontend: E-Sign Activity widget on Dashboard
+
+## Native e-Sign Sprint 6 (SMS OTP, Search/Filter, Signing Stepper)
+- [x] Backend: Twilio SMS helper (server/_core/sms.ts)
+- [x] Backend: Update sendOtp to send SMS for sms_otp verificationMethod
+- [x] Backend: searchEnvelopes procedure with title/signer/status/date filters
+- [x] Backend: getSignerProgress procedure returning per-signer audit trail
+- [x] Frontend: SMS OTP phone number input on SigningCeremonyPage
+- [x] Frontend: Search bar + status/date filters on NativeEnvelopesList
+- [x] Frontend: Visual signing progress stepper on NativeEnvelopeDetail

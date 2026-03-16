@@ -26,6 +26,7 @@ import {
   ChevronDown,
   ChevronUp,
   LayoutTemplate,
+  MapPin,
 } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
@@ -60,6 +61,11 @@ export default function NativeEnvelopeDetail() {
 
   const { data, isLoading, error, refetch } = trpc.nativeEsign.getEnvelope.useQuery(
     { id: envelopeId },
+    { enabled: envelopeId > 0 }
+  );
+  // Sprint 6: signing progress stepper — provides ipAddress, signedAt, declineReason per signer
+  const { data: signerProgress } = trpc.nativeEsign.getSignerProgress.useQuery(
+    { envelopeId },
     { enabled: envelopeId > 0 }
   );
 
@@ -302,44 +308,76 @@ export default function NativeEnvelopeDetail() {
               {data.signers.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No signers added.</p>
               ) : (
-                data.signers.map((signer, i) => {
-                  const signerCfg = SIGNER_STATUS_CONFIG[signer.status] ?? SIGNER_STATUS_CONFIG.pending;
-                  return (
-                    <div key={signer.id}>
-                      {i > 0 && <Separator className="my-3" />}
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs shrink-0">
-                          {signer.name.charAt(0).toUpperCase()}
+                // Signing progress stepper: shows status, signedAt, ipAddress, declineReason per signer
+                <div className="stepper space-y-0">
+                  {data.signers.map((signer, i) => {
+                    const signerCfg = SIGNER_STATUS_CONFIG[signer.status] ?? SIGNER_STATUS_CONFIG.pending;
+                    const progress = signerProgress?.signers.find((p) => p.id === signer.id);
+                    const isLast = i === data.signers.length - 1;
+                    return (
+                      <div key={signer.id} className="flex gap-3">
+                        {/* Step indicator column */}
+                        <div className="flex flex-col items-center">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
+                            signer.status === "signed" ? "bg-emerald-100 text-emerald-700" :
+                            signer.status === "declined" ? "bg-red-100 text-red-700" :
+                            signer.status === "viewed" ? "bg-amber-100 text-amber-700" :
+                            "bg-primary/10 text-primary"
+                          }`}>
+                            {signer.status === "signed" ? <CheckCircle className="w-4 h-4" /> :
+                             signer.status === "declined" ? <XCircle className="w-4 h-4" /> :
+                             signer.name.charAt(0).toUpperCase()}
+                          </div>
+                          {!isLast && <div className="w-0.5 flex-1 bg-border mt-1 mb-1 min-h-4" />}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-sm truncate">{signer.name}</p>
-                          <p className="text-xs text-muted-foreground truncate">{signer.email}</p>
+                        {/* Signer details */}
+                        <div className={`flex-1 min-w-0 ${!isLast ? "pb-4" : ""}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-medium text-sm truncate">{signer.name}</p>
+                              <p className="text-xs text-muted-foreground truncate">{signer.email}</p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Badge variant="outline" className="text-xs capitalize">{signer.role}</Badge>
+                              <span className={`inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full ${signerCfg.color}`}>
+                                {signerCfg.label}
+                              </span>
+                            </div>
+                          </div>
+                          {/* signedAt timestamp */}
                           {signer.signedAt && (
-                            <p className="text-xs text-emerald-600 mt-0.5">
+                            <p className="text-xs text-emerald-600 mt-1">
                               Signed {new Date(signer.signedAt).toLocaleString()}
                             </p>
                           )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Badge variant="outline" className="text-xs capitalize">{signer.role}</Badge>
-                          <span className={`inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full ${signerCfg.color}`}>
-                            {signerCfg.label}
-                          </span>
+                          {/* ipAddress from audit trail */}
+                          {progress?.ipAddress && (
+                            <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                              <MapPin className="w-3 h-3" />
+                              IP: {progress.ipAddress}
+                            </p>
+                          )}
+                          {/* declineReason */}
+                          {signer.status === "declined" && (signer as any).declineReason && (
+                            <p className="text-xs text-red-600 mt-1">
+                              Reason: {(signer as any).declineReason}
+                            </p>
+                          )}
+                          {signer.signatureDataUrl && (
+                            <div className="mt-2">
+                              <p className="text-xs text-muted-foreground mb-1">Captured signature:</p>
+                              <img
+                                src={signer.signatureDataUrl}
+                                alt="Captured signature"
+                                className="h-12 border rounded bg-white object-contain"
+                              />
+                            </div>
+                          )}
                         </div>
                       </div>
-                      {signer.signatureDataUrl && (
-                        <div className="mt-2 ml-11">
-                          <p className="text-xs text-muted-foreground mb-1">Captured signature:</p>
-                          <img
-                            src={signer.signatureDataUrl}
-                            alt="Captured signature"
-                            className="h-12 border rounded bg-white object-contain"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
               )}
             </CardContent>
           </Card>

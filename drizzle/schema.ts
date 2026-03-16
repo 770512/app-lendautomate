@@ -3956,6 +3956,7 @@ export const nativeSigners = mysqlTable("native_signers", {
   tenantId: int("tenantId").notNull().references(() => tenants.id),
   name: varchar("name", { length: 255 }).notNull(),
   email: varchar("email", { length: 255 }).notNull(),
+  phoneNumber: varchar("phoneNumber", { length: 30 }),
   role: varchar("role", { length: 100 }).default("signer").notNull(),
   signingOrder: int("signingOrder").default(1).notNull(),
   status: mysqlEnum("status", ["pending", "sent", "viewed", "signed", "declined"])

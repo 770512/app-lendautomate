@@ -1,6 +1,9 @@
 /**
  * NativeEnvelopesList — Dashboard page for managing native e-sign envelopes.
  * Route: /native-esign
+ *
+ * Sprint 6: Added dateFrom/dateTo date range filter, signerEmail filter,
+ * and wired to searchEnvelopes procedure when any filter is active.
  */
 import { useState } from "react";
 import { Link } from "wouter";
@@ -24,7 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PenLine, Plus, Search, FileCheck, Clock, CheckCircle, XCircle, Send } from "lucide-react";
+import { PenLine, Plus, Search, FileCheck, Clock, CheckCircle, XCircle, Send, Filter } from "lucide-react";
 
 const STATUS_CONFIG: Record<
   string,
@@ -35,23 +38,49 @@ const STATUS_CONFIG: Record<
   in_progress: { label: "In Progress", variant: "default", icon: <PenLine className="w-3 h-3" /> },
   completed: { label: "Completed", variant: "default", icon: <CheckCircle className="w-3 h-3" /> },
   voided: { label: "Voided", variant: "destructive", icon: <XCircle className="w-3 h-3" /> },
+  expired: { label: "Expired", variant: "destructive", icon: <XCircle className="w-3 h-3" /> },
 };
 
 export default function NativeEnvelopesList() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [signerEmail, setSignerEmail] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
-  const { data: envelopes, isLoading } = trpc.nativeEsign.listEnvelopes.useQuery({
-    status: statusFilter !== "all"
-      ? (statusFilter as "draft" | "sent" | "in_progress" | "completed" | "voided")
-      : undefined,
-    limit: 100,
-    offset: 0,
-  });
+  // Determine if any advanced filter is active
+  const hasFilters = search !== "" || statusFilter !== "all" || signerEmail !== "" || dateFrom !== "" || dateTo !== "";
 
-  const filtered = (envelopes ?? []).filter((env) =>
-    search === "" || env.title.toLowerCase().includes(search.toLowerCase())
+  // Use searchEnvelopes when any filter is active
+  const searchQuery = trpc.nativeEsign.searchEnvelopes.useQuery(
+    {
+      query: search || undefined,
+      status: statusFilter !== "all" ? (statusFilter as "draft" | "sent" | "in_progress" | "completed" | "voided" | "expired") : undefined,
+      signerEmail: signerEmail || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      limit: 100,
+      offset: 0,
+    },
+    { enabled: hasFilters }
   );
+
+  // Use listEnvelopes for the base list (no filters)
+  const listQuery = trpc.nativeEsign.listEnvelopes.useQuery(
+    { limit: 100, offset: 0 },
+    { enabled: !hasFilters }
+  );
+
+  const isLoading = hasFilters ? searchQuery.isLoading : listQuery.isLoading;
+  const envelopes = hasFilters ? (searchQuery.data?.envelopes ?? []) : (listQuery.data ?? []);
+
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setSignerEmail("");
+    setDateFrom("");
+    setDateTo("");
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -77,7 +106,7 @@ export default function NativeEnvelopesList() {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {(["draft", "sent", "completed", "voided"] as const).map((status) => {
-          const count = (envelopes ?? []).filter((e) => e.status === status).length;
+          const count = (listQuery.data ?? []).filter((e) => e.status === status).length;
           const cfg = STATUS_CONFIG[status];
           return (
             <Card key={status} className="cursor-pointer hover:border-primary/50 transition-colors"
@@ -96,17 +125,27 @@ export default function NativeEnvelopesList() {
       {/* Filters */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Envelopes</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base">Envelopes</CardTitle>
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters} className="text-xs gap-1">
+                <Filter className="w-3 h-3" />
+                Clear Filters
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="pt-0 space-y-4">
-          <div className="flex gap-3">
-            <div className="relative flex-1">
+          {/* Search and status row */}
+          <div className="flex gap-3 flex-wrap">
+            <div className="relative flex-1 min-w-48">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 placeholder="Search by title…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9"
+                aria-label="Search envelopes"
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -120,21 +159,51 @@ export default function NativeEnvelopesList() {
                 <SelectItem value="in_progress">In Progress</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="voided">Voided</SelectItem>
+                <SelectItem value="expired">Expired</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
+          {/* Advanced filters: signerEmail + date range */}
+          <div className="flex gap-3 flex-wrap">
+            <Input
+              placeholder="Filter by signer email…"
+              value={signerEmail}
+              onChange={(e) => setSignerEmail(e.target.value)}
+              className="flex-1 min-w-48"
+              aria-label="Filter by signer email"
+            />
+            <div className="flex gap-2 items-center">
+              <label className="text-xs text-muted-foreground whitespace-nowrap">From</label>
+              <Input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-36"
+                aria-label="Date from filter"
+              />
+              <label className="text-xs text-muted-foreground whitespace-nowrap">To</label>
+              <Input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="w-36"
+                aria-label="Date to filter"
+              />
+            </div>
+          </div>
+
           {isLoading ? (
             <div className="py-12 text-center text-muted-foreground text-sm">Loading envelopes…</div>
-          ) : filtered.length === 0 ? (
+          ) : envelopes.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <FileCheck className="w-10 h-10 text-muted-foreground/30 mx-auto" />
               <p className="text-muted-foreground text-sm">
-                {search || statusFilter !== "all"
+                {hasFilters
                   ? "No envelopes match your filters."
                   : "No envelopes yet. Create your first one!"}
               </p>
-              {!search && statusFilter === "all" && (
+              {!hasFilters && (
                 <Link href="/native-esign/new">
                   <Button variant="outline" size="sm" className="gap-1">
                     <Plus className="w-3.5 h-3.5" />
@@ -155,7 +224,7 @@ export default function NativeEnvelopesList() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((env) => {
+                {envelopes.map((env) => {
                   const cfg = STATUS_CONFIG[env.status] ?? STATUS_CONFIG.draft;
                   return (
                     <TableRow key={env.id} className="hover:bg-muted/30">

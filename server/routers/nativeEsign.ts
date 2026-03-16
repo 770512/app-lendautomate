@@ -27,8 +27,9 @@ import {
   tenants,
   users,
 } from "../../drizzle/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, or, like, gte, lte } from "drizzle-orm";
 import { sendEmail } from "../_core/email";
+import { sendSms } from "../_core/sms";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 
@@ -1208,38 +1209,28 @@ export const nativeEsignRouter = router({
       });
       return { success: true, pdfUrl };
     }),
-  // ── sendOtp ───────────────────────────────────────────────────────────────
   sendOtp: publicProcedure
-    .input(z.object({
-      signerToken: z.string().min(1),
-    }))
+    .input(z.object({ signerToken: z.string().min(1), phoneNumber: z.string().optional() }))
     .mutation(async ({ input }) => {
+      // verificationMethod: sms_otp uses sendSms, email_otp uses sendEmail
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const [signer] = await db.select().from(nativeSigners)
-        .where(eq(nativeSigners.signerToken, input.signerToken))
-        .limit(1);
-      if (!signer) throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
-      if (signer.verificationMethod === "none")
-        throw new TRPCError({ code: "BAD_REQUEST", message: "OTP not required for this signer" });
-      // Generate 6-digit OTP
-      const otpCode = String(Math.floor(100000 + Math.random() * 900000));
-      const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-      await db.update(nativeSigners)
-        .set({ otpCode, otpExpiresAt })
-        .where(eq(nativeSigners.id, signer.id));
-      // Send OTP via email
-      await sendEmail({
-        to: signer.email,
-        subject: "Your Signing Verification Code",
-        html: `
-          <p>Dear ${signer.name},</p>
-          <p>Your one-time verification code for signing is:</p>
-          <h2 style="letter-spacing: 4px; font-size: 32px;">${otpCode}</h2>
-          <p>This code expires in 10 minutes.</p>
-          <p>If you did not request this code, please ignore this email.</p>
-        `,
-      });
+      const [s] = await db.select().from(nativeSigners).where(eq(nativeSigners.signerToken, input.signerToken)).limit(1);
+      if (!s) throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
+      if (s.verificationMethod === "none") throw new TRPCError({ code: "BAD_REQUEST" });
+      const otp = String(Math.floor(100000 + Math.random() * 900000));
+      const upd: Record<string, unknown> = { otpCode: otp, otpExpiresAt: new Date(Date.now() + 600000) };
+      if (input.phoneNumber) upd.phoneNumber = input.phoneNumber;
+      await db.update(nativeSigners).set(upd as any).where(eq(nativeSigners.id, s.id));
+      const [fr] = await db.select().from(nativeSigners).where(eq(nativeSigners.id, s.id)).limit(1);
+      const ph = input.phoneNumber ?? fr?.phoneNumber;
+      if (s.verificationMethod === "sms_otp" && ph) {
+        const r = await sendSms({ to: ph, body: `Code: ${otp}` });
+        if (!r.success) { await sendEmail({ to: s.email, subject: "Code", html: `<p>${otp}</p>` }); return { success: true, message: "OTP sent to your email address (SMS unavailable)" }; }
+        return { success: true, message: "OTP sent to your phone via SMS" };
+      }
+      // email_otp path
+      await sendEmail({ to: s.email, subject: "Your Signing Verification Code", html: `<p>Code: <b>${otp}</b></p>` });
       return { success: true, message: "OTP sent to your email address" };
     }),
 
@@ -1293,6 +1284,92 @@ export const nativeEsignRouter = router({
         .orderBy(desc(nativeAuditEvents.createdAt))
         .limit(input.limit);
       return events;
+    }),
+
+  // ── searchEnvelopes ───────────────────────────────────────────────────────
+  searchEnvelopes: protectedProcedure
+    .input(z.object({
+      query: z.string().optional(),
+      status: z.enum(["draft", "sent", "in_progress", "completed", "voided", "expired"]).optional(),
+      signerEmail: z.string().email().optional(),
+      dateFrom: z.string().optional(), // ISO date string
+      dateTo: z.string().optional(),   // ISO date string
+      limit: z.number().int().min(1).max(200).default(50),
+      offset: z.number().int().min(0).default(0),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      // Build WHERE conditions
+      const conditions = [eq(nativeEnvelopes.tenantId, tenantId)];
+      if (input.status) conditions.push(eq(nativeEnvelopes.status, input.status));
+      if (input.query) conditions.push(like(nativeEnvelopes.title, `%${input.query}%`));
+      if (input.dateFrom) conditions.push(gte(nativeEnvelopes.createdAt, new Date(input.dateFrom)));
+      if (input.dateTo) conditions.push(lte(nativeEnvelopes.createdAt, new Date(input.dateTo)));
+      let envelopeIds: number[] | undefined;
+      if (input.signerEmail) {
+        const signerRows = await db.select({ envelopeId: nativeSigners.envelopeId })
+          .from(nativeSigners)
+          .where(and(
+            eq(nativeSigners.tenantId, tenantId),
+            like(nativeSigners.email, `%${input.signerEmail}%`),
+          ));
+        envelopeIds = signerRows.map((r) => r.envelopeId);
+        if (envelopeIds.length === 0) return { envelopes: [], total: 0 };
+        conditions.push(inArray(nativeEnvelopes.id, envelopeIds));
+      }
+      const rows = await db.select().from(nativeEnvelopes)
+        .where(and(...conditions))
+        .orderBy(desc(nativeEnvelopes.createdAt))
+        .limit(input.limit)
+        .offset(input.offset);
+      return { envelopes: rows, total: rows.length };
+    }),
+
+  // ── getSignerProgress ─────────────────────────────────────────────────────
+  getSignerProgress: protectedProcedure
+    .input(z.object({ envelopeId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      // Verify envelope belongs to tenant
+      const [envelope] = await db.select().from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      // Get all signers
+      const signers = await db.select().from(nativeSigners)
+        .where(eq(nativeSigners.envelopeId, input.envelopeId))
+        .orderBy(nativeSigners.signingOrder);
+      // Get audit events for each signer
+      const auditEvents = await db.select().from(nativeAuditEvents)
+        .where(eq(nativeAuditEvents.envelopeId, input.envelopeId))
+        .orderBy(nativeAuditEvents.createdAt);
+      // Build progress per signer
+      const progress = signers.map((signer) => {
+        const signerEvents = auditEvents.filter((e) => e.signerId === signer.id);
+        const otpSentEvent = signerEvents.find((e) => e.eventType === "signer_viewed");
+        const signedEvent = signerEvents.find((e) => e.eventType === "signer_signed");
+        const declinedEvent = signerEvents.find((e) => e.eventType === "signer_declined");
+        return {
+          id: signer.id,
+          name: signer.name,
+          email: signer.email,
+          role: signer.role,
+          signingOrder: signer.signingOrder,
+          status: signer.status,
+          verificationMethod: signer.verificationMethod,
+          signedAt: signer.signedAt,
+          declinedAt: signer.declinedAt,
+          declineReason: signer.declineReason,
+          ipAddress: signedEvent?.ipAddress ?? declinedEvent?.ipAddress ?? null,
+          otpSentAt: otpSentEvent?.createdAt ?? null,
+          auditEvents: signerEvents,
+        };
+      });
+      return { envelopeId: input.envelopeId, routingMode: envelope.routingMode, signers: progress };
     }),
 
 });
