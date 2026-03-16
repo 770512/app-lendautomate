@@ -3400,3 +3400,17 @@
 - [x] Add modificationExpiryDays field to Tenant Settings UI (SLA section)
 - [x] Add Request Modification dialog form to borrower portal Modifications tab
 - [x] Add expiry warning amber badge to LoanModifications list page
+
+## Enhancement: Per-Type Expiry, Borrower Email on Auto-Reject, Portal Badge (v5)
+- [ ] Add 5 per-type expiry fields to tenantSettings schema and migration
+- [ ] Update expiry cron to use per-type windows and send borrower email on auto-reject
+- [ ] Update updateSettings procedure to accept per-type expiry fields
+- [ ] Add per-type expiry fields to Tenant Settings UI SLA card
+- [ ] Add pending-count badge to borrower portal Modifications tab trigger
+
+## Enhancement: Per-Type Expiry Windows + Borrower Notifications + Portal Badge (Round 4)
+- [x] Schema: add 5 per-type expiry fields to tenantSettings (modExpiryRateChange, modExpiryTermExtension, modExpiryPrincipalAdj, modExpiryForbearance, modExpiryOther)
+- [x] Backend: createModification uses per-type expiry window from tenantSettings
+- [x] Backend: updateSettings accepts all 5 per-type fields
+- [x] Frontend: Tenant Settings SLA card shows global + per-type expiry grid
+- [x] Frontend: Borrower portal Modifications tab shows amber badge with pending count

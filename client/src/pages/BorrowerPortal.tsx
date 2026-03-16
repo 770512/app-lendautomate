@@ -216,6 +216,10 @@ export default function BorrowerPortal() {
   // Payoff requests query
   const { data: myPayoffRequests = [] } = trpc.borrower.getMyPayoffRequests.useQuery({ token });
 
+  // Modifications pending count (for tab badge)
+  const { data: borrowerMods = [] } = trpc.borrower.getModifications.useQuery({ token });
+  const pendingMods = (borrowerMods as any[]).filter((m) => m.status === "pending").length;
+
   // ── WebSocket: subscribe to real-time borrower events ────────────────────
   useEffect(() => {
     if (!loan?.id) return;
@@ -490,6 +494,7 @@ export default function BorrowerPortal() {
             </TabsTrigger>
             <TabsTrigger value="modifications" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
               <FileEdit className="h-3.5 w-3.5" /> Modifications
+              {pendingMods > 0 && <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{pendingMods}</span>}
             </TabsTrigger>
           </TabsList>
 

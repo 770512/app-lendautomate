@@ -13,7 +13,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { loanModifications, modificationHistory, loans, tenants } from "../../drizzle/schema";
+import { loanModifications, modificationHistory, loans, tenants, tenantSettings } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { sendEmail } from "../_core/email";
@@ -254,6 +254,31 @@ export const loanModificationsRouter = router({
         .limit(1);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
 
+      // Look up per-type expiry window from tenant settings
+      const [settings] = await db
+        .select({
+          modificationExpiryDays: tenantSettings.modificationExpiryDays,
+          modExpiryRateChange: tenantSettings.modExpiryRateChange,
+          modExpiryTermExtension: tenantSettings.modExpiryTermExtension,
+          modExpiryPrincipalAdj: tenantSettings.modExpiryPrincipalAdj,
+          modExpiryForbearance: tenantSettings.modExpiryForbearance,
+          modExpiryOther: tenantSettings.modExpiryOther,
+        })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+
+      const typeToExpiryDays: Record<string, number> = {
+        rate_change: settings?.modExpiryRateChange ?? settings?.modificationExpiryDays ?? 30,
+        term_extension: settings?.modExpiryTermExtension ?? settings?.modificationExpiryDays ?? 30,
+        principal_adjustment: settings?.modExpiryPrincipalAdj ?? settings?.modificationExpiryDays ?? 30,
+        forbearance: settings?.modExpiryForbearance ?? settings?.modificationExpiryDays ?? 14,
+        other: settings?.modExpiryOther ?? settings?.modificationExpiryDays ?? 30,
+      };
+      const expiryDays = typeToExpiryDays[input.modType] ?? 30;
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + expiryDays);
+
       const [result] = await db.insert(loanModifications).values({
         loanId: input.loanId,
         tenantId,
@@ -266,12 +291,7 @@ export const loanModificationsRouter = router({
         forbearanceEndDate: input.forbearanceEndDate ? new Date(input.forbearanceEndDate) : null,
         reason: input.reason ?? null,
         requestedBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
-        // Set expiry date based on tenant setting (default 30 days)
-        expiresAt: (() => {
-          const d = new Date();
-          d.setDate(d.getDate() + 30);
-          return d;
-        })(),
+        expiresAt,
       });
 
       const insertId = (result as any).insertId as number;

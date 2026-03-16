@@ -454,7 +454,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30" });
   const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
@@ -508,6 +508,11 @@ export default function TenantConfig() {
         overdueThresholdDays: settings.overdueThresholdDays != null ? String(settings.overdueThresholdDays) : "1",
         maturityAlertDays: settings.maturityAlertDays != null ? String(settings.maturityAlertDays) : "30",
         modificationExpiryDays: settings.modificationExpiryDays != null ? String(settings.modificationExpiryDays) : "30",
+        modExpiryRateChange: (settings as any).modExpiryRateChange != null ? String((settings as any).modExpiryRateChange) : "30",
+        modExpiryTermExtension: (settings as any).modExpiryTermExtension != null ? String((settings as any).modExpiryTermExtension) : "30",
+        modExpiryPrincipalAdj: (settings as any).modExpiryPrincipalAdj != null ? String((settings as any).modExpiryPrincipalAdj) : "30",
+        modExpiryForbearance: (settings as any).modExpiryForbearance != null ? String((settings as any).modExpiryForbearance) : "14",
+        modExpiryOther: (settings as any).modExpiryOther != null ? String((settings as any).modExpiryOther) : "30",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -636,6 +641,11 @@ export default function TenantConfig() {
     updateSettings.mutate({
       tenantId,
       modificationExpiryDays: slaForm.modificationExpiryDays !== "" ? Number(slaForm.modificationExpiryDays) : undefined,
+      modExpiryRateChange: slaForm.modExpiryRateChange !== "" ? Number(slaForm.modExpiryRateChange) : undefined,
+      modExpiryTermExtension: slaForm.modExpiryTermExtension !== "" ? Number(slaForm.modExpiryTermExtension) : undefined,
+      modExpiryPrincipalAdj: slaForm.modExpiryPrincipalAdj !== "" ? Number(slaForm.modExpiryPrincipalAdj) : undefined,
+      modExpiryForbearance: slaForm.modExpiryForbearance !== "" ? Number(slaForm.modExpiryForbearance) : undefined,
+      modExpiryOther: slaForm.modExpiryOther !== "" ? Number(slaForm.modExpiryOther) : undefined,
     });
   };
   const saveFeeReminderTemplate = () => {
@@ -2116,13 +2126,35 @@ export default function TenantConfig() {
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="space-y-1.5">
-                  <Label>Expiry Window (days)</Label>
-                  <p className="text-xs text-muted-foreground">Pending requests will be auto-rejected after this many days if not actioned. Default is 30 days. Set to a higher value (e.g. 60) for complex modification types like forbearance.</p>
+                  <Label>Global Fallback Expiry (days)</Label>
+                  <p className="text-xs text-muted-foreground">Default expiry window applied to any modification type that does not have a per-type override below. Requests not actioned within this window are auto-rejected.</p>
                   <Input
                     type="number" min={1} max={365} step={1} placeholder="e.g. 30" className="max-w-[160px]"
                     value={slaForm.modificationExpiryDays}
                     onChange={e => setSlaForm(f => ({ ...f, modificationExpiryDays: e.target.value }))}
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label>Per-Type Expiry Overrides (days)</Label>
+                  <p className="text-xs text-muted-foreground">Leave blank to use the global fallback. Forbearance defaults to 14 days as it is time-sensitive.</p>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {([
+                      { key: "modExpiryRateChange", label: "Rate Change" },
+                      { key: "modExpiryTermExtension", label: "Term Extension" },
+                      { key: "modExpiryPrincipalAdj", label: "Principal Adj." },
+                      { key: "modExpiryForbearance", label: "Forbearance" },
+                      { key: "modExpiryOther", label: "Other" },
+                    ] as { key: keyof typeof slaForm; label: string }[]).map(({ key, label }) => (
+                      <div key={key} className="space-y-1">
+                        <Label className="text-xs">{label}</Label>
+                        <Input
+                          type="number" min={1} max={365} step={1} placeholder="—"
+                          value={slaForm[key]}
+                          onChange={e => setSlaForm(f => ({ ...f, [key]: e.target.value }))}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveModificationExpirySettings} disabled={updateSettings.isPending} size="sm">

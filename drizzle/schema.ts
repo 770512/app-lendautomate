@@ -331,8 +331,13 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   maturityAlertDays: int("maturityAlertDays").default(30).notNull(), // show amber banner when a loan matures within this many days
   // Broker Notifications
   brokerSubmissionEmailsEnabled: boolean("brokerSubmissionEmailsEnabled").default(true).notNull(),
-  // Loan Modification Expiry
-  modificationExpiryDays: int("modificationExpiryDays").default(30).notNull(), // auto-reject pending modifications older than this many days
+  // Loan Modification Expiry (global fallback + per-type overrides)
+  modificationExpiryDays: int("modificationExpiryDays").default(30).notNull(), // global fallback
+  modExpiryRateChange: int("modExpiryRateChange").default(30).notNull(),       // rate_change
+  modExpiryTermExtension: int("modExpiryTermExtension").default(30).notNull(), // term_extension
+  modExpiryPrincipalAdj: int("modExpiryPrincipalAdj").default(30).notNull(),   // principal_adjustment
+  modExpiryForbearance: int("modExpiryForbearance").default(14).notNull(),      // forbearance (shorter SLA)
+  modExpiryOther: int("modExpiryOther").default(30).notNull(),                  // other
   // Scheduled Report Failure Alerts
   consecutiveFailureThreshold: int("consecutiveFailureThreshold").default(3).notNull(), // notify owner after this many consecutive failures
   // Audit Log Export Schedule
