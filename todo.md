@@ -3339,3 +3339,7 @@
 - [x] Mute for 24h option on schedule cards (mutedUntil column, muteSchedule procedure, badge suppression)
 - [x] Configurable consecutive-failure threshold in Tenant Settings (schema column, migration, UI, cron)
 - [ ] Delivery Health summary card on Reports page Scheduled tab header
+
+## Sprint: Payoff Request Workflow — Foundational Completion
+- [x] PDF payoff letter: add wire instructions section to PDFKit generation (bank, routing, account, SWIFT, reference)
+- [x] PayoffRequests page: detail drawer showing full breakdown (principal, interest, fees, per-diem timeline, wire instructions, notes)

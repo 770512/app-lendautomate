@@ -37,7 +37,15 @@ import {
   Clock,
   XCircle,
   DollarSign,
+  Eye,
 } from "lucide-react"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -263,6 +271,12 @@ export default function PayoffRequests() {
   const [statusFilter, setStatusFilter] = useState<PayoffStatus | "all">("all");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingStatus, setEditingStatus] = useState<PayoffStatus>("pending");
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const detailQuery = trpc.servicing.getPayoffLetterData.useQuery(
+    { id: detailId! },
+    { enabled: detailId !== null }
+  );
+  const detailData = detailQuery.data;
 
   const { data, isLoading, refetch } = trpc.servicing.listAllPayoffRequests.useQuery({
     status: statusFilter === "all" ? undefined : statusFilter,
@@ -420,6 +434,14 @@ export default function PayoffRequests() {
                             <Button
                               size="sm"
                               variant="outline"
+                              onClick={() => setDetailId(row.id)}
+                              title="View Details"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
                               onClick={() => setDownloadingId(row.id)}
                               disabled={downloadingId === row.id}
                               title="Download Payoff Letter"
@@ -456,6 +478,140 @@ export default function PayoffRequests() {
           onClose={() => setEditingId(null)}
         />
       )}
+
+      {/* Detail drawer */}
+      <Sheet open={detailId !== null} onOpenChange={(open) => { if (!open) setDetailId(null); }}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-primary" />
+              Payoff Request Details
+            </SheetTitle>
+            <SheetDescription>
+              Full breakdown of principal, interest, fees, per-diem, and wire instructions.
+            </SheetDescription>
+          </SheetHeader>
+          {detailQuery.isLoading && (
+            <div className="flex items-center justify-center py-12 text-muted-foreground">Loading…</div>
+          )}
+          {detailData && (() => {
+            const req = detailData.request;
+            const loan = detailData.loan;
+            const settings = detailData.settings;
+            const perDiemAmt = req.perDiem ? parseFloat(req.perDiem) : null;
+            const goodThrough = req.requestedPayoffDate
+              ? new Date(req.requestedPayoffDate).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+              : "—";
+            const principal = req.principalBalance ? parseFloat(req.principalBalance) : null;
+            const interest = req.accruedInterest ? parseFloat(req.accruedInterest) : null;
+            const fees = req.outstandingFees ? parseFloat(req.outstandingFees) : null;
+            const total = req.payoffAmount ? parseFloat(req.payoffAmount) : null;
+            const fmtUSD = (v: number | null) =>
+              v !== null ? v.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—";
+            return (
+              <div className="mt-6 space-y-6">
+                {/* Loan info */}
+                <div className="space-y-1">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Loan</p>
+                  <p className="font-mono text-sm">{loan.loanNumber}</p>
+                  <p className="text-sm">{loan.borrowerFirstName} {loan.borrowerLastName}</p>
+                  {loan.borrowerEmail && <p className="text-xs text-muted-foreground">{loan.borrowerEmail}</p>}
+                </div>
+                {/* Per-diem & good-through */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Good-Through Date</p>
+                    <p className="text-sm font-medium">{goodThrough}</p>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Per Diem</p>
+                    <p className="text-sm font-medium">{perDiemAmt !== null ? `${fmtUSD(perDiemAmt)}/day` : "—"}</p>
+                  </div>
+                </div>
+                {/* Payoff breakdown */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Payoff Breakdown</p>
+                  <div className="border rounded-md divide-y text-sm">
+                    <div className="flex justify-between px-3 py-2">
+                      <span className="text-muted-foreground">Outstanding Principal</span>
+                      <span className="font-medium">{fmtUSD(principal)}</span>
+                    </div>
+                    <div className="flex justify-between px-3 py-2">
+                      <span className="text-muted-foreground">Accrued Interest</span>
+                      <span className="font-medium">{fmtUSD(interest)}</span>
+                    </div>
+                    <div className="flex justify-between px-3 py-2">
+                      <span className="text-muted-foreground">Outstanding Fees</span>
+                      <span className="font-medium">{fmtUSD(fees)}</span>
+                    </div>
+                    <div className="flex justify-between px-3 py-2 bg-muted/40 font-semibold">
+                      <span>Total Payoff Amount</span>
+                      <span className="text-primary">{fmtUSD(total)}</span>
+                    </div>
+                  </div>
+                </div>
+                {/* Wire instructions */}
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Wire Instructions</p>
+                  {settings?.wireBank ? (
+                    <div className="border rounded-md divide-y text-sm">
+                      <div className="flex justify-between px-3 py-2">
+                        <span className="text-muted-foreground">Bank Name</span>
+                        <span className="font-medium">{settings.wireBank}</span>
+                      </div>
+                      {settings.wireAccountName && (
+                        <div className="flex justify-between px-3 py-2">
+                          <span className="text-muted-foreground">Account Name</span>
+                          <span className="font-medium">{settings.wireAccountName}</span>
+                        </div>
+                      )}
+                      {settings.wireRoutingNumber && (
+                        <div className="flex justify-between px-3 py-2">
+                          <span className="text-muted-foreground">ABA Routing #</span>
+                          <span className="font-mono">{settings.wireRoutingNumber}</span>
+                        </div>
+                      )}
+                      {settings.wireAccountNumber && (
+                        <div className="flex justify-between px-3 py-2">
+                          <span className="text-muted-foreground">Account #</span>
+                          <span className="font-mono">{settings.wireAccountNumber}</span>
+                        </div>
+                      )}
+                      {settings.wireSwiftCode && (
+                        <div className="flex justify-between px-3 py-2">
+                          <span className="text-muted-foreground">SWIFT / BIC</span>
+                          <span className="font-mono">{settings.wireSwiftCode}</span>
+                        </div>
+                      )}
+                      {settings.wireReference && (
+                        <div className="flex justify-between px-3 py-2">
+                          <span className="text-muted-foreground">Reference / Memo</span>
+                          <span className="font-medium">{settings.wireReference}</span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Wire instructions not configured. Set them in Tenant Settings.</p>
+                  )}
+                </div>
+                {/* Letter URL */}
+                {req.letterUrl && (
+                  <div className="pt-2">
+                    <a
+                      href={req.letterUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm text-primary underline"
+                    >
+                      View Payoff Letter PDF ↗
+                    </a>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

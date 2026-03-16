@@ -1172,6 +1172,8 @@ export const servicingRouter = router({
               ? new Date(existing.requestedPayoffDate).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
               : "(see details)";
             const lenderName = tenant?.name ?? "Your Lender";
+            // Fetch wire instructions from tenantSettings
+            const [settings] = await db2.select().from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId));
             // Generate PDF using pdfkit
             const PDFDocument = (await import("pdfkit")).default;
             const pdfBuffer: Buffer = await new Promise((resolve, reject) => {
@@ -1196,7 +1198,20 @@ export const servicingRouter = router({
               doc.text(`Per Diem Interest: ${perDiem}`, { lineGap: 2 });
               doc.text(`Good Through Date: ${goodThrough}`, { lineGap: 2 });
               doc.moveDown(1);
-              doc.text("Please contact us for wire instructions and to confirm receipt of funds.", { lineGap: 2 }).moveDown(0.5);
+              // Wire Instructions section
+              doc.fontSize(11).font("Helvetica-Bold").fillColor("#1e3a5f").text("Wire Instructions").moveDown(0.3);
+              doc.fontSize(10).font("Helvetica").fillColor("#111827");
+              if (settings?.wireBank) {
+                doc.text(`Bank Name: ${settings.wireBank}`, { lineGap: 2 });
+                if (settings.wireAccountName) doc.text(`Account Name: ${settings.wireAccountName}`, { lineGap: 2 });
+                if (settings.wireRoutingNumber) doc.text(`ABA Routing #: ${settings.wireRoutingNumber}`, { lineGap: 2 });
+                if (settings.wireAccountNumber) doc.text(`Account #: ${settings.wireAccountNumber}`, { lineGap: 2 });
+                if (settings.wireSwiftCode) doc.text(`SWIFT / BIC: ${settings.wireSwiftCode}`, { lineGap: 2 });
+                if (settings.wireReference) doc.text(`Reference / Memo: ${settings.wireReference}`, { lineGap: 2 });
+              } else {
+                doc.text("Please contact us for wire instructions and to confirm receipt of funds.", { lineGap: 2 });
+              }
+              doc.moveDown(1);
               doc.text(`Sincerely,`, { lineGap: 2 });
               doc.text(lenderName, { lineGap: 2 });
               doc.fontSize(8).fillColor("#9ca3af")

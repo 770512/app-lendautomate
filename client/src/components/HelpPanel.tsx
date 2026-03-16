@@ -519,7 +519,7 @@ const HELP_CONTENT: Record<string, PageHelp> = {
 
   "/loans/payoff-requests": {
     pageTitle: "Payoff Requests",
-    summary: "Track and process borrower requests for loan payoff statements and final payoffs.",
+    summary: "Track and process borrower requests for loan payoff statements and final payoffs, including per-diem interest, good-through dates, and wire instructions.",
     sections: [
       {
         title: "Creating a Payoff Request",
@@ -533,6 +533,26 @@ const HELP_CONTENT: Record<string, PageHelp> = {
         },
       },
       {
+        title: "Good-Through Date and Per Diem",
+        content:
+          "The good-through date is the last day the quoted payoff amount is valid. After this date, per-diem interest accrues daily at the loan's daily interest rate. The per-diem amount is shown on the payoff statement and in the detail drawer. If the borrower misses the good-through date, request a new payoff quote to reflect the updated balance.",
+      },
+      {
+        title: "Viewing the Detail Drawer",
+        content:
+          "Click the eye icon on any payoff request row to open the detail drawer. It shows the full payoff breakdown: outstanding principal, accrued interest, outstanding fees, total payoff amount, per-diem rate, good-through date, and wire instructions. If a PDF payoff letter has been generated, a 'View Payoff Letter PDF' link also appears.",
+      },
+      {
+        title: "Wire Instructions",
+        content:
+          "Wire instructions are pulled from your Tenant Settings (Settings → Wire Instructions). The detail drawer and PDF payoff letter both display bank name, ABA routing number, account number, SWIFT/BIC code, and reference/memo. If wire instructions are not configured, a prompt directs you to Tenant Settings. Always include the loan number in the wire reference field.",
+      },
+      {
+        title: "Downloading the Payoff Letter PDF",
+        content:
+          "Click the download icon to generate and download the payoff letter as an HTML file that can be printed to PDF. The letter includes the lender name, loan number, borrower name, payoff summary table, per-diem notice, good-through date, and wire instructions. For server-generated PDFs, use the 'Generate PDF' button on the Loan Detail page.",
+      },
+      {
         title: "Processing the Payoff",
         content:
           "When funds are received, mark the payoff request as 'Completed'. This automatically updates the loan status to 'Paid Off' and removes it from the active portfolio.",
@@ -540,6 +560,9 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
     tips: [
       "Always confirm the payoff date with the borrower's title company — per diem interest changes daily.",
+      "Configure wire instructions in Tenant Settings before generating payoff letters to avoid the placeholder message.",
+      "Use the detail drawer to review the full breakdown before approving or emailing the payoff letter.",
+      "If the borrower requests an extension of the good-through date, update the payoff request with a new requested payoff date and regenerate the letter.",
     ],
   },
 
