@@ -13,9 +13,11 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { loanModifications, modificationHistory, loans } from "../../drizzle/schema";
+import { loanModifications, modificationHistory, loans, tenants } from "../../drizzle/schema";
 import { eq, and, desc, inArray } from "drizzle-orm";
 import { storagePut } from "../storage";
+import { sendEmail } from "../_core/email";
+import { notifyOwner } from "../_core/notification";
 
 // ─── Zod schemas ─────────────────────────────────────────────────────────────
 
@@ -319,6 +321,60 @@ export const loanModificationsRouter = router({
         .where(eq(loanModifications.id, input.id))
         .limit(1);
 
+      // ── Email notifications ──────────────────────────────────────────────
+      try {
+        // Fetch loan for borrower email
+        const [loan] = await db
+          .select()
+          .from(loans)
+          .where(eq(loans.id, mod.loanId))
+          .limit(1);
+        // Fetch tenant name
+        const [tenant] = await db
+          .select({ name: tenants.name })
+          .from(tenants)
+          .where(eq(tenants.id, tenantId))
+          .limit(1);
+        const lenderName = tenant?.name ?? "Your Lender";
+        const borrowerName = loan ? `${loan.borrowerFirstName} ${loan.borrowerLastName}` : "Borrower";
+        const statusLabel = input.status.charAt(0).toUpperCase() + input.status.slice(1);
+        const typeLabel = {
+          rate_change: "Interest Rate Change",
+          term_extension: "Term Extension",
+          principal_adjustment: "Principal Adjustment",
+          forbearance: "Forbearance Agreement",
+          other: "Loan Modification",
+        }[mod.modType] ?? mod.modType;
+
+        // Email the borrower if they have an email address
+        if (loan?.borrowerEmail) {
+          await sendEmail({
+            to: loan.borrowerEmail,
+            subject: `Loan Modification ${statusLabel} — ${typeLabel}`,
+            html: `
+              <div style="font-family:sans-serif;max-width:520px;margin:0 auto">
+                <h2 style="color:${input.status === 'approved' ? '#15803d' : input.status === 'rejected' ? '#b91c1c' : '#92400e'}">
+                  Modification ${statusLabel}
+                </h2>
+                <p>Dear ${borrowerName},</p>
+                <p>Your loan modification request (<strong>${typeLabel}</strong>) for loan <strong>#${mod.loanId}</strong> has been <strong>${input.status}</strong> by ${lenderName}.</p>
+                ${input.status === 'rejected' && input.rejectionReason ? `<p><strong>Reason:</strong> ${input.rejectionReason}</p>` : ''}
+                <p>Field: <strong>${mod.fieldName}</strong> &mdash; from <strong>${mod.oldValue}</strong> to <strong>${mod.newValue}</strong></p>
+                <p>If you have questions, please contact ${lenderName} directly.</p>
+              </div>
+            `,
+          });
+        }
+
+        // Notify the owner (lender) for every status change
+        await notifyOwner({
+          title: `Modification #${mod.id} ${statusLabel}`,
+          content: `${typeLabel} for Loan #${mod.loanId} (${borrowerName}) was ${input.status} by ${ctx.user.name ?? ctx.user.email ?? "a user"}.${input.status === 'rejected' && input.rejectionReason ? ` Reason: ${input.rejectionReason}` : ''}`,
+        });
+      } catch {
+        // Notification failures are non-fatal
+      }
+
       return updated;
     }),
 
@@ -467,7 +523,120 @@ export const loanModificationsRouter = router({
         .update(loanModifications)
         .set({ pdfUrl, pdfGeneratedAt: new Date() })
         .where(eq(loanModifications.id, mod.id));
-
       return { pdfUrl };
+    }),
+
+  /**
+   * Return the count of pending modifications for the current tenant.
+   * Used by the sidebar badge.
+   */
+  getPendingCount: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) return { count: 0 };
+    const rows = await db
+      .select({ id: loanModifications.id })
+      .from(loanModifications)
+      .where(and(eq(loanModifications.tenantId, tenantId), eq(loanModifications.status, "pending")));
+    return { count: rows.length };
+  }),
+
+  /**
+   * Bulk approve a list of pending modifications by ID.
+   * Each approved modification is immediately applied to the loan.
+   */
+  bulkApproveModifications: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1).max(100) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+      const approverName = ctx.user.name ?? ctx.user.email ?? 'Unknown';
+      const now = new Date();
+      let applied = 0;
+      let skipped = 0;
+
+      const mods = await db
+        .select()
+        .from(loanModifications)
+        .where(and(
+          eq(loanModifications.tenantId, tenantId),
+          inArray(loanModifications.id, input.ids),
+        ));
+
+      for (const mod of mods) {
+        if (mod.status !== 'pending') { skipped++; continue; }
+        try {
+          // Mark approved
+          await db.update(loanModifications).set({
+            status: 'approved',
+            approvedBy: approverName,
+            approvedAt: now,
+          }).where(eq(loanModifications.id, mod.id));
+
+          // Apply the field change to the loan
+          const fieldMap: Record<string, string> = {
+            interestRate: 'interestRate',
+            termMonths: 'termMonths',
+            currentPrincipal: 'currentPrincipal',
+            maturityDate: 'maturityDate',
+            originalPrincipal: 'originalPrincipal',
+          };
+          const loanField = fieldMap[mod.fieldName];
+          if (loanField) {
+            const numericValue = parseFloat(mod.newValue);
+            const safeNum = isNaN(numericValue) ? 0 : numericValue;
+            switch (loanField) {
+              case 'interestRate':
+                await db.update(loans).set({ interestRate: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                break;
+              case 'termMonths':
+                await db.update(loans).set({ termMonths: safeNum }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                break;
+              case 'currentPrincipal':
+                await db.update(loans).set({ currentPrincipal: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                break;
+              case 'originalPrincipal':
+                await db.update(loans).set({ originalPrincipal: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                break;
+              case 'maturityDate':
+                await db.update(loans).set({ maturityDate: new Date(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                break;
+            }
+          }
+
+          // Mark applied
+          await db.update(loanModifications).set({ status: 'applied' as 'approved' }).where(eq(loanModifications.id, mod.id));
+
+          // Write history entry
+          await db.insert(modificationHistory).values({
+            loanId: mod.loanId,
+            modificationId: mod.id,
+            tenantId,
+            fieldName: mod.fieldName,
+            oldValue: mod.oldValue,
+            newValue: mod.newValue,
+            changedBy: approverName,
+            changedAt: now,
+            notes: `Bulk approved by ${approverName}`,
+          });
+
+          // Notify owner
+          try {
+            await notifyOwner({
+              title: `Bulk: Modification #${mod.id} Applied`,
+              content: `Modification #${mod.id} (${mod.modType}) for Loan #${mod.loanId} was bulk-approved and applied by ${approverName}.`,
+            });
+          } catch { /* non-fatal */ }
+
+          applied++;
+        } catch {
+          skipped++;
+        }
+      }
+
+      return { applied, skipped, total: mods.length };
     }),
 });

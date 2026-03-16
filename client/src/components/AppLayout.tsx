@@ -162,6 +162,7 @@ function SidebarGroup({
   pendingSubmissionsCount,
   pendingFeeAlertsCount,
   unreadNotificationsCount,
+  pendingModificationsCount,
   collapsed,
   onToggle,
   products,
@@ -180,6 +181,7 @@ function SidebarGroup({
   pendingSubmissionsCount: number;
   pendingFeeAlertsCount: number;
   unreadNotificationsCount: number;
+  pendingModificationsCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -230,6 +232,7 @@ function SidebarGroup({
                 const isSubmissionsQueue = item.href === "/broker-submissions";
                 const isFeeAnalytics = item.href === "/fee-analytics";
                 const isNotifications = item.href === "/notifications";
+                const isLoanModifications = item.href === "/loans/modifications";
 
                 return (
                   <button
@@ -298,7 +301,13 @@ function SidebarGroup({
                         {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Amber badge: pending loan modifications awaiting approval */}
+                    {isLoanModifications && pendingModificationsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                        {pendingModificationsCount > 99 ? "99+" : pendingModificationsCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -463,6 +472,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     enabled: !isSuperAdmin,
   });
   const unreadNotificationsCount = unreadNotifsData?.count ?? 0;
+  // Pending loan modifications — amber badge on Loan Modifications link
+  const { data: pendingModsData } = trpc.loanModifications.getPendingCount.useQuery(undefined, {
+    refetchInterval: 60_000,
+    retry: false,
+    enabled: !isSuperAdmin,
+  });
+  const pendingModificationsCount = pendingModsData?.count ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
@@ -560,6 +576,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pendingSubmissionsCount={pendingSubmissionsCount}
               pendingFeeAlertsCount={pendingFeeAlertsCount}
               unreadNotificationsCount={unreadNotificationsCount}
+              pendingModificationsCount={pendingModificationsCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

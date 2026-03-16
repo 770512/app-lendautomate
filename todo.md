@@ -3365,3 +3365,9 @@
 - [x] Route registered in App.tsx
 - [x] /loans/modifications help entry in HelpPanel (6 sections, 4 tips)
 - [x] Modification history tab on LoanDetail page
+
+## Enhancement: Loan Modification Workflow Additions
+- [x] Email notifications on approval/rejection (sendEmail to borrower + notifyOwner to lender)
+- [x] Pending modifications amber badge in sidebar (getPendingCount query + AppLayout badge)
+- [x] CSV export button on LoanModifications list page
+- [x] Bulk-approve action with checkbox selection on LoanModifications list page

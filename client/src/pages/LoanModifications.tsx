@@ -36,7 +36,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock } from "lucide-react";
+import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 
 
 // ─── Modification record type (mirrors DB row) ────────────────────────────────
@@ -543,9 +544,8 @@ export default function LoanModifications() {
   const [filterType, setFilterType] = useState<ModType | "all">("all");
   const [filterStatus, setFilterStatus] = useState<ModStatus | "all">("all");
   const [showCreate, setShowCreate] = useState(false);
-  const [selectedMod, setSelectedMod] = useState<
-    ModRecord | null
-  >(null);
+  const [selectedMod, setSelectedMod] = useState<ModRecord | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
 
   const { data: modifications = [], isLoading, refetch } = trpc.loanModifications.listModifications.useQuery({
     modType: filterType !== "all" ? filterType : undefined,
@@ -553,6 +553,53 @@ export default function LoanModifications() {
   });
 
   const pendingCount = modifications.filter((m: ModRecord) => m.status === "pending").length;
+  const pendingMods = modifications.filter((m: ModRecord) => m.status === "pending");
+  const allPendingSelected = pendingMods.length > 0 && pendingMods.every((m: ModRecord) => selectedIds.has(m.id));
+
+  const bulkApproveMutation = trpc.loanModifications.bulkApproveModifications.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Bulk approved: ${result.applied} applied, ${result.skipped} skipped`);
+      setSelectedIds(new Set());
+      refetch();
+    },
+    onError: (err) => toast.error(`Bulk approve failed: ${err.message}`),
+  });
+
+  function handleExportCsv() {
+    const rows = modifications as ModRecord[];
+    if (rows.length === 0) { toast.error("No modifications to export"); return; }
+    const headers = ["ID","Loan ID","Type","Field","Old Value","New Value","Status","Requested By","Approved By","Date"];
+    const csvRows = rows.map((m: ModRecord) => [
+      m.id, m.loanId,
+      MOD_TYPE_LABELS[m.modType as ModType] ?? m.modType,
+      m.fieldName, m.oldValue, m.newValue, m.status,
+      m.requestedBy, m.approvedBy ?? "",
+      new Date(m.createdAt).toLocaleDateString(),
+    ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+    const csv = [headers.join(","), ...csvRows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `loan-modifications-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length} rows to CSV`);
+  }
+
+  function toggleSelectAll() {
+    if (allPendingSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(pendingMods.map((m: ModRecord) => m.id)));
+    }
+  }
+
+  function toggleSelect(id: number) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -564,10 +611,27 @@ export default function LoanModifications() {
             Manage rate changes, term extensions, principal adjustments, and forbearance agreements.
           </p>
         </div>
-        <Button onClick={() => setShowCreate(true)}>
-          <Plus className="h-4 w-4 mr-2" />
-          Request Modification
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={handleExportCsv} disabled={modifications.length === 0}>
+            <Download className="h-4 w-4 mr-2" />
+            Export CSV
+          </Button>
+          {selectedIds.size > 0 && (
+            <Button
+              variant="outline"
+              className="border-amber-400 text-amber-700 hover:bg-amber-50"
+              onClick={() => bulkApproveMutation.mutate({ ids: Array.from(selectedIds) })}
+              disabled={bulkApproveMutation.isPending}
+            >
+              <CheckSquare className="h-4 w-4 mr-2" />
+              {bulkApproveMutation.isPending ? "Approving…" : `Bulk Approve (${selectedIds.size})`}
+            </Button>
+          )}
+          <Button onClick={() => setShowCreate(true)}>
+            <Plus className="h-4 w-4 mr-2" />
+            Request Modification
+          </Button>
+        </div>
       </div>
 
       {/* Summary badges */}
@@ -615,6 +679,13 @@ export default function LoanModifications() {
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10">
+                <Checkbox
+                  checked={allPendingSelected}
+                  onCheckedChange={toggleSelectAll}
+                  aria-label="Select all pending"
+                />
+              </TableHead>
               <TableHead>ID</TableHead>
               <TableHead>Loan</TableHead>
               <TableHead>Type</TableHead>
@@ -629,13 +700,13 @@ export default function LoanModifications() {
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
                   Loading modifications…
                 </TableCell>
               </TableRow>
             ) : modifications.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center py-12">
+                <TableCell colSpan={10} className="text-center py-12">
                   <div className="flex flex-col items-center gap-2 text-muted-foreground">
                     <FileText className="h-8 w-8 opacity-40" />
                     <p className="font-medium">No modifications found</p>
@@ -653,6 +724,15 @@ export default function LoanModifications() {
                 const modType = mod.modType as ModType;
                 return (
                   <TableRow key={mod.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setSelectedMod(mod)}>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      {mod.status === "pending" && (
+                        <Checkbox
+                          checked={selectedIds.has(mod.id)}
+                          onCheckedChange={() => toggleSelect(mod.id)}
+                          aria-label={`Select modification ${mod.id}`}
+                        />
+                      )}
+                    </TableCell>
                     <TableCell className="font-mono text-xs">#{mod.id}</TableCell>
                     <TableCell className="font-medium">#{mod.loanId}</TableCell>
                     <TableCell>{MOD_TYPE_LABELS[modType]}</TableCell>
