@@ -409,6 +409,67 @@ Help draft professional borrower communications when requested.`;
         })
         .where(eq(copilotConversations.id, input.conversationId));
 
+      // When sharing is turned ON, notify the assigned loan officer for this context
+      if (newShared) {
+        try {
+          const sharerName = ctx.user.name ?? ctx.user.email ?? 'A colleague';
+          const contextLabel = current.contextType === 'loan' ? 'Loan' : 'Deal';
+          const contextRef  = `${contextLabel} #${current.contextId}`;
+
+          // Look up the assigned LO from the deal (if contextType === 'loan', resolve via deal)
+          let assignedLoEmail: string | null = null;
+          if (current.contextType === 'deal') {
+            const dealRows = await db
+              .select({ assignedLO: deals.assignedLO })
+              .from(deals)
+              .where(eq(deals.id, current.contextId))
+              .limit(1);
+            if (dealRows.length && dealRows[0].assignedLO) {
+              const loRows = await db
+                .select({ email: users.email, name: users.name })
+                .from(users)
+                .where(eq(users.id, dealRows[0].assignedLO))
+                .limit(1);
+              if (loRows.length) assignedLoEmail = loRows[0].email;
+            }
+          } else if (current.contextType === 'loan') {
+            // Resolve loan → deal → assignedLO
+            const loanRows = await db
+              .select({ dealId: loans.dealId })
+              .from(loans)
+              .where(eq(loans.id, current.contextId))
+              .limit(1);
+            if (loanRows.length && loanRows[0].dealId) {
+              const dealRows = await db
+                .select({ assignedLO: deals.assignedLO })
+                .from(deals)
+                .where(eq(deals.id, loanRows[0].dealId))
+                .limit(1);
+              if (dealRows.length && dealRows[0].assignedLO) {
+                const loRows = await db
+                  .select({ email: users.email })
+                  .from(users)
+                  .where(eq(users.id, dealRows[0].assignedLO))
+                  .limit(1);
+                if (loRows.length) assignedLoEmail = loRows[0].email;
+              }
+            }
+          }
+
+          // Fire owner notification (always) and optionally log the LO email
+          const { notifyOwner } = await import('../_core/notification');
+          await notifyOwner({
+            title: `Copilot Conversation Shared — ${contextRef}`,
+            content: `${sharerName} shared a Copilot conversation on ${contextRef}.` +
+              (assignedLoEmail ? ` Assigned loan officer: ${assignedLoEmail}.` : '') +
+              ` Conversation ID: ${current.id}.`,
+          });
+        } catch (notifyErr) {
+          // Non-fatal — sharing succeeded even if notification fails
+          console.warn('[toggleShareConversation] Notification failed:', notifyErr);
+        }
+      }
+
       return { success: true, sharedWithTenant: newShared };
     }),
 
@@ -1072,6 +1133,56 @@ Help draft professional borrower communications when requested.`;
         }
       }
       return { success: true, deletedTags: input.tags.length, updatedConversations };
+    }),
+
+  /**
+   * Bulk-update tags on multiple conversations at once.
+   * Replaces (not merges) the tags on every conversation in the list.
+   * Only the owner of each conversation (within the same tenant) may bulk-tag it.
+   */
+  bulkUpdateConversationTags: protectedProcedure
+    .input(
+      z.object({
+        conversationIds: z.array(z.number().int().positive()).min(1).max(100),
+        tags: z
+          .array(z.string().min(1).max(30))
+          .max(3, 'Maximum 3 tags per conversation'),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+
+      const tagsJson = JSON.stringify(input.tags);
+      let updated = 0;
+      let skipped = 0;
+
+      for (const convId of input.conversationIds) {
+        const rows = await db
+          .select({ id: copilotConversations.id, userId: copilotConversations.userId })
+          .from(copilotConversations)
+          .where(
+            and(
+              eq(copilotConversations.id, convId),
+              eq(copilotConversations.tenantId, ctx.user.tenantId)
+            )
+          )
+          .limit(1);
+
+        if (!rows.length || rows[0].userId !== ctx.user.id) {
+          skipped++;
+          continue;
+        }
+
+        await db
+          .update(copilotConversations)
+          .set({ tags: tagsJson, updatedAt: new Date() })
+          .where(eq(copilotConversations.id, convId));
+        updated++;
+      }
+
+      return { updated, skipped, total: input.conversationIds.length };
     }),
 
   /**

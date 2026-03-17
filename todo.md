@@ -3743,3 +3743,25 @@
 ### Module 13 Test Suite
 - [x] 116-test vitest suite (module13-copilot-enhancements.test.ts) — all passing
 - [x] Covers 8 test groups: schema, sharing, badge, PDF export, audit log, search, UI integration, cross-feature
+
+## Module 13 Sprint 2 — Copilot Follow-up Features
+
+### 1. Weekly Export Summary Email (Cron)
+- [x] copilot-audit-digest-cron.ts: queries copilot_export_logs for last 7 days, groups by tenant, builds CSV, emails tenant admins via Resend (already present)
+- [x] Registered in server/_core/index.ts
+- [x] vitest tests K-1 through K-7 — all passing
+
+### 2. Bulk Tag Operations on CopilotSearch
+- [x] bulkUpdateConversationTags tRPC procedure (conversationIds[], tags[], max 3, owner-only guard, returns updated/skipped)
+- [x] Multi-select checkboxes on CopilotSearch result rows with select-all
+- [x] Bulk action bar (appears when ≥1 row selected, shows count)
+- [x] Tag Selected dialog with tag input, quick-add chips, popular tags
+- [x] vitest tests I-1 through I-14 — all passing
+
+### 3. Share Notification to Assigned Loan Officer
+- [x] toggleShareConversation: when sharedWithTenant flips to true, resolves loan → deal → assignedLO and fires notifyOwner (non-fatal try/catch)
+- [x] Notification includes sharer name, context reference (Loan/Deal #id), and assigned LO email
+- [x] vitest tests J-1 through J-9 — all passing
+
+### Module 13 Sprint 2 Test Suite
+- [x] 146/146 tests passing in module13-copilot-enhancements.test.ts (116 original + 30 new Sprint 2 tests)

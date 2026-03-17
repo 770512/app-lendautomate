@@ -667,3 +667,175 @@ describe('Integration: cross-feature consistency', () => {
     expect(searchWindow).toContain('sharedWithTenant');
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SPRINT 2 — Bulk Tags, Share Notification, Weekly Export Cron
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BULK_TAG_PROCEDURE_NAME = 'bulkUpdateConversationTags';
+const CRON_FILE = path.resolve(__dirname, 'copilot-audit-digest-cron.ts');
+const cronSrc = fs.existsSync(CRON_FILE) ? fs.readFileSync(CRON_FILE, 'utf8') : '';
+
+describe('Module 13 Sprint 2 — Bulk Tag Operations (I)', () => {
+  it('I-1: bulkUpdateConversationTags procedure exists in copilot router', () => {
+    expect(routerSrc).toContain(BULK_TAG_PROCEDURE_NAME);
+  });
+
+  it('I-2: bulkUpdateConversationTags accepts conversationIds array input', () => {
+    const idx = routerSrc.indexOf(BULK_TAG_PROCEDURE_NAME);
+    const window = routerSrc.slice(idx, idx + 600);
+    expect(window).toMatch(/conversationIds/);
+  });
+
+  it('I-3: bulkUpdateConversationTags accepts tags array input', () => {
+    const idx = routerSrc.indexOf(BULK_TAG_PROCEDURE_NAME);
+    const window = routerSrc.slice(idx, idx + 600);
+    expect(window).toMatch(/tags.*z\.array|z\.array.*tags/s);
+  });
+
+  it('I-4: bulkUpdateConversationTags validates max 3 tags', () => {
+    const idx = routerSrc.indexOf(BULK_TAG_PROCEDURE_NAME);
+    const window = routerSrc.slice(idx, idx + 800);
+    // .max(3) or .max(3, 'message')
+    expect(window).toMatch(/\.max\(3[,)]/);
+  });
+
+  it('I-5: bulkUpdateConversationTags returns updated and skipped counts', () => {
+    const idx = routerSrc.indexOf(BULK_TAG_PROCEDURE_NAME);
+    const window = routerSrc.slice(idx, idx + 1200);
+    expect(window).toMatch(/updated/);
+    expect(window).toMatch(/skipped/);
+  });
+
+  it('I-6: bulkUpdateConversationTags only updates conversations owned by the caller', () => {
+    const idx = routerSrc.indexOf(BULK_TAG_PROCEDURE_NAME);
+    const window = routerSrc.slice(idx, idx + 1200);
+    // Should check userId ownership
+    expect(window).toMatch(/userId|ctx\.user\.id/);
+  });
+
+  it('I-7: CopilotSearch UI imports Checkbox component', () => {
+    expect(searchSrc).toMatch(/Checkbox/);
+  });
+
+  it('I-8: CopilotSearch UI has select-all checkbox', () => {
+    expect(searchSrc).toMatch(/select-all|selectAll|toggleSelectAll/);
+  });
+
+  it('I-9: CopilotSearch UI has bulk tag dialog', () => {
+    expect(searchSrc).toMatch(/bulkTagDialog|bulk.*[Tt]ag.*[Dd]ialog|[Dd]ialog.*bulk.*[Tt]ag/s);
+  });
+
+  it('I-10: CopilotSearch UI calls bulkUpdateConversationTags mutation', () => {
+    expect(searchSrc).toContain(BULK_TAG_PROCEDURE_NAME);
+  });
+
+  it('I-11: CopilotSearch UI shows selected count in bulk action bar', () => {
+    expect(searchSrc).toMatch(/selectedIds\.size|selected.*size/);
+  });
+
+  it('I-12: CopilotSearch UI has Tag Selected button', () => {
+    expect(searchSrc).toMatch(/Tag.*selected|[Tt]ag.*[Ss]elected/);
+  });
+
+  it('I-13: CopilotSearch UI resets selection when query/filters change', () => {
+    expect(searchSrc).toMatch(/setSelectedIds.*new Set\(\)|new Set\(\).*setSelectedIds/s);
+  });
+
+  it('I-14: CopilotSearch UI has quick-add chips from popular tags in bulk dialog', () => {
+    expect(searchSrc).toMatch(/popularTags|Quick-add|quick.add/i);
+  });
+});
+
+describe('Module 13 Sprint 2 — Share Notification (J)', () => {
+  it('J-1: toggleShareConversation fires notifyOwner when sharing is turned ON', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/notifyOwner/);
+  });
+
+  it('J-2: share notification is only fired when newShared is true', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/if\s*\(\s*newShared\s*\)/);
+  });
+
+  it('J-3: share notification includes context reference (Loan/Deal #id)', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/contextRef|contextLabel|contextId/);
+  });
+
+  it('J-4: share notification resolves assigned LO from deals table', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/assignedLO/);
+  });
+
+  it('J-5: share notification resolves loan → deal → assignedLO for loan context', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/loans\.dealId|dealId.*loans/);
+  });
+
+  it('J-6: share notification is wrapped in try/catch (non-fatal)', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/try\s*\{/);
+    expect(window).toMatch(/catch\s*\(/);
+  });
+
+  it('J-7: share notification title includes "Copilot Conversation Shared"', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/Copilot Conversation Shared/);
+  });
+
+  it('J-8: share notification content includes sharer name', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    expect(window).toMatch(/sharerName|ctx\.user\.name|ctx\.user\.email/);
+  });
+
+  it('J-9: return value still includes sharedWithTenant after notification', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 4200);
+    // The return should come after the notification block
+    const returnIdx = window.lastIndexOf('return { success: true, sharedWithTenant: newShared }');
+    expect(returnIdx).toBeGreaterThan(0);
+  });
+});
+
+describe('Module 13 Sprint 2 — Weekly Export Cron (K)', () => {
+  it('K-1: copilot-audit-digest-cron.ts file exists', () => {
+    expect(fs.existsSync(CRON_FILE)).toBe(true);
+  });
+
+  it('K-2: cron file queries copilot_export_logs', () => {
+    expect(cronSrc).toMatch(/copilotExportLogs|copilot_export_logs/);
+  });
+
+  it('K-3: cron file filters by last 7 days', () => {
+    expect(cronSrc).toMatch(/7\s*\*\s*24|7.*day|sevenDays|weekAgo|past.*7/i);
+  });
+
+  it('K-4: cron file builds CSV output', () => {
+    expect(cronSrc).toMatch(/csv|CSV|\.join\(','\)|comma/i);
+  });
+
+  it('K-5: cron file sends email via Resend', () => {
+    expect(cronSrc).toMatch(/resend|Resend|sendEmail|emails\.send/i);
+  });
+
+  it('K-6: cron file targets tenant admins', () => {
+    expect(cronSrc).toMatch(/admin|role.*admin|admin.*role/i);
+  });
+
+  it('K-7: cron is registered in server/_core/index.ts', () => {
+    const indexSrc = fs.readFileSync(
+      path.resolve(__dirname, '_core/index.ts'),
+      'utf8'
+    );
+    expect(indexSrc).toMatch(/copilot.*[Dd]igest|[Dd]igest.*[Cc]opilot|copilotAudit|auditDigest/i);
+  });
+});

@@ -1,10 +1,18 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -21,7 +29,9 @@ import {
   ExternalLink,
   X,
   Tag,
+  CheckSquare,
 } from "lucide-react";
+import { toast } from "sonner";
 
 type ContextType = "loan" | "deal";
 
@@ -32,13 +42,24 @@ export default function CopilotSearch() {
   const [contextType, setContextType] = useState<ContextType>("loan");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkTagDialogOpen, setBulkTagDialogOpen] = useState(false);
+  const [bulkTagInput, setBulkTagInput] = useState("");
+  const [bulkTagList, setBulkTagList] = useState<string[]>([]);
+
   // Debounce query
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 400);
     return () => clearTimeout(t);
   }, [query]);
 
-  const { data, isFetching } = trpc.copilot.searchConversations.useQuery(
+  // Reset selection when results change
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [debouncedQuery, contextType, selectedTags]);
+
+  const { data, isFetching, refetch } = trpc.copilot.searchConversations.useQuery(
     {
       query: debouncedQuery,
       contextType,
@@ -48,16 +69,37 @@ export default function CopilotSearch() {
     { enabled: debouncedQuery.length >= 2 }
   );
 
-  // Use getAllTags so chips stay in sync with actual tags in use (not just popular ones)
+  // Use getAllTags so chips stay in sync with actual tags in use
   const { data: allTagsData } = trpc.copilot.getAllTags.useQuery(
     undefined,
     { staleTime: 5 * 60 * 1000 }
   );
-  // Take up to 15 tags sorted by usage count, excluding already-selected ones
-  const popularTags = (allTagsData?.tags ?? [])
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 15)
-    .map((t) => t.tag);
+
+  const popularTags = useMemo(
+    () =>
+      (allTagsData?.tags ?? [])
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 15)
+        .map((t) => t.tag),
+    [allTagsData]
+  );
+
+  const bulkUpdateMutation = trpc.copilot.bulkUpdateConversationTags.useMutation({
+    onSuccess: (result) => {
+      toast.success(
+        `Tags applied to ${result.updated} conversation${result.updated !== 1 ? "s" : ""}` +
+          (result.skipped > 0 ? ` (${result.skipped} skipped — not your conversations)` : "")
+      );
+      setBulkTagDialogOpen(false);
+      setBulkTagList([]);
+      setBulkTagInput("");
+      setSelectedIds(new Set());
+      refetch();
+    },
+    onError: (err) => {
+      toast.error(err.message ?? "Failed to apply tags");
+    },
+  });
 
   const toggleTag = (tag: string) => {
     setSelectedTags((prev) =>
@@ -106,6 +148,57 @@ export default function CopilotSearch() {
     );
   };
 
+  const results = data?.results ?? [];
+  const allSelected = results.length > 0 && results.every((r) => selectedIds.has(r.id));
+  const someSelected = selectedIds.size > 0;
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(results.map((r) => r.id)));
+    }
+  };
+
+  const toggleSelectOne = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // Bulk tag dialog helpers
+  const addBulkTag = (tag: string) => {
+    const trimmed = tag.trim().toLowerCase().replace(/\s+/g, "-");
+    if (!trimmed || bulkTagList.includes(trimmed) || bulkTagList.length >= 3) return;
+    setBulkTagList((prev) => [...prev, trimmed]);
+    setBulkTagInput("");
+  };
+
+  const removeBulkTag = (tag: string) => {
+    setBulkTagList((prev) => prev.filter((t) => t !== tag));
+  };
+
+  const handleBulkTagKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault();
+      addBulkTag(bulkTagInput);
+    }
+  };
+
+  const handleApplyBulkTags = () => {
+    if (bulkTagList.length === 0) {
+      toast.error("Add at least one tag before applying.");
+      return;
+    }
+    bulkUpdateMutation.mutate({
+      conversationIds: Array.from(selectedIds),
+      tags: bulkTagList,
+    });
+  };
+
   return (
     <div className="p-6 max-w-4xl mx-auto">
       {/* Header */}
@@ -146,7 +239,7 @@ export default function CopilotSearch() {
               value={contextType}
               onValueChange={(v) => {
                 setContextType(v as ContextType);
-                setSelectedTags([]); // reset tags when switching context
+                setSelectedTags([]);
               }}
             >
               <SelectTrigger className="w-36 h-10">
@@ -230,34 +323,98 @@ export default function CopilotSearch() {
         <div className="text-center py-12 text-muted-foreground text-sm">Searching…</div>
       )}
 
-      {debouncedQuery.length >= 2 && !isFetching && data && data.results.length === 0 && (
+      {debouncedQuery.length >= 2 && !isFetching && data && results.length === 0 && (
         <div className="text-center py-16 text-muted-foreground">
           <Search className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">No conversations found for &ldquo;{debouncedQuery}&rdquo;{selectedTags.length > 0 ? ` with tags: ${selectedTags.join(", ")}` : ""}</p>
-          <p className="text-xs mt-1">Try different keywords, clear tag filters, or switch between Loan / Deal Copilot.</p>
+          <p className="text-sm">
+            No conversations found for &ldquo;{debouncedQuery}&rdquo;
+            {selectedTags.length > 0 ? ` with tags: ${selectedTags.join(", ")}` : ""}
+          </p>
+          <p className="text-xs mt-1">
+            Try different keywords, clear tag filters, or switch between Loan / Deal Copilot.
+          </p>
         </div>
       )}
 
-      {data && data.results.length > 0 && (
+      {results.length > 0 && (
         <>
+          {/* Results header + select-all */}
           <div className="flex items-center justify-between mb-3">
-            <p className="text-sm text-muted-foreground">
-              {data.total} result{data.total !== 1 ? "s" : ""} for &ldquo;{debouncedQuery}&rdquo;
-              {selectedTags.length > 0 && (
-                <span className="ml-1">· tagged {selectedTags.map((t) => `"${t}"`).join(", ")}</span>
-              )}
-            </p>
+            <div className="flex items-center gap-3">
+              <Checkbox
+                id="select-all"
+                checked={allSelected}
+                onCheckedChange={toggleSelectAll}
+                aria-label="Select all results"
+              />
+              <label htmlFor="select-all" className="text-sm text-muted-foreground cursor-pointer">
+                {data?.total ?? results.length} result{(data?.total ?? results.length) !== 1 ? "s" : ""} for &ldquo;{debouncedQuery}&rdquo;
+                {selectedTags.length > 0 && (
+                  <span className="ml-1">· tagged {selectedTags.map((t) => `"${t}"`).join(", ")}</span>
+                )}
+              </label>
+            </div>
+            {someSelected && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-8 gap-1.5 text-xs border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-600 dark:text-violet-400 dark:hover:bg-violet-900/30"
+                onClick={() => {
+                  setBulkTagList([]);
+                  setBulkTagInput("");
+                  setBulkTagDialogOpen(true);
+                }}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                Tag {selectedIds.size} selected
+              </Button>
+            )}
           </div>
+
+          {/* Bulk action bar */}
+          {someSelected && (
+            <div className="flex items-center gap-2 mb-3 px-3 py-2 rounded-lg bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-700 text-xs text-violet-800 dark:text-violet-300">
+              <CheckSquare className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                <strong>{selectedIds.size}</strong> conversation{selectedIds.size !== 1 ? "s" : ""} selected
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-2 text-xs ml-auto text-muted-foreground"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear selection
+              </Button>
+            </div>
+          )}
+
           <div className="space-y-3">
-            {data.results.map((r) => (
+            {results.map((r) => (
               <Card
                 key={r.id}
-                className="hover:border-violet-300 dark:hover:border-violet-700 transition-colors cursor-pointer"
-                onClick={() => handleNavigate(r)}
+                className={[
+                  "transition-colors",
+                  selectedIds.has(r.id)
+                    ? "border-violet-400 dark:border-violet-600 bg-violet-50/40 dark:bg-violet-900/10"
+                    : "hover:border-violet-300 dark:hover:border-violet-700",
+                ].join(" ")}
               >
                 <CardContent className="pt-4 pb-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
+                  <div className="flex items-start gap-3">
+                    {/* Checkbox */}
+                    <Checkbox
+                      checked={selectedIds.has(r.id)}
+                      onCheckedChange={() => toggleSelectOne(r.id)}
+                      aria-label={`Select conversation ${r.id}`}
+                      className="mt-0.5 shrink-0"
+                    />
+
+                    {/* Content — clickable to navigate */}
+                    <div
+                      className="flex-1 min-w-0 cursor-pointer"
+                      onClick={() => handleNavigate(r)}
+                    >
                       {/* Top row */}
                       <div className="flex flex-wrap items-center gap-2 mb-1">
                         <span className="font-semibold text-sm text-foreground">
@@ -311,6 +468,8 @@ export default function CopilotSearch() {
                         {r.turnCount} turn{r.turnCount !== 1 ? "s" : ""}
                       </p>
                     </div>
+
+                    {/* Open button */}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -330,6 +489,110 @@ export default function CopilotSearch() {
           </div>
         </>
       )}
+
+      {/* Bulk Tag Dialog */}
+      <Dialog open={bulkTagDialogOpen} onOpenChange={setBulkTagDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Tag className="w-4 h-4 text-violet-500" />
+              Tag {selectedIds.size} Conversation{selectedIds.size !== 1 ? "s" : ""}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              The selected tags will <strong>replace</strong> existing tags on all chosen conversations.
+              Only conversations you own will be updated.
+            </p>
+
+            {/* Tag input */}
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                Add tags (max 3, press Enter or comma to add)
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  placeholder="e.g. follow-up"
+                  value={bulkTagInput}
+                  onChange={(e) => setBulkTagInput(e.target.value)}
+                  onKeyDown={handleBulkTagKeyDown}
+                  disabled={bulkTagList.length >= 3}
+                  className="h-9 text-sm"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 shrink-0"
+                  disabled={!bulkTagInput.trim() || bulkTagList.length >= 3}
+                  onClick={() => addBulkTag(bulkTagInput)}
+                >
+                  Add
+                </Button>
+              </div>
+            </div>
+
+            {/* Selected tags */}
+            {bulkTagList.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {bulkTagList.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-violet-100 border border-violet-300 text-violet-800 dark:bg-violet-900/40 dark:border-violet-600 dark:text-violet-300"
+                  >
+                    <Tag className="w-2.5 h-2.5" />
+                    {tag}
+                    <button onClick={() => removeBulkTag(tag)} className="ml-0.5 hover:text-red-500">
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Popular tag quick-add chips */}
+            {popularTags.length > 0 && (
+              <div>
+                <p className="text-xs text-muted-foreground mb-1.5">Quick-add from popular tags:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {popularTags
+                    .filter((t) => !bulkTagList.includes(t))
+                    .slice(0, 10)
+                    .map((tag) => (
+                      <button
+                        key={tag}
+                        disabled={bulkTagList.length >= 3}
+                        onClick={() => addBulkTag(tag)}
+                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs border border-border text-muted-foreground hover:border-violet-300 hover:text-violet-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setBulkTagDialogOpen(false)}
+              disabled={bulkUpdateMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="bg-violet-600 hover:bg-violet-700 text-white"
+              onClick={handleApplyBulkTags}
+              disabled={bulkTagList.length === 0 || bulkUpdateMutation.isPending}
+            >
+              {bulkUpdateMutation.isPending ? "Applying…" : `Apply to ${selectedIds.size} conversation${selectedIds.size !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
