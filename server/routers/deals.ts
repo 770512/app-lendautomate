@@ -343,6 +343,8 @@ export const dealsRouter = router({
       id: z.number().int().positive(),
       stage: z.enum(["application", "processing", "underwriting", "approved", "conditional_approval", "clear_to_close", "closing", "funded", "withdrawn", "declined"]),
       reason: z.string().optional(),
+      kycOverride: z.boolean().optional(),
+      kycOverrideJustification: z.string().min(10).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
@@ -364,26 +366,53 @@ export const dealsRouter = router({
       // Stages that require a fully-verified KYC record (idVerified + selfieVerified)
       const KYC_GATED_STAGES = ["approved", "conditional_approval", "clear_to_close", "closing", "funded"];
       if (KYC_GATED_STAGES.includes(input.stage)) {
-        const db = await getDb();
-        if (db) {
-          const [approvedKyc] = await db
-            .select({ id: kycVerifications.id })
-            .from(kycVerifications)
-            .where(
-              and(
-                eq(kycVerifications.dealId, input.id),
-                eq(kycVerifications.tenantId, tenantId),
-                eq(kycVerifications.status, "approved"),
-                eq(kycVerifications.idVerified, true),
-                eq(kycVerifications.selfieVerified, true)
-              )
-            )
-            .limit(1);
-          if (!approvedKyc) {
-            throw new TRPCError({
-              code: "PRECONDITION_FAILED",
-              message: `KYC required: the deal must have at least one approved identity verification (ID + selfie verified) before advancing to "${input.stage}". Please complete KYC in the KYC tab.`,
+        if (input.kycOverride) {
+          // Admin-only bypass: requires justification and writes audit + timeline entries
+          if ((ctx.user as any).role !== "admin") {
+            throw new TRPCError({ code: "FORBIDDEN", message: "Only admins can override the KYC gate." });
+          }
+          if (!input.kycOverrideJustification || input.kycOverrideJustification.trim().length < 10) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "A justification of at least 10 characters is required to override the KYC gate." });
+          }
+          const dbOverride = await getDb();
+          if (dbOverride) {
+            await createAuditLog({
+              tenantId, userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null,
+              entityType: "deal", entityId: String(input.id), action: "kyc_gate_override",
+              after: { stage: input.stage, justification: input.kycOverrideJustification },
+              ipAddress: (ctx.req as any)?.socket?.remoteAddress ?? null,
             });
+            await addDealTimeline({
+              dealId: input.id, tenantId,
+              userId: (ctx.user as any).id, userEmail: ctx.user?.email ?? null, userName: ctx.user?.name ?? null,
+              eventType: "system",
+              title: "KYC Gate Override",
+              description: `Admin ${ctx.user?.name ?? ctx.user?.email} bypassed the KYC verification gate to advance to "${input.stage}". Justification: ${input.kycOverrideJustification}`,
+              metadata: { stage: input.stage, justification: input.kycOverrideJustification, overriddenBy: (ctx.user as any).id },
+            });
+          }
+        } else {
+          const db = await getDb();
+          if (db) {
+            const [approvedKyc] = await db
+              .select({ id: kycVerifications.id })
+              .from(kycVerifications)
+              .where(
+                and(
+                  eq(kycVerifications.dealId, input.id),
+                  eq(kycVerifications.tenantId, tenantId),
+                  eq(kycVerifications.status, "approved"),
+                  eq(kycVerifications.idVerified, true),
+                  eq(kycVerifications.selfieVerified, true)
+                )
+              )
+              .limit(1);
+            if (!approvedKyc) {
+              throw new TRPCError({
+                code: "PRECONDITION_FAILED",
+                message: `KYC required: the deal must have at least one approved identity verification (ID + selfie verified) before advancing to "${input.stage}". Please complete KYC in the KYC tab.`,
+              });
+            }
           }
         }
       }

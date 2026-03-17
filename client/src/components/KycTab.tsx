@@ -97,10 +97,10 @@ const DOC_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
 
 type DocStep = "select_type" | "upload" | "result";
 
-function DocumentVerificationDialog({ verificationId, onSuccess }: { verificationId: number; onSuccess: () => void }) {
+function DocumentVerificationDialog({ verificationId, onSuccess, initialDocType, triggerLabel, triggerVariant }: { verificationId: number; onSuccess: () => void; initialDocType?: string; triggerLabel?: React.ReactNode; triggerVariant?: "outline" | "ghost" | "default" }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<DocStep>("select_type");
-  const [docType, setDocType] = useState<string>("id_front");
+  const [docType, setDocType] = useState<string>(initialDocType ?? "id_front");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -178,11 +178,23 @@ function DocumentVerificationDialog({ verificationId, onSuccess }: { verificatio
 
   const dtc = DOC_TYPE_CONFIG[docType];
 
+  // When opened via re-upload, skip to upload step if initialDocType is set
+  function handleOpenChange(v: boolean) {
+    if (!v) { handleClose(); return; }
+    if (initialDocType) {
+      setDocType(initialDocType);
+      setStep("upload");
+    } else {
+      setStep("select_type");
+    }
+    setOpen(true);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); else setOpen(true); }}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="gap-1">
-          <Scan className="h-3.5 w-3.5" /> Upload ID / Selfie
+        <Button variant={triggerVariant ?? "outline"} size="sm" className="gap-1">
+          {triggerLabel ?? <><Scan className="h-3.5 w-3.5" /> Upload ID / Selfie</>}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-md">
@@ -371,6 +383,15 @@ function DocumentListPanel({ verificationId, onRefresh }: { verificationId: numb
               );
               return null;
             })()}
+            {doc.status === "failed" && (
+              <DocumentVerificationDialog
+                verificationId={verificationId}
+                onSuccess={() => { utils.kyc.listDocuments.invalidate({ verificationId }); onRefresh(); }}
+                initialDocType={doc.documentType}
+                triggerLabel={<><RefreshCw className="h-3 w-3" /> Re-upload</>}
+                triggerVariant="ghost"
+              />
+            )}
             {doc.status !== "passed" && (
               <button
                 className="text-muted-foreground hover:text-red-600 transition-colors"

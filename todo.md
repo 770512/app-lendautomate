@@ -3636,3 +3636,15 @@
 - [x] Real S3 upload in DocumentVerificationDialog (uploadToS3 procedure + fileBase64 → storagePut → fileKey/fileUrl)
 - [x] Document expiry tracking: expiresAt column on kyc_documents, daily cron job, expiry badge in DocumentListPanel
 - [x] KYC completion gate on deal stage transitions (blocks approved/conditional_approval/clear_to_close/closing/funded without approved KYC)
+
+## KYC Sprint 9 Enhancements
+- [x] Admin KYC gate bypass: kycOverride flag + kycOverrideJustification in updateStage, admin-only, audit log + timeline entry
+- [x] Document re-upload flow: Re-upload button in DocumentListPanel for failed docs, pre-fills initialDocType in DocumentVerificationDialog
+- [x] Borrower expiry email: runKycDocExpiryWarnings sends email 30 days before ID doc expiry, cron runs both checks in parallel
+- [x] 265 KYC tests passing (sections A-AD), 689 total across all three test suites
+
+## KYC Sprint 9 Enhancements
+- [x] Admin KYC gate bypass: kycOverride flag + justification in updateStage, admin-only, audit log + timeline
+- [x] Document re-upload flow: Re-upload button for failed docs, pre-fills initialDocType in DocumentVerificationDialog
+- [x] Borrower expiry email: 30-day warning emails via sendEmail, cron runs both checks in parallel
+- [x] 265 KYC tests passing (sections A-AD), 689 total across all test suites
