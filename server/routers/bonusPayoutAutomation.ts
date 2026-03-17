@@ -7,8 +7,10 @@ import {
   bonusPayrollItems,
   w2TaxRecords,
   users,
+  auditLog,
 } from '../../drizzle/schema';
-import { eq, and, desc, gte, lte } from 'drizzle-orm';
+import { eq, and, desc, gte, lte, inArray } from 'drizzle-orm';
+import { notifyOwner } from '../_core/notification';
 
 // Tax calculation constants (2026 rates - simplified)
 const TAX_RATES = {
@@ -149,11 +151,11 @@ export const bonusPayoutAutomationRouter = router({
         .where(eq(bonusPayrollItems.batchId, input.batchId));
 
       // Get officer details
-      const officerIds = items.map(i => i.officerId);
-      const officers = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, officerIds[0])); // Simplified
+      const officerIds = [...new Set(items.map(i => i.officerId))];
+      const officers = officerIds.length > 0
+        ? await db.select().from(users).where(inArray(users.id, officerIds))
+        : [];
+      const officerMap = new Map(officers.map(o => [o.id, o]));
 
       return {
         batch: {
@@ -169,7 +171,7 @@ export const bonusPayoutAutomationRouter = router({
         items: items.map((item, idx) => ({
           id: item.id,
           officerId: item.officerId,
-          officerName: officers[idx]?.name || `Officer ${item.officerId}`,
+          officerName: officerMap.get(item.officerId)?.name || `Officer ${item.officerId}`,
           bonusAmount: parseFloat(item.bonusAmount.toString()),
           federalTax: parseFloat(item.federalTaxWithholding.toString()),
           stateTax: parseFloat(item.stateTaxWithholding.toString()),
@@ -193,6 +195,9 @@ export const bonusPayoutAutomationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
+      const batchRow = await db.select().from(bonusPayrollBatches).where(eq(bonusPayrollBatches.id, input.batchId)).limit(1);
+      if (!batchRow[0]) throw new TRPCError({ code: 'NOT_FOUND', message: 'Batch not found' });
+
       await db
         .update(bonusPayrollBatches)
         .set({
@@ -201,6 +206,25 @@ export const bonusPayoutAutomationRouter = router({
           updatedAt: new Date(),
         })
         .where(eq(bonusPayrollBatches.id, input.batchId));
+
+      // Audit log entry
+      await db.insert(auditLog).values({
+        tenantId: batchRow[0].tenantId,
+        userId: ctx.user?.id,
+        userEmail: ctx.user?.email,
+        entityType: 'payroll_batch',
+        entityId: String(input.batchId),
+        action: 'payroll_batch_approved',
+        before: { status: 'pending_approval' },
+        after: { status: 'approved', notes: input.notes },
+        metadata: { batchId: input.batchId, totalAmount: batchRow[0].totalAmount },
+        createdAt: new Date(),
+      });
+
+      await notifyOwner({
+        title: 'Payroll Batch Approved',
+        content: `Batch #${input.batchId} ($${parseFloat(batchRow[0].totalAmount.toString()).toLocaleString()}) approved for processing.`,
+      });
 
       return {
         success: true,
@@ -357,7 +381,7 @@ export const bonusPayoutAutomationRouter = router({
       const items = await db
         .select()
         .from(bonusPayrollItems)
-        .where(eq(bonusPayrollItems.batchId, batchIds[0])); // Simplified
+        .where(batchIds.length > 0 ? inArray(bonusPayrollItems.batchId, batchIds) : eq(bonusPayrollItems.batchId, -1));
 
       // Group by officer and create W2 records
       const w2Records = items
@@ -443,6 +467,98 @@ export const bonusPayoutAutomationRouter = router({
           w2FiledDate: r.w2FiledDate,
         })),
         total: records.length,
+      };
+    }),
+
+  // Export payroll batch as CSV
+  exportPayrollCSV: protectedProcedure
+    .input(z.object({
+      batchId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      const items = await db
+        .select({ item: bonusPayrollItems, officer: users })
+        .from(bonusPayrollItems)
+        .leftJoin(users, eq(bonusPayrollItems.officerId, users.id))
+        .where(eq(bonusPayrollItems.batchId, input.batchId));
+
+      const header = 'Officer ID,Name,Email,Gross Bonus,Federal Tax,FICA,State Tax,Total Tax,Net Amount,Status,Payment Method';
+      const rows = items.map(({ item, officer }) =>
+        [
+          item.officerId,
+          officer?.name || '',
+          officer?.email || '',
+          parseFloat(item.bonusAmount.toString()),
+          parseFloat((item.federalTaxWithholding || '0').toString()),
+          parseFloat((item.ficaWithholding || '0').toString()),
+          parseFloat((item.stateTaxWithholding || '0').toString()),
+          parseFloat(item.totalTaxWithholding.toString()),
+          parseFloat(item.netAmount.toString()),
+          item.status,
+          item.paymentMethod,
+        ].join(',')
+      );
+
+      return {
+        csv: [header, ...rows].join('\n'),
+        filename: `payroll-batch-${input.batchId}.csv`,
+        rowCount: items.length,
+      };
+    }),
+
+  // Mark W2 as filed
+  markW2Filed: protectedProcedure
+    .input(z.object({
+      w2Id: z.number(),
+      filedDate: z.date().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      await db
+        .update(w2TaxRecords)
+        .set({
+          w2FormGenerated: true,
+          w2FiledDate: input.filedDate || new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(w2TaxRecords.id, input.w2Id));
+
+      return { success: true, message: 'W2 marked as filed' };
+    }),
+
+  // Get payroll summary stats
+  getPayrollStats: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      const batches = await db
+        .select()
+        .from(bonusPayrollBatches)
+        .where(eq(bonusPayrollBatches.tenantId, input.tenantId));
+
+      const completed = batches.filter(b => b.status === 'completed');
+      const pending = batches.filter(b => ['draft', 'pending_approval', 'approved', 'processing'].includes(b.status));
+      const totalGross = completed.reduce((s, b) => s + parseFloat(b.totalAmount.toString()), 0);
+      const totalNet = completed.reduce((s, b) => s + parseFloat(b.totalNetAmount.toString()), 0);
+      const totalTax = completed.reduce((s, b) => s + parseFloat(b.totalTaxWithholding.toString()), 0);
+
+      return {
+        totalBatches: batches.length,
+        completedBatches: completed.length,
+        pendingBatches: pending.length,
+        totalGrossPaid: totalGross,
+        totalNetPaid: totalNet,
+        totalTaxWithheld: totalTax,
+        effectiveTaxRate: totalGross > 0 ? (totalTax / totalGross) * 100 : 0,
       };
     }),
 

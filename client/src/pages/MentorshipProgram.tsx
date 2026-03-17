@@ -2,129 +2,177 @@ import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { Users, Calendar, Star, TrendingUp, Award } from 'lucide-react';
-// import { useAuth } from '@/lib/auth';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Users, Calendar, Star, TrendingUp, Award, Plus, Download, RefreshCw } from 'lucide-react';
+import { trpc } from '@/lib/trpc';
+import { useLocalAuth } from '@/contexts/AuthContext';
+import { toast } from 'sonner';
+
+function statusColor(status: string) {
+  const map: Record<string, string> = {
+    active: 'bg-green-100 text-green-700',
+    completed: 'bg-blue-100 text-blue-700',
+    paused: 'bg-yellow-100 text-yellow-700',
+    cancelled: 'bg-red-100 text-red-700',
+  };
+  return map[status] || 'bg-gray-100 text-gray-600';
+}
 
 export function MentorshipProgram() {
-  // const { user } = useAuth();
-  const [selectedProgram, setSelectedProgram] = useState<number | null>(null);
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const officerId = localUser?.id ?? 1;
 
-  // Mock data for mentorship programs
-  const programs = [
-    {
-      id: 1,
-      mentorId: 101,
-      mentorName: 'Mike Johnson',
-      menteeId: 102,
-      menteeName: 'Jane Doe',
-      focusArea: 'Quality Improvement',
-      status: 'active',
-      startDate: '2026-01-15',
-      expectedDuration: 90,
-      knowledgeTransferScore: 78,
-      sessions: [
-        {
-          id: 1,
-          sessionDate: '2026-02-01',
-          duration: 60,
-          topic: 'Documentation Review Best Practices',
-          knowledgeTransferScore: 85,
-        },
-        {
-          id: 2,
-          sessionDate: '2026-02-15',
-          duration: 45,
-          topic: 'Quality Checklist Implementation',
-          knowledgeTransferScore: 72,
-        },
-      ],
-    },
-    {
-      id: 2,
-      mentorId: 103,
-      mentorName: 'Sarah Smith',
-      menteeId: 104,
-      menteeName: 'Tom Wilson',
-      focusArea: 'Approval Speed Optimization',
-      status: 'active',
-      startDate: '2026-02-01',
-      expectedDuration: 60,
-      knowledgeTransferScore: 82,
-      sessions: [
-        {
-          id: 3,
-          sessionDate: '2026-02-10',
-          duration: 60,
-          topic: 'Workflow Optimization Techniques',
-          knowledgeTransferScore: 80,
-        },
-      ],
-    },
-  ];
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showSessionDialog, setShowSessionDialog] = useState(false);
 
-  const matchingRecommendations = [
-    {
-      mentorId: 101,
-      mentorName: 'Mike Johnson',
-      specialization: 'Quality Improvement',
-      matchScore: 0.92,
-    },
-    {
-      mentorId: 103,
-      mentorName: 'Sarah Smith',
-      specialization: 'Approval Speed',
-      matchScore: 0.88,
-    },
-    {
-      mentorId: 105,
-      mentorName: 'David Brown',
-      specialization: 'Compliance',
-      matchScore: 0.85,
-    },
-  ];
+  // Create program form state
+  const [newProgram, setNewProgram] = useState({
+    mentorId: '',
+    menteeId: '',
+    focusArea: '',
+    expectedDuration: '90',
+  });
 
-  const mentorshipMetrics = {
-    totalPrograms: 12,
-    activePrograms: 8,
-    completedPrograms: 4,
-    totalSessions: 24,
-    totalDuration: 1440, // minutes
-    averageSessionDuration: 60,
-    averageKnowledgeTransfer: 81,
-    mentorshipROI: {
-      estimatedProductivityGain: 20, // 5% per program
-      estimatedCostSavings: 8000,
+  // Create session form state
+  const [newSession, setNewSession] = useState({
+    topic: '',
+    duration: '60',
+    notes: '',
+  });
+
+  // ── tRPC queries ──────────────────────────────────────────────────────────
+  const { data: programsData, isLoading: loadingPrograms, refetch: refetchPrograms } =
+    trpc.mentorship.getMentorshipPrograms.useQuery({ tenantId });
+
+  const { data: metricsData, isLoading: loadingMetrics } =
+    trpc.mentorship.getMentorshipMetrics.useQuery({ tenantId });
+
+  const { data: programDetails, isLoading: loadingDetails } =
+    trpc.mentorship.getMentorshipProgramDetails.useQuery(
+      { programId: selectedProgramId! },
+      { enabled: !!selectedProgramId }
+    );
+
+  const { data: matchingData } =
+    trpc.mentorship.getMentorshipMatchingRecommendations.useQuery(
+      { tenantId, menteeId: officerId },
+      { enabled: !!officerId }
+    );
+
+  const { data: exportData } =
+    trpc.mentorship.exportMentorshipReport.useQuery({ tenantId });
+
+  // ── mutations ─────────────────────────────────────────────────────────────
+  const utils = trpc.useUtils();
+
+  const createProgram = trpc.mentorship.createMentorshipProgram.useMutation({
+    onSuccess: () => {
+      toast.success('Mentorship program has been started.');
+      setShowCreateDialog(false);
+      setNewProgram({ mentorId: '', menteeId: '', focusArea: '', expectedDuration: '90' });
+      utils.mentorship.getMentorshipPrograms.invalidate({ tenantId });
+      utils.mentorship.getMentorshipMetrics.invalidate({ tenantId });
     },
-  };
+    onError: (err) => toast.error(err.message),
+  });
 
-  const sessionFeedback = [
-    { id: 1, rating: 5, feedbackType: 'mentor_to_mentee', comments: 'Great progress on documentation review' },
-    { id: 2, rating: 4, feedbackType: 'mentee_to_mentor', comments: 'Very helpful session, clear explanations' },
-    { id: 3, rating: 5, feedbackType: 'manager_review', comments: 'Excellent mentorship engagement' },
-  ];
+  const createSession = trpc.mentorship.createMentorshipSession.useMutation({
+    onSuccess: () => {
+      toast.success('Mentorship session has been recorded.');
+      setShowSessionDialog(false);
+      setNewSession({ topic: '', duration: '60', notes: '' });
+      if (selectedProgramId) {
+        utils.mentorship.getMentorshipProgramDetails.invalidate({ programId: selectedProgramId });
+      }
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
-  const programTimeline = [
-    { week: 'Week 1', progress: 15 },
-    { week: 'Week 2', progress: 25 },
-    { week: 'Week 3', progress: 40 },
-    { week: 'Week 4', progress: 55 },
-    { week: 'Week 5', progress: 70 },
-    { week: 'Week 6', progress: 78 },
-  ];
+  const updateStatus = trpc.mentorship.updateProgramStatus.useMutation({
+    onSuccess: () => {
+      utils.mentorship.getMentorshipPrograms.invalidate({ tenantId });
+      utils.mentorship.getMentorshipMetrics.invalidate({ tenantId });
+    },
+  });
 
-  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444'];
+  // ── derived data ──────────────────────────────────────────────────────────
+  const programs = programsData?.programs ?? [];
+  const metrics = metricsData;
+  const recommendations = matchingData?.potentialMentors ?? [];
+  const focusAreas = matchingData?.recommendedFocusAreas ?? [];
+
+  function handleExportCSV() {
+    if (!exportData?.csv) return;
+    const blob = new Blob([exportData.csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportData.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Chart data for sessions per program
+  const sessionChartData = programs.map(p => ({
+    name: `P${p.id}`,
+    knowledgeScore: p.knowledgeTransferScore ?? 0,
+  }));
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Peer Learning & Mentorship Program</h1>
-          <p className="text-muted-foreground mt-2">
+          <p className="text-muted-foreground mt-1">
             Structured mentorship matching with session tracking and knowledge transfer metrics
           </p>
         </div>
-        <Button>Create New Program</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={handleExportCSV}>
+            <Download className="w-4 h-4 mr-2" /> Export CSV
+          </Button>
+          <Button onClick={() => setShowCreateDialog(true)}>
+            <Plus className="w-4 h-4 mr-2" /> New Program
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4 text-center">
+            <div className="text-3xl font-bold text-blue-600">{metrics?.totalPrograms ?? 0}</div>
+            <div className="text-sm text-muted-foreground mt-1">Total Programs</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 text-center">
+            <div className="text-3xl font-bold text-green-600">{metrics?.activePrograms ?? 0}</div>
+            <div className="text-sm text-muted-foreground mt-1">Active Programs</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 text-center">
+            <div className="text-3xl font-bold text-purple-600">{metrics?.completedPrograms ?? 0}</div>
+            <div className="text-sm text-muted-foreground mt-1">Completed</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 text-center">
+            <div className="text-3xl font-bold text-yellow-600">
+              {metrics?.averageKnowledgeTransfer?.toFixed(0) ?? '—'}%
+            </div>
+            <div className="text-sm text-muted-foreground mt-1">Avg Knowledge Transfer</div>
+          </CardContent>
+        </Card>
       </div>
 
       <Tabs defaultValue="programs" className="space-y-4">
@@ -135,274 +183,445 @@ export function MentorshipProgram() {
           <TabsTrigger value="sessions">Sessions</TabsTrigger>
         </TabsList>
 
-        {/* Programs Tab */}
+        {/* ── Programs Tab ──────────────────────────────────────────────── */}
         <TabsContent value="programs" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {loadingPrograms ? (
+            <div className="flex items-center justify-center h-32 text-muted-foreground">
+              <RefreshCw className="w-5 h-5 animate-spin mr-2" /> Loading programs…
+            </div>
+          ) : programs.length === 0 ? (
             <Card>
-              <CardContent className="pt-6">
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-blue-600">{mentorshipMetrics.totalPrograms}</div>
-                  <div className="text-sm text-muted-foreground mt-1">Total Programs</div>
-                </div>
+              <CardContent className="pt-8 pb-8 text-center text-muted-foreground">
+                <Users className="w-12 h-12 mx-auto mb-3 opacity-40" />
+                <p>No mentorship programs yet.</p>
+                <Button className="mt-4" onClick={() => setShowCreateDialog(true)}>
+                  <Plus className="w-4 h-4 mr-2" /> Create First Program
+                </Button>
               </CardContent>
             </Card>
-            <Card>
-              <CardContent className="pt-6">
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-green-600">{mentorshipMetrics.activePrograms}</div>
-                  <div className="text-sm text-muted-foreground mt-1">Active Programs</div>
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-6">
-                <div className="text-center">
-                  <div className="text-3xl font-bold text-purple-600">{mentorshipMetrics.completedPrograms}</div>
-                  <div className="text-sm text-muted-foreground mt-1">Completed Programs</div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="space-y-3">
-            {programs.map((program) => (
-              <Card key={program.id} className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setSelectedProgram(program.id)}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="flex items-center gap-2">
-                        <Users className="w-5 h-5" />
-                        {program.mentorName} → {program.menteeName}
-                      </CardTitle>
-                      <CardDescription>{program.focusArea}</CardDescription>
+          ) : (
+            <div className="space-y-3">
+              {programs.map((program) => (
+                <Card
+                  key={program.id}
+                  className={`cursor-pointer transition-shadow hover:shadow-md ${selectedProgramId === program.id ? 'ring-2 ring-blue-500' : ''}`}
+                  onClick={() => setSelectedProgramId(program.id === selectedProgramId ? null : program.id)}
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <Users className="w-4 h-4" />
+                          Mentor #{program.mentorId} → Mentee #{program.menteeId}
+                        </CardTitle>
+                        <CardDescription>{program.focusArea}</CardDescription>
+                      </div>
+                      <Badge className={statusColor(program.status ?? 'active')}>
+                        {(program.status ?? 'active').toUpperCase()}
+                      </Badge>
                     </div>
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      program.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
-                    }`}>
-                      {program.status.toUpperCase()}
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                    <div>
-                      <div className="text-muted-foreground">Start Date</div>
-                      <div className="font-medium">{program.startDate}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">Duration</div>
-                      <div className="font-medium">{program.expectedDuration} days</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">Sessions</div>
-                      <div className="font-medium">{program.sessions.length}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">Knowledge Transfer</div>
-                      <div className="font-medium flex items-center gap-1">
-                        <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                        {program.knowledgeTransferScore}%
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                      <div>
+                        <div className="text-muted-foreground">Start Date</div>
+                        <div className="font-medium">
+                          {program.startDate ? new Date(program.startDate).toLocaleDateString() : '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Duration</div>
+                        <div className="font-medium">{program.expectedDuration ?? '—'} days</div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Knowledge Transfer</div>
+                        <div className="font-medium flex items-center gap-1">
+                          <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
+                          {program.knowledgeTransferScore != null
+                            ? `${program.knowledgeTransferScore}%`
+                            : '—'}
+                        </div>
+                      </div>
+                      <div className="flex items-end gap-2">
+                        {program.status === 'active' && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedProgramId(program.id);
+                                setShowSessionDialog(true);
+                              }}
+                            >
+                              Log Session
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                updateStatus.mutate({ programId: program.id, status: 'completed', endDate: new Date() });
+                              }}
+                            >
+                              Complete
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+
+                    {/* Expanded session list */}
+                    {selectedProgramId === program.id && (
+                      <div className="mt-4 border-t pt-4">
+                        {loadingDetails ? (
+                          <div className="text-sm text-muted-foreground">Loading sessions…</div>
+                        ) : programDetails?.sessions?.length === 0 ? (
+                          <div className="text-sm text-muted-foreground">No sessions logged yet.</div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="text-sm font-medium">Sessions ({programDetails?.sessionCount ?? 0})</div>
+                            {programDetails?.sessions?.map((s) => (
+                              <div key={s.id} className="bg-muted/40 rounded p-2 text-sm">
+                                <div className="flex justify-between">
+                                  <span className="font-medium">{s.topic}</span>
+                                  <span className="text-muted-foreground">{s.duration} min</span>
+                                </div>
+                                <div className="text-muted-foreground text-xs mt-0.5">
+                                  {s.sessionDate ? new Date(s.sessionDate).toLocaleDateString() : '—'}
+                                  {s.knowledgeTransferScore != null && ` · KT: ${s.knowledgeTransferScore}%`}
+                                </div>
+                                {s.notes && <div className="text-xs mt-1 text-muted-foreground">{s.notes}</div>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
-        {/* Matching Tab */}
+        {/* ── Matching Tab ──────────────────────────────────────────────── */}
         <TabsContent value="matching" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Mentorship Matching Recommendations</CardTitle>
-              <CardDescription>AI-powered mentor recommendations for new mentees</CardDescription>
+              <CardTitle>Mentor Recommendations for You</CardTitle>
+              <CardDescription>Based on your performance gaps and top performers in those areas</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {matchingRecommendations.map((rec) => (
-                <div key={rec.mentorId} className="border rounded-lg p-4">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold">{rec.mentorName}</h3>
-                      <p className="text-sm text-muted-foreground">{rec.specialization}</p>
+              {recommendations.length === 0 ? (
+                <p className="text-muted-foreground text-sm">No recommendations available — ensure performance metrics are recorded.</p>
+              ) : (
+                recommendations.map((rec) => (
+                  <div key={rec.mentorId} className="border rounded-lg p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <div>
+                        <h3 className="font-semibold">{rec.name}</h3>
+                        <p className="text-sm text-muted-foreground capitalize">{rec.specialization?.replace(/_/g, ' ')}</p>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-2xl font-bold text-blue-600">{(rec.matchScore * 100).toFixed(0)}%</div>
+                        <div className="text-xs text-muted-foreground">Match Score</div>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-2xl font-bold text-blue-600">{(rec.matchScore * 100).toFixed(0)}%</div>
-                      <div className="text-xs text-muted-foreground">Match Score</div>
+                    <div className="bg-muted rounded-full h-2 mb-3">
+                      <div
+                        className="bg-blue-500 h-2 rounded-full transition-all"
+                        style={{ width: `${rec.matchScore * 100}%` }}
+                      />
                     </div>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setNewProgram(p => ({ ...p, mentorId: String(rec.mentorId) }));
+                        setShowCreateDialog(true);
+                      }}
+                    >
+                      <Plus className="w-3 h-3 mr-1" /> Create Program
+                    </Button>
                   </div>
-                  <div className="bg-gray-100 rounded-full h-2 mb-3">
-                    <div className="bg-blue-500 h-2 rounded-full" style={{width: `${rec.matchScore * 100}%`}}></div>
-                  </div>
-                  <Button size="sm">Create Program</Button>
-                </div>
-              ))}
+                ))
+              )}
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Recommended Focus Areas</CardTitle>
-              <CardDescription>Based on performance gaps identified</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 p-2 bg-blue-50 rounded">
-                  <div className="w-2 h-2 bg-blue-600 rounded-full"></div>
-                  <span>Quality Improvement - Documentation Review</span>
-                </div>
-                <div className="flex items-center gap-2 p-2 bg-green-50 rounded">
-                  <div className="w-2 h-2 bg-green-600 rounded-full"></div>
-                  <span>Approval Speed - Workflow Optimization</span>
-                </div>
-                <div className="flex items-center gap-2 p-2 bg-yellow-50 rounded">
-                  <div className="w-2 h-2 bg-yellow-600 rounded-full"></div>
-                  <span>Compliance - Regulatory Requirements</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Metrics Tab */}
-        <TabsContent value="metrics" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Key Metrics */}
+          {focusAreas.length > 0 && (
             <Card>
               <CardHeader>
-                <CardTitle>Key Mentorship Metrics</CardTitle>
-                <CardDescription>Overall program performance</CardDescription>
+                <CardTitle>Recommended Focus Areas</CardTitle>
+                <CardDescription>Based on your performance gaps</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="border rounded-lg p-3">
-                  <div className="text-sm text-muted-foreground">Total Sessions</div>
-                  <div className="text-2xl font-bold">{mentorshipMetrics.totalSessions}</div>
-                </div>
-                <div className="border rounded-lg p-3">
-                  <div className="text-sm text-muted-foreground">Total Duration</div>
-                  <div className="text-2xl font-bold">{Math.round(mentorshipMetrics.totalDuration / 60)} hours</div>
-                </div>
-                <div className="border rounded-lg p-3">
-                  <div className="text-sm text-muted-foreground">Avg Session Duration</div>
-                  <div className="text-2xl font-bold">{mentorshipMetrics.averageSessionDuration} min</div>
-                </div>
-                <div className="border rounded-lg p-3 bg-green-50">
-                  <div className="text-sm text-muted-foreground">Avg Knowledge Transfer</div>
-                  <div className="text-2xl font-bold text-green-600">{mentorshipMetrics.averageKnowledgeTransfer}%</div>
+              <CardContent>
+                <div className="space-y-2">
+                  {focusAreas.map((area: string, i: number) => (
+                    <div key={i} className="flex items-center gap-2 p-2 bg-blue-50 rounded">
+                      <div className="w-2 h-2 bg-blue-600 rounded-full" />
+                      <span className="capitalize">{area.replace(/_/g, ' ')}</span>
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
+          )}
+        </TabsContent>
 
-            {/* ROI Analysis */}
+        {/* ── Metrics Tab ───────────────────────────────────────────────── */}
+        <TabsContent value="metrics" className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader>
+                <CardTitle>Key Mentorship Metrics</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {[
+                  { label: 'Total Sessions', value: metrics?.totalSessions ?? 0, icon: Calendar },
+                  { label: 'Total Duration', value: `${metrics?.totalDuration ?? 0} min`, icon: TrendingUp },
+                  { label: 'Avg Session Duration', value: `${(metrics?.averageSessionDuration ?? 0).toFixed(0)} min`, icon: Clock },
+                  { label: 'Avg Knowledge Transfer', value: `${(metrics?.averageKnowledgeTransfer ?? 0).toFixed(1)}%`, icon: Star },
+                ].map(({ label, value, icon: Icon }) => (
+                  <div key={label} className="flex items-center justify-between border rounded p-3">
+                    <div className="flex items-center gap-2">
+                      <Icon className="w-4 h-4 text-muted-foreground" />
+                      <span className="text-sm">{label}</span>
+                    </div>
+                    <span className="font-semibold">{value}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
             <Card>
               <CardHeader>
                 <CardTitle>Mentorship ROI</CardTitle>
-                <CardDescription>Business impact of mentorship programs</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="border rounded-lg p-3 bg-blue-50">
-                  <div className="text-sm text-muted-foreground">Est. Productivity Gain</div>
-                  <div className="text-2xl font-bold text-blue-600">+{mentorshipMetrics.mentorshipROI.estimatedProductivityGain}%</div>
-                  <div className="text-xs text-blue-600 mt-1">5% improvement per completed program</div>
+              <CardContent className="space-y-3">
+                <div className="flex items-center justify-between border rounded p-3">
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-green-500" />
+                    <span className="text-sm">Estimated Productivity Gain</span>
+                  </div>
+                  <span className="font-semibold text-green-600">
+                    {metrics?.mentorshipROI?.estimatedProductivityGain ?? 0}%
+                  </span>
                 </div>
-                <div className="border rounded-lg p-3 bg-green-50">
-                  <div className="text-sm text-muted-foreground">Est. Cost Savings</div>
-                  <div className="text-2xl font-bold text-green-600">${mentorshipMetrics.mentorshipROI.estimatedCostSavings.toLocaleString()}</div>
-                  <div className="text-xs text-green-600 mt-1">Reduced training costs and rework</div>
+                <div className="flex items-center justify-between border rounded p-3">
+                  <div className="flex items-center gap-2">
+                    <Award className="w-4 h-4 text-blue-500" />
+                    <span className="text-sm">Estimated Cost Savings</span>
+                  </div>
+                  <span className="font-semibold text-blue-600">
+                    ${(metrics?.mentorshipROI?.estimatedCostSavings ?? 0).toLocaleString()}
+                  </span>
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          {/* Program Progress Chart */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Program Progress Over Time</CardTitle>
-              <CardDescription>Knowledge transfer progression</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={250}>
-                <LineChart data={programTimeline}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="week" />
-                  <YAxis />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="progress" stroke="#3b82f6" strokeWidth={2} name="Progress %" />
-                </LineChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+          {sessionChartData.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Knowledge Transfer by Program</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={220}>
+                  <BarChart data={sessionChartData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" />
+                    <YAxis domain={[0, 100]} />
+                    <Tooltip />
+                    <Bar dataKey="knowledgeScore" fill="#3b82f6" name="Knowledge Transfer %" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
-        {/* Sessions Tab */}
+        {/* ── Sessions Tab ──────────────────────────────────────────────── */}
         <TabsContent value="sessions" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Mentorship Sessions</CardTitle>
-              <CardDescription>Recent and upcoming mentorship sessions</CardDescription>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle>Session Log</CardTitle>
+                  <CardDescription>Select a program above to view its sessions, or log a new session</CardDescription>
+                </div>
+                {selectedProgramId && (
+                  <Button size="sm" onClick={() => setShowSessionDialog(true)}>
+                    <Plus className="w-4 h-4 mr-2" /> Log Session
+                  </Button>
+                )}
+              </div>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {programs[0]?.sessions.map((session) => (
-                <div key={session.id} className="border rounded-lg p-4">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold flex items-center gap-2">
-                        <Calendar className="w-4 h-4" />
-                        {session.topic}
-                      </h3>
-                      <p className="text-sm text-muted-foreground mt-1">{session.sessionDate}</p>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-semibold text-blue-600">{session.duration} min</div>
-                      <div className="text-xs text-muted-foreground">Duration</div>
-                    </div>
-                  </div>
-
-                  <div className="bg-blue-50 rounded p-2 mb-3">
-                    <div className="text-sm font-medium text-blue-900">Knowledge Transfer Score</div>
-                    <div className="flex items-center gap-2 mt-1">
-                      <div className="flex-1 bg-gray-200 rounded-full h-2">
-                        <div className="bg-blue-600 h-2 rounded-full" style={{width: `${session.knowledgeTransferScore}%`}}></div>
+            <CardContent>
+              {!selectedProgramId ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Calendar className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                  <p>Select a program from the Programs tab to view sessions.</p>
+                </div>
+              ) : loadingDetails ? (
+                <div className="text-muted-foreground text-sm">Loading sessions…</div>
+              ) : (programDetails?.sessions?.length ?? 0) === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <p>No sessions logged for this program yet.</p>
+                  <Button className="mt-3" size="sm" onClick={() => setShowSessionDialog(true)}>
+                    <Plus className="w-4 h-4 mr-1" /> Log First Session
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {programDetails?.sessions?.map((s) => (
+                    <div key={s.id} className="border rounded-lg p-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-medium">{s.topic}</span>
+                        <span className="text-sm text-muted-foreground">{s.duration} min</span>
                       </div>
-                      <span className="text-sm font-medium text-blue-600">{session.knowledgeTransferScore}%</span>
+                      <div className="text-sm text-muted-foreground mt-1">
+                        {s.sessionDate ? new Date(s.sessionDate).toLocaleDateString() : '—'}
+                        {s.knowledgeTransferScore != null && (
+                          <span className="ml-2 text-yellow-600">KT: {s.knowledgeTransferScore}%</span>
+                        )}
+                      </div>
+                      {s.notes && <div className="text-xs text-muted-foreground mt-1">{s.notes}</div>}
                     </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline">View Feedback</Button>
-                    <Button size="sm" variant="outline">Schedule Follow-up</Button>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          {/* Session Feedback */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Session Feedback</CardTitle>
-              <CardDescription>Feedback from recent sessions</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {sessionFeedback.map((fb) => (
-                <div key={fb.id} className="border rounded-lg p-3">
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      {[...Array(fb.rating)].map((_, i) => (
-                        <Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                      ))}
-                    </div>
-                    <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded capitalize">
-                      {fb.feedbackType.replace('_', ' ')}
-                    </span>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{fb.comments}</p>
-                </div>
-              ))}
+              )}
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* ── Create Program Dialog ────────────────────────────────────────── */}
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Mentorship Program</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>Mentor ID</Label>
+                <Input
+                  type="number"
+                  value={newProgram.mentorId}
+                  onChange={e => setNewProgram(p => ({ ...p, mentorId: e.target.value }))}
+                  placeholder="Mentor user ID"
+                />
+              </div>
+              <div>
+                <Label>Mentee ID</Label>
+                <Input
+                  type="number"
+                  value={newProgram.menteeId}
+                  onChange={e => setNewProgram(p => ({ ...p, menteeId: e.target.value }))}
+                  placeholder="Mentee user ID"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Focus Area</Label>
+              <Input
+                value={newProgram.focusArea}
+                onChange={e => setNewProgram(p => ({ ...p, focusArea: e.target.value }))}
+                placeholder="e.g., Quality Improvement"
+              />
+            </div>
+            <div>
+              <Label>Expected Duration (days)</Label>
+              <Input
+                type="number"
+                value={newProgram.expectedDuration}
+                onChange={e => setNewProgram(p => ({ ...p, expectedDuration: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCreateDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() =>
+                createProgram.mutate({
+                  tenantId,
+                  mentorId: parseInt(newProgram.mentorId),
+                  menteeId: parseInt(newProgram.menteeId),
+                  focusArea: newProgram.focusArea,
+                  expectedDuration: parseInt(newProgram.expectedDuration),
+                })
+              }
+              disabled={createProgram.isPending || !newProgram.mentorId || !newProgram.menteeId || !newProgram.focusArea}
+            >
+              {createProgram.isPending ? 'Creating…' : 'Create Program'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Log Session Dialog ───────────────────────────────────────────── */}
+      <Dialog open={showSessionDialog} onOpenChange={setShowSessionDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Log Mentorship Session</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label>Topic</Label>
+              <Input
+                value={newSession.topic}
+                onChange={e => setNewSession(s => ({ ...s, topic: e.target.value }))}
+                placeholder="Session topic"
+              />
+            </div>
+            <div>
+              <Label>Duration (minutes)</Label>
+              <Input
+                type="number"
+                value={newSession.duration}
+                onChange={e => setNewSession(s => ({ ...s, duration: e.target.value }))}
+              />
+            </div>
+            <div>
+              <Label>Notes (optional)</Label>
+              <Input
+                value={newSession.notes}
+                onChange={e => setNewSession(s => ({ ...s, notes: e.target.value }))}
+                placeholder="Session notes"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSessionDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!selectedProgramId) return;
+                createSession.mutate({
+                  programId: selectedProgramId,
+                  sessionDate: new Date(),
+                  duration: parseInt(newSession.duration),
+                  topic: newSession.topic,
+                  notes: newSession.notes || undefined,
+                });
+              }}
+              disabled={createSession.isPending || !newSession.topic}
+            >
+              {createSession.isPending ? 'Saving…' : 'Log Session'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+// Needed for the metrics tab icon
+function Clock({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
   );
 }

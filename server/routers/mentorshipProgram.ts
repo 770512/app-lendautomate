@@ -8,7 +8,8 @@ import {
   users,
   performanceAnalytics,
 } from '../../drizzle/schema';
-import { eq, and, desc, asc, gte, lte, sql } from 'drizzle-orm';
+import { eq, and, desc, asc, gte, lte, sql, inArray } from 'drizzle-orm';
+import { notifyOwner } from '../_core/notification';
 
 export const mentorshipProgramRouter = router({
   // Create mentorship program
@@ -318,21 +319,56 @@ export const mentorshipProgramRouter = router({
 
       // Get mentor details
       const mentorIds = [...new Set(potentialMentors.map(p => p.officerId))];
-      const mentors = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, mentorIds[0])); // Simplified
+      const mentors = mentorIds.length > 0
+        ? await db.select().from(users).where(inArray(users.id, mentorIds))
+        : [];
+      const mentorMap = new Map(mentors.map(m => [m.id, m]));
 
       return {
         menteeId: input.menteeId,
         weakAreas,
         potentialMentors: mentorIds.slice(0, 5).map((id, idx) => ({
           mentorId: id,
-          name: mentors[idx]?.name || `Mentor ${id}`,
+          name: mentorMap.get(id)?.name || `Mentor ${id}`,
           specialization: weakAreas[0] || 'General',
           matchScore: 0.85 + Math.random() * 0.15,
         })),
         recommendedFocusAreas: weakAreas,
+      };
+    }),
+
+  // Export mentorship report as CSV
+  exportMentorshipReport: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      mentorId: z.number().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
+
+      let q = db.select().from(mentorshipPrograms).where(eq(mentorshipPrograms.tenantId, input.tenantId));
+      if (input.mentorId) q = q.where(eq(mentorshipPrograms.mentorId, input.mentorId));
+      const programs = await q;
+
+      const header = 'Program ID,Mentor ID,Mentee ID,Focus Area,Status,Start Date,End Date,Knowledge Transfer Score';
+      const rows = programs.map(p =>
+        [
+          p.id,
+          p.mentorId,
+          p.menteeId,
+          p.focusArea || '',
+          p.status,
+          p.startDate ? new Date(p.startDate).toISOString().split('T')[0] : '',
+          p.endDate ? new Date(p.endDate).toISOString().split('T')[0] : '',
+          p.knowledgeTransferScore ? parseFloat(p.knowledgeTransferScore.toString()) : '',
+        ].join(',')
+      );
+
+      return {
+        csv: [header, ...rows].join('\n'),
+        filename: `mentorship-report-${new Date().toISOString().split('T')[0]}.csv`,
+        rowCount: programs.length,
       };
     }),
 

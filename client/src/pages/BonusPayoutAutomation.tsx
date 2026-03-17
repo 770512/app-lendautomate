@@ -1,456 +1,727 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
-import { DollarSign, FileText, CheckCircle, AlertCircle, TrendingUp } from 'lucide-react';
-// import { useAuth } from '@/lib/auth';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { DollarSign, FileText, CheckCircle, AlertCircle, TrendingUp, Plus, Download, RefreshCw } from 'lucide-react';
+import { trpc } from '@/lib/trpc';
+import { useLocalAuth } from '@/contexts/AuthContext';
+import { toast } from 'sonner';
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+function batchStatusColor(status: string) {
+  const map: Record<string, string> = {
+    completed: 'bg-green-100 text-green-700',
+    approved: 'bg-blue-100 text-blue-700',
+    processing: 'bg-purple-100 text-purple-700',
+    pending_approval: 'bg-yellow-100 text-yellow-700',
+    draft: 'bg-gray-100 text-gray-600',
+    failed: 'bg-red-100 text-red-700',
+  };
+  return map[status] || 'bg-gray-100 text-gray-600';
+}
 
 export function BonusPayoutAutomation() {
-  // const { user } = useAuth();
-  const [selectedBatch, setSelectedBatch] = useState<number | null>(null);
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
 
-  // Mock data for bonus payroll
-  const batches = [
-    {
-      id: 1,
-      batchDate: '2026-03-01',
-      totalAmount: 50000,
-      totalTaxWithholding: 14325,
-      totalNetAmount: 35675,
-      status: 'completed',
-      payrollProvider: 'adp',
-      processedAt: '2026-03-02',
-      itemCount: 8,
-    },
-    {
-      id: 2,
-      batchDate: '2026-02-01',
-      totalAmount: 45000,
-      totalTaxWithholding: 12870,
-      totalNetAmount: 32130,
-      status: 'completed',
-      payrollProvider: 'adp',
-      processedAt: '2026-02-02',
-      itemCount: 7,
-    },
-    {
-      id: 3,
-      batchDate: '2026-04-01',
-      totalAmount: 55000,
-      totalTaxWithholding: 15735,
-      totalNetAmount: 39265,
-      status: 'approved',
-      payrollProvider: 'manual',
-      processedAt: null,
-      itemCount: 9,
-    },
-  ];
+  const [selectedBatchId, setSelectedBatchId] = useState<number | null>(null);
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showAddItemsDialog, setShowAddItemsDialog] = useState(false);
+  const [w2Year, setW2Year] = useState(CURRENT_YEAR - 1);
 
-  const batchDetails = {
-    id: 1,
-    batchDate: '2026-03-01',
-    totalAmount: 50000,
-    totalTaxWithholding: 14325,
-    totalNetAmount: 35675,
-    status: 'completed',
-    items: [
-      {
-        id: 1,
-        officerId: 101,
-        officerName: 'Jane Doe',
-        bonusAmount: 6500,
-        federalTax: 1430,
-        stateTax: 325,
-        ficaTax: 497.25,
-        totalTax: 2252.25,
-        netAmount: 4247.75,
-        paymentMethod: 'direct_deposit',
-        status: 'completed',
-      },
-      {
-        id: 2,
-        officerId: 102,
-        officerName: 'Mike Johnson',
-        bonusAmount: 5800,
-        federalTax: 1276,
-        stateTax: 290,
-        ficaTax: 443.7,
-        totalTax: 2009.7,
-        netAmount: 3790.3,
-        paymentMethod: 'direct_deposit',
-        status: 'completed',
-      },
-      {
-        id: 3,
-        officerId: 103,
-        officerName: 'Sarah Smith',
-        bonusAmount: 6200,
-        federalTax: 1364,
-        stateTax: 310,
-        ficaTax: 473.3,
-        totalTax: 2147.3,
-        netAmount: 4052.7,
-        paymentMethod: 'direct_deposit',
-        status: 'completed',
-      },
-    ],
-  };
+  // New batch form
+  const [newBatch, setNewBatch] = useState({
+    payrollProvider: 'manual' as const,
+  });
 
-  const taxPreview = {
-    itemBreakdown: [
-      {
-        officerId: 101,
-        bonusAmount: 6500,
-        federalTax: 1430,
-        ficaTax: 497.25,
-        stateTax: 325,
-        totalTax: 2252.25,
-        netAmount: 4247.75,
-        effectiveTaxRate: 34.65,
-      },
-    ],
-    totals: {
-      totalBonus: 50000,
-      totalFederalTax: 11000,
-      totalFicaTax: 3825,
-      totalStateTax: 2500,
-      totalTax: 14325,
-      totalNet: 35675,
+  // New bonus item form
+  const [newItems, setNewItems] = useState([{ officerId: '', bonusAmount: '' }]);
+
+  // ── tRPC queries ──────────────────────────────────────────────────────────
+  const { data: batchHistoryData, isLoading: loadingBatches, refetch: refetchBatches } =
+    trpc.bonusPayoutAutomation.getBatchHistory.useQuery({ tenantId, limit: 50 });
+
+  const { data: statsData, isLoading: loadingStats } =
+    trpc.bonusPayoutAutomation.getPayrollStats.useQuery({ tenantId });
+
+  const { data: batchDetails, isLoading: loadingDetails } =
+    trpc.bonusPayoutAutomation.getBatchDetails.useQuery(
+      { batchId: selectedBatchId! },
+      { enabled: !!selectedBatchId }
+    );
+
+  const { data: w2Data, isLoading: loadingW2 } =
+    trpc.bonusPayoutAutomation.getW2Records.useQuery({ tenantId, taxYear: w2Year });
+
+  const { data: exportCSVData } =
+    trpc.bonusPayoutAutomation.exportPayrollCSV.useQuery(
+      { batchId: selectedBatchId! },
+      { enabled: !!selectedBatchId }
+    );
+
+  // Tax preview for new items
+  const taxPreviewItems = useMemo(
+    () =>
+      newItems
+        .filter(i => i.officerId && i.bonusAmount)
+        .map(i => ({ officerId: parseInt(i.officerId), bonusAmount: parseFloat(i.bonusAmount) })),
+    [newItems]
+  );
+
+  const { data: taxPreviewData } =
+    trpc.bonusPayoutAutomation.getTaxPreview.useQuery(
+      { bonusItems: taxPreviewItems },
+      { enabled: taxPreviewItems.length > 0 }
+    );
+
+  // ── mutations ─────────────────────────────────────────────────────────────
+  const utils = trpc.useUtils();
+
+  const createBatch = trpc.bonusPayoutAutomation.createBonusPayrollBatch.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Batch #${data.batchId} created successfully.`);
+      setShowCreateDialog(false);
+      setSelectedBatchId(data.batchId);
+      utils.bonusPayoutAutomation.getBatchHistory.invalidate({ tenantId });
+      utils.bonusPayoutAutomation.getPayrollStats.invalidate({ tenantId });
     },
-    averageEffectiveTaxRate: 28.65,
-  };
+    onError: (err) => toast.error(err.message),
+  });
 
-  const w2Records = [
-    {
-      id: 1,
-      officerId: 101,
-      officerName: 'Jane Doe',
-      taxYear: 2025,
-      grossBonusAmount: 24000,
-      federalTaxWithheld: 5280,
-      stateTaxWithheld: 1200,
-      ficaWithheld: 1836,
-      totalTaxWithheld: 8316,
-      w2FormGenerated: true,
-      w2FiledDate: '2026-02-15',
+  const addItems = trpc.bonusPayoutAutomation.addBonusItemsToBatch.useMutation({
+    onSuccess: () => {
+      toast.success('Bonus items added to batch.');
+      setShowAddItemsDialog(false);
+      setNewItems([{ officerId: '', bonusAmount: '' }]);
+      if (selectedBatchId) {
+        utils.bonusPayoutAutomation.getBatchDetails.invalidate({ batchId: selectedBatchId });
+        utils.bonusPayoutAutomation.getBatchHistory.invalidate({ tenantId });
+      }
     },
-    {
-      id: 2,
-      officerId: 102,
-      officerName: 'Mike Johnson',
-      taxYear: 2025,
-      grossBonusAmount: 22000,
-      federalTaxWithheld: 4840,
-      stateTaxWithheld: 1100,
-      ficaWithheld: 1683,
-      totalTaxWithheld: 7623,
-      w2FormGenerated: true,
-      w2FiledDate: '2026-02-15',
+    onError: (err) => toast.error(err.message),
+  });
+
+  const approveBatch = trpc.bonusPayoutAutomation.approveBatch.useMutation({
+    onSuccess: () => {
+      toast.success('Batch approved.');
+      utils.bonusPayoutAutomation.getBatchHistory.invalidate({ tenantId });
+      if (selectedBatchId) utils.bonusPayoutAutomation.getBatchDetails.invalidate({ batchId: selectedBatchId });
     },
-  ];
+  });
 
-  const payrollHistory = [
-    { month: 'Jan', amount: 45000, processed: true },
-    { month: 'Feb', amount: 50000, processed: true },
-    { month: 'Mar', amount: 48000, processed: true },
-    { month: 'Apr', amount: 55000, processed: false },
-  ];
+  const processBatch = trpc.bonusPayoutAutomation.processBatch.useMutation({
+    onSuccess: () => {
+      toast.success('Batch processing started.');
+      utils.bonusPayoutAutomation.getBatchHistory.invalidate({ tenantId });
+    },
+  });
 
-  const COLORS = ['#3b82f6', '#10b981', '#f59e0b'];
+  const completeBatch = trpc.bonusPayoutAutomation.completeBatchProcessing.useMutation({
+    onSuccess: () => {
+      toast.success('Batch completed.');
+      utils.bonusPayoutAutomation.getBatchHistory.invalidate({ tenantId });
+      utils.bonusPayoutAutomation.getPayrollStats.invalidate({ tenantId });
+    },
+  });
+
+  const generateW2 = trpc.bonusPayoutAutomation.generateW2Records.useMutation({
+    onSuccess: (data) => {
+      toast.success(`${data.w2RecordsCreated} W-2 records created for ${w2Year}.`);
+      utils.bonusPayoutAutomation.getW2Records.invalidate({ tenantId, taxYear: w2Year });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const markW2Filed = trpc.bonusPayoutAutomation.markW2Filed.useMutation({
+    onSuccess: () => {
+      utils.bonusPayoutAutomation.getW2Records.invalidate({ tenantId, taxYear: w2Year });
+    },
+  });
+
+  // ── helpers ───────────────────────────────────────────────────────────────
+  const batches = batchHistoryData?.batches ?? [];
+  const stats = statsData;
+  const w2Records = w2Data?.records ?? [];
+
+  function handleExportCSV() {
+    if (!exportCSVData?.csv) return;
+    const blob = new Blob([exportCSVData.csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = exportCSVData.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // Chart data
+  const batchChartData = batches.slice(0, 8).map(b => ({
+    date: new Date(b.batchDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    gross: b.totalAmount,
+    net: b.totalNetAmount,
+    tax: b.totalTaxWithholding,
+  }));
 
   return (
     <div className="space-y-6">
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Bonus Payout Automation</h1>
-          <p className="text-muted-foreground mt-2">
-            Automated payroll processing with tax calculations and W2 reporting
+          <p className="text-muted-foreground mt-1">
+            Automated payroll processing with tax calculations and W-2 reporting
           </p>
         </div>
-        <Button>Create New Batch</Button>
+        <div className="flex gap-2">
+          {selectedBatchId && (
+            <Button variant="outline" size="sm" onClick={handleExportCSV}>
+              <Download className="w-4 h-4 mr-2" /> Export CSV
+            </Button>
+          )}
+          <Button onClick={() => setShowCreateDialog(true)}>
+            <Plus className="w-4 h-4 mr-2" /> New Batch
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-muted-foreground">Total Gross Paid</div>
+                <div className="text-2xl font-bold">
+                  ${((stats?.totalGrossPaid ?? 0) / 1000).toFixed(0)}K
+                </div>
+              </div>
+              <DollarSign className="w-8 h-8 text-blue-500 opacity-60" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-muted-foreground">Tax Withheld</div>
+                <div className="text-2xl font-bold">
+                  ${((stats?.totalTaxWithheld ?? 0) / 1000).toFixed(0)}K
+                </div>
+              </div>
+              <FileText className="w-8 h-8 text-red-500 opacity-60" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-muted-foreground">Net Paid</div>
+                <div className="text-2xl font-bold">
+                  ${((stats?.totalNetPaid ?? 0) / 1000).toFixed(0)}K
+                </div>
+              </div>
+              <TrendingUp className="w-8 h-8 text-green-500 opacity-60" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm text-muted-foreground">Effective Tax Rate</div>
+                <div className="text-2xl font-bold">
+                  {(stats?.effectiveTaxRate ?? 0).toFixed(1)}%
+                </div>
+              </div>
+              <CheckCircle className="w-8 h-8 text-purple-500 opacity-60" />
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <Tabs defaultValue="batches" className="space-y-4">
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="batches">Batches</TabsTrigger>
           <TabsTrigger value="taxes">Tax Preview</TabsTrigger>
-          <TabsTrigger value="w2">W2 Records</TabsTrigger>
+          <TabsTrigger value="w2">W-2 Records</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
 
-        {/* Batches Tab */}
+        {/* ── Batches Tab ───────────────────────────────────────────────── */}
         <TabsContent value="batches" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {loadingBatches ? (
+            <div className="flex items-center justify-center h-32 text-muted-foreground">
+              <RefreshCw className="w-5 h-5 animate-spin mr-2" /> Loading batches…
+            </div>
+          ) : batches.length === 0 ? (
             <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-sm text-muted-foreground">Total Processed</div>
-                    <div className="text-2xl font-bold">${(batches.filter(b => b.status === 'completed').reduce((sum, b) => sum + b.totalAmount, 0) / 1000).toFixed(0)}K</div>
-                  </div>
-                  <DollarSign className="w-8 h-8 text-blue-600" />
-                </div>
+              <CardContent className="pt-8 pb-8 text-center text-muted-foreground">
+                <DollarSign className="w-12 h-12 mx-auto mb-3 opacity-40" />
+                <p>No payroll batches yet.</p>
+                <Button className="mt-4" onClick={() => setShowCreateDialog(true)}>
+                  <Plus className="w-4 h-4 mr-2" /> Create First Batch
+                </Button>
               </CardContent>
             </Card>
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-sm text-muted-foreground">Tax Withheld</div>
-                    <div className="text-2xl font-bold">${(batches.filter(b => b.status === 'completed').reduce((sum, b) => sum + b.totalTaxWithholding, 0) / 1000).toFixed(0)}K</div>
-                  </div>
-                  <FileText className="w-8 h-8 text-green-600" />
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <div className="text-sm text-muted-foreground">Net Paid</div>
-                    <div className="text-2xl font-bold">${(batches.filter(b => b.status === 'completed').reduce((sum, b) => sum + b.totalNetAmount, 0) / 1000).toFixed(0)}K</div>
-                  </div>
-                  <TrendingUp className="w-8 h-8 text-purple-600" />
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              {batches.map((batch) => (
+                <Card
+                  key={batch.id}
+                  className={`cursor-pointer transition-shadow hover:shadow-md ${selectedBatchId === batch.id ? 'ring-2 ring-blue-500' : ''}`}
+                  onClick={() => setSelectedBatchId(batch.id === selectedBatchId ? null : batch.id)}
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <CardTitle className="flex items-center gap-2 text-base">
+                          <DollarSign className="w-4 h-4" />
+                          Batch #{batch.id} — {new Date(batch.batchDate).toLocaleDateString()}
+                        </CardTitle>
+                        <CardDescription>{batch.payrollProvider?.toUpperCase()}</CardDescription>
+                      </div>
+                      <Badge className={batchStatusColor(batch.status ?? 'draft')}>
+                        {(batch.status ?? 'draft').replace(/_/g, ' ').toUpperCase()}
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-3 gap-3 text-sm">
+                      <div>
+                        <div className="text-muted-foreground">Gross</div>
+                        <div className="font-semibold text-base">${batch.totalAmount.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Tax</div>
+                        <div className="font-semibold text-base text-red-600">${batch.totalTaxWithholding.toLocaleString()}</div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Net</div>
+                        <div className="font-semibold text-base text-green-600">${batch.totalNetAmount.toLocaleString()}</div>
+                      </div>
+                    </div>
 
-          <div className="space-y-3">
-            {batches.map((batch) => (
-              <Card key={batch.id} className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setSelectedBatch(batch.id)}>
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
-                        <DollarSign className="w-5 h-5" />
-                        Batch {batch.id} - {batch.batchDate}
-                      </CardTitle>
-                      <CardDescription>{batch.itemCount} officers</CardDescription>
+                    {/* Action buttons */}
+                    <div className="mt-3 flex gap-2 flex-wrap">
+                      {batch.status === 'draft' && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedBatchId(batch.id);
+                              setShowAddItemsDialog(true);
+                            }}
+                          >
+                            Add Officers
+                          </Button>
+                          <Button
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              approveBatch.mutate({ batchId: batch.id });
+                            }}
+                            disabled={approveBatch.isPending}
+                          >
+                            Approve
+                          </Button>
+                        </>
+                      )}
+                      {batch.status === 'approved' && (
+                        <Button
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            processBatch.mutate({ batchId: batch.id });
+                          }}
+                          disabled={processBatch.isPending}
+                        >
+                          Process
+                        </Button>
+                      )}
+                      {batch.status === 'processing' && (
+                        <Button
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            completeBatch.mutate({ batchId: batch.id });
+                          }}
+                          disabled={completeBatch.isPending}
+                        >
+                          Mark Complete
+                        </Button>
+                      )}
                     </div>
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      batch.status === 'completed' ? 'bg-green-100 text-green-700' :
-                      batch.status === 'approved' ? 'bg-blue-100 text-blue-700' :
-                      'bg-yellow-100 text-yellow-700'
-                    }`}>
-                      {batch.status.toUpperCase()}
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-3 gap-3 text-sm">
-                    <div>
-                      <div className="text-muted-foreground">Gross Amount</div>
-                      <div className="font-medium text-lg">${batch.totalAmount.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">Tax Withheld</div>
-                      <div className="font-medium text-lg text-red-600">${batch.totalTaxWithholding.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">Net Amount</div>
-                      <div className="font-medium text-lg text-green-600">${batch.totalNetAmount.toLocaleString()}</div>
-                    </div>
-                  </div>
-                  {batch.status === 'approved' && (
-                    <div className="mt-4 flex gap-2">
-                      <Button size="sm">Process Batch</Button>
-                      <Button size="sm" variant="outline">Cancel</Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+
+                    {/* Expanded item list */}
+                    {selectedBatchId === batch.id && (
+                      <div className="mt-4 border-t pt-4">
+                        {loadingDetails ? (
+                          <div className="text-sm text-muted-foreground">Loading items…</div>
+                        ) : (batchDetails?.items?.length ?? 0) === 0 ? (
+                          <div className="text-sm text-muted-foreground">No items in this batch.</div>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="text-left text-muted-foreground border-b">
+                                  <th className="pb-2 pr-4">Officer</th>
+                                  <th className="pb-2 pr-4">Gross</th>
+                                  <th className="pb-2 pr-4">Federal</th>
+                                  <th className="pb-2 pr-4">FICA</th>
+                                  <th className="pb-2 pr-4">State</th>
+                                  <th className="pb-2 pr-4">Net</th>
+                                  <th className="pb-2">Status</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {batchDetails?.items?.map((item) => (
+                                  <tr key={item.id} className="border-b last:border-0">
+                                    <td className="py-2 pr-4">{item.officerName}</td>
+                                    <td className="py-2 pr-4">${item.bonusAmount.toLocaleString()}</td>
+                                    <td className="py-2 pr-4 text-red-600">${item.federalTax.toLocaleString()}</td>
+                                    <td className="py-2 pr-4 text-red-600">${item.ficaTax.toLocaleString()}</td>
+                                    <td className="py-2 pr-4 text-red-600">${item.stateTax.toLocaleString()}</td>
+                                    <td className="py-2 pr-4 text-green-600">${item.netAmount.toLocaleString()}</td>
+                                    <td className="py-2">
+                                      <Badge className={batchStatusColor(item.status ?? 'pending')}>
+                                        {item.status}
+                                      </Badge>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </TabsContent>
 
-        {/* Tax Preview Tab */}
+        {/* ── Tax Preview Tab ───────────────────────────────────────────── */}
         <TabsContent value="taxes" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>Tax Calculation Preview</CardTitle>
-              <CardDescription>Detailed tax breakdown for current batch</CardDescription>
+              <CardDescription>
+                Enter bonus amounts to preview tax breakdown before creating a batch
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                <div className="border rounded-lg p-3 bg-blue-50">
-                  <div className="text-sm text-muted-foreground">Total Bonus</div>
-                  <div className="text-2xl font-bold text-blue-600">${taxPreview.totals.totalBonus.toLocaleString()}</div>
-                </div>
-                <div className="border rounded-lg p-3 bg-red-50">
-                  <div className="text-sm text-muted-foreground">Federal Tax (22%)</div>
-                  <div className="text-2xl font-bold text-red-600">${taxPreview.totals.totalFederalTax.toLocaleString()}</div>
-                </div>
-                <div className="border rounded-lg p-3 bg-orange-50">
-                  <div className="text-sm text-muted-foreground">FICA (7.65%)</div>
-                  <div className="text-2xl font-bold text-orange-600">${taxPreview.totals.totalFicaTax.toLocaleString()}</div>
-                </div>
-                <div className="border rounded-lg p-3 bg-yellow-50">
-                  <div className="text-sm text-muted-foreground">State Tax (5%)</div>
-                  <div className="text-2xl font-bold text-yellow-600">${taxPreview.totals.totalStateTax.toLocaleString()}</div>
-                </div>
-                <div className="border rounded-lg p-3 bg-gray-50">
-                  <div className="text-sm text-muted-foreground">Total Tax</div>
-                  <div className="text-2xl font-bold text-gray-600">${taxPreview.totals.totalTax.toLocaleString()}</div>
-                </div>
-                <div className="border rounded-lg p-3 bg-green-50">
-                  <div className="text-sm text-muted-foreground">Net Amount</div>
-                  <div className="text-2xl font-bold text-green-600">${taxPreview.totals.totalNet.toLocaleString()}</div>
-                </div>
-              </div>
-
-              <div className="border rounded-lg p-4 bg-blue-50">
-                <div className="text-sm font-medium text-blue-900">Average Effective Tax Rate</div>
-                <div className="text-3xl font-bold text-blue-600 mt-1">{taxPreview.averageEffectiveTaxRate.toFixed(2)}%</div>
-              </div>
-
-              <div className="mt-4">
-                <h3 className="font-semibold mb-3">Tax Breakdown by Officer</h3>
-                <div className="space-y-2">
-                  {batchDetails.items.slice(0, 3).map((item) => (
-                    <div key={item.id} className="border rounded p-3">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="font-medium">{item.officerName}</span>
-                        <span className="text-sm text-muted-foreground">{((item.totalTax / item.bonusAmount) * 100).toFixed(2)}% tax rate</span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-2 text-xs">
-                        <div>Gross: ${item.bonusAmount.toLocaleString()}</div>
-                        <div>Federal: ${item.federalTax.toLocaleString()}</div>
-                        <div>FICA: ${item.ficaTax.toLocaleString()}</div>
-                        <div>Net: ${item.netAmount.toLocaleString()}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* W2 Records Tab */}
-        <TabsContent value="w2" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>W2 Tax Records</CardTitle>
-              <CardDescription>Annual W2 forms for bonus payouts</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {w2Records.map((record) => (
-                <div key={record.id} className="border rounded-lg p-4">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold">{record.officerName}</h3>
-                      <p className="text-sm text-muted-foreground">Tax Year {record.taxYear}</p>
-                    </div>
-                    {record.w2FormGenerated && (
-                      <span className="flex items-center gap-1 text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
-                        <CheckCircle className="w-3 h-3" />
-                        Generated
-                      </span>
+              {/* Quick input */}
+              <div className="space-y-2">
+                {newItems.map((item, idx) => (
+                  <div key={idx} className="flex gap-2 items-center">
+                    <Input
+                      type="number"
+                      placeholder="Officer ID"
+                      className="w-32"
+                      value={item.officerId}
+                      onChange={e => {
+                        const updated = [...newItems];
+                        updated[idx] = { ...updated[idx], officerId: e.target.value };
+                        setNewItems(updated);
+                      }}
+                    />
+                    <Input
+                      type="number"
+                      placeholder="Bonus amount"
+                      value={item.bonusAmount}
+                      onChange={e => {
+                        const updated = [...newItems];
+                        updated[idx] = { ...updated[idx], bonusAmount: e.target.value };
+                        setNewItems(updated);
+                      }}
+                    />
+                    {idx > 0 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setNewItems(items => items.filter((_, i) => i !== idx))}
+                      >
+                        Remove
+                      </Button>
                     )}
                   </div>
-
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm mb-3">
-                    <div>
-                      <div className="text-muted-foreground">Gross Bonus</div>
-                      <div className="font-medium">${record.grossBonusAmount.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">Federal Tax</div>
-                      <div className="font-medium">${record.federalTaxWithheld.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">FICA Tax</div>
-                      <div className="font-medium">${record.ficaWithheld.toLocaleString()}</div>
-                    </div>
-                    <div>
-                      <div className="text-muted-foreground">State Tax</div>
-                      <div className="font-medium">${record.stateTaxWithheld.toLocaleString()}</div>
-                    </div>
-                  </div>
-
-                  {record.w2FiledDate && (
-                    <div className="text-xs text-muted-foreground mb-3">Filed: {record.w2FiledDate}</div>
-                  )}
-
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline">Download W2</Button>
-                    <Button size="sm" variant="outline">View Details</Button>
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Generate W2 Records</CardTitle>
-              <CardDescription>Create W2 forms for selected tax year</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm font-medium">Tax Year</label>
-                  <select className="w-full mt-1 border rounded px-3 py-2">
-                    <option>2026</option>
-                    <option>2025</option>
-                    <option>2024</option>
-                  </select>
-                </div>
-                <Button className="w-full">Generate W2 Records</Button>
+                ))}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setNewItems(items => [...items, { officerId: '', bonusAmount: '' }])}
+                >
+                  <Plus className="w-3 h-3 mr-1" /> Add Row
+                </Button>
               </div>
+
+              {taxPreviewData && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-4">
+                    {[
+                      { label: 'Total Bonus', value: taxPreviewData.totals.totalBonus, color: 'text-blue-600' },
+                      { label: 'Federal Tax (22%)', value: taxPreviewData.totals.totalFederalTax, color: 'text-red-600' },
+                      { label: 'FICA (7.65%)', value: taxPreviewData.totals.totalFicaTax, color: 'text-orange-600' },
+                      { label: 'State Tax (5%)', value: taxPreviewData.totals.totalStateTax, color: 'text-yellow-600' },
+                      { label: 'Total Tax', value: taxPreviewData.totals.totalTax, color: 'text-red-700' },
+                      { label: 'Net Amount', value: taxPreviewData.totals.totalNet, color: 'text-green-600' },
+                    ].map(({ label, value, color }) => (
+                      <div key={label} className="border rounded-lg p-3">
+                        <div className="text-sm text-muted-foreground">{label}</div>
+                        <div className={`text-xl font-bold ${color}`}>${value.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    Average effective tax rate: <strong>{taxPreviewData.averageEffectiveTaxRate.toFixed(1)}%</strong>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* History Tab */}
+        {/* ── W-2 Tab ───────────────────────────────────────────────────── */}
+        <TabsContent value="w2" className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <Label>Tax Year:</Label>
+              <Select value={String(w2Year)} onValueChange={v => setW2Year(parseInt(v))}>
+                <SelectTrigger className="w-28">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {[CURRENT_YEAR - 1, CURRENT_YEAR - 2, CURRENT_YEAR - 3].map(y => (
+                    <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Button
+              onClick={() => generateW2.mutate({ tenantId, taxYear: w2Year })}
+              disabled={generateW2.isPending}
+            >
+              {generateW2.isPending ? 'Generating…' : `Generate W-2s for ${w2Year}`}
+            </Button>
+          </div>
+
+          {loadingW2 ? (
+            <div className="text-muted-foreground text-sm">Loading W-2 records…</div>
+          ) : w2Records.length === 0 ? (
+            <Card>
+              <CardContent className="pt-8 pb-8 text-center text-muted-foreground">
+                <FileText className="w-12 h-12 mx-auto mb-3 opacity-40" />
+                <p>No W-2 records for {w2Year}.</p>
+                <p className="text-xs mt-1">Generate W-2s from completed payroll batches.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border rounded-lg overflow-hidden">
+                <thead className="bg-muted/50">
+                  <tr className="text-left">
+                    <th className="p-3">Officer ID</th>
+                    <th className="p-3">Gross Bonus</th>
+                    <th className="p-3">Federal Tax</th>
+                    <th className="p-3">FICA</th>
+                    <th className="p-3">State Tax</th>
+                    <th className="p-3">Total Tax</th>
+                    <th className="p-3">Filed</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {w2Records.map((r) => (
+                    <tr key={r.id} className="border-t">
+                      <td className="p-3">{r.officerId}</td>
+                      <td className="p-3">${r.grossBonusAmount.toLocaleString()}</td>
+                      <td className="p-3 text-red-600">${r.federalTaxWithheld.toLocaleString()}</td>
+                      <td className="p-3 text-red-600">${r.ficaWithheld.toLocaleString()}</td>
+                      <td className="p-3 text-red-600">${r.stateTaxWithheld.toLocaleString()}</td>
+                      <td className="p-3 text-red-700 font-medium">${r.totalTaxWithheld.toLocaleString()}</td>
+                      <td className="p-3">
+                        {r.w2FormGenerated ? (
+                          <span className="text-green-600 text-xs">
+                            ✓ {r.w2FiledDate ? new Date(r.w2FiledDate).toLocaleDateString() : 'Filed'}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground text-xs">Pending</span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        {!r.w2FormGenerated && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => markW2Filed.mutate({ w2Id: r.id, filedDate: new Date() })}
+                            disabled={markW2Filed.isPending}
+                          >
+                            Mark Filed
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+
+        {/* ── History Tab ───────────────────────────────────────────────── */}
         <TabsContent value="history" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Payroll History</CardTitle>
-              <CardDescription>Monthly bonus payout history</CardDescription>
+              <CardTitle>Payroll Batch History</CardTitle>
+              <CardDescription>
+                {stats?.completedBatches ?? 0} completed · {stats?.pendingBatches ?? 0} pending
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={payrollHistory}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip formatter={(value) => `$${value.toLocaleString()}`} />
-                  <Bar dataKey="amount" fill="#3b82f6" name="Payout Amount" />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Batch Processing Status</CardTitle>
-              <CardDescription>Status of all payroll batches</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-2">
-                {batches.map((batch) => (
-                  <div key={batch.id} className="flex items-center justify-between p-3 border rounded">
-                    <div>
-                      <div className="font-medium">{batch.batchDate}</div>
-                      <div className="text-sm text-muted-foreground">${batch.totalAmount.toLocaleString()}</div>
-                    </div>
-                    <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                      batch.status === 'completed' ? 'bg-green-100 text-green-700' :
-                      batch.status === 'approved' ? 'bg-blue-100 text-blue-700' :
-                      'bg-yellow-100 text-yellow-700'
-                    }`}>
-                      {batch.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              {batchChartData.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">No batch history yet.</div>
+              ) : (
+                <ResponsiveContainer width="100%" height={280}>
+                  <BarChart data={batchChartData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                    <YAxis tickFormatter={v => `$${(v / 1000).toFixed(0)}K`} />
+                    <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} />
+                    <Legend />
+                    <Bar dataKey="gross" fill="#3b82f6" name="Gross" />
+                    <Bar dataKey="tax" fill="#ef4444" name="Tax" />
+                    <Bar dataKey="net" fill="#10b981" name="Net" />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* ── Create Batch Dialog ──────────────────────────────────────────── */}
+      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Payroll Batch</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label>Payroll Provider</Label>
+              <Select
+                value={newBatch.payrollProvider}
+                onValueChange={v => setNewBatch(b => ({ ...b, payrollProvider: v as any }))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {['manual', 'adp', 'guidepoint', 'bamboohr', 'rippling'].map(p => (
+                    <SelectItem key={p} value={p}>{p.toUpperCase()}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCreateDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() =>
+                createBatch.mutate({
+                  tenantId,
+                  batchDate: new Date(),
+                  payrollProvider: newBatch.payrollProvider,
+                })
+              }
+              disabled={createBatch.isPending}
+            >
+              {createBatch.isPending ? 'Creating…' : 'Create Batch'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Add Items Dialog ─────────────────────────────────────────────── */}
+      <Dialog open={showAddItemsDialog} onOpenChange={setShowAddItemsDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Officers to Batch #{selectedBatchId}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            {newItems.map((item, idx) => (
+              <div key={idx} className="flex gap-2 items-center">
+                <Input
+                  type="number"
+                  placeholder="Officer ID"
+                  className="w-32"
+                  value={item.officerId}
+                  onChange={e => {
+                    const updated = [...newItems];
+                    updated[idx] = { ...updated[idx], officerId: e.target.value };
+                    setNewItems(updated);
+                  }}
+                />
+                <Input
+                  type="number"
+                  placeholder="Bonus amount"
+                  value={item.bonusAmount}
+                  onChange={e => {
+                    const updated = [...newItems];
+                    updated[idx] = { ...updated[idx], bonusAmount: e.target.value };
+                    setNewItems(updated);
+                  }}
+                />
+                {idx > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setNewItems(items => items.filter((_, i) => i !== idx))}
+                  >
+                    ×
+                  </Button>
+                )}
+              </div>
+            ))}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setNewItems(items => [...items, { officerId: '', bonusAmount: '' }])}
+            >
+              <Plus className="w-3 h-3 mr-1" /> Add Row
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddItemsDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!selectedBatchId) return;
+                const validItems = newItems
+                  .filter(i => i.officerId && i.bonusAmount)
+                  .map(i => ({
+                    officerId: parseInt(i.officerId),
+                    bonusAmount: parseFloat(i.bonusAmount),
+                  }));
+                addItems.mutate({ batchId: selectedBatchId, bonusItems: validItems });
+              }}
+              disabled={addItems.isPending || newItems.every(i => !i.officerId || !i.bonusAmount)}
+            >
+              {addItems.isPending ? 'Adding…' : 'Add Officers'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

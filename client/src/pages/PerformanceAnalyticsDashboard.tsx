@@ -2,135 +2,171 @@ import { useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
-import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ScatterChart, Scatter } from 'recharts';
-import { TrendingUp, AlertCircle, CheckCircle, Clock } from 'lucide-react';
-// import { useAuth } from '@/lib/auth';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+  ResponsiveContainer, LineChart, Line,
+} from 'recharts';
+import { TrendingUp, TrendingDown, AlertCircle, CheckCircle, Clock, RefreshCw, Plus } from 'lucide-react';
+import { trpc } from '@/lib/trpc';
+import { useLocalAuth } from '@/contexts/AuthContext';
+import { toast } from 'sonner';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
 
+const METRIC_TYPES = [
+  { value: 'approval_speed', label: 'Approval Speed' },
+  { value: 'quality_score', label: 'Quality Score' },
+  { value: 'bonus_earned', label: 'Bonus Earned' },
+  { value: 'error_rate', label: 'Error Rate' },
+  { value: 'rework_count', label: 'Rework Count' },
+] as const;
+
+type MetricType = typeof METRIC_TYPES[number]['value'];
+
+function statusBadge(status: string) {
+  const map: Record<string, string> = {
+    completed: 'bg-green-100 text-green-700',
+    in_progress: 'bg-yellow-100 text-yellow-700',
+    recommended: 'bg-blue-100 text-blue-700',
+    accepted: 'bg-purple-100 text-purple-700',
+    declined: 'bg-red-100 text-red-700',
+    none: 'bg-gray-100 text-gray-600',
+  };
+  return map[status] || 'bg-gray-100 text-gray-600';
+}
+
 export function PerformanceAnalyticsDashboard() {
   const helpTemplate = useHelpTemplate('performance-analytics-dashboard');
-  // const { user } = useAuth();
-  const [selectedOfficer, setSelectedOfficer] = useState<number | null>(null);
-  const [selectedMetric, setSelectedMetric] = useState<string>('approval_speed');
+  const { localUser } = useLocalAuth();
+  const tenantId = localUser?.tenantId ?? 1;
+  const officerId = localUser?.id ?? 1;
 
-  // Mock data for performance analytics
-  const analyticsData = {
-    officer: {
-      id: 1,
-      name: 'Jane Doe',
-      role: 'Loan Officer',
+  const [selectedMetric, setSelectedMetric] = useState<MetricType>('approval_speed');
+
+  // ── tRPC queries ──────────────────────────────────────────────────────────
+  const { data: analyticsData, isLoading: loadingAnalytics, refetch: refetchAnalytics } =
+    trpc.performanceAnalytics.getOfficerAnalytics.useQuery({ officerId, tenantId });
+
+  const { data: coachingData, isLoading: loadingCoaching } =
+    trpc.performanceAnalytics.getPredictiveCoachingRecommendations.useQuery({ officerId, tenantId });
+
+  const { data: impactData, isLoading: loadingImpact } =
+    trpc.performanceAnalytics.getInterventionImpactAnalysis.useQuery({ officerId, tenantId });
+
+  const { data: teamData, isLoading: loadingTeam } =
+    trpc.performanceAnalytics.getTeamPerformanceComparison.useQuery({
+      tenantId,
+      metricType: selectedMetric,
+    });
+
+  const { data: forecastData, isLoading: loadingForecast } =
+    trpc.performanceAnalytics.getImprovementForecast.useQuery({ officerId, tenantId, days: 90 });
+
+  const { data: settingsData } =
+    trpc.performanceAnalytics.getInterventionSettings.useQuery({ tenantId });
+
+  // ── mutations ─────────────────────────────────────────────────────────────
+  const utils = trpc.useUtils();
+  const createIntervention = trpc.performanceAnalytics.createCoachingIntervention.useMutation({
+    onSuccess: () => {
+      toast.success('Coaching intervention has been scheduled.');
+      utils.performanceAnalytics.getInterventionImpactAnalysis.invalidate({ officerId, tenantId });
     },
-    metrics: [
-      {
-        id: 1,
-        metricType: 'approval_speed',
-        baseline: 4.5,
-        current: 3.8,
-        trend: -15.6,
-        interventionType: 'training',
-        interventionStatus: 'recommended',
-        predictedImprovement: 12,
-      },
-      {
-        id: 2,
-        metricType: 'quality_score',
-        baseline: 85,
-        current: 88,
-        trend: 3.5,
-        interventionType: 'none',
-        interventionStatus: 'completed',
-        predictedImprovement: 0,
-      },
-      {
-        id: 3,
-        metricType: 'bonus_earned',
-        baseline: 2500,
-        current: 2800,
-        trend: 12,
-        interventionType: 'none',
-        interventionStatus: 'completed',
-        predictedImprovement: 0,
-      },
-      {
-        id: 4,
-        metricType: 'error_rate',
-        baseline: 5.2,
-        current: 4.8,
-        trend: -7.7,
-        interventionType: 'coaching',
-        interventionStatus: 'in_progress',
-        predictedImprovement: 8,
-      },
-    ],
+    onError: (err) => toast.error(err.message),
+  });
+
+  const updateIntervention = trpc.performanceAnalytics.updateInterventionStatus.useMutation({
+    onSuccess: () => {
+      utils.performanceAnalytics.getInterventionImpactAnalysis.invalidate({ officerId, tenantId });
+    },
+  });
+
+  // ── derived data ──────────────────────────────────────────────────────────
+  const metrics = analyticsData?.metrics ?? [];
+  const officer = analyticsData?.officer;
+  const recommendations = coachingData?.recommendations ?? [];
+  const interventions = impactData?.interventions ?? [];
+  const teamMetrics = teamData?.metrics ?? [];
+  const forecast = forecastData?.forecast ?? [];
+
+  const thresholds = settingsData?.thresholds ?? {
+    urgentTrendThreshold: -10,
+    interventionTrendThreshold: -5,
+    minQualityScore: 80,
+    maxApprovalDays: 5,
   };
 
-  const coachingRecommendations = [
-    {
-      metricType: 'approval_speed',
-      currentValue: 3.8,
-      trend: -15.6,
-      recommendedIntervention: 'training',
-      expectedImprovement: 12,
-      urgency: 'high',
-      suggestedActions: [
-        'Review approval workflow for bottlenecks',
-        'Implement process automation',
-        'Provide efficiency training',
-        'Pair with high-performer mentor',
-      ],
-    },
-  ];
+  // Build forecast chart data (30-day intervals)
+  const forecastChartData = [0, 30, 60, 90].map(day => {
+    const entry: Record<string, number | string> = { day: `Day ${day}` };
+    forecast.forEach(f => {
+      const dailyGain = (f.forecasted - f.current) / 90;
+      entry[f.metricType] = parseFloat((f.current + dailyGain * day).toFixed(2));
+    });
+    return entry;
+  });
 
-  const interventionImpact = {
-    totalInterventions: 3,
-    completed: 1,
-    active: 1,
-    pending: 1,
-    averageImprovement: 8.5,
-    interventions: [
-      {
-        id: 1,
-        type: 'training',
-        status: 'completed',
-        expectedImprovement: 12,
-        startDate: '2026-01-15',
-        completionDate: '2026-02-10',
-      },
-      {
-        id: 2,
-        type: 'coaching',
-        status: 'in_progress',
-        expectedImprovement: 8,
-        startDate: '2026-02-20',
-      },
-    ],
-  };
-
-  const teamComparison = [
-    { name: 'Jane Doe', metric: 3.8, trend: -15.6, interventionNeeded: true },
-    { name: 'Mike Johnson', metric: 2.5, trend: 5.2, interventionNeeded: false },
-    { name: 'Sarah Smith', metric: 3.2, trend: -8.3, interventionNeeded: true },
-    { name: 'Tom Wilson', metric: 2.8, trend: 2.1, interventionNeeded: false },
-  ];
-
-  const improvementForecast = [
-    { day: 0, current: 3.8, forecasted: 3.8 },
-    { day: 30, current: 3.8, forecasted: 3.35 },
-    { day: 60, current: 3.8, forecasted: 2.9 },
-    { day: 90, current: 3.8, forecasted: 2.45 },
-  ];
+  if (loadingAnalytics) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <RefreshCw className="w-6 h-6 animate-spin text-muted-foreground" />
+        <span className="ml-2 text-muted-foreground">Loading analytics…</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      <HelpSection template={helpTemplate} />
+      {helpTemplate && <HelpSection title={helpTemplate.title} content={helpTemplate.description} pageId="performance-analytics-dashboard" />}
+
+      {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Performance Analytics Dashboard</h1>
-          <p className="text-muted-foreground mt-2">
-            Predictive analytics and coaching recommendations for approval performance optimization
+          <p className="text-muted-foreground mt-1">
+            Predictive analytics and coaching recommendations for{' '}
+            <span className="font-medium">{officer?.name ?? 'your'}</span> approval performance
           </p>
         </div>
+        <Button variant="outline" size="sm" onClick={() => refetchAnalytics()}>
+          <RefreshCw className="w-4 h-4 mr-2" /> Refresh
+        </Button>
+      </div>
+
+      {/* Summary KPI row */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-sm text-muted-foreground">Metrics Tracked</div>
+            <div className="text-3xl font-bold">{metrics.length}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-sm text-muted-foreground">Urgent Issues</div>
+            <div className="text-3xl font-bold text-red-600">
+              {metrics.filter(m => m.trend < thresholds.urgentTrendThreshold).length}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-sm text-muted-foreground">Active Interventions</div>
+            <div className="text-3xl font-bold text-yellow-600">
+              {impactData?.active ?? 0}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4">
+            <div className="text-sm text-muted-foreground">Avg Improvement</div>
+            <div className="text-3xl font-bold text-green-600">
+              {impactData?.averageImprovement?.toFixed(1) ?? '—'}%
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <Tabs defaultValue="overview" className="space-y-4">
@@ -141,30 +177,36 @@ export function PerformanceAnalyticsDashboard() {
           <TabsTrigger value="forecast">Forecast</TabsTrigger>
         </TabsList>
 
-        {/* Overview Tab */}
+        {/* ── Overview Tab ─────────────────────────────────────────────── */}
         <TabsContent value="overview" className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Officer Metrics Card */}
+            {/* Officer Metrics */}
             <Card>
               <CardHeader>
                 <CardTitle>Officer Performance Metrics</CardTitle>
                 <CardDescription>Current performance vs. baseline</CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  {analyticsData.metrics.map((metric) => (
+              <CardContent className="space-y-3">
+                {metrics.length === 0 ? (
+                  <p className="text-muted-foreground text-sm">No metrics recorded yet.</p>
+                ) : (
+                  metrics.map((metric) => (
                     <div key={metric.id} className="border rounded-lg p-3">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="font-medium capitalize">{metric.metricType.replace('_', ' ')}</span>
+                        <span className="font-medium capitalize">
+                          {metric.metricType.replace(/_/g, ' ')}
+                        </span>
                         <div className="flex items-center gap-2">
-                          {metric.trend < -5 ? (
+                          {metric.trend < thresholds.urgentTrendThreshold ? (
                             <AlertCircle className="w-4 h-4 text-red-500" />
                           ) : metric.trend > 5 ? (
                             <TrendingUp className="w-4 h-4 text-green-500" />
+                          ) : metric.trend < 0 ? (
+                            <TrendingDown className="w-4 h-4 text-yellow-500" />
                           ) : (
                             <CheckCircle className="w-4 h-4 text-blue-500" />
                           )}
-                          <span className={metric.trend < 0 ? 'text-red-600' : 'text-green-600'}>
+                          <span className={metric.trend < 0 ? 'text-red-600 text-sm' : 'text-green-600 text-sm'}>
                             {metric.trend > 0 ? '+' : ''}{metric.trend.toFixed(1)}%
                           </span>
                         </div>
@@ -173,40 +215,63 @@ export function PerformanceAnalyticsDashboard() {
                         <span>Baseline: {metric.baseline}</span>
                         <span>Current: {metric.current}</span>
                       </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
-                          {metric.interventionType}
+                      <div className="mt-2 flex items-center gap-2 flex-wrap">
+                        {metric.interventionType && (
+                          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                            {metric.interventionType}
+                          </span>
+                        )}
+                        <span className={`text-xs px-2 py-0.5 rounded ${statusBadge(metric.interventionStatus ?? 'none')}`}>
+                          {metric.interventionStatus ?? 'none'}
                         </span>
-                        <span className={`text-xs px-2 py-1 rounded ${
-                          metric.interventionStatus === 'completed' ? 'bg-green-100 text-green-700' :
-                          metric.interventionStatus === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
-                          'bg-gray-100 text-gray-700'
-                        }`}>
-                          {metric.interventionStatus}
-                        </span>
+                        {metric.predictedImprovement > 0 && (
+                          <span className="text-xs text-green-600">
+                            +{metric.predictedImprovement}% predicted
+                          </span>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
+                  ))
+                )}
               </CardContent>
             </Card>
 
             {/* Team Comparison */}
             <Card>
               <CardHeader>
-                <CardTitle>Team Comparison (Approval Speed)</CardTitle>
-                <CardDescription>Days to approval - lower is better</CardDescription>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle>Team Comparison</CardTitle>
+                    <CardDescription>Avg: {teamData?.averageMetric?.toFixed(2) ?? '—'}</CardDescription>
+                  </div>
+                  <Select value={selectedMetric} onValueChange={(v) => setSelectedMetric(v as MetricType)}>
+                    <SelectTrigger className="w-40">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {METRIC_TYPES.map(m => (
+                        <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </CardHeader>
               <CardContent>
-                <ResponsiveContainer width="100%" height={250}>
-                  <BarChart data={teamComparison}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} />
-                    <YAxis />
-                    <Tooltip />
-                    <Bar dataKey="metric" fill="#3b82f6" />
-                  </BarChart>
-                </ResponsiveContainer>
+                {loadingTeam ? (
+                  <div className="h-48 flex items-center justify-center text-muted-foreground text-sm">Loading…</div>
+                ) : teamMetrics.length === 0 ? (
+                  <div className="h-48 flex items-center justify-center text-muted-foreground text-sm">No team data yet.</div>
+                ) : (
+                  <ResponsiveContainer width="100%" height={240}>
+                    <BarChart data={teamMetrics}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="officerName" angle={-30} textAnchor="end" height={60} tick={{ fontSize: 11 }} />
+                      <YAxis />
+                      <Tooltip />
+                      <Bar dataKey="current" fill="#3b82f6" name="Current" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -214,218 +279,240 @@ export function PerformanceAnalyticsDashboard() {
           {/* Intervention Settings */}
           <Card>
             <CardHeader>
-              <CardTitle>Configurable Intervention Settings</CardTitle>
-              <CardDescription>Customize intervention thresholds and recommendations</CardDescription>
+              <CardTitle>Intervention Thresholds</CardTitle>
+              <CardDescription>Configurable thresholds that trigger coaching recommendations</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="border rounded-lg p-3">
                   <div className="text-sm text-muted-foreground">Urgent Threshold</div>
-                  <div className="text-2xl font-bold">-10%</div>
+                  <div className="text-2xl font-bold">{thresholds.urgentTrendThreshold}%</div>
                   <div className="text-xs text-red-600 mt-1">Triggers urgent intervention</div>
                 </div>
                 <div className="border rounded-lg p-3">
                   <div className="text-sm text-muted-foreground">Intervention Threshold</div>
-                  <div className="text-2xl font-bold">-5%</div>
+                  <div className="text-2xl font-bold">{thresholds.interventionTrendThreshold}%</div>
                   <div className="text-xs text-yellow-600 mt-1">Triggers recommendation</div>
                 </div>
                 <div className="border rounded-lg p-3">
                   <div className="text-sm text-muted-foreground">Min Quality Score</div>
-                  <div className="text-2xl font-bold">80</div>
+                  <div className="text-2xl font-bold">{thresholds.minQualityScore}</div>
                   <div className="text-xs text-blue-600 mt-1">Minimum acceptable score</div>
                 </div>
                 <div className="border rounded-lg p-3">
                   <div className="text-sm text-muted-foreground">Max Approval Days</div>
-                  <div className="text-2xl font-bold">5</div>
+                  <div className="text-2xl font-bold">{thresholds.maxApprovalDays}</div>
                   <div className="text-xs text-blue-600 mt-1">Target approval timeframe</div>
                 </div>
-              </div>
-              <div className="mt-4 flex gap-2">
-                <Button variant="outline">Customize Settings</Button>
-                <Button variant="outline">Reset to Defaults</Button>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Coaching Tab */}
+        {/* ── Coaching Tab ──────────────────────────────────────────────── */}
         <TabsContent value="coaching" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>Predictive Coaching Recommendations</CardTitle>
-              <CardDescription>AI-powered recommendations based on performance trends</CardDescription>
+              <CardDescription>
+                {coachingData?.summary?.hasUrgentIssues
+                  ? '⚠️ Urgent issues detected — immediate action recommended'
+                  : 'Based on performance trend analysis'}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {coachingRecommendations.map((rec, idx) => (
-                <div key={idx} className="border rounded-lg p-4">
-                  <div className="flex items-start justify-between mb-3">
-                    <div>
-                      <h3 className="font-semibold capitalize">{rec.metricType.replace('_', ' ')}</h3>
-                      <p className="text-sm text-muted-foreground">
-                        Current: {rec.currentValue} | Trend: {rec.trend.toFixed(1)}%
-                      </p>
-                    </div>
-                    <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                      rec.urgency === 'high' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'
-                    }`}>
-                      {rec.urgency.toUpperCase()} URGENCY
-                    </span>
-                  </div>
-
-                  <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-3">
-                    <div className="text-sm font-medium text-blue-900 mb-2">Recommended Intervention</div>
-                    <div className="text-sm text-blue-800 capitalize">
-                      {rec.recommendedIntervention} - Expected improvement: +{rec.expectedImprovement}%
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="text-sm font-medium">Suggested Actions:</div>
-                    <ul className="space-y-1">
-                      {rec.suggestedActions.map((action, i) => (
-                        <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                          <span className="text-blue-600 mt-1">•</span>
-                          {action}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="mt-4 flex gap-2">
-                    <Button size="sm">Create Intervention</Button>
-                    <Button size="sm" variant="outline">Dismiss</Button>
-                  </div>
+              {loadingCoaching ? (
+                <div className="text-muted-foreground text-sm">Loading recommendations…</div>
+              ) : recommendations.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <CheckCircle className="w-10 h-10 mx-auto mb-2 text-green-500" />
+                  <p>No coaching interventions needed at this time.</p>
                 </div>
-              ))}
+              ) : (
+                recommendations.map((rec, idx) => (
+                  <div key={idx} className="border rounded-lg p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <div>
+                        <h3 className="font-semibold capitalize">{rec.metricType.replace(/_/g, ' ')}</h3>
+                        <p className="text-sm text-muted-foreground">
+                          Current: {rec.currentValue.toFixed(2)} | Trend: {rec.trend.toFixed(1)}%
+                        </p>
+                      </div>
+                      <Badge className={rec.urgency === 'high' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}>
+                        {rec.urgency} urgency
+                      </Badge>
+                    </div>
+                    <div className="mb-3">
+                      <span className="text-sm font-medium">Recommended: </span>
+                      <span className="text-sm capitalize">{rec.recommendedIntervention}</span>
+                      {rec.expectedImprovement > 0 && (
+                        <span className="ml-2 text-xs text-green-600">+{rec.expectedImprovement}% expected</span>
+                      )}
+                    </div>
+                    <div className="space-y-1 mb-3">
+                      {rec.suggestedActions.map((action: string, i: number) => (
+                        <div key={i} className="flex items-center gap-2 text-sm">
+                          <div className="w-1.5 h-1.5 rounded-full bg-blue-500 flex-shrink-0" />
+                          {action}
+                        </div>
+                      ))}
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        createIntervention.mutate({
+                          officerId,
+                          tenantId,
+                          interventionType: rec.recommendedIntervention as any,
+                          expectedImprovement: rec.expectedImprovement,
+                          notes: `Auto-created from coaching recommendation for ${rec.metricType}`,
+                        })
+                      }
+                      disabled={createIntervention.isPending}
+                    >
+                      <Plus className="w-3 h-3 mr-1" /> Create Intervention
+                    </Button>
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        {/* Impact Tab */}
+        {/* ── Impact Tab ────────────────────────────────────────────────── */}
         <TabsContent value="impact" className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Intervention Summary */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Intervention Impact Summary</CardTitle>
-                <CardDescription>Overall effectiveness of coaching interventions</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="border rounded-lg p-3 text-center">
-                    <div className="text-2xl font-bold text-blue-600">{interventionImpact.totalInterventions}</div>
-                    <div className="text-xs text-muted-foreground">Total Interventions</div>
-                  </div>
-                  <div className="border rounded-lg p-3 text-center">
-                    <div className="text-2xl font-bold text-green-600">{interventionImpact.completed}</div>
-                    <div className="text-xs text-muted-foreground">Completed</div>
-                  </div>
-                  <div className="border rounded-lg p-3 text-center">
-                    <div className="text-2xl font-bold text-yellow-600">{interventionImpact.active}</div>
-                    <div className="text-xs text-muted-foreground">Active</div>
-                  </div>
-                  <div className="border rounded-lg p-3 text-center">
-                    <div className="text-2xl font-bold text-gray-600">{interventionImpact.pending}</div>
-                    <div className="text-xs text-muted-foreground">Pending</div>
-                  </div>
-                </div>
-
-                <div className="bg-green-50 border border-green-200 rounded-lg p-3">
-                  <div className="text-sm font-medium text-green-900">Average Improvement</div>
-                  <div className="text-2xl font-bold text-green-600">{interventionImpact.averageImprovement}%</div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-sm font-medium">Recent Interventions:</div>
-                  {interventionImpact.interventions.map((int) => (
-                    <div key={int.id} className="border rounded p-2 text-sm">
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium capitalize">{int.type}</span>
-                        <span className={`text-xs px-2 py-1 rounded ${
-                          int.status === 'completed' ? 'bg-green-100 text-green-700' :
-                          int.status === 'in_progress' ? 'bg-yellow-100 text-yellow-700' :
-                          'bg-gray-100 text-gray-700'
-                        }`}>
-                          {int.status}
-                        </span>
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        Expected improvement: +{int.expectedImprovement}%
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Intervention Timeline */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Intervention Timeline</CardTitle>
-                <CardDescription>Status of ongoing interventions</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {interventionImpact.interventions.map((int) => (
-                    <div key={int.id} className="border rounded-lg p-3">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="font-medium capitalize">{int.type}</span>
-                        <span className={`text-xs px-2 py-1 rounded ${
-                          int.status === 'completed' ? 'bg-green-100 text-green-700' :
-                          'bg-yellow-100 text-yellow-700'
-                        }`}>
-                          {int.status}
-                        </span>
-                      </div>
-                      <div className="text-xs text-muted-foreground space-y-1">
-                        <div>Start: {int.startDate}</div>
-                        {int.completionDate && <div>Completed: {int.completionDate}</div>}
-                        <div className="mt-2 bg-gray-100 rounded h-2">
-                          <div className="bg-green-500 h-2 rounded" style={{width: '75%'}}></div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { label: 'Total', value: impactData?.totalInterventions ?? 0, color: '' },
+              { label: 'Completed', value: impactData?.completed ?? 0, color: 'text-green-600' },
+              { label: 'Active', value: impactData?.active ?? 0, color: 'text-yellow-600' },
+              { label: 'Pending', value: impactData?.pending ?? 0, color: 'text-blue-600' },
+            ].map(s => (
+              <Card key={s.label}>
+                <CardContent className="pt-4">
+                  <div className="text-sm text-muted-foreground">{s.label}</div>
+                  <div className={`text-3xl font-bold ${s.color}`}>{s.value}</div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Intervention History</CardTitle>
+              <CardDescription>Avg improvement: {impactData?.averageImprovement?.toFixed(1) ?? '—'}%</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loadingImpact ? (
+                <div className="text-muted-foreground text-sm">Loading…</div>
+              ) : interventions.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">No interventions recorded.</div>
+              ) : (
+                <div className="space-y-3">
+                  {interventions.map((iv) => (
+                    <div key={iv.id} className="border rounded-lg p-3 flex items-center justify-between">
+                      <div>
+                        <span className="font-medium capitalize">{iv.type}</span>
+                        <div className="text-sm text-muted-foreground">
+                          Started: {iv.startDate ? new Date(iv.startDate).toLocaleDateString() : '—'}
+                          {iv.completionDate && ` · Completed: ${new Date(iv.completionDate).toLocaleDateString()}`}
+                        </div>
+                        {iv.notes && <div className="text-xs text-muted-foreground mt-1">{iv.notes}</div>}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {iv.expectedImprovement > 0 && (
+                          <span className="text-sm text-green-600">+{iv.expectedImprovement}%</span>
+                        )}
+                        <span className={`text-xs px-2 py-0.5 rounded ${statusBadge(iv.status ?? 'none')}`}>
+                          {iv.status}
+                        </span>
+                        {iv.status === 'recommended' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => updateIntervention.mutate({ interventionId: iv.id, status: 'accepted' })}
+                          >
+                            Accept
+                          </Button>
+                        )}
+                        {iv.status === 'accepted' && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => updateIntervention.mutate({ interventionId: iv.id, status: 'in_progress' })}
+                          >
+                            Start
+                          </Button>
+                        )}
+                        {iv.status === 'in_progress' && (
+                          <Button
+                            size="sm"
+                            onClick={() => updateIntervention.mutate({ interventionId: iv.id, status: 'completed', completionDate: new Date() })}
+                          >
+                            Complete
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
 
-        {/* Forecast Tab */}
+        {/* ── Forecast Tab ──────────────────────────────────────────────── */}
         <TabsContent value="forecast" className="space-y-4">
           <Card>
             <CardHeader>
               <CardTitle>90-Day Improvement Forecast</CardTitle>
-              <CardDescription>Projected performance improvement with current interventions</CardDescription>
+              <CardDescription>
+                {forecastData?.summary?.metricsImproving ?? 0} metrics improving ·{' '}
+                {forecastData?.summary?.metricsDecreasing ?? 0} declining
+              </CardDescription>
             </CardHeader>
             <CardContent>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={improvementForecast}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="day" label={{ value: 'Days', position: 'insideBottomRight', offset: -5 }} />
-                  <YAxis label={{ value: 'Days to Approval', angle: -90, position: 'insideLeft' }} />
-                  <Tooltip />
-                  <Legend />
-                  <Line type="monotone" dataKey="current" stroke="#8b5cf6" name="Current" strokeDasharray="5 5" />
-                  <Line type="monotone" dataKey="forecasted" stroke="#10b981" name="Forecasted" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-
-              <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="border rounded-lg p-3">
-                  <div className="text-sm text-muted-foreground">Current Value</div>
-                  <div className="text-2xl font-bold">3.8 days</div>
-                </div>
-                <div className="border rounded-lg p-3">
-                  <div className="text-sm text-muted-foreground">Forecasted (90 days)</div>
-                  <div className="text-2xl font-bold text-green-600">2.45 days</div>
-                </div>
-                <div className="border rounded-lg p-3">
-                  <div className="text-sm text-muted-foreground">Expected Improvement</div>
-                  <div className="text-2xl font-bold text-green-600">35.5%</div>
-                </div>
-              </div>
+              {loadingForecast ? (
+                <div className="text-muted-foreground text-sm">Loading forecast…</div>
+              ) : forecast.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">No forecast data available.</div>
+              ) : (
+                <>
+                  <ResponsiveContainer width="100%" height={280}>
+                    <LineChart data={forecastChartData}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="day" />
+                      <YAxis />
+                      <Tooltip />
+                      <Legend />
+                      {forecast.map((f, i) => (
+                        <Line
+                          key={f.metricType}
+                          type="monotone"
+                          dataKey={f.metricType}
+                          stroke={['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'][i % 5]}
+                          dot={false}
+                        />
+                      ))}
+                    </LineChart>
+                  </ResponsiveContainer>
+                  <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {forecast.map(f => (
+                      <div key={f.metricType} className="border rounded-lg p-3">
+                        <div className="flex justify-between items-center">
+                          <span className="font-medium capitalize">{f.metricType.replace(/_/g, ' ')}</span>
+                          <span className={f.improvement > 0 ? 'text-green-600 text-sm' : 'text-red-600 text-sm'}>
+                            {f.improvement > 0 ? '+' : ''}{f.improvement.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {f.current.toFixed(2)} → {f.forecasted.toFixed(2)} ({(f.confidence * 100).toFixed(0)}% confidence)
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
         </TabsContent>

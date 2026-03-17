@@ -2,7 +2,7 @@ import { router, protectedProcedure } from '../_core/trpc';
 import { z } from 'zod';
 import { getDb } from '../db';
 import { performanceAnalytics, coachingInterventions, users } from '../../drizzle/schema';
-import { eq, and, desc, asc, gte, lte } from 'drizzle-orm';
+import { eq, and, desc, asc, gte, lte, inArray } from 'drizzle-orm';
 
 export const performanceAnalyticsDashboardRouter = router({
   // Get performance analytics for an officer
@@ -159,16 +159,17 @@ export const performanceAnalyticsDashboardRouter = router({
         );
 
       const officerIds = [...new Set(teamAnalytics.map(a => a.officerId))];
-      const officers = await db
-        .select()
-        .from(users)
-        .where(eq(users.id, officerIds[0])); // Simplified - would need proper query in production
+      const officers = officerIds.length > 0
+        ? await db.select().from(users).where(inArray(users.id, officerIds))
+        : [];
+      const officerMap = new Map(officers.map(o => [o.id, o]));
 
       const metrics = teamAnalytics.map(a => ({
         officerId: a.officerId,
         current: parseFloat(a.current.toString()),
         trend: a.trend ? parseFloat(a.trend.toString()) : 0,
         interventionStatus: a.interventionStatus,
+        officerName: officerMap.get(a.officerId)?.name || `Officer ${a.officerId}`,
       }));
 
       const avgCurrent = metrics.reduce((sum, m) => sum + m.current, 0) / metrics.length;
@@ -245,6 +246,69 @@ export const performanceAnalyticsDashboardRouter = router({
         success: true,
         message: 'Intervention status updated',
       };
+    }),
+
+  // Seed/upsert officer performance metrics
+  seedOfficerMetrics: protectedProcedure
+    .input(z.object({
+      officerId: z.number(),
+      tenantId: z.number(),
+      metricType: z.enum(['approval_speed', 'quality_score', 'bonus_earned', 'error_rate', 'rework_count']),
+      baseline: z.number(),
+      current: z.number(),
+      trend: z.number().optional(),
+      interventionType: z.enum(['training', 'mentorship', 'coaching', 'process_review']).optional(),
+      interventionStatus: z.enum(['none', 'recommended', 'in_progress', 'completed']).optional(),
+      predictedImprovement: z.number().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
+
+      // Check if record exists
+      const existing = await db
+        .select()
+        .from(performanceAnalytics)
+        .where(
+          and(
+            eq(performanceAnalytics.tenantId, input.tenantId),
+            eq(performanceAnalytics.officerId, input.officerId),
+            eq(performanceAnalytics.metricType, input.metricType)
+          )
+        )
+        .limit(1);
+
+      if (existing[0]) {
+        await db
+          .update(performanceAnalytics)
+          .set({
+            baseline: input.baseline.toString(),
+            current: input.current.toString(),
+            trend: input.trend !== undefined ? input.trend.toString() : existing[0].trend,
+            interventionType: input.interventionType || existing[0].interventionType,
+            interventionStatus: input.interventionStatus || existing[0].interventionStatus,
+            predictedImprovement: input.predictedImprovement !== undefined ? input.predictedImprovement.toString() : existing[0].predictedImprovement,
+            updatedAt: new Date(),
+          })
+          .where(eq(performanceAnalytics.id, existing[0].id));
+        return { success: true, action: 'updated', id: existing[0].id };
+      }
+
+      const result = await db.insert(performanceAnalytics).values({
+        tenantId: input.tenantId,
+        officerId: input.officerId,
+        metricType: input.metricType,
+        baseline: input.baseline.toString(),
+        current: input.current.toString(),
+        trend: input.trend !== undefined ? input.trend.toString() : null,
+        interventionType: input.interventionType || null,
+        interventionStatus: input.interventionStatus || 'none',
+        predictedImprovement: input.predictedImprovement !== undefined ? input.predictedImprovement.toString() : null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      return { success: true, action: 'created', id: result[0]?.insertId || 0 };
     }),
 
   // Get configurable intervention settings

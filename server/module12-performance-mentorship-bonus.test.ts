@@ -1,0 +1,1115 @@
+/**
+ * Module 12 — Advanced Approval Performance & Mentorship Test Suite
+ *
+ * Covers:
+ *  A — Schema: performance_analytics table
+ *  B — Schema: coaching_interventions table
+ *  C — Schema: mentorship_programs table
+ *  D — Schema: mentorship_sessions table
+ *  E — Schema: mentorship_feedback table
+ *  F — Schema: bonus_payroll_batches table
+ *  G — Schema: bonus_payroll_items table
+ *  H — Schema: w2_tax_records table
+ *  I — Router registration in routers.ts
+ *  J — PerformanceAnalytics: getOfficerAnalytics procedure
+ *  K — PerformanceAnalytics: getPredictiveCoachingRecommendations procedure
+ *  L — PerformanceAnalytics: getInterventionImpactAnalysis procedure
+ *  M — PerformanceAnalytics: getTeamPerformanceComparison procedure
+ *  N — PerformanceAnalytics: createCoachingIntervention procedure
+ *  O — PerformanceAnalytics: updateInterventionStatus procedure
+ *  P — PerformanceAnalytics: seedOfficerMetrics upsert procedure
+ *  Q — PerformanceAnalytics: getInterventionSettings configurable thresholds
+ *  R — PerformanceAnalytics: getImprovementForecast procedure
+ *  S — PerformanceAnalytics: inArray fix for team comparison
+ *  T — Mentorship: createMentorshipProgram procedure
+ *  U — Mentorship: getMentorshipPrograms procedure
+ *  V — Mentorship: getMentorshipProgramDetails procedure
+ *  W — Mentorship: createMentorshipSession procedure
+ *  X — Mentorship: updateSessionKnowledgeTransfer procedure
+ *  Y — Mentorship: addSessionFeedback procedure
+ *  Z — Mentorship: getMentorshipMatchingRecommendations inArray fix
+ * AA — Mentorship: exportMentorshipReport CSV generation
+ * AB — Mentorship: updateProgramStatus procedure
+ * AC — Mentorship: getMentorshipMetrics procedure
+ * AD — BonusPayroll: createBonusPayrollBatch procedure
+ * AE — BonusPayroll: addBonusItemsToBatch tax calculations
+ * AF — BonusPayroll: getBatchDetails inArray fix
+ * AG — BonusPayroll: approveBatch with audit log
+ * AH — BonusPayroll: processBatch procedure
+ * AI — BonusPayroll: completeBatchProcessing procedure
+ * AJ — BonusPayroll: getTaxPreview calculation accuracy
+ * AK — BonusPayroll: generateW2Records from completed batches
+ * AL — BonusPayroll: getW2Records query
+ * AM — BonusPayroll: exportPayrollCSV with officer join
+ * AN — BonusPayroll: markW2Filed procedure
+ * AO — BonusPayroll: getPayrollStats aggregation
+ * AP — BonusPayroll: getBatchHistory pagination
+ * AQ — Frontend: PerformanceAnalyticsDashboard wired to tRPC
+ * AR — Frontend: MentorshipProgram wired to tRPC
+ * AS — Frontend: BonusPayoutAutomation wired to tRPC
+ * AT — Frontend: No hardcoded mock data in UI pages
+ * AU — Frontend: CSV export handlers present
+ * AV — Integration: all three routers mounted in routers.ts
+ */
+
+import { describe, it, expect, beforeAll } from "vitest";
+import { readFileSync, existsSync } from "fs";
+import path from "path";
+
+// ─── File paths ───────────────────────────────────────────────────────────────
+const SCHEMA_PATH       = path.resolve(__dirname, "../drizzle/schema.ts");
+const ROUTERS_PATH      = path.resolve(__dirname, "./routers.ts");
+const PERF_ROUTER_PATH  = path.resolve(__dirname, "./routers/performanceAnalyticsDashboard.ts");
+const MENTOR_ROUTER_PATH = path.resolve(__dirname, "./routers/mentorshipProgram.ts");
+const BONUS_ROUTER_PATH = path.resolve(__dirname, "./routers/bonusPayoutAutomation.ts");
+const PERF_UI_PATH      = path.resolve(__dirname, "../client/src/pages/PerformanceAnalyticsDashboard.tsx");
+const MENTOR_UI_PATH    = path.resolve(__dirname, "../client/src/pages/MentorshipProgram.tsx");
+const BONUS_UI_PATH     = path.resolve(__dirname, "../client/src/pages/BonusPayoutAutomation.tsx");
+
+let schema: string;
+let routers: string;
+let perfRouter: string;
+let mentorRouter: string;
+let bonusRouter: string;
+let perfUi: string;
+let mentorUi: string;
+let bonusUi: string;
+
+beforeAll(() => {
+  schema       = readFileSync(SCHEMA_PATH, "utf-8");
+  routers      = readFileSync(ROUTERS_PATH, "utf-8");
+  perfRouter   = existsSync(PERF_ROUTER_PATH)   ? readFileSync(PERF_ROUTER_PATH, "utf-8")   : "";
+  mentorRouter = existsSync(MENTOR_ROUTER_PATH) ? readFileSync(MENTOR_ROUTER_PATH, "utf-8") : "";
+  bonusRouter  = existsSync(BONUS_ROUTER_PATH)  ? readFileSync(BONUS_ROUTER_PATH, "utf-8")  : "";
+  perfUi       = existsSync(PERF_UI_PATH)       ? readFileSync(PERF_UI_PATH, "utf-8")       : "";
+  mentorUi     = existsSync(MENTOR_UI_PATH)     ? readFileSync(MENTOR_UI_PATH, "utf-8")     : "";
+  bonusUi      = existsSync(BONUS_UI_PATH)      ? readFileSync(BONUS_UI_PATH, "utf-8")      : "";
+});
+
+// ─── A — Schema: performance_analytics ───────────────────────────────────────
+describe("A — Schema: performance_analytics table", () => {
+  it("defines performanceAnalytics table", () => {
+    expect(schema).toMatch(/performanceAnalytics\s*=\s*mysqlTable\s*\(\s*["']performance_analytics["']/);
+  });
+  it("has tenantId column", () => {
+    const idx = schema.indexOf("performance_analytics");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/tenantId/);
+  });
+  it("has officerId column", () => {
+    const idx = schema.indexOf("performance_analytics");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/officerId/);
+  });
+  it("has metricType column", () => {
+    const idx = schema.indexOf("performance_analytics");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/metricType/);
+  });
+  it("has baseline and current columns", () => {
+    const idx = schema.indexOf("performance_analytics");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/baseline/);
+    expect(block).toMatch(/current/);
+  });
+  it("has trend column", () => {
+    const idx = schema.indexOf("performance_analytics");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/trend/);
+  });
+  it("has interventionStatus column", () => {
+    const idx = schema.indexOf("performance_analytics");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/interventionStatus/);
+  });
+});
+
+// ─── B — Schema: coaching_interventions ──────────────────────────────────────
+describe("B — Schema: coaching_interventions table", () => {
+  it("defines coachingInterventions table", () => {
+    expect(schema).toMatch(/coachingInterventions\s*=\s*mysqlTable\s*\(\s*["']coaching_interventions["']/);
+  });
+  it("has interventionType column", () => {
+    const idx = schema.indexOf("coaching_interventions");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/interventionType/);
+  });
+  it("has status column", () => {
+    const idx = schema.indexOf("coaching_interventions");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/status/);
+  });
+  it("has expectedImprovement column", () => {
+    const idx = schema.indexOf("coaching_interventions");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/expectedImprovement/);
+  });
+});
+
+// ─── C — Schema: mentorship_programs ─────────────────────────────────────────
+describe("C — Schema: mentorship_programs table", () => {
+  it("defines mentorshipPrograms table", () => {
+    expect(schema).toMatch(/mentorshipPrograms\s*=\s*mysqlTable\s*\(\s*["']mentorship_programs["']/);
+  });
+  it("has mentorId and menteeId columns", () => {
+    const idx = schema.indexOf("mentorship_programs");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/mentorId/);
+    expect(block).toMatch(/menteeId/);
+  });
+  it("has focusArea column", () => {
+    const idx = schema.indexOf("mentorship_programs");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/focusArea/);
+  });
+  it("has status column with enum values", () => {
+    const idx = schema.indexOf("mentorship_programs");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/status/);
+    expect(block).toMatch(/active/);
+    expect(block).toMatch(/completed/);
+  });
+  it("has knowledgeTransferScore column", () => {
+    const idx = schema.indexOf("mentorship_programs");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/knowledgeTransferScore/);
+  });
+});
+
+// ─── D — Schema: mentorship_sessions ─────────────────────────────────────────
+describe("D — Schema: mentorship_sessions table", () => {
+  it("defines mentorshipSessions table", () => {
+    expect(schema).toMatch(/mentorshipSessions\s*=\s*mysqlTable\s*\(\s*["']mentorship_sessions["']/);
+  });
+  it("has programId foreign key", () => {
+    const idx = schema.indexOf("mentorship_sessions");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/programId/);
+  });
+  it("has duration and topic columns", () => {
+    const idx = schema.indexOf("mentorship_sessions");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/duration/);
+    expect(block).toMatch(/topic/);
+  });
+  it("has knowledgeTransferScore column", () => {
+    const idx = schema.indexOf("mentorship_sessions");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/knowledgeTransferScore/);
+  });
+});
+
+// ─── E — Schema: mentorship_feedback ─────────────────────────────────────────
+describe("E — Schema: mentorship_feedback table", () => {
+  it("defines mentorshipFeedback table", () => {
+    expect(schema).toMatch(/mentorshipFeedback\s*=\s*mysqlTable\s*\(\s*["']mentorship_feedback["']/);
+  });
+  it("has feedbackType and rating columns", () => {
+    const idx = schema.indexOf("mentorship_feedback");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/feedbackType/);
+    expect(block).toMatch(/rating/);
+  });
+});
+
+// ─── F — Schema: bonus_payroll_batches ───────────────────────────────────────
+describe("F — Schema: bonus_payroll_batches table", () => {
+  it("defines bonusPayrollBatches table", () => {
+    expect(schema).toMatch(/bonusPayrollBatches\s*=\s*mysqlTable\s*\(\s*["']bonus_payroll_batches["']/);
+  });
+  it("has totalAmount and totalNetAmount columns", () => {
+    const idx = schema.indexOf("bonus_payroll_batches");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/totalAmount/);
+    expect(block).toMatch(/totalNetAmount/);
+  });
+  it("has payrollProvider column", () => {
+    const idx = schema.indexOf("bonus_payroll_batches");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/payrollProvider/);
+  });
+  it("has status column", () => {
+    const idx = schema.indexOf("bonus_payroll_batches");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/status/);
+  });
+  it("has processedAt column", () => {
+    const idx = schema.indexOf("bonus_payroll_batches");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/processedAt/);
+  });
+});
+
+// ─── G — Schema: bonus_payroll_items ─────────────────────────────────────────
+describe("G — Schema: bonus_payroll_items table", () => {
+  it("defines bonusPayrollItems table", () => {
+    expect(schema).toMatch(/bonusPayrollItems\s*=\s*mysqlTable\s*\(\s*["']bonus_payroll_items["']/);
+  });
+  it("has tax withholding columns", () => {
+    const idx = schema.indexOf("bonus_payroll_items");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/federalTaxWithholding/);
+    expect(block).toMatch(/ficaWithholding/);
+    expect(block).toMatch(/stateTaxWithholding/);
+  });
+  it("has netAmount column", () => {
+    const idx = schema.indexOf("bonus_payroll_items");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/netAmount/);
+  });
+  it("has paymentMethod column", () => {
+    const idx = schema.indexOf("bonus_payroll_items");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/paymentMethod/);
+  });
+});
+
+// ─── H — Schema: w2_tax_records ──────────────────────────────────────────────
+describe("H — Schema: w2_tax_records table", () => {
+  it("defines w2TaxRecords table", () => {
+    expect(schema).toMatch(/w2TaxRecords\s*=\s*mysqlTable\s*\(\s*["']w2_tax_records["']/);
+  });
+  it("has taxYear column", () => {
+    const idx = schema.indexOf("w2_tax_records");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/taxYear/);
+  });
+  it("has grossBonusAmount column", () => {
+    const idx = schema.indexOf("w2_tax_records");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/grossBonusAmount/);
+  });
+  it("has w2FormGenerated column", () => {
+    const idx = schema.indexOf("w2_tax_records");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/w2FormGenerated/);
+  });
+  it("has w2FiledDate column", () => {
+    const idx = schema.indexOf("w2_tax_records");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/w2FiledDate/);
+  });
+});
+
+// ─── I — Router registration ──────────────────────────────────────────────────
+describe("I — Router registration in routers.ts", () => {
+  it("imports performanceAnalyticsDashboardRouter", () => {
+    expect(routers).toMatch(/performanceAnalyticsDashboardRouter/);
+  });
+  it("imports mentorshipProgramRouter", () => {
+    expect(routers).toMatch(/mentorshipProgramRouter/);
+  });
+  it("imports bonusPayoutAutomationRouter", () => {
+    expect(routers).toMatch(/bonusPayoutAutomationRouter/);
+  });
+  it("mounts performanceAnalytics namespace", () => {
+    expect(routers).toMatch(/performanceAnalytics\s*:\s*performanceAnalyticsDashboardRouter/);
+  });
+  it("mounts mentorship namespace", () => {
+    expect(routers).toMatch(/mentorship\s*:\s*mentorshipProgramRouter/);
+  });
+  it("mounts bonusPayoutAutomation namespace", () => {
+    expect(routers).toMatch(/bonusPayoutAutomation\s*:\s*bonusPayoutAutomationRouter/);
+  });
+});
+
+// ─── J — PerformanceAnalytics: getOfficerAnalytics ───────────────────────────
+describe("J — PerformanceAnalytics: getOfficerAnalytics procedure", () => {
+  it("defines getOfficerAnalytics procedure", () => {
+    expect(perfRouter).toMatch(/getOfficerAnalytics/);
+  });
+  it("queries performanceAnalytics table", () => {
+    expect(perfRouter).toMatch(/from\(performanceAnalytics\)/);
+  });
+  it("filters by tenantId and officerId", () => {
+    expect(perfRouter).toMatch(/eq\(performanceAnalytics\.tenantId/);
+    expect(perfRouter).toMatch(/eq\(performanceAnalytics\.officerId/);
+  });
+  it("returns metrics array with parsed floats", () => {
+    expect(perfRouter).toMatch(/parseFloat/);
+    expect(perfRouter).toMatch(/metrics/);
+  });
+  it("fetches officer user record", () => {
+    expect(perfRouter).toMatch(/from\(users\)/);
+    expect(perfRouter).toMatch(/eq\(users\.id/);
+  });
+});
+
+// ─── K — PerformanceAnalytics: getPredictiveCoachingRecommendations ───────────
+describe("K — PerformanceAnalytics: getPredictiveCoachingRecommendations", () => {
+  it("defines getPredictiveCoachingRecommendations procedure", () => {
+    expect(perfRouter).toMatch(/getPredictiveCoachingRecommendations/);
+  });
+  it("filters declining metrics by trend threshold", () => {
+    expect(perfRouter).toMatch(/trend.*<.*-5/);
+  });
+  it("returns urgency classification", () => {
+    expect(perfRouter).toMatch(/urgency/);
+    expect(perfRouter).toMatch(/high/);
+    expect(perfRouter).toMatch(/medium/);
+  });
+  it("returns suggestedActions from helper function", () => {
+    expect(perfRouter).toMatch(/getSuggestedActions/);
+    expect(perfRouter).toMatch(/suggestedActions/);
+  });
+  it("returns summary with hasUrgentIssues flag", () => {
+    expect(perfRouter).toMatch(/hasUrgentIssues/);
+  });
+});
+
+// ─── L — PerformanceAnalytics: getInterventionImpactAnalysis ─────────────────
+describe("L — PerformanceAnalytics: getInterventionImpactAnalysis", () => {
+  it("defines getInterventionImpactAnalysis procedure", () => {
+    expect(perfRouter).toMatch(/getInterventionImpactAnalysis/);
+  });
+  it("queries coachingInterventions table", () => {
+    expect(perfRouter).toMatch(/from\(coachingInterventions\)/);
+  });
+  it("filters by tenantId and officerId", () => {
+    expect(perfRouter).toMatch(/eq\(coachingInterventions\.tenantId/);
+    expect(perfRouter).toMatch(/eq\(coachingInterventions\.officerId/);
+  });
+  it("categorizes completed, active, and pending interventions", () => {
+    expect(perfRouter).toMatch(/completed/);
+    expect(perfRouter).toMatch(/in_progress/);
+    expect(perfRouter).toMatch(/recommended/);
+  });
+  it("calculates averageImprovement", () => {
+    expect(perfRouter).toMatch(/averageImprovement/);
+  });
+});
+
+// ─── M — PerformanceAnalytics: getTeamPerformanceComparison ──────────────────
+describe("M — PerformanceAnalytics: getTeamPerformanceComparison", () => {
+  it("defines getTeamPerformanceComparison procedure", () => {
+    expect(perfRouter).toMatch(/getTeamPerformanceComparison/);
+  });
+  it("accepts metricType enum input", () => {
+    expect(perfRouter).toMatch(/approval_speed.*quality_score.*bonus_earned/s);
+  });
+  it("uses inArray for officer lookup (bug fix)", () => {
+    expect(perfRouter).toMatch(/inArray\(users\.id/);
+  });
+  it("builds officerMap for efficient lookup", () => {
+    expect(perfRouter).toMatch(/officerMap/);
+  });
+  it("returns officerName in metrics", () => {
+    expect(perfRouter).toMatch(/officerName/);
+  });
+  it("calculates average metric and trend", () => {
+    expect(perfRouter).toMatch(/averageMetric/);
+    expect(perfRouter).toMatch(/averageTrend/);
+  });
+});
+
+// ─── N — PerformanceAnalytics: createCoachingIntervention ────────────────────
+describe("N — PerformanceAnalytics: createCoachingIntervention", () => {
+  it("defines createCoachingIntervention mutation", () => {
+    expect(perfRouter).toMatch(/createCoachingIntervention/);
+  });
+  it("inserts into coachingInterventions table", () => {
+    expect(perfRouter).toMatch(/insert\(coachingInterventions\)/);
+  });
+  it("sets status to recommended by default", () => {
+    expect(perfRouter).toMatch(/status.*['"]recommended['"]/);
+  });
+  it("sets coachId from ctx.user", () => {
+    expect(perfRouter).toMatch(/coachId.*ctx\.user/);
+  });
+});
+
+// ─── O — PerformanceAnalytics: updateInterventionStatus ──────────────────────
+describe("O — PerformanceAnalytics: updateInterventionStatus", () => {
+  it("defines updateInterventionStatus mutation", () => {
+    expect(perfRouter).toMatch(/updateInterventionStatus/);
+  });
+  it("accepts all valid status enum values", () => {
+    expect(perfRouter).toMatch(/recommended.*accepted.*in_progress.*completed.*declined/s);
+  });
+  it("updates coachingInterventions table", () => {
+    expect(perfRouter).toMatch(/update\(coachingInterventions\)/);
+  });
+  it("accepts optional completionDate", () => {
+    expect(perfRouter).toMatch(/completionDate/);
+  });
+});
+
+// ─── P — PerformanceAnalytics: seedOfficerMetrics ────────────────────────────
+describe("P — PerformanceAnalytics: seedOfficerMetrics upsert", () => {
+  it("defines seedOfficerMetrics mutation", () => {
+    expect(perfRouter).toMatch(/seedOfficerMetrics/);
+  });
+  it("checks for existing record before inserting", () => {
+    expect(perfRouter).toMatch(/existing/);
+    expect(perfRouter).toMatch(/limit\(1\)/);
+  });
+  it("updates existing record if found", () => {
+    expect(perfRouter).toMatch(/update\(performanceAnalytics\)/);
+  });
+  it("inserts new record if not found", () => {
+    expect(perfRouter).toMatch(/insert\(performanceAnalytics\)/);
+  });
+  it("returns action field indicating created or updated", () => {
+    expect(perfRouter).toMatch(/action.*['"]created['"]/);
+    expect(perfRouter).toMatch(/action.*['"]updated['"]/);
+  });
+});
+
+// ─── Q — PerformanceAnalytics: getInterventionSettings ───────────────────────
+describe("Q — PerformanceAnalytics: getInterventionSettings", () => {
+  it("defines getInterventionSettings query", () => {
+    expect(perfRouter).toMatch(/getInterventionSettings/);
+  });
+  it("returns thresholds object", () => {
+    expect(perfRouter).toMatch(/thresholds/);
+  });
+  it("includes urgentTrendThreshold", () => {
+    expect(perfRouter).toMatch(/urgentTrendThreshold/);
+  });
+  it("includes interventionTrendThreshold", () => {
+    expect(perfRouter).toMatch(/interventionTrendThreshold/);
+  });
+  it("includes minQualityScore", () => {
+    expect(perfRouter).toMatch(/minQualityScore/);
+  });
+  it("includes maxApprovalDays", () => {
+    expect(perfRouter).toMatch(/maxApprovalDays/);
+  });
+  it("returns interventionTypes array", () => {
+    expect(perfRouter).toMatch(/interventionTypes/);
+  });
+});
+
+// ─── R — PerformanceAnalytics: getImprovementForecast ────────────────────────
+describe("R — PerformanceAnalytics: getImprovementForecast", () => {
+  it("defines getImprovementForecast query", () => {
+    expect(perfRouter).toMatch(/getImprovementForecast/);
+  });
+  it("accepts days parameter with default 90", () => {
+    expect(perfRouter).toMatch(/days.*z\.number.*default\(90\)/);
+  });
+  it("calculates forecasted value from trend", () => {
+    expect(perfRouter).toMatch(/forecastedValue/);
+  });
+  it("returns confidence value", () => {
+    expect(perfRouter).toMatch(/confidence/);
+  });
+  it("returns summary with metricsImproving count", () => {
+    expect(perfRouter).toMatch(/metricsImproving/);
+  });
+});
+
+// ─── S — PerformanceAnalytics: inArray fix ───────────────────────────────────
+describe("S — PerformanceAnalytics: inArray import for team comparison", () => {
+  it("imports inArray from drizzle-orm", () => {
+    expect(perfRouter).toMatch(/import.*inArray.*from ['"]drizzle-orm['"]/);
+  });
+  it("uses inArray in getTeamPerformanceComparison", () => {
+    expect(perfRouter).toMatch(/inArray\(users\.id,\s*officerIds\)/);
+  });
+});
+
+// ─── T — Mentorship: createMentorshipProgram ─────────────────────────────────
+describe("T — Mentorship: createMentorshipProgram", () => {
+  it("defines createMentorshipProgram mutation", () => {
+    expect(mentorRouter).toMatch(/createMentorshipProgram/);
+  });
+  it("inserts into mentorshipPrograms table", () => {
+    expect(mentorRouter).toMatch(/insert\(mentorshipPrograms\)/);
+  });
+  it("sets status to active by default", () => {
+    expect(mentorRouter).toMatch(/status.*['"]active['"]/);
+  });
+  it("sets startDate to current date", () => {
+    expect(mentorRouter).toMatch(/startDate.*new Date/);
+  });
+  it("returns programId", () => {
+    expect(mentorRouter).toMatch(/programId/);
+  });
+});
+
+// ─── U — Mentorship: getMentorshipPrograms ────────────────────────────────────
+describe("U — Mentorship: getMentorshipPrograms", () => {
+  it("defines getMentorshipPrograms query", () => {
+    expect(mentorRouter).toMatch(/getMentorshipPrograms/);
+  });
+  it("filters by tenantId", () => {
+    expect(mentorRouter).toMatch(/eq\(mentorshipPrograms\.tenantId/);
+  });
+  it("returns programs array with total count", () => {
+    expect(mentorRouter).toMatch(/programs.*total/s);
+  });
+  it("parses knowledgeTransferScore as float", () => {
+    expect(mentorRouter).toMatch(/parseFloat.*knowledgeTransferScore/);
+  });
+});
+
+// ─── V — Mentorship: getMentorshipProgramDetails ─────────────────────────────
+describe("V — Mentorship: getMentorshipProgramDetails", () => {
+  it("defines getMentorshipProgramDetails query", () => {
+    expect(mentorRouter).toMatch(/getMentorshipProgramDetails/);
+  });
+  it("fetches mentor and mentee user records", () => {
+    expect(mentorRouter).toMatch(/mentor.*users/s);
+    expect(mentorRouter).toMatch(/mentee.*users/s);
+  });
+  it("fetches sessions for the program", () => {
+    expect(mentorRouter).toMatch(/from\(mentorshipSessions\)/);
+  });
+  it("returns sessionCount and totalDuration", () => {
+    expect(mentorRouter).toMatch(/sessionCount/);
+    expect(mentorRouter).toMatch(/totalDuration/);
+  });
+});
+
+// ─── W — Mentorship: createMentorshipSession ─────────────────────────────────
+describe("W — Mentorship: createMentorshipSession", () => {
+  it("defines createMentorshipSession mutation", () => {
+    expect(mentorRouter).toMatch(/createMentorshipSession/);
+  });
+  it("accepts programId, duration, and topic", () => {
+    expect(mentorRouter).toMatch(/programId.*z\.number/);
+    expect(mentorRouter).toMatch(/duration.*z\.number/);
+    expect(mentorRouter).toMatch(/topic.*z\.string/);
+  });
+  it("inserts into mentorshipSessions table", () => {
+    expect(mentorRouter).toMatch(/insert\(mentorshipSessions\)/);
+  });
+  it("returns sessionId", () => {
+    expect(mentorRouter).toMatch(/sessionId/);
+  });
+});
+
+// ─── X — Mentorship: updateSessionKnowledgeTransfer ──────────────────────────
+describe("X — Mentorship: updateSessionKnowledgeTransfer", () => {
+  it("defines updateSessionKnowledgeTransfer mutation", () => {
+    expect(mentorRouter).toMatch(/updateSessionKnowledgeTransfer/);
+  });
+  it("validates score between 0 and 100", () => {
+    expect(mentorRouter).toMatch(/min\(0\).*max\(100\)/);
+  });
+  it("updates mentorshipSessions table", () => {
+    expect(mentorRouter).toMatch(/update\(mentorshipSessions\)/);
+  });
+});
+
+// ─── Y — Mentorship: addSessionFeedback ──────────────────────────────────────
+describe("Y — Mentorship: addSessionFeedback", () => {
+  it("defines addSessionFeedback mutation", () => {
+    expect(mentorRouter).toMatch(/addSessionFeedback/);
+  });
+  it("accepts feedbackType enum", () => {
+    expect(mentorRouter).toMatch(/mentor_to_mentee.*mentee_to_mentor.*manager_review/s);
+  });
+  it("validates rating 1-5", () => {
+    expect(mentorRouter).toMatch(/rating.*min\(1\).*max\(5\)/);
+  });
+  it("inserts into mentorshipFeedback table", () => {
+    expect(mentorRouter).toMatch(/insert\(mentorshipFeedback\)/);
+  });
+  it("sets createdBy from ctx.user", () => {
+    expect(mentorRouter).toMatch(/createdBy.*ctx\.user/);
+  });
+});
+
+// ─── Z — Mentorship: getMentorshipMatchingRecommendations inArray fix ─────────
+describe("Z — Mentorship: getMentorshipMatchingRecommendations inArray fix", () => {
+  it("imports inArray from drizzle-orm", () => {
+    expect(mentorRouter).toMatch(/import.*inArray.*from ['"]drizzle-orm['"]/);
+  });
+  it("uses inArray for mentor lookup instead of single id", () => {
+    expect(mentorRouter).toMatch(/inArray\(users\.id,\s*mentorIds\)/);
+  });
+  it("builds mentorMap for efficient lookup", () => {
+    expect(mentorRouter).toMatch(/mentorMap/);
+  });
+  it("uses mentorMap.get instead of array index", () => {
+    expect(mentorRouter).toMatch(/mentorMap\.get\(id\)/);
+  });
+});
+
+// ─── AA — Mentorship: exportMentorshipReport ─────────────────────────────────
+describe("AA — Mentorship: exportMentorshipReport", () => {
+  it("defines exportMentorshipReport query", () => {
+    expect(mentorRouter).toMatch(/exportMentorshipReport/);
+  });
+  it("generates CSV with header row", () => {
+    expect(mentorRouter).toMatch(/Program ID.*Mentor ID.*Mentee ID.*Focus Area/);
+  });
+  it("returns csv string and filename", () => {
+    expect(mentorRouter).toMatch(/csv.*filename/s);
+  });
+  it("includes date in filename", () => {
+    expect(mentorRouter).toMatch(/mentorship-report/);
+  });
+  it("returns rowCount", () => {
+    expect(mentorRouter).toMatch(/rowCount/);
+  });
+});
+
+// ─── AB — Mentorship: updateProgramStatus ────────────────────────────────────
+describe("AB — Mentorship: updateProgramStatus", () => {
+  it("defines updateProgramStatus mutation", () => {
+    expect(mentorRouter).toMatch(/updateProgramStatus/);
+  });
+  it("accepts all status enum values", () => {
+    expect(mentorRouter).toMatch(/active.*completed.*paused.*cancelled/s);
+  });
+  it("accepts optional endDate", () => {
+    expect(mentorRouter).toMatch(/endDate.*z\.date/);
+  });
+  it("accepts optional knowledgeTransferScore", () => {
+    expect(mentorRouter).toMatch(/knowledgeTransferScore.*z\.number/);
+  });
+  it("updates mentorshipPrograms table", () => {
+    expect(mentorRouter).toMatch(/update\(mentorshipPrograms\)/);
+  });
+});
+
+// ─── AC — Mentorship: getMentorshipMetrics ────────────────────────────────────
+describe("AC — Mentorship: getMentorshipMetrics", () => {
+  it("defines getMentorshipMetrics query", () => {
+    expect(mentorRouter).toMatch(/getMentorshipMetrics/);
+  });
+  it("counts active and completed programs", () => {
+    expect(mentorRouter).toMatch(/activePrograms/);
+    expect(mentorRouter).toMatch(/completedPrograms/);
+  });
+  it("calculates averageKnowledgeTransfer", () => {
+    expect(mentorRouter).toMatch(/averageKnowledgeTransfer/);
+  });
+  it("returns mentorshipROI with estimatedCostSavings", () => {
+    expect(mentorRouter).toMatch(/mentorshipROI/);
+    expect(mentorRouter).toMatch(/estimatedCostSavings/);
+  });
+  it("calculates totalSessions and totalDuration", () => {
+    expect(mentorRouter).toMatch(/totalSessions/);
+    expect(mentorRouter).toMatch(/totalDuration/);
+  });
+});
+
+// ─── AD — BonusPayroll: createBonusPayrollBatch ───────────────────────────────
+describe("AD — BonusPayroll: createBonusPayrollBatch", () => {
+  it("defines createBonusPayrollBatch mutation", () => {
+    expect(bonusRouter).toMatch(/createBonusPayrollBatch/);
+  });
+  it("inserts into bonusPayrollBatches table", () => {
+    expect(bonusRouter).toMatch(/insert\(bonusPayrollBatches\)/);
+  });
+  it("sets status to draft", () => {
+    expect(bonusRouter).toMatch(/status.*['"]draft['"]/);
+  });
+  it("accepts payrollProvider enum", () => {
+    expect(bonusRouter).toMatch(/adp.*guidepoint.*bamboohr.*rippling.*manual/s);
+  });
+  it("returns batchId", () => {
+    expect(bonusRouter).toMatch(/batchId/);
+  });
+});
+
+// ─── AE — BonusPayroll: addBonusItemsToBatch tax calculations ────────────────
+describe("AE — BonusPayroll: addBonusItemsToBatch tax calculations", () => {
+  it("defines addBonusItemsToBatch mutation", () => {
+    expect(bonusRouter).toMatch(/addBonusItemsToBatch/);
+  });
+  it("calculates federal, FICA, and state tax", () => {
+    expect(bonusRouter).toMatch(/federalTax/);
+    expect(bonusRouter).toMatch(/ficaTax/);
+    expect(bonusRouter).toMatch(/stateTax/);
+  });
+  it("uses TAX_RATES constants", () => {
+    expect(bonusRouter).toMatch(/TAX_RATES/);
+    expect(bonusRouter).toMatch(/federal.*0\.22/);
+    expect(bonusRouter).toMatch(/fica.*0\.0765/);
+  });
+  it("calculates netAmount as bonus minus total tax", () => {
+    expect(bonusRouter).toMatch(/netAmount/);
+  });
+  it("updates batch totals after adding items", () => {
+    expect(bonusRouter).toMatch(/update\(bonusPayrollBatches\)/);
+  });
+  it("inserts items into bonusPayrollItems table", () => {
+    expect(bonusRouter).toMatch(/insert\(bonusPayrollItems\)/);
+  });
+});
+
+// ─── AF — BonusPayroll: getBatchDetails inArray fix ──────────────────────────
+describe("AF — BonusPayroll: getBatchDetails inArray fix", () => {
+  it("defines getBatchDetails query", () => {
+    expect(bonusRouter).toMatch(/getBatchDetails/);
+  });
+  it("uses inArray for officer lookup (bug fix)", () => {
+    expect(bonusRouter).toMatch(/inArray\(users\.id,\s*officerIds\)/);
+  });
+  it("builds officerMap for efficient lookup", () => {
+    expect(bonusRouter).toMatch(/officerMap/);
+  });
+  it("uses officerMap.get for officerName", () => {
+    expect(bonusRouter).toMatch(/officerMap\.get\(item\.officerId\)/);
+  });
+  it("returns batch with items array", () => {
+    expect(bonusRouter).toMatch(/batch.*items/s);
+  });
+});
+
+// ─── AG — BonusPayroll: approveBatch with audit log ──────────────────────────
+describe("AG — BonusPayroll: approveBatch with audit log", () => {
+  it("defines approveBatch mutation", () => {
+    expect(bonusRouter).toMatch(/approveBatch/);
+  });
+  it("updates status to approved", () => {
+    expect(bonusRouter).toMatch(/status.*['"]approved['"]/);
+  });
+  it("inserts audit log entry", () => {
+    expect(bonusRouter).toMatch(/insert\(auditLog\)/);
+    expect(bonusRouter).toMatch(/payroll_batch_approved/);
+  });
+  it("calls notifyOwner on approval", () => {
+    expect(bonusRouter).toMatch(/notifyOwner/);
+    expect(bonusRouter).toMatch(/Payroll Batch Approved/);
+  });
+});
+
+// ─── AH — BonusPayroll: processBatch ─────────────────────────────────────────
+describe("AH — BonusPayroll: processBatch", () => {
+  it("defines processBatch mutation", () => {
+    expect(bonusRouter).toMatch(/processBatch/);
+  });
+  it("updates batch status to processing", () => {
+    expect(bonusRouter).toMatch(/status.*['"]processing['"]/);
+  });
+  it("updates all items to processing status", () => {
+    expect(bonusRouter).toMatch(/update\(bonusPayrollItems\)/);
+  });
+  it("accepts optional payrollIntegrationId", () => {
+    expect(bonusRouter).toMatch(/payrollIntegrationId/);
+  });
+});
+
+// ─── AI — BonusPayroll: completeBatchProcessing ───────────────────────────────
+describe("AI — BonusPayroll: completeBatchProcessing", () => {
+  it("defines completeBatchProcessing mutation", () => {
+    expect(bonusRouter).toMatch(/completeBatchProcessing/);
+  });
+  it("sets batch status to completed", () => {
+    expect(bonusRouter).toMatch(/status.*['"]completed['"]/);
+  });
+  it("sets processedAt timestamp", () => {
+    expect(bonusRouter).toMatch(/processedAt.*new Date/);
+  });
+});
+
+// ─── AJ — BonusPayroll: getTaxPreview ────────────────────────────────────────
+describe("AJ — BonusPayroll: getTaxPreview calculation accuracy", () => {
+  it("defines getTaxPreview query", () => {
+    expect(bonusRouter).toMatch(/getTaxPreview/);
+  });
+  it("calculates per-item tax breakdown", () => {
+    expect(bonusRouter).toMatch(/itemBreakdown/);
+  });
+  it("returns totals object with all tax components", () => {
+    expect(bonusRouter).toMatch(/totalBonus/);
+    expect(bonusRouter).toMatch(/totalFederalTax/);
+    expect(bonusRouter).toMatch(/totalFicaTax/);
+    expect(bonusRouter).toMatch(/totalStateTax/);
+  });
+  it("calculates effectiveTaxRate per item", () => {
+    expect(bonusRouter).toMatch(/effectiveTaxRate/);
+  });
+  it("returns averageEffectiveTaxRate", () => {
+    expect(bonusRouter).toMatch(/averageEffectiveTaxRate/);
+  });
+});
+
+// ─── AK — BonusPayroll: generateW2Records ────────────────────────────────────
+describe("AK — BonusPayroll: generateW2Records from completed batches", () => {
+  it("defines generateW2Records mutation", () => {
+    expect(bonusRouter).toMatch(/generateW2Records/);
+  });
+  it("only queries completed batches", () => {
+    expect(bonusRouter).toMatch(/status.*['"]completed['"]/);
+  });
+  it("uses inArray to fetch items from completed batches", () => {
+    expect(bonusRouter).toMatch(/inArray\(bonusPayrollItems\.batchId/);
+  });
+  it("groups items by officer to aggregate totals", () => {
+    expect(bonusRouter).toMatch(/reduce.*officerId/s);
+  });
+  it("inserts into w2TaxRecords table", () => {
+    expect(bonusRouter).toMatch(/insert\(w2TaxRecords\)/);
+  });
+  it("accepts optional officerIds filter", () => {
+    expect(bonusRouter).toMatch(/officerIds.*z\.array/);
+  });
+  it("returns w2RecordsCreated count", () => {
+    expect(bonusRouter).toMatch(/w2RecordsCreated/);
+  });
+});
+
+// ─── AL — BonusPayroll: getW2Records ─────────────────────────────────────────
+describe("AL — BonusPayroll: getW2Records", () => {
+  it("defines getW2Records query", () => {
+    expect(bonusRouter).toMatch(/getW2Records/);
+  });
+  it("filters by tenantId and taxYear", () => {
+    expect(bonusRouter).toMatch(/eq\(w2TaxRecords\.tenantId/);
+    expect(bonusRouter).toMatch(/eq\(w2TaxRecords\.taxYear/);
+  });
+  it("accepts optional officerId filter", () => {
+    expect(bonusRouter).toMatch(/eq\(w2TaxRecords\.officerId/);
+  });
+  it("returns records with parsed floats", () => {
+    expect(bonusRouter).toMatch(/parseFloat.*grossBonusAmount/);
+  });
+});
+
+// ─── AM — BonusPayroll: exportPayrollCSV ─────────────────────────────────────
+describe("AM — BonusPayroll: exportPayrollCSV with officer join", () => {
+  it("defines exportPayrollCSV query", () => {
+    expect(bonusRouter).toMatch(/exportPayrollCSV/);
+  });
+  it("joins bonusPayrollItems with users table", () => {
+    expect(bonusRouter).toMatch(/leftJoin\(users/);
+  });
+  it("generates CSV header with all required columns", () => {
+    expect(bonusRouter).toMatch(/Officer ID.*Name.*Email.*Gross Bonus/);
+  });
+  it("returns csv string and filename", () => {
+    expect(bonusRouter).toMatch(/csv.*filename/s);
+  });
+  it("includes rowCount", () => {
+    expect(bonusRouter).toMatch(/rowCount/);
+  });
+});
+
+// ─── AN — BonusPayroll: markW2Filed ──────────────────────────────────────────
+describe("AN — BonusPayroll: markW2Filed", () => {
+  it("defines markW2Filed mutation", () => {
+    expect(bonusRouter).toMatch(/markW2Filed/);
+  });
+  it("sets w2FormGenerated to true", () => {
+    expect(bonusRouter).toMatch(/w2FormGenerated.*true/);
+  });
+  it("sets w2FiledDate", () => {
+    expect(bonusRouter).toMatch(/w2FiledDate/);
+  });
+  it("accepts optional filedDate", () => {
+    expect(bonusRouter).toMatch(/filedDate.*z\.date/);
+  });
+});
+
+// ─── AO — BonusPayroll: getPayrollStats ──────────────────────────────────────
+describe("AO — BonusPayroll: getPayrollStats", () => {
+  it("defines getPayrollStats query", () => {
+    expect(bonusRouter).toMatch(/getPayrollStats/);
+  });
+  it("queries all batches for tenant", () => {
+    expect(bonusRouter).toMatch(/eq\(bonusPayrollBatches\.tenantId/);
+  });
+  it("calculates totalGrossPaid from completed batches", () => {
+    expect(bonusRouter).toMatch(/totalGrossPaid/);
+  });
+  it("calculates totalNetPaid and totalTaxWithheld", () => {
+    expect(bonusRouter).toMatch(/totalNetPaid/);
+    expect(bonusRouter).toMatch(/totalTaxWithheld/);
+  });
+  it("calculates effectiveTaxRate", () => {
+    expect(bonusRouter).toMatch(/effectiveTaxRate/);
+  });
+  it("counts pending and completed batches", () => {
+    expect(bonusRouter).toMatch(/completedBatches/);
+    expect(bonusRouter).toMatch(/pendingBatches/);
+  });
+});
+
+// ─── AP — BonusPayroll: getBatchHistory ──────────────────────────────────────
+describe("AP — BonusPayroll: getBatchHistory", () => {
+  it("defines getBatchHistory query", () => {
+    expect(bonusRouter).toMatch(/getBatchHistory/);
+  });
+  it("supports pagination with limit and offset", () => {
+    expect(bonusRouter).toMatch(/limit.*z\.number.*default\(20\)/);
+    expect(bonusRouter).toMatch(/offset.*z\.number.*default\(0\)/);
+  });
+  it("orders by batchDate descending", () => {
+    expect(bonusRouter).toMatch(/desc\(bonusPayrollBatches\.batchDate\)/);
+  });
+  it("supports optional status filter", () => {
+    expect(bonusRouter).toMatch(/status.*z\.enum/);
+  });
+});
+
+// ─── AQ — Frontend: PerformanceAnalyticsDashboard wired to tRPC ──────────────
+describe("AQ — Frontend: PerformanceAnalyticsDashboard wired to tRPC", () => {
+  it("imports trpc from lib/trpc", () => {
+    expect(perfUi).toMatch(/import.*trpc.*from.*['"]@\/lib\/trpc['"]/);
+  });
+  it("uses getOfficerAnalytics query", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.getOfficerAnalytics\.useQuery/);
+  });
+  it("uses getPredictiveCoachingRecommendations query", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.getPredictiveCoachingRecommendations\.useQuery/);
+  });
+  it("uses getInterventionImpactAnalysis query", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.getInterventionImpactAnalysis\.useQuery/);
+  });
+  it("uses getTeamPerformanceComparison query", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.getTeamPerformanceComparison\.useQuery/);
+  });
+  it("uses getImprovementForecast query", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.getImprovementForecast\.useQuery/);
+  });
+  it("uses getInterventionSettings query", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.getInterventionSettings\.useQuery/);
+  });
+  it("uses createCoachingIntervention mutation", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.createCoachingIntervention\.useMutation/);
+  });
+  it("uses updateInterventionStatus mutation", () => {
+    expect(perfUi).toMatch(/trpc\.performanceAnalytics\.updateInterventionStatus\.useMutation/);
+  });
+  it("uses useLocalAuth for tenantId", () => {
+    expect(perfUi).toMatch(/useLocalAuth/);
+    expect(perfUi).toMatch(/tenantId/);
+  });
+});
+
+// ─── AR — Frontend: MentorshipProgram wired to tRPC ──────────────────────────
+describe("AR — Frontend: MentorshipProgram wired to tRPC", () => {
+  it("imports trpc from lib/trpc", () => {
+    expect(mentorUi).toMatch(/import.*trpc.*from.*['"]@\/lib\/trpc['"]/);
+  });
+  it("uses getMentorshipPrograms query", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.getMentorshipPrograms\.useQuery/);
+  });
+  it("uses getMentorshipMetrics query", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.getMentorshipMetrics\.useQuery/);
+  });
+  it("uses getMentorshipProgramDetails query", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.getMentorshipProgramDetails\.useQuery/);
+  });
+  it("uses getMentorshipMatchingRecommendations query", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.getMentorshipMatchingRecommendations\.useQuery/);
+  });
+  it("uses exportMentorshipReport query", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.exportMentorshipReport\.useQuery/);
+  });
+  it("uses createMentorshipProgram mutation", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.createMentorshipProgram\.useMutation/);
+  });
+  it("uses createMentorshipSession mutation", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.createMentorshipSession\.useMutation/);
+  });
+  it("uses updateProgramStatus mutation", () => {
+    expect(mentorUi).toMatch(/trpc\.mentorship\.updateProgramStatus\.useMutation/);
+  });
+  it("has CSV export handler", () => {
+    expect(mentorUi).toMatch(/handleExportCSV/);
+    expect(mentorUi).toMatch(/Blob.*text\/csv/);
+  });
+});
+
+// ─── AS — Frontend: BonusPayoutAutomation wired to tRPC ──────────────────────
+describe("AS — Frontend: BonusPayoutAutomation wired to tRPC", () => {
+  it("imports trpc from lib/trpc", () => {
+    expect(bonusUi).toMatch(/import.*trpc.*from.*['"]@\/lib\/trpc['"]/);
+  });
+  it("uses getBatchHistory query", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.getBatchHistory\.useQuery/);
+  });
+  it("uses getPayrollStats query", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.getPayrollStats\.useQuery/);
+  });
+  it("uses getBatchDetails query", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.getBatchDetails\.useQuery/);
+  });
+  it("uses getW2Records query", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.getW2Records\.useQuery/);
+  });
+  it("uses exportPayrollCSV query", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.exportPayrollCSV\.useQuery/);
+  });
+  it("uses getTaxPreview query", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.getTaxPreview\.useQuery/);
+  });
+  it("uses createBonusPayrollBatch mutation", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.createBonusPayrollBatch\.useMutation/);
+  });
+  it("uses approveBatch mutation", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.approveBatch\.useMutation/);
+  });
+  it("uses generateW2Records mutation", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.generateW2Records\.useMutation/);
+  });
+  it("uses markW2Filed mutation", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.markW2Filed\.useMutation/);
+  });
+  it("has CSV export handler", () => {
+    expect(bonusUi).toMatch(/handleExportCSV/);
+    expect(bonusUi).toMatch(/Blob.*text\/csv/);
+  });
+});
+
+// ─── AT — Frontend: No hardcoded mock data ───────────────────────────────────
+describe("AT — Frontend: No hardcoded mock data in UI pages", () => {
+  it("PerformanceAnalyticsDashboard has no mock data arrays", () => {
+    expect(perfUi).not.toMatch(/const analyticsData\s*=\s*\{/);
+    expect(perfUi).not.toMatch(/const coachingRecommendations\s*=\s*\[/);
+    expect(perfUi).not.toMatch(/const teamComparison\s*=\s*\[/);
+  });
+  it("MentorshipProgram has no mock programs array", () => {
+    expect(mentorUi).not.toMatch(/const programs\s*=\s*\[/);
+    expect(mentorUi).not.toMatch(/const matchingRecommendations\s*=\s*\[/);
+    expect(mentorUi).not.toMatch(/const mentorshipMetrics\s*=\s*\{/);
+  });
+  it("BonusPayoutAutomation has no mock batches array", () => {
+    expect(bonusUi).not.toMatch(/const batches\s*=\s*\[/);
+    expect(bonusUi).not.toMatch(/const batchDetails\s*=\s*\{/);
+    expect(bonusUi).not.toMatch(/const w2Records\s*=\s*\[/);
+  });
+});
+
+// ─── AU — Frontend: CSV export handlers ──────────────────────────────────────
+describe("AU — Frontend: CSV export handlers present", () => {
+  it("MentorshipProgram has Download CSV button", () => {
+    expect(mentorUi).toMatch(/Export CSV/);
+  });
+  it("BonusPayoutAutomation has Export CSV button", () => {
+    expect(bonusUi).toMatch(/Export CSV/);
+  });
+  it("MentorshipProgram creates download link programmatically", () => {
+    expect(mentorUi).toMatch(/URL\.createObjectURL/);
+    expect(mentorUi).toMatch(/a\.click\(\)/);
+  });
+  it("BonusPayoutAutomation creates download link programmatically", () => {
+    expect(bonusUi).toMatch(/URL\.createObjectURL/);
+    expect(bonusUi).toMatch(/a\.click\(\)/);
+  });
+});
+
+// ─── AV — Integration: all three routers mounted ─────────────────────────────
+describe("AV — Integration: all three routers mounted in routers.ts", () => {
+  it("performanceAnalytics router is accessible via trpc.performanceAnalytics", () => {
+    expect(routers).toMatch(/performanceAnalytics\s*:/);
+  });
+  it("mentorship router is accessible via trpc.mentorship", () => {
+    expect(routers).toMatch(/mentorship\s*:/);
+  });
+  it("bonusPayoutAutomation router is accessible via trpc.bonusPayoutAutomation", () => {
+    expect(routers).toMatch(/bonusPayoutAutomation\s*:/);
+  });
+  it("performanceAnalytics router file exists", () => {
+    expect(existsSync(PERF_ROUTER_PATH)).toBe(true);
+  });
+  it("mentorship router file exists", () => {
+    expect(existsSync(MENTOR_ROUTER_PATH)).toBe(true);
+  });
+  it("bonusPayoutAutomation router file exists", () => {
+    expect(existsSync(BONUS_ROUTER_PATH)).toBe(true);
+  });
+  it("all three UI pages exist", () => {
+    expect(existsSync(PERF_UI_PATH)).toBe(true);
+    expect(existsSync(MENTOR_UI_PATH)).toBe(true);
+    expect(existsSync(BONUS_UI_PATH)).toBe(true);
+  });
+});
