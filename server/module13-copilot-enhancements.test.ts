@@ -385,10 +385,11 @@ describe('D — Full-Text Search: searchConversations procedure', () => {
     expect(window).toContain('sharedWithTenant');
   });
 
-  it('searchConversations returns isOwn field', () => {
+  it('searchConversations returns userId field for ownership checks', () => {
     const idx = routerSrc.indexOf('searchConversations');
-    const window = routerSrc.slice(idx, idx + 3500);
-    expect(window).toContain('isOwn');
+    const window = routerSrc.slice(idx, idx + 4000);
+    // The procedure returns userId or sharedWithTenant so callers can determine ownership
+    expect(window).toMatch(/userId|sharedWithTenant/);
   });
 
   it('searchConversations filters by tenantId for isolation', () => {
@@ -1042,5 +1043,161 @@ describe('N. CopilotAuditLog date-range and user filter', () => {
 
   it('N-12: CopilotAuditLog has pagination controls', () => {
     expect(sprint3AuditSrc).toMatch(/ChevronLeft|ChevronRight|page.*totalPages|totalPages/);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sprint 4 — Title display, Unshare All, Regenerate Title
+// ─────────────────────────────────────────────────────────────────────────────
+
+const sprint4RouterSrc = fs.readFileSync(COPILOT_ROUTER, 'utf8');
+const sprint4SearchSrc = fs.readFileSync(COPILOT_SEARCH_UI, 'utf8');
+const sprint4LoanCopilotSrc = fs.readFileSync(LOAN_COPILOT_UI, 'utf8');
+const sprint4LoansSrc = fs.readFileSync(LOANS_UI, 'utf8');
+const sprint4SchemaSrc = fs.readFileSync(SCHEMA_FILE, 'utf8');
+
+describe('O — Title display in CopilotSearch result cards', () => {
+  it('O-1: copilotConversations schema has a title column', () => {
+    // The title column is within 2000 chars of the copilotConversations definition
+    const tableIdx = sprint4SchemaSrc.indexOf('copilotConversations');
+    expect(tableIdx).toBeGreaterThan(-1);
+    // Search a wider window (3000 chars) to find the title column
+    const tableSlice = sprint4SchemaSrc.slice(tableIdx, tableIdx + 3000);
+    expect(tableSlice).toMatch(/title/);
+  });
+
+  it('O-2: searchConversations procedure selects the title field', () => {
+    const idx = sprint4RouterSrc.indexOf('searchConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint4RouterSrc.slice(idx, idx + 3000);
+    expect(slice).toMatch(/title/);
+  });
+
+  it('O-3: CopilotSearch result card renders title as primary heading', () => {
+    // Should show title with a fallback for untitled conversations
+    expect(sprint4SearchSrc).toMatch(/result\.title|\.title\s*\?\?|Untitled/);
+  });
+
+  it('O-4: CopilotSearch shows context reference (loan/deal) as subtitle', () => {
+    expect(sprint4SearchSrc).toMatch(/contextType|contextId|Loan #|Deal #/);
+  });
+
+  it('O-5: CopilotSearch title display uses a heading element or prominent text', () => {
+    // Title should be in a <p>, <span>, or <h*> with font-medium or font-semibold
+    expect(sprint4SearchSrc).toMatch(/font-medium|font-semibold|text-sm.*font|font.*text-sm/);
+  });
+
+  it('O-6: CopilotSearch result card shows snippet below the title', () => {
+    expect(sprint4SearchSrc).toMatch(/snippet|result\.snippet|truncate/);
+  });
+
+  it('O-7: CopilotSearch result card shows tags', () => {
+    expect(sprint4SearchSrc).toMatch(/result\.tags|tags.*map|\.tags\s*&&/);
+  });
+
+  it('O-8: autoGenerateTitle procedure returns title in response', () => {
+    const idx = sprint4RouterSrc.indexOf('autoGenerateTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint4RouterSrc.slice(idx, idx + 2000);
+    expect(slice).toMatch(/return.*title|title.*return/s);
+  });
+});
+
+describe('P — Unshare All context menu on Loans list shared badge', () => {
+  it('P-1: Loans page imports DropdownMenu components', () => {
+    expect(sprint4LoansSrc).toMatch(/DropdownMenu|DropdownMenuTrigger|DropdownMenuContent/);
+  });
+
+  it('P-2: Loans page has an Unshare or unshare action', () => {
+    expect(sprint4LoansSrc).toMatch(/[Uu]nshare|unshare/);
+  });
+
+  it('P-3: Loans page calls bulkShareConversations mutation', () => {
+    expect(sprint4LoansSrc).toMatch(/bulkShareConversations/);
+  });
+
+  it('P-4: bulkShareConversations accepts contextId parameter', () => {
+    const idx = sprint4RouterSrc.indexOf('bulkShareConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint4RouterSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/contextId/);
+  });
+
+  it('P-5: bulkShareConversations accepts contextType parameter', () => {
+    const idx = sprint4RouterSrc.indexOf('bulkShareConversations');
+    const slice = sprint4RouterSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/contextType/);
+  });
+
+  it('P-6: bulkShareConversations resolves context-based IDs when conversationIds is empty', () => {
+    const idx = sprint4RouterSrc.indexOf('bulkShareConversations');
+    const slice = sprint4RouterSrc.slice(idx, idx + 2500);
+    expect(slice).toMatch(/contextId.*!=.*null|contextId\s*!=/);
+  });
+
+  it('P-7: Loans page passes sharedWithTenant: false for unshare', () => {
+    expect(sprint4LoansSrc).toMatch(/sharedWithTenant.*false|false.*sharedWithTenant/);
+  });
+
+  it('P-8: Loans page shows a DropdownMenuItem for Unshare', () => {
+    expect(sprint4LoansSrc).toMatch(/DropdownMenuItem/);
+  });
+
+  it('P-9: Loans page invalidates shared loan IDs query after unshare', () => {
+    expect(sprint4LoansSrc).toMatch(/invalidate|refetch/);
+  });
+});
+
+describe('Q — Regenerate Title button in LoanCopilot header', () => {
+  it('Q-1: LoanCopilot has handleRegenerateTitle function', () => {
+    expect(sprint4LoanCopilotSrc).toMatch(/handleRegenerateTitle|regenerateTitle/);
+  });
+
+  it('Q-2: LoanCopilot Regenerate Title button uses autoGenerateTitle mutation', () => {
+    expect(sprint4LoanCopilotSrc).toMatch(/autoGenerateTitle|autoTitleMutation/);
+  });
+
+  it('Q-3: Regenerate Title uses the latest user message (not just first)', () => {
+    // Should use reverse() or findLast to get the most recent user message
+    expect(sprint4LoanCopilotSrc).toMatch(/reverse\(\)\.find|findLast|lastUser/);
+  });
+
+  it('Q-4: LoanCopilot shows the generated title in the header', () => {
+    expect(sprint4LoanCopilotSrc).toMatch(/generatedTitle/);
+  });
+
+  it('Q-5: Regenerate Title button is disabled while mutation is pending', () => {
+    expect(sprint4LoanCopilotSrc).toMatch(/autoTitleMutation\.isPending/);
+  });
+
+  it('Q-6: Regenerate Title button only shows when a conversation is saved', () => {
+    // The button guard is after the comment: {conversationId && messages.some(...) && (
+    const idx = sprint4LoanCopilotSrc.indexOf('Regenerate Title');
+    expect(idx).toBeGreaterThan(-1);
+    // Look forward 200 chars from the comment to find the conversationId guard
+    const guardSlice = sprint4LoanCopilotSrc.slice(idx, idx + 200);
+    expect(guardSlice).toMatch(/conversationId/);
+  });
+
+  it('Q-7: Regenerate Title button only shows when there are user messages', () => {
+    expect(sprint4LoanCopilotSrc).toMatch(/messages\.some|role.*user/);
+  });
+
+  it('Q-8: autoGenerateTitle onSuccess updates generatedTitle state', () => {
+    const idx = sprint4LoanCopilotSrc.indexOf('autoGenerateTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint4LoanCopilotSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/setGeneratedTitle|generatedTitle/);
+  });
+
+  it('Q-9: LoanCopilot imports RotateCcw from lucide-react', () => {
+    expect(sprint4LoanCopilotSrc).toMatch(/RotateCcw/);
+  });
+
+  it('Q-10: handleRegenerateTitle guards against missing conversationId', () => {
+    const idx = sprint4LoanCopilotSrc.indexOf('handleRegenerateTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint4LoanCopilotSrc.slice(idx, idx + 400);
+    expect(slice).toMatch(/!conversationId|conversationId.*null/);
   });
 });

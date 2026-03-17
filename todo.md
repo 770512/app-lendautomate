@@ -3788,3 +3788,26 @@
 
 ### Module 13 Sprint 3 Test Suite
 - [x] 183/183 tests passing in module13-copilot-enhancements.test.ts (146 original + 37 new Sprint 3 tests)
+
+## Module 13 Sprint 4 — Copilot Sprint 4 Features
+
+### 1. Title Display in CopilotSearch Results
+- [x] title column added to copilotConversations schema + migration applied
+- [x] searchConversations returns title field; CopilotSearch shows title as primary heading with fallback "Untitled Conversation"
+- [x] Loan/deal context reference shown as subtitle beneath the title
+- [x] vitest tests O-1 through O-8 — all passing
+
+### 2. Unshare All Context Menu on Loans List Badge
+- [x] DropdownMenu on shared badge in Loans list page
+- [x] "Unshare All" calls bulkShareConversations with contextId, contextType, sharedWithTenant=false
+- [x] bulkShareConversations extended to accept optional contextId/contextType for context-based operations
+- [x] vitest tests P-1 through P-9 — all passing
+
+### 3. Regenerate Title Button in LoanCopilot Header
+- [x] RotateCcw icon button in LoanCopilot header, guarded by conversationId && messages.some(user)
+- [x] handleRegenerateTitle uses latest user message via reverse().find()
+- [x] Disabled while autoTitleMutation.isPending; updates generatedTitle state on success
+- [x] vitest tests Q-1 through Q-10 — all passing
+
+### Module 13 Sprint 4 Test Suite
+- [x] 210/210 tests passing in module13-copilot-enhancements.test.ts (183 original + 27 new Sprint 4 tests)

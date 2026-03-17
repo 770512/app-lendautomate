@@ -1,0 +1,1 @@
+ALTER TABLE `copilot_conversations` ADD `title` varchar(120) DEFAULT 'Untitled Conversation';

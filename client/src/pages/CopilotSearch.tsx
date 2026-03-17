@@ -464,19 +464,10 @@ export default function CopilotSearch() {
                       className="flex-1 min-w-0 cursor-pointer"
                       onClick={() => handleNavigate(r)}
                     >
-                      {/* Top row */}
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <span className="font-semibold text-sm text-foreground">
-                          {r.contextType === "loan" ? "Loan" : "Deal"} #{r.contextId}
-                        </span>
-                        <span className="text-xs text-muted-foreground flex items-center gap-1">
-                          <User className="w-3 h-3" />
-                          {r.ownerName}
-                          {r.isOwn && (
-                            <Badge variant="secondary" className="text-[10px] px-1 py-0 ml-1">
-                              You
-                            </Badge>
-                          )}
+                      {/* Title row */}
+                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                        <span className="font-semibold text-sm text-foreground truncate max-w-[280px]">
+                          {r.title ?? "Untitled Conversation"}
                         </span>
                         {r.sharedWithTenant && (
                           <Badge
@@ -490,6 +481,21 @@ export default function CopilotSearch() {
                         <span className="text-xs text-muted-foreground flex items-center gap-1 ml-auto">
                           <Clock className="w-3 h-3" />
                           {formatDate(r.updatedAt?.toString())}
+                        </span>
+                      </div>
+                      {/* Subtitle: context ref + owner */}
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-xs text-muted-foreground font-medium">
+                          {r.contextType === "loan" ? "Loan" : "Deal"} #{r.contextId}
+                        </span>
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <User className="w-3 h-3" />
+                          {r.ownerName}
+                          {r.isOwn && (
+                            <Badge variant="secondary" className="text-[10px] px-1 py-0 ml-1">
+                              You
+                            </Badge>
+                          )}
                         </span>
                       </div>
                       {/* Snippet */}

@@ -233,12 +233,25 @@ export function LoanCopilot({
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
 
   // ── Auto-title generation ─────────────────────────────────────────────────
+  const [generatedTitle, setGeneratedTitle] = useState<string | null>(null);
   const autoTitleMutation = trpc.copilot.autoGenerateTitle.useMutation({
-    onSuccess: () => {
-      // Title saved silently — no toast needed
+    onSuccess: (data) => {
+      if (data?.title && data.title !== 'Untitled Conversation') {
+        setGeneratedTitle(data.title);
+      }
     },
   });
   const autoTitleFired = useRef(false);
+
+  const handleRegenerateTitle = () => {
+    if (!conversationId) { toast.error('Save a conversation first'); return; }
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    if (!lastUser) { toast.error('No messages to generate title from'); return; }
+    autoTitleMutation.mutate({
+      conversationId,
+      firstMessage: lastUser.content.slice(0, 500),
+    });
+  };
 
   // ── Auto-save after each reply ────────────────────────────────────────────
   const saveConversation = trpc.copilot.saveLoanConversation.useMutation({
@@ -491,8 +504,28 @@ export function LoanCopilot({
                 <Share2 className="w-3 h-3 mr-1" /> Shared
               </Badge>
             )}
+            {generatedTitle && (
+              <span className="text-xs text-muted-foreground italic truncate max-w-[160px]" title={generatedTitle}>
+                &ldquo;{generatedTitle}&rdquo;
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-1">
+            {/* Regenerate Title */}
+            {conversationId && messages.some((m) => m.role === 'user') && (
+              <Button
+                size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                onClick={handleRegenerateTitle}
+                disabled={autoTitleMutation.isPending}
+                title="Regenerate conversation title"
+              >
+                {autoTitleMutation.isPending ? (
+                  <span className="text-xs">…</span>
+                ) : (
+                  <RotateCcw className="w-3 h-3" />
+                )}
+              </Button>
+            )}
             {/* Search */}
             <Button
               size="sm" variant="ghost" className="h-7 px-2 text-xs"

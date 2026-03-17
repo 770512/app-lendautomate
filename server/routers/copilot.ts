@@ -729,6 +729,7 @@ Help draft professional borrower communications when requested.`;
           turnCount: copilotConversations.turnCount,
           sharedWithTenant: copilotConversations.sharedWithTenant,
           tags: copilotConversations.tags,
+          title: copilotConversations.title,
           updatedAt: copilotConversations.updatedAt,
           ownerName: users.name,
         })
@@ -768,6 +769,7 @@ Help draft professional borrower communications when requested.`;
             turnCount: r.turnCount,
             sharedWithTenant: r.sharedWithTenant,
             tags: (r.tags as string[] | null) ?? [],
+            title: (r.title as string | null) ?? 'Untitled Conversation',
             updatedAt: r.updatedAt,
             ownerName: r.ownerName ?? 'Team Member',
             isOwn: r.userId === ctx.user.id,
@@ -1192,15 +1194,37 @@ Help draft professional borrower communications when requested.`;
     .input(
       z.object({
         tenantId: z.string(),
-        conversationIds: z.array(z.number()).min(1).max(50),
+        /** Explicit list of conversation IDs to share/unshare. Required unless contextId is provided. */
+        conversationIds: z.array(z.number()).max(50).optional().default([]),
         sharedWithTenant: z.boolean(),
+        /** Optional: unshare ALL conversations for a specific context (loan/deal) */
+        contextId: z.number().int().optional(),
+        contextType: z.enum(['loan', 'deal']).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       let updated = 0;
       let skipped = 0;
-      for (const convId of input.conversationIds) {
+
+      // Resolve conversation IDs: either explicit list or all for a context
+      let convIds = input.conversationIds ?? [];
+      if (convIds.length === 0 && input.contextId != null && input.contextType != null) {
+        const contextRows = await db
+          .select({ id: copilotConversations.id })
+          .from(copilotConversations)
+          .where(
+            and(
+              eq(copilotConversations.tenantId, ctx.user.tenantId),
+              eq(copilotConversations.contextType, input.contextType),
+              eq(copilotConversations.contextId, input.contextId)
+            )
+          )
+          .limit(50);
+        convIds = contextRows.map((r) => r.id);
+      }
+
+      for (const convId of convIds) {
         const rows = await db
           .select()
           .from(copilotConversations)
@@ -1234,7 +1258,7 @@ Help draft professional borrower communications when requested.`;
         }
         updated++;
       }
-      return { updated, skipped, total: input.conversationIds.length };
+      return { updated, skipped, total: convIds.length };
     }),
 
   /**

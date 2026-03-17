@@ -14,11 +14,15 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText, Download, MessageSquare,
+  Search, Eye, FileText, Download, MessageSquare, ChevronDown,
 } from "lucide-react"
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "sonner";
 
 const STATUS_COLORS: Record<string, string> = {
   active: "bg-emerald-100 text-emerald-800",
@@ -80,8 +84,20 @@ export default function Loans() {
   }, []);
 
   // Fetch loan IDs that have a shared Copilot conversation from a colleague
-  const { data: sharedLoanIdsRaw } = trpc.copilot.getSharedConversationLoanIds.useQuery();
+  const { data: sharedLoanIdsRaw, refetch: refetchSharedIds } = trpc.copilot.getSharedConversationLoanIds.useQuery();
   const sharedLoanIds = useMemo(() => new Set(sharedLoanIdsRaw ?? []), [sharedLoanIdsRaw]);
+  const [unsharingLoanId, setUnsharingLoanId] = useState<number | null>(null);
+  const unshareAllMutation = trpc.copilot.bulkShareConversations.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Unshared ${result.updated} conversation${result.updated !== 1 ? 's' : ''} from this loan`);
+      setUnsharingLoanId(null);
+      refetchSharedIds();
+    },
+    onError: () => {
+      toast.error('Failed to unshare conversations');
+      setUnsharingLoanId(null);
+    },
+  });
 
   const { data: stats } = trpc.servicing.getStats.useQuery();
   const { data: settingsData } = trpc.tenants.getSettings.useQuery();
@@ -299,13 +315,36 @@ export default function Loans() {
                       <span className="flex items-center gap-1.5">
                         {loan.loanNumber}
                         {sharedLoanIds.has(loan.id) && (
-                          <span
-                            title="A colleague shared a Copilot conversation on this loan"
-                            className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700"
-                          >
-                            <MessageSquare className="h-2.5 w-2.5" />
-                            Shared
-                          </span>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <span
+                                title="A colleague shared a Copilot conversation on this loan — click for options"
+                                className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 cursor-pointer hover:bg-violet-200 transition-colors"
+                              >
+                                <MessageSquare className="h-2.5 w-2.5" />
+                                Shared
+                                <ChevronDown className="h-2 w-2 ml-0.5" />
+                              </span>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-44">
+                              <DropdownMenuItem
+                                className="text-xs text-destructive focus:text-destructive"
+                                disabled={unsharingLoanId === loan.id || unshareAllMutation.isPending}
+                                onClick={() => {
+                                  setUnsharingLoanId(loan.id);
+                                  unshareAllMutation.mutate({
+                                    tenantId: loan.tenantId,
+                                    conversationIds: [],
+                                    sharedWithTenant: false,
+                                    contextId: loan.id,
+                                    contextType: 'loan',
+                                  });
+                                }}
+                              >
+                                {unsharingLoanId === loan.id ? 'Unsharing…' : 'Unshare All'}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </span>
                     </TableCell>

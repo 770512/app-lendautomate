@@ -3809,6 +3809,8 @@ export const copilotConversations = mysqlTable("copilot_conversations", {
   sharedAt: timestamp("sharedAt"),
   /** User-defined tags for filtering/search, max 3, e.g. ['payment-plan', 'legal-hold', 'settled'] */
   tags: json("tags").$type<string[]>().default([]),
+  /** LLM-generated or user-set title for the conversation */
+  title: varchar("title", { length: 120 }).default("Untitled Conversation"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
