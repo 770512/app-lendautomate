@@ -2060,3 +2060,142 @@ describe('II — LoanDetail copilotRef and scrollIntoView on auto-open', () => {
     expect(idx).toBeGreaterThan(-1);
   });
 });
+
+// ─── Sprint 11 ────────────────────────────────────────────────────────────────
+import path11 from 'path';
+import fs11 from 'fs';
+const COPILOT_SEARCH_S11 = path11.resolve(__dirname, '../client/src/pages/CopilotSearch.tsx');
+const LOAN_COPILOT_S11   = path11.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const COPILOT_ROUTER_S11 = path11.resolve(__dirname, './routers/copilot.ts');
+const SCHEMA_S11         = path11.resolve(__dirname, '../drizzle/schema.ts');
+const s11SearchSrc       = fs11.readFileSync(COPILOT_SEARCH_S11, 'utf8');
+const s11CopilotSrc      = fs11.readFileSync(LOAN_COPILOT_S11, 'utf8');
+const s11RouterSrc       = fs11.readFileSync(COPILOT_ROUTER_S11, 'utf8');
+const s11SchemaSrc       = fs11.readFileSync(SCHEMA_S11, 'utf8');
+
+// ─── JJ: CopilotSearch "Open in context" deep-link button ─────────────────────
+describe('JJ — CopilotSearch "Open in context" deep-link button', () => {
+  it('JJ-1: CopilotSearch has an "Open in context" button per result row', () => {
+    expect(s11SearchSrc).toMatch(/Open in context|openInContext|open-in-context/i);
+  });
+  it('JJ-2: "Open in context" button navigates with ?openCopilot=1 for loan results (at least 2 occurrences)', () => {
+    const allOccurrences: number[] = [];
+    let pos = 0;
+    while ((pos = s11SearchSrc.indexOf('openCopilot=1', pos)) !== -1) {
+      allOccurrences.push(pos);
+      pos++;
+    }
+    expect(allOccurrences.length).toBeGreaterThanOrEqual(2);
+  });
+  it('JJ-3: "Open in context" button uses contextId from the result row', () => {
+    const idx = s11SearchSrc.indexOf('Open in context');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11SearchSrc.slice(Math.max(0, idx - 200), idx + 500);
+    expect(slice).toMatch(/contextId|r\.contextId/);
+  });
+  it('JJ-4: "Open in context" button is a Button component', () => {
+    const idx = s11SearchSrc.indexOf('Open in context');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11SearchSrc.slice(Math.max(0, idx - 50), idx + 200);
+    expect(slice).toMatch(/Button|button/);
+  });
+  it('JJ-5: "Open in context" navigates to /loans/{id}?openCopilot=1 for loan context', () => {
+    expect(s11SearchSrc).toMatch(/\/loans\/.*openCopilot=1|loans.*contextId.*openCopilot|openCopilot.*loans/);
+  });
+  it('JJ-6: handleNavigateWithCopilot or equivalent function is defined in CopilotSearch', () => {
+    expect(s11SearchSrc).toMatch(/handleNavigateWithCopilot|navigateWithCopilot|openInContext|openCopilotContext/i);
+  });
+});
+
+// ─── KK: Conversation pinning ─────────────────────────────────────────────────
+describe('KK — Conversation pinning (isPinned column + togglePinConversation)', () => {
+  it('KK-1: copilotConversations schema has isPinned boolean column', () => {
+    const idx = s11SchemaSrc.indexOf('copilotConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const tableSlice = s11SchemaSrc.slice(idx, idx + 2000);
+    expect(tableSlice).toMatch(/isPinned/);
+  });
+  it('KK-2: isPinned is a boolean column with default false', () => {
+    const idx = s11SchemaSrc.indexOf('copilotConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const tableSlice = s11SchemaSrc.slice(idx, idx + 2000);
+    expect(tableSlice).toMatch(/isPinned.*boolean|boolean.*isPinned/);
+    expect(tableSlice).toMatch(/default.*false|false.*default/i);
+  });
+  it('KK-3: togglePinConversation procedure exists in copilot router', () => {
+    expect(s11RouterSrc).toMatch(/togglePinConversation/);
+  });
+  it('KK-4: togglePinConversation accepts a conversationId input', () => {
+    const idx = s11RouterSrc.indexOf('togglePinConversation');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11RouterSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/conversationId/);
+  });
+  it('KK-5: togglePinConversation updates isPinned on the conversation', () => {
+    const idx = s11RouterSrc.indexOf('togglePinConversation');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11RouterSrc.slice(idx, idx + 800);
+    expect(slice).toMatch(/isPinned/);
+  });
+  it('KK-6: LoanCopilot renders a pin icon button per conversation row', () => {
+    expect(s11CopilotSrc).toMatch(/Pin|pin|isPinned/);
+  });
+  it('KK-7: LoanCopilot shows pinned conversations at the top of the list', () => {
+    const idx = s11CopilotSrc.indexOf('isPinned');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11CopilotSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/sort|filter|pinned|isPinned/i);
+  });
+  it('KK-8: LoanCopilot calls togglePinConversation mutation', () => {
+    expect(s11CopilotSrc).toMatch(/togglePinConversation/);
+  });
+  it('KK-9: Pin button shows a filled/active state when conversation is pinned', () => {
+    const idx = s11CopilotSrc.indexOf('isPinned');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11CopilotSrc.slice(Math.max(0, idx - 200), idx + 1000);
+    expect(slice).toMatch(/isPinned.*className|className.*isPinned|isPinned.*style|pinned.*fill|fill.*pinned/i);
+  });
+  it('KK-10: getLoanConversation procedure returns isPinned field', () => {
+    const idx = s11RouterSrc.indexOf('getLoanConversation');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11RouterSrc.slice(idx, idx + 1500);
+    expect(slice).toMatch(/isPinned/);
+  });
+});
+
+// ─── LL: Expiry countdown in share dialog ─────────────────────────────────────
+describe('LL — Expiry countdown in LoanCopilot share dialog', () => {
+  it('LL-1: LoanCopilot share dialog shows expiry countdown when conversation is shared', () => {
+    expect(s11CopilotSrc).toMatch(/Expires in|expires in|daysUntilExpiry|expiryCountdown|days remaining/i);
+  });
+  it('LL-2: Expiry countdown reads from sharedUntil field (at least 1 occurrence)', () => {
+    const allOccurrences: number[] = [];
+    let pos = 0;
+    while ((pos = s11CopilotSrc.indexOf('sharedUntil', pos)) !== -1) {
+      allOccurrences.push(pos);
+      pos++;
+    }
+    expect(allOccurrences.length).toBeGreaterThanOrEqual(1);
+  });
+  it('LL-3: Expiry countdown is shown inside the share dialog section', () => {
+    const shareIdx = s11CopilotSrc.indexOf('Share conversation');
+    expect(shareIdx).toBeGreaterThan(-1);
+    const slice = s11CopilotSrc.slice(shareIdx, shareIdx + 3000);
+    expect(slice).toMatch(/Expires in|daysUntilExpiry|expiryCountdown|days remaining/i);
+  });
+  it('LL-4: Countdown uses Math.ceil, Math.floor, or Math.round to compute days', () => {
+    expect(s11CopilotSrc).toMatch(/Math\.ceil|Math\.floor|Math\.round/);
+  });
+  it('LL-5: Countdown is conditionally rendered when sharedUntil is set', () => {
+    const countdownIdx = s11CopilotSrc.search(/Expires in|daysUntilExpiry|expiryCountdown/i);
+    expect(countdownIdx).toBeGreaterThan(-1);
+    const slice = s11CopilotSrc.slice(Math.max(0, countdownIdx - 300), countdownIdx + 200);
+    expect(slice).toMatch(/sharedUntil|&&|\?/);
+  });
+  it('LL-6: getLoanConversation procedure returns sharedUntil field', () => {
+    const idx = s11RouterSrc.indexOf('getLoanConversation');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s11RouterSrc.slice(idx, idx + 1500);
+    expect(slice).toMatch(/sharedUntil/);
+  });
+});

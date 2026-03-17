@@ -3815,6 +3815,8 @@ export const copilotConversations = mysqlTable("copilot_conversations", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   /** Optional expiry timestamp — when set, the conversation auto-unshares at this time */
   sharedUntil: timestamp("sharedUntil"),
+  /** When true, this conversation is pinned to the top of the list for the owner */
+  isPinned: boolean("isPinned").notNull().default(false),
 }, (t) => [
   index("idx_copilot_conv_tenantId").on(t.tenantId),
   index("idx_copilot_conv_userId").on(t.userId),

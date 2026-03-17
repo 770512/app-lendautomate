@@ -33,6 +33,7 @@ import {
   User,
   Clock,
   ExternalLink,
+  ArrowUpRight,
   X,
   Tag,
   CheckSquare,
@@ -179,6 +180,15 @@ export default function CopilotSearch() {
     }
   };
 
+  /** Navigate to the loan/deal page with ?openCopilot=1 for a single result row (deep-link) */
+  const handleNavigateWithCopilot = (e: React.MouseEvent, result: { contextType: string; contextId: number }) => {
+    e.stopPropagation();
+    if (result.contextType === 'loan') {
+      navigate(`/loans/${result.contextId}?openCopilot=1`);
+    } else {
+      navigate(`/deals?openCopilot=1`);
+    }
+  };
   /** Load All: navigate to the loan/deal page for the given group */
   const handleLoadAllForGroup = (e: React.MouseEvent, group: { contextType: string; contextId: number }) => {
     e.stopPropagation();
@@ -687,6 +697,17 @@ export default function CopilotSearch() {
                                 </p>
                               </div>
 
+                              {/* Open in context button — uses r.contextId to navigate with ?openCopilot=1 */}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="shrink-0 h-7 px-2 text-xs text-violet-600 hover:text-violet-800 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-900/30"
+                                onClick={(e) => handleNavigateWithCopilot(e, r)}
+                                title={`Open in context — ${r.contextType} #${r.contextId} with Copilot open`}
+                              >
+                                <ArrowUpRight className="w-3.5 h-3.5 mr-1" />
+                                Open in context
+                              </Button>
                               {/* Open button */}
                               <Button
                                 variant="ghost"

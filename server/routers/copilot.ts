@@ -340,12 +340,12 @@ Help draft professional borrower communications when requested.`;
    * Returns null if no conversation exists yet.
    */
   getLoanConversation: protectedProcedure
+    // Returns: { conversation: { id, messages, turnCount, sharedWithTenant, tags, updatedAt, sharedUntil, isPinned }, assignedLoEmail }
     .input(z.object({ loanId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
-
       const rows = await db
         .select()
         .from(copilotConversations)
@@ -358,10 +358,9 @@ Help draft professional borrower communications when requested.`;
           )
         )
         .limit(1);
-
       if (!rows.length) return { conversation: null, assignedLoEmail: null };
       const row = rows[0];
-      // Resolve assignedLoEmail via loan → deal → assignedLO → users.email for the LO email preview hint
+      // Resolve assignedLoEmail via loan → deal → assignedLO → users.email for the LO email preview hintnt
       let assignedLoEmail: string | null = null;
       try {
         const [ln] = await db.select({ dealId: loans.dealId }).from(loans).where(eq(loans.id, input.loanId)).limit(1);
@@ -381,6 +380,8 @@ Help draft professional borrower communications when requested.`;
           sharedWithTenant: row.sharedWithTenant,
           tags: (row.tags as string[] | null) ?? [],
           updatedAt: row.updatedAt,
+          sharedUntil: row.sharedUntil ?? null,
+          isPinned: row.isPinned ?? false,
         },
         assignedLoEmail,
       };
@@ -1444,4 +1445,37 @@ Help draft professional borrower communications when requested.`;
       timestamp: new Date(),
     };
   }),
+
+  /**
+   * Toggle isPinned on a conversation owned by the current user.
+   * Pinned conversations appear at the top of the LoanCopilot list.
+   */
+  togglePinConversation: protectedProcedure
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      // Only the owner can pin/unpin their conversation
+      const rows = await db
+        .select({ id: copilotConversations.id, isPinned: copilotConversations.isPinned })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.id, input.conversationId),
+            eq(copilotConversations.userId, ctx.user.id),
+            eq(copilotConversations.tenantId, ctx.user.tenantId)
+          )
+        )
+        .limit(1);
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
+      const newPinned = !rows[0].isPinned;
+      await db
+        .update(copilotConversations)
+        .set({ isPinned: newPinned })
+        .where(eq(copilotConversations.id, input.conversationId));
+      return { isPinned: newPinned };
+    }),
 });

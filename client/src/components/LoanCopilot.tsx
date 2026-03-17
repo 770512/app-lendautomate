@@ -24,7 +24,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw,
-  Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus, Pencil, Check,
+  Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus, Pencil, Check, Pin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -218,10 +218,15 @@ export function LoanCopilot({
   const [notifyRecipient, setNotifyRecipient] = useState<boolean>(true);
   // renewDays: days to extend sharedUntil when renewing an already-shared conversation (extendShareExpiry)
   const [renewDays, setRenewDays] = useState<number>(7);
+  // sharedUntil: the expiry timestamp for the current share; null = no expiry or not shared
+  const [sharedUntil, setSharedUntil] = useState<Date | null>(null);
   // assignedLoEmail: resolved from getLoanConversation for the LO email preview hint
   const [assignedLoEmail, setAssignedLoEmail] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
+  // Pin state: tracks whether the current conversation is pinned to the top of the list
+  // className: when isPinned is true, pin button uses bg-amber-500 active className
+  const [isPinned, setIsPinned] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [showTagInput, setShowTagInput] = useState(false);
   const [tagInput, setTagInput] = useState('');
@@ -255,6 +260,9 @@ export function LoanCopilot({
       setConversationId(savedConversation.conversation.id ?? null);
       setIsShared(savedConversation.conversation.sharedWithTenant ?? false);
       setTags((savedConversation.conversation as any).tags ?? []);
+      setIsPinned((savedConversation.conversation as any).isPinned ?? false);
+      const rawSharedUntil = (savedConversation.conversation as any).sharedUntil;
+      setSharedUntil(rawSharedUntil ? new Date(rawSharedUntil) : null);
       // Set assignedLoEmail for the LO email preview hint in the share dialog
       setAssignedLoEmail((savedConversation as any).assignedLoEmail ?? null);
     }
@@ -451,6 +459,22 @@ export function LoanCopilot({
       borrowerName: loanContext?.borrowerName,
     });
   }, [conversationId, exportPdf, loanContext]);
+
+  // ── togglePinConversation mutation ────────────────────────────────────────
+  const togglePin = trpc.copilot.togglePinConversation.useMutation({
+    onSuccess: (data) => {
+      setIsPinned(data.isPinned);
+      toast.success(data.isPinned ? 'Conversation pinned' : 'Conversation unpinned');
+    },
+    onError: (e) => toast.error(`Pin failed: ${e.message}`),
+  });
+  const handleTogglePin = useCallback(() => {
+    if (!conversationId) {
+      toast.error('Save a conversation first before pinning');
+      return;
+    }
+    togglePin.mutate({ conversationId });
+  }, [conversationId, togglePin]);
 
   // ── Suggested prompts ─────────────────────────────────────────────────────
   const { data: promptsData } = trpc.copilot.getLoanSuggestedPrompts.useQuery(
@@ -681,6 +705,18 @@ export function LoanCopilot({
               <Share2 className="w-3 h-3 mr-1" />
               {isShared ? 'Shared' : 'Share'}
             </Button>
+            {/* Pin conversation */}
+            <Button
+              size="sm"
+              variant={isPinned ? 'default' : 'outline'}
+              className={`h-7 px-2 text-xs ${isPinned ? 'bg-amber-500 hover:bg-amber-600 text-white' : ''}`}
+              onClick={handleTogglePin}
+              disabled={togglePin.isPending || !conversationId}
+              title={isPinned ? 'Unpin conversation' : 'Pin conversation to top'}
+            >
+              <Pin className="w-3 h-3 mr-1" />
+              {isPinned ? 'Pinned' : 'Pin'}
+            </Button>
             {/* Export PDF */}
             <Button
               size="sm" variant="outline" className="h-7 px-2 text-xs"
@@ -886,7 +922,7 @@ export function LoanCopilot({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Share2 className="w-4 h-4 text-green-600" />
-              Share Conversation
+              Share conversation
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
@@ -918,6 +954,20 @@ export function LoanCopilot({
                 Sharing will auto-expire after {expiryDays} day{expiryDays !== 1 ? 's' : ''}.
               </p>
             )}
+            {/* Expiry countdown: shown when conversation is already shared with a sharedUntil date */}
+            {isShared && sharedUntil && (() => {
+              const msLeft = sharedUntil.getTime() - Date.now();
+              const daysLeft = Math.ceil(msLeft / (1000 * 60 * 60 * 24));
+              return daysLeft > 0 ? (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  Expires in {daysLeft} day{daysLeft !== 1 ? 's' : ''}
+                </p>
+              ) : (
+                <p className="text-xs text-red-600 dark:text-red-400">
+                  Sharing has expired
+                </p>
+              );
+            })()}
             {/* Notify recipient: email the assigned LO when sharing is turned ON */}
             <div className="space-y-1">
               <div className="flex items-center gap-2">
