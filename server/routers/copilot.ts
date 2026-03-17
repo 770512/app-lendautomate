@@ -1186,6 +1186,100 @@ Help draft professional borrower communications when requested.`;
     }),
 
   /**
+   * Bulk share or unshare multiple conversations with the tenant
+   */
+  bulkShareConversations: protectedProcedure
+    .input(
+      z.object({
+        tenantId: z.string(),
+        conversationIds: z.array(z.number()).min(1).max(50),
+        sharedWithTenant: z.boolean(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      let updated = 0;
+      let skipped = 0;
+      for (const convId of input.conversationIds) {
+        const rows = await db
+          .select()
+          .from(copilotConversations)
+          .where(
+            and(
+              eq(copilotConversations.id, convId),
+              eq(copilotConversations.tenantId, input.tenantId)
+            )
+          )
+          .limit(1);
+        if (!rows.length || rows[0].userId !== ctx.user.id) {
+          skipped++;
+          continue;
+        }
+        const wasShared = rows[0].sharedWithTenant;
+        await db
+          .update(copilotConversations)
+          .set({ sharedWithTenant: input.sharedWithTenant, updatedAt: new Date() })
+          .where(eq(copilotConversations.id, convId));
+        // Notify when newly sharing
+        if (input.sharedWithTenant && !wasShared) {
+          try {
+            const { notifyOwner } = await import('../_core/notification');
+            await notifyOwner({
+              title: 'Copilot Conversation Shared',
+              content: `${ctx.user.name ?? ctx.user.email} shared Copilot conversation #${convId} with the tenant.`,
+            });
+          } catch (_) {
+            // non-fatal
+          }
+        }
+        updated++;
+      }
+      return { updated, skipped, total: input.conversationIds.length };
+    }),
+
+  /**
+   * Auto-generate a concise title for a conversation using the LLM
+   */
+  autoGenerateTitle: protectedProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int(),
+        firstMessage: z.string().min(1).max(2000),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const rows = await db
+        .select({ id: copilotConversations.id, userId: copilotConversations.userId, tenantId: copilotConversations.tenantId })
+        .from(copilotConversations)
+        .where(eq(copilotConversations.id, input.conversationId))
+        .limit(1);
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
+      if (rows[0].tenantId !== ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      // Call LLM to generate a 5-word title
+      let title = 'Untitled Conversation';
+      try {
+        const llmResp = await invokeLLM({
+          messages: [
+            { role: 'system', content: 'You are a concise title generator. Respond with ONLY a 3-6 word title, no punctuation, no quotes.' },
+            { role: 'user', content: `Generate a short title for this message: ${input.firstMessage.slice(0, 500)}` },
+          ],
+        });
+        const raw = llmResp.choices?.[0]?.message?.content;
+        if (typeof raw === 'string' && raw.trim().length > 0) {
+          title = raw.trim().slice(0, 80);
+        }
+      } catch (_) {
+        // non-fatal — keep default title
+      }
+      await db
+        .update(copilotConversations)
+        .set({ title, updatedAt: new Date() })
+        .where(eq(copilotConversations.id, input.conversationId));
+      return { title, conversationId: input.conversationId };
+    }),
+
+  /**
    * Get copilot status and health
    */
   getStatus: protectedProcedure.query(async ({ ctx }) => {

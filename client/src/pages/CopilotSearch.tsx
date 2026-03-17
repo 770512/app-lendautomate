@@ -77,12 +77,37 @@ export default function CopilotSearch() {
 
   const popularTags = useMemo(
     () =>
-      (allTagsData?.tags ?? [])
-        .sort((a, b) => b.count - a.count)
+      (Array.isArray(allTagsData) ? allTagsData : [])
+        .sort((a: { tag: string; count: number }, b: { tag: string; count: number }) => b.count - a.count)
         .slice(0, 15)
-        .map((t) => t.tag),
+        .map((t: { tag: string; count: number }) => t.tag),
     [allTagsData]
   );
+
+  // Derive tenantId from auth context for bulk share
+  const { data: meData } = trpc.auth.me.useQuery();
+  const tenantId = (meData as any)?.tenantId ?? "";
+
+  const bulkShareMutation = trpc.copilot.bulkShareConversations.useMutation({
+    onSuccess: (result) => {
+      toast.success(
+        `${result.updated} conversation${result.updated !== 1 ? "s" : ""} updated` +
+          (result.skipped > 0 ? ` (${result.skipped} skipped)` : "")
+      );
+      setSelectedIds(new Set());
+      refetch();
+    },
+    onError: (err) => toast.error(err.message ?? "Failed to update sharing"),
+  });
+
+  const handleBulkShare = (share: boolean) => {
+    if (selectedIds.size === 0) return;
+    bulkShareMutation.mutate({
+      tenantId,
+      conversationIds: Array.from(selectedIds),
+      sharedWithTenant: share,
+    });
+  };
 
   const bulkUpdateMutation = trpc.copilot.bulkUpdateConversationTags.useMutation({
     onSuccess: (result) => {
@@ -378,14 +403,38 @@ export default function CopilotSearch() {
               <span>
                 <strong>{selectedIds.size}</strong> conversation{selectedIds.size !== 1 ? "s" : ""} selected
               </span>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-6 px-2 text-xs ml-auto text-muted-foreground"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                Clear selection
-              </Button>
+              <div className="flex items-center gap-1.5 ml-auto">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs gap-1 text-violet-700 dark:text-violet-400 hover:bg-violet-100 dark:hover:bg-violet-900/30"
+                  disabled={bulkShareMutation.isPending}
+                  onClick={() => handleBulkShare(true)}
+                  title="Share selected conversations with your tenant"
+                >
+                  <Share2 className="w-3 h-3" />
+                  Share
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  disabled={bulkShareMutation.isPending}
+                  onClick={() => handleBulkShare(false)}
+                  title="Unshare selected conversations"
+                >
+                  <X className="w-3 h-3" />
+                  Unshare
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs text-muted-foreground"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear
+                </Button>
+              </div>
             </div>
           )}
 

@@ -232,10 +232,31 @@ export function LoanCopilot({
     }
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
 
+  // ── Auto-title generation ─────────────────────────────────────────────────
+  const autoTitleMutation = trpc.copilot.autoGenerateTitle.useMutation({
+    onSuccess: () => {
+      // Title saved silently — no toast needed
+    },
+  });
+  const autoTitleFired = useRef(false);
+
   // ── Auto-save after each reply ────────────────────────────────────────────
   const saveConversation = trpc.copilot.saveLoanConversation.useMutation({
     onSuccess: (data) => {
-      if (data?.id) setConversationId(data.id);
+      if (data?.id) {
+        setConversationId(data.id);
+        // Fire auto-title on the very first save (first user message)
+        if (!autoTitleFired.current) {
+          const firstUser = messages.find((m) => m.role === 'user');
+          if (firstUser && data.id) {
+            autoTitleFired.current = true;
+            autoTitleMutation.mutate({
+              conversationId: data.id,
+              firstMessage: firstUser.content.slice(0, 500),
+            });
+          }
+        }
+      }
     },
   });
 

@@ -839,3 +839,208 @@ describe('Module 13 Sprint 2 — Weekly Export Cron (K)', () => {
     expect(indexSrc).toMatch(/copilot.*[Dd]igest|[Dd]igest.*[Cc]opilot|copilotAudit|auditDigest/i);
   });
 });
+
+// ─── Sprint 3 file paths ──────────────────────────────────────────────────────
+const sprint3RouterSrc = routerSrc; // same copilot router
+const sprint3SearchSrc = searchSrc; // same CopilotSearch UI
+const sprint3LoanCopilotSrc = loanCopilotSrc; // same LoanCopilot component
+const sprint3AuditSrc = auditLogSrc; // same CopilotAuditLog page
+
+// ─── L. Bulk Share/Unshare ────────────────────────────────────────────────────
+describe('L. bulkShareConversations procedure', () => {
+  const offset = sprint3RouterSrc.indexOf('bulkShareConversations');
+
+  it('L-1: bulkShareConversations procedure exists in copilot router', () => {
+    expect(offset).toBeGreaterThan(-1);
+  });
+
+  it('L-2: accepts conversationIds array input', () => {
+    const slice = sprint3RouterSrc.slice(offset, offset + 2000);
+    expect(slice).toMatch(/conversationIds/);
+  });
+
+  it('L-3: accepts sharedWithTenant boolean input', () => {
+    const slice = sprint3RouterSrc.slice(offset, offset + 2000);
+    expect(slice).toMatch(/sharedWithTenant/);
+  });
+
+  it('L-4: returns updated and skipped counts', () => {
+    const slice = sprint3RouterSrc.slice(offset, offset + 2000);
+    expect(slice).toMatch(/updated/);
+    expect(slice).toMatch(/skipped/);
+  });
+
+  it('L-5: guards ownership — only updates own conversations', () => {
+    const slice = sprint3RouterSrc.slice(offset, offset + 2500);
+    expect(slice).toMatch(/userId|tenantId|ctx\.user/);
+  });
+
+  it('L-6: CopilotSearch UI has bulkShareConversations mutation', () => {
+    expect(sprint3SearchSrc).toMatch(/bulkShareConversations/);
+  });
+
+  it('L-7: CopilotSearch bulk action bar has Share button', () => {
+    expect(sprint3SearchSrc).toMatch(/Share/);
+  });
+
+  it('L-8: CopilotSearch bulk action bar has Unshare button', () => {
+    expect(sprint3SearchSrc).toMatch(/Unshare/);
+  });
+
+  it('L-9: Share/Unshare buttons pass sharedWithTenant boolean', () => {
+    // handleBulkShare(true) and handleBulkShare(false) are called from the buttons
+    // sharedWithTenant: share is in the mutation call
+    expect(sprint3SearchSrc).toMatch(/sharedWithTenant/);
+    expect(sprint3SearchSrc).toMatch(/handleBulkShare\(true\)|handleBulkShare\(false\)|share.*true|share.*false/i);
+  });
+
+  it('L-10: Share button is disabled while mutation is pending', () => {
+    expect(sprint3SearchSrc).toMatch(/isPending|isLoading/);
+  });
+
+  it('L-11: bulkShareConversations uses inArray or loop for batch update', () => {
+    const slice = sprint3RouterSrc.slice(offset, offset + 3000);
+    expect(slice).toMatch(/inArray|for.*of|forEach|map.*mutate/i);
+  });
+
+  it('L-12: onSuccess clears selection and refetches', () => {
+    const uiOffset = sprint3SearchSrc.indexOf('bulkShareConversations');
+    const slice = sprint3SearchSrc.slice(uiOffset, uiOffset + 800);
+    expect(slice).toMatch(/setSelectedIds|refetch/);
+  });
+});
+
+// ─── M. Auto-Title Generation ─────────────────────────────────────────────────
+describe('M. autoGenerateTitle procedure and LoanCopilot integration', () => {
+  const routerOffset = sprint3RouterSrc.indexOf('autoGenerateTitle');
+
+  it('M-1: autoGenerateTitle procedure exists in copilot router', () => {
+    expect(routerOffset).toBeGreaterThan(-1);
+  });
+
+  it('M-2: accepts conversationId and firstMessage inputs', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 1000);
+    expect(slice).toMatch(/conversationId/);
+    expect(slice).toMatch(/firstMessage/);
+  });
+
+  it('M-3: calls invokeLLM with system prompt for title generation', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 2000);
+    expect(slice).toMatch(/invokeLLM/);
+    expect(slice).toMatch(/title|Title/);
+  });
+
+  it('M-4: LLM response is trimmed and capped at 80 chars', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 2000);
+    expect(slice).toMatch(/slice\(0.*80\)|\.slice\(0, 80\)/);
+  });
+
+  it('M-5: LLM call is wrapped in try/catch (non-fatal)', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 2000);
+    expect(slice).toMatch(/try\s*\{/);
+    expect(slice).toMatch(/catch/);
+  });
+
+  it('M-6: falls back to "Untitled Conversation" on LLM error', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 2000);
+    expect(slice).toMatch(/Untitled Conversation/);
+  });
+
+  it('M-7: updates copilotConversations.title in the database', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 2000);
+    expect(slice).toMatch(/update.*copilotConversations|copilotConversations.*update/i);
+    expect(slice).toMatch(/title/);
+  });
+
+  it('M-8: returns title and conversationId', () => {
+    const slice = sprint3RouterSrc.slice(routerOffset, routerOffset + 2000);
+    expect(slice).toMatch(/return.*title|title.*return/);
+    expect(slice).toMatch(/conversationId/);
+  });
+
+  it('M-9: LoanCopilot component calls autoGenerateTitle mutation', () => {
+    expect(sprint3LoanCopilotSrc).toMatch(/autoGenerateTitle/);
+  });
+
+  it('M-10: LoanCopilot fires auto-title only on first save', () => {
+    expect(sprint3LoanCopilotSrc).toMatch(/autoTitleFired|titleFired|firstSave/);
+  });
+
+  it('M-11: LoanCopilot uses a ref to prevent duplicate title generation', () => {
+    expect(sprint3LoanCopilotSrc).toMatch(/useRef.*false|autoTitleFired.*useRef/);
+  });
+
+  it('M-12: LoanCopilot passes firstMessage from first user message', () => {
+    const offset = sprint3LoanCopilotSrc.indexOf('autoGenerateTitle');
+    const slice = sprint3LoanCopilotSrc.slice(offset, offset + 1000);
+    expect(slice).toMatch(/firstMessage|firstUser|user.*content/);
+  });
+
+  it('M-13: auto-title fires silently (no toast on success)', () => {
+    const offset = sprint3LoanCopilotSrc.indexOf('autoTitleMutation');
+    const slice = sprint3LoanCopilotSrc.slice(offset, offset + 300);
+    // onSuccess should not call toast
+    expect(slice).not.toMatch(/toast\.success|toast\.error/);
+  });
+});
+
+// ─── N. CopilotAuditLog filters ───────────────────────────────────────────────
+describe('N. CopilotAuditLog date-range and user filter', () => {
+  it('N-1: CopilotAuditLog page has startDate state', () => {
+    expect(sprint3AuditSrc).toMatch(/startDate/);
+  });
+
+  it('N-2: CopilotAuditLog page has endDate state', () => {
+    expect(sprint3AuditSrc).toMatch(/endDate/);
+  });
+
+  it('N-3: CopilotAuditLog page has userSearch or userSearchInput state', () => {
+    expect(sprint3AuditSrc).toMatch(/userSearch/);
+  });
+
+  it('N-4: CopilotAuditLog passes startDate to getExportAuditLog query', () => {
+    const offset = sprint3AuditSrc.indexOf('getExportAuditLog');
+    const slice = sprint3AuditSrc.slice(offset, offset + 500);
+    expect(slice).toMatch(/startDate/);
+  });
+
+  it('N-5: CopilotAuditLog passes endDate to getExportAuditLog query', () => {
+    const offset = sprint3AuditSrc.indexOf('getExportAuditLog');
+    const slice = sprint3AuditSrc.slice(offset, offset + 500);
+    expect(slice).toMatch(/endDate/);
+  });
+
+  it('N-6: getExportAuditLog procedure accepts startDate input', () => {
+    const offset = sprint3RouterSrc.indexOf('getExportAuditLog');
+    const slice = sprint3RouterSrc.slice(offset, offset + 500);
+    expect(slice).toMatch(/startDate/);
+  });
+
+  it('N-7: getExportAuditLog procedure accepts endDate input', () => {
+    const offset = sprint3RouterSrc.indexOf('getExportAuditLog');
+    const slice = sprint3RouterSrc.slice(offset, offset + 500);
+    expect(slice).toMatch(/endDate/);
+  });
+
+  it('N-8: getExportAuditLog procedure accepts userSearch input', () => {
+    const offset = sprint3RouterSrc.indexOf('getExportAuditLog');
+    const slice = sprint3RouterSrc.slice(offset, offset + 500);
+    expect(slice).toMatch(/userSearch/);
+  });
+
+  it('N-9: CopilotAuditLog has a Clear filters button', () => {
+    expect(sprint3AuditSrc).toMatch(/[Cc]lear.*[Ff]ilter|clearFilters/);
+  });
+
+  it('N-10: CopilotAuditLog has date input elements', () => {
+    expect(sprint3AuditSrc).toMatch(/type="date"|type=\{["']date["']\}/);
+  });
+
+  it('N-11: CopilotAuditLog has CSV export button', () => {
+    expect(sprint3AuditSrc).toMatch(/[Ee]xport.*CSV|CSV.*[Ee]xport|Download/i);
+  });
+
+  it('N-12: CopilotAuditLog has pagination controls', () => {
+    expect(sprint3AuditSrc).toMatch(/ChevronLeft|ChevronRight|page.*totalPages|totalPages/);
+  });
+});

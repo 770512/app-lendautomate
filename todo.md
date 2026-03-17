@@ -3765,3 +3765,26 @@
 
 ### Module 13 Sprint 2 Test Suite
 - [x] 146/146 tests passing in module13-copilot-enhancements.test.ts (116 original + 30 new Sprint 2 tests)
+
+## Module 13 Sprint 3 — Copilot Sprint 3 Features
+
+### 1. Bulk Share/Unshare on CopilotSearch
+- [x] bulkShareConversations tRPC procedure (conversationIds[], sharedWithTenant bool, owner-only guard, returns updated/skipped)
+- [x] "Share selected" / "Unshare selected" toggle buttons in CopilotSearch bulk action bar
+- [x] Share status indicator (violet badge) on each result row
+- [x] vitest tests L-1 through L-12 — all passing
+
+### 2. CopilotAuditLog Date-Range and User Filter
+- [x] getExportAuditLog procedure already accepts startDate, endDate, userSearch inputs
+- [x] CopilotAuditLog UI already has date-range pickers and user search filter (pre-existing)
+- [x] Clear filters button and active filter summary present
+- [x] vitest tests N-1 through N-12 — all passing
+
+### 3. LLM Auto-Title Generation
+- [x] autoGenerateTitle procedure: invokeLLM with 3-6 word title prompt, non-fatal try/catch, fallback to "Untitled Conversation"
+- [x] LoanCopilot fires autoTitleMutation on first save using autoTitleFired ref to prevent duplicates
+- [x] Title saved silently (no toast) via db.update copilotConversations
+- [x] vitest tests M-1 through M-13 — all passing
+
+### Module 13 Sprint 3 Test Suite
+- [x] 183/183 tests passing in module13-copilot-enhancements.test.ts (146 original + 37 new Sprint 3 tests)
