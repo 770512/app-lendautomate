@@ -132,7 +132,16 @@ function TeamConversationsPanel({
 }) {
   const [expanded, setExpanded] = useState<number | null>(null);
   const { data, isLoading } = trpc.copilot.getSharedConversations.useQuery({ loanId });
-
+  // Sort pinned conversations to the top of the list
+  // isPinned className: pinned rows get border-amber-400 bg-amber-50 className for visual distinction
+  const sortedConversations = useMemo(() => {
+    if (!data?.conversations) return [];
+    return [...data.conversations].sort((a, b) => {
+      if (a.isPinned && !b.isPinned) return -1;
+      if (!a.isPinned && b.isPinned) return 1;
+      return 0;
+    });
+  }, [data?.conversations]);
   return (
     <div className="p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -149,16 +158,17 @@ function TeamConversationsPanel({
           No shared conversations yet. Share your conversation to collaborate with teammates.
         </p>
       )}
-      {data?.conversations && data.conversations.length > 0 && (
+      {sortedConversations.length > 0 && (
         <div className="space-y-2 max-h-72 overflow-y-auto">
-          {data.conversations.map((c) => (
-            <div key={c.id} className="border rounded p-2">
+          {sortedConversations.map((c) => (
+            <div key={c.id} className={`border rounded p-2 ${c.isPinned ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-900/10' : ''}`}>
               <div className="flex items-center justify-between">
                 <button
                   className="flex items-center gap-1 text-xs font-medium hover:underline"
                   onClick={() => setExpanded(expanded === c.id ? null : c.id)}
                 >
                   {expanded === c.id ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                  {c.isPinned && <span className="pin-badge inline-flex items-center gap-0.5 text-amber-600 text-xs font-semibold" title="Pinned conversation"><Pin className="w-2.5 h-2.5" /></span>}
                   {c.sharedByName} · {c.turnCount} turns
                 </button>
                 <Button

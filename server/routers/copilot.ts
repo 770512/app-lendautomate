@@ -486,6 +486,7 @@ Help draft professional borrower communications when requested.`;
           sharedAt: copilotConversations.sharedAt,
           updatedAt: copilotConversations.updatedAt,
           sharedByName: users.name,
+          isPinned: copilotConversations.isPinned,
         })
         .from(copilotConversations)
         .innerJoin(users, eq(copilotConversations.sharedByUserId, users.id))
@@ -508,12 +509,12 @@ Help draft professional borrower communications when requested.`;
           turnCount: r.turnCount,
           sharedAt: r.sharedAt,
           updatedAt: r.updatedAt,
+          isPinned: r.isPinned ?? false,
         })),
       };
     }),
-
   /**
-   * Export a conversation as a formatted PDF.
+   * Export a conversation as a formatted PDF..
    * Returns a base64-encoded PDF string for the client to download.
    */
   exportConversationPdf: protectedProcedure
@@ -725,6 +726,7 @@ Help draft professional borrower communications when requested.`;
           title: copilotConversations.title,
           updatedAt: copilotConversations.updatedAt,
           ownerName: users.name,
+          isPinned: copilotConversations.isPinned,
         })
         .from(copilotConversations)
         .innerJoin(users, eq(copilotConversations.userId, users.id))
@@ -766,6 +768,7 @@ Help draft professional borrower communications when requested.`;
             updatedAt: r.updatedAt,
             ownerName: r.ownerName ?? 'Team Member',
             isOwn: r.userId === ctx.user.id,
+            isPinned: r.isPinned ?? false,
             snippet,
           };
         }),

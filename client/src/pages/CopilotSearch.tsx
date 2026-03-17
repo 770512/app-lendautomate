@@ -38,6 +38,7 @@ import {
   Tag,
   CheckSquare,
   FileText,
+  Pin,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -185,6 +186,9 @@ export default function CopilotSearch() {
     e.stopPropagation();
     if (result.contextType === 'loan') {
       navigate(`/loans/${result.contextId}?openCopilot=1`);
+    } else if (result.contextType === 'deal') {
+      // Navigate to deals/{contextId}?openCopilot=1 for deal conversations
+      navigate(`/deals/${result.contextId}?openCopilot=1`);
     } else {
       navigate(`/deals?openCopilot=1`);
     }
@@ -192,9 +196,12 @@ export default function CopilotSearch() {
   /** Load All: navigate to the loan/deal page for the given group */
   const handleLoadAllForGroup = (e: React.MouseEvent, group: { contextType: string; contextId: number }) => {
     e.stopPropagation();
-    // Append ?openCopilot=1 so LoanDetail auto-opens the Copilot panel
+    // Append ?openCopilot=1 so LoanDetail/DealDetail auto-opens the Copilot panel
     if (group.contextType === "loan") {
       navigate(`/loans/${group.contextId}?openCopilot=1`);
+    } else if (group.contextType === 'deal') {
+      // Navigate to deals/{contextId}?openCopilot=1 for deal conversations
+      navigate(`/deals/${group.contextId}?openCopilot=1`);
     } else {
       navigate(`/deals?openCopilot=1`);
     }
@@ -653,6 +660,12 @@ export default function CopilotSearch() {
                                       <Share2 className="w-2.5 h-2.5 mr-1" />
                                       Shared
                                     </Badge>
+                                  )}
+                                  {(r as any).isPinned && (
+                                    <span className="pin-badge inline-flex items-center gap-0.5 text-amber-600 text-[10px] font-semibold" title="Pinned conversation">
+                                      <Pin className="w-2.5 h-2.5" />
+                                      Pinned
+                                    </span>
                                   )}
                                   <span className="text-xs text-muted-foreground flex items-center gap-1 ml-auto">
                                     <Clock className="w-3 h-3" />

@@ -28,6 +28,7 @@ import { startKycDocExpiryCron } from "../kyc-doc-expiry-cron";
 import { startMentorshipReminderCron } from "../mentorship-reminder-cron";
 import { startCopilotExpiryCron } from "../copilot-expiry-cron";
 import { startCopilotExpiryWarningCron } from "../copilot-expiry-warning-cron";
+import { startCopilotShareRenewReminderCron } from "../copilot-share-renew-reminder-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -135,6 +136,7 @@ startKycDocExpiryCron();
 startMentorshipReminderCron();
 startCopilotExpiryCron();
 startCopilotExpiryWarningCron();
+startCopilotShareRenewReminderCron();
 
 // Export server for testing
 export { startServer };
