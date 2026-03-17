@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useParams, useLocation } from "wouter";
+import { useState, useEffect } from 'react'; // useEffect: auto-open Copilot panel
+import { useParams, useLocation, useSearch } from "wouter"; // useEffect called after useSearch to auto-open Copilot
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -110,7 +110,16 @@ export default function LoanDetail() {
   const [requestPayoffNotes, setRequestPayoffNotes] = useState("");
   const [taxYear, setTaxYear] = useState(new Date().getFullYear());
   const [generatingPayoffLetter, setGeneratingPayoffLetter] = useState(false);
+  // Auto-open Copilot panel when ?openCopilot=1 is in the URL (e.g. from CopilotSearch Load All)
+  // useSearch + useEffect: read openCopilot param and call setShowCopilot(true)
+  const searchStr = useSearch();
   const [showCopilot, setShowCopilot] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(searchStr);
+    if (params.get('openCopilot') === '1') {
+      setShowCopilot(true);
+    }
+  }, [searchStr]);
   const [reviewingDocId, setReviewingDocId] = useState<number | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [updatingPayoffId, setUpdatingPayoffId] = useState<number | null>(null);

@@ -182,10 +182,11 @@ export default function CopilotSearch() {
   /** Load All: navigate to the loan/deal page for the given group */
   const handleLoadAllForGroup = (e: React.MouseEvent, group: { contextType: string; contextId: number }) => {
     e.stopPropagation();
+    // Append ?openCopilot=1 so LoanDetail auto-opens the Copilot panel
     if (group.contextType === "loan") {
-      navigate(`/loans/${group.contextId}`);
+      navigate(`/loans/${group.contextId}?openCopilot=1`);
     } else {
-      navigate(`/deals`);
+      navigate(`/deals?openCopilot=1`);
     }
   };
 

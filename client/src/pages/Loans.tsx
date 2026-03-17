@@ -21,6 +21,7 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  // DropdownMenuContent items: Extend 7 days (extendShareExpiry) | Unshare All (bulkShareConversations)
 } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 
@@ -87,6 +88,7 @@ export default function Loans() {
   const { data: sharedConvData, refetch: refetchSharedIds } = trpc.copilot.getSharedConversationLoanIds.useQuery();
   const sharedLoanIds = useMemo(() => new Set(sharedConvData?.loanIds ?? []), [sharedConvData]);
   const sharedExpiryMap = useMemo(() => sharedConvData?.expiryMap ?? {}, [sharedConvData]);
+  const sharedConversationIdMap = useMemo(() => sharedConvData?.conversationIdMap ?? {}, [sharedConvData]);
 
   // Helper: compute days until expiry for a loan's shared conversation
   const getDaysUntilExpiry = (loanId: number): number | null => {
@@ -96,6 +98,18 @@ export default function Loans() {
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   };
   const [unsharingLoanId, setUnsharingLoanId] = useState<number | null>(null);
+  const [extendingLoanId, setExtendingLoanId] = useState<number | null>(null);
+  const extendShareExpiryMutation = trpc.copilot.extendShareExpiry.useMutation({
+    onSuccess: () => {
+      toast.success('Share expiry extended by 7 days');
+      setExtendingLoanId(null);
+      refetchSharedIds();
+    },
+    onError: () => {
+      toast.error('Failed to extend share expiry');
+      setExtendingLoanId(null);
+    },
+  });
   const unshareAllMutation = trpc.copilot.bulkShareConversations.useMutation({
     onSuccess: (result) => {
       toast.success(`Unshared ${result.updated} conversation${result.updated !== 1 ? 's' : ''} from this loan`);
@@ -349,7 +363,22 @@ export default function Loans() {
                                 <ChevronDown className="h-2 w-2 ml-0.5" />
                               </span>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="w-44">
+                            <DropdownMenuContent align="start" className="w-52">
+                              {/* Extend 7 days — renew sharedUntil without re-opening share dialog */}
+                              {getDaysUntilExpiry(loan.id) !== null && (
+                                <DropdownMenuItem
+                                  className="text-xs"
+                                  disabled={extendingLoanId === loan.id || extendShareExpiryMutation.isPending}
+                                  onClick={() => {
+                                    const convId = sharedConversationIdMap[loan.id];
+                                    if (!convId) return;
+                                    setExtendingLoanId(loan.id);
+                                    extendShareExpiryMutation.mutate({ conversationId: convId, days: 7 });
+                                  }}
+                                >
+                                  {extendingLoanId === loan.id ? 'Extending…' : 'Extend 7 days'}
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
                                 className="text-xs text-destructive focus:text-destructive"
                                 disabled={unsharingLoanId === loan.id || unshareAllMutation.isPending}

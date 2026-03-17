@@ -1620,3 +1620,123 @@ describe('W — Group-level Load All button in CopilotSearch', () => {
     expect(slice).toMatch(/title=|aria-label=/);
   });
 });
+
+// ─── X: Notify recipient checkbox in Share dialog ────────────────────────────
+import path7 from 'path';
+import fs7 from 'fs';
+const COPILOT_SEARCH_S7 = path7.resolve(__dirname, '../client/src/pages/CopilotSearch.tsx');
+const LOAN_COPILOT_S7   = path7.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const COPILOT_ROUTER_S7 = path7.resolve(__dirname, './routers/copilot.ts');
+const LOANS_S7          = path7.resolve(__dirname, '../client/src/pages/Loans.tsx');
+const LOAN_DETAIL_S7    = path7.resolve(__dirname, '../client/src/pages/LoanDetail.tsx');
+const s7CopilotSrc = fs7.readFileSync(LOAN_COPILOT_S7, 'utf8');
+const s7RouterSrc  = fs7.readFileSync(COPILOT_ROUTER_S7, 'utf8');
+const s7LoansSrc   = fs7.readFileSync(LOANS_S7, 'utf8');
+const s7SearchSrc  = fs7.readFileSync(COPILOT_SEARCH_S7, 'utf8');
+const s7LoanDetailSrc = fs7.readFileSync(LOAN_DETAIL_S7, 'utf8');
+
+describe('X — Notify recipient checkbox in Share dialog (LoanCopilot)', () => {
+  it('X-1: LoanCopilot imports Checkbox component', () => {
+    expect(s7CopilotSrc).toMatch(/Checkbox/);
+  });
+  it('X-2: LoanCopilot has notifyRecipient state', () => {
+    expect(s7CopilotSrc).toMatch(/notifyRecipient|notify.*recipient|notifyLO/i);
+  });
+  it('X-3: Share dialog renders a Notify recipient checkbox', () => {
+    const dialogIdx = s7CopilotSrc.indexOf('showShareDialog');
+    expect(dialogIdx).toBeGreaterThan(-1);
+    const slice = s7CopilotSrc.slice(dialogIdx, dialogIdx + 3000);
+    expect(slice).toMatch(/Notify.*recipient|notify.*LO|Notify.*loan.*officer|email.*LO/i);
+  });
+  it('X-4: Share dialog checkbox is checked by default', () => {
+    const dialogIdx = s7CopilotSrc.indexOf('showShareDialog');
+    const slice = s7CopilotSrc.slice(dialogIdx, dialogIdx + 3000);
+    expect(slice).toMatch(/checked.*true|defaultChecked|notifyRecipient.*true|true.*notifyRecipient/i);
+  });
+  it('X-5: Router toggleShareConversation accepts notifyRecipient flag', () => {
+    const idx = s7RouterSrc.indexOf('toggleShareConversation');
+    const slice = s7RouterSrc.slice(idx, idx + 600);
+    expect(slice).toMatch(/notifyRecipient|notify.*recipient|sendEmail.*LO/i);
+  });
+  it('X-6: Router sends email when notifyRecipient is true and sharing ON', () => {
+    const idx = s7RouterSrc.indexOf('toggleShareConversation');
+    const slice = s7RouterSrc.slice(idx, idx + 5000);
+    expect(slice).toMatch(/sendEmail|notifyOwner|email.*LO|assignedLoEmail/i);
+  });
+  it('X-7: handleConfirmShare passes notifyRecipient to toggleShare mutation', () => {
+    const idx = s7CopilotSrc.indexOf('handleConfirmShare');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s7CopilotSrc.slice(idx, idx + 400);
+    expect(slice).toMatch(/notifyRecipient|notify.*recipient/i);
+  });
+});
+
+// ─── Y: Extend 7 days button in Loans list ───────────────────────────────────
+describe('Y — Extend 7 days button in Loans list', () => {
+  it('Y-1: Router has extendShareExpiry procedure', () => {
+    expect(s7RouterSrc).toMatch(/extendShareExpiry|extendShare|renewShare/i);
+  });
+  it('Y-2: extendShareExpiry accepts conversationId and days', () => {
+    const idx = s7RouterSrc.search(/extendShareExpiry|extendShare|renewShare/i);
+    const slice = s7RouterSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/conversationId/);
+    expect(slice).toMatch(/days|extendDays|addDays/i);
+  });
+  it('Y-3: extendShareExpiry updates sharedUntil in the database', () => {
+    const idx = s7RouterSrc.search(/extendShareExpiry|extendShare|renewShare/i);
+    const slice = s7RouterSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/sharedUntil/);
+    expect(slice).toMatch(/update|set/i);
+  });
+  it('Y-4: Loans list has Extend 7 days button or menu item', () => {
+    expect(s7LoansSrc).toMatch(/Extend.*7.*days|Extend 7|extend.*7.*day/i);
+  });
+  it('Y-5: Extend 7 days button calls extendShareExpiry mutation', () => {
+    const idx = s7LoansSrc.search(/Extend.*7.*days|Extend 7|extend.*7.*day/i);
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s7LoansSrc.slice(Math.max(0, idx - 500), idx + 500);
+    expect(slice).toMatch(/extendShareExpiry|extendShare|renewShare/i);
+  });
+  it('Y-6: Extend 7 days button is inside the shared badge dropdown', () => {
+    const dropdownIdx = s7LoansSrc.indexOf('DropdownMenuContent');
+    expect(dropdownIdx).toBeGreaterThan(-1);
+    const slice = s7LoansSrc.slice(dropdownIdx, dropdownIdx + 2000);
+    expect(slice).toMatch(/Extend.*7.*days|Extend 7|extend.*7.*day/i);
+  });
+  it('Y-7: Loans list imports extendShareExpiry mutation', () => {
+    expect(s7LoansSrc).toMatch(/extendShareExpiry|extendShare|renewShare/i);
+  });
+});
+
+// ─── Z: Load All deep-link with ?openCopilot=1 ───────────────────────────────
+describe('Z — Load All deep-link with ?openCopilot=1', () => {
+  it('Z-1: CopilotSearch handleLoadAllForGroup navigates with ?openCopilot=1', () => {
+    const idx = s7SearchSrc.indexOf('handleLoadAllForGroup');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s7SearchSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/openCopilot|open_copilot|opencopilot/i);
+  });
+  it('Z-2: CopilotSearch navigate call includes openCopilot query param', () => {
+    const idx = s7SearchSrc.indexOf('handleLoadAllForGroup');
+    const slice = s7SearchSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/\?openCopilot=1|\?open_copilot=1|openCopilot.*1/i);
+  });
+  it('Z-3: LoanDetail imports useSearch from wouter', () => {
+    expect(s7LoanDetailSrc).toMatch(/useSearch/);
+  });
+  it('Z-4: LoanDetail reads openCopilot from search params', () => {
+    expect(s7LoanDetailSrc).toMatch(/openCopilot|open_copilot|opencopilot/i);
+  });
+  it('Z-5: LoanDetail auto-opens Copilot when openCopilot=1 is in URL', () => {
+    const idx = s7LoanDetailSrc.search(/openCopilot|open_copilot/i);
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s7LoanDetailSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/setShowCopilot|showCopilot.*true|useEffect/i);
+  });
+  it('Z-6: LoanDetail uses useEffect to auto-open Copilot on mount', () => {
+    const searchIdx = s7LoanDetailSrc.indexOf('useSearch');
+    expect(searchIdx).toBeGreaterThan(-1);
+    const slice = s7LoanDetailSrc.slice(searchIdx, searchIdx + 1000);
+    expect(slice).toMatch(/useEffect/);
+  });
+});

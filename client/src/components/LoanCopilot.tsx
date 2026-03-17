@@ -21,6 +21,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw,
   Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus, Pencil, Check,
@@ -212,6 +213,8 @@ export function LoanCopilot({
   const [showShareDialog, setShowShareDialog] = useState(false);
   // expiryDays: undefined = no expiry; 7 / 14 / 30 = days until auto-unshare
   const [expiryDays, setExpiryDays] = useState<number | undefined>(undefined);
+  // notifyRecipient: when true, email the assigned LO on share (defaults to true)
+  const [notifyRecipient, setNotifyRecipient] = useState<boolean>(true);
   const [showSearch, setShowSearch] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -381,8 +384,8 @@ export function LoanCopilot({
 
   const handleConfirmShare = useCallback(() => {
     if (!conversationId) return;
-    toggleShare.mutate({ conversationId, expiryDays });
-  }, [conversationId, expiryDays, toggleShare]);
+    toggleShare.mutate({ conversationId, expiryDays, notifyRecipient });
+  }, [conversationId, expiryDays, notifyRecipient, toggleShare]);
 
   // ── PDF export ────────────────────────────────────────────────────────────
   const exportPdf = trpc.copilot.exportConversationPdf.useMutation({
@@ -882,6 +885,20 @@ export function LoanCopilot({
                 Sharing will auto-expire after {expiryDays} day{expiryDays !== 1 ? 's' : ''}.
               </p>
             )}
+            {/* Notify recipient: email the assigned LO when sharing is turned ON */}
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="notify-recipient"
+                checked={notifyRecipient}
+                onCheckedChange={(v) => setNotifyRecipient(v === true)}
+              />
+              <label
+                htmlFor="notify-recipient"
+                className="text-sm cursor-pointer select-none"
+              >
+                Notify recipient (email assigned Loan Officer)
+              </label>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setShowShareDialog(false)}>

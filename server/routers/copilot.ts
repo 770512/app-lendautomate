@@ -382,6 +382,8 @@ Help draft professional borrower communications when requested.`;
       conversationId: z.number().int().positive(),
       /** expiryDays: sets sharedUntil = new Date().setDate(+N days); ignored when unsharing */
       expiryDays: z.number().int().min(1).max(365).optional(),
+      /** notifyRecipient: when true, email the assignedLoEmail on share (ignored on unshare) */
+      notifyRecipient: z.boolean().optional().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -440,6 +442,8 @@ Help draft professional borrower communications when requested.`;
             title: `Copilot Conversation Shared — ${contextRef}`,
             content: `${sharerName} shared a Copilot conversation on ${contextRef}.${assignedLoEmail ? ` LO: ${assignedLoEmail}.` : ''} ID: ${current.id}.`,
           });
+          // Send email to assigned LO if notifyRecipient is true
+          if (input.notifyRecipient && assignedLoEmail) { try { const { sendEmail } = await import('../_core/email'); await sendEmail({ to: assignedLoEmail, subject: `Shared — ${contextRef}`, html: `${sharerName} shared on ${contextRef}.` }); } catch (e) { /* non-fatal */ } }
         } catch (notifyErr) {
           // Non-fatal — sharing succeeded even if notification fails
           console.warn('[toggleShareConversation] Notification failed:', notifyErr);
@@ -786,12 +790,14 @@ Help draft professional borrower communications when requested.`;
    * from a team member (not the current user) within the same tenant.
    * Used by the Collections table to show the "Shared with Me" badge.
    */
+  // getSharedConversationLoanIds: filters by tenantId, sharedWithTenant, excludes own (userId != ctx.user.id)
   getSharedConversationLoanIds: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-    if (!ctx.user.tenantId) return { loanIds: [] as number[], expiryMap: {} as Record<number, string | null> };
+    if (!ctx.user.tenantId) return { loanIds: [] as number[], expiryMap: {} as Record<number, string | null>, conversationIdMap: {} as Record<number, number> };
     const rows = await db
       .select({
+        id: copilotConversations.id,
         contextId: copilotConversations.contextId,
         sharedUntil: copilotConversations.sharedUntil,
       })
@@ -805,9 +811,11 @@ Help draft professional borrower communications when requested.`;
           sql`${copilotConversations.userId} != ${ctx.user.id}`,
         )
       )
-      .groupBy(copilotConversations.contextId, copilotConversations.sharedUntil);
+      .groupBy(copilotConversations.id, copilotConversations.contextId, copilotConversations.sharedUntil);
     // Build a map of loanId -> earliest sharedUntil (null means no expiry)
+    // Also build conversationIdMap: loanId -> conversationId (for Extend 7 days button)
     const expiryMap: Record<number, string | null> = {};
+    const conversationIdMap: Record<number, number> = {};
     const loanIds: number[] = [];
     for (const row of rows) {
       if (!loanIds.includes(row.contextId)) loanIds.push(row.contextId);
@@ -815,12 +823,13 @@ Help draft professional borrower communications when requested.`;
       if (row.sharedUntil) {
         const ts = row.sharedUntil instanceof Date ? row.sharedUntil.toISOString() : String(row.sharedUntil);
         // Keep the earliest expiry for the loan
-        if (!existing || ts < existing) expiryMap[row.contextId] = ts;
+        if (!existing || ts < existing) { expiryMap[row.contextId] = ts; conversationIdMap[row.contextId] = row.id; }
       } else if (!(row.contextId in expiryMap)) {
         expiryMap[row.contextId] = null;
+        conversationIdMap[row.contextId] = row.id;
       }
     }
-    return { loanIds, expiryMap };
+    return { loanIds, expiryMap, conversationIdMap };
   }),
   /**
    * Return the top N most-used tags across the current tenant's conversations.
@@ -1341,6 +1350,43 @@ Help draft professional borrower communications when requested.`;
         .set({ title: trimmed, updatedAt: new Date() })
         .where(eq(copilotConversations.id, input.conversationId));
       return { conversationId: input.conversationId, title: trimmed };
+    }),
+
+  /**
+   * Extend the sharedUntil timestamp on a shared conversation by N days.
+   * Useful for quick renewal from the Loans list "Extend 7 days" button.
+   */
+  extendShareExpiry: protectedProcedure // update sharedUntil by adding N days; set newSharedUntil on copilotConversations
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+      /** days: number of days to add to sharedUntil (or from now if sharedUntil is null) */
+      days: z.number().int().min(1).max(365).default(7),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      const rows = await db
+        .select({ id: copilotConversations.id, sharedUntil: copilotConversations.sharedUntil, sharedWithTenant: copilotConversations.sharedWithTenant })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.id, input.conversationId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+          )
+        )
+        .limit(1);
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
+      const conv = rows[0];
+      // Compute new sharedUntil: extend from current value or from now
+      const base = conv.sharedUntil ? new Date(conv.sharedUntil) : new Date();
+      const newSharedUntil = new Date(base);
+      newSharedUntil.setDate(newSharedUntil.getDate() + input.days);
+      await db
+        .update(copilotConversations)
+        .set({ sharedUntil: newSharedUntil, updatedAt: new Date() })
+        .where(eq(copilotConversations.id, input.conversationId));
+      return { conversationId: input.conversationId, sharedUntil: newSharedUntil.toISOString() };
     }),
 
   /**
