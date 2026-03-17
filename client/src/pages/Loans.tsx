@@ -14,8 +14,9 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText, Download,
+  Search, Eye, FileText, Download, MessageSquare,
 } from "lucide-react"
+import { useMemo } from "react";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -77,6 +78,10 @@ export default function Loans() {
       setMaturingSoon(true);
     }
   }, []);
+
+  // Fetch loan IDs that have a shared Copilot conversation from a colleague
+  const { data: sharedLoanIdsRaw } = trpc.copilot.getSharedConversationLoanIds.useQuery();
+  const sharedLoanIds = useMemo(() => new Set(sharedLoanIdsRaw ?? []), [sharedLoanIdsRaw]);
 
   const { data: stats } = trpc.servicing.getStats.useQuery();
   const { data: settingsData } = trpc.tenants.getSettings.useQuery();
@@ -290,7 +295,20 @@ export default function Loans() {
               <TableBody>
                 {filtered.map((loan) => (
                   <TableRow key={loan.id}>
-                    <TableCell className="font-mono text-sm font-medium">{loan.loanNumber}</TableCell>
+                    <TableCell className="font-mono text-sm font-medium">
+                      <span className="flex items-center gap-1.5">
+                        {loan.loanNumber}
+                        {sharedLoanIds.has(loan.id) && (
+                          <span
+                            title="A colleague shared a Copilot conversation on this loan"
+                            className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700"
+                          >
+                            <MessageSquare className="h-2.5 w-2.5" />
+                            Shared
+                          </span>
+                        )}
+                      </span>
+                    </TableCell>
                     <TableCell>{loan.borrowerFirstName} {loan.borrowerLastName}</TableCell>
                     <TableCell className="capitalize">{loan.productType?.replace("_", " ")}</TableCell>
                     <TableCell className="text-right font-medium">{fmtCurrency(loan.currentPrincipal)}</TableCell>

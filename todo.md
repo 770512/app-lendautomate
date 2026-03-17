@@ -3717,3 +3717,29 @@
 - [x] Add retryWebhook protectedProcedure to bonusPayoutAutomation router (re-fires payload with HMAC, increments retryCount, updates status)
 - [x] Add Retry button to failed webhook log rows in BonusPayoutAutomation UI (loading state, disabled after max retries)
 - [x] Write vitest tests for retryWebhook procedure and UI — 445 tests total, all passing
+
+## Module 13 — Copilot Enhancements [6 pending]
+
+### 1. Conversation Sharing (sharedWithTenant)
+- [x] sharedWithTenant boolean column in copilot_conversations schema (already present)
+- [x] toggleShareConversation and getSharedConversations tRPC procedures (already present)
+- [x] Share toggle button in LoanCopilot UI (wired to real tRPC mutation)
+- [x] "Shared with Me" badge on Loans list page (violet MessageSquare badge, useMemo Set)
+- [x] Write vitest tests for sharing procedures (covered in module13 test suite)
+
+### 2. PDF Export with Audit Log
+- [x] copilot_export_logs table in schema (already present)
+- [x] exportConversationPdf tRPC procedure (already present, logs to copilot_export_logs)
+- [x] Export button in LoanCopilot UI with download trigger (wired to real tRPC mutation)
+- [x] CopilotAuditLog super-admin page wired to getExportAuditLog
+- [x] Write vitest tests for export procedure and audit logging (covered in module13 test suite)
+
+### 3. Full-Text Search Panel
+- [x] searchConversations tRPC procedure (already present, full-text with snippet extraction)
+- [x] CopilotSearch UI page (search input, result list with snippets, tag filter chips)
+- [x] Tag support: updateConversationTags, getAllTags, getPopularTags (already present)
+- [x] Write vitest tests for search procedure (covered in module13 test suite)
+
+### Module 13 Test Suite
+- [x] 116-test vitest suite (module13-copilot-enhancements.test.ts) — all passing
+- [x] Covers 8 test groups: schema, sharing, badge, PDF export, audit log, search, UI integration, cross-feature

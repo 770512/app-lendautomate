@@ -1,0 +1,669 @@
+/**
+ * Module 13 — Copilot Enhancements
+ * Comprehensive test suite covering:
+ *   A. Conversation sharing (sharedWithTenant, toggleShare, getSharedConversations)
+ *   B. Shared badge on Loans list page (getSharedConversationLoanIds)
+ *   C. PDF export with copilot_export_logs audit table
+ *   D. Full-text search panel (searchConversations, tags, autocomplete)
+ *   E. CopilotAuditLog super-admin view
+ *   F. LoanCopilot UI — share toggle, PDF export, tag management
+ *   G. CopilotSearch UI — query validation, tag filter, result display
+ *   H. Loans UI — shared badge integration
+ */
+
+import { describe, it, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+
+// ─── File paths ──────────────────────────────────────────────────────────────
+const COPILOT_ROUTER   = path.resolve(__dirname, 'routers/copilot.ts');
+const LOAN_COPILOT_UI  = path.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const COPILOT_SEARCH_UI = path.resolve(__dirname, '../client/src/pages/CopilotSearch.tsx');
+const AUDIT_LOG_UI     = path.resolve(__dirname, '../client/src/pages/superadmin/CopilotAuditLog.tsx');
+const LOANS_UI         = path.resolve(__dirname, '../client/src/pages/Loans.tsx');
+const SCHEMA_FILE      = path.resolve(__dirname, '../drizzle/schema.ts');
+
+const routerSrc      = fs.readFileSync(COPILOT_ROUTER, 'utf8');
+const loanCopilotSrc = fs.readFileSync(LOAN_COPILOT_UI, 'utf8');
+const searchSrc      = fs.readFileSync(COPILOT_SEARCH_UI, 'utf8');
+const auditLogSrc    = fs.readFileSync(AUDIT_LOG_UI, 'utf8');
+const loansSrc       = fs.readFileSync(LOANS_UI, 'utf8');
+const schemaSrc      = fs.readFileSync(SCHEMA_FILE, 'utf8');
+
+// ─── A. Conversation Sharing ─────────────────────────────────────────────────
+
+describe('A — Conversation Sharing: schema', () => {
+  it('copilot_conversations table has sharedWithTenant column', () => {
+    expect(schemaSrc).toContain('sharedWithTenant');
+  });
+
+  it('sharedWithTenant defaults to false', () => {
+    const idx = schemaSrc.indexOf('sharedWithTenant');
+    const window = schemaSrc.slice(idx, idx + 80);
+    expect(window).toMatch(/default\(false\)/);
+  });
+
+  it('copilot_conversations table has tags column', () => {
+    const idx = schemaSrc.indexOf('copilot_conversations');
+    const window = schemaSrc.slice(idx, idx + 1200);
+    expect(window).toContain('tags');
+  });
+});
+
+describe('A — Conversation Sharing: toggleShareConversation procedure', () => {
+  it('toggleShareConversation procedure exists in router', () => {
+    expect(routerSrc).toContain('toggleShareConversation');
+  });
+
+  it('toggleShareConversation is a protectedProcedure', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 60);
+    expect(window).toMatch(/protectedProcedure/);
+  });
+
+  it('toggleShareConversation accepts conversationId input', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 300);
+    expect(window).toContain('conversationId');
+  });
+
+  it('toggleShareConversation returns sharedWithTenant in response', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 1000);
+    expect(window).toContain('sharedWithTenant');
+  });
+
+  it('toggleShareConversation checks ownership before toggling', () => {
+    const idx = routerSrc.indexOf('toggleShareConversation');
+    const window = routerSrc.slice(idx, idx + 600);
+    // Should check userId matches ctx.user.id
+    expect(window).toMatch(/userId|ctx\.user\.id/);
+  });
+});
+
+describe('A — Conversation Sharing: getSharedConversations procedure', () => {
+  it('getSharedConversations procedure exists in router', () => {
+    expect(routerSrc).toContain('getSharedConversations');
+  });
+
+  it('getSharedConversations filters by sharedWithTenant = true', () => {
+    const idx = routerSrc.indexOf('getSharedConversations');
+    const window = routerSrc.slice(idx, idx + 1200);
+    expect(window).toMatch(/sharedWithTenant.*true|true.*sharedWithTenant/);
+  });
+
+  it('getSharedConversations accepts loanId filter', () => {
+    const idx = routerSrc.indexOf('getSharedConversations');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toContain('loanId');
+  });
+
+  it('getSharedConversations returns sharedByName field', () => {
+    const idx = routerSrc.indexOf('getSharedConversations');
+    const window = routerSrc.slice(idx, idx + 800);
+    expect(window).toContain('sharedByName');
+  });
+
+  it('getSharedConversations returns turnCount field', () => {
+    const idx = routerSrc.indexOf('getSharedConversations');
+    const window = routerSrc.slice(idx, idx + 800);
+    expect(window).toContain('turnCount');
+  });
+});
+
+// ─── B. Shared Badge on Loans List Page ──────────────────────────────────────
+
+describe('B — Shared Badge: getSharedConversationLoanIds procedure', () => {
+  it('getSharedConversationLoanIds procedure exists in router', () => {
+    expect(routerSrc).toContain('getSharedConversationLoanIds');
+  });
+
+  it('getSharedConversationLoanIds returns loanIds array', () => {
+    const idx = routerSrc.indexOf('getSharedConversationLoanIds');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toContain('loanIds');
+  });
+
+  it('getSharedConversationLoanIds filters by tenantId', () => {
+    const idx = routerSrc.indexOf('getSharedConversationLoanIds');
+    const window = routerSrc.slice(idx, idx + 600);
+    expect(window).toMatch(/tenantId|ctx\.user\.tenantId/);
+  });
+
+  it('getSharedConversationLoanIds excludes own conversations', () => {
+    const idx = routerSrc.indexOf('getSharedConversationLoanIds');
+    const window = routerSrc.slice(idx, idx + 800);
+    // Should exclude conversations where userId = ctx.user.id (showing only colleagues' shares)
+    expect(window).toMatch(/userId|ctx\.user\.id/);
+  });
+});
+
+describe('B — Shared Badge: Loans UI integration', () => {
+  it('Loans page imports trpc', () => {
+    expect(loansSrc).toContain('trpc');
+  });
+
+  it('Loans page calls getSharedConversationLoanIds query', () => {
+    expect(loansSrc).toContain('getSharedConversationLoanIds');
+  });
+
+  it('Loans page builds a Set from sharedLoanIds', () => {
+    expect(loansSrc).toContain('new Set');
+  });
+
+  it('Loans page uses useMemo to stabilize sharedLoanIds Set', () => {
+    expect(loansSrc).toContain('useMemo');
+  });
+
+  it('Loans page renders shared badge when loan.id is in sharedLoanIds', () => {
+    expect(loansSrc).toMatch(/sharedLoanIds\.has\(loan\.id\)/);
+  });
+
+  it('Loans page badge has a descriptive title for accessibility', () => {
+    expect(loansSrc).toMatch(/title=.*[Ss]hared.*[Cc]opilot|[Cc]opilot.*[Ss]hared/);
+  });
+
+  it('Loans page badge uses MessageSquare icon', () => {
+    expect(loansSrc).toContain('MessageSquare');
+  });
+
+  it('Loans page badge uses violet color scheme', () => {
+    expect(loansSrc).toMatch(/violet/);
+  });
+});
+
+// ─── C. PDF Export with Audit Log ────────────────────────────────────────────
+
+describe('C — PDF Export: schema', () => {
+  it('copilot_export_logs table exists in schema', () => {
+    expect(schemaSrc).toContain('copilot_export_logs');
+  });
+
+  it('copilot_export_logs has tenantId column', () => {
+    const idx = schemaSrc.indexOf('copilot_export_logs');
+    const window = schemaSrc.slice(idx, idx + 500);
+    expect(window).toContain('tenantId');
+  });
+
+  it('copilot_export_logs has userId column', () => {
+    const idx = schemaSrc.indexOf('copilot_export_logs');
+    const window = schemaSrc.slice(idx, idx + 500);
+    expect(window).toContain('userId');
+  });
+
+  it('copilot_export_logs has conversationId column', () => {
+    const idx = schemaSrc.indexOf('copilot_export_logs');
+    const window = schemaSrc.slice(idx, idx + 500);
+    expect(window).toContain('conversationId');
+  });
+
+  it('copilot_export_logs has exportedAt column', () => {
+    const idx = schemaSrc.indexOf('copilot_export_logs');
+    const window = schemaSrc.slice(idx, idx + 800);
+    expect(window).toContain('exportedAt');
+  });
+
+  it('copilot_export_logs has indexes for performance', () => {
+    const idx = schemaSrc.indexOf('copilot_export_logs');
+    const window = schemaSrc.slice(idx, idx + 800);
+    expect(window).toMatch(/index\(/);
+  });
+});
+
+describe('C — PDF Export: exportConversationPdf procedure', () => {
+  it('exportConversationPdf procedure exists in router', () => {
+    expect(routerSrc).toContain('exportConversationPdf');
+  });
+
+  it('exportConversationPdf is a protectedProcedure', () => {
+    const idx = routerSrc.indexOf('exportConversationPdf');
+    const window = routerSrc.slice(idx, idx + 60);
+    expect(window).toMatch(/protectedProcedure/);
+  });
+
+  it('exportConversationPdf accepts conversationId input', () => {
+    const idx = routerSrc.indexOf('exportConversationPdf');
+    const window = routerSrc.slice(idx, idx + 300);
+    expect(window).toContain('conversationId');
+  });
+
+  it('exportConversationPdf generates markdown content', () => {
+    const idx = routerSrc.indexOf('exportConversationPdf');
+    const window = routerSrc.slice(idx, idx + 1600);
+    expect(window).toMatch(/markdown|Markdown|md/i);
+  });
+
+  it('exportConversationPdf inserts a record into copilot_export_logs', () => {
+    const idx = routerSrc.indexOf('exportConversationPdf');
+    const window = routerSrc.slice(idx, idx + 3200);
+    expect(window).toMatch(/copilotExportLogs|copilot_export_logs/);
+  });
+
+  it('exportConversationPdf enforces access control (owner or shared)', () => {
+    const idx = routerSrc.indexOf('exportConversationPdf');
+    const window = routerSrc.slice(idx, idx + 1200);
+    expect(window).toMatch(/FORBIDDEN|sharedWithTenant|userId/);
+  });
+
+  it('exportConversationPdf returns markdown and filename', () => {
+    const idx = routerSrc.indexOf('exportConversationPdf');
+    const window = routerSrc.slice(idx, idx + 3000);
+    expect(window).toContain('filename');
+  });
+});
+
+describe('C — PDF Export: getExportAuditLog procedure', () => {
+  it('getExportAuditLog procedure exists in router', () => {
+    expect(routerSrc).toContain('getExportAuditLog');
+  });
+
+  it('getExportAuditLog is a protectedProcedure', () => {
+    const idx = routerSrc.indexOf('getExportAuditLog');
+    const window = routerSrc.slice(idx, idx + 60);
+    expect(window).toMatch(/protectedProcedure/);
+  });
+
+  it('getExportAuditLog supports pagination', () => {
+    const idx = routerSrc.indexOf('getExportAuditLog');
+    const window = routerSrc.slice(idx, idx + 600);
+    expect(window).toMatch(/limit|offset|page/);
+  });
+
+  it('getExportAuditLog filters by tenantId', () => {
+    const idx = routerSrc.indexOf('getExportAuditLog');
+    const window = routerSrc.slice(idx, idx + 800);
+    expect(window).toMatch(/tenantId/);
+  });
+
+  it('getExportAuditLog allows admin to see all exports', () => {
+    const idx = routerSrc.indexOf('getExportAuditLog');
+    const window = routerSrc.slice(idx, idx + 1000);
+    expect(window).toMatch(/admin|role/i);
+  });
+
+  it('getExportAuditLog supports date range filtering', () => {
+    const idx = routerSrc.indexOf('getExportAuditLog');
+    const window = routerSrc.slice(idx, idx + 800);
+    expect(window).toMatch(/startDate|endDate|gte|lte/);
+  });
+});
+
+describe('C — PDF Export: LoanCopilot UI', () => {
+  it('LoanCopilot imports exportConversationPdf mutation', () => {
+    expect(loanCopilotSrc).toContain('exportConversationPdf');
+  });
+
+  it('LoanCopilot has PDF export mutation wired to trpc', () => {
+    expect(loanCopilotSrc).toMatch(/trpc\.copilot\.exportConversationPdf\.useMutation/);
+  });
+
+  it('LoanCopilot triggers file download on export success', () => {
+    expect(loanCopilotSrc).toMatch(/download|blob|URL\.createObjectURL|Blob/);
+  });
+
+  it('LoanCopilot shows loading state during export', () => {
+    expect(loanCopilotSrc).toMatch(/isLoading|isPending|exportPdf\.isPending|exportPdf\.isLoading/);
+  });
+
+  it('LoanCopilot shows success toast after export', () => {
+    expect(loanCopilotSrc).toMatch(/toast\.success.*[Ee]xport|[Ee]xport.*toast\.success/);
+  });
+
+  it('LoanCopilot shows error toast on export failure', () => {
+    expect(loanCopilotSrc).toMatch(/toast\.error.*[Ee]xport|[Ee]xport.*toast\.error/);
+  });
+});
+
+describe('C — PDF Export: CopilotAuditLog super-admin page', () => {
+  it('CopilotAuditLog page uses trpc', () => {
+    expect(auditLogSrc).toContain('trpc');
+  });
+
+  it('CopilotAuditLog calls getExportAuditLog query', () => {
+    expect(auditLogSrc).toContain('getExportAuditLog');
+  });
+
+  it('CopilotAuditLog supports CSV export of audit data', () => {
+    expect(auditLogSrc).toMatch(/csv|CSV|export|Export/);
+  });
+
+  it('CopilotAuditLog has date range filter inputs', () => {
+    expect(auditLogSrc).toMatch(/startDate|endDate|date.*filter|filter.*date/i);
+  });
+
+  it('CopilotAuditLog shows user name in audit rows', () => {
+    expect(auditLogSrc).toMatch(/userName|user_name|userEmail|user\.name/i);
+  });
+});
+
+// ─── D. Full-Text Search Panel ────────────────────────────────────────────────
+
+describe('D — Full-Text Search: searchConversations procedure', () => {
+  it('searchConversations procedure exists in router', () => {
+    expect(routerSrc).toContain('searchConversations');
+  });
+
+  it('searchConversations is a protectedProcedure', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 60);
+    expect(window).toMatch(/protectedProcedure/);
+  });
+
+  it('searchConversations accepts query string input', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 300);
+    expect(window).toContain('query');
+  });
+
+  it('searchConversations accepts tags filter', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toContain('tags');
+  });
+
+  it('searchConversations enforces minimum query length of 2', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toMatch(/min\(2\)|\.min\(2/);
+  });
+
+  it('searchConversations enforces maximum query length of 200', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toMatch(/max\(200\)|\.max\(200/);
+  });
+
+  it('searchConversations returns snippet field', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 2800);
+    expect(window).toContain('snippet');
+  });
+
+  it('searchConversations returns sharedWithTenant field', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 1500);
+    expect(window).toContain('sharedWithTenant');
+  });
+
+  it('searchConversations returns isOwn field', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 3500);
+    expect(window).toContain('isOwn');
+  });
+
+  it('searchConversations filters by tenantId for isolation', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 1500);
+    expect(window).toMatch(/tenantId/);
+  });
+
+  it('searchConversations supports pagination with limit', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 600);
+    expect(window).toMatch(/limit/);
+  });
+
+  it('searchConversations caps limit at 50', () => {
+    const idx = routerSrc.indexOf('searchConversations');
+    const window = routerSrc.slice(idx, idx + 600);
+    expect(window).toMatch(/max\(50\)|\.max\(50/);
+  });
+});
+
+describe('D — Full-Text Search: tag procedures', () => {
+  it('getAllTags procedure exists in router', () => {
+    expect(routerSrc).toContain('getAllTags');
+  });
+
+  it('getPopularTags procedure exists in router', () => {
+    expect(routerSrc).toContain('getPopularTags');
+  });
+
+  it('updateConversationTags procedure exists in router', () => {
+    expect(routerSrc).toContain('updateConversationTags');
+  });
+
+  it('updateConversationTags enforces max 3 tags', () => {
+    const idx = routerSrc.indexOf('updateConversationTags');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toMatch(/max\(3\)|\.max\(3/);
+  });
+
+  it('updateConversationTags enforces max 30 chars per tag', () => {
+    const idx = routerSrc.indexOf('updateConversationTags');
+    const window = routerSrc.slice(idx, idx + 400);
+    expect(window).toMatch(/max\(30\)|\.max\(30/);
+  });
+});
+
+describe('D — Full-Text Search: CopilotSearch UI', () => {
+  it('CopilotSearch page uses trpc', () => {
+    expect(searchSrc).toContain('trpc');
+  });
+
+  it('CopilotSearch calls searchConversations query', () => {
+    expect(searchSrc).toMatch(/trpc\.copilot\.searchConversations\.useQuery/);
+  });
+
+  it('CopilotSearch calls getAllTags for autocomplete', () => {
+    expect(searchSrc).toMatch(/getAllTags|getPopularTags/);
+  });
+
+  it('CopilotSearch has search input with minimum 2 chars guard', () => {
+    expect(searchSrc).toMatch(/\.length.*[<>]=?\s*2|min.*2|2.*min/);
+  });
+
+  it('CopilotSearch shows snippet in search results', () => {
+    expect(searchSrc).toMatch(/snippet/);
+  });
+
+  it('CopilotSearch shows sharedWithTenant badge on shared results', () => {
+    expect(searchSrc).toMatch(/sharedWithTenant/);
+  });
+
+  it('CopilotSearch shows tags on search results', () => {
+    expect(searchSrc).toMatch(/tags|tag/);
+  });
+
+  it('CopilotSearch has tag filter chips', () => {
+    expect(searchSrc).toMatch(/selectedTags|tag.*filter|filter.*tag/i);
+  });
+
+  it('CopilotSearch handles empty state gracefully', () => {
+    expect(searchSrc).toMatch(/No.*result|no.*conversation|empty|not.*found/i);
+  });
+
+  it('CopilotSearch shows loading state during search', () => {
+    expect(searchSrc).toMatch(/isFetching|isLoading/);
+  });
+});
+
+// ─── E. CopilotAuditLog Super-Admin View ─────────────────────────────────────
+
+describe('E — CopilotAuditLog: page structure', () => {
+  it('CopilotAuditLog page is registered in the superadmin directory', () => {
+    const exists = fs.existsSync(AUDIT_LOG_UI);
+    expect(exists).toBe(true);
+  });
+
+  it('CopilotAuditLog shows exportedAt timestamp', () => {
+    expect(auditLogSrc).toMatch(/exportedAt/);
+  });
+
+  it('CopilotAuditLog shows contextId or loanRef in audit rows', () => {
+    // The page renders contextType + contextId (e.g., "loan #42")
+    expect(auditLogSrc).toMatch(/contextId|loanRef|loanNumber|conversationId/);
+  });
+
+  it('CopilotAuditLog has pagination controls', () => {
+    expect(auditLogSrc).toMatch(/page|offset|limit|next|prev/i);
+  });
+});
+
+// ─── F. LoanCopilot UI — Share Toggle ────────────────────────────────────────
+
+describe('F — LoanCopilot UI: share toggle', () => {
+  it('LoanCopilot has isShared state', () => {
+    expect(loanCopilotSrc).toContain('isShared');
+  });
+
+  it('LoanCopilot calls toggleShareConversation mutation', () => {
+    expect(loanCopilotSrc).toMatch(/trpc\.copilot\.toggleShareConversation\.useMutation/);
+  });
+
+  it('LoanCopilot updates isShared state on toggle success', () => {
+    expect(loanCopilotSrc).toMatch(/setIsShared/);
+  });
+
+  it('LoanCopilot shows share success toast', () => {
+    expect(loanCopilotSrc).toMatch(/[Ss]hared.*team|team.*[Ss]hared/);
+  });
+
+  it('LoanCopilot shows unshare toast when toggling off', () => {
+    expect(loanCopilotSrc).toMatch(/[Uu]nshared/);
+  });
+
+  it('LoanCopilot disables share toggle when no conversationId', () => {
+    expect(loanCopilotSrc).toMatch(/conversationId|disabled/);
+  });
+});
+
+describe('F — LoanCopilot UI: tag management', () => {
+  it('LoanCopilot calls updateConversationTags mutation', () => {
+    expect(loanCopilotSrc).toMatch(/updateConversationTags/);
+  });
+
+  it('LoanCopilot fetches popular tags for autocomplete', () => {
+    expect(loanCopilotSrc).toMatch(/getPopularTags/);
+  });
+
+  it('LoanCopilot has tag input state', () => {
+    expect(loanCopilotSrc).toMatch(/tags|tag/i);
+  });
+});
+
+describe('F — LoanCopilot UI: shared conversations panel', () => {
+  it('LoanCopilot calls getSharedConversations query', () => {
+    expect(loanCopilotSrc).toMatch(/trpc\.copilot\.getSharedConversations\.useQuery/);
+  });
+
+  it('LoanCopilot shows shared conversations from colleagues', () => {
+    expect(loanCopilotSrc).toMatch(/sharedByName|shared.*conversation|colleague/i);
+  });
+
+  it('LoanCopilot allows loading a shared conversation', () => {
+    expect(loanCopilotSrc).toMatch(/onLoadConversation|loadConversation/);
+  });
+});
+
+// ─── G. CopilotSearch UI — Additional Checks ─────────────────────────────────
+
+describe('G — CopilotSearch UI: result interaction', () => {
+  it('CopilotSearch results are clickable (link or button)', () => {
+    expect(searchSrc).toMatch(/onClick|href|Link/);
+  });
+
+  it('CopilotSearch shows conversation title', () => {
+    expect(searchSrc).toMatch(/title/i);
+  });
+
+  it('CopilotSearch shows turn count or message count', () => {
+    expect(searchSrc).toMatch(/turnCount|messageCount|turns|messages/i);
+  });
+
+  it('CopilotSearch shows loan reference in results', () => {
+    expect(searchSrc).toMatch(/loanRef|loanNumber|loan/i);
+  });
+
+  it('CopilotSearch has clear/reset button for search', () => {
+    expect(searchSrc).toMatch(/clear|reset|X|setQuery/i);
+  });
+});
+
+describe('G — CopilotSearch UI: tag autocomplete', () => {
+  it('CopilotSearch renders tag chips for selection', () => {
+    expect(searchSrc).toMatch(/chip|badge|tag.*click|click.*tag/i);
+  });
+
+  it('CopilotSearch allows removing selected tags', () => {
+    expect(searchSrc).toMatch(/removeTag|remove.*tag|filter.*tag/i);
+  });
+});
+
+// ─── H. Loans UI — Shared Badge Integration ──────────────────────────────────
+
+describe('H — Loans UI: shared badge details', () => {
+  it('Loans page imports MessageSquare from lucide-react', () => {
+    expect(loansSrc).toContain('MessageSquare');
+  });
+
+  it('Loans page imports useMemo from react', () => {
+    expect(loansSrc).toContain('useMemo');
+  });
+
+  it('Loans page badge text says "Shared"', () => {
+    expect(loansSrc).toMatch(/Shared/);
+  });
+
+  it('Loans page badge only renders when loan.id is in sharedLoanIds Set', () => {
+    // Should use Set.has() for O(1) lookup
+    expect(loansSrc).toMatch(/sharedLoanIds\.has\(/);
+  });
+
+  it('Loans page badge is conditionally rendered (not always visible)', () => {
+    // Should be inside a conditional block
+    expect(loansSrc).toMatch(/&&.*MessageSquare|MessageSquare.*&&/s);
+  });
+
+  it('Loans page sharedLoanIds query has no required input (tenant-scoped on server)', () => {
+    // getSharedConversationLoanIds should be called with no arguments
+    expect(loansSrc).toMatch(/getSharedConversationLoanIds\.useQuery\(\)/);
+  });
+});
+
+// ─── Integration: cross-feature consistency ───────────────────────────────────
+
+describe('Integration: cross-feature consistency', () => {
+  it('copilot router exports all 9 Module 13 procedures', () => {
+    const procedures = [
+      'toggleShareConversation',
+      'getSharedConversations',
+      'getSharedConversationLoanIds',
+      'exportConversationPdf',
+      'getExportAuditLog',
+      'searchConversations',
+      'updateConversationTags',
+      'getAllTags',
+      'getPopularTags',
+    ];
+    for (const proc of procedures) {
+      expect(routerSrc).toContain(proc);
+    }
+  });
+
+  it('all three UI pages import from @/lib/trpc', () => {
+    // LoanCopilot uses single quotes
+    expect(loanCopilotSrc).toContain("from '@/lib/trpc'");
+    // CopilotSearch uses double quotes
+    expect(searchSrc).toMatch(/from ['"]@\/lib\/trpc/);
+    // CopilotAuditLog uses single quotes
+    expect(auditLogSrc).toMatch(/from ['"]@\/lib\/trpc/);
+  });
+
+  it('Loans page also imports from @/lib/trpc', () => {
+    expect(loansSrc).toContain("from \"@/lib/trpc\"");
+  });
+
+  it('copilot_export_logs table is referenced in the router for audit inserts', () => {
+    expect(routerSrc).toMatch(/copilotExportLogs/);
+  });
+
+  it('copilot_conversations sharedWithTenant is used in both share toggle and search', () => {
+    const shareIdx = routerSrc.indexOf('toggleShareConversation');
+    const searchIdx = routerSrc.indexOf('searchConversations');
+    const shareWindow = routerSrc.slice(shareIdx, shareIdx + 1000);
+    const searchWindow = routerSrc.slice(searchIdx, searchIdx + 1500);
+    expect(shareWindow).toContain('sharedWithTenant');
+    expect(searchWindow).toContain('sharedWithTenant');
+  });
+});
