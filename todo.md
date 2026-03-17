@@ -3631,3 +3631,8 @@
 - [x] VerificationCard enhanced with Identity Documents section
 - [x] DealDetail.tsx borrowerId TypeScript error fixed
 - [x] 185 new tests (sections A–X), 609 total passing
+
+## KYC Sprint 8 Enhancements
+- [x] Real S3 upload in DocumentVerificationDialog (uploadToS3 procedure + fileBase64 → storagePut → fileKey/fileUrl)
+- [x] Document expiry tracking: expiresAt column on kyc_documents, daily cron job, expiry badge in DocumentListPanel
+- [x] KYC completion gate on deal stage transitions (blocks approved/conditional_approval/clear_to_close/closing/funded without approved KYC)

@@ -2042,6 +2042,8 @@ export const kycDocuments = mysqlTable("kyc_documents", {
   uploadedBy: int("uploadedBy").notNull(),
   reviewedBy: int("reviewedBy"),
   reviewNotes: text("reviewNotes"),
+  // Document expiry date extracted from the ID (passport, driver's licence)
+  expiresAt: timestamp("expiresAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -2049,6 +2051,7 @@ export const kycDocuments = mysqlTable("kyc_documents", {
   index("idx_kyc_docs_verificationId").on(t.verificationId),
   index("idx_kyc_docs_type").on(t.documentType),
   index("idx_kyc_docs_status").on(t.status),
+  index("idx_kyc_docs_expiresAt").on(t.expiresAt),
 ]);
 export type KycDocument = typeof kycDocuments.$inferSelect;
 export type InsertKycDocument = typeof kycDocuments.$inferInsert;

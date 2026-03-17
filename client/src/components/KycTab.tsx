@@ -14,7 +14,7 @@ import {
 import { toast } from "sonner";
 import {
   ShieldCheck, ShieldX, ShieldAlert, Clock, Plus, CheckCircle2,
-  XCircle, AlertCircle, User, Eye, RefreshCw, Upload, Camera,
+  XCircle, AlertCircle, AlertTriangle, User, Eye, RefreshCw, Upload, Camera,
   FileImage, Trash2, ChevronRight, Scan,
 } from "lucide-react";
 
@@ -107,6 +107,7 @@ function DocumentVerificationDialog({ verificationId, onSuccess }: { verificatio
   const [uploadResult, setUploadResult] = useState<{ status: string; confidenceScore: number | null; livenessScore: number | null; failureReason: string | null; extractedData: Record<string, string> | null } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const uploadToS3 = trpc.kyc.uploadToS3.useMutation();
   const uploadDoc = trpc.kyc.uploadDocument.useMutation({
     onSuccess: (res) => {
       setUploadResult(res as any);
@@ -127,20 +128,35 @@ function DocumentVerificationDialog({ verificationId, onSuccess }: { verificatio
 
   async function handleUpload() {
     if (!selectedFile) return;
-    // Simulate upload progress
     setUploadProgress(10);
-    const timer = setInterval(() => setUploadProgress((p) => Math.min(p + 15, 85)), 200);
+    const timer = setInterval(() => setUploadProgress((p) => Math.min(p + 12, 60)), 300);
     try {
-      // In production this would upload to S3 first; here we use a placeholder URL
-      const fakeKey = `kyc/${verificationId}/${docType}/${Date.now()}-${selectedFile.name}`;
-      const fakeUrl = `https://storage.example.com/${fakeKey}`;
+      // Step 1: Read file as base64
+      const fileBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(selectedFile);
+      });
+
+      // Step 2: Upload to S3 via server-side storagePut
       clearInterval(timer);
+      setUploadProgress(65);
+      const { fileKey, fileUrl } = await uploadToS3.mutateAsync({
+        verificationId,
+        documentType: docType as any,
+        fileBase64,
+        mimeType: selectedFile.type,
+        originalFilename: selectedFile.name,
+      });
+
+      // Step 3: Run document analysis with the real S3 URL
       setUploadProgress(90);
       await uploadDoc.mutateAsync({
         verificationId,
         documentType: docType as any,
-        fileUrl: fakeUrl,
-        fileKey: fakeKey,
+        fileUrl,
+        fileKey,
         fileName: selectedFile.name,
         mimeType: selectedFile.type,
         fileSizeBytes: selectedFile.size,
@@ -339,6 +355,22 @@ function DocumentListPanel({ verificationId, onRefresh }: { verificationId: numb
               <span className="text-muted-foreground">{doc.confidenceScore}%</span>
             )}
             <Badge className={`${dsc.color} text-xs px-1.5 py-0`}>{dsc.label}</Badge>
+            {doc.expiresAt && (() => {
+              const expiry = new Date(doc.expiresAt);
+              const now = new Date();
+              const daysLeft = Math.ceil((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+              if (daysLeft <= 0) return (
+                <span className="flex items-center gap-0.5 text-red-600 font-medium" title={`Expired ${expiry.toLocaleDateString()}`}>
+                  <AlertTriangle className="h-3 w-3" /> Expired
+                </span>
+              );
+              if (daysLeft <= 30) return (
+                <span className="flex items-center gap-0.5 text-amber-600 font-medium" title={`Expires ${expiry.toLocaleDateString()}`}>
+                  <AlertTriangle className="h-3 w-3" /> {daysLeft}d
+                </span>
+              );
+              return null;
+            })()}
             {doc.status !== "passed" && (
               <button
                 className="text-muted-foreground hover:text-red-600 transition-colors"

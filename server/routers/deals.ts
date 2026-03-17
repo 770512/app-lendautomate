@@ -18,7 +18,7 @@ import {
 import { listProductDocTemplates, listProductCondTemplates, checkProductEligibilityViolations, seedProductFeeDefaultsIntoDeal, listUsers } from "../db";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
-import { brokers, dealBrokerAssignments, tenantSettings, tenants } from "../../drizzle/schema";
+import { brokers, dealBrokerAssignments, tenantSettings, tenants, kycVerifications } from "../../drizzle/schema";
 import { inArray } from "drizzle-orm";
 import { sendPushToLenderUsers } from "../lenderPush";
 
@@ -358,6 +358,34 @@ export const dealsRouter = router({
           code: "BAD_REQUEST",
           message: `Cannot transition from "${deal.stage}" to "${input.stage}". Allowed: ${getAllowedNextStages(deal.stage).join(", ")}`,
         });
+      }
+
+      // ── KYC completion gate: block progression past underwriting ─────────────
+      // Stages that require a fully-verified KYC record (idVerified + selfieVerified)
+      const KYC_GATED_STAGES = ["approved", "conditional_approval", "clear_to_close", "closing", "funded"];
+      if (KYC_GATED_STAGES.includes(input.stage)) {
+        const db = await getDb();
+        if (db) {
+          const [approvedKyc] = await db
+            .select({ id: kycVerifications.id })
+            .from(kycVerifications)
+            .where(
+              and(
+                eq(kycVerifications.dealId, input.id),
+                eq(kycVerifications.tenantId, tenantId),
+                eq(kycVerifications.status, "approved"),
+                eq(kycVerifications.idVerified, true),
+                eq(kycVerifications.selfieVerified, true)
+              )
+            )
+            .limit(1);
+          if (!approvedKyc) {
+            throw new TRPCError({
+              code: "PRECONDITION_FAILED",
+              message: `KYC required: the deal must have at least one approved identity verification (ID + selfie verified) before advancing to "${input.stage}". Please complete KYC in the KYC tab.`,
+            });
+          }
+        }
       }
 
       const updateData: Record<string, unknown> = { stage: input.stage };

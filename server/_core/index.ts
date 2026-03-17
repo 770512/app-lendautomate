@@ -24,6 +24,7 @@ import { startModificationExpiryCron } from "../modification-expiry-cron";
 import { startSyndicationDeadlineCron } from "../syndication-deadline-cron";
 import { startNativeEsignReminderCron } from "../native-esign-reminder-cron";
 import { startNativeEsignExpiryCron } from "../native-esign-expiry-cron";
+import { startKycDocExpiryCron } from "../kyc-doc-expiry-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -127,6 +128,7 @@ startModificationExpiryCron();
 startSyndicationDeadlineCron();
 startNativeEsignReminderCron();
 startNativeEsignExpiryCron();
+startKycDocExpiryCron();
 
 // Export server for testing
 export { startServer };

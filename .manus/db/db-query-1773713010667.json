@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `kyc_documents` ADD `expiresAt` timestamp;\nCREATE INDEX `idx_kyc_docs_expiresAt` ON `kyc_documents` (`expiresAt`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `kyc_documents` ADD `expiresAt` timestamp;\nCREATE INDEX `idx_kyc_docs_expiresAt` ON `kyc_documents` (`expiresAt`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2807
+}

@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { kycVerifications, kycDocuments } from "../../drizzle/schema";
 import { eq, and, desc, count, sql } from "drizzle-orm";
 import { getIntegrationValue } from "./integrations";
+import { storagePut } from "../storage";
 
 // ─── Simulation helpers ───────────────────────────────────────────────────────
 
@@ -441,5 +442,50 @@ export const kycRouter = router({
         if (r.status in stats) (stats as Record<string, number>)[r.status] = n;
       }
       return stats;
+    }),
+
+  // ─── S3 Upload ────────────────────────────────────────────────────────────────
+  // Accepts a base64-encoded file from the frontend, uploads it to S3 via
+  // storagePut, and returns the resulting fileKey and fileUrl.
+  // The frontend then passes these to uploadDocument to complete the flow.
+  uploadToS3: protectedProcedure
+    .input(z.object({
+      verificationId: z.number().int().positive(),
+      documentType: z.enum(["id_front", "id_back", "passport", "drivers_license", "selfie", "liveness_video", "proof_of_address", "other"]),
+      fileBase64: z.string().min(1, "File data is required"),
+      mimeType: z.string().min(1, "MIME type is required"),
+      originalFilename: z.string().min(1, "Filename is required"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // Verify the verification belongs to this tenant
+      const [verification] = await db
+        .select({ id: kycVerifications.id })
+        .from(kycVerifications)
+        .where(and(eq(kycVerifications.id, input.verificationId), eq(kycVerifications.tenantId, tenantId)))
+        .limit(1);
+      if (!verification) throw new TRPCError({ code: "NOT_FOUND", message: "Verification not found" });
+
+      // Decode base64 to buffer (strip data URL prefix if present)
+      const base64Data = input.fileBase64.replace(/^data:[^;]+;base64,/, "");
+      const fileBuffer = Buffer.from(base64Data, "base64");
+
+      // Enforce 15 MB limit server-side
+      const MAX_BYTES = 15 * 1024 * 1024;
+      if (fileBuffer.byteLength > MAX_BYTES) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "File exceeds 15 MB limit" });
+      }
+
+      // Build a unique, non-enumerable S3 key
+      const ext = input.originalFilename.split(".").pop() ?? "bin";
+      const randomSuffix = Math.random().toString(36).slice(2, 10);
+      const fileKey = `kyc-docs/tenant-${tenantId}/verification-${input.verificationId}/${input.documentType}-${randomSuffix}.${ext}`;
+
+      const { url: fileUrl } = await storagePut(fileKey, fileBuffer, input.mimeType);
+
+      return { fileKey, fileUrl };
     }),
 });
