@@ -83,6 +83,7 @@ const PlatformConfig = lazy(() => import("@/pages/superadmin/PlatformConfig"));
 const SupportTools = lazy(() => import("@/pages/superadmin/SupportTools"));
 const CopilotAuditLog = lazy(() => import("@/pages/superadmin/CopilotAuditLog"));
 const CopilotTagManager = lazy(() => import("@/pages/superadmin/CopilotTagManager"));
+const KycOverridesAudit = lazy(() => import("@/pages/superadmin/KycOverridesAudit"));
 const CopilotSearch = lazy(() => import("@/pages/CopilotSearch"));
 const InviteAccept = lazy(() => import("@/pages/InviteAccept"));
 const SetPassword = lazy(() => import("@/pages/SetPassword"));
@@ -272,6 +273,7 @@ function Router() {
       <Route path="/super-admin/support" component={() => <ProtectedRoute component={SupportTools} skeleton={<TableSkeleton />} />} />
       <Route path="/super-admin/copilot-audit" component={() => <ProtectedRoute component={CopilotAuditLog} skeleton={<TableSkeleton />} />} />
       <Route path="/super-admin/copilot-tags" component={() => <ProtectedRoute component={CopilotTagManager} skeleton={<TableSkeleton />} />} />
+      <Route path="/super-admin/kyc-overrides" component={() => <ProtectedRoute component={KycOverridesAudit} skeleton={<TableSkeleton />} />} />
       <Route path="/copilot-search" component={() => <ProtectedRoute component={CopilotSearch} skeleton={<TableSkeleton />} />} />
       <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} skeleton={<CardGridSkeleton />} />} />
       <Route path="/invite/accept" component={InviteAccept} />

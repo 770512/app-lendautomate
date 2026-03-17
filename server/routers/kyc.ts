@@ -2,8 +2,8 @@ import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { kycVerifications, kycDocuments } from "../../drizzle/schema";
-import { eq, and, desc, count, sql } from "drizzle-orm";
+import { kycVerifications, kycDocuments, auditLog } from "../../drizzle/schema";
+import { eq, and, desc, count, sql, gte, lte } from "drizzle-orm";
 import { getIntegrationValue } from "./integrations";
 import { storagePut } from "../storage";
 
@@ -324,8 +324,23 @@ export const kycRouter = router({
         { status: "review" as const, confidenceScore: 72, livenessScore: isSelfie ? 68 : null, extractedData: null, failureReason: isSelfie ? "Liveness confidence below threshold (68% < 70%)" : "Document edges partially obscured — please re-upload" },
         { status: "failed" as const, confidenceScore: 41, livenessScore: isSelfie ? 38 : null, extractedData: null, failureReason: isSelfie ? "Liveness check failed — face not detected" : "Document appears to be a photocopy or screen capture" },
       ];
-      const sim = simResults[seed];
+      let sim = simResults[seed];
       const livenessCheckId = isSelfie ? `lc_sim_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` : undefined;
+
+      // ── minConfidence threshold: auto-flag as failed if below configured threshold ──
+      const minConfRaw = await getIntegrationValue(tenantId, "kyc", "minConfidence");
+      const minConfidence = minConfRaw ? parseFloat(String(minConfRaw)) : 0.85; // default 85%
+      const minConfidencePct = Math.round(minConfidence * 100); // e.g. 0.85 → 85
+      if (
+        sim.status !== "failed" &&
+        sim.confidenceScore < minConfidencePct
+      ) {
+        sim = {
+          ...sim,
+          status: "failed" as const,
+          failureReason: `Confidence score ${sim.confidenceScore}% is below the configured minimum threshold of ${minConfidencePct}% — document auto-rejected`,
+        };
+      }
 
       const [result] = await db.insert(kycDocuments).values({
         tenantId,
@@ -487,5 +502,114 @@ export const kycRouter = router({
       const { url: fileUrl } = await storagePut(fileKey, fileBuffer, input.mimeType);
 
       return { fileKey, fileUrl };
+    }),
+
+  // ─── KYC Override Audit Report ────────────────────────────────────────────────
+  getKycOverrides: protectedProcedure
+    .input(z.object({
+      tenantId: z.number().int().positive(),
+      page: z.number().int().min(1).default(1),
+      limit: z.number().int().min(1).max(100).default(25),
+      fromDate: z.string().optional(),
+      toDate: z.string().optional(),
+      adminUserId: z.number().int().positive().optional(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { data: [], total: 0, page: input.page, limit: input.limit };
+      const offset = (input.page - 1) * input.limit;
+      const conditions: ReturnType<typeof eq>[] = [
+        eq(auditLog.tenantId, input.tenantId),
+        eq(auditLog.action, "kyc_gate_override"),
+        eq(auditLog.entityType, "deal"),
+      ];
+      if (input.fromDate) conditions.push(gte(auditLog.createdAt, new Date(input.fromDate)) as any);
+      if (input.toDate) {
+        const to = new Date(input.toDate);
+        to.setHours(23, 59, 59, 999);
+        conditions.push(lte(auditLog.createdAt, to) as any);
+      }
+      if (input.adminUserId) conditions.push(eq(auditLog.userId, input.adminUserId) as any);
+      const [rows, [{ total }]] = await Promise.all([
+        db.select({
+          id: auditLog.id,
+          dealId: auditLog.entityId,
+          adminUserId: auditLog.userId,
+          adminEmail: auditLog.userEmail,
+          after: auditLog.after,
+          metadata: auditLog.metadata,
+          ipAddress: auditLog.ipAddress,
+          createdAt: auditLog.createdAt,
+        })
+          .from(auditLog)
+          .where(and(...conditions))
+          .orderBy(desc(auditLog.createdAt))
+          .limit(input.limit)
+          .offset(offset),
+        db.select({ total: count() }).from(auditLog).where(and(...conditions)),
+      ]);
+      return { data: rows, total: total ?? 0, page: input.page, limit: input.limit };
+    }),
+
+  // ─── Bulk KYC Initiation ──────────────────────────────────────────────────────
+  bulkInitiateKyc: protectedProcedure
+    .input(z.object({
+      tenantId: z.number().int().positive(),
+      dealIds: z.array(z.number().int().positive()).min(1).max(50),
+      subjectName: z.string().min(1).max(200).optional(),
+      subjectEmail: z.string().email().optional(),
+      subjectDob: z.string().optional(),
+      verificationType: z.enum(["identity", "address", "enhanced"]).default("identity"),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Database unavailable" });
+      const tenantId = input.tenantId;
+      const results: Array<{ dealId: number; status: "initiated" | "skipped" | "failed"; verificationId?: number; reason?: string }> = [];
+      for (const dealId of input.dealIds) {
+        try {
+          // Skip deals that already have a pending/in_progress/approved verification
+          const [existing] = await db
+            .select({ id: kycVerifications.id, status: kycVerifications.status })
+            .from(kycVerifications)
+            .where(and(
+              eq(kycVerifications.dealId, dealId),
+              eq(kycVerifications.tenantId, tenantId),
+              sql`${kycVerifications.status} IN ('pending', 'in_progress', 'approved')`,
+            ))
+            .limit(1);
+          if (existing) {
+            results.push({ dealId, status: "skipped", reason: `Already has ${existing.status} verification (ID ${existing.id})` });
+            continue;
+          }
+          const sim = simulatePersonaInquiry(input.subjectName ?? `Deal #${dealId}`);
+          const [inserted] = await db.insert(kycVerifications).values({
+            tenantId,
+            dealId,
+            subjectType: "borrower",
+            subjectName: input.subjectName ?? `Deal #${dealId} Borrower`,
+            subjectEmail: input.subjectEmail ?? null,
+            subjectDob: input.subjectDob ?? null,
+            provider: "persona",
+            status: "pending",
+            providerInquiryId: sim.inquiryId,
+            providerSessionToken: sim.sessionToken,
+            riskLevel: sim.riskLevel,
+            watchlistHit: sim.watchlistHit,
+            idVerified: false,
+            selfieVerified: false,
+            addressVerified: false,
+            checksDetail: JSON.stringify(sim.checks.map(c => ({ ...c, status: "pending" }))),
+            expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          });
+          results.push({ dealId, status: "initiated", verificationId: (inserted as any).insertId });
+        } catch (err) {
+          results.push({ dealId, status: "failed", reason: err instanceof Error ? err.message : "Unknown error" });
+        }
+      }
+      const initiated = results.filter(r => r.status === "initiated").length;
+      const skipped = results.filter(r => r.status === "skipped").length;
+      const failed = results.filter(r => r.status === "failed").length;
+      return { initiated, skipped, failed, results };
     }),
 });

@@ -3648,3 +3648,14 @@
 - [x] Document re-upload flow: Re-upload button for failed docs, pre-fills initialDocType in DocumentVerificationDialog
 - [x] Borrower expiry email: 30-day warning emails via sendEmail, cron runs both checks in parallel
 - [x] 265 KYC tests passing (sections A-AD), 689 total across all test suites
+
+## KYC Sprint 10 — Override Audit, Confidence Threshold, Bulk Initiation
+- [x] getKycOverrides procedure (filters by action=kyc_gate_override from audit_log)
+- [x] KycOverridesAudit Super Admin page with pagination, date filters, CSV export
+- [x] SuperAdminLayout KYC Overrides nav item (ShieldAlert icon)
+- [x] App.tsx /super-admin/kyc-overrides route registered
+- [x] minConfidence threshold in uploadDocument (default 0.85, auto-flag as failed)
+- [x] bulkInitiateKyc procedure (up to 50 deals, skips existing active verifications)
+- [x] Deals.tsx multi-select checkboxes + Initiate KYC bulk action button
+- [x] BulkKycDialog with results summary (initiated/skipped/failed counts)
+- [x] 308 KYC tests passing (sections AE-AG new)

@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert, Sparkles,
-  Activity, Users2, CreditCard, CheckCircle2,
+  Activity, Users2, CreditCard, CheckCircle2, UserCheck,
 } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -113,11 +113,22 @@ export default function Deals() {
   const [bulkPullResult, setBulkPullResult] = useState<{ queued: number; skipped: number; failed: number; results: Array<{ dealId: number; borrowerName: string; status: "queued"|"skipped"|"failed"; reason?: string }> } | null>(null);
   const [selectedDealId, setSelectedDealId] = useState<number | null>(null);
   const [structuringDealId, setStructuringDealId] = useState<number | null>(null);
+  const [selectedRows, setSelectedRows] = useState<Set<number>>(new Set());
+  const [bulkKycOpen, setBulkKycOpen] = useState(false);
+  const [bulkKycResult, setBulkKycResult] = useState<{ initiated: number; skipped: number; failed: number; results: Array<{ dealId: number; status: string; verificationId?: number; reason?: string }> } | null>(null);
   const { user } = useAuth();
   const { localUser } = useLocalAuth();
   const tenantId = localUser?.tenantId ?? 1;
   const { data: customProducts } = trpc.loanProducts.list.useQuery({ tenantId });
   const utils = trpc.useUtils();
+  const bulkKycMutation = trpc.kyc.bulkInitiateKyc.useMutation({
+    onSuccess: (res) => {
+      setBulkKycResult(res);
+      toast.success(`Bulk KYC complete: ${res.initiated} initiated, ${res.skipped} skipped`);
+      setSelectedRows(new Set());
+    },
+    onError: (err) => toast.error(err.message),
+  });
   const bulkPullMutation = trpc.creditBureau.bulkPullCredit.useMutation({
     onSuccess: (res) => {
       setBulkPullResult({ queued: res.queued, skipped: res.skipped, failed: res.failed, results: res.results });
@@ -205,6 +216,11 @@ export default function Deals() {
           <Button variant="outline" size="sm" onClick={() => { setBulkPullOpen(true); setBulkPullResult(null); }}>
             <CreditCard className="w-4 h-4 mr-1.5" /> Bulk Credit Pull
           </Button>
+          {selectedRows.size > 0 && (
+            <Button variant="outline" size="sm" className="border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => { setBulkKycOpen(true); setBulkKycResult(null); }}>
+              <UserCheck className="w-4 h-4 mr-1.5" /> Initiate KYC ({selectedRows.size})
+            </Button>
+          )}
           <Button onClick={() => navigate("/deals/new")}>
             <Plus className="w-4 h-4 mr-2" /> New Deal
           </Button>
@@ -379,12 +395,42 @@ export default function Deals() {
         </div>
       ) : (
         <div className="space-y-2">
+          {/* Select-all row */}
+          {deals.length > 0 && (
+            <div className="flex items-center gap-2 px-1 pb-1">
+              <Checkbox
+                id="select-all-deals"
+                checked={selectedRows.size === deals.length && deals.length > 0}
+                onCheckedChange={(checked) => {
+                  if (checked) setSelectedRows(new Set(deals.map(d => d.id)));
+                  else setSelectedRows(new Set());
+                }}
+              />
+              <label htmlFor="select-all-deals" className="text-xs text-muted-foreground cursor-pointer select-none">
+                {selectedRows.size > 0 ? `${selectedRows.size} selected` : "Select all for bulk actions"}
+              </label>
+            </div>
+          )}
           {deals.map(deal => (
-            <button
+            <div
               key={deal.id}
-              onClick={() => navigate(`/deals/${deal.id}`)}
-              className="w-full text-left border rounded-lg p-4 hover:shadow-sm hover:border-primary/30 transition-all bg-card"
+              className={`w-full text-left border rounded-lg p-4 hover:shadow-sm hover:border-primary/30 transition-all bg-card flex items-center gap-3 ${selectedRows.has(deal.id) ? "border-violet-400 bg-violet-50/30 dark:bg-violet-900/10" : ""}`}
             >
+              <Checkbox
+                checked={selectedRows.has(deal.id)}
+                onCheckedChange={(checked) => {
+                  setSelectedRows(prev => {
+                    const next = new Set(prev);
+                    if (checked) next.add(deal.id); else next.delete(deal.id);
+                    return next;
+                  });
+                }}
+                onClick={(e) => e.stopPropagation()}
+              />
+              <button
+                className="flex-1 text-left"
+                onClick={() => navigate(`/deals/${deal.id}`)}
+              >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4 flex-1 min-w-0">
                   <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
@@ -472,7 +518,8 @@ export default function Deals() {
                   <ChevronRight className="w-4 h-4 text-muted-foreground" />
                 </div>
               </div>
-            </button>
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -546,6 +593,63 @@ export default function Deals() {
       {selectedDealId && (
         <FloatingCopilot dealId={selectedDealId} onClose={() => setSelectedDealId(null)} />
       )}
+
+      {/* Bulk KYC Initiation Dialog */}
+      <Dialog open={bulkKycOpen} onOpenChange={(o) => { setBulkKycOpen(o); if (!o) setBulkKycResult(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserCheck className="w-5 h-5 text-violet-600" /> Bulk KYC Initiation
+            </DialogTitle>
+          </DialogHeader>
+          {bulkKycResult ? (
+            <div className="py-2">
+              <div className="flex gap-3 mb-3 text-sm">
+                <span className="text-emerald-600 font-medium">{bulkKycResult.initiated} initiated</span>
+                {bulkKycResult.skipped > 0 && <span className="text-amber-600 font-medium">{bulkKycResult.skipped} skipped</span>}
+                {bulkKycResult.failed > 0 && <span className="text-red-600 font-medium">{bulkKycResult.failed} failed</span>}
+              </div>
+              <div className="space-y-1 max-h-48 overflow-y-auto">
+                {bulkKycResult.results.map((r, i) => (
+                  <div key={i} className="flex items-center justify-between text-xs py-1 border-b last:border-0">
+                    <span className="text-muted-foreground">Deal #{r.dealId}</span>
+                    <span className={r.status === "initiated" ? "text-emerald-600" : r.status === "skipped" ? "text-amber-600" : "text-red-600"}>
+                      {r.status}{r.reason ? ` — ${r.reason}` : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <DialogFooter className="mt-4">
+                <Button onClick={() => { setBulkKycOpen(false); setBulkKycResult(null); }}>Done</Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">
+                Initiate KYC verification for <span className="font-semibold text-foreground">{selectedRows.size} selected deal{selectedRows.size !== 1 ? "s" : ""}</span>.
+                Deals with an existing pending or approved verification will be skipped automatically.
+              </p>
+              <div className="rounded-md bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800 p-3 text-xs text-violet-700 dark:text-violet-300">
+                <strong>Note:</strong> Each verification will be initiated with the Persona simulation provider. You can review and update individual verifications from the deal's KYC tab.
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setBulkKycOpen(false)}>Cancel</Button>
+                <Button
+                  className="bg-violet-600 hover:bg-violet-700"
+                  disabled={bulkKycMutation.isPending}
+                  onClick={() => bulkKycMutation.mutate({
+                    tenantId,
+                    dealIds: Array.from(selectedRows),
+                    verificationType: "identity",
+                  })}
+                >
+                  {bulkKycMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Initiating...</> : "Start Bulk KYC"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Bulk Credit Pull Dialog */}
       <Dialog open={bulkPullOpen} onOpenChange={(o) => { setBulkPullOpen(o); if (!o) setBulkPullResult(null); }}>
