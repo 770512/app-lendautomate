@@ -359,9 +359,20 @@ Help draft professional borrower communications when requested.`;
         )
         .limit(1);
 
-      if (!rows.length) return { conversation: null };
-
+      if (!rows.length) return { conversation: null, assignedLoEmail: null };
       const row = rows[0];
+      // Resolve assignedLoEmail via loan → deal → assignedLO → users.email for the LO email preview hint
+      let assignedLoEmail: string | null = null;
+      try {
+        const [ln] = await db.select({ dealId: loans.dealId }).from(loans).where(eq(loans.id, input.loanId)).limit(1);
+        if (ln?.dealId) {
+          const [dr] = await db.select({ assignedLO: deals.assignedLO }).from(deals).where(eq(deals.id, ln.dealId)).limit(1);
+          if (dr?.assignedLO) {
+            const [ur] = await db.select({ email: users.email }).from(users).where(eq(users.id, dr.assignedLO)).limit(1);
+            if (ur) assignedLoEmail = ur.email;
+          }
+        }
+      } catch { /* non-fatal */ }
       return {
         conversation: {
           id: row.id,
@@ -371,6 +382,7 @@ Help draft professional borrower communications when requested.`;
           tags: (row.tags as string[] | null) ?? [],
           updatedAt: row.updatedAt,
         },
+        assignedLoEmail,
       };
     }),
   /**

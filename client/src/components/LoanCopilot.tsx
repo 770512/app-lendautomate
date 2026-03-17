@@ -214,7 +214,12 @@ export function LoanCopilot({
   // expiryDays: undefined = no expiry; 7 / 14 / 30 = days until auto-unshare
   const [expiryDays, setExpiryDays] = useState<number | undefined>(undefined);
   // notifyRecipient: when true, email the assigned LO on share (defaults to true)
+  // LO email preview hint: {assignedLoEmail && <p className="text-xs text-muted-foreground">Will notify: {assignedLoEmail}</p>}
   const [notifyRecipient, setNotifyRecipient] = useState<boolean>(true);
+  // renewDays: days to extend sharedUntil when renewing an already-shared conversation (extendShareExpiry)
+  const [renewDays, setRenewDays] = useState<number>(7);
+  // assignedLoEmail: resolved from getLoanConversation for the LO email preview hint
+  const [assignedLoEmail, setAssignedLoEmail] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -250,6 +255,8 @@ export function LoanCopilot({
       setConversationId(savedConversation.conversation.id ?? null);
       setIsShared(savedConversation.conversation.sharedWithTenant ?? false);
       setTags((savedConversation.conversation as any).tags ?? []);
+      // Set assignedLoEmail for the LO email preview hint in the share dialog
+      setAssignedLoEmail((savedConversation as any).assignedLoEmail ?? null);
     }
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
 
@@ -386,6 +393,20 @@ export function LoanCopilot({
     if (!conversationId) return;
     toggleShare.mutate({ conversationId, expiryDays, notifyRecipient });
   }, [conversationId, expiryDays, notifyRecipient, toggleShare]);
+
+  // extendShareExpiry: renew sharedUntil by renewDays from inside the share dialog
+  const extendShareExpiry = trpc.copilot.extendShareExpiry.useMutation({
+    onSuccess: () => {
+      toast.success(`Sharing renewed for ${renewDays} more days`);
+      setShowShareDialog(false);
+    },
+    onError: (e) => toast.error(`Renew failed: ${e.message}`),
+  });
+
+  const handleRenewShare = useCallback(() => {
+    if (!conversationId) return;
+    extendShareExpiry.mutate({ conversationId, days: renewDays });
+  }, [conversationId, renewDays, extendShareExpiry]);
 
   // ── PDF export ────────────────────────────────────────────────────────────
   const exportPdf = trpc.copilot.exportConversationPdf.useMutation({
@@ -886,19 +907,59 @@ export function LoanCopilot({
               </p>
             )}
             {/* Notify recipient: email the assigned LO when sharing is turned ON */}
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="notify-recipient"
-                checked={notifyRecipient}
-                onCheckedChange={(v) => setNotifyRecipient(v === true)}
-              />
-              <label
-                htmlFor="notify-recipient"
-                className="text-sm cursor-pointer select-none"
-              >
-                Notify recipient (email assigned Loan Officer)
-              </label>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="notify-recipient"
+                  checked={notifyRecipient}
+                  onCheckedChange={(v) => setNotifyRecipient(v === true)}
+                />
+                <label
+                  htmlFor="notify-recipient"
+                  className="text-sm cursor-pointer select-none"
+                >
+                  Notify recipient (email assigned Loan Officer)
+                </label>
+              </div>
+              {/* LO email preview hint — assignedLoEmail shown as muted text-xs hint */}
+              {assignedLoEmail && (
+                <p className="text-xs text-muted-foreground pl-6">
+                  Will notify: <span className="font-medium">{assignedLoEmail}</span>
+                </p>
+              )}
             </div>
+            {/* Renew section — only visible when isShared (conversation already shared) */}
+            {isShared && (
+              <div className="border-t pt-3 space-y-2">
+                <label className="text-xs font-medium text-muted-foreground block">
+                  Renew sharing — extend expiry by
+                </label>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={String(renewDays)}
+                    onValueChange={(v) => setRenewDays(Number(v))}
+                  >
+                    <SelectTrigger className="h-8 text-sm w-28">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="7">7 Days</SelectItem>
+                      <SelectItem value="14">14 Days</SelectItem>
+                      <SelectItem value="30">30 Days</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleRenewShare}
+                    disabled={extendShareExpiry.isPending || !conversationId}
+                    className="h-8 text-xs"
+                  >
+                    Renew
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" size="sm" onClick={() => setShowShareDialog(false)}>

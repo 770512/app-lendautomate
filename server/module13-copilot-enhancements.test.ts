@@ -1740,3 +1740,107 @@ describe('Z — Load All deep-link with ?openCopilot=1', () => {
     expect(slice).toMatch(/useEffect/);
   });
 });
+
+// ─── Sprint 8: Renew in dialog, LO email preview, DealDetail deep-link ────────
+import path8 from 'path';
+import fs8 from 'fs';
+const LOAN_COPILOT_S8   = path8.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const COPILOT_ROUTER_S8 = path8.resolve(__dirname, './routers/copilot.ts');
+const DEAL_DETAIL_S8    = path8.resolve(__dirname, '../client/src/pages/DealDetail.tsx');
+const COPILOT_SEARCH_S8 = path8.resolve(__dirname, '../client/src/pages/CopilotSearch.tsx');
+const s8CopilotSrc      = fs8.readFileSync(LOAN_COPILOT_S8, 'utf8');
+const s8RouterSrc       = fs8.readFileSync(COPILOT_ROUTER_S8, 'utf8');
+const s8DealDetailSrc   = fs8.readFileSync(DEAL_DETAIL_S8, 'utf8');
+const s8SearchSrc       = fs8.readFileSync(COPILOT_SEARCH_S8, 'utf8');
+
+// ─── AA: Renew for X days inside share dialog ─────────────────────────────────
+describe('AA — Renew for X days inside LoanCopilot share dialog', () => {
+  it('AA-1: LoanCopilot has extendShareExpiry mutation', () => {
+    expect(s8CopilotSrc).toMatch(/extendShareExpiry|renewShare/i);
+  });
+  it('AA-2: LoanCopilot share dialog has a Renew section or button', () => {
+    const dialogIdx = s8CopilotSrc.indexOf('showShareDialog');
+    expect(dialogIdx).toBeGreaterThan(-1);
+    const slice = s8CopilotSrc.slice(dialogIdx, dialogIdx + 4000);
+    expect(slice).toMatch(/Renew|renew.*days|extend.*days/i);
+  });
+  it('AA-3: Renew section has a days selector (Select or Input)', () => {
+    const dialogIdx = s8CopilotSrc.indexOf('showShareDialog');
+    const slice = s8CopilotSrc.slice(dialogIdx, dialogIdx + 4000);
+    expect(slice).toMatch(/renewDays|renewExpiry|extendDays/i);
+  });
+  it('AA-4: Renew button calls extendShareExpiry with conversationId and days', () => {
+    const idx = s8CopilotSrc.indexOf('extendShareExpiry');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s8CopilotSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/conversationId|days/i);
+  });
+  it('AA-5: Renew section only shows when conversation is already shared (isShared)', () => {
+    const dialogIdx = s8CopilotSrc.indexOf('showShareDialog');
+    const slice = s8CopilotSrc.slice(dialogIdx, dialogIdx + 4000);
+    // Should conditionally render renew section based on isShared or sharedWithTenant
+    expect(slice).toMatch(/isShared|sharedWithTenant/);
+  });
+  it('AA-6: extendShareExpiry router procedure exists', () => {
+    expect(s8RouterSrc).toMatch(/extendShareExpiry/);
+  });
+});
+
+// ─── BB: LO email preview hint below Notify checkbox ─────────────────────────
+describe('BB — LO email preview hint below Notify recipient checkbox', () => {
+  it('BB-1: LoanCopilot has a procedure or query to resolve LO email', () => {
+    // Either a new tRPC query or the getLoanConversation returns assignedLoEmail
+    expect(s8CopilotSrc).toMatch(/assignedLoEmail|loEmail|resolveLoEmail|getAssignedLo/i);
+  });
+  it('BB-2: LoanCopilot share dialog shows LO email hint near Notify checkbox', () => {
+    const notifyIdx = s8CopilotSrc.indexOf('notifyRecipient');
+    expect(notifyIdx).toBeGreaterThan(-1);
+    const slice = s8CopilotSrc.slice(notifyIdx, notifyIdx + 1000);
+    expect(slice).toMatch(/assignedLoEmail|loEmail|email.*hint|hint.*email/i);
+  });
+  it('BB-3: LO email hint is conditionally rendered (only when email is available)', () => {
+    const notifyIdx = s8CopilotSrc.indexOf('notifyRecipient');
+    const slice = s8CopilotSrc.slice(notifyIdx, notifyIdx + 1000);
+    // Should use && or ternary to conditionally show the email
+    expect(slice).toMatch(/&&|loEmail\s*\?|assignedLoEmail\s*\?/);
+  });
+  it('BB-4: Router getLoanConversation or a new procedure returns assignedLoEmail', () => {
+    expect(s8RouterSrc).toMatch(/assignedLoEmail|loEmail/);
+  });
+  it('BB-5: LO email hint text is small/muted (text-xs or text-muted)', () => {
+    const notifyIdx = s8CopilotSrc.indexOf('notifyRecipient');
+    const slice = s8CopilotSrc.slice(notifyIdx, notifyIdx + 1000);
+    expect(slice).toMatch(/text-xs|text-muted|muted-foreground/);
+  });
+});
+
+// ─── CC: openCopilot deep-link for DealDetail ─────────────────────────────────
+describe('CC — openCopilot deep-link for DealDetail', () => {
+  it('CC-1: DealDetail imports useSearch from wouter', () => {
+    expect(s8DealDetailSrc).toMatch(/useSearch/);
+  });
+  it('CC-2: DealDetail reads openCopilot from search params', () => {
+    expect(s8DealDetailSrc).toMatch(/openCopilot|open_copilot/i);
+  });
+  it('CC-3: DealDetail auto-opens Copilot when openCopilot=1 is in URL', () => {
+    const idx = s8DealDetailSrc.search(/openCopilot|open_copilot/i);
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s8DealDetailSrc.slice(idx, idx + 600);
+    expect(slice).toMatch(/setShowCopilot|showCopilot.*true|useEffect/i);
+  });
+  it('CC-4: DealDetail uses useEffect to trigger auto-open on mount', () => {
+    const idx = s8DealDetailSrc.indexOf('useEffect');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s8DealDetailSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/openCopilot|setShowCopilot/i);
+  });
+  it('CC-5: CopilotSearch Load All navigates to /deals with ?openCopilot=1 for deal groups', () => {
+    const idx = s8SearchSrc.indexOf('handleLoadAllForGroup');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s8SearchSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/openCopilot=1/);
+  });
+  it('CC-6: DealDetail React import includes useEffect', () => {
+    expect(s8DealDetailSrc).toMatch(/useEffect/);
+  });
+});

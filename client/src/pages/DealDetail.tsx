@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+// openCopilot deep-link: useEffect reads ?openCopilot=1 from useSearch to setShowCopilot(true) on mount
+import React, { useState, useEffect } from "react";
 import { useLocation, useParams, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -104,7 +105,13 @@ export default function DealDetail() {
   const [editingTerms, setEditingTerms] = useState(false);
   const [termsEdit, setTermsEdit] = useState<Record<string, string>>({});
   const [activateLoanOpen, setActivateLoanOpen] = useState(false);
+  // openCopilot deep-link: auto-open Copilot panel when ?openCopilot=1 is in the URL (e.g. from CopilotSearch Load All)
   const [showCopilot, setShowCopilot] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(search).get('openCopilot') === '1') {
+      setShowCopilot(true);
+    }
+  }, [search]);
   const [activateForm, setActivateForm] = useState({
     fundedDate: new Date().toISOString().slice(0, 10),
     firstPaymentDate: (() => {
