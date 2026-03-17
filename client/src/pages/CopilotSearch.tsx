@@ -56,6 +56,7 @@ type ConversationResult = {
   isOwn: boolean;
   turnCount: number;
   updatedAt?: Date | string | null;
+  isPinned?: boolean;
 };
 
 type GroupedResults = {
@@ -119,6 +120,29 @@ export default function CopilotSearch() {
   // Derive tenantId from auth context for bulk share
   const { data: meData } = trpc.auth.me.useQuery();
   const tenantId = (meData as any)?.tenantId ?? "";
+
+  // bulkPin: shown in toolbar when selectedIds.size > 0 — renders Pin selected Button
+  const [bulkPinMode, setBulkPinMode] = useState<boolean>(true); // true = pin, false = unpin
+
+  const bulkPinMutation = trpc.copilot.bulkPinConversations.useMutation({
+    onSuccess: (result) => {
+      toast.success(
+        `${result.count} conversation${result.count !== 1 ? 's' : ''} ${result.pinned ? 'pinned' : 'unpinned'}`
+      );
+      setSelectedIds(new Set());
+      refetch();
+    },
+    onError: (err) => toast.error(err.message ?? 'Failed to update pin status'),
+  });
+
+  const handleBulkPin = (pin: boolean) => {
+    if (selectedIds.size === 0) return;
+    setBulkPinMode(pin);
+    bulkPinMutation.mutate({
+      conversationIds: Array.from(selectedIds),
+      pin,
+    });
+  };
 
   const bulkShareMutation = trpc.copilot.bulkShareConversations.useMutation({
     onSuccess: (result) => {
@@ -259,6 +283,11 @@ export default function CopilotSearch() {
         (max, c) => Math.max(max, c.updatedAt ? new Date(c.updatedAt as string).getTime() : 0),
         0
       );
+      // isPinned: float groups with at least one pinned conversation to the top
+      const aPinned = a.conversations.some((c) => c.isPinned);
+      const bPinned = b.conversations.some((c) => c.isPinned);
+      if (aPinned && !bPinned) return -1;
+      if (!aPinned && bPinned) return 1;
       return bLatest - aLatest;
     });
     return groups;
@@ -521,6 +550,28 @@ export default function CopilotSearch() {
                 >
                   <X className="w-3 h-3" />
                   Unshare
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs gap-1 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30"
+                  disabled={bulkPinMutation.isPending}
+                  onClick={() => handleBulkPin(true)}
+                  title="Pin selected conversations"
+                >
+                  <Pin className="w-3 h-3" />
+                  Pin selected
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  disabled={bulkPinMutation.isPending}
+                  onClick={() => handleBulkPin(false)}
+                  title="Unpin selected conversations"
+                >
+                  <Pin className="w-3 h-3" />
+                  Unpin selected
                 </Button>
                 <Button
                   size="sm"

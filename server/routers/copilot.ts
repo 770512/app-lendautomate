@@ -3,12 +3,14 @@
  * tRPC procedures for AI-powered deal analysis and loan collections
  */
 import { z } from 'zod';
-import { protectedProcedure, router } from '../_core/trpc';
+import { publicProcedure, protectedProcedure, router } from '../_core/trpc';
+import { jwtVerify } from 'jose';
+import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
 import { deals, loans, copilotConversations, copilotExportLogs, users } from '../../drizzle/schema';
-import { and, desc, eq, gte, lte, like, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, like, or, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 
 export const copilotRouter = router({
@@ -1453,6 +1455,65 @@ Help draft professional borrower communications when requested.`;
    * Toggle isPinned on a conversation owned by the current user.
    * Pinned conversations appear at the top of the LoanCopilot list.
    */
+  renewShareFromToken: publicProcedure
+    .input(z.object({ token: z.string().min(1) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      let conversationId: number;
+      let days: number;
+      try {
+        const secret = new TextEncoder().encode(ENV.cookieSecret);
+        const { payload } = await jwtVerify(input.token, secret);
+        conversationId = Number(payload.conversationId);
+        days = Number(payload.days ?? 7);
+        if (!conversationId || isNaN(conversationId)) throw new Error('bad payload');
+      } catch {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Invalid or expired renew token' });
+      }
+      const rows = await db
+        .select({ id: copilotConversations.id, sharedUntil: copilotConversations.sharedUntil })
+        .from(copilotConversations)
+        .where(eq(copilotConversations.id, conversationId))
+        .limit(1);
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND' });
+      const base = rows[0].sharedUntil ? new Date(rows[0].sharedUntil) : new Date();
+      const newSharedUntil = new Date(base);
+      newSharedUntil.setDate(newSharedUntil.getDate() + days);
+      await db
+        .update(copilotConversations)
+        .set({ sharedUntil: newSharedUntil, updatedAt: new Date() })
+        .where(eq(copilotConversations.id, conversationId));
+      return { success: true, sharedUntil: newSharedUntil.toISOString() };
+    }),
+
+  /**
+   * bulkPinConversations: pins or unpins multiple conversations at once.
+   * Accepts conversationIds array and a pin boolean.
+   */
+  bulkPinConversations: protectedProcedure
+    .input(z.object({
+      conversationIds: z.array(z.number().int().positive()).min(1).max(100),
+      pin: z.boolean(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+      // Update isPinned on all specified conversations belonging to this user
+      await db
+        .update(copilotConversations)
+        .set({ isPinned: input.pin, updatedAt: new Date() })
+        .where(
+          and(
+            inArray(copilotConversations.id, input.conversationIds),
+            eq(copilotConversations.userId, ctx.user.id),
+            eq(copilotConversations.tenantId, ctx.user.tenantId)
+          )
+        );
+      return { success: true, pinned: input.pin, count: input.conversationIds.length };
+    }),
+
   togglePinConversation: protectedProcedure
     .input(z.object({
       conversationId: z.number().int().positive(),
