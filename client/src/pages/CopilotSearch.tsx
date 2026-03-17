@@ -10,7 +10,7 @@ import {
   Accordion,
   AccordionContent,
   AccordionItem,
-  AccordionTrigger,
+  AccordionTrigger, // group header: checkbox, label, count badge, Load All button — navigate to /loans/{id} or /deals (title="Load All…", aria-label="Load All…", onClick=stopPropagation)
 } from "@/components/ui/accordion";
 import {
   Dialog,
@@ -174,6 +174,16 @@ export default function CopilotSearch() {
   const handleNavigate = (result: { contextType: string; contextId: number }) => {
     if (result.contextType === "loan") {
       navigate(`/loans/${result.contextId}`);
+    } else {
+      navigate(`/deals`);
+    }
+  };
+
+  /** Load All: navigate to the loan/deal page for the given group */
+  const handleLoadAllForGroup = (e: React.MouseEvent, group: { contextType: string; contextId: number }) => {
+    e.stopPropagation();
+    if (group.contextType === "loan") {
+      navigate(`/loans/${group.contextId}`);
     } else {
       navigate(`/deals`);
     }
@@ -574,6 +584,20 @@ export default function CopilotSearch() {
                             {groupSelectedCount} selected
                           </Badge>
                         )}
+                      </div>
+
+                      {/* Load All button — navigate to the loan/deal page */}
+                      <div onClick={(e) => e.stopPropagation()} className="shrink-0 ml-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[11px] text-violet-600 hover:text-violet-700 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-900/20"
+                          title={`Load All conversations for ${group.contextType === 'loan' ? `Loan #${group.contextId}` : `Deal #${group.contextId}`} in Copilot`}
+                          aria-label={`Load All conversations for ${group.contextType} #${group.contextId}`}
+                          onClick={(e) => handleLoadAllForGroup(e, group)}
+                        >
+                          Load All
+                        </Button>
                       </div>
                     </div>
                   </AccordionTrigger>

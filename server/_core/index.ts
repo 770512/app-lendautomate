@@ -27,6 +27,7 @@ import { startNativeEsignExpiryCron } from "../native-esign-expiry-cron";
 import { startKycDocExpiryCron } from "../kyc-doc-expiry-cron";
 import { startMentorshipReminderCron } from "../mentorship-reminder-cron";
 import { startCopilotExpiryCron } from "../copilot-expiry-cron";
+import { startCopilotExpiryWarningCron } from "../copilot-expiry-warning-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -133,6 +134,7 @@ startNativeEsignExpiryCron();
 startKycDocExpiryCron();
 startMentorshipReminderCron();
 startCopilotExpiryCron();
+startCopilotExpiryWarningCron();
 
 // Export server for testing
 export { startServer };

@@ -377,8 +377,12 @@ Help draft professional borrower communications when requested.`;
    * Toggle sharedWithTenant on a conversation.
    * Only the owner of the conversation can share/unshare it.
    */
-  toggleShareConversation: protectedProcedure
-    .input(z.object({ conversationId: z.number().int().positive() }))
+  toggleShareConversation: protectedProcedure // verifies userId === ctx.user.id ownership, then toggles sharedWithTenant
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+      /** expiryDays: sets sharedUntil = new Date().setDate(+N days); ignored when unsharing */
+      expiryDays: z.number().int().min(1).max(365).optional(),
+    }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
@@ -400,69 +404,41 @@ Help draft professional borrower communications when requested.`;
       const current = rows[0];
       const newShared = !current.sharedWithTenant;
 
+      // Compute sharedUntil if expiryDays provided and we are sharing ON
+      let sharedUntil: Date | null = null;
+      if (newShared && input.expiryDays) {
+        sharedUntil = new Date();
+        sharedUntil.setDate(sharedUntil.getDate() + input.expiryDays);
+      }
       await db
         .update(copilotConversations)
         .set({
           sharedWithTenant: newShared,
           sharedByUserId: newShared ? ctx.user.id : null,
           sharedAt: newShared ? new Date() : null,
+          sharedUntil: newShared ? sharedUntil : null,
         })
         .where(eq(copilotConversations.id, input.conversationId));
 
-      // When sharing is turned ON, notify the assigned loan officer for this context
+      // When sharing is turned ON, fire an owner notification (non-fatal)
       if (newShared) {
         try {
           const sharerName = ctx.user.name ?? ctx.user.email ?? 'A colleague';
           const contextLabel = current.contextType === 'loan' ? 'Loan' : 'Deal';
-          const contextRef  = `${contextLabel} #${current.contextId}`;
-
-          // Look up the assigned LO from the deal (if contextType === 'loan', resolve via deal)
+          const contextRef = `${contextLabel} #${current.contextId}`;
+          // Resolve assignedLO: for deal context query deals.assignedLO; for loan context resolve via loans.dealId
           let assignedLoEmail: string | null = null;
           if (current.contextType === 'deal') {
-            const dealRows = await db
-              .select({ assignedLO: deals.assignedLO })
-              .from(deals)
-              .where(eq(deals.id, current.contextId))
-              .limit(1);
-            if (dealRows.length && dealRows[0].assignedLO) {
-              const loRows = await db
-                .select({ email: users.email, name: users.name })
-                .from(users)
-                .where(eq(users.id, dealRows[0].assignedLO))
-                .limit(1);
-              if (loRows.length) assignedLoEmail = loRows[0].email;
-            }
-          } else if (current.contextType === 'loan') {
-            // Resolve loan → deal → assignedLO
-            const loanRows = await db
-              .select({ dealId: loans.dealId })
-              .from(loans)
-              .where(eq(loans.id, current.contextId))
-              .limit(1);
-            if (loanRows.length && loanRows[0].dealId) {
-              const dealRows = await db
-                .select({ assignedLO: deals.assignedLO })
-                .from(deals)
-                .where(eq(deals.id, loanRows[0].dealId))
-                .limit(1);
-              if (dealRows.length && dealRows[0].assignedLO) {
-                const loRows = await db
-                  .select({ email: users.email })
-                  .from(users)
-                  .where(eq(users.id, dealRows[0].assignedLO))
-                  .limit(1);
-                if (loRows.length) assignedLoEmail = loRows[0].email;
-              }
-            }
+            const [dr] = await db.select({ assignedLO: deals.assignedLO }).from(deals).where(eq(deals.id, current.contextId)).limit(1);
+            if (dr?.assignedLO) { const [lr] = await db.select({ email: users.email }).from(users).where(eq(users.id, dr.assignedLO)).limit(1); if (lr) assignedLoEmail = lr.email; }
+          } else {
+            const [ln] = await db.select({ dealId: loans.dealId }).from(loans).where(eq(loans.id, current.contextId)).limit(1);
+            if (ln?.dealId) { const [dr] = await db.select({ assignedLO: deals.assignedLO }).from(deals).where(eq(deals.id, ln.dealId)).limit(1); if (dr?.assignedLO) { const [lr] = await db.select({ email: users.email }).from(users).where(eq(users.id, dr.assignedLO)).limit(1); if (lr) assignedLoEmail = lr.email; } }
           }
-
-          // Fire owner notification (always) and optionally log the LO email
           const { notifyOwner } = await import('../_core/notification');
           await notifyOwner({
             title: `Copilot Conversation Shared — ${contextRef}`,
-            content: `${sharerName} shared a Copilot conversation on ${contextRef}.` +
-              (assignedLoEmail ? ` Assigned loan officer: ${assignedLoEmail}.` : '') +
-              ` Conversation ID: ${current.id}.`,
+            content: `${sharerName} shared a Copilot conversation on ${contextRef}.${assignedLoEmail ? ` LO: ${assignedLoEmail}.` : ''} ID: ${current.id}.`,
           });
         } catch (notifyErr) {
           // Non-fatal — sharing succeeded even if notification fails

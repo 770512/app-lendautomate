@@ -1483,3 +1483,140 @@ describe('T — Shared conversation expiry: Loans list expiry badge', () => {
     expect(slice).toMatch(/sharedUntil/);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SPRINT 6 TESTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+import path6 from 'path';
+import fs6 from 'fs';
+
+const COPILOT_SEARCH_S6 = path6.resolve(__dirname, '../client/src/pages/CopilotSearch.tsx');
+const LOAN_COPILOT_S6   = path6.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const COPILOT_ROUTER_S6 = path6.resolve(__dirname, './routers/copilot.ts');
+const CRON_DIR_S6       = path6.resolve(__dirname, '.');
+const INDEX_S6          = path6.resolve(__dirname, './_core/index.ts');
+
+const s6SearchSrc  = fs6.readFileSync(COPILOT_SEARCH_S6, 'utf8');
+const s6CopilotSrc = fs6.readFileSync(LOAN_COPILOT_S6, 'utf8');
+const s6RouterSrc  = fs6.readFileSync(COPILOT_ROUTER_S6, 'utf8');
+const s6IndexSrc   = fs6.readFileSync(INDEX_S6, 'utf8');
+
+// ─── U: Expiry picker in Share dialog ────────────────────────────────────────
+describe('U — Expiry picker in Share dialog (LoanCopilot)', () => {
+  it('U-1: LoanCopilot imports Select component', () => {
+    expect(s6CopilotSrc).toMatch(/Select|select/);
+  });
+  it('U-2: LoanCopilot has expiryDays state', () => {
+    expect(s6CopilotSrc).toMatch(/expiryDays|shareExpiry|expiry.*Days/i);
+  });
+  it('U-3: LoanCopilot renders expiry options (7, 14, 30 days)', () => {
+    expect(s6CopilotSrc).toMatch(/7.*day|14.*day|30.*day|7 Days|14 Days|30 Days/i);
+  });
+  it('U-4: LoanCopilot passes expiryDays to share mutation', () => {
+    const shareIdx = s6CopilotSrc.indexOf('bulkShareConversations');
+    if (shareIdx === -1) {
+      const toggleIdx = s6CopilotSrc.indexOf('toggleShareConversation');
+      expect(toggleIdx).toBeGreaterThan(-1);
+      const slice = s6CopilotSrc.slice(toggleIdx, toggleIdx + 1000);
+      expect(slice).toMatch(/expiryDays|expiry/i);
+    } else {
+      const slice = s6CopilotSrc.slice(shareIdx, shareIdx + 1000);
+      expect(slice).toMatch(/expiryDays|expiry/i);
+    }
+  });
+  it('U-5: LoanCopilot has "No expiry" option', () => {
+    expect(s6CopilotSrc).toMatch(/No expiry|no.*expiry|none.*expiry|expiry.*none/i);
+  });
+  it('U-6: toggleShareConversation or bulkShare accepts optional expiryDays in router', () => {
+    expect(s6RouterSrc).toMatch(/expiryDays/);
+  });
+  it('U-7: Router sets sharedUntil from expiryDays when sharing', () => {
+    const idx = s6RouterSrc.indexOf('expiryDays');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s6RouterSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/sharedUntil|setDate|addDays/);
+  });
+  it('U-8: LoanCopilot has a share dialog or popover for expiry selection', () => {
+    expect(s6CopilotSrc).toMatch(/Dialog|Popover|DropdownMenu|showShareDialog|shareDialogOpen/i);
+  });
+});
+
+// ─── V: Expiry warning notification cron ─────────────────────────────────────
+describe('V — Expiry warning notification cron (24h before expiry)', () => {
+  it('V-1: copilot-expiry-warning-cron.ts exists', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    expect(fs6.existsSync(cronPath)).toBe(true);
+  });
+  it('V-2: Warning cron queries conversations expiring within 24 hours', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    const src = fs6.readFileSync(cronPath, 'utf8');
+    expect(src).toMatch(/24.*hour|hours.*24|86400|24h|1.*day.*ahead|warning/i);
+  });
+  it('V-3: Warning cron calls notifyOwner', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    const src = fs6.readFileSync(cronPath, 'utf8');
+    expect(src).toMatch(/notifyOwner/);
+  });
+  it('V-4: Warning cron has a startCopilotExpiryWarningCron export', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    const src = fs6.readFileSync(cronPath, 'utf8');
+    expect(src).toMatch(/export.*startCopilotExpiryWarningCron|export.*function.*startCopilotExpiryWarning/);
+  });
+  it('V-5: Warning cron is registered in server index.ts', () => {
+    expect(s6IndexSrc).toMatch(/copilot.*expiry.*warning|expiryWarning.*cron|startCopilotExpiryWarning/i);
+  });
+  it('V-6: Warning cron tracks already-warned conversations to avoid duplicate notifications', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    const src = fs6.readFileSync(cronPath, 'utf8');
+    expect(src).toMatch(/warned|notified|warnedIds|Set|cache|alreadyWarned/i);
+  });
+  it('V-7: Warning cron includes conversation title or context in notification', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    const src = fs6.readFileSync(cronPath, 'utf8');
+    expect(src).toMatch(/title|contextId|contextType|Loan|Deal|conversation/i);
+  });
+  it('V-8: Warning cron runs on a schedule (cron.schedule)', () => {
+    const cronPath = path6.join(CRON_DIR_S6, 'copilot-expiry-warning-cron.ts');
+    const src = fs6.readFileSync(cronPath, 'utf8');
+    expect(src).toMatch(/cron\.schedule/);
+  });
+});
+
+// ─── W: Group-level Load All button in CopilotSearch ─────────────────────────
+describe('W — Group-level Load All button in CopilotSearch', () => {
+  it('W-1: CopilotSearch has a Load All or Open All button in the group header', () => {
+    expect(s6SearchSrc).toMatch(/Load All|Open All|loadAll|openAll|Load all|Open all/);
+  });
+  it('W-2: Load All button navigates to the loan or deal page', () => {
+    const idx = s6SearchSrc.indexOf('Load All') !== -1
+      ? s6SearchSrc.indexOf('Load All')
+      : s6SearchSrc.indexOf('loadAll');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s6SearchSrc.slice(Math.max(0, idx - 200), idx + 500);
+    expect(slice).toMatch(/navigate|handleNavigate|\/loans\//);
+  });
+  it('W-3: Load All button is inside the AccordionTrigger or group header area', () => {
+    const triggerIdx = s6SearchSrc.indexOf('AccordionTrigger');
+    expect(triggerIdx).toBeGreaterThan(-1);
+    const slice = s6SearchSrc.slice(triggerIdx, triggerIdx + 2000);
+    expect(slice).toMatch(/Load All|loadAll|Open All|openAll/);
+  });
+  it('W-4: Load All button stops accordion expand/collapse (e.stopPropagation)', () => {
+    const idx = s6SearchSrc.indexOf('Load All') !== -1
+      ? s6SearchSrc.indexOf('Load All')
+      : s6SearchSrc.indexOf('loadAll');
+    const slice = s6SearchSrc.slice(Math.max(0, idx - 300), idx + 600);
+    expect(slice).toMatch(/stopPropagation/);
+  });
+  it('W-5: CopilotSearch has a handleLoadAllForGroup or equivalent handler', () => {
+    expect(s6SearchSrc).toMatch(/handleLoadAll|loadAllForGroup|handleGroupNavigate|handleOpenGroup/i);
+  });
+  it('W-6: Load All button has a tooltip or title attribute', () => {
+    const idx = s6SearchSrc.indexOf('Load All') !== -1
+      ? s6SearchSrc.indexOf('Load All')
+      : s6SearchSrc.indexOf('loadAll');
+    const slice = s6SearchSrc.slice(Math.max(0, idx - 300), idx + 600);
+    expect(slice).toMatch(/title=|aria-label=/);
+  });
+});

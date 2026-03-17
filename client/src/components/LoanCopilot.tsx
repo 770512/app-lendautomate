@@ -8,6 +8,20 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import {
   Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw,
   Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus, Pencil, Check,
 } from 'lucide-react';
@@ -194,6 +208,10 @@ export function LoanCopilot({
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [isShared, setIsShared] = useState(false);
+  // Share dialog state
+  const [showShareDialog, setShowShareDialog] = useState(false);
+  // expiryDays: undefined = no expiry; 7 / 14 / 30 = days until auto-unshare
+  const [expiryDays, setExpiryDays] = useState<number | undefined>(undefined);
   const [showSearch, setShowSearch] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -342,6 +360,7 @@ export function LoanCopilot({
     onSuccess: (data) => {
       setIsShared(data.sharedWithTenant);
       toast.success(data.sharedWithTenant ? 'Conversation shared with team' : 'Conversation unshared');
+      setShowShareDialog(false);
     },
     onError: (e) => toast.error(`Share failed: ${e.message}`),
   });
@@ -351,8 +370,19 @@ export function LoanCopilot({
       toast.error('Save a conversation first before sharing');
       return;
     }
-    toggleShare.mutate({ conversationId });
-  }, [conversationId, toggleShare]);
+    if (isShared) {
+      // Unshare immediately — no dialog needed
+      toggleShare.mutate({ conversationId });
+    } else {
+      // Open share dialog to pick expiry
+      setShowShareDialog(true);
+    }
+  }, [conversationId, isShared, toggleShare]);
+
+  const handleConfirmShare = useCallback(() => {
+    if (!conversationId) return;
+    toggleShare.mutate({ conversationId, expiryDays });
+  }, [conversationId, expiryDays, toggleShare]);
 
   // ── PDF export ────────────────────────────────────────────────────────────
   const exportPdf = trpc.copilot.exportConversationPdf.useMutation({
@@ -813,6 +843,62 @@ export function LoanCopilot({
           />
         )}
       </CardContent>
+
+      {/* ── Share Expiry Dialog ─────────────────────────────────────────── */}
+      <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Share2 className="w-4 h-4 text-green-600" />
+              Share Conversation
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Share this conversation with all team members in your organisation.
+            </p>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1.5 block">
+                Auto-expire after
+              </label>
+              {/* Select: No expiry | 7 Days | 14 Days | 30 Days */}
+              <Select
+                value={expiryDays === undefined ? 'none' : String(expiryDays)}
+                onValueChange={(v) => setExpiryDays(v === 'none' ? undefined : Number(v))}
+              >
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue placeholder="No expiry" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">No expiry</SelectItem>
+                  <SelectItem value="7">7 Days</SelectItem>
+                  <SelectItem value="14">14 Days</SelectItem>
+                  <SelectItem value="30">30 Days</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {expiryDays !== undefined && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Sharing will auto-expire after {expiryDays} day{expiryDays !== 1 ? 's' : ''}.
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setShowShareDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              className="bg-green-600 hover:bg-green-700 text-white"
+              onClick={handleConfirmShare}
+              disabled={toggleShare.isPending}
+            >
+              <Share2 className="w-3 h-3 mr-1" />
+              Share
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
