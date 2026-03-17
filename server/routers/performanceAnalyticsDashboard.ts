@@ -494,6 +494,130 @@ export const performanceAnalyticsDashboardRouter = router({
         },
       };
     }),
+
+  // ── Export Performance Report ─────────────────────────────────────────────────────
+  // Generates a CSV string containing all officer metrics, coaching
+  // interventions, and predicted improvement scores for a given date range.
+  // The client receives the CSV as a string and triggers a browser download.
+  exportPerformanceReport: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      dateFrom: z.date().optional(),
+      dateTo:   z.date().optional(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
+
+      // ── Fetch officer metrics ─────────────────────────────────────────────────────
+      const metricsConditions: ReturnType<typeof and>[] = [
+        eq(performanceAnalytics.tenantId, input.tenantId) as any,
+      ];
+      if (input.dateFrom) metricsConditions.push(gte(performanceAnalytics.updatedAt, input.dateFrom) as any);
+      if (input.dateTo)   metricsConditions.push(lte(performanceAnalytics.updatedAt, input.dateTo) as any);
+
+      const metrics = await db
+        .select({
+          officerId:           performanceAnalytics.officerId,
+          officerName:         users.name,
+          metricType:          performanceAnalytics.metricType,
+          baseline:            performanceAnalytics.baseline,
+          current:             performanceAnalytics.current,
+          trend:               performanceAnalytics.trend,
+          predictedImprovement: performanceAnalytics.predictedImprovement,
+          interventionType:    performanceAnalytics.interventionType,
+          interventionStatus:  performanceAnalytics.interventionStatus,
+          updatedAt:           performanceAnalytics.updatedAt,
+        })
+        .from(performanceAnalytics)
+        .leftJoin(users, eq(performanceAnalytics.officerId, users.id))
+        .where(and(...metricsConditions))
+        .orderBy(asc(performanceAnalytics.officerId), asc(performanceAnalytics.metricType));
+
+      // ── Fetch coaching interventions ──────────────────────────────────────────────
+      const interventionConditions: ReturnType<typeof and>[] = [
+        eq(coachingInterventions.tenantId, input.tenantId) as any,
+      ];
+      if (input.dateFrom) interventionConditions.push(gte(coachingInterventions.createdAt, input.dateFrom) as any);
+      if (input.dateTo)   interventionConditions.push(lte(coachingInterventions.createdAt, input.dateTo) as any);
+
+      const interventions = await db
+        .select({
+          officerId:            coachingInterventions.officerId,
+          officerName:          users.name,
+          interventionType:     coachingInterventions.interventionType,
+          recommendedTraining:  coachingInterventions.recommendedTraining,
+          expectedImprovement:  coachingInterventions.expectedImprovement,
+          status:               coachingInterventions.status,
+          createdAt:            coachingInterventions.createdAt,
+        })
+        .from(coachingInterventions)
+        .leftJoin(users, eq(coachingInterventions.officerId, users.id))
+        .where(and(...interventionConditions))
+        .orderBy(asc(coachingInterventions.officerId), desc(coachingInterventions.createdAt));
+
+      // ── Build CSV ───────────────────────────────────────────────────────────────────
+      const escape = (v: unknown) => {
+        const s = v === null || v === undefined ? '' : String(v);
+        return s.includes(',') || s.includes('"') || s.includes('\n')
+          ? `"${s.replace(/"/g, '""')}"`
+          : s;
+      };
+
+      const lines: string[] = [];
+
+      // Section 1: Officer Metrics
+      lines.push('SECTION,Officer Performance Metrics');
+      lines.push('Officer ID,Officer Name,Metric Type,Baseline,Current,Trend,Predicted Improvement,Intervention Type,Intervention Status,Last Updated');
+      for (const m of metrics) {
+        lines.push([
+          escape(m.officerId),
+          escape(m.officerName ?? 'Unknown'),
+          escape(m.metricType),
+          escape(m.baseline),
+          escape(m.current),
+          escape(m.trend),
+          escape(m.predictedImprovement),
+          escape(m.interventionType),
+          escape(m.interventionStatus),
+          escape(m.updatedAt ? new Date(m.updatedAt).toISOString() : ''),
+        ].join(','));
+      }
+
+      // Section 2: Coaching Interventions
+      lines.push('');
+      lines.push('SECTION,Coaching Interventions');
+      lines.push('Officer ID,Officer Name,Intervention Type,Recommended Training,Expected Improvement (%),Status,Created At');
+      for (const i of interventions) {
+        lines.push([
+          escape(i.officerId),
+          escape(i.officerName ?? 'Unknown'),
+          escape(i.interventionType),
+          escape(i.recommendedTraining),
+          escape(i.expectedImprovement),
+          escape(i.status),
+          escape(i.createdAt ? new Date(i.createdAt).toISOString() : ''),
+        ].join(','));
+      }
+
+      const csv = lines.join('\n');
+      const generatedAt = new Date().toISOString();
+      const dateRange = [
+        input.dateFrom ? `from ${input.dateFrom.toISOString().slice(0, 10)}` : '',
+        input.dateTo   ? `to ${input.dateTo.toISOString().slice(0, 10)}`   : '',
+      ].filter(Boolean).join(' ') || 'all time';
+
+      return {
+        csv,
+        filename: `performance-report-${generatedAt.slice(0, 10)}.csv`,
+        generatedAt,
+        dateRange,
+        rowCounts: {
+          metrics:       metrics.length,
+          interventions: interventions.length,
+        },
+      };
+    }),
 });
 
 function getSuggestedActions(metricType: string): string[] {

@@ -1,6 +1,7 @@
 import { router, protectedProcedure, publicProcedure } from '../_core/trpc';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
+import { createHmac, timingSafeEqual } from 'crypto';
 import { getDb } from '../db';
 import {
   bonusPayrollBatches,
@@ -9,9 +10,33 @@ import {
   users,
   auditLog,
   payrollWebhookLog,
+  payrollWebhookSecrets,
 } from '../../drizzle/schema';
 import { eq, and, desc, gte, lte, inArray } from 'drizzle-orm';
 import { notifyOwner } from '../_core/notification';
+
+// ── HMAC helper ──────────────────────────────────────────────────────────────
+// Computes HMAC-SHA256 of the raw payload body using the stored secret.
+// Uses timingSafeEqual to prevent timing-based secret extraction attacks.
+function verifyHmacSignature(
+  rawPayload: string,
+  secret: string,
+  receivedSignature: string
+): boolean {
+  try {
+    const expected = createHmac('sha256', secret)
+      .update(rawPayload, 'utf8')
+      .digest('hex');
+    // Normalise: some providers prefix with "sha256="
+    const clean = receivedSignature.replace(/^sha256=/, '');
+    const expectedBuf = Buffer.from(expected, 'hex');
+    const receivedBuf = Buffer.from(clean, 'hex');
+    if (expectedBuf.length !== receivedBuf.length) return false;
+    return timingSafeEqual(expectedBuf, receivedBuf);
+  } catch {
+    return false;
+  }
+}
 
 // Tax calculation constants (2026 rates - simplified)
 const TAX_RATES = {
@@ -617,12 +642,58 @@ export const bonusPayoutAutomationRouter = router({
       externalTransactionId: z.string().optional(),
       eventType: z.string().default('batch.completed'),
       payload: z.record(z.unknown()).optional(),
+      // X-Signature header value forwarded by the caller (optional).
+      // When a secret is configured for this provider+tenant, this field
+      // is REQUIRED and must contain a valid HMAC-SHA256 signature.
+      signature: z.string().optional(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
 
       const now = new Date();
+
+      // ── HMAC Signature Verification ─────────────────────────────────────────
+      // Look up the active secret for this provider+tenant. If one exists,
+      // the incoming signature is mandatory and must be valid.
+      const secretRow = await db
+        .select({ secret: payrollWebhookSecrets.secret })
+        .from(payrollWebhookSecrets)
+        .where(
+          and(
+            eq(payrollWebhookSecrets.tenantId, input.tenantId),
+            eq(payrollWebhookSecrets.provider, input.provider),
+            eq(payrollWebhookSecrets.isActive, true)
+          )
+        )
+        .limit(1);
+
+      if (secretRow[0]) {
+        if (!input.signature) {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'X-Signature header is required for this provider.',
+          });
+        }
+        const rawPayload = JSON.stringify(input.payload ?? {});
+        const valid = verifyHmacSignature(rawPayload, secretRow[0].secret, input.signature);
+        if (!valid) {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'Invalid webhook signature. Request rejected.',
+          });
+        }
+        // Update lastUsedAt on the secret row
+        await db
+          .update(payrollWebhookSecrets)
+          .set({ lastUsedAt: now })
+          .where(
+            and(
+              eq(payrollWebhookSecrets.tenantId, input.tenantId),
+              eq(payrollWebhookSecrets.provider, input.provider)
+            )
+          );
+      }
 
       // Always persist the incoming event first
       const logResult = await db.insert(payrollWebhookLog).values({
@@ -743,6 +814,125 @@ export const bonusPayoutAutomationRouter = router({
           receivedAt: l.receivedAt,
         })),
         total: logs.length,
+      };
+    }),
+
+  // ── Webhook Secret Management ──────────────────────────────────────────────────────
+  // Upsert a per-provider HMAC secret for a tenant. The secret is stored
+  // server-side only; the response never returns the raw value.
+  manageWebhookSecret: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      provider: z.enum(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual']),
+      secret: z.string().min(16, 'Secret must be at least 16 characters'),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      // Upsert: insert or update existing secret for this provider+tenant
+      const existing = await db
+        .select({ id: payrollWebhookSecrets.id })
+        .from(payrollWebhookSecrets)
+        .where(
+          and(
+            eq(payrollWebhookSecrets.tenantId, input.tenantId),
+            eq(payrollWebhookSecrets.provider, input.provider)
+          )
+        )
+        .limit(1);
+
+      if (existing[0]) {
+        await db
+          .update(payrollWebhookSecrets)
+          .set({
+            secret: input.secret,
+            isActive: true,
+            description: input.description ?? null,
+            updatedAt: new Date(),
+          })
+          .where(eq(payrollWebhookSecrets.id, existing[0].id));
+      } else {
+        await db.insert(payrollWebhookSecrets).values({
+          tenantId: input.tenantId,
+          provider: input.provider,
+          secret: input.secret,
+          isActive: true,
+          description: input.description ?? null,
+          createdBy: ctx.user?.id ?? null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+
+      return {
+        success: true,
+        message: `HMAC secret configured for ${input.provider}. Webhooks will now require a valid X-Signature header.`,
+      };
+    }),
+
+  // List configured webhook secrets (returns metadata only, never the raw secret)
+  getWebhookSecrets: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      const secrets = await db
+        .select({
+          id: payrollWebhookSecrets.id,
+          provider: payrollWebhookSecrets.provider,
+          isActive: payrollWebhookSecrets.isActive,
+          description: payrollWebhookSecrets.description,
+          lastUsedAt: payrollWebhookSecrets.lastUsedAt,
+          createdAt: payrollWebhookSecrets.createdAt,
+          // Return only a masked preview of the secret (first 4 + asterisks)
+          secretPreview: payrollWebhookSecrets.secret,
+        })
+        .from(payrollWebhookSecrets)
+        .where(eq(payrollWebhookSecrets.tenantId, input.tenantId))
+        .orderBy(payrollWebhookSecrets.provider);
+
+      return {
+        secrets: secrets.map(s => ({
+          id: s.id,
+          provider: s.provider,
+          isActive: s.isActive,
+          description: s.description,
+          lastUsedAt: s.lastUsedAt,
+          createdAt: s.createdAt,
+          // Mask the secret: show first 4 chars + asterisks
+          secretMasked: s.secretPreview
+            ? `${s.secretPreview.slice(0, 4)}${'*'.repeat(Math.min(s.secretPreview.length - 4, 20))}`
+            : null,
+        })),
+      };
+    }),
+
+  // Deactivate (soft-delete) a webhook secret
+  deleteWebhookSecret: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      provider: z.enum(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual']),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      await db
+        .update(payrollWebhookSecrets)
+        .set({ isActive: false, updatedAt: new Date() })
+        .where(
+          and(
+            eq(payrollWebhookSecrets.tenantId, input.tenantId),
+            eq(payrollWebhookSecrets.provider, input.provider)
+          )
+        );
+
+      return {
+        success: true,
+        message: `Webhook secret for ${input.provider} deactivated. Webhooks will no longer require signature verification.`,
       };
     }),
 });

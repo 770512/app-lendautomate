@@ -8,7 +8,8 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ResponsiveContainer, LineChart, Line,
 } from 'recharts';
-import { TrendingUp, TrendingDown, AlertCircle, CheckCircle, Clock, RefreshCw, Plus } from 'lucide-react';
+import { TrendingUp, TrendingDown, AlertCircle, CheckCircle, Clock, RefreshCw, Plus, Download } from 'lucide-react';
+import { useEffect } from 'react';
 import { trpc } from '@/lib/trpc';
 import { useLocalAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
@@ -45,6 +46,11 @@ export function PerformanceAnalyticsDashboard() {
 
   const [selectedMetric, setSelectedMetric] = useState<MetricType>('approval_speed');
 
+  // Export date range state
+  const [exportDateFrom, setExportDateFrom] = useState('');
+  const [exportDateTo, setExportDateTo] = useState('');
+  const [exportEnabled, setExportEnabled] = useState(false);
+
   // ── tRPC queries ──────────────────────────────────────────────────────────
   const { data: analyticsData, isLoading: loadingAnalytics, refetch: refetchAnalytics } =
     trpc.performanceAnalytics.getOfficerAnalytics.useQuery({ officerId, tenantId });
@@ -67,6 +73,17 @@ export function PerformanceAnalyticsDashboard() {
   const { data: settingsData } =
     trpc.performanceAnalytics.getInterventionSettings.useQuery({ tenantId });
 
+  // Export query — only fires when exportEnabled is true
+  const { data: exportData, isFetching: exportFetching } =
+    trpc.performanceAnalytics.exportPerformanceReport.useQuery(
+      {
+        tenantId,
+        dateFrom: exportDateFrom ? new Date(exportDateFrom) : undefined,
+        dateTo:   exportDateTo   ? new Date(exportDateTo)   : undefined,
+      },
+      { enabled: exportEnabled }
+    );
+
   // ── mutations ─────────────────────────────────────────────────────────────
   const utils = trpc.useUtils();
   const createIntervention = trpc.performanceAnalytics.createCoachingIntervention.useMutation({
@@ -82,6 +99,26 @@ export function PerformanceAnalyticsDashboard() {
       utils.performanceAnalytics.getInterventionImpactAnalysis.invalidate({ officerId, tenantId });
     },
   });
+
+  // Trigger CSV download when export data arrives
+  const handleDownloadReport = () => {
+    setExportEnabled(true);
+  };
+
+  // Watch exportData and trigger download when it arrives (must be in useEffect, not render)
+  useEffect(() => {
+    if (exportData && exportEnabled) {
+      const blob = new Blob([exportData.csv], { type: 'text/csv;charset=utf-8;' });
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href     = url;
+      a.download = exportData.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setExportEnabled(false);
+      toast.success(`Report downloaded: ${exportData.rowCounts.metrics} metrics, ${exportData.rowCounts.interventions} interventions`);
+    }
+  }, [exportData, exportEnabled]);
 
   const seedAll = trpc.performanceAnalytics.seedAllOfficerMetrics.useMutation({
     onSuccess: (data) => {
@@ -155,6 +192,42 @@ export function PerformanceAnalyticsDashboard() {
             <RefreshCw className="w-4 h-4 mr-2" /> Refresh
           </Button>
         </div>
+      </div>
+
+      {/* Export date-range bar */}
+      <div className="flex flex-wrap items-center gap-3 p-3 bg-muted/40 rounded-lg">
+        <span className="text-sm font-medium text-muted-foreground">Export Report:</span>
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-muted-foreground">From</label>
+          <input
+            type="date"
+            className="text-sm border rounded px-2 py-1 bg-background"
+            value={exportDateFrom}
+            onChange={e => setExportDateFrom(e.target.value)}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="text-xs text-muted-foreground">To</label>
+          <input
+            type="date"
+            className="text-sm border rounded px-2 py-1 bg-background"
+            value={exportDateTo}
+            onChange={e => setExportDateTo(e.target.value)}
+          />
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleDownloadReport}
+          disabled={exportFetching}
+        >
+          {exportFetching
+            ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+            : <Download className="w-4 h-4 mr-2" />
+          }
+          {exportFetching ? 'Generating…' : 'Download CSV'}
+        </Button>
+        <span className="text-xs text-muted-foreground">Leave dates blank to export all time.</span>
       </div>
 
       {/* Summary KPI row */}

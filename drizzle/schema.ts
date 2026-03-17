@@ -3441,6 +3441,8 @@ export const mentorshipSessions = mysqlTable("mentorship_sessions", {
   topic: varchar("topic", { length: 255 }).notNull(),
   notes: text("notes"),
   knowledgeTransferScore: decimal("knowledgeTransferScore", { precision: 5, scale: 2 }), // 0-100
+  // Reminder tracking: set to the timestamp when the 24-hour reminder was sent
+  reminderSentAt: timestamp("reminderSentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -4216,3 +4218,27 @@ export const payrollWebhookLog = mysqlTable("payroll_webhook_log", {
 ]);
 export type PayrollWebhookLog = typeof payrollWebhookLog.$inferSelect;
 export type InsertPayrollWebhookLog = typeof payrollWebhookLog.$inferInsert;
+
+// ── Payroll Webhook Secrets ─────────────────────────────────────────────────
+// Stores per-provider HMAC-SHA256 secrets for validating inbound webhook
+// X-Signature headers. When a secret is active for a provider, any webhook
+// request without a valid signature is rejected with 401.
+export const payrollWebhookSecrets = mysqlTable("payroll_webhook_secrets", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  provider: mysqlEnum("provider", ["adp", "guidepoint", "bamboohr", "rippling", "manual"]).notNull(),
+  // Raw secret stored server-side only; never returned to the client
+  secret: varchar("secret", { length: 512 }).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  description: varchar("description", { length: 255 }),
+  lastUsedAt: timestamp("lastUsedAt"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_pws_tenantId").on(t.tenantId),
+  index("idx_pws_provider").on(t.provider),
+  uniqueIndex("uq_pws_tenant_provider").on(t.tenantId, t.provider),
+]);
+export type PayrollWebhookSecret = typeof payrollWebhookSecrets.$inferSelect;
+export type InsertPayrollWebhookSecret = typeof payrollWebhookSecrets.$inferInsert;

@@ -3679,3 +3679,27 @@
 - [x] Add getWebhookLogs protectedProcedure for audit trail
 - [x] Display webhook log panel in BonusPayoutAutomation UI (last 10 events per batch)
 - [x] Write vitest tests for all three enhancements (288 tests, all passing)
+
+## Module 12 Sprint 2 (Follow-up Features)
+
+### 1. Webhook HMAC Signature Verification
+- [x] Add payroll_webhook_secrets table (id, tenantId, provider, secret, isActive, createdAt)
+- [x] Apply migration via webdev_execute_sql
+- [x] Add manageWebhookSecret and getWebhookSecrets procedures to bonusPayoutAutomation router
+- [x] Validate X-Signature HMAC-SHA256 header in receivePayrollWebhook (skip if no secret configured)
+- [x] Add Webhook Secrets panel to BonusPayoutAutomation Webhooks tab UI
+- [x] Write vitest tests for HMAC verification logic
+
+### 2. Mentorship Session Scheduler with Reminders
+- [x] Add sessionDate and reminderSentAt columns to mentorship_sessions
+- [x] Add date/time picker to Schedule Session dialog in MentorshipProgram UI
+- [x] Add MentorshipReminderCron server-side job that runs hourly and notifies mentor + mentee 24h before session
+- [x] Register cron in server startup (server/_core/index.ts)
+- [x] Write vitest tests for reminder cron logic
+
+### 3. Performance Analytics CSV Export
+- [x] Add exportPerformanceReport procedure to performanceAnalyticsDashboard router
+- [x] Procedure accepts tenantId, dateFrom, dateTo and returns CSV of officer metrics + coaching interventions + forecasts
+- [x] Add Download Report button + date-range picker to PerformanceAnalyticsDashboard UI
+- [x] Write vitest tests for CSV generation and date filtering
+- [x] Sprint 2 total: 376 tests (288 original + 88 new) — all passing

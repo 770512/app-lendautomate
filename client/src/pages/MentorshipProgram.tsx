@@ -45,6 +45,8 @@ export function MentorshipProgram() {
     topic: '',
     duration: '60',
     notes: '',
+    // Default to 24 hours from now so the reminder cron will fire for new sessions
+    sessionDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
   });
 
   // ── tRPC queries ──────────────────────────────────────────────────────────
@@ -651,6 +653,17 @@ export function MentorshipProgram() {
               />
             </div>
             <div>
+              <Label>Session Date &amp; Time</Label>
+              <Input
+                type="datetime-local"
+                value={newSession.sessionDate}
+                onChange={e => setNewSession(s => ({ ...s, sessionDate: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                A 24-hour reminder will be sent automatically to both mentor and mentee.
+              </p>
+            </div>
+            <div>
               <Label>Duration (minutes)</Label>
               <Input
                 type="number"
@@ -674,7 +687,9 @@ export function MentorshipProgram() {
                 if (!selectedProgramId) return;
                 createSession.mutate({
                   programId: selectedProgramId,
-                  sessionDate: new Date(),
+                  sessionDate: newSession.sessionDate
+                    ? new Date(newSession.sessionDate)
+                    : new Date(),
                   duration: parseInt(newSession.duration),
                   topic: newSession.topic,
                   notes: newSession.notes || undefined,
@@ -682,7 +697,7 @@ export function MentorshipProgram() {
               }}
               disabled={createSession.isPending || !newSession.topic}
             >
-              {createSession.isPending ? 'Saving…' : 'Log Session'}
+              {createSession.isPending ? 'Saving…' : 'Schedule Session'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -44,6 +44,10 @@ export function BonusPayoutAutomation() {
   // New bonus item form
   const [newItems, setNewItems] = useState([{ officerId: '', bonusAmount: '' }]);
 
+  // Webhook secret management state
+  const [showSecretDialog, setShowSecretDialog] = useState(false);
+  const [secretForm, setSecretForm] = useState({ provider: 'adp' as const, secret: '', description: '' });
+
   // ── tRPC queries ──────────────────────────────────────────────────────────
   const { data: batchHistoryData, isLoading: loadingBatches, refetch: refetchBatches } =
     trpc.bonusPayoutAutomation.getBatchHistory.useQuery({ tenantId, limit: 50 });
@@ -151,6 +155,28 @@ export function BonusPayoutAutomation() {
       { tenantId, batchId: selectedBatchId ?? undefined, limit: 20 },
       { enabled: true }
     );
+
+  // Webhook secrets query
+  const { data: webhookSecretsData, refetch: refetchSecrets } =
+    trpc.bonusPayoutAutomation.getWebhookSecrets.useQuery({ tenantId });
+
+  const manageSecret = trpc.bonusPayoutAutomation.manageWebhookSecret.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      setShowSecretDialog(false);
+      setSecretForm({ provider: 'adp', secret: '', description: '' });
+      refetchSecrets();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteSecret = trpc.bonusPayoutAutomation.deleteWebhookSecret.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      refetchSecrets();
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   // ── helpers ───────────────────────────────────────────────────────────────
   const batches = batchHistoryData?.batches ?? [];
@@ -691,10 +717,122 @@ export function BonusPayoutAutomation() {
               )}
             </CardContent>
           </Card>
+
+          {/* ── Webhook Secrets Panel ───────────────────────────────────────── */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <CheckCircle className="w-5 h-5 text-green-600" />
+                    HMAC Signature Verification
+                  </CardTitle>
+                  <CardDescription>
+                    Configure per-provider secrets to validate X-Signature headers on inbound webhooks. Requests without a valid signature will be rejected.
+                  </CardDescription>
+                </div>
+                <Button size="sm" onClick={() => setShowSecretDialog(true)}>
+                  <Plus className="w-4 h-4 mr-2" /> Add Secret
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {(!webhookSecretsData?.secrets || webhookSecretsData.secrets.length === 0) ? (
+                <div className="text-center py-8">
+                  <CheckCircle className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground text-sm">No secrets configured. Webhooks are accepted without signature verification.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {webhookSecretsData.secrets.map(s => (
+                    <div key={s.id} className="border rounded-lg p-3 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-2 h-2 rounded-full ${s.isActive ? 'bg-green-500' : 'bg-gray-400'}`} />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm capitalize">{s.provider}</span>
+                            <Badge variant="outline" className={`text-xs ${s.isActive ? 'border-green-300 text-green-700' : 'border-gray-300 text-gray-500'}`}>
+                              {s.isActive ? 'Active' : 'Inactive'}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">{s.secretMasked}</p>
+                          {s.description && <p className="text-xs text-muted-foreground">{s.description}</p>}
+                          {s.lastUsedAt && (
+                            <p className="text-xs text-muted-foreground">Last used: {new Date(s.lastUsedAt).toLocaleString()}</p>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-red-600 border-red-200 hover:bg-red-50"
+                        onClick={() => deleteSecret.mutate({ tenantId, provider: s.provider })}
+                      >
+                        Revoke
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
+
       </Tabs>
 
-      {/* ── Create Batch Dialog ──────────────────────────────────────────── */}
+      {/* ── Add Secret Dialog ─────────────────────────────────────────────────── */}
+      <Dialog open={showSecretDialog} onOpenChange={setShowSecretDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Configure Webhook HMAC Secret</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label>Provider</Label>
+              <Select
+                value={secretForm.provider}
+                onValueChange={v => setSecretForm(f => ({ ...f, provider: v as any }))}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual'] as const).map(p => (
+                    <SelectItem key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>HMAC Secret (min. 16 characters)</Label>
+              <Input
+                type="password"
+                placeholder="Enter your webhook signing secret"
+                value={secretForm.secret}
+                onChange={e => setSecretForm(f => ({ ...f, secret: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground mt-1">This secret will be stored server-side and never returned to the client.</p>
+            </div>
+            <div>
+              <Label>Description (optional)</Label>
+              <Input
+                placeholder="e.g. ADP production webhook secret"
+                value={secretForm.description}
+                onChange={e => setSecretForm(f => ({ ...f, description: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSecretDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => manageSecret.mutate({ tenantId, ...secretForm })}
+              disabled={secretForm.secret.length < 16 || manageSecret.isPending}
+            >
+              {manageSecret.isPending ? 'Saving...' : 'Save Secret'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Create Batch Dialog──────────────────────────────────────────── */}
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent>
           <DialogHeader>
