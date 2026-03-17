@@ -3813,6 +3813,8 @@ export const copilotConversations = mysqlTable("copilot_conversations", {
   title: varchar("title", { length: 120 }).default("Untitled Conversation"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  /** Optional expiry timestamp — when set, the conversation auto-unshares at this time */
+  sharedUntil: timestamp("sharedUntil"),
 }, (t) => [
   index("idx_copilot_conv_tenantId").on(t.tenantId),
   index("idx_copilot_conv_userId").on(t.userId),

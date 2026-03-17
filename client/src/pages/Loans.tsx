@@ -84,8 +84,17 @@ export default function Loans() {
   }, []);
 
   // Fetch loan IDs that have a shared Copilot conversation from a colleague
-  const { data: sharedLoanIdsRaw, refetch: refetchSharedIds } = trpc.copilot.getSharedConversationLoanIds.useQuery();
-  const sharedLoanIds = useMemo(() => new Set(sharedLoanIdsRaw ?? []), [sharedLoanIdsRaw]);
+  const { data: sharedConvData, refetch: refetchSharedIds } = trpc.copilot.getSharedConversationLoanIds.useQuery();
+  const sharedLoanIds = useMemo(() => new Set(sharedConvData?.loanIds ?? []), [sharedConvData]);
+  const sharedExpiryMap = useMemo(() => sharedConvData?.expiryMap ?? {}, [sharedConvData]);
+
+  // Helper: compute days until expiry for a loan's shared conversation
+  const getDaysUntilExpiry = (loanId: number): number | null => {
+    const ts = sharedExpiryMap[loanId];
+    if (!ts) return null;
+    const diff = new Date(ts).getTime() - Date.now();
+    return Math.ceil(diff / (1000 * 60 * 60 * 24));
+  };
   const [unsharingLoanId, setUnsharingLoanId] = useState<number | null>(null);
   const unshareAllMutation = trpc.copilot.bulkShareConversations.useMutation({
     onSuccess: (result) => {
@@ -314,15 +323,29 @@ export default function Loans() {
                     <TableCell className="font-mono text-sm font-medium">
                       <span className="flex items-center gap-1.5">
                         {loan.loanNumber}
+                        {/* sharedWithTenant badge — shows expiry if sharedUntil is set */}
                         {sharedLoanIds.has(loan.id) && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <span
-                                title="A colleague shared a Copilot conversation on this loan — click for options"
+                                title={(() => {
+                                  const days = getDaysUntilExpiry(loan.id);
+                                  return days !== null
+                                    ? `Shared Copilot — expires in ${days} day${days !== 1 ? 's' : ''}`
+                                    : 'A colleague shared a Copilot conversation on this loan — click for options';
+                                })()}
                                 className="inline-flex items-center gap-0.5 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 cursor-pointer hover:bg-violet-200 transition-colors"
                               >
                                 <MessageSquare className="h-2.5 w-2.5" />
                                 Shared
+                                {(() => {
+                                  const daysUntilExpiry = getDaysUntilExpiry(loan.id);
+                                  return daysUntilExpiry !== null ? (
+                                    <span className="ml-0.5 text-[9px] text-violet-500">
+                                      · {daysUntilExpiry}d
+                                    </span>
+                                  ) : null;
+                                })()}
                                 <ChevronDown className="h-2 w-2 ml-0.5" />
                               </span>
                             </DropdownMenuTrigger>

@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
   Sparkles, Copy, Mail, FileText, BookOpen, RotateCcw,
-  Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus,
+  Share2, Users, Download, Search, X, ChevronDown, ChevronRight, Tag, Plus, Pencil, Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -231,6 +231,33 @@ export function LoanCopilot({
       setTags((savedConversation.conversation as any).tags ?? []);
     }
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
+
+  // ── In-place title editing ──────────────────────────────────────────────
+  // When isTitleEditing is true, an <Input> element is rendered for inline editing
+  const [isTitleEditing, setIsTitleEditing] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
+  const updateTitleMutation = trpc.copilot.updateConversationTitle.useMutation({
+    onSuccess: (data) => {
+      setGeneratedTitle(data.title);
+      setIsTitleEditing(false);
+      toast.success('Title updated');
+    },
+    onError: () => toast.error('Failed to update title'),
+  });
+  const handleTitleEditStart = () => {
+    setTitleDraft(generatedTitle ?? '');
+    setIsTitleEditing(true);
+  };
+  const handleTitleEditSave = () => {
+    if (!conversationId) return;
+    const t = titleDraft.trim();
+    if (!t) { setIsTitleEditing(false); return; }
+    updateTitleMutation.mutate({ conversationId, title: t });
+  };
+  const handleTitleEditKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') handleTitleEditSave();
+    if (e.key === 'Escape') setIsTitleEditing(false);
+  };
 
   // ── Auto-title generation ─────────────────────────────────────────────────
   const [generatedTitle, setGeneratedTitle] = useState<string | null>(null);
@@ -504,13 +531,47 @@ export function LoanCopilot({
                 <Share2 className="w-3 h-3 mr-1" /> Shared
               </Badge>
             )}
-            {generatedTitle && (
-              <span className="text-xs text-muted-foreground italic truncate max-w-[160px]" title={generatedTitle}>
+            {generatedTitle && !isTitleEditing && (
+              <span
+                className="text-xs text-muted-foreground italic truncate max-w-[160px] cursor-pointer hover:text-foreground transition-colors"
+                title={`${generatedTitle} — click pencil to edit`}
+              >
                 &ldquo;{generatedTitle}&rdquo;
               </span>
             )}
+            {isTitleEditing && (
+              <div className="flex items-center gap-1">
+                <Input
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onKeyDown={handleTitleEditKeyDown}
+                  onBlur={handleTitleEditSave}
+                  className="h-6 text-xs px-1 py-0 w-36"
+                  maxLength={120}
+                />
+                <Button
+                  size="sm" variant="ghost" className="h-6 w-6 p-0"
+                  onClick={handleTitleEditSave}
+                  disabled={updateTitleMutation.isPending}
+                  title="Save title"
+                >
+                  <Check className="w-3 h-3 text-green-500" />
+                </Button>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-1">
+            {/* Edit Title */}
+            {conversationId && generatedTitle && !isTitleEditing && (
+              <Button
+                size="sm" variant="ghost" className="h-7 px-2 text-xs"
+                onClick={handleTitleEditStart}
+                title="Edit conversation title"
+              >
+                <Pencil className="w-3 h-3" />
+              </Button>
+            )}
             {/* Regenerate Title */}
             {conversationId && messages.some((m) => m.role === 'user') && (
               <Button

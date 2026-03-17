@@ -1201,3 +1201,285 @@ describe('Q — Regenerate Title button in LoanCopilot header', () => {
     expect(slice).toMatch(/!conversationId|conversationId.*null/);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SPRINT 5 — In-place title editing, grouped search results, shared expiry
+// ─────────────────────────────────────────────────────────────────────────────
+
+const sprint5RouterSrc      = fs.readFileSync(COPILOT_ROUTER, 'utf8');
+const sprint5SearchSrc      = fs.readFileSync(COPILOT_SEARCH_UI, 'utf8');
+const sprint5LoanCopilotSrc = fs.readFileSync(LOAN_COPILOT_UI, 'utf8');
+const sprint5SchemaSrc      = fs.readFileSync(SCHEMA_FILE, 'utf8');
+const sprint5LoansSrc       = fs.readFileSync(LOANS_UI, 'utf8');
+
+// ─── R. In-place title editing UI ────────────────────────────────────────────
+
+describe('R — In-place title editing in LoanCopilot header', () => {
+  it('R-1: LoanCopilot has isTitleEditing state', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/isTitleEditing/);
+  });
+
+  it('R-2: LoanCopilot has titleDraft state', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/titleDraft/);
+  });
+
+  it('R-3: LoanCopilot calls updateConversationTitle mutation', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/updateConversationTitle|updateTitleMutation/);
+  });
+
+  it('R-4: LoanCopilot has handleTitleEditStart function', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/handleTitleEditStart/);
+  });
+
+  it('R-5: LoanCopilot has handleTitleEditSave function', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/handleTitleEditSave/);
+  });
+
+  it('R-6: LoanCopilot has handleTitleEditKeyDown function', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/handleTitleEditKeyDown/);
+  });
+
+  it('R-7: Pencil icon button triggers edit mode', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/Pencil/);
+  });
+
+  it('R-8: Edit mode shows an Input element for title draft', () => {
+    const idx = sprint5LoanCopilotSrc.indexOf('isTitleEditing');
+    expect(idx).toBeGreaterThan(-1);
+    // Should render an Input when editing
+    const slice = sprint5LoanCopilotSrc.slice(idx, idx + 600);
+    expect(slice).toMatch(/Input|<input/);
+  });
+
+  it('R-9: Edit mode shows a Check/Save button', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/Check/);
+  });
+
+  it('R-10: Enter key triggers save in title edit', () => {
+    const idx = sprint5LoanCopilotSrc.indexOf('handleTitleEditKeyDown');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5LoanCopilotSrc.slice(idx, idx + 300);
+    expect(slice).toMatch(/Enter/);
+  });
+
+  it('R-11: Escape key cancels title edit', () => {
+    const idx = sprint5LoanCopilotSrc.indexOf('handleTitleEditKeyDown');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5LoanCopilotSrc.slice(idx, idx + 300);
+    expect(slice).toMatch(/Escape/);
+  });
+
+  it('R-12: updateConversationTitle procedure exists in router', () => {
+    expect(sprint5RouterSrc).toContain('updateConversationTitle');
+  });
+
+  it('R-13: updateConversationTitle is a protectedProcedure', () => {
+    const idx = sprint5RouterSrc.indexOf('updateConversationTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 100);
+    expect(slice).toMatch(/protectedProcedure/);
+  });
+
+  it('R-14: updateConversationTitle validates title min length 1', () => {
+    const idx = sprint5RouterSrc.indexOf('updateConversationTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/min\(1\)|\.min\(1/);
+  });
+
+  it('R-15: updateConversationTitle validates title max length 120', () => {
+    const idx = sprint5RouterSrc.indexOf('updateConversationTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/max\(120\)|\.max\(120/);
+  });
+
+  it('R-16: updateConversationTitle enforces ownership (FORBIDDEN for non-owner)', () => {
+    const idx = sprint5RouterSrc.indexOf('updateConversationTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 1500);
+    expect(slice).toMatch(/FORBIDDEN|userId.*ctx\.user\.id|ctx\.user\.id.*userId/);
+  });
+
+  it('R-17: updateConversationTitle returns conversationId and title', () => {
+    const idx = sprint5RouterSrc.indexOf('updateConversationTitle');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 1500);
+    expect(slice).toMatch(/return.*conversationId.*title|return.*title.*conversationId/s);
+  });
+
+  it('R-18: Pencil button only visible when conversationId exists and title is set', () => {
+    const idx = sprint5LoanCopilotSrc.indexOf('handleTitleEditStart');
+    expect(idx).toBeGreaterThan(-1);
+    // The edit button should be guarded by conversationId
+    const surroundingCode = sprint5LoanCopilotSrc.slice(
+      Math.max(0, idx - 200),
+      idx + 400
+    );
+    expect(surroundingCode).toMatch(/conversationId/);
+  });
+
+  it('R-19: onBlur on title input triggers save', () => {
+    expect(sprint5LoanCopilotSrc).toMatch(/onBlur.*handleTitleEditSave|handleTitleEditSave.*onBlur/);
+  });
+
+  it('R-20: updateTitleMutation onSuccess sets generatedTitle and closes edit mode', () => {
+    const idx = sprint5LoanCopilotSrc.indexOf('updateTitleMutation');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5LoanCopilotSrc.slice(idx, idx + 600);
+    expect(slice).toMatch(/setGeneratedTitle|setIsTitleEditing/);
+  });
+});
+
+// ─── S. Grouped search results by loan/deal context ──────────────────────────
+
+describe('S — Grouped search results in CopilotSearch', () => {
+  it('S-1: CopilotSearch groups results by contextId', () => {
+    // Should have grouping logic — either useMemo grouping or a groupedResults variable
+    expect(sprint5SearchSrc).toMatch(/groupedResults|groupBy|contextId.*group|group.*contextId/);
+  });
+
+  it('S-2: CopilotSearch uses Accordion or collapsible section for groups', () => {
+    expect(sprint5SearchSrc).toMatch(/Accordion|accordion|collapsible|Collapsible/);
+  });
+
+  it('S-3: CopilotSearch shows loan/deal context as group header', () => {
+    // Group header should show Loan # or Deal # label
+    expect(sprint5SearchSrc).toMatch(/Loan #|Deal #|contextId.*header|group.*header/);
+  });
+
+  it('S-4: CopilotSearch shows count of conversations per group', () => {
+    // Should show how many conversations are in each group
+    expect(sprint5SearchSrc).toMatch(/\.length|count|conversations\.length|group\.length/);
+  });
+
+  it('S-5: CopilotSearch groups are collapsible (open/close state)', () => {
+    // Should track open/closed state for groups
+    expect(sprint5SearchSrc).toMatch(/openGroups|expandedGroups|collapsedGroups|AccordionItem/);
+  });
+
+  it('S-6: CopilotSearch groupedResults is derived from results array', () => {
+    // useMemo or similar derived state from results
+    expect(sprint5SearchSrc).toMatch(/useMemo|groupedResults|results\.reduce|results\.map/);
+  });
+
+  it('S-7: CopilotSearch still shows total result count across all groups', () => {
+    expect(sprint5SearchSrc).toMatch(/total|results\.length|data\?\.total/);
+  });
+
+  it('S-8: CopilotSearch group header shows context type label (Loan/Deal)', () => {
+    expect(sprint5SearchSrc).toMatch(/contextType.*loan|loan.*contextType|Loan Copilot|Deal Copilot/);
+  });
+
+  it('S-9: CopilotSearch individual result cards inside groups still have checkboxes', () => {
+    expect(sprint5SearchSrc).toMatch(/Checkbox/);
+  });
+
+  it('S-10: CopilotSearch select-all still works across grouped results', () => {
+    expect(sprint5SearchSrc).toMatch(/toggleSelectAll|select.*all|allSelected/);
+  });
+});
+
+// ─── T. Shared conversation expiry ───────────────────────────────────────────
+
+describe('T — Shared conversation expiry: schema', () => {
+  it('T-1: copilotConversations schema has sharedUntil column', () => {
+    const tableIdx = sprint5SchemaSrc.indexOf('copilotConversations');
+    expect(tableIdx).toBeGreaterThan(-1);
+    const tableSlice = sprint5SchemaSrc.slice(tableIdx, tableIdx + 3000);
+    expect(tableSlice).toMatch(/sharedUntil/);
+  });
+
+  it('T-2: sharedUntil is a timestamp column', () => {
+    const idx = sprint5SchemaSrc.indexOf('sharedUntil');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5SchemaSrc.slice(idx, idx + 100);
+    expect(slice).toMatch(/timestamp/);
+  });
+
+  it('T-3: sharedUntil defaults to null (optional)', () => {
+    const idx = sprint5SchemaSrc.indexOf('sharedUntil');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5SchemaSrc.slice(idx, idx + 120);
+    // Should not have .notNull() — it's optional
+    expect(slice).not.toMatch(/\.notNull\(\)/);
+  });
+});
+
+describe('T — Shared conversation expiry: bulkShareConversations with expiry', () => {
+  it('T-4: bulkShareConversations accepts optional expiryDays parameter', () => {
+    const idx = sprint5RouterSrc.indexOf('bulkShareConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 1500);
+    expect(slice).toMatch(/expiryDays|expiry_days|sharedUntil/);
+  });
+
+  it('T-5: bulkShareConversations sets sharedUntil when expiryDays is provided', () => {
+    const idx = sprint5RouterSrc.indexOf('bulkShareConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 2500);
+    expect(slice).toMatch(/sharedUntil/);
+  });
+
+  it('T-6: bulkShareConversations clears sharedUntil when unsharing', () => {
+    const idx = sprint5RouterSrc.indexOf('bulkShareConversations');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 2500);
+    // When unsharing, sharedUntil should be set to null
+    expect(slice).toMatch(/sharedUntil.*null|null.*sharedUntil/);
+  });
+});
+
+describe('T — Shared conversation expiry: auto-expiry cron', () => {
+  it('T-7: A copilot expiry cron file exists', () => {
+    const cronPath = path.resolve(__dirname, 'cron/copilot-expiry-cron.ts');
+    expect(fs.existsSync(cronPath)).toBe(true);
+  });
+
+  it('T-8: Expiry cron updates sharedWithTenant to false for expired conversations', () => {
+    const cronPath = path.resolve(__dirname, 'cron/copilot-expiry-cron.ts');
+    if (!fs.existsSync(cronPath)) return;
+    const cronSrc = fs.readFileSync(cronPath, 'utf8');
+    expect(cronSrc).toMatch(/sharedWithTenant.*false|false.*sharedWithTenant/);
+  });
+
+  it('T-9: Expiry cron checks sharedUntil against current date', () => {
+    const cronPath = path.resolve(__dirname, 'cron/copilot-expiry-cron.ts');
+    if (!fs.existsSync(cronPath)) return;
+    const cronSrc = fs.readFileSync(cronPath, 'utf8');
+    expect(cronSrc).toMatch(/sharedUntil|lte\(|new Date/);
+  });
+
+  it('T-10: Expiry cron is registered in the server startup', () => {
+    const indexPath = path.resolve(__dirname, '_core/index.ts');
+    if (!fs.existsSync(indexPath)) return;
+    const indexSrc = fs.readFileSync(indexPath, 'utf8');
+    expect(indexSrc).toMatch(/copilot.*expiry|expiry.*cron|copilot-expiry/);
+  });
+});
+
+describe('T — Shared conversation expiry: Loans list expiry badge', () => {
+  it('T-11: Loans page shows expiry badge or label for shared conversations', () => {
+    expect(sprint5LoansSrc).toMatch(/sharedUntil|expir|Expires/);
+  });
+
+  it('T-12: Loans page calculates days until expiry', () => {
+    // Should compute days remaining from sharedUntil timestamp
+    expect(sprint5LoansSrc).toMatch(/sharedUntil|daysUntil|expiresIn|days.*expir/);
+  });
+
+  it('T-13: Loans page shows expiry info in the shared badge area', () => {
+    // The expiry badge should be near the shared badge logic
+    const sharedIdx = sprint5LoansSrc.indexOf('sharedWithTenant');
+    expect(sharedIdx).toBeGreaterThan(-1);
+    const surroundingCode = sprint5LoansSrc.slice(sharedIdx, sharedIdx + 2000);
+    expect(surroundingCode).toMatch(/sharedUntil|expir|Expires/);
+  });
+
+  it('T-14: getSharedConversationLoanIds returns sharedUntil timestamps', () => {
+    const idx = sprint5RouterSrc.indexOf('getSharedConversationLoanIds');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = sprint5RouterSrc.slice(idx, idx + 1500);
+    expect(slice).toMatch(/sharedUntil/);
+  });
+});

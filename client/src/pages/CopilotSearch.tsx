@@ -7,6 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -30,10 +36,31 @@ import {
   X,
   Tag,
   CheckSquare,
+  FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 
 type ContextType = "loan" | "deal";
+
+type ConversationResult = {
+  id: number;
+  contextType: string;
+  contextId: number;
+  title?: string | null;
+  snippet?: string | null;
+  tags?: string[];
+  sharedWithTenant?: boolean;
+  ownerName: string;
+  isOwn: boolean;
+  turnCount: number;
+  updatedAt?: Date | string | null;
+};
+
+type GroupedResults = {
+  contextId: number;
+  contextType: string;
+  conversations: ConversationResult[];
+};
 
 export default function CopilotSearch() {
   const [, navigate] = useLocation();
@@ -47,6 +74,9 @@ export default function CopilotSearch() {
   const [bulkTagDialogOpen, setBulkTagDialogOpen] = useState(false);
   const [bulkTagInput, setBulkTagInput] = useState("");
   const [bulkTagList, setBulkTagList] = useState<string[]>([]);
+
+  // Accordion open groups state
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
 
   // Debounce query
   useEffect(() => {
@@ -149,9 +179,9 @@ export default function CopilotSearch() {
     }
   };
 
-  const formatDate = (iso: string | null | undefined) => {
+  const formatDate = (iso: string | Date | null | undefined) => {
     if (!iso) return "";
-    return new Date(iso).toLocaleDateString("en-US", {
+    return new Date(iso as string).toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
       year: "numeric",
@@ -173,9 +203,45 @@ export default function CopilotSearch() {
     );
   };
 
-  const results = data?.results ?? [];
+  const results: ConversationResult[] = data?.results ?? [];
   const allSelected = results.length > 0 && results.every((r) => selectedIds.has(r.id));
   const someSelected = selectedIds.size > 0;
+
+  // ── Group results by contextId ──────────────────────────────────────────────
+  const groupedResults: GroupedResults[] = useMemo(() => {
+    const map = new Map<number, GroupedResults>();
+    for (const r of results) {
+      if (!map.has(r.contextId)) {
+        map.set(r.contextId, {
+          contextId: r.contextId,
+          contextType: r.contextType,
+          conversations: [],
+        });
+      }
+      map.get(r.contextId)!.conversations.push(r);
+    }
+    // Sort groups by most recent updatedAt within each group
+    const groups = Array.from(map.values());
+    groups.sort((a, b) => {
+      const aLatest = a.conversations.reduce(
+        (max, c) => Math.max(max, c.updatedAt ? new Date(c.updatedAt as string).getTime() : 0),
+        0
+      );
+      const bLatest = b.conversations.reduce(
+        (max, c) => Math.max(max, c.updatedAt ? new Date(c.updatedAt as string).getTime() : 0),
+        0
+      );
+      return bLatest - aLatest;
+    });
+    return groups;
+  }, [results]);
+
+  // Auto-open all groups when results arrive
+  useEffect(() => {
+    if (groupedResults.length > 0) {
+      setOpenGroups(groupedResults.map((g) => `group-${g.contextId}`));
+    }
+  }, [groupedResults.length]);
 
   const toggleSelectAll = () => {
     if (allSelected) {
@@ -373,7 +439,9 @@ export default function CopilotSearch() {
                 aria-label="Select all results"
               />
               <label htmlFor="select-all" className="text-sm text-muted-foreground cursor-pointer">
-                {data?.total ?? results.length} result{(data?.total ?? results.length) !== 1 ? "s" : ""} for &ldquo;{debouncedQuery}&rdquo;
+                {data?.total ?? results.length} result{(data?.total ?? results.length) !== 1 ? "s" : ""} in{" "}
+                {groupedResults.length} {contextType === "loan" ? "loan" : "deal"}
+                {groupedResults.length !== 1 ? "s" : ""} for &ldquo;{debouncedQuery}&rdquo;
                 {selectedTags.length > 0 && (
                   <span className="ml-1">· tagged {selectedTags.map((t) => `"${t}"`).join(", ")}</span>
                 )}
@@ -438,110 +506,185 @@ export default function CopilotSearch() {
             </div>
           )}
 
-          <div className="space-y-3">
-            {results.map((r) => (
-              <Card
-                key={r.id}
-                className={[
-                  "transition-colors",
-                  selectedIds.has(r.id)
-                    ? "border-violet-400 dark:border-violet-600 bg-violet-50/40 dark:bg-violet-900/10"
-                    : "hover:border-violet-300 dark:hover:border-violet-700",
-                ].join(" ")}
-              >
-                <CardContent className="pt-4 pb-4">
-                  <div className="flex items-start gap-3">
-                    {/* Checkbox */}
-                    <Checkbox
-                      checked={selectedIds.has(r.id)}
-                      onCheckedChange={() => toggleSelectOne(r.id)}
-                      aria-label={`Select conversation ${r.id}`}
-                      className="mt-0.5 shrink-0"
-                    />
+          {/* ── Grouped results by loan/deal context ── */}
+          <Accordion
+            type="multiple"
+            value={openGroups}
+            onValueChange={setOpenGroups}
+            className="space-y-3"
+          >
+            {groupedResults.map((group) => {
+              const groupKey = `group-${group.contextId}`;
+              const groupSelectedCount = group.conversations.filter((c) =>
+                selectedIds.has(c.id)
+              ).length;
+              const allGroupSelected =
+                group.conversations.length > 0 &&
+                group.conversations.every((c) => selectedIds.has(c.id));
 
-                    {/* Content — clickable to navigate */}
-                    <div
-                      className="flex-1 min-w-0 cursor-pointer"
-                      onClick={() => handleNavigate(r)}
-                    >
-                      {/* Title row */}
-                      <div className="flex flex-wrap items-center gap-2 mb-0.5">
-                        <span className="font-semibold text-sm text-foreground truncate max-w-[280px]">
-                          {r.title ?? "Untitled Conversation"}
+              const toggleGroupSelectAll = () => {
+                setSelectedIds((prev) => {
+                  const next = new Set(prev);
+                  if (allGroupSelected) {
+                    group.conversations.forEach((c) => next.delete(c.id));
+                  } else {
+                    group.conversations.forEach((c) => next.add(c.id));
+                  }
+                  return next;
+                });
+              };
+
+              return (
+                <AccordionItem
+                  key={groupKey}
+                  value={groupKey}
+                  className="border rounded-lg overflow-hidden"
+                >
+                  <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/20">
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      {/* Group select-all checkbox */}
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="shrink-0"
+                      >
+                        <Checkbox
+                          checked={allGroupSelected}
+                          onCheckedChange={toggleGroupSelectAll}
+                          aria-label={`Select all in ${group.contextType} #${group.contextId}`}
+                        />
+                      </div>
+
+                      {/* Group label */}
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <FileText className="w-4 h-4 text-violet-500 shrink-0" />
+                        <span className="font-semibold text-sm">
+                          {group.contextType === "loan" ? `Loan #${group.contextId}` : `Deal #${group.contextId}`}
                         </span>
-                        {r.sharedWithTenant && (
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] px-1.5 py-0 shrink-0"
+                        >
+                          {group.conversations.length} conversation{group.conversations.length !== 1 ? "s" : ""}
+                        </Badge>
+                        {groupSelectedCount > 0 && (
                           <Badge
                             variant="outline"
-                            className="text-[10px] px-1.5 py-0 border-violet-300 text-violet-700 dark:text-violet-400"
+                            className="text-[10px] px-1.5 py-0 border-violet-300 text-violet-700 dark:border-violet-600 dark:text-violet-400 shrink-0"
                           >
-                            <Share2 className="w-2.5 h-2.5 mr-1" />
-                            Shared
+                            {groupSelectedCount} selected
                           </Badge>
                         )}
-                        <span className="text-xs text-muted-foreground flex items-center gap-1 ml-auto">
-                          <Clock className="w-3 h-3" />
-                          {formatDate(r.updatedAt?.toString())}
-                        </span>
                       </div>
-                      {/* Subtitle: context ref + owner */}
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs text-muted-foreground font-medium">
-                          {r.contextType === "loan" ? "Loan" : "Deal"} #{r.contextId}
-                        </span>
-                        <span className="text-xs text-muted-foreground flex items-center gap-1">
-                          <User className="w-3 h-3" />
-                          {r.ownerName}
-                          {r.isOwn && (
-                            <Badge variant="secondary" className="text-[10px] px-1 py-0 ml-1">
-                              You
-                            </Badge>
-                          )}
-                        </span>
-                      </div>
-                      {/* Snippet */}
-                      {r.snippet && (
-                        <p className="text-xs text-muted-foreground line-clamp-3 mt-1 leading-relaxed">
-                          {highlightSnippet(r.snippet, debouncedQuery)}
-                        </p>
-                      )}
-                      {/* Tags */}
-                      {r.tags && r.tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-2">
-                          {r.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded text-[10px] bg-violet-50 text-violet-700 border border-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:border-violet-700"
-                            >
-                              <Tag className="w-2 h-2" />
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      {/* Turn count */}
-                      <p className="text-[10px] text-muted-foreground mt-1.5">
-                        {r.turnCount} turn{r.turnCount !== 1 ? "s" : ""}
-                      </p>
                     </div>
+                  </AccordionTrigger>
 
-                    {/* Open button */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="shrink-0 h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleNavigate(r);
-                      }}
-                      title={`Open ${r.contextType} #${r.contextId}`}
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                  <AccordionContent className="px-4 pb-3 pt-0">
+                    <div className="space-y-2 mt-1">
+                      {group.conversations.map((r) => (
+                        <Card
+                          key={r.id}
+                          className={[
+                            "transition-colors",
+                            selectedIds.has(r.id)
+                              ? "border-violet-400 dark:border-violet-600 bg-violet-50/40 dark:bg-violet-900/10"
+                              : "hover:border-violet-300 dark:hover:border-violet-700",
+                          ].join(" ")}
+                        >
+                          <CardContent className="pt-3 pb-3">
+                            <div className="flex items-start gap-3">
+                              {/* Checkbox */}
+                              <Checkbox
+                                checked={selectedIds.has(r.id)}
+                                onCheckedChange={() => toggleSelectOne(r.id)}
+                                aria-label={`Select conversation ${r.id}`}
+                                className="mt-0.5 shrink-0"
+                              />
+
+                              {/* Content — clickable to navigate */}
+                              <div
+                                className="flex-1 min-w-0 cursor-pointer"
+                                onClick={() => handleNavigate(r)}
+                              >
+                                {/* Title row */}
+                                <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                                  <span className="font-semibold text-sm text-foreground truncate max-w-[280px]">
+                                    {r.title ?? "Untitled Conversation"}
+                                  </span>
+                                  {r.sharedWithTenant && (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-[10px] px-1.5 py-0 border-violet-300 text-violet-700 dark:text-violet-400"
+                                    >
+                                      <Share2 className="w-2.5 h-2.5 mr-1" />
+                                      Shared
+                                    </Badge>
+                                  )}
+                                  <span className="text-xs text-muted-foreground flex items-center gap-1 ml-auto">
+                                    <Clock className="w-3 h-3" />
+                                    {formatDate(r.updatedAt)}
+                                  </span>
+                                </div>
+                                {/* Subtitle: owner */}
+                                <div className="flex items-center gap-2 mb-1">
+                                  <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                    <User className="w-3 h-3" />
+                                    {r.ownerName}
+                                    {r.isOwn && (
+                                      <Badge variant="secondary" className="text-[10px] px-1 py-0 ml-1">
+                                        You
+                                      </Badge>
+                                    )}
+                                  </span>
+                                </div>
+                                {/* Snippet */}
+                                {r.snippet && (
+                                  <p className="text-xs text-muted-foreground line-clamp-3 mt-1 leading-relaxed">
+                                    {highlightSnippet(r.snippet, debouncedQuery)}
+                                  </p>
+                                )}
+                                {/* Tags */}
+                                {r.tags && r.tags.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-2">
+                                    {r.tags.map((tag) => (
+                                      <span
+                                        key={tag}
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-0 rounded text-[10px] bg-violet-50 text-violet-700 border border-violet-200 dark:bg-violet-900/30 dark:text-violet-300 dark:border-violet-700"
+                                      >
+                                        <Tag className="w-2 h-2" />
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {/* Turn count */}
+                                <p className="text-[10px] text-muted-foreground mt-1.5">
+                                  {r.turnCount} turn{r.turnCount !== 1 ? "s" : ""}
+                                </p>
+                              </div>
+
+                              {/* Open button */}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="shrink-0 h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleNavigate(r);
+                                }}
+                                title={`Open ${r.contextType} #${r.contextId}`}
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              );
+            })}
+          </Accordion>
         </>
       )}
 

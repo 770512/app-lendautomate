@@ -813,9 +813,12 @@ Help draft professional borrower communications when requested.`;
   getSharedConversationLoanIds: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-    if (!ctx.user.tenantId) return { loanIds: [] as number[] };
+    if (!ctx.user.tenantId) return { loanIds: [] as number[], expiryMap: {} as Record<number, string | null> };
     const rows = await db
-      .select({ contextId: copilotConversations.contextId })
+      .select({
+        contextId: copilotConversations.contextId,
+        sharedUntil: copilotConversations.sharedUntil,
+      })
       .from(copilotConversations)
       .where(
         and(
@@ -826,8 +829,22 @@ Help draft professional borrower communications when requested.`;
           sql`${copilotConversations.userId} != ${ctx.user.id}`,
         )
       )
-      .groupBy(copilotConversations.contextId);
-    return { loanIds: rows.map((r) => r.contextId) };
+      .groupBy(copilotConversations.contextId, copilotConversations.sharedUntil);
+    // Build a map of loanId -> earliest sharedUntil (null means no expiry)
+    const expiryMap: Record<number, string | null> = {};
+    const loanIds: number[] = [];
+    for (const row of rows) {
+      if (!loanIds.includes(row.contextId)) loanIds.push(row.contextId);
+      const existing = expiryMap[row.contextId];
+      if (row.sharedUntil) {
+        const ts = row.sharedUntil instanceof Date ? row.sharedUntil.toISOString() : String(row.sharedUntil);
+        // Keep the earliest expiry for the loan
+        if (!existing || ts < existing) expiryMap[row.contextId] = ts;
+      } else if (!(row.contextId in expiryMap)) {
+        expiryMap[row.contextId] = null;
+      }
+    }
+    return { loanIds, expiryMap };
   }),
   /**
    * Return the top N most-used tags across the current tenant's conversations.
@@ -1200,12 +1217,21 @@ Help draft professional borrower communications when requested.`;
         /** Optional: unshare ALL conversations for a specific context (loan/deal) */
         contextId: z.number().int().optional(),
         contextType: z.enum(['loan', 'deal']).optional(),
+        /** Optional: number of days until the share auto-expires (1-365). Only applies when sharedWithTenant=true. */
+        expiryDays: z.number().int().min(1).max(365).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const db = getDb();
       let updated = 0;
       let skipped = 0;
+
+      // Compute sharedUntil if expiryDays provided
+      let sharedUntil: Date | null = null;
+      if (input.sharedWithTenant && input.expiryDays) {
+        sharedUntil = new Date();
+        sharedUntil.setDate(sharedUntil.getDate() + input.expiryDays);
+      }
 
       // Resolve conversation IDs: either explicit list or all for a context
       let convIds = input.conversationIds ?? [];
@@ -1242,7 +1268,12 @@ Help draft professional borrower communications when requested.`;
         const wasShared = rows[0].sharedWithTenant;
         await db
           .update(copilotConversations)
-          .set({ sharedWithTenant: input.sharedWithTenant, updatedAt: new Date() })
+          .set({
+            sharedWithTenant: input.sharedWithTenant,
+            // Set sharedUntil when sharing with expiry; clear it when unsharing
+            sharedUntil: input.sharedWithTenant ? sharedUntil : null,
+            updatedAt: new Date(),
+          })
           .where(eq(copilotConversations.id, convId));
         // Notify when newly sharing
         if (input.sharedWithTenant && !wasShared) {
@@ -1250,7 +1281,9 @@ Help draft professional borrower communications when requested.`;
             const { notifyOwner } = await import('../_core/notification');
             await notifyOwner({
               title: 'Copilot Conversation Shared',
-              content: `${ctx.user.name ?? ctx.user.email} shared Copilot conversation #${convId} with the tenant.`,
+              content: `${ctx.user.name ?? ctx.user.email} shared Copilot conversation #${convId} with the tenant.${
+                sharedUntil ? ` Expires on ${sharedUntil.toDateString()}.` : ''
+              }`,
             });
           } catch (_) {
             // non-fatal
@@ -1301,6 +1334,37 @@ Help draft professional borrower communications when requested.`;
         .set({ title, updatedAt: new Date() })
         .where(eq(copilotConversations.id, input.conversationId));
       return { title, conversationId: input.conversationId };
+    }),
+
+  /**
+   * Manually update the title of a conversation (in-place edit)
+   */
+  updateConversationTitle: protectedProcedure
+    .input(z.object({
+      conversationId: z.string(),
+      title: z.string().min(1).max(120),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const conv = await db
+        .select({ id: copilotConversations.id, userId: copilotConversations.userId })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.id, input.conversationId),
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+          )
+        )
+        .limit(1);
+      if (!conv.length) throw new TRPCError({ code: 'NOT_FOUND', message: 'Conversation not found' });
+      if (conv[0].userId !== ctx.user.id) throw new TRPCError({ code: 'FORBIDDEN', message: 'Only the conversation owner can rename it' });
+      const trimmed = input.title.trim();
+      await db
+        .update(copilotConversations)
+        .set({ title: trimmed, updatedAt: new Date() })
+        .where(eq(copilotConversations.id, input.conversationId));
+      return { conversationId: input.conversationId, title: trimmed };
     }),
 
   /**

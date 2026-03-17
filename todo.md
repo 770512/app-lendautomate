@@ -3811,3 +3811,36 @@
 
 ### Module 13 Sprint 4 Test Suite
 - [x] 210/210 tests passing in module13-copilot-enhancements.test.ts (183 original + 27 new Sprint 4 tests)
+
+## Module 13 Sprint 5 — Copilot Sprint 5 Features
+
+### 1. In-Place Title Editing in LoanCopilot Header
+- [ ] Add updateConversationTitle tRPC procedure (if not already present) accepting conversationId + title
+- [ ] Add pencil (Pencil icon) button next to title in LoanCopilot header
+- [ ] Toggle inline input on pencil click; save on Enter/blur; cancel on Escape
+- [ ] Write vitest tests for in-place title editing
+
+### 2. Grouped Search Results by Loan/Deal Context
+- [ ] Group CopilotSearch results by contextType + contextId
+- [ ] Render collapsible section per group with loan/deal label as header
+- [ ] Show conversation count per group; default-expand groups with matches
+- [ ] Write vitest tests for grouping logic
+
+### 3. Shared Conversation Expiry
+- [ ] Add sharedUntil nullable timestamp column to copilotConversations schema
+- [ ] Apply migration via webdev_execute_sql
+- [ ] Extend toggleShareConversation to accept optional expiresInDays parameter
+- [ ] Add expiry cron job that sets sharedWithTenant=false for expired conversations
+- [ ] Show "Expires in X days" badge on shared indicator in Loans list
+- [ ] Write vitest tests for expiry logic
+
+## Module 13 Sprint 5 — Copilot UX Enhancements
+
+- [x] In-place title editing in LoanCopilot header (pencil icon, Input field, save on Enter/blur, Escape cancels, updateConversationTitle mutation)
+- [x] Grouped search results in CopilotSearch by loan/deal context (Accordion collapsible sections, group select-all, conversation count badge per group, Loan #N / Deal #N headers)
+- [x] Shared conversation expiry — sharedUntil timestamp column in copilotConversations schema (nullable)
+- [x] bulkShareConversations accepts optional expiryDays parameter, sets sharedUntil when sharing, clears it when unsharing
+- [x] Hourly cron job (copilot-expiry-cron.ts) auto-unshares conversations whose sharedUntil has passed
+- [x] getSharedConversationLoanIds returns expiryMap (loanId -> earliest sharedUntil ISO string)
+- [x] Loans list shared badge shows "Expires in Xd" sub-label and tooltip when sharedUntil is set
+- [x] 254/254 module13 tests passing (44 new Sprint 5 tests added)
