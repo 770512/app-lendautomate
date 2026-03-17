@@ -1402,6 +1402,32 @@ Help draft professional borrower communications when requested.`;
     }),
 
   /**
+   * getAssignedLoEmailForLoan: resolve LO email for a loan via loan → deal → assignedLO → users.email
+   * Used by LoanCopilot to show the LO email preview hint before any conversation is saved.
+   */
+  getAssignedLoEmailForLoan: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { email: null };
+      if (!ctx.user.tenantId) return { email: null };
+      // loan → dealId → deal.assignedLO → users.email
+      const rows = await db
+        .select({ email: users.email })
+        .from(loans)
+        .innerJoin(deals, eq(loans.dealId, deals.id))
+        .innerJoin(users, eq(deals.assignedLO, users.id))
+        .where(
+          and(
+            eq(loans.id, input.loanId),
+            eq(loans.tenantId, ctx.user.tenantId),
+          )
+        )
+        .limit(1);
+      return { email: rows[0]?.email ?? null };
+    }),
+
+  /**
    * Get copilot status and health
    */
   getStatus: protectedProcedure.query(async ({ ctx }) => {

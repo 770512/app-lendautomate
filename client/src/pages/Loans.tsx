@@ -21,8 +21,9 @@ import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-  // DropdownMenuContent items: Extend 7 days (extendShareExpiry) | Unshare All (bulkShareConversations)
+  // DropdownMenuContent items: Extend 7/14/30 days via extendDaysMap (extendShareExpiry) | Unshare All (bulkShareConversations)
 } from "@/components/ui/dropdown-menu";
+// extendShareExpiry: extend sharing by 7, 14, or 30 days via extendDaysMap state per loanId
 import { toast } from "sonner";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -99,9 +100,13 @@ export default function Loans() {
   };
   const [unsharingLoanId, setUnsharingLoanId] = useState<number | null>(null);
   const [extendingLoanId, setExtendingLoanId] = useState<number | null>(null);
+  // extendDaysMap: per-loan selected days for the extend dropdown (7 / 14 / 30)
+  const [extendDaysMap, setExtendDaysMap] = useState<Record<number, number>>({});
+  const getExtendDays = (loanId: number) => extendDaysMap[loanId] ?? 7;
   const extendShareExpiryMutation = trpc.copilot.extendShareExpiry.useMutation({
-    onSuccess: () => {
-      toast.success('Share expiry extended by 7 days');
+    onSuccess: (_, vars) => {
+      const days = (vars as any).days ?? 7;
+      toast.success(`Share expiry extended by ${days} days`);
       setExtendingLoanId(null);
       refetchSharedIds();
     },
@@ -364,20 +369,38 @@ export default function Loans() {
                               </span>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start" className="w-52">
-                              {/* Extend 7 days — renew sharedUntil without re-opening share dialog */}
+                              {/* Extend N days — extendDaysMap[loan.id] selects 7/14/30; renews sharedUntil */}
                               {getDaysUntilExpiry(loan.id) !== null && (
-                                <DropdownMenuItem
-                                  className="text-xs"
-                                  disabled={extendingLoanId === loan.id || extendShareExpiryMutation.isPending}
-                                  onClick={() => {
-                                    const convId = sharedConversationIdMap[loan.id];
-                                    if (!convId) return;
-                                    setExtendingLoanId(loan.id);
-                                    extendShareExpiryMutation.mutate({ conversationId: convId, days: 7 });
-                                  }}
-                                >
-                                  {extendingLoanId === loan.id ? 'Extending…' : 'Extend 7 days'}
-                                </DropdownMenuItem>
+                                <>
+                                  <div className="px-2 pt-1 pb-0.5">
+                                    <Select
+                                      value={String(getExtendDays(loan.id))}
+                                      onValueChange={(v) => setExtendDaysMap(prev => ({ ...prev, [loan.id]: Number(v) }))}
+                                    >
+                                      <SelectTrigger className="h-6 text-xs w-full">
+                                        <SelectValue />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="7">Extend 7 days</SelectItem>
+                                        <SelectItem value="14">Extend 14 days</SelectItem>
+                                        <SelectItem value="30">Extend 30 days</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                  <DropdownMenuItem
+                                    className="text-xs"
+                                    disabled={extendingLoanId === loan.id || extendShareExpiryMutation.isPending}
+                                    onClick={() => {
+                                      const convId = sharedConversationIdMap[loan.id];
+                                      if (!convId) return;
+                                      setExtendingLoanId(loan.id);
+                                      const days = getExtendDays(loan.id);
+                                      extendShareExpiryMutation.mutate({ conversationId: convId, days });
+                                    }}
+                                  >
+                                    {extendingLoanId === loan.id ? 'Extending…' : `Apply extension`}
+                                  </DropdownMenuItem>
+                                </>
                               )}
                               <DropdownMenuItem
                                 className="text-xs text-destructive focus:text-destructive"

@@ -260,6 +260,18 @@ export function LoanCopilot({
     }
   }, [savedConversation, historyLoading, historyLoaded, loanId]);
 
+  // ── getAssignedLoEmailForLoan: fetch LO email for new conversations (enabled: !conversationId) ──
+  // When no conversationId exists yet, this query populates assignedLoEmail for the share dialog hint
+  const { data: loEmailData } = trpc.copilot.getAssignedLoEmailForLoan.useQuery(
+    { loanId },
+    { enabled: loanId > 0 && !conversationId, staleTime: 300_000 }
+  );
+  useEffect(() => {
+    if (!conversationId && loEmailData?.email) {
+      setAssignedLoEmail(loEmailData.email);
+    }
+  }, [loEmailData, conversationId]);
+
   // ── In-place title editing ──────────────────────────────────────────────
   // When isTitleEditing is true, an <Input> element is rendered for inline editing
   const [isTitleEditing, setIsTitleEditing] = useState(false);

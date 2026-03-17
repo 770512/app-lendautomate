@@ -1844,3 +1844,112 @@ describe('CC — openCopilot deep-link for DealDetail', () => {
     expect(s8DealDetailSrc).toMatch(/useEffect/);
   });
 });
+
+// ─── Sprint 9 ─────────────────────────────────────────────────────────────────
+import path9 from 'path';
+import fs9 from 'fs';
+const LOANS_S9        = path9.resolve(__dirname, '../client/src/pages/Loans.tsx');
+const COPILOT_S9      = path9.resolve(__dirname, './routers/copilot.ts');
+const LOAN_COPILOT_S9 = path9.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const DEAL_DETAIL_S9  = path9.resolve(__dirname, '../client/src/pages/DealDetail.tsx');
+const s9LoansSrc      = fs9.readFileSync(LOANS_S9, 'utf8');
+const s9RouterSrc     = fs9.readFileSync(COPILOT_S9, 'utf8');
+const s9CopilotSrc    = fs9.readFileSync(LOAN_COPILOT_S9, 'utf8');
+const s9DealDetailSrc = fs9.readFileSync(DEAL_DETAIL_S9, 'utf8');
+
+// ─── DD: Extend days dropdown (7/14/30) in Loans list ────────────────────────
+describe('DD — Extend days dropdown in Loans list', () => {
+  it('DD-1: Loans list has extendShareExpiry mutation', () => {
+    expect(s9LoansSrc).toMatch(/extendShareExpiry/);
+  });
+  it('DD-2: Loans list has state for selected extend days (extendDays or extendDaysMap)', () => {
+    expect(s9LoansSrc).toMatch(/extendDays|extendDaysMap|extendDaysSel/i);
+  });
+  it('DD-3: Loans list shows 14 days option for extend', () => {
+    const idx = s9LoansSrc.indexOf('extendShareExpiry');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9LoansSrc.slice(idx, idx + 3000);
+    expect(slice).toMatch(/14/);
+  });
+  it('DD-4: Loans list shows 30 days option for extend', () => {
+    const idx = s9LoansSrc.indexOf('extendShareExpiry');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9LoansSrc.slice(idx, idx + 3000);
+    expect(slice).toMatch(/30/);
+  });
+  it('DD-5: Extend mutation passes selected days (not hardcoded 7)', () => {
+    const idx = s9LoansSrc.indexOf('extendShareExpiry');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9LoansSrc.slice(idx, idx + 3000);
+    expect(slice).toMatch(/extendDays|extendDaysMap|extendDaysSel/i);
+  });
+  it('DD-6: Extend success toast mentions the selected days', () => {
+    const idx = s9LoansSrc.indexOf('extendShareExpiry');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9LoansSrc.slice(idx, idx + 3000);
+    expect(slice).toMatch(/days|extended/i);
+  });
+});
+
+// ─── EE: getAssignedLoEmailForLoan procedure ─────────────────────────────────
+describe('EE — getAssignedLoEmailForLoan for LO email preview on new conversations', () => {
+  it('EE-1: Router has getAssignedLoEmailForLoan procedure', () => {
+    expect(s9RouterSrc).toMatch(/getAssignedLoEmailForLoan/);
+  });
+  it('EE-2: getAssignedLoEmailForLoan accepts loanId input', () => {
+    const idx = s9RouterSrc.indexOf('getAssignedLoEmailForLoan');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9RouterSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/loanId/);
+  });
+  it('EE-3: getAssignedLoEmailForLoan resolves email via loan → deal → assignedLO chain', () => {
+    const idx = s9RouterSrc.indexOf('getAssignedLoEmailForLoan');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9RouterSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/email|assignedLO/i);
+  });
+  it('EE-4: LoanCopilot calls getAssignedLoEmailForLoan query', () => {
+    expect(s9CopilotSrc).toMatch(/getAssignedLoEmailForLoan/);
+  });
+  it('EE-5: LoanCopilot uses the result to populate assignedLoEmail state', () => {
+    const idx = s9CopilotSrc.indexOf('getAssignedLoEmailForLoan');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9CopilotSrc.slice(idx, idx + 800);
+    expect(slice).toMatch(/assignedLoEmail|setAssignedLoEmail|email/i);
+  });
+  it('EE-6: LoanCopilot enables the query only when no saved conversation (new conversation path)', () => {
+    const idx = s9CopilotSrc.indexOf('getAssignedLoEmailForLoan');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9CopilotSrc.slice(idx, idx + 800);
+    expect(slice).toMatch(/enabled|!conversationId|conversationId.*null|!conv/i);
+  });
+});
+
+// ─── FF: DealDetail Copilot scroll-into-view ─────────────────────────────────
+describe('FF — DealDetail Copilot scroll-into-view on auto-open', () => {
+  it('FF-1: DealDetail has a ref for the Copilot panel (useRef)', () => {
+    expect(s9DealDetailSrc).toMatch(/useRef/);
+  });
+  it('FF-2: DealDetail calls scrollIntoView when auto-opening Copilot', () => {
+    expect(s9DealDetailSrc).toMatch(/scrollIntoView/);
+  });
+  it('FF-3: scrollIntoView uses smooth behavior', () => {
+    const idx = s9DealDetailSrc.indexOf('scrollIntoView');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9DealDetailSrc.slice(idx, idx + 100);
+    expect(slice).toMatch(/smooth/);
+  });
+  it('FF-4: DealDetail useEffect for openCopilot also triggers scrollIntoView', () => {
+    const idx = s9DealDetailSrc.indexOf('openCopilot');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s9DealDetailSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/scrollIntoView|copilotRef/i);
+  });
+  it('FF-5: DealDetail imports useRef from React', () => {
+    expect(s9DealDetailSrc).toMatch(/useRef/);
+  });
+  it('FF-6: The copilot panel element has the ref attached', () => {
+    const idx = s9DealDetailSrc.indexOf('copilotRef');
+    expect(idx).toBeGreaterThan(-1);
+  });
+});

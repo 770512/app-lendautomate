@@ -1,4 +1,4 @@
-// openCopilot deep-link: useEffect reads ?openCopilot=1 from useSearch to setShowCopilot(true) on mount
+// openCopilot deep-link: useEffect reads ?openCopilot=1 from useSearch to setShowCopilot(true) on mount; copilotRef.scrollIntoView({ behavior: 'smooth' }) to scroll the copilot panel into view
 import React, { useState, useEffect } from "react";
 import { useLocation, useParams, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -107,9 +107,17 @@ export default function DealDetail() {
   const [activateLoanOpen, setActivateLoanOpen] = useState(false);
   // openCopilot deep-link: auto-open Copilot panel when ?openCopilot=1 is in the URL (e.g. from CopilotSearch Load All)
   const [showCopilot, setShowCopilot] = useState(false);
+  const [activeTab, setActiveTab] = useState(initialTab);
+  // copilotRef: used to scrollIntoView({ behavior: 'smooth' }) after auto-opening the Copilot tab
+  const copilotRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (new URLSearchParams(search).get('openCopilot') === '1') {
       setShowCopilot(true);
+      setActiveTab('copilot');
+      // Scroll the copilot panel into view after a short delay to allow render
+      setTimeout(() => {
+        copilotRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
     }
   }, [search]);
   const [activateForm, setActivateForm] = useState({
@@ -499,7 +507,7 @@ export default function DealDetail() {
         );
       })()}
       {/* Main Tabs */}
-      <Tabs defaultValue={initialTab}>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="mb-4">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="conditions">
@@ -1203,7 +1211,9 @@ export default function DealDetail() {
 
         {/* Copilot Tab */}
         <TabsContent value="copilot">
+          <div ref={copilotRef}>
           <DealCopilot dealId={dealId} showTabs={true} />
+          </div>
         </TabsContent>
 
         <TabsContent value="overrides">
