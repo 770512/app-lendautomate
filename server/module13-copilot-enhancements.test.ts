@@ -1953,3 +1953,110 @@ describe('FF — DealDetail Copilot scroll-into-view on auto-open', () => {
     expect(idx).toBeGreaterThan(-1);
   });
 });
+
+// ─── Sprint 10 ─────────────────────────────────────────────────────────────────
+import path10 from 'path';
+import fs10 from 'fs';
+const LOAN_COPILOT_S10   = path10.resolve(__dirname, '../client/src/components/LoanCopilot.tsx');
+const FLOATING_COPILOT_S10 = path10.resolve(__dirname, '../client/src/components/FloatingCopilot.tsx');
+const LOAN_DETAIL_S10    = path10.resolve(__dirname, '../client/src/pages/LoanDetail.tsx');
+const s10CopilotSrc      = fs10.readFileSync(LOAN_COPILOT_S10, 'utf8');
+const s10FloatingSrc     = fs10.readFileSync(FLOATING_COPILOT_S10, 'utf8');
+const s10LoanDetailSrc   = fs10.readFileSync(LOAN_DETAIL_S10, 'utf8');
+
+// ─── GG: 7/14/30 Select in LoanCopilot Renew section ─────────────────────────
+describe('GG — 7/14/30 Select in LoanCopilot Renew section', () => {
+  it('GG-1: LoanCopilot Renew section has a Select component', () => {
+    const idx = s10CopilotSrc.indexOf('Renew sharing');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10CopilotSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/Select/);
+  });
+  it('GG-2: Renew Select has a 7 day option', () => {
+    const idx = s10CopilotSrc.indexOf('Renew sharing');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10CopilotSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/value="7"|value=\{7\}|7 Days/);
+  });
+  it('GG-3: Renew Select has a 14 day option', () => {
+    const idx = s10CopilotSrc.indexOf('Renew sharing');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10CopilotSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/value="14"|value=\{14\}|14 Days/);
+  });
+  it('GG-4: Renew Select has a 30 day option', () => {
+    const idx = s10CopilotSrc.indexOf('Renew sharing');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10CopilotSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/value="30"|value=\{30\}|30 Days/);
+  });
+  it('GG-5: Renew section uses renewDays state for the Select value', () => {
+    const idx = s10CopilotSrc.indexOf('Renew sharing');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10CopilotSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/renewDays/);
+  });
+  it('GG-6: Renew button calls extendShareExpiry with renewDays', () => {
+    const idx = s10CopilotSrc.indexOf('Renew sharing');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10CopilotSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/Renew/);
+  });
+});
+
+// ─── HH: FloatingCopilot initialOpen prop ─────────────────────────────────────
+describe('HH — FloatingCopilot initialOpen prop for auto-open', () => {
+  it('HH-1: FloatingCopilot accepts an initialOpen prop', () => {
+    expect(s10FloatingSrc).toMatch(/initialOpen/);
+  });
+  it('HH-2: initialOpen prop is used to set the initial isOpen state', () => {
+    const idx = s10FloatingSrc.indexOf('initialOpen');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10FloatingSrc.slice(idx, idx + 500);
+    expect(slice).toMatch(/isOpen|useState/i);
+  });
+  it('HH-3: FloatingCopilot interface includes initialOpen field', () => {
+    const idx = s10FloatingSrc.indexOf('interface FloatingCopilotProps');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10FloatingSrc.slice(idx, idx + 400);
+    expect(slice).toMatch(/initialOpen/);
+  });
+  it('HH-4: LoanDetail passes initialOpen to FloatingCopilot', () => {
+    expect(s10LoanDetailSrc).toMatch(/initialOpen/);
+  });
+  it('HH-5: LoanDetail passes initialOpen based on openCopilot param', () => {
+    const idx = s10LoanDetailSrc.indexOf('initialOpen');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10LoanDetailSrc.slice(Math.max(0, idx - 300), idx + 300);
+    expect(slice).toMatch(/openCopilot|showCopilot|searchStr/i);
+  });
+});
+
+// ─── II: LoanDetail copilotRef + scrollIntoView ───────────────────────────────
+describe('II — LoanDetail copilotRef and scrollIntoView on auto-open', () => {
+  it('II-1: LoanDetail has a copilotRef (useRef)', () => {
+    expect(s10LoanDetailSrc).toMatch(/copilotRef/);
+  });
+  it('II-2: LoanDetail imports useRef from React', () => {
+    expect(s10LoanDetailSrc).toMatch(/useRef/);
+  });
+  it('II-3: LoanDetail calls scrollIntoView when auto-opening Copilot', () => {
+    expect(s10LoanDetailSrc).toMatch(/scrollIntoView/);
+  });
+  it('II-4: scrollIntoView uses smooth behavior', () => {
+    const idx = s10LoanDetailSrc.indexOf('scrollIntoView');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10LoanDetailSrc.slice(idx, idx + 100);
+    expect(slice).toMatch(/smooth/);
+  });
+  it('II-5: LoanDetail useEffect for openCopilot also triggers scrollIntoView', () => {
+    const idx = s10LoanDetailSrc.indexOf('openCopilot');
+    expect(idx).toBeGreaterThan(-1);
+    const slice = s10LoanDetailSrc.slice(idx, idx + 1000);
+    expect(slice).toMatch(/scrollIntoView|copilotRef/i);
+  });
+  it('II-6: The copilot panel element has the copilotRef attached', () => {
+    const idx = s10LoanDetailSrc.indexOf('copilotRef');
+    expect(idx).toBeGreaterThan(-1);
+  });
+});

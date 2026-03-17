@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'; // useEffect: auto-open Copilot panel
+import { useState, useEffect, useRef } from 'react'; // useEffect: auto-open Copilot panel; useRef: copilotRef for smooth scroll
 import { useParams, useLocation, useSearch } from "wouter"; // useEffect called after useSearch to auto-open Copilot
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -114,10 +114,16 @@ export default function LoanDetail() {
   // useSearch + useEffect: read openCopilot param and call setShowCopilot(true)
   const searchStr = useSearch();
   const [showCopilot, setShowCopilot] = useState(false);
+  // copilotRef: attached to the FloatingCopilot wrapper for smooth scroll on auto-open
+  const copilotRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const params = new URLSearchParams(searchStr);
     if (params.get('openCopilot') === '1') {
       setShowCopilot(true);
+      // Scroll the copilot panel into view after a short delay to ensure DOM is ready
+      setTimeout(() => {
+        copilotRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 150);
     }
   }, [searchStr]);
   const [reviewingDocId, setReviewingDocId] = useState<number | null>(null);
@@ -1475,9 +1481,12 @@ export default function LoanDetail() {
 
       {/* Floating Loan Copilot */}
       {showCopilot && (
-        <FloatingCopilot loanId={loanId} onClose={() => setShowCopilot(false)}>
-          <LoanCopilot loanId={loanId} showTabs={true} />
-        </FloatingCopilot>
+        <div ref={copilotRef}>
+          <FloatingCopilot
+            loanId={loanId}
+            initialOpen={new URLSearchParams(searchStr).get('openCopilot') === '1'}
+          />
+        </div>
       )}
     </div>
   );

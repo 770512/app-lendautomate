@@ -15,14 +15,14 @@ import { useCopilotQuery } from '@/contexts/CopilotQueryContext';
 const FLOATING_COPILOT_STORAGE_KEY = 'floating-copilot-state';
 
 interface FloatingCopilotProps {
-  /** Deal ID — renders DealCopilot when provided */
   dealId?: number;
-  /** Loan ID — renders LoanCopilot when provided */
   loanId?: number;
   context?: Record<string, unknown>;
   initialMessage?: string;
   onMessageSent?: () => void;
   className?: string;
+  /** Auto-open on mount (e.g. from ?openCopilot=1 deep-link) */
+  initialOpen?: boolean;
 }
 
 export function FloatingCopilot({
@@ -32,8 +32,9 @@ export function FloatingCopilot({
   initialMessage,
   onMessageSent,
   className,
+  initialOpen,
 }: FloatingCopilotProps) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(initialOpen ?? false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [position, setPosition] = useState({
     x: typeof window !== 'undefined' ? Math.max(10, window.innerWidth - 520) : 20,
