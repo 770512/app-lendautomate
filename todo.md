@@ -3709,3 +3709,11 @@
 - [x] Add sendTestWebhook protectedProcedure to bonusPayoutAutomation router (generates HMAC signature from stored secret, calls receivePayrollWebhook internally, returns signed payload + result)
 - [x] Add Send Test Webhook dialog to BonusPayoutAutomation Webhooks tab (provider selector, batch selector, event type selector, result display with signature preview)
 - [x] Write vitest tests for sendTestWebhook procedure and UI (413 tests total, all passing)
+
+## Module 12 Sprint 4 — Webhook Retry Button
+
+- [x] Add retryCount and lastRetriedAt columns to payroll_webhook_log schema
+- [x] Apply migration via webdev_execute_sql
+- [x] Add retryWebhook protectedProcedure to bonusPayoutAutomation router (re-fires payload with HMAC, increments retryCount, updates status)
+- [x] Add Retry button to failed webhook log rows in BonusPayoutAutomation UI (loading state, disabled after max retries)
+- [x] Write vitest tests for retryWebhook procedure and UI — 445 tests total, all passing

@@ -4205,11 +4205,13 @@ export const payrollWebhookLog = mysqlTable("payroll_webhook_log", {
   provider: mysqlEnum("provider", ["adp", "guidepoint", "bamboohr", "rippling", "manual"]).notNull(),
   externalTransactionId: varchar("externalTransactionId", { length: 255 }),
   eventType: varchar("eventType", { length: 100 }).notNull(), // e.g. "batch.completed", "batch.failed"
-  status: mysqlEnum("status", ["received", "processed", "failed"]).default("received").notNull(),
+  status: mysqlEnum("status", ["received", "processed", "failed", "pending"]).default("received").notNull(),
   payload: text("payload"), // Raw JSON payload from provider
   errorMessage: text("errorMessage"),
   processedAt: timestamp("processedAt"),
   receivedAt: timestamp("receivedAt").defaultNow().notNull(),
+  retryCount: int("retryCount").default(0).notNull(),
+  lastRetriedAt: timestamp("lastRetriedAt"),
 }, (t) => [
   index("idx_pwl_tenantId").on(t.tenantId),
   index("idx_pwl_batchId").on(t.batchId),

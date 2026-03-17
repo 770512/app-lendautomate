@@ -2221,3 +2221,206 @@ describe("CK — HMAC round-trip integrity test (pure function)", () => {
     expect(valid).toBe(false);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SPRINT 4 — Webhook Retry Button
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ── CL — Schema: payrollWebhookLog retryCount and lastRetriedAt columns ───────
+describe("CL — Schema: payrollWebhookLog retryCount and lastRetriedAt columns", () => {
+  it("payroll_webhook_log table has retryCount column", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/retryCount/);
+  });
+  it("payroll_webhook_log table has lastRetriedAt column", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/lastRetriedAt/);
+  });
+  it("payrollWebhookLog status enum includes pending value", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/pending/);
+  });
+  it("retryCount defaults to 0", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 2000);
+    expect(block).toMatch(/retryCount.*default.*0/);
+  });
+});
+
+// ── CM — retryWebhook procedure: exists and is protectedProcedure ─────────────
+describe("CM — retryWebhook procedure: exists and is protectedProcedure", () => {
+  it("retryWebhook procedure is defined in the router", () => {
+    expect(bonusRouter).toMatch(/retryWebhook/);
+  });
+  it("retryWebhook uses protectedProcedure", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    expect(idx).toBeGreaterThan(-1);
+    const window = bonusRouter.slice(idx, idx + 200);
+    expect(window).toMatch(/protectedProcedure/);
+  });
+  it("retryWebhook accepts logId and tenantId inputs", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 400);
+    expect(window).toMatch(/logId/);
+    expect(window).toMatch(/tenantId/);
+  });
+});
+
+// ── CN — retryWebhook: guard clauses ─────────────────────────────────────────
+describe("CN — retryWebhook: guard clauses", () => {
+  it("throws NOT_FOUND when log entry does not exist", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 1500);
+    expect(window).toMatch(/NOT_FOUND/);
+    expect(window).toMatch(/Webhook log entry not found/);
+  });
+  it("throws BAD_REQUEST when log is already processed", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 1500);
+    expect(window).toMatch(/already processed successfully/);
+  });
+  it("throws BAD_REQUEST when max retries exceeded", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 1500);
+    expect(window).toMatch(/MAX_RETRIES/);
+    expect(window).toMatch(/Maximum retry limit/);
+  });
+  it("MAX_RETRIES is set to 5", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 800);
+    expect(window).toMatch(/MAX_RETRIES.*=.*5/);
+  });
+});
+
+// ── CO — retryWebhook: status transitions ────────────────────────────────────
+describe("CO — retryWebhook: status transitions", () => {
+  it("marks log as pending before retrying", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 2500);
+    expect(window).toMatch(/status.*pending/);
+    expect(window).toMatch(/lastRetriedAt/);
+    expect(window).toMatch(/retryCount.*\+.*1/);
+  });
+  it("updates log to processed on success", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 3500);
+    expect(window).toMatch(/status.*processed/);
+    expect(window).toMatch(/processedAt/);
+  });
+  it("updates log to failed on error", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 4000);
+    expect(window).toMatch(/status.*failed/);
+    expect(window).toMatch(/errorMessage/);
+  });
+});
+
+// ── CP — retryWebhook: batch re-processing ────────────────────────────────────
+describe("CP — retryWebhook: batch re-processing", () => {
+  it("re-processes batch when eventType includes completed", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 4000);
+    expect(window).toMatch(/eventType.*includes.*completed/);
+    expect(window).toMatch(/status.*completed/);
+  });
+  it("looks up HMAC secret for the provider", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 3000);
+    expect(window).toMatch(/payrollWebhookSecrets/);
+    expect(window).toMatch(/isActive/);
+  });
+});
+
+// ── CQ — retryWebhook: notifyOwner call ──────────────────────────────────────
+describe("CQ — retryWebhook: notifyOwner call", () => {
+  it("calls notifyOwner with retry result", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 5000);
+    expect(window).toMatch(/notifyOwner/);
+    expect(window).toMatch(/Webhook Retry/);
+  });
+  it("includes OK or FAILED in the notification title", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 5000);
+    expect(window).toMatch(/OK/);
+    expect(window).toMatch(/FAILED/);
+  });
+});
+
+// ── CR — retryWebhook: return shape ──────────────────────────────────────────
+describe("CR — retryWebhook: return shape", () => {
+  it("returns success, retryCount, maxRetries, remainingRetries, signatureValid, message", () => {
+    const idx = bonusRouter.indexOf("retryWebhook:");
+    const window = bonusRouter.slice(idx, idx + 5500);
+    expect(window).toMatch(/success/);
+    expect(window).toMatch(/retryCount/);
+    expect(window).toMatch(/maxRetries/);
+    expect(window).toMatch(/remainingRetries/);
+    expect(window).toMatch(/signatureValid/);
+    expect(window).toMatch(/message/);
+  });
+});
+
+// ── CS — BonusPayoutAutomation UI: retryWebhook mutation ─────────────────────
+describe("CS — BonusPayoutAutomation UI: retryWebhook mutation", () => {
+  it("retryWebhook mutation is wired to trpc", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.retryWebhook\.useMutation/);
+  });
+  it("retryingLogId state is declared", () => {
+    expect(bonusUi).toMatch(/retryingLogId/);
+    expect(bonusUi).toMatch(/setRetryingLogId/);
+  });
+  it("onSuccess clears retryingLogId and calls toast.success", () => {
+    const idx = bonusUi.indexOf("retryWebhook.useMutation");
+    const window = bonusUi.slice(idx, idx + 500);
+    expect(window).toMatch(/setRetryingLogId.*null/);
+    expect(window).toMatch(/toast\.success/);
+  });
+  it("onError clears retryingLogId and calls toast.error", () => {
+    const idx = bonusUi.indexOf("retryWebhook.useMutation");
+    const window = bonusUi.slice(idx, idx + 600);
+    expect(window).toMatch(/toast\.error/);
+  });
+  it("refetchWebhookLogs is called after retry", () => {
+    const idx = bonusUi.indexOf("retryWebhook.useMutation");
+    const window = bonusUi.slice(idx, idx + 400);
+    expect(window).toMatch(/refetchWebhookLogs/);
+  });
+});
+
+// ── CT — BonusPayoutAutomation UI: Retry button in log rows ──────────────────
+describe("CT — BonusPayoutAutomation UI: Retry button in log rows", () => {
+  it("Retry button is rendered for failed/pending log entries", () => {
+    expect(bonusUi).toMatch(/log\.status === 'failed'.*log\.status === 'pending'/);
+  });
+  it("Retry button is disabled when retryingLogId matches the log id", () => {
+    expect(bonusUi).toMatch(/disabled.*retryingLogId === log\.id/);
+  });
+  it("Retry button calls retryWebhook.mutate with logId and tenantId", () => {
+    expect(bonusUi).toMatch(/retryWebhook\.mutate.*logId.*log\.id.*tenantId/);
+  });
+  it("RefreshCw icon spins while retrying", () => {
+    expect(bonusUi).toMatch(/animate-spin/);
+    expect(bonusUi).toMatch(/retryingLogId === log\.id/);
+  });
+  it("Retry button shows 'Retrying...' text while in progress", () => {
+    expect(bonusUi).toMatch(/Retrying/);
+  });
+});
+
+// ── CU — BonusPayoutAutomation UI: retry metadata display ────────────────────
+describe("CU — BonusPayoutAutomation UI: retry metadata display", () => {
+  it("retryCount is shown when greater than 0", () => {
+    expect(bonusUi).toMatch(/retryCount.*>.*0/);
+    expect(bonusUi).toMatch(/Retried/);
+  });
+  it("lastRetriedAt timestamp is shown when available", () => {
+    expect(bonusUi).toMatch(/lastRetriedAt/);
+  });
+  it("pending status badge has blue styling", () => {
+    expect(bonusUi).toMatch(/pending.*border-blue/);
+  });
+});

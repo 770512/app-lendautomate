@@ -194,6 +194,25 @@ export function BonusPayoutAutomation() {
     onError: (err) => toast.error(err.message),
   });
 
+  // retryWebhook mutation — re-fires a failed webhook log entry
+  const [retryingLogId, setRetryingLogId] = useState<number | null>(null);
+
+  const retryWebhook = trpc.bonusPayoutAutomation.retryWebhook.useMutation({
+    onSuccess: (data) => {
+      setRetryingLogId(null);
+      if (data.success) {
+        toast.success(data.message);
+      } else {
+        toast.error(data.message);
+      }
+      refetchWebhookLogs();
+    },
+    onError: (err) => {
+      setRetryingLogId(null);
+      toast.error(`Retry failed: ${err.message}`);
+    },
+  });
+
   const sendTestWebhook = trpc.bonusPayoutAutomation.sendTestWebhook.useMutation({
     onSuccess: (data) => {
       setTestResult(data);
@@ -728,19 +747,44 @@ export function BonusPayoutAutomation() {
                           )}
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <Badge
-                          variant="outline"
-                          className={`text-xs ${
-                            log.status === 'processed' ? 'border-green-300 text-green-700' :
-                            log.status === 'failed' ? 'border-red-300 text-red-700' : 'border-yellow-300 text-yellow-700'
-                          }`}
-                        >
-                          {log.status}
-                        </Badge>
-                        <p className="text-xs text-muted-foreground mt-1">
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant="outline"
+                            className={`text-xs ${
+                              log.status === 'processed' ? 'border-green-300 text-green-700' :
+                              log.status === 'failed' ? 'border-red-300 text-red-700' :
+                              log.status === 'pending' ? 'border-blue-300 text-blue-700' :
+                              'border-yellow-300 text-yellow-700'
+                            }`}
+                          >
+                            {log.status}
+                          </Badge>
+                          {(log.status === 'failed' || log.status === 'pending') && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-6 px-2 text-xs gap-1"
+                              disabled={retryingLogId === log.id}
+                              onClick={() => {
+                                setRetryingLogId(log.id);
+                                retryWebhook.mutate({ logId: log.id, tenantId });
+                              }}
+                            >
+                              <RefreshCw className={`w-3 h-3 ${retryingLogId === log.id ? 'animate-spin' : ''}`} />
+                              {retryingLogId === log.id ? 'Retrying…' : 'Retry'}
+                            </Button>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
                           {new Date(log.receivedAt).toLocaleString()}
                         </p>
+                        {(log as any).retryCount > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Retried {(log as any).retryCount}×
+                            {(log as any).lastRetriedAt && ` · last ${new Date((log as any).lastRetriedAt).toLocaleString()}`}
+                          </p>
+                        )}
                       </div>
                     </div>
                   ))}
