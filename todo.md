@@ -3659,3 +3659,23 @@
 - [x] Deals.tsx multi-select checkboxes + Initiate KYC bulk action button
 - [x] BulkKycDialog with results summary (initiated/skipped/failed counts)
 - [x] 308 KYC tests passing (sections AE-AG new)
+
+## Module 12 Enhancements (Sprint)
+
+### 1. Auto-seed Officer Metrics
+- [x] Add seedAllOfficerMetrics procedure to performanceAnalyticsDashboard router (seeds all active officers for a tenant)
+- [x] Call seed on first load if no metrics exist (auto-bootstrap)
+- [x] Expose "Seed Metrics" button with officer count feedback in PerformanceAnalyticsDashboard UI
+
+### 2. Find a Mentor Card
+- [x] Add "Find a Mentor" tab/card to MentorshipProgram page
+- [x] Display getMentorshipMatchingRecommendations results with compatibility score bars and skill-gap tags
+- [x] "Request Mentorship" action button per recommendation
+
+### 3. Payroll Webhook
+- [x] Add payroll_webhook_log table to schema (id, tenantId, batchId, provider, externalTransactionId, status, payload, receivedAt)
+- [x] Apply migration via webdev_execute_sql
+- [x] Add receivePayrollWebhook publicProcedure to bonusPayoutAutomation router (flip batch to completed, log transaction ID)
+- [x] Add getWebhookLogs protectedProcedure for audit trail
+- [x] Display webhook log panel in BonusPayoutAutomation UI (last 10 events per batch)
+- [x] Write vitest tests for all three enhancements (288 tests, all passing)

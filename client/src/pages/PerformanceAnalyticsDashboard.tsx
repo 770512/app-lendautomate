@@ -83,6 +83,15 @@ export function PerformanceAnalyticsDashboard() {
     },
   });
 
+  const seedAll = trpc.performanceAnalytics.seedAllOfficerMetrics.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      refetchAnalytics();
+      utils.performanceAnalytics.getTeamPerformanceComparison.invalidate({ tenantId, metricType: selectedMetric });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   // ── derived data ──────────────────────────────────────────────────────────
   const metrics = analyticsData?.metrics ?? [];
   const officer = analyticsData?.officer;
@@ -130,9 +139,22 @@ export function PerformanceAnalyticsDashboard() {
             <span className="font-medium">{officer?.name ?? 'your'}</span> approval performance
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetchAnalytics()}>
-          <RefreshCw className="w-4 h-4 mr-2" /> Refresh
-        </Button>
+        <div className="flex gap-2">
+          {metrics.length === 0 && (
+            <Button
+              size="sm"
+              onClick={() => seedAll.mutate({ tenantId })}
+              disabled={seedAll.isPending}
+              className="bg-amber-500 hover:bg-amber-600 text-white"
+            >
+              {seedAll.isPending ? <RefreshCw className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
+              Seed Metrics
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => refetchAnalytics()}>
+            <RefreshCw className="w-4 h-4 mr-2" /> Refresh
+          </Button>
+        </div>
       </div>
 
       {/* Summary KPI row */}

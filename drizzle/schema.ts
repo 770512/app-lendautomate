@@ -4192,3 +4192,27 @@ export const fireSubmissions = mysqlTable("fire_submissions", {
 ]);
 export type FireSubmission = typeof fireSubmissions.$inferSelect;
 export type InsertFireSubmission = typeof fireSubmissions.$inferInsert;
+
+// ── Payroll Webhook Log ─────────────────────────────────────────────────────
+// Records inbound webhook events from external payroll providers (ADP, Gusto, etc.)
+// Used to auto-complete batches and provide an audit trail of provider callbacks.
+export const payrollWebhookLog = mysqlTable("payroll_webhook_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  batchId: int("batchId").references(() => bonusPayrollBatches.id),
+  provider: mysqlEnum("provider", ["adp", "guidepoint", "bamboohr", "rippling", "manual"]).notNull(),
+  externalTransactionId: varchar("externalTransactionId", { length: 255 }),
+  eventType: varchar("eventType", { length: 100 }).notNull(), // e.g. "batch.completed", "batch.failed"
+  status: mysqlEnum("status", ["received", "processed", "failed"]).default("received").notNull(),
+  payload: text("payload"), // Raw JSON payload from provider
+  errorMessage: text("errorMessage"),
+  processedAt: timestamp("processedAt"),
+  receivedAt: timestamp("receivedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_pwl_tenantId").on(t.tenantId),
+  index("idx_pwl_batchId").on(t.batchId),
+  index("idx_pwl_provider").on(t.provider),
+  index("idx_pwl_receivedAt").on(t.receivedAt),
+]);
+export type PayrollWebhookLog = typeof payrollWebhookLog.$inferSelect;
+export type InsertPayrollWebhookLog = typeof payrollWebhookLog.$inferInsert;

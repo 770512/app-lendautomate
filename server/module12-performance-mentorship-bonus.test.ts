@@ -1113,3 +1113,275 @@ describe("AV — Integration: all three routers mounted in routers.ts", () => {
     expect(existsSync(BONUS_UI_PATH)).toBe(true);
   });
 });
+
+// ─── AW — Enhancement: seedAllOfficerMetrics procedure ───────────────────────
+describe("AW — Enhancement: seedAllOfficerMetrics procedure", () => {
+  it("seedAllOfficerMetrics procedure exists in router", () => {
+    const router = readFileSync(PERF_ROUTER_PATH, "utf-8");
+    expect(router).toMatch(/seedAllOfficerMetrics\s*:/);
+  });
+  it("seedAllOfficerMetrics uses protectedProcedure", () => {
+    const router = readFileSync(PERF_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("seedAllOfficerMetrics");
+    const block = router.slice(idx, idx + 200);
+    expect(block).toMatch(/protectedProcedure/);
+  });
+  it("seedAllOfficerMetrics accepts tenantId input", () => {
+    const router = readFileSync(PERF_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("seedAllOfficerMetrics");
+    const block = router.slice(idx, idx + 400);
+    expect(block).toMatch(/tenantId/);
+  });
+  it("seedAllOfficerMetrics seeds 5 metric types", () => {
+    const router = readFileSync(PERF_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("METRIC_DEFAULTS");
+    const block = router.slice(idx, idx + 600);
+    expect(block).toMatch(/approval_speed/);
+    expect(block).toMatch(/quality_score/);
+    expect(block).toMatch(/bonus_earned/);
+    expect(block).toMatch(/error_rate/);
+    expect(block).toMatch(/rework_count/);
+  });
+  it("seedAllOfficerMetrics returns seeded and skipped counts", () => {
+    const router = readFileSync(PERF_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("seedAllOfficerMetrics");
+    const block = router.slice(idx, idx + 4000);
+    expect(block).toMatch(/seeded/);
+    expect(block).toMatch(/skipped/);
+    expect(block).toMatch(/officerCount/);
+  });
+  it("seedAllOfficerMetrics applies jitter for varied data", () => {
+    const router = readFileSync(PERF_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("seedAllOfficerMetrics");
+    const block = router.slice(idx, idx + 3500);
+    expect(block).toMatch(/jitter/);
+    expect(block).toMatch(/Math\.random/);
+  });
+  it("UI exposes Seed Metrics button when no metrics exist", () => {
+    const ui = readFileSync(PERF_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Seed Metrics/);
+    expect(ui).toMatch(/seedAllOfficerMetrics/);
+    expect(ui).toMatch(/metrics\.length === 0/);
+  });
+  it("UI invalidates team comparison after seeding", () => {
+    const ui = readFileSync(PERF_UI_PATH, "utf-8");
+    const idx = ui.indexOf("seedAll");
+    const block = ui.slice(idx, idx + 500);
+    expect(block).toMatch(/invalidate/);
+  });
+});
+
+// ─── AX — Enhancement: Find a Mentor card in MentorshipProgram ───────────────
+describe("AX — Enhancement: Find a Mentor card in MentorshipProgram", () => {
+  it("Matching tab renders Find a Mentor heading", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Find a Mentor/);
+  });
+  it("compatibility score bar is rendered", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Compatibility/);
+    expect(ui).toMatch(/scorePercent/);
+  });
+  it("skill-gap tags are rendered from focusAreas", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/focusAreas\.slice/);
+    expect(ui).toMatch(/Gap:/);
+  });
+  it("Request Mentorship button is present", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Request Mentorship/);
+  });
+  it("rank labels (Best Match, Strong Match, Good Match) are present", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Best Match/);
+    expect(ui).toMatch(/Strong Match/);
+    expect(ui).toMatch(/Good Match/);
+  });
+  it("empty state message guides user to seed metrics", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Seed performance metrics/);
+  });
+  it("AlertCircle icon is imported for skill gaps", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/AlertCircle/);
+  });
+  it("Your Skill Gaps section is rendered", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Your Skill Gaps/);
+  });
+  it("mentor avatar initial is displayed", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/rec\.name\.charAt\(0\)/);
+  });
+  it("clicking Request Mentorship pre-fills mentorId in create dialog", () => {
+    const ui = readFileSync(MENTOR_UI_PATH, "utf-8");
+    expect(ui).toMatch(/mentorId.*rec\.mentorId/);
+    expect(ui).toMatch(/setShowCreateDialog\(true\)/);
+  });
+});
+
+// ─── AY — Enhancement: payroll_webhook_log schema ────────────────────────────
+describe("AY — Enhancement: payroll_webhook_log schema", () => {
+  it("defines payrollWebhookLog table in schema", () => {
+    expect(schema).toMatch(/payrollWebhookLog\s*=\s*mysqlTable\s*\(\s*["']payroll_webhook_log["']/);
+  });
+  it("has provider column with enum", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/provider/);
+    expect(block).toMatch(/adp/);
+  });
+  it("has externalTransactionId column", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/externalTransactionId/);
+  });
+  it("has eventType column", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/eventType/);
+  });
+  it("has status enum with received/processed/failed", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/received/);
+    expect(block).toMatch(/processed/);
+    expect(block).toMatch(/failed/);
+  });
+  it("has payload text column for raw JSON", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/payload/);
+  });
+  it("has receivedAt timestamp column", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/receivedAt/);
+  });
+  it("has FK reference to bonus_payroll_batches", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/bonusPayrollBatches/);
+  });
+  it("has FK reference to tenants", () => {
+    const idx = schema.indexOf("payroll_webhook_log");
+    const block = schema.slice(idx, idx + 1500);
+    expect(block).toMatch(/tenants/);
+  });
+  it("exports PayrollWebhookLog type", () => {
+    expect(schema).toMatch(/PayrollWebhookLog/);
+  });
+});
+
+// ─── AZ — Enhancement: receivePayrollWebhook and getWebhookLogs procedures ───
+describe("AZ — Enhancement: payroll webhook procedures", () => {
+  it("receivePayrollWebhook procedure exists in router", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    expect(router).toMatch(/receivePayrollWebhook\s*:/);
+  });
+  it("receivePayrollWebhook uses publicProcedure", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 200);
+    expect(block).toMatch(/publicProcedure/);
+  });
+  it("receivePayrollWebhook accepts provider enum", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 600);
+    expect(block).toMatch(/adp/);
+    expect(block).toMatch(/guidepoint/);
+    expect(block).toMatch(/bamboohr/);
+    expect(block).toMatch(/rippling/);
+  });
+  it("receivePayrollWebhook accepts externalTransactionId", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 600);
+    expect(block).toMatch(/externalTransactionId/);
+  });
+  it("receivePayrollWebhook inserts into payrollWebhookLog", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 2000);
+    expect(block).toMatch(/payrollWebhookLog/);
+    expect(block).toMatch(/insert/);
+  });
+  it("receivePayrollWebhook flips batch status to completed or failed", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 3000);
+    expect(block).toMatch(/newStatus/);
+    expect(block).toMatch(/completed/);
+    expect(block).toMatch(/failed/);
+    expect(block).toMatch(/update.*bonusPayrollBatches/s);
+  });
+  it("receivePayrollWebhook marks log entry as processed", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 3000);
+    expect(block).toMatch(/status.*processed/);
+    expect(block).toMatch(/processedAt/);
+  });
+  it("receivePayrollWebhook calls notifyOwner", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 3000);
+    expect(block).toMatch(/notifyOwner/);
+  });
+  it("receivePayrollWebhook handles failed event types", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("receivePayrollWebhook");
+    const block = router.slice(idx, idx + 2000);
+    expect(block).toMatch(/isFailed/);
+    expect(block).toMatch(/fail/);
+  });
+  it("getWebhookLogs procedure exists in router", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    expect(router).toMatch(/getWebhookLogs\s*:/);
+  });
+  it("getWebhookLogs uses protectedProcedure", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("getWebhookLogs");
+    const block = router.slice(idx, idx + 200);
+    expect(block).toMatch(/protectedProcedure/);
+  });
+  it("getWebhookLogs accepts optional batchId filter", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("getWebhookLogs");
+    const block = router.slice(idx, idx + 400);
+    expect(block).toMatch(/batchId.*optional/);
+  });
+  it("getWebhookLogs orders by receivedAt desc", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const idx = router.indexOf("getWebhookLogs");
+    const block = router.slice(idx, idx + 800);
+    expect(block).toMatch(/receivedAt/);
+    expect(block).toMatch(/desc/);
+  });
+  it("BonusPayoutAutomation UI has Webhooks tab", () => {
+    const ui = readFileSync(BONUS_UI_PATH, "utf-8");
+    expect(ui).toMatch(/Webhooks/);
+    expect(ui).toMatch(/getWebhookLogs/);
+  });
+  it("BonusPayoutAutomation UI renders webhook log entries", () => {
+    const ui = readFileSync(BONUS_UI_PATH, "utf-8");
+    expect(ui).toMatch(/webhookLogsData/);
+    expect(ui).toMatch(/log\.provider/);
+    expect(ui).toMatch(/log\.eventType/);
+    expect(ui).toMatch(/log\.externalTransactionId/);
+  });
+  it("BonusPayoutAutomation UI shows empty state for no webhooks", () => {
+    const ui = readFileSync(BONUS_UI_PATH, "utf-8");
+    expect(ui).toMatch(/No webhook events received yet/);
+  });
+  it("publicProcedure is imported in bonusPayoutAutomation router", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    expect(router).toMatch(/publicProcedure/);
+  });
+  it("payrollWebhookLog is imported from schema in bonusPayoutAutomation router", () => {
+    const router = readFileSync(BONUS_ROUTER_PATH, "utf-8");
+    const importBlock = router.slice(0, 500);
+    expect(importBlock).toMatch(/payrollWebhookLog/);
+  });
+});

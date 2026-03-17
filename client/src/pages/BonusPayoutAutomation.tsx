@@ -145,6 +145,13 @@ export function BonusPayoutAutomation() {
     },
   });
 
+  // Webhook log query
+  const { data: webhookLogsData, refetch: refetchWebhookLogs } =
+    trpc.bonusPayoutAutomation.getWebhookLogs.useQuery(
+      { tenantId, batchId: selectedBatchId ?? undefined, limit: 20 },
+      { enabled: true }
+    );
+
   // ── helpers ───────────────────────────────────────────────────────────────
   const batches = batchHistoryData?.batches ?? [];
   const stats = statsData;
@@ -248,11 +255,12 @@ export function BonusPayoutAutomation() {
       </div>
 
       <Tabs defaultValue="batches" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="batches">Batches</TabsTrigger>
           <TabsTrigger value="taxes">Tax Preview</TabsTrigger>
           <TabsTrigger value="w2">W-2 Records</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
+          <TabsTrigger value="webhooks">Webhooks</TabsTrigger>
         </TabsList>
 
         {/* ── Batches Tab ───────────────────────────────────────────────── */}
@@ -605,6 +613,81 @@ export function BonusPayoutAutomation() {
                     <Bar dataKey="net" fill="#10b981" name="Net" />
                   </BarChart>
                 </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ── Webhooks Tab ─────────────────────────────────────────────── */}
+        <TabsContent value="webhooks" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <AlertCircle className="w-5 h-5 text-blue-600" />
+                    Payroll Provider Webhook Log
+                  </CardTitle>
+                  <CardDescription>
+                    Inbound callbacks from ADP, Gusto, and other providers. Each event auto-flips the batch status and logs the external transaction ID.
+                  </CardDescription>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => refetchWebhookLogs()}>
+                  <RefreshCw className="w-4 h-4 mr-2" /> Refresh
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {(!webhookLogsData?.logs || webhookLogsData.logs.length === 0) ? (
+                <div className="text-center py-10">
+                  <FileText className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground text-sm">No webhook events received yet.</p>
+                  <p className="text-xs text-muted-foreground mt-1">When a payroll provider posts a callback, it will appear here with full audit details.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {webhookLogsData.logs.map(log => (
+                    <div key={log.id} className="border rounded-lg p-3 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                      <div className="flex items-start gap-3">
+                        <div className={`mt-0.5 w-2 h-2 rounded-full shrink-0 ${
+                          log.status === 'processed' ? 'bg-green-500' :
+                          log.status === 'failed' ? 'bg-red-500' : 'bg-yellow-400'
+                        }`} />
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-medium text-sm capitalize">{log.provider}</span>
+                            <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">{log.eventType}</span>
+                            {log.batchId && (
+                              <span className="text-xs text-blue-600">Batch #{log.batchId}</span>
+                            )}
+                          </div>
+                          {log.externalTransactionId && (
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              Txn: <span className="font-mono">{log.externalTransactionId}</span>
+                            </p>
+                          )}
+                          {log.errorMessage && (
+                            <p className="text-xs text-red-500 mt-0.5">{log.errorMessage}</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <Badge
+                          variant="outline"
+                          className={`text-xs ${
+                            log.status === 'processed' ? 'border-green-300 text-green-700' :
+                            log.status === 'failed' ? 'border-red-300 text-red-700' : 'border-yellow-300 text-yellow-700'
+                          }`}
+                        >
+                          {log.status}
+                        </Badge>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {new Date(log.receivedAt).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </CardContent>
           </Card>

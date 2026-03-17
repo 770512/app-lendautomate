@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { Users, Calendar, Star, TrendingUp, Award, Plus, Download, RefreshCw } from 'lucide-react';
+import { Users, Calendar, Star, TrendingUp, Award, Plus, Download, RefreshCw, AlertCircle } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { useLocalAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
@@ -307,60 +307,135 @@ export function MentorshipProgram() {
 
         {/* ── Matching Tab ──────────────────────────────────────────────── */}
         <TabsContent value="matching" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Mentor Recommendations for You</CardTitle>
-              <CardDescription>Based on your performance gaps and top performers in those areas</CardDescription>
+          {/* Find a Mentor hero card */}
+          <Card className="border-blue-200 bg-blue-50/40">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Award className="w-5 h-5 text-blue-600" />
+                    Find a Mentor
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    AI-matched mentors based on your skill gaps and their top-performer scores
+                  </CardDescription>
+                </div>
+                {focusAreas.length > 0 && (
+                  <div className="hidden md:flex flex-wrap gap-1 justify-end max-w-xs">
+                    {focusAreas.map((area: string, i: number) => (
+                      <span
+                        key={i}
+                        className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 border border-amber-200 capitalize"
+                      >
+                        Gap: {area.replace(/_/g, ' ')}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               {recommendations.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No recommendations available — ensure performance metrics are recorded.</p>
+                <div className="text-center py-8">
+                  <Users className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground text-sm">No recommendations yet.</p>
+                  <p className="text-xs text-muted-foreground mt-1">Seed performance metrics first so the matching algorithm can identify skill gaps.</p>
+                </div>
               ) : (
-                recommendations.map((rec) => (
-                  <div key={rec.mentorId} className="border rounded-lg p-4">
-                    <div className="flex items-start justify-between mb-3">
-                      <div>
-                        <h3 className="font-semibold">{rec.name}</h3>
-                        <p className="text-sm text-muted-foreground capitalize">{rec.specialization?.replace(/_/g, ' ')}</p>
+                recommendations.map((rec, idx) => {
+                  const scorePercent = Math.round(rec.matchScore * 100);
+                  const scoreColor =
+                    scorePercent >= 95 ? 'bg-green-500' :
+                    scorePercent >= 85 ? 'bg-blue-500' : 'bg-amber-400';
+                  const badgeColor =
+                    scorePercent >= 95 ? 'bg-green-100 text-green-700 border-green-200' :
+                    scorePercent >= 85 ? 'bg-blue-100 text-blue-700 border-blue-200' : 'bg-amber-100 text-amber-700 border-amber-200';
+                  const rankLabel = idx === 0 ? 'Best Match' : idx === 1 ? 'Strong Match' : 'Good Match';
+
+                  return (
+                    <div key={rec.mentorId} className="bg-white border rounded-xl p-4 shadow-sm">
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center text-white font-bold text-sm">
+                            {rec.name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <h3 className="font-semibold">{rec.name}</h3>
+                            <p className="text-xs text-muted-foreground capitalize">
+                              Specialises in {rec.specialization?.replace(/_/g, ' ')}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className={`text-xl font-bold ${scorePercent >= 95 ? 'text-green-600' : scorePercent >= 85 ? 'text-blue-600' : 'text-amber-600'}`}>
+                            {scorePercent}%
+                          </div>
+                          <span className={`text-xs px-2 py-0.5 rounded-full border ${badgeColor}`}>{rankLabel}</span>
+                        </div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-2xl font-bold text-blue-600">{(rec.matchScore * 100).toFixed(0)}%</div>
-                        <div className="text-xs text-muted-foreground">Match Score</div>
+
+                      {/* Compatibility score bar */}
+                      <div className="mb-3">
+                        <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                          <span>Compatibility</span>
+                          <span>{scorePercent}%</span>
+                        </div>
+                        <div className="bg-muted rounded-full h-2">
+                          <div
+                            className={`${scoreColor} h-2 rounded-full`}
+                            style={{ width: `${scorePercent}%` }}
+                          />
+                        </div>
                       </div>
+
+                      {/* Skill-gap tags */}
+                      {focusAreas.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mb-3">
+                          {focusAreas.slice(0, 3).map((area: string, i: number) => (
+                            <span
+                              key={i}
+                              className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 capitalize"
+                            >
+                              {area.replace(/_/g, ' ')}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <Button
+                        size="sm"
+                        className="w-full"
+                        onClick={() => {
+                          setNewProgram(p => ({
+                            ...p,
+                            mentorId: String(rec.mentorId),
+                            focusArea: rec.specialization ?? '',
+                          }));
+                          setShowCreateDialog(true);
+                        }}
+                      >
+                        <Plus className="w-3 h-3 mr-1" /> Request Mentorship
+                      </Button>
                     </div>
-                    <div className="bg-muted rounded-full h-2 mb-3">
-                      <div
-                        className="bg-blue-500 h-2 rounded-full transition-all"
-                        style={{ width: `${rec.matchScore * 100}%` }}
-                      />
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setNewProgram(p => ({ ...p, mentorId: String(rec.mentorId) }));
-                        setShowCreateDialog(true);
-                      }}
-                    >
-                      <Plus className="w-3 h-3 mr-1" /> Create Program
-                    </Button>
-                  </div>
-                ))
+                  );
+                })
               )}
             </CardContent>
           </Card>
 
+          {/* Focus areas summary */}
           {focusAreas.length > 0 && (
             <Card>
-              <CardHeader>
-                <CardTitle>Recommended Focus Areas</CardTitle>
-                <CardDescription>Based on your performance gaps</CardDescription>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Your Skill Gaps</CardTitle>
+                <CardDescription>Areas where you score below the 85th percentile</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="space-y-2">
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                   {focusAreas.map((area: string, i: number) => (
-                    <div key={i} className="flex items-center gap-2 p-2 bg-blue-50 rounded">
-                      <div className="w-2 h-2 bg-blue-600 rounded-full" />
-                      <span className="capitalize">{area.replace(/_/g, ' ')}</span>
+                    <div key={i} className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-100 rounded-lg">
+                      <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span className="text-sm capitalize font-medium">{area.replace(/_/g, ' ')}</span>
                     </div>
                   ))}
                 </div>

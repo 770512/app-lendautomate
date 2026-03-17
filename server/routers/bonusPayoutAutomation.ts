@@ -1,4 +1,4 @@
-import { router, protectedProcedure } from '../_core/trpc';
+import { router, protectedProcedure, publicProcedure } from '../_core/trpc';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { getDb } from '../db';
@@ -8,6 +8,7 @@ import {
   w2TaxRecords,
   users,
   auditLog,
+  payrollWebhookLog,
 } from '../../drizzle/schema';
 import { eq, and, desc, gte, lte, inArray } from 'drizzle-orm';
 import { notifyOwner } from '../_core/notification';
@@ -601,6 +602,147 @@ export const bonusPayoutAutomationRouter = router({
           createdAt: b.createdAt,
         })),
         total: batches.length,
+      };
+    }),
+
+  // ── Payroll Webhook ──────────────────────────────────────────────────────────
+  // Accepts inbound callbacks from payroll providers (ADP, Gusto, etc.).
+  // Flips the batch to 'completed' (or 'failed'), records the external
+  // transaction ID, and persists the full payload for audit purposes.
+  receivePayrollWebhook: publicProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      batchId: z.number(),
+      provider: z.enum(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual']),
+      externalTransactionId: z.string().optional(),
+      eventType: z.string().default('batch.completed'),
+      payload: z.record(z.unknown()).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      const now = new Date();
+
+      // Always persist the incoming event first
+      const logResult = await db.insert(payrollWebhookLog).values({
+        tenantId: input.tenantId,
+        batchId: input.batchId,
+        provider: input.provider,
+        externalTransactionId: input.externalTransactionId ?? null,
+        eventType: input.eventType,
+        status: 'received',
+        payload: input.payload ? JSON.stringify(input.payload) : null,
+        receivedAt: now,
+      });
+      const logId = logResult[0]?.insertId ?? 0;
+
+      // Verify the batch belongs to the tenant
+      const batch = await db
+        .select()
+        .from(bonusPayrollBatches)
+        .where(
+          and(
+            eq(bonusPayrollBatches.id, input.batchId),
+            eq(bonusPayrollBatches.tenantId, input.tenantId)
+          )
+        )
+        .limit(1);
+
+      if (!batch[0]) {
+        await db
+          .update(payrollWebhookLog)
+          .set({ status: 'failed', errorMessage: 'Batch not found or tenant mismatch', processedAt: now })
+          .where(eq(payrollWebhookLog.id, logId));
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Batch not found for this tenant' });
+      }
+
+      // Determine new status from event type
+      const isFailed = input.eventType.toLowerCase().includes('fail') || input.eventType.toLowerCase().includes('error');
+      const newStatus: 'completed' | 'failed' = isFailed ? 'failed' : 'completed';
+
+      // Flip the batch status and store the external transaction ID
+      await db
+        .update(bonusPayrollBatches)
+        .set({
+          status: newStatus,
+          payrollIntegrationId: input.externalTransactionId ?? batch[0].payrollIntegrationId,
+          processedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(bonusPayrollBatches.id, input.batchId));
+
+      // If completed, flip all processing items to completed
+      if (newStatus === 'completed') {
+        await db
+          .update(bonusPayrollItems)
+          .set({ status: 'completed', processedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(bonusPayrollItems.batchId, input.batchId),
+              eq(bonusPayrollItems.status, 'processing')
+            )
+          );
+      }
+
+      // Mark the log entry as processed
+      await db
+        .update(payrollWebhookLog)
+        .set({ status: 'processed', processedAt: now })
+        .where(eq(payrollWebhookLog.id, logId));
+
+      await notifyOwner({
+        title: `Payroll Webhook: Batch #${input.batchId} ${newStatus}`,
+        content: `Provider: ${input.provider} | Transaction: ${input.externalTransactionId ?? 'N/A'} | Event: ${input.eventType}`,
+      });
+
+      return {
+        success: true,
+        logId,
+        batchId: input.batchId,
+        newStatus,
+        externalTransactionId: input.externalTransactionId,
+        message: `Batch #${input.batchId} marked as ${newStatus} via ${input.provider} webhook.`,
+      };
+    }),
+
+  // Get webhook logs for a batch (audit trail)
+  getWebhookLogs: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      batchId: z.number().optional(),
+      limit: z.number().default(20),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      let q = db
+        .select()
+        .from(payrollWebhookLog)
+        .where(eq(payrollWebhookLog.tenantId, input.tenantId));
+
+      if (input.batchId) {
+        q = q.where(eq(payrollWebhookLog.batchId, input.batchId));
+      }
+
+      const logs = await q
+        .orderBy(desc(payrollWebhookLog.receivedAt))
+        .limit(input.limit);
+
+      return {
+        logs: logs.map(l => ({
+          id: l.id,
+          batchId: l.batchId,
+          provider: l.provider,
+          externalTransactionId: l.externalTransactionId,
+          eventType: l.eventType,
+          status: l.status,
+          errorMessage: l.errorMessage,
+          processedAt: l.processedAt,
+          receivedAt: l.receivedAt,
+        })),
+        total: logs.length,
       };
     }),
 });

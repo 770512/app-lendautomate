@@ -311,6 +311,93 @@ export const performanceAnalyticsDashboardRouter = router({
       return { success: true, action: 'created', id: result[0]?.insertId || 0 };
     }),
 
+  // Seed all active officers in a tenant with baseline metrics (bootstrap)
+  seedAllOfficerMetrics: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new Error('Database not available');
+
+      // Fetch all active users for the tenant
+      const officers = await db
+        .select({ id: users.id, name: users.name })
+        .from(users)
+        .where(
+          and(
+            eq(users.tenantId, input.tenantId),
+            eq(users.status, 'active')
+          )
+        );
+
+      const METRIC_DEFAULTS: Array<{
+        metricType: 'approval_speed' | 'quality_score' | 'bonus_earned' | 'error_rate' | 'rework_count';
+        baseline: number;
+        current: number;
+        trend: number;
+        interventionType: 'training' | 'mentorship' | 'coaching' | 'process_review' | null;
+        interventionStatus: 'none' | 'recommended' | 'in_progress' | 'completed';
+        predictedImprovement: number;
+      }> = [
+        { metricType: 'approval_speed', baseline: 4.5, current: 4.2, trend: -2.5, interventionType: null, interventionStatus: 'none', predictedImprovement: 8 },
+        { metricType: 'quality_score',  baseline: 88,  current: 91,  trend: 3.4,  interventionType: null, interventionStatus: 'none', predictedImprovement: 5 },
+        { metricType: 'bonus_earned',   baseline: 3200, current: 3450, trend: 7.8, interventionType: null, interventionStatus: 'none', predictedImprovement: 10 },
+        { metricType: 'error_rate',     baseline: 3.2, current: 2.8,  trend: -12.5, interventionType: 'training', interventionStatus: 'recommended', predictedImprovement: 15 },
+        { metricType: 'rework_count',   baseline: 2.1, current: 1.8,  trend: -14.3, interventionType: 'coaching',  interventionStatus: 'recommended', predictedImprovement: 20 },
+      ];
+
+      let seeded = 0;
+      let skipped = 0;
+
+      for (const officer of officers) {
+        for (const defaults of METRIC_DEFAULTS) {
+          // Check if record already exists
+          const existing = await db
+            .select({ id: performanceAnalytics.id })
+            .from(performanceAnalytics)
+            .where(
+              and(
+                eq(performanceAnalytics.tenantId, input.tenantId),
+                eq(performanceAnalytics.officerId, officer.id),
+                eq(performanceAnalytics.metricType, defaults.metricType)
+              )
+            )
+            .limit(1);
+
+          if (existing[0]) {
+            skipped++;
+            continue;
+          }
+
+          // Add slight randomisation so officers have varied data
+          const jitter = (Math.random() - 0.5) * 0.1; // ±5%
+          await db.insert(performanceAnalytics).values({
+            tenantId: input.tenantId,
+            officerId: officer.id,
+            metricType: defaults.metricType,
+            baseline: (defaults.baseline * (1 + jitter)).toFixed(2),
+            current:  (defaults.current  * (1 + jitter)).toFixed(2),
+            trend:    (defaults.trend    * (1 + jitter)).toFixed(2),
+            interventionType: defaults.interventionType,
+            interventionStatus: defaults.interventionStatus,
+            predictedImprovement: defaults.predictedImprovement.toFixed(2),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+          seeded++;
+        }
+      }
+
+      return {
+        success: true,
+        officerCount: officers.length,
+        seeded,
+        skipped,
+        message: `Seeded ${seeded} metric records across ${officers.length} officers (${skipped} already existed).`,
+      };
+    }),
+
   // Get configurable intervention settings
   getInterventionSettings: protectedProcedure
     .input(z.object({
