@@ -3703,3 +3703,9 @@
 - [x] Add Download Report button + date-range picker to PerformanceAnalyticsDashboard UI
 - [x] Write vitest tests for CSV generation and date filtering
 - [x] Sprint 2 total: 376 tests (288 original + 88 new) — all passing
+
+## Module 12 Sprint 3 — Webhook Test Harness
+
+- [x] Add sendTestWebhook protectedProcedure to bonusPayoutAutomation router (generates HMAC signature from stored secret, calls receivePayrollWebhook internally, returns signed payload + result)
+- [x] Add Send Test Webhook dialog to BonusPayoutAutomation Webhooks tab (provider selector, batch selector, event type selector, result display with signature preview)
+- [x] Write vitest tests for sendTestWebhook procedure and UI (413 tests total, all passing)

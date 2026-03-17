@@ -48,6 +48,22 @@ export function BonusPayoutAutomation() {
   const [showSecretDialog, setShowSecretDialog] = useState(false);
   const [secretForm, setSecretForm] = useState({ provider: 'adp' as const, secret: '', description: '' });
 
+  // Test harness state
+  const [showTestDialog, setShowTestDialog] = useState(false);
+  const [testForm, setTestForm] = useState({
+    provider: 'adp' as 'adp' | 'guidepoint' | 'bamboohr' | 'rippling' | 'manual',
+    eventType: 'batch.completed',
+  });
+  const [testResult, setTestResult] = useState<{
+    success: boolean;
+    hasSecret: boolean;
+    signatureValid: boolean | null;
+    generatedSignature: string | null;
+    rawPayload: string;
+    externalTransactionId: string;
+    message: string;
+  } | null>(null);
+
   // ── tRPC queries ──────────────────────────────────────────────────────────
   const { data: batchHistoryData, isLoading: loadingBatches, refetch: refetchBatches } =
     trpc.bonusPayoutAutomation.getBatchHistory.useQuery({ tenantId, limit: 50 });
@@ -176,6 +192,21 @@ export function BonusPayoutAutomation() {
       refetchSecrets();
     },
     onError: (err) => toast.error(err.message),
+  });
+
+  const sendTestWebhook = trpc.bonusPayoutAutomation.sendTestWebhook.useMutation({
+    onSuccess: (data) => {
+      setTestResult(data);
+      if (data.success) {
+        toast.success(data.message);
+      } else {
+        toast.error(data.message);
+      }
+      refetchWebhookLogs();
+    },
+    onError: (err) => {
+      toast.error(`Test webhook failed: ${err.message}`);
+    },
   });
 
   // ── helpers ───────────────────────────────────────────────────────────────
@@ -718,6 +749,77 @@ export function BonusPayoutAutomation() {
             </CardContent>
           </Card>
 
+          {/* ── Test Harness Panel ──────────────────────────────────────────── */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <TrendingUp className="w-5 h-5 text-purple-600" />
+                    Webhook Test Harness
+                  </CardTitle>
+                  <CardDescription>
+                    Send a simulated <code className="text-xs bg-muted px-1 rounded">batch.completed</code> event with a correctly signed HMAC payload to validate your secret configuration end-to-end.
+                  </CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => { setTestResult(null); setShowTestDialog(true); }}
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" /> Send Test Webhook
+                </Button>
+              </div>
+            </CardHeader>
+            {testResult && (
+              <CardContent>
+                <div className={`rounded-lg border p-4 space-y-3 ${
+                  testResult.success ? 'border-green-300 bg-green-50' : 'border-red-300 bg-red-50'
+                }`}>
+                  <div className="flex items-center gap-2">
+                    {testResult.success
+                      ? <CheckCircle className="w-5 h-5 text-green-600" />
+                      : <AlertCircle className="w-5 h-5 text-red-600" />}
+                    <span className={`font-semibold text-sm ${
+                      testResult.success ? 'text-green-700' : 'text-red-700'
+                    }`}>{testResult.message}</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">Secret Configured</p>
+                      <Badge variant="outline" className={testResult.hasSecret ? 'border-green-300 text-green-700' : 'border-gray-300 text-gray-500'}>
+                        {testResult.hasSecret ? 'Yes — HMAC mode' : 'No — Open mode'}
+                      </Badge>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">Signature Valid</p>
+                      <Badge variant="outline" className={
+                        testResult.signatureValid === null ? 'border-gray-300 text-gray-500' :
+                        testResult.signatureValid ? 'border-green-300 text-green-700' : 'border-red-300 text-red-700'
+                      }>
+                        {testResult.signatureValid === null ? 'N/A (no secret)' : testResult.signatureValid ? 'Valid ✓' : 'Invalid ✗'}
+                      </Badge>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground font-medium mb-1">Transaction ID</p>
+                      <code className="font-mono bg-muted px-1 rounded">{testResult.externalTransactionId}</code>
+                    </div>
+                    {testResult.generatedSignature && (
+                      <div>
+                        <p className="text-muted-foreground font-medium mb-1">Generated Signature</p>
+                        <code className="font-mono bg-muted px-1 rounded text-xs break-all">{testResult.generatedSignature.slice(0, 40)}…</code>
+                      </div>
+                    )}
+                  </div>
+                  <details className="text-xs">
+                    <summary className="cursor-pointer text-muted-foreground hover:text-foreground">View raw payload</summary>
+                    <pre className="mt-2 bg-muted rounded p-2 overflow-auto max-h-40 text-xs">{JSON.stringify(JSON.parse(testResult.rawPayload), null, 2)}</pre>
+                  </details>
+                </div>
+              </CardContent>
+            )}
+          </Card>
+
           {/* ── Webhook Secrets Panel ───────────────────────────────────────── */}
           <Card>
             <CardHeader>
@@ -779,6 +881,91 @@ export function BonusPayoutAutomation() {
         </TabsContent>
 
       </Tabs>
+
+      {/* ── Send Test Webhook Dialog ──────────────────────────────────────────── */}
+      <Dialog open={showTestDialog} onOpenChange={setShowTestDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send Test Webhook</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              This will fire a simulated <code className="bg-muted px-1 rounded text-xs">batch.completed</code> event for the selected batch and provider.
+              If a secret is configured for this provider, the payload will be signed with HMAC-SHA256 and the signature will be verified server-side.
+            </p>
+            <div>
+              <Label>Provider</Label>
+              <Select
+                value={testForm.provider}
+                onValueChange={v => setTestForm(f => ({ ...f, provider: v as any }))}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {(['adp', 'guidepoint', 'bamboohr', 'rippling', 'manual'] as const).map(p => (
+                    <SelectItem key={p} value={p}>{p.charAt(0).toUpperCase() + p.slice(1)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Batch</Label>
+              <Select
+                value={selectedBatchId?.toString() ?? ''}
+                onValueChange={v => setSelectedBatchId(parseInt(v))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a batch" />
+                </SelectTrigger>
+                <SelectContent>
+                  {batches.map(b => (
+                    <SelectItem key={b.id} value={b.id.toString()}>
+                      Batch #{b.id} — {new Date(b.batchDate).toLocaleDateString()} ({b.status})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!selectedBatchId && (
+                <p className="text-xs text-amber-600 mt-1">Select a batch to associate with this test event.</p>
+              )}
+            </div>
+            <div>
+              <Label>Event Type</Label>
+              <Select
+                value={testForm.eventType}
+                onValueChange={v => setTestForm(f => ({ ...f, eventType: v }))}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="batch.completed">batch.completed</SelectItem>
+                  <SelectItem value="batch.failed">batch.failed</SelectItem>
+                  <SelectItem value="batch.processing">batch.processing</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowTestDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!selectedBatchId) {
+                  toast.error('Please select a batch first.');
+                  return;
+                }
+                sendTestWebhook.mutate({
+                  tenantId,
+                  batchId: selectedBatchId,
+                  provider: testForm.provider,
+                  eventType: testForm.eventType,
+                });
+                setShowTestDialog(false);
+              }}
+              disabled={sendTestWebhook.isPending || !selectedBatchId}
+            >
+              {sendTestWebhook.isPending ? 'Sending...' : 'Send Test Webhook'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Add Secret Dialog ─────────────────────────────────────────────────── */}
       <Dialog open={showSecretDialog} onOpenChange={setShowSecretDialog}>

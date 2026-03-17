@@ -1965,3 +1965,259 @@ describe("BZ — PerformanceAnalyticsDashboard UI: exportPerformanceReport query
     expect(ui).toMatch(/toast\.success.*Report downloaded/);
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SPRINT 3 — Webhook Test Harness
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// ── CA — sendTestWebhook procedure: exists and is protectedProcedure ──────────
+describe("CA — sendTestWebhook procedure: exists and is protectedProcedure", () => {
+  it("sendTestWebhook procedure is defined in the router", () => {
+    expect(bonusRouter).toMatch(/sendTestWebhook/);
+  });
+  it("sendTestWebhook uses protectedProcedure", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    expect(idx).toBeGreaterThan(-1);
+    const window = bonusRouter.slice(idx, idx + 600);
+    expect(window).toMatch(/protectedProcedure/);
+  });
+  it("sendTestWebhook accepts tenantId, batchId, provider, eventType inputs", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 800);
+    expect(window).toMatch(/tenantId/);
+    expect(window).toMatch(/batchId/);
+    expect(window).toMatch(/provider/);
+    expect(window).toMatch(/eventType/);
+  });
+});
+
+// ── CB — sendTestWebhook: HMAC signature generation ───────────────────────────
+describe("CB — sendTestWebhook: HMAC signature generation", () => {
+  it("generates HMAC-SHA256 signature when secret is configured", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 2000);
+    expect(window).toMatch(/createHmac/);
+    expect(window).toMatch(/sha256/);
+  });
+  it("prefixes generated signature with sha256=", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 2000);
+    expect(window).toMatch(/sha256=/);
+  });
+  it("sets generatedSignature to null when no secret is configured", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 2000);
+    expect(window).toMatch(/generatedSignature.*null/);
+  });
+});
+
+// ── CC — sendTestWebhook: payload construction ────────────────────────────────
+describe("CC — sendTestWebhook: payload construction", () => {
+  it("builds testPayload with tenantId, batchId, provider, eventType", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 2500);
+    expect(window).toMatch(/testPayload/);
+    expect(window).toMatch(/externalTransactionId/);
+    expect(window).toMatch(/TEST-/);
+  });
+  it("includes _testHarness: true in the logged payload", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 3000);
+    expect(window).toMatch(/_testHarness/);
+  });
+  it("logs the event with eventType suffixed with :test", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 3000);
+    expect(window).toMatch(/:test/);
+  });
+});
+
+// ── CD — sendTestWebhook: webhook log insertion ───────────────────────────────
+describe("CD — sendTestWebhook: webhook log insertion", () => {
+  it("inserts a record into payrollWebhookLog", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 3500);
+    expect(window).toMatch(/payrollWebhookLog/);
+    expect(window).toMatch(/insert/);
+  });
+  it("updates log status to processed on success", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 4000);
+    expect(window).toMatch(/processed/);
+    expect(window).toMatch(/processedAt/);
+  });
+  it("updates log status to failed when signature verification fails", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 4000);
+    expect(window).toMatch(/failed/);
+    expect(window).toMatch(/Signature verification failed/);
+  });
+});
+
+// ── CE — sendTestWebhook: notifyOwner call ────────────────────────────────────
+describe("CE — sendTestWebhook: notifyOwner call", () => {
+  it("calls notifyOwner with test result summary", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 5000);
+    expect(window).toMatch(/notifyOwner/);
+    expect(window).toMatch(/Webhook Test/);
+  });
+  it("includes FAILED or OK in the notification title based on result", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 5000);
+    expect(window).toMatch(/FAILED/);
+    expect(window).toMatch(/OK/);
+  });
+});
+
+// ── CF — sendTestWebhook: return shape ────────────────────────────────────────
+describe("CF — sendTestWebhook: return shape", () => {
+  it("returns success, hasSecret, signatureValid, generatedSignature, rawPayload, externalTransactionId, message", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 5500);
+    expect(window).toMatch(/success/);
+    expect(window).toMatch(/hasSecret/);
+    expect(window).toMatch(/signatureValid/);
+    expect(window).toMatch(/generatedSignature/);
+    expect(window).toMatch(/rawPayload/);
+    expect(window).toMatch(/externalTransactionId/);
+    expect(window).toMatch(/message/);
+  });
+  it("message explains open mode when no secret is configured", () => {
+    const idx = bonusRouter.indexOf("sendTestWebhook");
+    const window = bonusRouter.slice(idx, idx + 5500);
+    expect(window).toMatch(/open mode/);
+  });
+});
+
+// ── CG — BonusPayoutAutomation UI: test harness state ────────────────────────
+describe("CG — BonusPayoutAutomation UI: test harness state", () => {
+  it("showTestDialog state is declared", () => {
+    expect(bonusUi).toMatch(/showTestDialog/);
+  });
+  it("testForm state is declared with provider and eventType", () => {
+    expect(bonusUi).toMatch(/testForm/);
+    expect(bonusUi).toMatch(/eventType/);
+  });
+  it("testResult state is declared", () => {
+    expect(bonusUi).toMatch(/testResult/);
+  });
+});
+
+// ── CH — BonusPayoutAutomation UI: sendTestWebhook mutation ──────────────────
+describe("CH — BonusPayoutAutomation UI: sendTestWebhook mutation", () => {
+  it("sendTestWebhook mutation is wired to trpc", () => {
+    expect(bonusUi).toMatch(/trpc\.bonusPayoutAutomation\.sendTestWebhook\.useMutation/);
+  });
+  it("onSuccess sets testResult and calls toast.success", () => {
+    expect(bonusUi).toMatch(/setTestResult/);
+    expect(bonusUi).toMatch(/toast\.success/);
+  });
+  it("onError calls toast.error with the error message", () => {
+    const idx = bonusUi.indexOf("sendTestWebhook");
+    const window = bonusUi.slice(idx, idx + 600);
+    expect(window).toMatch(/toast\.error/);
+  });
+  it("refetchWebhookLogs is called after successful test", () => {
+    const idx = bonusUi.indexOf("sendTestWebhook.useMutation");
+    const window = bonusUi.slice(idx, idx + 500);
+    expect(window).toMatch(/refetchWebhookLogs/);
+  });
+});
+
+// ── CI — BonusPayoutAutomation UI: Test Harness Panel card ───────────────────
+describe("CI — BonusPayoutAutomation UI: Test Harness Panel card", () => {
+  it("Webhook Test Harness card title is rendered", () => {
+    expect(bonusUi).toMatch(/Webhook Test Harness/);
+  });
+  it("Send Test Webhook button opens the test dialog", () => {
+    expect(bonusUi).toMatch(/Send Test Webhook/);
+    expect(bonusUi).toMatch(/setShowTestDialog/);
+  });
+  it("testResult is rendered with success/failure styling", () => {
+    expect(bonusUi).toMatch(/testResult\.success/);
+    expect(bonusUi).toMatch(/border-green/);
+    expect(bonusUi).toMatch(/border-red/);
+  });
+  it("generated signature is displayed truncated with ellipsis", () => {
+    expect(bonusUi).toMatch(/generatedSignature/);
+    expect(bonusUi).toMatch(/slice\(0, 40\)/);
+  });
+  it("raw payload is shown in a collapsible details element", () => {
+    expect(bonusUi).toMatch(/View raw payload/);
+    expect(bonusUi).toMatch(/rawPayload/);
+  });
+});
+
+// ── CJ — BonusPayoutAutomation UI: Send Test Webhook dialog ──────────────────
+describe("CJ — BonusPayoutAutomation UI: Send Test Webhook dialog", () => {
+  it("Send Test Webhook dialog is rendered", () => {
+    expect(bonusUi).toMatch(/showTestDialog/);
+    expect(bonusUi).toMatch(/Send Test Webhook/);
+  });
+  it("provider selector is rendered in the dialog", () => {
+    expect(bonusUi).toMatch(/testForm\.provider/);
+  });
+  it("batch selector is rendered in the dialog", () => {
+    expect(bonusUi).toMatch(/selectedBatchId.*toString/);
+  });
+  it("event type selector is rendered in the dialog", () => {
+    expect(bonusUi).toMatch(/testForm\.eventType/);
+    expect(bonusUi).toMatch(/batch\.completed/);
+    expect(bonusUi).toMatch(/batch\.failed/);
+  });
+  it("dialog submit button is disabled when no batch is selected", () => {
+    expect(bonusUi).toMatch(/disabled.*!selectedBatchId/);
+  });
+  it("toast.error is shown when submitting without a batch", () => {
+    expect(bonusUi).toMatch(/Please select a batch first/);
+  });
+});
+
+// ── CK — HMAC round-trip integrity test ──────────────────────────────────────
+describe("CK — HMAC round-trip integrity test (pure function)", () => {
+  it("createHmac + timingSafeEqual round-trip produces valid signature", () => {
+    const { createHmac, timingSafeEqual } = require("crypto");
+    const secret = "super-secret-key-for-testing-only";
+    const payload = JSON.stringify({ tenantId: 1, batchId: 42, provider: "adp" });
+    const sig = `sha256=${createHmac("sha256", secret).update(payload, "utf8").digest("hex")}`;
+    const clean = sig.replace(/^sha256=/, "");
+    const expected = createHmac("sha256", secret).update(payload, "utf8").digest("hex");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const receivedBuf = Buffer.from(clean, "utf8");
+    const valid =
+      expectedBuf.length === receivedBuf.length &&
+      timingSafeEqual(expectedBuf, receivedBuf);
+    expect(valid).toBe(true);
+  });
+  it("tampered payload fails HMAC verification", () => {
+    const { createHmac, timingSafeEqual } = require("crypto");
+    const secret = "super-secret-key-for-testing-only";
+    const originalPayload = JSON.stringify({ tenantId: 1, batchId: 42 });
+    const tamperedPayload = JSON.stringify({ tenantId: 1, batchId: 99 });
+    const sig = `sha256=${createHmac("sha256", secret).update(originalPayload, "utf8").digest("hex")}`;
+    const clean = sig.replace(/^sha256=/, "");
+    const expected = createHmac("sha256", secret).update(tamperedPayload, "utf8").digest("hex");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const receivedBuf = Buffer.from(clean, "utf8");
+    const valid =
+      expectedBuf.length === receivedBuf.length &&
+      timingSafeEqual(expectedBuf, receivedBuf);
+    expect(valid).toBe(false);
+  });
+  it("different secret fails HMAC verification", () => {
+    const { createHmac, timingSafeEqual } = require("crypto");
+    const secret1 = "correct-secret-key-1234567890";
+    const secret2 = "wrong-secret-key-0987654321!!";
+    const payload = JSON.stringify({ tenantId: 1, batchId: 42 });
+    const sig = `sha256=${createHmac("sha256", secret1).update(payload, "utf8").digest("hex")}`;
+    const clean = sig.replace(/^sha256=/, "");
+    const expected = createHmac("sha256", secret2).update(payload, "utf8").digest("hex");
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const receivedBuf = Buffer.from(clean, "utf8");
+    const valid =
+      expectedBuf.length === receivedBuf.length &&
+      timingSafeEqual(expectedBuf, receivedBuf);
+    expect(valid).toBe(false);
+  });
+});
