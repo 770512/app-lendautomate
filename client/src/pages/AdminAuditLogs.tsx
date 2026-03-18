@@ -127,6 +127,8 @@ export function AdminAuditLogs() {
   // SSE export progress state
   const [exportProgress, setExportProgress] = useState<{ active: boolean; processed: number; message: string }>({ active: false, processed: 0, message: "" });
   const exportEventSourceRef = useRef<EventSource | null>(null);
+  // Inline cancellation feedback message (shown briefly after Cancel is clicked)
+  const [cancelMessage, setCancelMessage] = useState<string>("");
 
   // Fetch audit logs
   const { data: logsData, isLoading, refetch } = trpc.auditLog.getAuditLogsByType.useQuery(
@@ -260,6 +262,9 @@ export function AdminAuditLogs() {
       exportEventSourceRef.current = null;
     }
     setExportProgress({ active: false, processed: 0, message: "" });
+    // Show inline "Export cancelled" feedback, then auto-clear after 3 s
+    setCancelMessage("Export cancelled");
+    setTimeout(() => setCancelMessage(""), 3000);
     toast.info("Export cancelled");
   };
 
@@ -318,7 +323,8 @@ export function AdminAuditLogs() {
             </Button>
           </div>
           {/* SSE Export Progress Bar */}
-          {exportProgress.active && (
+          {/* Inline cancelMessage shown briefly after Cancel is clicked */}
+          {exportProgress.active ? (
             <div className="w-72 space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>{exportProgress.message}</span>
@@ -336,7 +342,9 @@ export function AdminAuditLogs() {
                 />
               </div>
             </div>
-          )}
+          ) : cancelMessage ? (
+            <span className="text-xs text-muted-foreground italic">{cancelMessage}</span>
+          ) : null}
         </div>
       </div>
 
@@ -535,8 +543,9 @@ export function AdminAuditLogs() {
                             <summary className="cursor-pointer text-blue-600">
                               View Details
                             </summary>
+                            {/* Apply HighlightText to stringified JSON so search matches inside nested detail payloads are highlighted */}
                             <pre className="mt-2 bg-gray-100 p-2 rounded text-xs overflow-auto max-w-xs">
-                              {JSON.stringify(log.details, null, 2)}
+                              <HighlightText text={JSON.stringify(log.details, null, 2)} query={searchQuery} />
                             </pre>
                           </details>
                         </TableCell>

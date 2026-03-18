@@ -141,6 +141,8 @@ export const superAdminRouter = router({
         planCode: subscriptionPlans.code,
         subStatus: tenantSubscriptions.status,
         subTrialEndsAt: tenantSubscriptions.trialEndsAt,
+        // Per-tenant audit log retention days from tenantSettings (default 90)
+        auditLogRetentionDays: sql<number>`(SELECT COALESCE(ts.auditLogRetentionDays, 90) FROM tenant_settings ts WHERE ts.tenantId = ${tenants.id} LIMIT 1)`,
       })
         .from(tenants)
         .leftJoin(tenantSubscriptions, eq(tenantSubscriptions.tenantId, tenants.id))

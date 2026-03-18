@@ -165,6 +165,7 @@ export default function TenantManagement() {
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Users</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Created</th>
+                        <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Log Retention</th>
                         <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
                       </tr>
                     </thead>
@@ -202,6 +203,16 @@ export default function TenantManagement() {
                             <span className="text-xs text-slate-400">
                               {row.createdAt ? formatDistanceToNow(new Date(row.createdAt), { addSuffix: true }) : "—"}
                             </span>
+                          </td>
+                          <td className="px-4 py-4">
+                            {/* auditLogRetentionDays badge — amber when non-default (≠ 90) */}
+                            {(row.auditLogRetentionDays ?? 90) !== 90 ? (
+                              <Badge className="text-xs bg-amber-900/40 text-amber-300 border border-amber-700">
+                                {row.auditLogRetentionDays}d
+                              </Badge>
+                            ) : (
+                              <span className="text-xs text-slate-500">90d</span>
+                            )}
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center justify-end gap-2">
