@@ -1219,10 +1219,44 @@ export const nativeEsignRouter = router({
       const [s] = await db.select().from(nativeSigners).where(eq(nativeSigners.signerToken, input.signerToken)).limit(1);
       if (!s) throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
       if (s.verificationMethod === "none") throw new TRPCError({ code: "BAD_REQUEST" });
+      // ── Lockout check: refuse if signer is currently locked out ──────────
+      if (s.otpLockedUntil && new Date() < new Date(s.otpLockedUntil)) {
+        const lockedUntilMs = new Date(s.otpLockedUntil).getTime();
+        const remainingMinutes = Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 60000));
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Too many failed attempts. Please try again in ${remainingMinutes} minute${remainingMinutes !== 1 ? "s" : ""}.`,
+          cause: { lockedUntilMs },
+        });
+      }
+      // ── Resend cooldown: 60 s between OTP requests ────────────────────────
+      if (s.otpResendAfter && new Date() < new Date(s.otpResendAfter)) {
+        const resendAfterMs = new Date(s.otpResendAfter).getTime();
+        const remainingSeconds = Math.max(1, Math.ceil((resendAfterMs - Date.now()) / 1000));
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Please wait ${remainingSeconds} second${remainingSeconds !== 1 ? "s" : ""} before requesting a new code.`,
+          cause: { resendAfterMs },
+        });
+      }
       const otp = String(Math.floor(100000 + Math.random() * 900000));
-      const upd: Record<string, unknown> = { otpCode: otp, otpExpiresAt: new Date(Date.now() + 600000) };
+      const upd: Record<string, unknown> = {
+        otpCode: otp,
+        otpExpiresAt: new Date(Date.now() + 600000),
+        otpAttempts: 0,
+        otpResendAfter: new Date(Date.now() + 60 * 1000),
+      };
       if (input.phoneNumber) upd.phoneNumber = input.phoneNumber;
       await db.update(nativeSigners).set(upd as any).where(eq(nativeSigners.id, s.id));
+      // ── Audit: otp_sent ───────────────────────────────────────────────────
+      await logAuditEvent(db, {
+        envelopeId: s.envelopeId,
+        signerId: s.id,
+        tenantId: s.tenantId,
+        eventType: "otp_sent",
+        description: `OTP sent to signer ${s.name} via ${s.verificationMethod}.`,
+        metadata: { verificationMethod: s.verificationMethod },
+      });
       const [fr] = await db.select().from(nativeSigners).where(eq(nativeSigners.id, s.id)).limit(1);
       const ph = input.phoneNumber ?? fr?.phoneNumber;
       if (s.verificationMethod === "sms_otp" && ph) {
@@ -1258,16 +1292,64 @@ export const nativeEsignRouter = router({
         .where(eq(nativeSigners.signerToken, input.signerToken))
         .limit(1);
       if (!signer) throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
+      // ── Lockout check: refuse immediately if signer is locked ─────────────
+      if (signer.otpLockedUntil && new Date() < new Date(signer.otpLockedUntil)) {
+        const lockedUntilMs = new Date(signer.otpLockedUntil).getTime();
+        const remainingMinutes = Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 60000));
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Too many failed attempts. Please try again in ${remainingMinutes} minute${remainingMinutes !== 1 ? "s" : ""}.`,
+          cause: { lockedUntilMs },
+        });
+      }
       if (!signer.otpCode || !signer.otpExpiresAt)
         throw new TRPCError({ code: "BAD_REQUEST", message: "No OTP pending. Please request a new code." });
       if (new Date() > new Date(signer.otpExpiresAt))
         throw new TRPCError({ code: "UNAUTHORIZED", message: "OTP has expired. Please request a new code." });
-      if (signer.otpCode !== input.otpCode)
+      // ── Wrong code: increment attempt counter, lock after 5 failures ──────
+      if (signer.otpCode !== input.otpCode) {
+        const MAX_ATTEMPTS = 5;
+        const LOCKOUT_MS = 15 * 60 * 1000; // 900000 ms = 15 minutes
+        const newAttempts = (signer.otpAttempts ?? 0) + 1;
+        const shouldLock = newAttempts >= MAX_ATTEMPTS;
+        await db.update(nativeSigners)
+          .set({
+            otpAttempts: newAttempts,
+            otpLockedUntil: shouldLock ? new Date(Date.now() + LOCKOUT_MS) : null,
+          } as any)
+          .where(eq(nativeSigners.id, signer.id));
+        // ── Audit: otp_failed ─────────────────────────────────────────────
+        await logAuditEvent(db, {
+          envelopeId: signer.envelopeId,
+          signerId: signer.id,
+          tenantId: signer.tenantId,
+          eventType: "otp_failed",
+          description: `OTP verification failed for signer ${signer.name}. Attempt ${newAttempts} of ${MAX_ATTEMPTS}.`,
+          metadata: { attempt: newAttempts, locked: shouldLock },
+        });
+        if (shouldLock) {
+          const lockedUntilMs = Date.now() + LOCKOUT_MS;
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: `Too many failed attempts. Your access has been locked for 15 minutes.`,
+            cause: { lockedUntilMs },
+          });
+        }
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid OTP code. Please try again." });
-      // Clear OTP after successful verification
+      }
+      // ── Success: clear OTP state and reset counters ───────────────────────
       await db.update(nativeSigners)
-        .set({ otpCode: null, otpExpiresAt: null })
+        .set({ otpCode: null, otpExpiresAt: null, otpAttempts: 0, otpLockedUntil: null } as any)
         .where(eq(nativeSigners.id, signer.id));
+      // ── Audit: otp_verified ───────────────────────────────────────────────
+      await logAuditEvent(db, {
+        envelopeId: signer.envelopeId,
+        signerId: signer.id,
+        tenantId: signer.tenantId,
+        eventType: "otp_verified",
+        description: `OTP verified successfully for signer ${signer.name}.`,
+        metadata: { verificationMethod: signer.verificationMethod },
+      });
       return { verified: true };
     }),
 

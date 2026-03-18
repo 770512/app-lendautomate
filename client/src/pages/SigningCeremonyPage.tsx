@@ -175,6 +175,9 @@ export default function SigningCeremonyPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [phoneNumber, setPhoneNumber] = useState("");
+  const [resendCountdown, setResendCountdown] = useState(0);
+  const [otpLocked, setOtpLocked] = useState(false);
+  const [otpLockedUntilMs, setOtpLockedUntilMs] = useState<number | null>(null);
 
   const { data: session, isLoading, error } = trpc.nativeEsign.getSigningSession.useQuery(
     { signerToken: signerToken ?? "" },
@@ -188,6 +191,32 @@ export default function SigningCeremonyPage() {
   const verifyOtpMutation = trpc.nativeEsign.verifyOtp.useMutation();
   // Derive verificationMethod early so handleSendOtp can reference it
   const signerVerificationMethod = (session?.signer as any)?.verificationMethod as string | undefined;
+  // Countdown timer: tick every second while resendCountdown > 0
+  useEffect(() => {
+    if (resendCountdown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCountdown(prev => {
+        if (prev <= 1) { clearInterval(timer); return 0; }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCountdown]);
+
+  // Lockout countdown: tick every second while otpLocked
+  useEffect(() => {
+    if (!otpLocked || !otpLockedUntilMs) return;
+    const tick = setInterval(() => {
+      if (Date.now() >= otpLockedUntilMs) {
+        setOtpLocked(false);
+        setOtpLockedUntilMs(null);
+        setOtpError(null);
+        clearInterval(tick);
+      }
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [otpLocked, otpLockedUntilMs]);
+
   const handleSendOtp = async () => {
     if (!signerToken) return;
     setOtpError(null);
@@ -198,6 +227,7 @@ export default function SigningCeremonyPage() {
       }
       await sendOtpMutation.mutateAsync(mutationInput);
       setOtpSent(true);
+      setResendCountdown(60);
     } catch (err: any) {
       setOtpError(err?.message ?? "Failed to send OTP.");
     }
@@ -209,6 +239,17 @@ export default function SigningCeremonyPage() {
       await verifyOtpMutation.mutateAsync({ signerToken, otpCode });
       setOtpVerified(true);
     } catch (err: any) {
+      // Handle TOO_MANY_REQUESTS lockout
+      if (err?.data?.code === "TOO_MANY_REQUESTS" || err?.message?.toLowerCase().includes("locked")) {
+        const lockedUntilMs = err?.shape?.data?.cause?.lockedUntilMs ?? err?.data?.cause?.lockedUntilMs;
+        if (lockedUntilMs) {
+          setOtpLocked(true);
+          setOtpLockedUntilMs(lockedUntilMs);
+          const remainingMinutes = Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 60000));
+          setOtpError(`Too many failed attempts. Please try again in ${remainingMinutes} minute${remainingMinutes !== 1 ? "s" : ""}.`);
+          return;
+        }
+      }
       setOtpError(err?.message ?? "Invalid code. Please try again.");
     }
   };
@@ -361,11 +402,11 @@ export default function SigningCeremonyPage() {
                     aria-label="OTP verification code"
                   />
                   {otpError && <p className="text-sm text-destructive">{otpError}</p>}
-                  <Button className="w-full" onClick={handleVerifyOtp} disabled={otpCode.length < 6 || verifyOtpMutation.isPending}>
+                  <Button className="w-full" onClick={handleVerifyOtp} disabled={otpCode.length < 6 || verifyOtpMutation.isPending || otpLocked}>
                     {verifyOtpMutation.isPending ? "Verifying…" : "Verify Code"}
                   </Button>
-                  <Button variant="ghost" size="sm" className="w-full" onClick={handleSendOtp} disabled={sendOtpMutation.isPending}>
-                    Resend Code
+                  <Button variant="ghost" size="sm" className="w-full" onClick={handleSendOtp} disabled={sendOtpMutation.isPending || resendCountdown > 0}>
+                    {resendCountdown > 0 ? `Resend Code (${resendCountdown}s)` : "Resend Code"}
                   </Button>
                 </>
               )}

@@ -1,0 +1,4 @@
+ALTER TABLE `native_audit_events` MODIFY COLUMN `eventType` enum('envelope_created','envelope_sent','signer_viewed','signer_signed','signer_declined','field_completed','envelope_completed','envelope_voided','certificate_generated','audit_trail_exported','reminder_sent','document_uploaded','signer_added','envelope_expired','otp_sent','otp_verified','otp_failed') NOT NULL;--> statement-breakpoint
+ALTER TABLE `native_signers` ADD `otpAttempts` int DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE `native_signers` ADD `otpLockedUntil` timestamp;--> statement-breakpoint
+ALTER TABLE `native_signers` ADD `otpResendAfter` timestamp;

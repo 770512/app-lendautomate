@@ -123,7 +123,7 @@ describe("Backend: sendOtp procedure", () => {
 
   it("sendOtp stores otpCode and otpExpiresAt on the signer", () => {
     const idx = router.indexOf("sendOtp");
-    const block = router.slice(idx, idx + 1500);
+    const block = router.slice(idx, idx + 3000);
     expect(block).toContain("otpCode");
     expect(block).toContain("otpExpiresAt");
   });
@@ -155,7 +155,7 @@ describe("Backend: verifyOtp procedure", () => {
 
   it("verifyOtp returns verified: true on success", () => {
     const idx = router.indexOf("verifyOtp");
-    const block = router.slice(idx, idx + 1500);
+    const block = router.slice(idx, idx + 5000);
     expect(block).toContain("verified");
   });
 
