@@ -3871,3 +3871,11 @@
 - [x] Credit Bureau hardening: fix decryptValue call in credit bureau router (no bug found — getIntegrationValue handles decryption correctly)
 - [x] Credit Bureau hardening: add rate limiting (per-tenant, per-minute) to pullReport procedure
 - [x] Tests for all three items (5/5 rate limit tests pass, 20/20 HMAC tests pass)
+
+## Sprint — Native e-Sign Reminder Cron
+
+- [x] Add esignReminderIntervalDays to tenantSettings schema and migrate DB (already existed as esignMinReminderIntervalHours)
+- [x] Implement esignReminderJob cron: query pending signers, skip recently-reminded, send Resend email, record lastReminderSentAt
+- [x] Wire cron into server startup scheduler (hourly, tenant-hour-filtered per esignAutoReminderHour)
+- [x] Add esignReminderIntervalDays field to Settings UI (already in TenantConfig.tsx E-Sign Settings section)
+- [x] Write tests: cron skips signed envelopes, skips recently reminded, sends to overdue signers (8/8 passing)
