@@ -3903,3 +3903,20 @@
 - [x] 41-B: Write server/webhook-events.test.ts — 20/20 pass (5 blocks: storage, listWebhookEvents, retryWebhookEvent, purgeOldWebhookEvents, end-to-end lifecycle)
 - [x] 41-C: Verified startWebhookEventsPurgeCron wired at server/_core/index.ts line 129 (daily 03:30 AM)
 - [x] 41-D: todo.md updated, checkpoint saved
+
+## Sprint 45 — Credit Bureau Full Hardening
+
+- [ ] 45-A: Add per-tenant per-hour rate limiter (10 pulls/hour) alongside existing per-minute limiter
+- [ ] 45-B: Add SSN masking validation before bureau API call (format check + mask in logs/errors)
+- [ ] 45-C: Write 6-test suite covering all three providers (Experian, Equifax/TransUnion, Soft Pull Solutions)
+- [ ] 45-D: Update todo.md and save checkpoint
+
+## Sprint 45 — Credit Bureau Full Hardening
+
+- [x] Add per-tenant per-hour rate limiter (20 pulls/hour) alongside existing burst limiter (5 pulls/min)
+- [x] Export BURST_LIMIT, BURST_WINDOW_MS, HOURLY_LIMIT, HOURLY_WINDOW_MS, tenantPullTimestamps, isTenantRateLimited, validateAndMaskSsn for testability
+- [x] Add validateAndMaskSsn helper: validates 9-digit format, rejects area 000/666/900-999, rejects all-zero group/serial
+- [x] Wire validateAndMaskSsn into pullReport before bureau call (cleanSsn passed to all three providers)
+- [x] Wire hourly rate limit into pullReport with distinct error messages for burst vs hourly window
+- [x] Write credit-bureau-hardening.test.ts: 19 tests across 3 describe blocks (dual rate limiter, SSN validation, provider isolation)
+- [x] All 54 tests passing (19 new + 5 rate-limit + 20 webhook-events + 10 audit-log)

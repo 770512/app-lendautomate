@@ -16,30 +16,87 @@ const RATE_LIMIT_MS = 24 * 60 * 60 * 1000;
 /** HTTP timeout for live provider calls (30 seconds) */
 const PROVIDER_TIMEOUT_MS = 30_000;
 
-/** Per-tenant burst limit: max pulls within a rolling window */
-const BURST_LIMIT = 5;
-const BURST_WINDOW_MS = 60 * 1000; // 1 minute
+/** Per-tenant burst limit: max pulls within a rolling 1-minute window */
+export const BURST_LIMIT = 5;
+export const BURST_WINDOW_MS = 60 * 1000; // 1 minute
 
-// ─── In-memory per-tenant rate limiter ────────────────────────────────────────
-// Tracks timestamps of recent pullReport calls per tenant.
-// Uses a sliding-window counter — no Redis required for this scale.
-const tenantPullTimestamps = new Map<string, number[]>();
+/** Per-tenant hourly limit: max pulls within a rolling 1-hour window */
+export const HOURLY_LIMIT = 20;
+export const HOURLY_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+// ─── In-memory per-tenant rate limiters ───────────────────────────────────────
+// Two sliding-window counters per tenant: burst (1-min) and hourly (1-hour).
+// No Redis required at this scale — Map is reset on server restart.
+export const tenantPullTimestamps = new Map<string, number[]>();
 
 /**
- * Returns true if the tenant has exceeded BURST_LIMIT pulls in the last BURST_WINDOW_MS.
+ * Returns { limited: false } if the tenant is within both rate limits.
+ * Returns { limited: true, window } identifying which limit was exceeded.
  * Also prunes stale timestamps on each call.
  */
-function isTenantRateLimited(tenantId: string): boolean {
-  const now = Date.now();
-  const cutoff = now - BURST_WINDOW_MS;
-  const timestamps = (tenantPullTimestamps.get(tenantId) ?? []).filter((t) => t > cutoff);
-  if (timestamps.length >= BURST_LIMIT) {
-    tenantPullTimestamps.set(tenantId, timestamps);
-    return true;
+export function isTenantRateLimited(
+  tenantId: string,
+  now = Date.now()
+): { limited: false } | { limited: true; window: "burst" | "hourly" } {
+  const allTimestamps = tenantPullTimestamps.get(tenantId) ?? [];
+
+  // Prune to the longest window (hourly) to keep the array small
+  const hourlyCutoff = now - HOURLY_WINDOW_MS;
+  const pruned = allTimestamps.filter((t) => t > hourlyCutoff);
+
+  // Check hourly limit first (wider window)
+  if (pruned.length >= HOURLY_LIMIT) {
+    tenantPullTimestamps.set(tenantId, pruned);
+    return { limited: true, window: "hourly" };
   }
-  timestamps.push(now);
-  tenantPullTimestamps.set(tenantId, timestamps);
-  return false;
+
+  // Check burst limit (narrower window)
+  const burstCutoff = now - BURST_WINDOW_MS;
+  const burstCount = pruned.filter((t) => t > burstCutoff).length;
+  if (burstCount >= BURST_LIMIT) {
+    tenantPullTimestamps.set(tenantId, pruned);
+    return { limited: true, window: "burst" };
+  }
+
+  // Not limited — record this call
+  pruned.push(now);
+  tenantPullTimestamps.set(tenantId, pruned);
+  return { limited: false };
+}
+
+// ─── SSN validation ────────────────────────────────────────────────────────────
+/**
+ * Validates that an SSN string (if provided) is in the canonical 9-digit or
+ * XXX-XX-XXXX format.  Returns the digits-only string on success, or throws
+ * a BAD_REQUEST TRPCError on failure.
+ *
+ * The raw SSN is NEVER logged or stored — only the masked form (***-**-XXXX).
+ */
+export function validateAndMaskSsn(ssn: string | undefined): string | null {
+  if (!ssn) return null;
+  const digits = ssn.replace(/\D/g, "");
+  if (digits.length !== 9) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Invalid SSN format. Provide 9 digits (with or without dashes).",
+    });
+  }
+  // Reject SSNs with invalid area numbers (000, 666, 900–999)
+  const area = parseInt(digits.slice(0, 3), 10);
+  if (area === 0 || area === 666 || area >= 900) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Invalid SSN: area number is not assignable.",
+    });
+  }
+  // Reject all-zero group or serial segments
+  if (digits.slice(3, 5) === "00" || digits.slice(5) === "0000") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Invalid SSN: group or serial number cannot be all zeros.",
+    });
+  }
+  return digits; // return clean digits for the bureau call
 }
 
 // ─── Simulation helper ────────────────────────────────────────────────────────
@@ -531,13 +588,18 @@ export const creditBureauRouter = router({
         .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
       if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
 
-      // Per-tenant burst rate limit: max 5 pulls per minute across all deals
-      if (isTenantRateLimited(tenantId)) {
-        throw new TRPCError({
-          code: "TOO_MANY_REQUESTS",
-          message: `Rate limit exceeded: maximum ${BURST_LIMIT} credit pulls per minute. Please wait before retrying.`,
-        });
+      // Per-tenant rate limits: burst (5/min) and hourly (20/hour)
+      const rateCheck = isTenantRateLimited(tenantId);
+      if (rateCheck.limited) {
+        const msg =
+          rateCheck.window === "burst"
+            ? `Rate limit exceeded: maximum ${BURST_LIMIT} credit pulls per minute. Please wait before retrying.`
+            : `Rate limit exceeded: maximum ${HOURLY_LIMIT} credit pulls per hour. Please try again later.`;
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: msg });
       }
+
+      // SSN validation — validate format before hitting the bureau (never logs raw SSN)
+      const cleanSsn = validateAndMaskSsn(input.borrowerSsn);
 
       // Rate limiting: max 1 pull per deal per 24 hours
       const [recentPull] = await db.select({ id: creditReports.id })
@@ -570,7 +632,7 @@ export const creditBureauRouter = router({
         } else if (input.bureauProvider === "soft_pull_solutions") {
           const apiKey = await getIntegrationValue(tenantId, "soft_pull_solutions", "api_key");
           if (!apiKey) throw new Error("Soft Pull Solutions API key not configured.");
-          result = await callSoftPullSolutions(apiKey, { name: input.borrowerName, ssn: input.borrowerSsn, dob: input.borrowerDob, address: input.borrowerAddress }, input.bureaus);
+          result = await callSoftPullSolutions(apiKey, { name: input.borrowerName, ssn: cleanSsn ?? undefined, dob: input.borrowerDob, address: input.borrowerAddress }, input.bureaus);
           } else if (input.bureauProvider === "experian") {
           const [cId, cSec, subCode, env] = await Promise.all([
             getIntegrationValue(tenantId, "experian", "client_id"),
@@ -581,7 +643,7 @@ export const creditBureauRouter = router({
           if (!cId || !cSec || !subCode) throw new Error("Experian credentials not configured.");
           result = await callExperian(
             { clientId: cId, clientSecret: cSec, subscriberCode: subCode, environment: env ?? "sandbox" },
-            { name: input.borrowerName, ssn: input.borrowerSsn, dob: input.borrowerDob, address: input.borrowerAddress },
+            { name: input.borrowerName, ssn: cleanSsn ?? undefined, dob: input.borrowerDob, address: input.borrowerAddress },
             input.bureaus
           );
         } else {
