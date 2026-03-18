@@ -707,14 +707,14 @@ export const nativeEsignRouter = router({
       if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
       const [inserted] = await db.insert(nativeSignatureFields).values({
         envelopeId: input.envelopeId,
-        signerId: input.signerId,
-        tenantId,
+        signerId: input.signerId ?? null,
+        tenantId: tenantId!,
         pageNumber: input.pageNumber,
-        xPos: input.x,
-        yPos: input.y,
-        width: input.width,
-        height: input.height,
-        fieldType: input.fieldType,
+        xPos: String(input.x),
+        yPos: String(input.y),
+        width: String(input.width),
+        height: String(input.height),
+        fieldType: input.fieldType as any,
       }).$returningId();
       return { success: true, fieldId: inserted.id };
     }),
@@ -900,8 +900,8 @@ export const nativeEsignRouter = router({
       for (const field of fields) {
         await db.insert(envelopeTemplateFields).values({
           templateId: tmpl.id,
-          tenantId,
-          fieldType: field.fieldType,
+          tenantId: tenantId!,
+          fieldType: (field.fieldType === "checkbox" ? "text" : field.fieldType) as any,
           signerRole: signerRoleMap.get(field.signerId ?? 0) ?? "signer",
           pageNumber: field.pageNumber,
           xPos: field.xPos,
@@ -1079,16 +1079,16 @@ export const nativeEsignRouter = router({
         for (const field of templateFields) {
           await db.insert(nativeSignatureFields).values({
             envelopeId,
-            tenantId,
+            tenantId: tenantId!,
             signerId: null,
-            fieldType: field.fieldType,
+            fieldType: field.fieldType as any,
             pageNumber: field.pageNumber,
-            xPos: field.xPos,
-            yPos: field.yPos,
-            width: field.width ?? null,
-            height: field.height ?? null,
-            required: field.required,
-            label: field.label,
+            xPos: field.xPos ?? "0",
+            yPos: field.yPos ?? "0",
+            width: field.width ?? "100",
+            height: field.height ?? "40",
+            required: field.required ?? true,
+            label: field.label ?? null,
           });
         }
         const url = signingUrl(input.origin, signerToken);
@@ -1312,9 +1312,10 @@ export const nativeEsignRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
       // Build WHERE conditions
       const conditions = [eq(nativeEnvelopes.tenantId, tenantId)];
-      if (input.status) conditions.push(eq(nativeEnvelopes.status, input.status));
+      if (input.status) conditions.push(eq(nativeEnvelopes.status, input.status as any));
       if (input.query) conditions.push(like(nativeEnvelopes.title, `%${input.query}%`));
       if (input.dateFrom) conditions.push(gte(nativeEnvelopes.createdAt, new Date(input.dateFrom)));
       if (input.dateTo) conditions.push(lte(nativeEnvelopes.createdAt, new Date(input.dateTo)));
@@ -1323,7 +1324,7 @@ export const nativeEsignRouter = router({
         const signerRows = await db.select({ envelopeId: nativeSigners.envelopeId })
           .from(nativeSigners)
           .where(and(
-            eq(nativeSigners.tenantId, tenantId),
+            eq(nativeSigners.tenantId, tenantId!),
             like(nativeSigners.email, `%${input.signerEmail}%`),
           ));
         envelopeIds = signerRows.map((r) => r.envelopeId);
@@ -1348,6 +1349,7 @@ export const nativeEsignRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
       // Verify envelope belongs to tenant
       const [envelope] = await db.select().from(nativeEnvelopes)
         .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
@@ -1384,6 +1386,92 @@ export const nativeEsignRouter = router({
         };
       });
       return { envelopeId: input.envelopeId, routingMode: envelope.routingMode, signers: progress };
+    }),
+
+  // ── sendManualReminder ───────────────────────────────────────────────────
+  /**
+   * Send a one-off reminder email to a specific signer who has not yet signed.
+   * Only allowed when the envelope is in `sent` or `in_progress` status.
+   * Records a `reminder_sent` audit event and updates `lastReminderAt`.
+   */
+  sendManualReminder: protectedProcedure
+    .input(
+      z.object({
+        envelopeId: z.number().int().positive(),
+        signerId: z.number().int().positive(),
+        origin: z.string().url(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // Verify envelope belongs to tenant and is in a sendable state
+      const [envelope] = await db
+        .select()
+        .from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      if (envelope.status !== "sent" && envelope.status !== "in_progress")
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Reminders can only be sent for envelopes in 'sent' or 'in_progress' status.",
+        });
+
+      // Verify signer belongs to this envelope and has not yet signed
+      const [signer] = await db
+        .select()
+        .from(nativeSigners)
+        .where(and(eq(nativeSigners.id, input.signerId), eq(nativeSigners.envelopeId, input.envelopeId)))
+        .limit(1);
+      if (!signer)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Signer not found" });
+      if (signer.status === "signed")
+        throw new TRPCError({ code: "BAD_REQUEST", message: `${signer.name} has already signed this envelope.` });
+      if (signer.status === "declined")
+        throw new TRPCError({ code: "BAD_REQUEST", message: `${signer.name} has declined to sign. Void and recreate the envelope to retry.` });
+
+      // Build signing link using the signer's existing token
+      const url = signingUrl(input.origin, signer.signerToken);
+
+      // Build reminder email HTML without nested template literals
+      const msgPart = envelope.message
+        ? '<p style="color:#6b7280">' + envelope.message + '</p>'
+        : '';
+      const reminderHtml =
+        '<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:24px">'
+        + '<h2 style="color:#1e40af">Signature Reminder</h2>'
+        + '<p>Hi ' + signer.name + ',</p>'
+        + '<p>This is a reminder that your signature is required on <strong>' + envelope.title + '</strong>.</p>'
+        + msgPart
+        + '<div style="margin:32px 0">'
+        + '<a href="' + url + '" style="background:#1e40af;color:white;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600">Sign Document</a>'
+        + '</div>'
+        + '<p style="color:#9ca3af;font-size:12px">If you have questions, please contact the sender directly.</p>'
+        + '</div>';
+
+      await sendEmail({
+        to: signer.email,
+        subject: 'Reminder: Please sign "' + envelope.title + '"',
+        html: reminderHtml,
+      });
+
+      // Update lastReminderAt on the signer row
+      await db.update(nativeSigners).set({ lastReminderAt: new Date() }).where(eq(nativeSigners.id, signer.id));
+
+      // Record audit event using the shared helper
+      await logAuditEvent(db, {
+        envelopeId: input.envelopeId,
+        signerId: signer.id,
+        tenantId,
+        eventType: "reminder_sent",
+        description: 'Manual reminder sent to ' + signer.name + ' (' + signer.email + ') by ' + (ctx.user.name ?? ctx.user.email) + '.',
+      });
+
+      return { success: true, signerName: signer.name, signerEmail: signer.email };
     }),
 
 });

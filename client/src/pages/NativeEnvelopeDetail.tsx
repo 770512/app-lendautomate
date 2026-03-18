@@ -27,6 +27,7 @@ import {
   ChevronUp,
   LayoutTemplate,
   MapPin,
+  BellRing,
 } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
@@ -95,6 +96,14 @@ export default function NativeEnvelopeDetail() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const sendReminderMutation = trpc.nativeEsign.sendManualReminder.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Reminder sent to ${data.signerName}!`);
+      refetch();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   const exportAuditTrailMutation = trpc.nativeEsign.exportAuditTrailPdf.useMutation({
     onSuccess: (data) => {
       toast.success("Audit trail exported!");
@@ -337,11 +346,37 @@ export default function NativeEnvelopeDetail() {
                               <p className="font-medium text-sm truncate">{signer.name}</p>
                               <p className="text-xs text-muted-foreground truncate">{signer.email}</p>
                             </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                               <Badge variant="outline" className="text-xs capitalize">{signer.role}</Badge>
                               <span className={`inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full ${signerCfg.color}`}>
                                 {signerCfg.label}
                               </span>
+                              {(data.status === "sent" || data.status === "in_progress") &&
+                                signer.status !== "signed" &&
+                                signer.status !== "declined" && (
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground gap-1"
+                                    disabled={sendReminderMutation.isPending}
+                                    onClick={() =>
+                                      sendReminderMutation.mutate({
+                                        envelopeId,
+                                        signerId: signer.id,
+                                        origin: window.location.origin,
+                                      })
+                                    }
+                                    title="Send reminder email to this signer"
+                                  >
+                                    {sendReminderMutation.isPending &&
+                                    sendReminderMutation.variables?.signerId === signer.id ? (
+                                      <div className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" />
+                                    ) : (
+                                      <BellRing className="w-3 h-3" />
+                                    )}
+                                    Remind
+                                  </Button>
+                                )}
                             </div>
                           </div>
                           {/* signedAt timestamp */}

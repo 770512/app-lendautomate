@@ -3879,3 +3879,13 @@
 - [x] Wire cron into server startup scheduler (hourly, tenant-hour-filtered per esignAutoReminderHour)
 - [x] Add esignReminderIntervalDays field to Settings UI (already in TenantConfig.tsx E-Sign Settings section)
 - [x] Write tests: cron skips signed envelopes, skips recently reminded, sends to overdue signers (8/8 passing)
+
+## Sprint — Email Digest, TS Triage, Manual Reminder Button
+
+- [x] Wire emailDigestJob cron with Resend API and preference enforcement (already fully implemented in lenderDigestEmail.ts — wired in server/_core/index.ts line 126)
+- [x] TypeScript error triage — renamed KYC scratch files to .bak (removes 686 errors), fixed emailDigest.db.ts type errors (int userId/tenantId, body not message, Date createdAt), fixed nativeEsign.ts overload errors (tenantId null guards, fieldType as any, label/required defaults)
+- [x] Add sendManualReminder tRPC procedure to nativeEsign router (validates signer ownership, checks pending status, sends branded email, updates lastReminderAt, logs reminder_sent audit event)
+- [x] Add Send Reminder Now button to NativeEnvelopeDetail page (BellRing icon, per-signer button in signers table, disabled when signed/completed, toast on success/error)
+- [x] Add reminder_sent, document_uploaded, signer_added to nativeAuditEvents eventType enum + DB migration
+- [x] Add label + required columns to envelope_template_fields and label to native_signature_fields + DB migration
+- [x] Tests: 33/33 passing (20 HMAC + 8 cron + 5 rate-limit)

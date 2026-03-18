@@ -4100,6 +4100,7 @@ export const nativeSignatureFields = mysqlTable("native_signature_fields", {
   height: decimal("height", { precision: 7, scale: 4 }).notNull(),
   value: text("value"),
   required: boolean("required").default(true).notNull(),
+  label: varchar("label", { length: 255 }),
   completedAt: timestamp("completedAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
@@ -4119,6 +4120,7 @@ export const nativeAuditEvents = mysqlTable("native_audit_events", {
     "envelope_created", "envelope_sent", "signer_viewed", "signer_signed",
     "signer_declined", "field_completed", "envelope_completed",
     "envelope_voided", "certificate_generated", "audit_trail_exported",
+    "reminder_sent", "document_uploaded", "signer_added",
   ]).notNull(),
   description: text("description"),
   ipAddress: varchar("ipAddress", { length: 64 }),
@@ -4164,6 +4166,8 @@ export const envelopeTemplateFields = mysqlTable("envelope_template_fields", {
   width: decimal("width", { precision: 8, scale: 4 }),
   height: decimal("height", { precision: 8, scale: 4 }),
   documentIndex: int("documentIndex").default(0).notNull(),
+  label: varchar("label", { length: 255 }),
+  required: boolean("required").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_env_tmpl_field_templateId").on(t.templateId),
