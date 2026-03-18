@@ -1222,4 +1222,36 @@ export const superAdminRouter = router({
         .where(inArray(tenantSettings.tenantId, input.tenantIds));
       return { success: true, resetCount: input.tenantIds.length };
     }),
+
+  // ─── Restore per-tenant audit log retention days (undo bulk reset) ──────────
+  restoreRetentionDays: superAdminProcedure
+    .input(z.object({
+      // Array of { tenantId, auditLogRetentionDays } snapshots to restore
+      snapshots: z.array(z.object({
+        tenantId: z.number(),
+        auditLogRetentionDays: z.number().nullable(),
+      })).min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      // Restore each tenant's previous retention value
+      for (const snap of input.snapshots) {
+        const [existing] = await db
+          .select({ id: tenantSettings.id })
+          .from(tenantSettings)
+          .where(eq(tenantSettings.tenantId, snap.tenantId));
+        if (existing) {
+          await db
+            .update(tenantSettings)
+            .set({ auditLogRetentionDays: snap.auditLogRetentionDays })
+            .where(eq(tenantSettings.tenantId, snap.tenantId));
+        } else {
+          await db.insert(tenantSettings).values({
+            tenantId: snap.tenantId,
+            auditLogRetentionDays: snap.auditLogRetentionDays,
+          });
+        }
+      }
+      return { success: true, restoredCount: input.snapshots.length };
+    }),
 });

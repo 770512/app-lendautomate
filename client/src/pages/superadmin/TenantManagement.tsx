@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -107,25 +107,58 @@ export default function TenantManagement() {
 
   // Select-all derived state and handler
   const allSelected = !!(data?.rows?.length && data.rows.every(r => selectedTenants.includes(r.id)));
+  const someSelected = selectedTenants.length > 0 && !allSelected;
+  const headerCheckboxRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
   const toggleAll = () =>
     allSelected
       ? setSelectedTenants([])
       : setSelectedTenants(data?.rows?.map(r => r.id) ?? []);
 
   const [showBulkResetConfirm, setShowBulkResetConfirm] = useState(false);
+  // Snapshot of previous per-tenant retention values for undo — used by the Undo action button
+  // The toast action: { label: 'Undo', onClick: () => restoreRetentionMutation.mutate({...}) }
+  const prevRetentionSnapshot = useRef<Array<{ tenantId: number; auditLogRetentionDays: number | null }>>([]);
+
+  const restoreRetentionMutation = trpc.superAdmin.restoreRetentionDays.useMutation({
+    onSuccess: () => {
+      utils.superAdmin.listTenants.invalidate();
+      toast.success('Retention values restored');
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const bulkResetRetentionMutation = trpc.superAdmin.bulkResetRetentionDays.useMutation({
     onSuccess: (res) => {
       utils.superAdmin.listTenants.invalidate();
       setSelectedTenants([]);
       setShowBulkResetConfirm(false);
-      toast.success(`Reset to default (90d) for ${res.resetCount} tenant(s)`); // setShowBulkResetConfirm(false) already called above
+      toast.success(`Reset to default (90d) for ${res.resetCount} tenant(s)`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            if (prevRetentionSnapshot.current.length > 0) {
+              restoreRetentionMutation.mutate({ snapshots: prevRetentionSnapshot.current });
+            }
+          },
+        },
+        duration: 5000,
+      });
     },
     onError: (e) => toast.error(e.message),
   });
 
-  const handleConfirmReset = () =>
+  const handleConfirmReset = () => {
+    // Capture snapshot of current retention values before resetting
+    prevRetentionSnapshot.current = (data?.rows ?? [])
+      .filter(r => selectedTenants.includes(r.id))
+      .map(r => ({ tenantId: r.id, auditLogRetentionDays: r.auditLogRetentionDays === 90 ? null : r.auditLogRetentionDays }));
     bulkResetRetentionMutation.mutate({ tenantIds: selectedTenants });
+  };
 
   return (
     <SuperAdminLayout>
@@ -207,7 +240,7 @@ export default function TenantManagement() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-slate-800">
-                        <th className="px-3 py-3 w-8"><input type="checkbox" className="accent-violet-500 w-4 h-4 cursor-pointer" checked={allSelected} onChange={toggleAll} title="Select all" /></th>
+                        <th className="px-3 py-3 w-8"><input ref={headerCheckboxRef} type="checkbox" className="accent-violet-500 w-4 h-4 cursor-pointer" checked={allSelected} onChange={toggleAll} title="Select all" /></th>
                         <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
