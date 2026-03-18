@@ -511,7 +511,7 @@ export async function exportAuditLogsToCSV(
       ? await getUserAuditLogs(userId)
       : await getAuditLogsForDateRange(startDate || new Date(0), endDate || new Date());
 
-    // Apply type filter (post-fetch, since DB stubs don't support it)
+    // Apply type filter post-fetch
     if (typeFilter) {
       logs = logs.filter((log) => log.type === typeFilter);
     }

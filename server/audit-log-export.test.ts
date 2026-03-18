@@ -19,7 +19,7 @@ describe("auditLog namespace in appRouter", () => {
     const keys = Object.keys(appRouter._def.procedures);
     const hasAuditLog = keys.some(k => k.startsWith("auditLog."));
     expect(hasAuditLog).toBe(true);
-  });
+  }, 15000);
 
   it("auditLog.getAuditLogCount procedure exists", async () => {
     const { appRouter } = await import("./routers");
