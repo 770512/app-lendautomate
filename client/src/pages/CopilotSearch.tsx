@@ -318,6 +318,19 @@ export default function CopilotSearch() {
     }
   }, [groupedResults.length]);
 
+  // Keyboard shortcut: press 'p' to bulk pin/unpin when selectedIds.size > 0 and focus is not in an input/textarea/select
+  useEffect(() => {
+    const handleKeydown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === 'p' && selectedIds.size > 0) {
+        handleBulkPin(!allSelectedPinned);
+      }
+    };
+    document.addEventListener('keydown', handleKeydown);
+    return () => document.removeEventListener('keydown', handleKeydown);
+  }, [selectedIds, allSelectedPinned]);
+
   const toggleSelectAll = () => {
     if (allSelected) {
       setSelectedIds(new Set());

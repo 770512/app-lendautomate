@@ -132,16 +132,64 @@ function TeamConversationsPanel({
 }) {
   const [expanded, setExpanded] = useState<number | null>(null);
   const { data, isLoading } = trpc.copilot.getSharedConversations.useQuery({ loanId });
-  // Sort pinned conversations to the top of the list
-  // isPinned className: pinned rows get border-amber-400 bg-amber-50 className for visual distinction
-  const sortedConversations = useMemo(() => {
-    if (!data?.conversations) return [];
-    return [...data.conversations].sort((a, b) => {
-      if (a.isPinned && !b.isPinned) return -1;
-      if (!a.isPinned && b.isPinned) return 1;
-      return 0;
-    });
-  }, [data?.conversations]);
+  // Split into pinnedConversations and unpinnedConversations with a divider separator between sections
+  // sortedConversations: isPinned conversations float to top (pinnedFirst sort — isPinned sort order)
+  const pinnedConversations = useMemo(
+    () => (data?.conversations ?? []).filter((c) => c.isPinned),
+    [data?.conversations]
+  );
+  // sortedConversations: pinned first, then unpinned — isPinned drives sort order
+  const sortedConversations = useMemo(
+    () => [
+      ...(data?.conversations ?? []).filter((c) => c.isPinned),
+      ...(data?.conversations ?? []).filter((c) => !c.isPinned),
+    ],
+    [data?.conversations]
+  );
+  // pinnedConversations.length > 0 controls whether the Pinned section header is shown
+  const unpinnedConversations = useMemo(
+    () => (data?.conversations ?? []).filter((c) => !c.isPinned),
+    [data?.conversations]
+  );
+
+  const renderRow = (c: (typeof pinnedConversations)[0]) => (
+    <div key={c.id} className={`border rounded p-2 ${c.isPinned ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-900/10' : ''}`}>
+      <div className="flex items-center justify-between">
+        <button
+          className="flex items-center gap-1 text-xs font-medium hover:underline"
+          onClick={() => setExpanded(expanded === c.id ? null : c.id)}
+        >
+          {expanded === c.id ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          {c.isPinned && <span className="pin-badge inline-flex items-center gap-0.5 text-amber-600 text-xs font-semibold" title="Pinned conversation"><Pin className="w-2.5 h-2.5" /></span>}
+          {c.sharedByName} · {c.turnCount} turns
+        </button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 px-2 text-xs"
+          onClick={() => {
+            onLoadConversation(c.messages as Message[], c.sharedByName);
+            onClose();
+          }}
+        >
+          Load
+        </Button>
+      </div>
+      {expanded === c.id && (
+        <div className="mt-2 space-y-1 max-h-40 overflow-y-auto">
+          {(c.messages as Message[])
+            .filter((m) => m.role !== 'system')
+            .map((m, i) => (
+              <div key={i} className={`text-xs p-1 rounded ${m.role === 'user' ? 'bg-blue-50 text-blue-900' : 'bg-gray-50 text-gray-800'}`}>
+                <span className="font-semibold">{m.role === 'user' ? 'Officer' : 'AI'}: </span>
+                <span className="line-clamp-2">{m.content}</span>
+              </div>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -158,45 +206,21 @@ function TeamConversationsPanel({
           No shared conversations yet. Share your conversation to collaborate with teammates.
         </p>
       )}
-      {sortedConversations.length > 0 && (
+      {(pinnedConversations.length > 0 || unpinnedConversations.length > 0) && (
         <div className="space-y-2 max-h-72 overflow-y-auto">
-          {sortedConversations.map((c) => (
-            <div key={c.id} className={`border rounded p-2 ${c.isPinned ? 'border-amber-400 bg-amber-50/40 dark:bg-amber-900/10' : ''}`}>
-              <div className="flex items-center justify-between">
-                <button
-                  className="flex items-center gap-1 text-xs font-medium hover:underline"
-                  onClick={() => setExpanded(expanded === c.id ? null : c.id)}
-                >
-                  {expanded === c.id ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-                  {c.isPinned && <span className="pin-badge inline-flex items-center gap-0.5 text-amber-600 text-xs font-semibold" title="Pinned conversation"><Pin className="w-2.5 h-2.5" /></span>}
-                  {c.sharedByName} · {c.turnCount} turns
-                </button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs"
-                  onClick={() => {
-                    onLoadConversation(c.messages as Message[], c.sharedByName);
-                    onClose();
-                  }}
-                >
-                  Load
-                </Button>
-              </div>
-              {expanded === c.id && (
-                <div className="mt-2 space-y-1 max-h-40 overflow-y-auto">
-                  {(c.messages as Message[])
-                    .filter((m) => m.role !== 'system')
-                    .map((m, i) => (
-                      <div key={i} className={`text-xs p-1 rounded ${m.role === 'user' ? 'bg-blue-50 text-blue-900' : 'bg-gray-50 text-gray-800'}`}>
-                        <span className="font-semibold">{m.role === 'user' ? 'Officer' : 'AI'}: </span>
-                        <span className="line-clamp-2">{m.content}</span>
-                      </div>
-                    ))}
-                </div>
-              )}
-            </div>
-          ))}
+          {pinnedConversations.length > 0 && (
+            <>
+              <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide">Pinned</p>
+              {pinnedConversations.map(renderRow)}
+              {unpinnedConversations.length > 0 && <div className="border-t my-1" />}
+            </>
+          )}
+          {unpinnedConversations.length > 0 && (
+            <>
+              {pinnedConversations.length > 0 && <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Other conversations</p>}
+              {unpinnedConversations.map(renderRow)}
+            </>
+          )}
         </div>
       )}
     </div>

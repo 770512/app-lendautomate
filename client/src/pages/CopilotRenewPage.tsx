@@ -25,8 +25,9 @@ export default function CopilotRenewPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center space-y-3 max-w-md px-6">
-          <h1 className="text-2xl font-semibold text-foreground">Invalid Renew Link</h1>
+          <h1 className="text-2xl font-semibold text-destructive">Invalid Renew Link</h1>
           <p className="text-muted-foreground">No renewal token was found in the URL. Please use the link from your email.</p>
+          <a href="/" className="inline-block mt-2 text-sm text-amber-600 underline">Request new link</a>
         </div>
       </div>
     );
