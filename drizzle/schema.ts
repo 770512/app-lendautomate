@@ -388,6 +388,8 @@ export const auditLog = mysqlTable("audit_log", {
   index("idx_audit_log_userId").on(t.userId),
   index("idx_audit_log_entityType").on(t.entityType),
   index("idx_audit_log_createdAt").on(t.createdAt),
+  // Composite index: tenant-scoped date-range queries (retention cron + admin date filter)
+  index("idx_audit_log_tenantId_createdAt").on(t.tenantId, t.createdAt),
 ]);
 
 export type AuditLog = typeof auditLog.$inferSelect;

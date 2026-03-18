@@ -5,7 +5,7 @@
 
 import { getDb } from "../../../db";
 import { auditLog, notificationAuditLog, users } from "../../../../drizzle/schema";
-import { eq, and, desc, gte, lte, lt } from "drizzle-orm";
+import { eq, and, desc, gte, lte, lt, gt, count, sql } from "drizzle-orm";
 
 /**
  * Audit log entry types
@@ -114,12 +114,6 @@ export async function logBounceReceived(
   bounceSubtype?: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging bounce received:", {
-      userId,
-      email,
-      bounceType,
-      bounceSubtype,
-    });
 
     await logPreferenceChange(userId, "bounce_received", {
       email,
@@ -142,12 +136,6 @@ export async function logComplaintReceived(
   complaintSubtype?: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging complaint received:", {
-      userId,
-      email,
-      complaintType,
-      complaintSubtype,
-    });
 
     await logPreferenceChange(userId, "complaint_received", {
       email,
@@ -170,11 +158,6 @@ export async function logChannelDisabled(
   ipAddress?: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging channel disabled:", {
-      userId,
-      channel,
-      reason,
-    });
 
     await logPreferenceChange(
       userId,
@@ -200,10 +183,6 @@ export async function logChannelEnabled(
   ipAddress?: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging channel enabled:", {
-      userId,
-      channel,
-    });
 
     await logPreferenceChange(
       userId,
@@ -229,12 +208,6 @@ export async function logDigestSent(
   recipientEmail: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging digest sent:", {
-      userId,
-      digestType,
-      notificationCount,
-      recipientEmail,
-    });
 
     await logPreferenceChange(userId, "digest_sent", {
       digestType,
@@ -257,12 +230,6 @@ export async function logDigestFailed(
   recipientEmail: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging digest failed:", {
-      userId,
-      digestType,
-      error,
-      recipientEmail,
-    });
 
     await logPreferenceChange(userId, "digest_failed", {
       digestType,
@@ -285,12 +252,6 @@ export async function logSnoozeApplied(
   duration: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging snooze applied:", {
-      userId,
-      notificationId,
-      snoozeUntil,
-      duration,
-    });
 
     await logPreferenceChange(userId, "snooze_applied", {
       notificationId,
@@ -311,10 +272,6 @@ export async function logSnoozeExpired(
   notificationId: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging snooze expired:", {
-      userId,
-      notificationId,
-    });
 
     await logPreferenceChange(userId, "snooze_expired", {
       notificationId,
@@ -334,11 +291,6 @@ export async function logTestEmailSent(
   emailType: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging test email sent:", {
-      userId,
-      recipientEmail,
-      emailType,
-    });
 
     await logPreferenceChange(userId, "test_email_sent", {
       recipientEmail,
@@ -358,9 +310,6 @@ export async function logPreferenceReset(
   ipAddress?: string
 ): Promise<void> {
   try {
-    console.log("[AuditLog] Logging preference reset:", {
-      userId,
-    });
 
     await logPreferenceChange(
       userId,
@@ -629,7 +578,8 @@ export async function exportAuditLogsToCSV(
 }
 
 /**
- * Get audit log statistics
+ * Get audit log statistics.
+ * Optimised: single SQL GROUP BY query instead of fetching all rows into JS.
  */
 export async function getAuditLogStatistics(days: number = 7): Promise<{
   totalLogs: number;
@@ -641,34 +591,41 @@ export async function getAuditLogStatistics(days: number = 7): Promise<{
   digestsSent: number;
   digestsFailed: number;
 }> {
+  const zero = { totalLogs: 0, preferenceChanges: 0, deliveryAttempts: 0, bouncesReceived: 0, complaintsReceived: 0, channelsDisabled: 0, digestsSent: 0, digestsFailed: 0 };
   try {
+    const db = await getDb();
+    if (!db) return zero;
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - days);
-
-    const logs = await getAuditLogsForDateRange(startDate, new Date());
-
+    // Single aggregation query: GROUP BY entityType within the date window
+    const rows = await db
+      .select({
+        entityType: auditLog.entityType,
+        cnt: count(auditLog.id),
+      })
+      .from(auditLog)
+      .where(and(gte(auditLog.createdAt, startDate), lte(auditLog.createdAt, new Date())))
+      .groupBy(auditLog.entityType);
+    const map: Record<string, number> = {};
+    let total = 0;
+    for (const r of rows) {
+      const n = Number(r.cnt);
+      map[r.entityType] = n;
+      total += n;
+    }
     return {
-      totalLogs: logs.length,
-      preferenceChanges: logs.filter((l) => l.type === "preference_change").length,
-      deliveryAttempts: logs.filter((l) => l.type === "delivery_attempt").length,
-      bouncesReceived: logs.filter((l) => l.type === "bounce_received").length,
-      complaintsReceived: logs.filter((l) => l.type === "complaint_received").length,
-      channelsDisabled: logs.filter((l) => l.type === "channel_disabled").length,
-      digestsSent: logs.filter((l) => l.type === "digest_sent").length,
-      digestsFailed: logs.filter((l) => l.type === "digest_failed").length,
+      totalLogs: total,
+      preferenceChanges: map["preference_change"] ?? 0,
+      deliveryAttempts: map["delivery_attempt"] ?? 0,
+      bouncesReceived: map["bounce_received"] ?? 0,
+      complaintsReceived: map["complaint_received"] ?? 0,
+      channelsDisabled: map["channel_disabled"] ?? 0,
+      digestsSent: map["digest_sent"] ?? 0,
+      digestsFailed: map["digest_failed"] ?? 0,
     };
   } catch (error) {
     console.error("[AuditLog] Error getting audit log statistics:", error);
-    return {
-      totalLogs: 0,
-      preferenceChanges: 0,
-      deliveryAttempts: 0,
-      bouncesReceived: 0,
-      complaintsReceived: 0,
-      channelsDisabled: 0,
-      digestsSent: 0,
-      digestsFailed: 0,
-    };
+    return zero;
   }
 }
 
@@ -701,7 +658,9 @@ export async function cleanupOldAuditLogs(retentionDays: number = 90, tenantId?:
 
 /**
  * Count audit logs matching the given filters.
- * Used to show an estimated record count badge on the Export button.
+ * Optimised: uses SQL COUNT with optional type filter.
+ * When searchQuery is provided, uses a leftJoin with users to match actorName
+ * and actorEmail via SQL LIKE instead of fetching all rows into JS.
  */
 export async function countAuditLogs(
   startDate?: Date,
@@ -710,23 +669,37 @@ export async function countAuditLogs(
   searchQuery?: string,
 ): Promise<number> {
   try {
-    // Use getAuditLogsForDateRange which already joins with users (actorName/actorEmail)
-    let logs = await getAuditLogsForDateRange(startDate || new Date(0), endDate || new Date());
-    if (typeFilter) {
-      logs = logs.filter((log) => log.type === typeFilter);
+    const db = await getDb();
+    if (!db) return 0;
+    const effectiveStart = startDate || new Date(0);
+    const effectiveEnd = endDate || new Date();
+    // No free-text search: pure SQL COUNT (no join needed)
+    if (!searchQuery) {
+      const conds: any[] = [gte(auditLog.createdAt, effectiveStart), lte(auditLog.createdAt, effectiveEnd), ...(typeFilter ? [eq(auditLog.entityType, typeFilter)] : [])];
+      const [{ total }] = await db.select({ total: count(auditLog.id) }).from(auditLog).where(and(...conds));
+      return Number(total);
     }
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      logs = logs.filter((log) =>
-        (log.userId ?? "").toLowerCase().includes(q) ||
-        (log.action ?? "").toLowerCase().includes(q) ||
-        JSON.stringify(log.details ?? {}).toLowerCase().includes(q) ||
-        // Actor enrichment: also search by actorName and actorEmail
-        (log.actorName ?? "").toLowerCase().includes(q) ||
-        (log.actorEmail ?? "").toLowerCase().includes(q)
-      );
-    }
-    return logs.length;
+    // Free-text search: push LIKE conditions to SQL (actorName=users.name, actorEmail=users.email)
+    const likeQ = `%${searchQuery}%`;
+    const conditions: any[] = [
+      gte(auditLog.createdAt, effectiveStart),
+      lte(auditLog.createdAt, effectiveEnd),
+      ...(typeFilter ? [eq(auditLog.entityType, typeFilter)] : []),
+      sql`(
+        CAST(${auditLog.userId} AS CHAR) LIKE ${likeQ} OR
+        ${auditLog.action} LIKE ${likeQ} OR
+        CAST(${auditLog.after} AS CHAR) LIKE ${likeQ} OR
+        CAST(${auditLog.metadata} AS CHAR) LIKE ${likeQ} OR
+        ${users.name} LIKE ${likeQ} OR  -- actorName
+        ${users.email} LIKE ${likeQ}    -- actorEmail
+      )`,
+    ];
+    const [{ total }] = await db
+      .select({ total: count(auditLog.id) })
+      .from(auditLog)
+      .leftJoin(users, eq(auditLog.userId, users.id))
+      .where(and(...conditions));
+    return Number(total);
   } catch {
     return 0;
   }

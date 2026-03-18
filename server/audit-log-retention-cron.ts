@@ -19,7 +19,8 @@ const DEFAULT_RETENTION_DAYS = 90;
  */
 async function getTenantsWithRetentionDays(): Promise<Array<{ tenantId: number; retentionDays: number }>> {
   try {
-    const db = getDb();
+    const db = await getDb();
+    if (!db) return [];
     const rows = await db
       .select({
         tenantId: tenants.id,

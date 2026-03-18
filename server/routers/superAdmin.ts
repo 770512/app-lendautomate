@@ -64,29 +64,34 @@ async function requireDb() {
 export const superAdminRouter = router({
 
   // ─── Platform Dashboard Stats ───────────────────────────────────────────────
-  getDashboardStats: superAdminProcedure.query(async () => {
+   getDashboardStats: superAdminProcedure.query(async () => {
     const db = await requireDb();
-    const [totalTenants] = await db.select({ count: count() }).from(tenants);
-    const [activeTenants] = await db.select({ count: count() }).from(tenants).where(eq(tenants.status, "active"));
-    const [trialTenants] = await db.select({ count: count() }).from(tenants).where(eq(tenants.status, "trial"));
-    const [suspendedTenants] = await db.select({ count: count() }).from(tenants).where(eq(tenants.status, "suspended"));
-    const [totalUsers] = await db.select({ count: count() }).from(users);
-    const [activeUsers] = await db.select({ count: count() }).from(users).where(eq(users.status, "active"));
-    const [totalSubs] = await db.select({ count: count() }).from(tenantSubscriptions);
-    const [activeSubs] = await db.select({ count: count() }).from(tenantSubscriptions).where(eq(tenantSubscriptions.status, "active"));
-
-    const recentJobs = await db.select().from(systemJobsLog)
-      .orderBy(desc(systemJobsLog.startedAt)).limit(10);
+    // Run all independent count queries in parallel to reduce total latency
+    const [
+      [totalTenants], [activeTenants], [trialTenants], [suspendedTenants],
+      [totalUsers], [activeUsers],
+      [totalSubs], [activeSubs],
+      recentJobs, recentAudit,
+    ] = await Promise.all([
+      db.select({ count: count() }).from(tenants),
+      db.select({ count: count() }).from(tenants).where(eq(tenants.status, "active")),
+      db.select({ count: count() }).from(tenants).where(eq(tenants.status, "trial")),
+      db.select({ count: count() }).from(tenants).where(eq(tenants.status, "suspended")),
+      db.select({ count: count() }).from(users),
+      db.select({ count: count() }).from(users).where(eq(users.status, "active")),
+      db.select({ count: count() }).from(tenantSubscriptions),
+      db.select({ count: count() }).from(tenantSubscriptions).where(eq(tenantSubscriptions.status, "active")),
+      db.select().from(systemJobsLog).orderBy(desc(systemJobsLog.startedAt)).limit(10),
+      db.select({
+        id: auditLog.id,
+        tenantId: auditLog.tenantId,
+        userId: auditLog.userId,
+        entityType: auditLog.entityType,
+        action: auditLog.action,
+        createdAt: auditLog.createdAt,
+      }).from(auditLog).orderBy(desc(auditLog.createdAt)).limit(15),
+    ]);
     const failedJobs = recentJobs.filter((j: typeof systemJobsLog.$inferSelect) => j.status === "failed").length;
-
-    const recentAudit = await db.select({
-      id: auditLog.id,
-      tenantId: auditLog.tenantId,
-      userId: auditLog.userId,
-      entityType: auditLog.entityType,
-      action: auditLog.action,
-      createdAt: auditLog.createdAt,
-    }).from(auditLog).orderBy(desc(auditLog.createdAt)).limit(15);
 
     return {
       tenants: {
@@ -1234,24 +1239,14 @@ export const superAdminRouter = router({
     }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
-      // Restore each tenant's previous retention value
-      for (const snap of input.snapshots) {
-        const [existing] = await db
-          .select({ id: tenantSettings.id })
-          .from(tenantSettings)
-          .where(eq(tenantSettings.tenantId, snap.tenantId));
-        if (existing) {
-          await db
-            .update(tenantSettings)
-            .set({ auditLogRetentionDays: snap.auditLogRetentionDays })
-            .where(eq(tenantSettings.tenantId, snap.tenantId));
-        } else {
-          await db.insert(tenantSettings).values({
-            tenantId: snap.tenantId,
-            auditLogRetentionDays: snap.auditLogRetentionDays,
-          });
-        }
-      }
+      // Batch upsert: single INSERT ... ON DUPLICATE KEY UPDATE instead of N select+update loops
+      await db
+        .insert(tenantSettings)
+        .values(input.snapshots.map(snap => ({
+          tenantId: snap.tenantId,
+          auditLogRetentionDays: snap.auditLogRetentionDays,
+        })))
+        .onDuplicateKeyUpdate({ set: { auditLogRetentionDays: sql`VALUES(audit_log_retention_days)` } });
       return { success: true, restoredCount: input.snapshots.length };
     }),
 });

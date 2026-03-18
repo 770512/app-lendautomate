@@ -1,0 +1,1 @@
+CREATE INDEX `idx_audit_log_tenantId_createdAt` ON `audit_log` (`tenantId`,`createdAt`);

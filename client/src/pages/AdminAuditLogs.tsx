@@ -223,12 +223,10 @@ export function AdminAuditLogs() {
   );
 
   // Fetch statistics
-  const { data: statsData } = trpc.auditLog.getAuditLogStatistics.useQuery({
-    days: 7,
-  });
-
-  // Export mutation
-  const exportMutation = trpc.auditLog.exportAllAuditLogs.useMutation();
+  const { data: statsData } = trpc.auditLog.getAuditLogStatistics.useQuery(
+    { days: 7 },
+    { staleTime: 60_000 } // stats change slowly — re-fetch at most every 60 s
+  );
 
   // Estimated record count for the current filter combination
   const { data: logCountData } = trpc.auditLog.getAuditLogCount.useQuery(
