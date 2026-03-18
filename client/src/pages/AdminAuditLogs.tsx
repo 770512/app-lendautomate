@@ -413,7 +413,8 @@ export function AdminAuditLogs() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Timestamp</TableHead>
-                      <TableHead>User ID</TableHead>
+                      <TableHead>Actor Name</TableHead>
+                      <TableHead>Actor Email</TableHead>
                       <TableHead>Type</TableHead>
                       <TableHead>Action</TableHead>
                       <TableHead>Details</TableHead>
@@ -428,7 +429,12 @@ export function AdminAuditLogs() {
                             ? format(new Date(log.createdAt), "MMM dd, yyyy HH:mm:ss")
                             : "N/A"}
                         </TableCell>
-                        <TableCell className="text-sm font-mono">{log.userId}</TableCell>
+                        <TableCell className="text-sm font-medium">
+                          {log.actorName || log.userId || "Unknown"}
+                        </TableCell>
+                        <TableCell className="text-sm text-gray-500">
+                          {log.actorEmail || "—"}
+                        </TableCell>
                         <TableCell>
                           <Badge className={getLogTypeBadgeColor(log.type)}>
                             {formatLogType(log.type)}

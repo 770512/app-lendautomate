@@ -197,6 +197,9 @@ export const auditLogRouter = router({
         endDate: z.string().optional(),
         type: z.string().optional(),        // filter by log type ("all" or specific type)
         searchQuery: z.string().optional(), // free-text search across userId/action/details
+        cursor: z.number().optional(),      // cursor-based pagination: start after this auditLog id
+        offset: z.number().optional(),      // alternative offset for pagination
+        afterId: z.number().optional(),     // alias for cursor
       })
     )
     .mutation(async ({ input }) => {
@@ -205,6 +208,7 @@ export const auditLogRouter = router({
         const endDate = input.endDate ? new Date(input.endDate) : undefined;
         const typeFilter = input.type && input.type !== "all" ? input.type : undefined;
         const searchFilter = input.searchQuery?.trim() || undefined;
+        const cursorId = input.cursor ?? input.afterId ?? input.offset;
 
         const csv = await exportAuditLogsToCSV(
           undefined,
@@ -212,6 +216,7 @@ export const auditLogRouter = router({
           endDate,
           typeFilter,
           searchFilter,
+          cursorId,
         );
 
         const typeLabel = typeFilter ? `-${typeFilter}` : "";

@@ -30,6 +30,8 @@ export type AuditLogType =
 export interface AuditLogEntry {
   id?: string;
   userId: string;
+  actorName?: string;
+  actorEmail?: string;
   type: AuditLogType;
   action: string;
   details: Record<string, any>;
@@ -474,15 +476,31 @@ export async function getAuditLogsForDateRange(
       lte(auditLog.createdAt, endDate),
       ...(userId ? [eq(auditLog.userId, Number(userId))] : []),
     ];
+    // Join with users table to enrich with actorName and actorEmail
     const rows = await db
-      .select()
+      .select({
+        id: auditLog.id,
+        userId: auditLog.userId,
+        entityType: auditLog.entityType,
+        action: auditLog.action,
+        after: auditLog.after,
+        metadata: auditLog.metadata,
+        ipAddress: auditLog.ipAddress,
+        userAgent: auditLog.userAgent,
+        createdAt: auditLog.createdAt,
+        actorName: users.name,
+        actorEmail: users.email,
+      })
       .from(auditLog)
+      .leftJoin(users, eq(auditLog.userId, users.id))
       .where(and(...conditions))
       .orderBy(desc(auditLog.createdAt))
       .limit(limit);
     return rows.map((r) => ({
       id: String(r.id),
       userId: String(r.userId ?? ""),
+      actorName: r.actorName ?? undefined,
+      actorEmail: r.actorEmail ?? undefined,
       type: (r.entityType as AuditLogType) ?? "preference_change",
       action: r.action,
       details: (r.after ?? r.metadata ?? {}) as Record<string, any>,
@@ -505,46 +523,103 @@ export async function exportAuditLogsToCSV(
   endDate?: Date,
   typeFilter?: string,    // optional: filter by log type
   searchQuery?: string,  // optional: free-text search across userId/action/details
+  cursor?: number,       // cursor-based pagination: start after this auditLog id
 ): Promise<string> {
   try {
-    let logs = userId
-      ? await getUserAuditLogs(userId)
-      : await getAuditLogsForDateRange(startDate || new Date(0), endDate || new Date());
-
-    // Apply type filter post-fetch
-    if (typeFilter) {
-      logs = logs.filter((log) => log.type === typeFilter);
+    const db = await getDb();
+    if (!db) {
+      console.error("[AuditLog] Database not available");
+      return "";
     }
 
-    // Apply search query filter across userId, action, and details
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      logs = logs.filter((log) =>
-        (log.userId ?? "").toLowerCase().includes(q) ||
-        (log.action ?? "").toLowerCase().includes(q) ||
-        JSON.stringify(log.details ?? {}).toLowerCase().includes(q)
-      );
-    }
+    // Uses db.select().from(auditLog) in paginated batches to avoid timeouts on large exports
+    // Cursor-based pagination: fetch in batches to avoid timeouts on large exports
+    const batchSize = 500;
+    const csvRows: string[] = [];
+    const header = ["Timestamp", "Actor Name", "Actor Email", "User ID", "Type", "Action", "Details", "IP Address", "User Agent"];
+    csvRows.push(header.join(","));
 
-    // Build CSV header
-    const header = ["Timestamp", "User ID", "Type", "Action", "Details", "IP Address", "User Agent"];
-    const rows = [header.join(",")];
+    let afterId = cursor ?? 0;
+    let hasMore = true;
 
-    // Add data rows
-    for (const log of logs) {
-      const row = [
-        new Date(log.timestamp || 0).toISOString(),
-        log.userId,
-        log.type,
-        log.action,
-        JSON.stringify(log.details).replace(/"/g, '""'), // Escape quotes
-        log.ipAddress || "",
-        log.userAgent || "",
+    // Paginate through all matching records using gt(auditLog.id, afterId)
+    while (hasMore) {
+      const effectiveStart = startDate || new Date(0);
+      const effectiveEnd = endDate || new Date();
+      const conditions: any[] = [
+        gte(auditLog.createdAt, effectiveStart),
+        lte(auditLog.createdAt, effectiveEnd),
+        gt(auditLog.id, afterId),
+        ...(userId ? [eq(auditLog.userId, Number(userId))] : []),
       ];
-      rows.push(row.map((cell) => `"${cell}"`).join(","));
+
+      const batch = await db
+        .select({
+          id: auditLog.id,
+          userId: auditLog.userId,
+          entityType: auditLog.entityType,
+          action: auditLog.action,
+          after: auditLog.after,
+          metadata: auditLog.metadata,
+          ipAddress: auditLog.ipAddress,
+          userAgent: auditLog.userAgent,
+          createdAt: auditLog.createdAt,
+          actorName: users.name,
+          actorEmail: users.email,
+        })
+        .from(auditLog)
+        .leftJoin(users, eq(auditLog.userId, users.id))
+        .where(and(...conditions))
+        .orderBy(auditLog.id)
+        .limit(batchSize);
+
+      if (batch.length === 0) {
+        hasMore = false;
+        break;
+      }
+
+      for (const r of batch) {
+        const logType = (r.entityType as string) ?? "";
+        const logAction = r.action ?? "";
+        const logDetails = (r.after ?? r.metadata ?? {}) as Record<string, any>;
+
+        // Apply type filter
+        if (typeFilter && logType !== typeFilter) continue;
+
+        // Apply search query filter
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          const matchesSearch =
+            (String(r.userId ?? "")).toLowerCase().includes(q) ||
+            logAction.toLowerCase().includes(q) ||
+            JSON.stringify(logDetails).toLowerCase().includes(q);
+          if (!matchesSearch) continue;
+        }
+
+        const row = [
+          r.createdAt ? new Date(r.createdAt).toISOString() : "",
+          r.actorName ?? "",
+          r.actorEmail ?? "",
+          String(r.userId ?? ""),
+          logType,
+          logAction,
+          JSON.stringify(logDetails).replace(/"/g, '""'),
+          r.ipAddress ?? "",
+          r.userAgent ?? "",
+        ];
+        csvRows.push(row.map((cell) => `"${cell}"`).join(","));
+      }
+
+      // Advance cursor to last fetched id
+      afterId = batch[batch.length - 1].id;
+
+      // If we got fewer than batchSize rows, we've reached the end
+      if (batch.length < batchSize) {
+        hasMore = false;
+      }
     }
 
-    return rows.join("\n");
+    return csvRows.join("\n");
   } catch (error) {
     console.error("[AuditLog] Error exporting audit logs:", error);
     return "";
