@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Building2, Search, Plus, Users, PauseCircle, PlayCircle, Eye, Mail, Clipboard, XCircle } from "lucide-react";
+import { Building2, Search, Plus, Users, PauseCircle, PlayCircle, Eye, Mail, Clipboard, XCircle, RotateCcw } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
 
@@ -94,6 +95,20 @@ export default function TenantManagement() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Bulk selection state for bulk retention reset
+  const [selectedTenants, setSelectedTenants] = useState<number[]>([]);
+  const toggleTenantSelection = (id: number) =>
+    setSelectedTenants(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
+  const bulkResetRetentionMutation = trpc.superAdmin.bulkResetRetentionDays.useMutation({
+    onSuccess: (res) => {
+      utils.superAdmin.listTenants.invalidate();
+      setSelectedTenants([]);
+      toast.success(`Reset to default (90d) for ${res.resetCount} tenant(s)`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   return (
     <SuperAdminLayout>
       <div className="p-8">
@@ -149,6 +164,20 @@ export default function TenantManagement() {
               </Select>
             </div>
 
+            {/* Bulk action bar — shown when tenants are selected */}
+            {selectedTenants.length > 0 && (
+              <div className="flex items-center gap-3 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg mb-3">
+                <span className="text-sm text-slate-300">{selectedTenants.length} selected</span>
+                <Button size="sm" variant="outline" className="h-7 text-xs border-amber-600 text-amber-400 hover:bg-amber-900/30"
+                  onClick={() => bulkResetRetentionMutation.mutate({ tenantIds: selectedTenants })}>
+                  <RotateCcw className="w-3 h-3 mr-1" /> Reset to default (90d)
+                </Button>
+                <Button size="sm" variant="ghost" className="h-7 text-xs text-slate-400" onClick={() => setSelectedTenants([])}>
+                  Clear
+                </Button>
+              </div>
+            )}
+
             {/* Tenant Table */}
             <Card className="bg-slate-900 border-slate-800">
               <CardContent className="p-0">
@@ -160,6 +189,7 @@ export default function TenantManagement() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-slate-800">
+                        <th className="px-3 py-3 w-8"></th>
                         <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
@@ -172,6 +202,14 @@ export default function TenantManagement() {
                     <tbody>
                       {data?.rows.map((row) => (
                         <tr key={row.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
+                          <td className="px-3 py-4">
+                            <input
+                              type="checkbox"
+                              className="accent-violet-500 w-4 h-4 cursor-pointer"
+                              checked={selectedTenants.includes(row.id)}
+                              onChange={() => toggleTenantSelection(row.id)}
+                            />
+                          </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
                               <div className="w-8 h-8 rounded-lg bg-violet-600/20 flex items-center justify-center">
@@ -205,11 +243,20 @@ export default function TenantManagement() {
                             </span>
                           </td>
                           <td className="px-4 py-4">
-                            {/* auditLogRetentionDays badge — amber when non-default (≠ 90) */}
+                            {/* auditLogRetentionDays badge — amber with tooltip when non-default (≠ 90) */}
                             {(row.auditLogRetentionDays ?? 90) !== 90 ? (
-                              <Badge className="text-xs bg-amber-900/40 text-amber-300 border border-amber-700">
-                                {row.auditLogRetentionDays}d
-                              </Badge>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Badge className="text-xs bg-amber-900/40 text-amber-300 border border-amber-700 cursor-default">
+                                      {row.auditLogRetentionDays}d
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top">
+                                    <span>Custom: {row.auditLogRetentionDays} days (default: 90)</span>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
                             ) : (
                               <span className="text-xs text-slate-500">90d</span>
                             )}

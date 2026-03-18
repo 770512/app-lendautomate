@@ -549,7 +549,7 @@ export function AdminAuditLogs() {
                             </pre>
                           </details>
                         </TableCell>
-                        <TableCell className="text-sm">{log.ipAddress || "N/A"}</TableCell>
+                        <TableCell className="text-sm"><HighlightText text={log.ipAddress || "N/A"} query={searchQuery} /></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

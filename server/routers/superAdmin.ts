@@ -11,7 +11,7 @@ import {
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
 import { sendEmail, buildTenantInviteEmail } from "../_core/email";
-import { eq, desc, count, sql, and, like, gte } from "drizzle-orm";
+import { eq, desc, count, sql, and, like, gte, inArray } from "drizzle-orm";
 
 // ─── Plan → Product Defaults ─────────────────────────────────────────────────
 // Defines which modules are enabled by default for each subscription plan code.
@@ -1206,5 +1206,20 @@ export const superAdminRouter = router({
         });
       }
       return { success: true, tenantId: input.tenantId, auditLogRetentionDays: input.auditLogRetentionDays };
+    }),
+
+  // ─── Bulk reset audit log retention to default (90 days) ───────────────────
+  bulkResetRetentionDays: superAdminProcedure
+    .input(z.object({
+      tenantIds: z.array(z.number()).min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      // Set auditLogRetentionDays to null (= default 90) for all specified tenants
+      await db
+        .update(tenantSettings)
+        .set({ auditLogRetentionDays: null })
+        .where(inArray(tenantSettings.tenantId, input.tenantIds));
+      return { success: true, resetCount: input.tenantIds.length };
     }),
 });
