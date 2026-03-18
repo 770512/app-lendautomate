@@ -3,6 +3,7 @@
  * Handles webhooks from Resend and SendGrid to track email delivery events
  */
 import { Router, Request, Response } from "express";
+import { ENV } from "./_core/env";
 import {
   verifyResendSignature,
   verifySendGridSignature,
@@ -210,7 +211,7 @@ webhookRouter.post("/dropbox-sign", async (req: Request, res: Response) => {
     const signature = req.headers["x-hellosign-signature"] as string | undefined;
 
     // Resolve webhook secret: prefer admin-panel setting (per-tenant), fall back to env var.
-    let secret = process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "";
+    let secret = ENV.dropboxSignWebhookSecret;
     try {
       const db = await getDb();
       if (!db) throw new Error('Database not available');

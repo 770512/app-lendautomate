@@ -3844,3 +3844,21 @@
 - [x] getSharedConversationLoanIds returns expiryMap (loanId -> earliest sharedUntil ISO string)
 - [x] Loans list shared badge shows "Expires in Xd" sub-label and tooltip when sharedUntil is set
 - [x] 254/254 module13 tests passing (44 new Sprint 5 tests added)
+
+## P1 Sprint — E-Sign HMAC, OTP Countdown, senderName
+
+- [x] Wire DROPBOX_SIGN_WEBHOOK_SECRET via webdev_request_secrets
+- [x] Implement verifyDropboxSignature helper (HMAC-SHA256, constant-time compare)
+- [x] Patch esign webhook handler to reject tampered/missing-signature requests before any DB writes
+- [x] Write/pass HMAC test suite (valid passes, tampered fails, missing header fails, wrong secret fails)
+- [x] Wire senderName into OTP SMS send helper (Twilio From: field)
+- [x] OTP lockout countdown in BorrowerLogin OTP entry screen (shows remaining seconds, disables resend)
+- [x] Tests for senderName wiring and OTP countdown logic
+
+## P1 Sprint — Dropbox Sign Webhook Secret in Admin Panel
+
+- [x] Add Webhook Signing Secret field to Dropbox Sign card in Integrations settings UI
+- [x] Wire save/load of webhook_secret through existing integration settings backend
+- [x] Mask the secret in the UI (show last 4 chars only after save)
+- [x] Update webhooks.ts to use the DB-stored secret (already done via getIntegrationValue)
+- [x] Tests: verify webhook_secret is saved and loaded correctly

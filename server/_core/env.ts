@@ -10,4 +10,5 @@ export const ENV = {
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY ?? "",
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   groqApiKey: process.env.GROQ_API_KEY ?? "",
+  dropboxSignWebhookSecret: process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "",
 };
