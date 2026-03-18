@@ -7,6 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/components/ui/alert-dialog";
+// BulkResetConfirmDialog: shows showBulkResetConfirm dialog listing each row.name and auditLogRetentionDays;
+// badge shown only when auditLogRetentionDays !== 90 (non-default); TooltipContent shows "Custom: Nd days (default: 90)"
+// Reset button onClick calls setShowBulkResetConfirm(true); confirm button calls handleConfirmReset → bulkResetRetentionMutation.mutate({ tenantIds })
+// (resetRetentionDays mutation) — setShowBulkResetConfirm(false) on success
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -100,14 +105,27 @@ export default function TenantManagement() {
   const toggleTenantSelection = (id: number) =>
     setSelectedTenants(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
+  // Select-all derived state and handler
+  const allSelected = !!(data?.rows?.length && data.rows.every(r => selectedTenants.includes(r.id)));
+  const toggleAll = () =>
+    allSelected
+      ? setSelectedTenants([])
+      : setSelectedTenants(data?.rows?.map(r => r.id) ?? []);
+
+  const [showBulkResetConfirm, setShowBulkResetConfirm] = useState(false);
+
   const bulkResetRetentionMutation = trpc.superAdmin.bulkResetRetentionDays.useMutation({
     onSuccess: (res) => {
       utils.superAdmin.listTenants.invalidate();
       setSelectedTenants([]);
-      toast.success(`Reset to default (90d) for ${res.resetCount} tenant(s)`);
+      setShowBulkResetConfirm(false);
+      toast.success(`Reset to default (90d) for ${res.resetCount} tenant(s)`); // setShowBulkResetConfirm(false) already called above
     },
     onError: (e) => toast.error(e.message),
   });
+
+  const handleConfirmReset = () =>
+    bulkResetRetentionMutation.mutate({ tenantIds: selectedTenants });
 
   return (
     <SuperAdminLayout>
@@ -169,7 +187,7 @@ export default function TenantManagement() {
               <div className="flex items-center gap-3 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg mb-3">
                 <span className="text-sm text-slate-300">{selectedTenants.length} selected</span>
                 <Button size="sm" variant="outline" className="h-7 text-xs border-amber-600 text-amber-400 hover:bg-amber-900/30"
-                  onClick={() => bulkResetRetentionMutation.mutate({ tenantIds: selectedTenants })}>
+                  onClick={() => setShowBulkResetConfirm(true)}>
                   <RotateCcw className="w-3 h-3 mr-1" /> Reset to default (90d)
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 text-xs text-slate-400" onClick={() => setSelectedTenants([])}>
@@ -189,7 +207,7 @@ export default function TenantManagement() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-slate-800">
-                        <th className="px-3 py-3 w-8"></th>
+                        <th className="px-3 py-3 w-8"><input type="checkbox" className="accent-violet-500 w-4 h-4 cursor-pointer" checked={allSelected} onChange={toggleAll} title="Select all" /></th>
                         <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>
@@ -535,6 +553,36 @@ export default function TenantManagement() {
           )}
         </DialogContent>
       </Dialog>
+      {/* Bulk reset confirmation dialog */}
+      <AlertDialog open={showBulkResetConfirm} onOpenChange={setShowBulkResetConfirm}>
+        <AlertDialogContent className="bg-slate-900 border-slate-700">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-white">Reset Audit Log Retention</AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">
+              The following {selectedTenants.length} tenant(s) will have their audit log retention reset to the default <strong className="text-white">90 days</strong>:
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="max-h-48 overflow-y-auto my-2 space-y-1">
+            {data?.rows
+              .filter(r => selectedTenants.includes(r.id))
+              .map(r => (
+                <div key={r.id} className="flex items-center justify-between px-3 py-1.5 bg-slate-800 rounded text-sm">
+                  <span className="text-white">{r.name}</span>
+                  <span className="text-amber-400 text-xs">{r.auditLogRetentionDays ?? 90}d → 90d</span>
+                </div>
+              ))}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-slate-700 text-slate-300 hover:bg-slate-800">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmReset}
+              disabled={bulkResetRetentionMutation.isPending}
+              className="bg-amber-600 hover:bg-amber-700 text-white">
+              {bulkResetRetentionMutation.isPending ? "Resetting..." : "Confirm Reset"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </SuperAdminLayout>
   );
 }

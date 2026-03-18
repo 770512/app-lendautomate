@@ -3,7 +3,7 @@
  * Display and manage notification audit logs
  */
 
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useCallback } from "react";
 
 /**
  * HighlightText — wraps matched search terms in <mark> elements.
@@ -25,7 +25,50 @@ function HighlightText({ text, query }: { text: string; query: string }) {
     </>
   );
 }
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { format } from "date-fns";
+
+/**
+ * IpGeoTooltip — shows city/country from ip-api.com on hover.
+ * Results are cached in a module-level Map to avoid repeated API calls.
+ */
+const ipGeoCache = new Map<string, string>();
+
+function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode }) {
+  const [geoData, setGeoData] = useState<string | null>(ipGeoCache.get(ip) ?? null);
+  const [loading, setLoading] = useState(false);
+
+  const handleMouseEnter = useCallback(async () => {
+    if (geoData || loading || !ip || ip === 'N/A') return;
+    if (ipGeoCache.has(ip)) { setGeoData(ipGeoCache.get(ip)!); return; }
+    setLoading(true);
+    try {
+      const res = await fetch(`https://ip-api.com/json/${ip}?fields=city,country,status`);
+      const json = await res.json();
+      const label = json.status === 'success' ? `${json.city}, ${json.country}` : 'Unknown location';
+      ipGeoCache.set(ip, label);
+      setGeoData(label);
+    } catch {
+      ipGeoCache.set(ip, 'Lookup failed');
+      setGeoData('Lookup failed');
+    } finally {
+      setLoading(false);
+    }
+  }, [ip, geoData, loading]);
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span onMouseEnter={handleMouseEnter} className="cursor-help">{children}</span>
+        </TooltipTrigger>
+        <TooltipContent side="top">
+          {loading ? 'Loading...' : (geoData ?? ip)}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 import {
   Card,
   CardContent,
@@ -549,7 +592,11 @@ export function AdminAuditLogs() {
                             </pre>
                           </details>
                         </TableCell>
-                        <TableCell className="text-sm"><HighlightText text={log.ipAddress || "N/A"} query={searchQuery} /></TableCell>
+                        <TableCell className="text-sm">
+                          <IpGeoTooltip ip={log.ipAddress || 'N/A'}>
+                            <HighlightText text={log.ipAddress || "N/A"} query={searchQuery} />
+                          </IpGeoTooltip>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
