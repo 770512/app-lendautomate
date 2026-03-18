@@ -3889,3 +3889,17 @@
 - [x] Add reminder_sent, document_uploaded, signer_added to nativeAuditEvents eventType enum + DB migration
 - [x] Add label + required columns to envelope_template_fields and label to native_signature_fields + DB migration
 - [x] Tests: 33/33 passing (20 HMAC + 8 cron + 5 rate-limit)
+
+## Sprint 41 — Audit Log Verification & Webhook Event Log
+
+- [ ] 41-A: Run audit-log-db-query.test.ts and confirm 10/10 pass
+- [ ] 41-B: Write server/webhook-events.test.ts (18 tests: storage, retrieval, filter, retry, purge, lifecycle)
+- [ ] 41-C: Verify startWebhookEventsPurgeCron wired in _core/index.ts
+- [ ] 41-D: Update todo.md and save checkpoint
+
+## Sprint 41 — Audit Log Verification & Webhook Event Log (COMPLETED)
+
+- [x] 41-A: Run audit-log-db-query.test.ts — 10/10 pass (getAuditLogsForDateRange, getUserAuditLogs, getAuditLogsByType, auditLog import)
+- [x] 41-B: Write server/webhook-events.test.ts — 20/20 pass (5 blocks: storage, listWebhookEvents, retryWebhookEvent, purgeOldWebhookEvents, end-to-end lifecycle)
+- [x] 41-C: Verified startWebhookEventsPurgeCron wired at server/_core/index.ts line 129 (daily 03:30 AM)
+- [x] 41-D: todo.md updated, checkpoint saved
