@@ -3862,3 +3862,12 @@
 - [x] Mask the secret in the UI (show last 4 chars only after save)
 - [x] Update webhooks.ts to use the DB-stored secret (already done via getIntegrationValue)
 - [x] Tests: verify webhook_secret is saved and loaded correctly
+
+## Sprint — Dropbox Sign E2E Test, Native e-Sign Sprint 2, Credit Bureau Hardening
+
+- [x] Dropbox Sign webhook HMAC end-to-end test (Test Webhook button round-trip)
+- [x] Native e-Sign Sprint 2: CreateEnvelopePage multi-step form (document upload, signer list, Send Now / Save as Draft)
+- [x] Native e-Sign Sprint 2: wire Save as Draft and Send Now to existing backend procedures
+- [x] Credit Bureau hardening: fix decryptValue call in credit bureau router (no bug found — getIntegrationValue handles decryption correctly)
+- [x] Credit Bureau hardening: add rate limiting (per-tenant, per-minute) to pullReport procedure
+- [x] Tests for all three items (5/5 rate limit tests pass, 20/20 HMAC tests pass)

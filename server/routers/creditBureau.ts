@@ -16,6 +16,32 @@ const RATE_LIMIT_MS = 24 * 60 * 60 * 1000;
 /** HTTP timeout for live provider calls (30 seconds) */
 const PROVIDER_TIMEOUT_MS = 30_000;
 
+/** Per-tenant burst limit: max pulls within a rolling window */
+const BURST_LIMIT = 5;
+const BURST_WINDOW_MS = 60 * 1000; // 1 minute
+
+// ─── In-memory per-tenant rate limiter ────────────────────────────────────────
+// Tracks timestamps of recent pullReport calls per tenant.
+// Uses a sliding-window counter — no Redis required for this scale.
+const tenantPullTimestamps = new Map<string, number[]>();
+
+/**
+ * Returns true if the tenant has exceeded BURST_LIMIT pulls in the last BURST_WINDOW_MS.
+ * Also prunes stale timestamps on each call.
+ */
+function isTenantRateLimited(tenantId: string): boolean {
+  const now = Date.now();
+  const cutoff = now - BURST_WINDOW_MS;
+  const timestamps = (tenantPullTimestamps.get(tenantId) ?? []).filter((t) => t > cutoff);
+  if (timestamps.length >= BURST_LIMIT) {
+    tenantPullTimestamps.set(tenantId, timestamps);
+    return true;
+  }
+  timestamps.push(now);
+  tenantPullTimestamps.set(tenantId, timestamps);
+  return false;
+}
+
 // ─── Simulation helper ────────────────────────────────────────────────────────
 function simulateCreditReport(borrowerName: string, bureaus: string[]) {
   // Deterministic simulation based on borrower name hash
@@ -505,7 +531,15 @@ export const creditBureauRouter = router({
         .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)));
       if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
 
-       // Rate limiting: max 1 pull per deal per 24 hours
+      // Per-tenant burst rate limit: max 5 pulls per minute across all deals
+      if (isTenantRateLimited(tenantId)) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Rate limit exceeded: maximum ${BURST_LIMIT} credit pulls per minute. Please wait before retrying.`,
+        });
+      }
+
+      // Rate limiting: max 1 pull per deal per 24 hours
       const [recentPull] = await db.select({ id: creditReports.id })
         .from(creditReports)
         .where(and(eq(creditReports.dealId, input.dealId), eq(creditReports.tenantId, tenantId), gte(creditReports.createdAt, new Date(Date.now() - RATE_LIMIT_MS))))
