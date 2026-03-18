@@ -5,7 +5,7 @@
 
 import { getDb } from "../../../db";
 import { auditLog, notificationAuditLog } from "../../../../drizzle/schema";
-import { eq, and, desc, gte, lte } from "drizzle-orm";
+import { eq, and, desc, gte, lte, lt } from "drizzle-orm";
 
 /**
  * Audit log entry types
@@ -56,14 +56,15 @@ export async function logPreferenceChange(
       return;
     }
 
-    console.log("[AuditLog] Logging preference change:", {
-      userId,
+     // Insert into the real auditLog table
+    await db.insert(auditLog).values({
+      userId: userId ? Number(userId) : undefined,
+      entityType: "preference",
       action,
-      details,
+      after: { ...details },
+      ipAddress,
+      userAgent,
     });
-
-    // In production, would insert into audit log table
-    // For now, just log to console
   } catch (error) {
     console.error("[AuditLog] Error logging preference change:", error);
   }
@@ -87,16 +88,15 @@ export async function logDeliveryAttempt(
       return;
     }
 
-    console.log("[AuditLog] Logging delivery attempt:", {
-      userId,
-      notificationId,
-      channel,
-      status,
-      details,
+     // Insert into the real auditLog table
+    await db.insert(auditLog).values({
+      userId: userId ? Number(userId) : undefined,
+      entityType: "delivery",
+      entityId: notificationId,
+      action: status,
+      metadata: { channel, status, ...details },
+      ipAddress,
     });
-
-    // In production, would insert into audit log table
-    // For now, just log to console
   } catch (error) {
     console.error("[AuditLog] Error logging delivery attempt:", error);
   }
@@ -609,12 +609,10 @@ export async function cleanupOldAuditLogs(retentionDays: number = 90): Promise<n
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    console.log("[AuditLog] Cleaning up audit logs older than:", cutoffDate);
-
-    // In production, would delete old audit logs
-    // For now, just log
-
-    return 0;
+     // Delete audit logs older than the cutoff date
+    const result = await db.delete(auditLog).where(lt(auditLog.createdAt, cutoffDate));
+    const deletedCount = (result as any)?.rowsAffected ?? 0;
+    return deletedCount;
   } catch (error) {
     console.error("[AuditLog] Error cleaning up audit logs:", error);
     return 0;
