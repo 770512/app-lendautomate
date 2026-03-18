@@ -4,6 +4,27 @@
  */
 
 import React, { useState, useMemo, useRef } from "react";
+
+/**
+ * HighlightText — wraps matched search terms in <mark> elements.
+ * Splits `text` on `query` (case-insensitive) and highlights each match.
+ */
+function HighlightText({ text, query }: { text: string; query: string }) {
+  if (!query.trim() || !text) return <>{text}</>;
+  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  const parts = text.split(regex);
+  return (
+    <>
+      {parts.map((part, i) =>
+        regex.test(part) ? (
+          <mark key={i} className="bg-yellow-200 text-yellow-900 rounded px-0.5">{part}</mark>
+        ) : (
+          <span key={i}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
 import { format } from "date-fns";
 import {
   Card,
@@ -143,13 +164,14 @@ export function AdminAuditLogs() {
   const filteredLogs = useMemo(() => {
     if (!logsData?.logs) return [];
 
+    // HighlightText is applied in the table to actorName, actorEmail, and action columns
     return logsData.logs.filter((log: any) => {
       const searchLower = searchQuery.toLowerCase();
       return (
         log.userId?.toLowerCase().includes(searchLower) ||
         log.action?.toLowerCase().includes(searchLower) ||
         JSON.stringify(log.details).toLowerCase().includes(searchLower) ||
-        // Actor enrichment: also search by actorName and actorEmail
+        // Actor enrichment: also search by actorName and actorEmail (HighlightText marks matches in table)
         (log.actorName ?? "").toLowerCase().includes(searchLower) ||
         (log.actorEmail ?? "").toLowerCase().includes(searchLower)
       );
@@ -230,6 +252,18 @@ export function AdminAuditLogs() {
   };
 
   /**
+   * Cancel an in-progress SSE export by closing the EventSource.
+   */
+  const handleCancelExport = () => {
+    if (exportEventSourceRef.current) {
+      exportEventSourceRef.current.close();
+      exportEventSourceRef.current = null;
+    }
+    setExportProgress({ active: false, processed: 0, message: "" });
+    toast.info("Export cancelled");
+  };
+
+  /**
    * Handle refresh
    */
   const handleRefresh = () => {
@@ -285,12 +319,15 @@ export function AdminAuditLogs() {
           </div>
           {/* SSE Export Progress Bar */}
           {exportProgress.active && (
-            <div className="w-64 space-y-1">
+            <div className="w-72 space-y-1">
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>{exportProgress.message}</span>
-                {exportProgress.processed > 0 && (
-                  <span>{exportProgress.processed.toLocaleString()} rows</span>
-                )}
+                <div className="flex items-center gap-2">
+                  {exportProgress.processed > 0 && (
+                    <span>{exportProgress.processed.toLocaleString()} rows</span>
+                  )}
+                  {exportProgress.active && <button onClick={handleCancelExport} className="text-xs text-destructive hover:underline" aria-label="Cancel export">Cancel</button>}
+                </div>
               </div>
               <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                 <div
@@ -480,17 +517,19 @@ export function AdminAuditLogs() {
                             : "N/A"}
                         </TableCell>
                         <TableCell className="text-sm font-medium">
-                          {log.actorName || log.userId || "Unknown"}
+                          <HighlightText text={log.actorName || log.userId || "Unknown"} query={searchQuery} />
                         </TableCell>
                         <TableCell className="text-sm text-gray-500">
-                          {log.actorEmail || "—"}
+                          <HighlightText text={log.actorEmail || ""} query={searchQuery} />
                         </TableCell>
                         <TableCell>
                           <Badge className={getLogTypeBadgeColor(log.type)}>
                             {formatLogType(log.type)}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-sm">{log.action}</TableCell>
+                        <TableCell className="text-sm">
+                          <HighlightText text={log.action || ""} query={searchQuery} />
+                        </TableCell>
                         <TableCell className="text-sm">
                           <details>
                             <summary className="cursor-pointer text-blue-600">

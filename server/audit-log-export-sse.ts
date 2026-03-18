@@ -72,6 +72,14 @@ export function registerAuditLogExportSSE(app: Express): void {
     };
 
     const startedAt = Date.now();
+    let isCancelled = false;
+
+    // Detect client disconnect (Cancel button closes the EventSource)
+    req.on("close", () => {
+      isCancelled = true;
+      console.log("[AuditLogExportSSE] Client disconnected — export cancelled");
+    });
+
     const safetyTimer = setTimeout(() => {
       send("error", { message: "Export timed out after 5 minutes" });
       res.end();
@@ -89,6 +97,7 @@ export function registerAuditLogExportSSE(app: Express): void {
       let headerRow: string | null = null;
 
       while (true) {
+        if (isCancelled || res.writableEnded || res.destroyed) break;
         if (Date.now() - startedAt > MAX_DURATION_MS - 5000) break;
 
         const batchCsv = await exportAuditLogsToCSV(

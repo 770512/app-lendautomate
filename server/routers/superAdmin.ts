@@ -5,7 +5,8 @@ import { getDb } from "../db";
 import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
-  loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog
+  loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
+  tenantSettings
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -193,7 +194,13 @@ export const superAdminRouter = router({
         .where(eq(auditLog.tenantId, input.id))
         .orderBy(desc(auditLog.createdAt)).limit(20);
 
-      return { tenant, users: tenantUsers, subscription: subRows[0] ?? null, recentAudit };
+      // Fetch tenant settings (includes auditLogRetentionDays)
+      const [settings] = await db
+        .select()
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, input.id));
+      const auditLogRetentionDays = settings?.auditLogRetentionDays ?? 90;
+      return { tenant, users: tenantUsers, subscription: subRows[0] ?? null, recentAudit, auditLogRetentionDays };
     }),
 
   createTenant: superAdminProcedure
@@ -1151,5 +1158,51 @@ export const superAdminRouter = router({
           skipped: Number(stats?.totalSkipped ?? 0),
         },
       };
+    }),
+
+  /**
+   * Super Admin: Get tenant settings (including auditLogRetentionDays) for a specific tenant.
+   */
+  getTenantSettings: superAdminProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const [settings] = await db
+        .select()
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, input.tenantId));
+      return settings ?? null;
+    }),
+
+  /**
+   * Super Admin: Update auditLogRetentionDays for a specific tenant.
+   * Allows platform admins to override retention per tenant without impersonating them.
+   */
+  updateTenantRetentionDays: superAdminProcedure
+    .input(
+      z.object({
+        tenantId: z.number(),
+        auditLogRetentionDays: z.number().int().min(1).max(3650),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      // Upsert: update if exists, otherwise insert defaults
+      const [existing] = await db
+        .select({ id: tenantSettings.id })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, input.tenantId));
+      if (existing) {
+        await db
+          .update(tenantSettings)
+          .set({ auditLogRetentionDays: input.auditLogRetentionDays })
+          .where(eq(tenantSettings.tenantId, input.tenantId));
+      } else {
+        await db.insert(tenantSettings).values({
+          tenantId: input.tenantId,
+          auditLogRetentionDays: input.auditLogRetentionDays,
+        });
+      }
+      return { success: true, tenantId: input.tenantId, auditLogRetentionDays: input.auditLogRetentionDays };
     }),
 });

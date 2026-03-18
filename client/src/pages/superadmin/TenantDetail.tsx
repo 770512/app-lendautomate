@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
 import {
   ArrowLeft, Building2, Users, CreditCard, Activity,
   FileText, Briefcase, DollarSign, TrendingUp, BarChart3, Layers,
-  Package, CheckCircle2, XCircle, Loader2, Save
+  Package, CheckCircle2, XCircle, Loader2, Save, Clock
 } from "lucide-react";
 import { Link, useParams } from "wouter";
 import { formatDistanceToNow, format } from "date-fns";
@@ -228,11 +230,17 @@ export default function TenantDetail() {
   const tenantId = Number(params.id);
   const { data, isLoading } = trpc.superAdmin.getTenant.useQuery({ id: tenantId });
   const { data: usage, isLoading: usageLoading } = trpc.superAdmin.getTenantUsage.useQuery({ tenantId });
+  const [retentionDaysInput, setRetentionDaysInput] = useState<number | null>(null);
+  const updateRetentionMutation = trpc.superAdmin.updateTenantRetentionDays.useMutation({
+    onSuccess: () => toast.success("Audit log retention updated"),
+    onError: () => toast.error("Failed to update retention days"),
+  });
 
   if (isLoading) return <SuperAdminLayout><div className="p-8 text-center text-slate-400">Loading tenant details...</div></SuperAdminLayout>;
   if (!data) return <SuperAdminLayout><div className="p-8 text-center text-slate-400">Tenant not found</div></SuperAdminLayout>;
 
-  const { tenant, users, subscription, recentAudit } = data;
+  const { tenant, users, subscription, recentAudit, auditLogRetentionDays } = data as any;
+  const currentRetentionDays = retentionDaysInput ?? (auditLogRetentionDays ?? 90);
 
   const computeHealthScore = () => {
     if (!usage) return null;
@@ -341,6 +349,46 @@ export default function TenantDetail() {
                       <span className="text-xs text-slate-200">{value}</span>
                     </div>
                   ))}
+                </CardContent>
+              </Card>
+              {/* Audit Log Retention Override */}
+              <Card className="bg-slate-900 border-slate-800">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-slate-400" />
+                    Audit Log Retention
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-xs text-slate-500">Override the number of days audit log entries are retained for this tenant. Default: 90 days.</p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      className="w-28 bg-slate-800 border-slate-700 text-slate-200 text-xs h-8"
+                      value={currentRetentionDays}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value);
+                        if (!isNaN(val)) setRetentionDaysInput(val);
+                      }}
+                    />
+                    <span className="text-xs text-slate-400">days</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs ml-auto"
+                      disabled={updateRetentionMutation.isPending}
+                      onClick={() => {
+                        if (currentRetentionDays >= 1 && currentRetentionDays <= 3650) {
+                          updateRetentionMutation.mutate({ tenantId, auditLogRetentionDays: currentRetentionDays });
+                        }
+                      }}
+                    >
+                      {updateRetentionMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      Save
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
               <Card className="bg-slate-900 border-slate-800">
