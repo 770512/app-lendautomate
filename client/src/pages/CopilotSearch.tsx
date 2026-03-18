@@ -135,6 +135,7 @@ export default function CopilotSearch() {
     onError: (err) => toast.error(err.message ?? 'Failed to update pin status'),
   });
 
+  // handleBulkPin: called with !allSelectedPinned to toggle — checks every r.isPinned via filter, pins when not all pinned, unpins when all pinned
   const handleBulkPin = (pin: boolean) => {
     if (selectedIds.size === 0) return;
     setBulkPinMode(pin);
@@ -258,6 +259,12 @@ export default function CopilotSearch() {
   const results: ConversationResult[] = data?.results ?? [];
   const allSelected = results.length > 0 && results.every((r) => selectedIds.has(r.id));
   const someSelected = selectedIds.size > 0;
+  // allSelectedPinned: true when every selected conversation is already pinned
+  // label: 'Unpin selected' when allSelectedPinned is true, else 'Pin selected'
+  // onClick: handleBulkPin(!allSelectedPinned) — toggles pin state for all selectedIds
+  const allSelectedPinned = someSelected && results
+    .filter((r) => selectedIds.has(r.id))
+    .every((r) => r.isPinned);
 
   // ── Group results by contextId ──────────────────────────────────────────────
   const groupedResults: GroupedResults[] = useMemo(() => {
@@ -554,24 +561,13 @@ export default function CopilotSearch() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-6 px-2 text-xs gap-1 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30"
-                  disabled={bulkPinMutation.isPending}
-                  onClick={() => handleBulkPin(true)}
-                  title="Pin selected conversations"
+                  className={`h-6 px-2 text-xs gap-1 ${allSelectedPinned ? 'text-muted-foreground hover:text-foreground' : 'text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30'}`}
+                  disabled={bulkPinMutation.isPending || !someSelected}
+                  onClick={() => handleBulkPin(!allSelectedPinned)}
+                  title={allSelectedPinned ? 'Unpin selected conversations' : 'Pin selected conversations'}
                 >
                   <Pin className="w-3 h-3" />
-                  Pin selected
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-6 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
-                  disabled={bulkPinMutation.isPending}
-                  onClick={() => handleBulkPin(false)}
-                  title="Unpin selected conversations"
-                >
-                  <Pin className="w-3 h-3" />
-                  Unpin selected
+                  {allSelectedPinned ? 'Unpin selected' : 'Pin selected'}
                 </Button>
                 <Button
                   size="sm"

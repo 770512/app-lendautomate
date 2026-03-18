@@ -10,6 +10,8 @@
  * that have already received a 2-day reminder in this process lifetime.
  */
 import cron from 'node-cron';
+import { SignJWT } from 'jose';
+import { ENV } from './_core/env';
 import { getDb } from './db';
 import { copilotConversations, users } from '../drizzle/schema';
 import { and, eq, isNotNull, lte, gte, ne } from 'drizzle-orm';
@@ -98,8 +100,13 @@ export async function runCopilotShareRenewReminderCron(): Promise<{ reminded: nu
           ? conv.sharedUntil.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
           : String(conv.sharedUntil);
 
-        // Build a one-click renew link (extendShare deep-link)
-        const renewLink = `https://app.lendautomate.com/${conv.contextType === 'loan' ? 'loans' : 'deals'}/${conv.contextId}?openCopilot=1&extendShare=${conv.id}`;
+        // Build a signed JWT renew token for the renewShareFromToken procedure
+        const secret = new TextEncoder().encode(ENV.cookieSecret || process.env.JWT_SECRET || 'fallback');
+        const renewToken = await new SignJWT({ conversationId: conv.id, days: 7 })
+          .setProtectedHeader({ alg: 'HS256' })
+          .setExpirationTime('3d')
+          .sign(secret);
+        const renewLink = `https://app.lendautomate.com/${conv.contextType === 'loan' ? 'loans' : 'deals'}/${conv.contextId}?openCopilot=1&token=${renewToken}`;
 
         const subject = `Action needed: Shared Copilot conversation expires in 2 days — ${contextRef}`;
         const html = `
