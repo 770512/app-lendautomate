@@ -148,6 +148,8 @@ export default function TenantManagement() {
         },
         duration: 5000,
       });
+      // Expiry guard: clear snapshot after toast duration so stale replays are prevented
+      setTimeout(() => { prevRetentionSnapshot.current = []; }, 5000);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -240,7 +242,7 @@ export default function TenantManagement() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-slate-800">
-                        <th className="px-3 py-3 w-8"><input ref={headerCheckboxRef} type="checkbox" className="accent-violet-500 w-4 h-4 cursor-pointer" checked={allSelected} onChange={toggleAll} title="Select all" /></th>
+                        <th className="px-3 py-3 w-8"><input ref={headerCheckboxRef} type="checkbox" aria-label={allSelected ? 'Deselect all tenants' : 'Select all tenants'} className="accent-violet-500 w-4 h-4 cursor-pointer" checked={allSelected} onChange={toggleAll} /></th>
                         <th className="text-left text-xs text-slate-400 font-medium px-5 py-3">Tenant</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
                         <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Plan</th>

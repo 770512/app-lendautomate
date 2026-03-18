@@ -37,6 +37,8 @@ const ipGeoCache = new Map<string, string>();
 function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode }) {
   const [geoData, setGeoData] = useState<string | null>(ipGeoCache.get(ip) ?? null);
   const [loading, setLoading] = useState(false);
+  // geoError: true when ip-api.com returns status !== 'success' or fetch throws
+  const [geoError, setGeoError] = useState(false);
   // Debounce timer ref — prevents exhausting ip-api.com's 45 req/min free-tier limit
   // Pattern: setTimeout(handler, 300) — 300 ms debounce before firing the geo fetch
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -48,15 +50,21 @@ function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = setTimeout(async () => {
       setLoading(true);
+      setGeoError(false);
       try {
         const res = await fetch(`https://ip-api.com/json/${ip}?fields=city,country,status`);
         const json = await res.json();
-        const label = json.status === 'success' ? `${json.city}, ${json.country}` : 'Unknown location';
-        ipGeoCache.set(ip, label);
-        setGeoData(label);
+        if (json.status === 'success') {
+          const label = `${json.city}, ${json.country}`;
+          ipGeoCache.set(ip, label);
+          setGeoData(label);
+        } else {
+          // status !== 'success': show amber warning badge
+          setGeoError(true);
+        }
       } catch {
-        ipGeoCache.set(ip, 'Lookup failed');
-        setGeoData('Lookup failed');
+        // fetch threw: show amber warning badge
+        setGeoError(true);
       } finally {
         setLoading(false);
       }
@@ -74,7 +82,17 @@ function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode 
           <span onMouseEnter={handleMouseEnter} onMouseLeave={handleMouseLeave} className="cursor-help">{children}</span>
         </TooltipTrigger>
         <TooltipContent side="top">
-          {loading ? 'Loading...' : (geoData ?? ip)}
+          {loading ? (
+            'Loading...'
+          ) : geoError ? (
+            // Amber warning badge for failed lookups (fetch error or status !== success)
+            <span className="flex items-center gap-1 text-amber-500">
+              <span className="text-amber-500 font-bold">⚠</span>
+              <span className="text-amber-500">Location unavailable</span>
+            </span>
+          ) : (
+            geoData ?? ip
+          )}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
