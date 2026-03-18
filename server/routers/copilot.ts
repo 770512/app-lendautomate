@@ -1542,4 +1542,23 @@ Help draft professional borrower communications when requested.`;
         .where(eq(copilotConversations.id, input.conversationId));
       return { isPinned: newPinned };
     }),
+
+  // getPinnedCount: returns the number of pinned conversations for the current user
+  getPinnedCount: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) return { pinnedCount: 0 };
+      const rows = await db
+        .select({ id: copilotConversations.id })
+        .from(copilotConversations)
+        .where(
+          and(
+            eq(copilotConversations.userId, ctx.user.id),
+            eq(copilotConversations.tenantId, ctx.user.tenantId),
+            eq(copilotConversations.isPinned, true)
+          )
+        );
+      return { pinnedCount: rows.length };
+    }),
 });

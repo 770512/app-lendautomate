@@ -166,6 +166,7 @@ function SidebarGroup({
   unreadNotificationsCount,
   pendingModificationsCount,
   openSyndicationRooms,
+  pinnedCount, // show amber badge when pinnedCount > 0
   collapsed,
   onToggle,
   products,
@@ -186,6 +187,7 @@ function SidebarGroup({
   unreadNotificationsCount: number;
   pendingModificationsCount: number;
   openSyndicationRooms: number;
+  pinnedCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -238,6 +240,7 @@ function SidebarGroup({
                 const isNotifications = item.href === "/notifications";
                 const isLoanModifications = item.href === "/loans/modifications";
                 const isSyndicationRooms = item.href === "/syndication";
+                const isCopilotSearch = item.href === "/copilot-search"; // amber badge: pinnedCount > 0
 
                 return (
                   <button
@@ -312,13 +315,19 @@ function SidebarGroup({
                         {openSyndicationRooms > 99 ? "99+" : openSyndicationRooms}
                       </span>
                     )}
+                    {/* Amber badge: pinned conversations count on Copilot Search */}
+                    {isCopilotSearch && pinnedCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                        {pinnedCount > 99 ? "99+" : pinnedCount}
+                      </span>
+                    )}
                     {/* Amber badge: pending loan modifications awaiting approval */}
                     {isLoanModifications && pendingModificationsCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
                         {pendingModificationsCount > 99 ? "99+" : pendingModificationsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
             );
           })}
@@ -497,6 +506,13 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     { refetchInterval: 120_000, retry: false, enabled: !isSuperAdmin }
   );
   const openSyndicationRooms = openSyndicationData?.total ?? 0;
+  // Pinned conversations count — amber badge on Copilot Search link
+  const { data: pinnedCountData } = trpc.copilot.getPinnedCount.useQuery(undefined, {
+    refetchInterval: 120_000,
+    retry: false,
+    enabled: !isSuperAdmin,
+  });
+  const pinnedCount = pinnedCountData?.pinnedCount ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
@@ -596,6 +612,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               unreadNotificationsCount={unreadNotificationsCount}
               pendingModificationsCount={pendingModificationsCount}
               openSyndicationRooms={openSyndicationRooms}
+              pinnedCount={pinnedCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}

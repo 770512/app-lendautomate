@@ -125,9 +125,20 @@ export default function CopilotSearch() {
   const [bulkPinMode, setBulkPinMode] = useState<boolean>(true); // true = pin, false = unpin
 
   const bulkPinMutation = trpc.copilot.bulkPinConversations.useMutation({
-    onSuccess: (result) => {
-      toast.success(
-        `${result.count} conversation${result.count !== 1 ? 's' : ''} ${result.pinned ? 'pinned' : 'unpinned'}`
+    onSuccess: (result, variables) => {
+      // Show confirmation toast with Undo action (inverse pin boolean)
+      const ids = variables.conversationIds;
+      const wasPinned = variables.pin;
+      toast(
+        `${result.count} conversation${result.count !== 1 ? 's' : ''} ${result.pinned ? 'pinned' : 'unpinned'}`,
+        {
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              bulkPinMutation.mutate({ conversationIds: ids, pin: !wasPinned });
+            },
+          },
+        }
       );
       setSelectedIds(new Set());
       refetch();
