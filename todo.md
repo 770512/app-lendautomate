@@ -3929,3 +3929,11 @@
 - [x] Update native-esign-expiry-cron.ts: use status "expired" (not "voided"), log "envelope_expired" event, return structured { processed, expired, errors }
 - [x] Write 11-test suite covering DB unavailable, no-op, sent/in_progress expiry, skip completed/voided, audit event metadata, signer emails, error resilience, return counts
 - [x] 65/65 tests passing across 5 test files
+
+## Sprint 52 — AI/LLM Verification
+
+- [ ] Audit Copilot router: model-comparison procedure, Redis caching, WebSocket real-time updates
+- [ ] Fix any gaps in model-comparison or caching logic
+- [ ] Write model-comparison test suite (invokeLLM routing, fallback, structured response)
+- [ ] Write WebSocket real-time update tests (streaming, connection handling, tenant isolation)
+- [ ] Run all tests and confirm passing
