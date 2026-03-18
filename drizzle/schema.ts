@@ -4027,7 +4027,7 @@ export const nativeEnvelopes = mysqlTable("native_envelopes", {
   loanId: int("loanId").references(() => loans.id),
   title: varchar("title", { length: 500 }).notNull(),
   message: text("message"),
-  status: mysqlEnum("status", ["draft", "sent", "in_progress", "completed", "voided"])
+  status: mysqlEnum("status", ["draft", "sent", "in_progress", "completed", "voided", "expired"])
     .default("draft").notNull(),
   routingMode: mysqlEnum("routingMode", ["all_at_once", "sequential"])
     .default("all_at_once").notNull(),
@@ -4120,7 +4120,7 @@ export const nativeAuditEvents = mysqlTable("native_audit_events", {
     "envelope_created", "envelope_sent", "signer_viewed", "signer_signed",
     "signer_declined", "field_completed", "envelope_completed",
     "envelope_voided", "certificate_generated", "audit_trail_exported",
-    "reminder_sent", "document_uploaded", "signer_added",
+    "reminder_sent", "document_uploaded", "signer_added", "envelope_expired",
   ]).notNull(),
   description: text("description"),
   ipAddress: varchar("ipAddress", { length: 64 }),

@@ -13,17 +13,21 @@ import { eq, and, lte, inArray, ne } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 
 // ─── Core logic (exported for testing) ────────────────────────────────────────
-export async function runNativeEsignExpiryCron(): Promise<void> {
+export async function runNativeEsignExpiryCron(): Promise<{
+  processed: number;
+  expired: number;
+  errors: number;
+}> {
   const db = await getDb();
   if (!db) {
     console.warn("[NativeEsignExpiryCron] Database unavailable — skipping run.");
-    return;
+    return { processed: 0, expired: 0, errors: 0 };
   }
 
   const now = new Date();
 
   // Find sent or in_progress envelopes whose expiresAt has passed
-  const expiredEnvelopes = await db
+  const overdueEnvelopes = await db
     .select()
     .from(nativeEnvelopes)
     .where(
@@ -33,25 +37,22 @@ export async function runNativeEsignExpiryCron(): Promise<void> {
       )
     );
 
-  if (expiredEnvelopes.length === 0) {
-    console.log(`[NativeEsignExpiryCron] No expired envelopes at ${now.toISOString()}.`);
-    return;
+  if (overdueEnvelopes.length === 0) {
+    console.log(`[NativeEsignExpiryCron] No overdue envelopes at ${now.toISOString()}.`);
+    return { processed: 0, expired: 0, errors: 0 };
   }
 
-  console.log(`[NativeEsignExpiryCron] Found ${expiredEnvelopes.length} expired envelope(s) to auto-void.`);
+  console.log(`[NativeEsignExpiryCron] Found ${overdueEnvelopes.length} overdue envelope(s) to expire.`);
 
-  let voidedCount = 0;
+  let expiredCount = 0;
+  let errorCount = 0;
 
-  for (const envelope of expiredEnvelopes) {
+  for (const envelope of overdueEnvelopes) {
     try {
-      // 1. Set envelope status to voided
+      // 1. Mark envelope as expired (distinct from manually voided)
       await db
         .update(nativeEnvelopes)
-        .set({
-          status: "voided",
-          voidedAt: now,
-          voidReason: `Auto-voided: envelope expired on ${new Date(envelope.expiresAt!).toLocaleDateString()}.`,
-        })
+        .set({ status: "expired" })
         .where(eq(nativeEnvelopes.id, envelope.id));
 
       // 2. Log envelope_expired audit event
@@ -60,11 +61,12 @@ export async function runNativeEsignExpiryCron(): Promise<void> {
         tenantId: envelope.tenantId,
         signerId: null,
         eventType: "envelope_expired",
-        description: `Envelope auto-voided: expiry date ${new Date(envelope.expiresAt!).toLocaleDateString()} passed without full completion.`,
+        description: `Envelope automatically expired on ${now.toLocaleDateString()} — expiry date ${new Date(envelope.expiresAt!).toLocaleDateString()} passed without full completion.`,
         metadata: {
-          autoVoided: true,
+          autoExpired: true,
           expiresAt: envelope.expiresAt,
-          voidedAt: now.toISOString(),
+          expiredAt: now.toISOString(),
+          previousStatus: envelope.status,
         },
         ipAddress: null,
         userAgent: null,
@@ -99,14 +101,16 @@ export async function runNativeEsignExpiryCron(): Promise<void> {
         }
       }
 
-      voidedCount++;
-      console.log(`[NativeEsignExpiryCron] Auto-voided envelope #${envelope.id} "${envelope.title}" (tenant ${envelope.tenantId}).`);
+      expiredCount++;
+      console.log(`[NativeEsignExpiryCron] Expired envelope #${envelope.id} "${envelope.title}" (tenant ${envelope.tenantId}).`);
     } catch (err) {
-      console.error(`[NativeEsignExpiryCron] Failed to auto-void envelope #${envelope.id}:`, err);
+      errorCount++;
+      console.error(`[NativeEsignExpiryCron] Failed to expire envelope #${envelope.id}:`, err);
     }
   }
 
-  console.log(`[NativeEsignExpiryCron] Completed: ${voidedCount}/${expiredEnvelopes.length} envelope(s) voided.`);
+  console.log(`[NativeEsignExpiryCron] Completed: ${expiredCount}/${overdueEnvelopes.length} expired, ${errorCount} error(s).`);
+  return { processed: overdueEnvelopes.length, expired: expiredCount, errors: errorCount };
 }
 
 // ─── Cron schedule (daily at 02:00) ───────────────────────────────────────────
@@ -115,5 +119,5 @@ export function startNativeEsignExpiryCron(): void {
     console.log("[NativeEsignExpiryCron] Running scheduled expiry check…");
     await runNativeEsignExpiryCron();
   });
-  console.log("[NativeEsignExpiryCron] Scheduled — runs daily at 02:00.");
+  console.log("[NativeEsignExpiryCron] Scheduled — runs daily at 02:00 UTC.");
 }

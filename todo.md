@@ -3920,3 +3920,12 @@
 - [x] Wire hourly rate limit into pullReport with distinct error messages for burst vs hourly window
 - [x] Write credit-bureau-hardening.test.ts: 19 tests across 3 describe blocks (dual rate limiter, SSN validation, provider isolation)
 - [x] All 54 tests passing (19 new + 5 rate-limit + 20 webhook-events + 10 audit-log)
+
+## Sprint — Expired Envelope Cron
+
+- [x] Add "expired" to nativeEnvelopes.status enum in schema.ts
+- [x] Add "envelope_expired" to nativeAuditEvents.eventType enum in schema.ts
+- [x] Apply DB migration (ALTER TABLE for both enums)
+- [x] Update native-esign-expiry-cron.ts: use status "expired" (not "voided"), log "envelope_expired" event, return structured { processed, expired, errors }
+- [x] Write 11-test suite covering DB unavailable, no-op, sent/in_progress expiry, skip completed/voided, audit event metadata, signer emails, error resilience, return counts
+- [x] 65/65 tests passing across 5 test files
