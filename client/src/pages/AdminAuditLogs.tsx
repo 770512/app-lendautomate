@@ -31,11 +31,16 @@ import { format } from "date-fns";
 /**
  * IpGeoTooltip — shows city/country from ip-api.com on hover.
  * Results are cached in a module-level Map to avoid repeated API calls.
+ * Uses clearTimeout on mouseLeave to cancel pending debounced fetches.
  */
-const ipGeoCache = new Map<string, string>();
+/** Geo cache TTL: 24 hours in ms (86400000). Entries store { label, cachedAt: Date.now() timestamp }. */
+const GEO_CACHE_TTL = 24 * 60 * 60 * 1000; // 86400000 ms
+const ipGeoCache = new Map<string, { label: string; cachedAt: number }>();
 
 function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode }) {
-  const [geoData, setGeoData] = useState<string | null>(ipGeoCache.get(ip) ?? null);
+  const cached = ipGeoCache.get(ip);
+  const isStale = cached ? (Date.now() - cached.cachedAt > GEO_CACHE_TTL) : true;
+  const [geoData, setGeoData] = useState<string | null>(cached && !isStale ? cached.label : null);
   const [loading, setLoading] = useState(false);
   // geoError: true when ip-api.com returns status !== 'success' or fetch throws
   const [geoError, setGeoError] = useState(false);
@@ -45,7 +50,9 @@ function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode 
 
   const handleMouseEnter = useCallback(() => {
     if (geoData || loading || !ip || ip === 'N/A') return;
-    if (ipGeoCache.has(ip)) { setGeoData(ipGeoCache.get(ip)!); return; }
+    // Check cache: skip if entry exists and is not stale (age < 24h TTL)
+    const entry = ipGeoCache.get(ip);
+    if (entry && (Date.now() - entry.cachedAt) < GEO_CACHE_TTL) { setGeoData(entry.label); return; }
     // Debounce: wait 300 ms before firing the fetch
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = setTimeout(async () => {
@@ -56,7 +63,7 @@ function IpGeoTooltip({ ip, children }: { ip: string; children: React.ReactNode 
         const json = await res.json();
         if (json.status === 'success') {
           const label = `${json.city}, ${json.country}`;
-          ipGeoCache.set(ip, label);
+          ipGeoCache.set(ip, { label, cachedAt: Date.now() });
           setGeoData(label);
         } else {
           // status !== 'success': show amber warning badge
@@ -394,10 +401,10 @@ export function AdminAuditLogs() {
               )}
             </Button>
           </div>
-          {/* SSE Export Progress Bar */}
+          {/* SSE Export Progress Bar — aria-live region so screen readers announce row-count updates */}
           {/* Inline cancelMessage shown briefly after Cancel is clicked */}
           {exportProgress.active ? (
-            <div className="w-72 space-y-1">
+            <div className="w-72 space-y-1" aria-live="polite" aria-atomic="true" role="status" aria-label="Export progress">
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>{exportProgress.message}</span>
                 <div className="flex items-center gap-2">

@@ -222,8 +222,11 @@ export default function TenantManagement() {
               <div className="flex items-center gap-3 px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg mb-3">
                 <span className="text-sm text-slate-300">{selectedTenants.length} selected</span>
                 <Button size="sm" variant="outline" className="h-7 text-xs border-amber-600 text-amber-400 hover:bg-amber-900/30"
+                  disabled={bulkResetRetentionMutation.isPending}
                   onClick={() => setShowBulkResetConfirm(true)}>
-                  <RotateCcw className="w-3 h-3 mr-1" /> Reset to default (90d)
+                  {bulkResetRetentionMutation.isPending
+                    ? <><span className="animate-spin inline-block w-3 h-3 border-2 border-amber-400 border-t-transparent rounded-full mr-1" aria-hidden="true" /> Resetting...</>
+                    : <><RotateCcw className="w-3 h-3 mr-1" /> Reset to default (90d)</>}
                 </Button>
                 <Button size="sm" variant="ghost" className="h-7 text-xs text-slate-400" onClick={() => setSelectedTenants([])}>
                   Clear
