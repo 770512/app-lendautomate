@@ -721,6 +721,8 @@ const tenantsRouter = router({
       auditLogExportEnabled: z.boolean().optional(),
       auditLogExportCadence: z.enum(["daily", "weekly", "monthly", "quarterly"]).optional(),
       auditLogExportHour: z.number().int().min(0).max(23).optional(),
+      // Audit Log Retention
+      auditLogRetentionDays: z.number().int().min(1).max(3650).optional(),
       // Delinquent Loan SLA
       overdueThresholdDays: z.number().int().min(1).max(365).optional(),
       // Maturity Alert
@@ -776,6 +778,7 @@ const tenantsRouter = router({
         ...(input.modExpiryPrincipalAdj !== undefined ? { modExpiryPrincipalAdj: input.modExpiryPrincipalAdj } : {}),
         ...(input.modExpiryForbearance !== undefined ? { modExpiryForbearance: input.modExpiryForbearance } : {}),
         ...(input.modExpiryOther !== undefined ? { modExpiryOther: input.modExpiryOther } : {}),
+        ...(input.auditLogRetentionDays !== undefined ? { auditLogRetentionDays: input.auditLogRetentionDays } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

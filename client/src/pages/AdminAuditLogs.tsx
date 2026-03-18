@@ -3,7 +3,7 @@
  * Display and manage notification audit logs
  */
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useRef } from "react";
 import { format } from "date-fns";
 import {
   Card,
@@ -103,6 +103,9 @@ export function AdminAuditLogs() {
   const [endDate, setEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize] = useState(20);
+  // SSE export progress state
+  const [exportProgress, setExportProgress] = useState<{ active: boolean; processed: number; message: string }>({ active: false, processed: 0, message: "" });
+  const exportEventSourceRef = useRef<EventSource | null>(null);
 
   // Fetch audit logs
   const { data: logsData, isLoading, refetch } = trpc.auditLog.getAuditLogsByType.useQuery(
@@ -145,7 +148,10 @@ export function AdminAuditLogs() {
       return (
         log.userId?.toLowerCase().includes(searchLower) ||
         log.action?.toLowerCase().includes(searchLower) ||
-        JSON.stringify(log.details).toLowerCase().includes(searchLower)
+        JSON.stringify(log.details).toLowerCase().includes(searchLower) ||
+        // Actor enrichment: also search by actorName and actorEmail
+        (log.actorName ?? "").toLowerCase().includes(searchLower) ||
+        (log.actorEmail ?? "").toLowerCase().includes(searchLower)
       );
     });
   }, [logsData?.logs, searchQuery]);
@@ -159,43 +165,68 @@ export function AdminAuditLogs() {
   const totalPages = Math.ceil(filteredLogs.length / pageSize);
 
   /**
-   * Handle export — passes ALL active filters so the CSV reflects exactly
-   * what the user sees on screen (type, searchQuery, startDate, endDate).
+   * Handle export via SSE — streams progress events from the server and triggers
+   * a browser download when the "done" event arrives with the base64-encoded CSV.
    */
-  const handleExport = async () => {
-    try {
-      const result = await exportMutation.mutateAsync({
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        type: selectedType !== "all" ? selectedType : undefined,
-        searchQuery: searchQuery.trim() || undefined,
-      });
+  const handleExport = () => {
+    // Close any existing SSE connection
+    if (exportEventSourceRef.current) {
+      exportEventSourceRef.current.close();
+    }
+    setExportProgress({ active: true, processed: 0, message: "Starting export..." });
 
-      if (result.success && result.csv) {
-        // Create blob and trigger browser download
-        const blob = new Blob([result.csv], { type: "text/csv" });
-        const url = window.URL.createObjectURL(blob);
+    const params = new URLSearchParams();
+    if (startDate) params.set("startDate", startDate);
+    if (endDate) params.set("endDate", endDate);
+    if (selectedType !== "all") params.set("typeFilter", selectedType);
+    if (searchQuery.trim()) params.set("searchQuery", searchQuery.trim());
+
+    const url = `/api/audit-log-export-progress?${params.toString()}`;
+    const es = new EventSource(url);
+    exportEventSourceRef.current = es;
+
+    es.addEventListener("progress", (e) => {
+      const data = JSON.parse(e.data);
+      setExportProgress({ active: true, processed: data.processed ?? 0, message: data.message ?? "Exporting..." });
+    });
+
+    es.addEventListener("done", (e) => {
+      es.close();
+      exportEventSourceRef.current = null;
+      const data = JSON.parse(e.data);
+      setExportProgress({ active: false, processed: data.totalRows ?? 0, message: "" });
+      // Decode base64 CSV and trigger download
+      try {
+        const csvText = atob(data.csv);
+        const blob = new Blob([csvText], { type: "text/csv" });
+        const blobUrl = window.URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = url;
-        link.download = result.filename;
+        link.href = blobUrl;
+        link.download = `audit-log-export-${new Date().toISOString().slice(0, 10)}.csv`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        // Count data rows (subtract header line)
-        const rowCount = result.csv.split("\n").filter(Boolean).length - 1;
-        toast.success(
-          `Export complete — ${rowCount.toLocaleString()} record${rowCount !== 1 ? "s" : ""} downloaded as ${result.filename}`
-        );
-      } else if (!result.success) {
-        const errMsg = (result as any).error ?? "Unknown error";
-        console.error("Export failed:", errMsg);
-        toast.error(`Export failed: ${errMsg}`);
+        window.URL.revokeObjectURL(blobUrl);
+        const rowCount = data.totalRows ?? 0;
+        toast.success(`Export complete — ${rowCount.toLocaleString()} record${rowCount !== 1 ? "s" : ""} downloaded`);
+      } catch (err) {
+        toast.error("Failed to decode export data");
       }
-    } catch (error: any) {
-      console.error("Export failed:", error);
-      toast.error(`Export failed: ${error?.message ?? "Please try again"}`);
-    }
+    });
+
+    es.addEventListener("error", (e) => {
+      es.close();
+      exportEventSourceRef.current = null;
+      const data = (e as any).data ? JSON.parse((e as any).data) : {};
+      setExportProgress({ active: false, processed: 0, message: "" });
+      toast.error(`Export failed: ${data.message ?? "Connection error"}`);
+    });
+
+    es.onerror = () => {
+      es.close();
+      exportEventSourceRef.current = null;
+      setExportProgress({ active: false, processed: 0, message: "" });
+    };
   };
 
   /**
@@ -227,29 +258,48 @@ export function AdminAuditLogs() {
             View and manage notification audit logs for compliance and debugging
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {logCountData !== undefined && !exportMutation.isPending && (
-            <Badge variant="secondary" className="text-xs tabular-nums">
-              {logCountData.count.toLocaleString()} record{logCountData.count !== 1 ? "s" : ""}
-            </Badge>
-          )}
-          <Button
-            onClick={handleExport}
-            disabled={exportMutation.isPending}
-            className="min-w-[130px] transition-all"
-          >
-            {exportMutation.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Exporting…
-              </>
-            ) : (
-              <>
-                <Download className="mr-2 h-4 w-4" />
-                Export CSV
-              </>
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex items-center gap-2">
+            {logCountData !== undefined && !exportProgress.active && (
+              <Badge variant="secondary" className="text-xs tabular-nums">
+                {logCountData.count.toLocaleString()} record{logCountData.count !== 1 ? "s" : ""}
+              </Badge>
             )}
-          </Button>
+            <Button
+              onClick={handleExport}
+              disabled={exportProgress.active}
+              className="min-w-[130px] transition-all"
+            >
+              {exportProgress.active ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Exporting…
+                </>
+              ) : (
+                <>
+                  <Download className="mr-2 h-4 w-4" />
+                  Export CSV
+                </>
+              )}
+            </Button>
+          </div>
+          {/* SSE Export Progress Bar */}
+          {exportProgress.active && (
+            <div className="w-64 space-y-1">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>{exportProgress.message}</span>
+                {exportProgress.processed > 0 && (
+                  <span>{exportProgress.processed.toLocaleString()} rows</span>
+                )}
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full animate-pulse"
+                  style={{ width: "100%" }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

@@ -5,6 +5,7 @@
 
 import { router, protectedProcedure, adminProcedure } from "../../../_core/trpc";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import {
   getUserAuditLogs,
   getAuditLogsByType,
@@ -13,6 +14,8 @@ import {
   getAuditLogStatistics,
   countAuditLogs,
 } from "../audit/auditLog.db";
+import { getDb } from "../../../db";
+import { tenantSettings } from "../../../../drizzle/schema";
 
 /**
  * Audit log router
@@ -263,6 +266,30 @@ export const auditLogRouter = router({
       } catch (error) {
         console.error("[AuditLogRouter] Error counting audit logs:", error);
         return { count: 0 };
+      }
+    }),
+
+  /**
+   * Admin: Update the audit log retention period (auditLogRetentionDays) for the current tenant.
+   */
+  updateAuditLogRetentionDays: adminProcedure
+    .input(
+      z.object({
+        tenantId: z.number(),
+        auditLogRetentionDays: z.number().int().min(1).max(3650),
+      })
+    )
+    .mutation(async ({ input }) => {
+      try {
+        const db = getDb();
+        await db
+          .update(tenantSettings)
+          .set({ auditLogRetentionDays: input.auditLogRetentionDays })
+          .where(eq(tenantSettings.tenantId, input.tenantId));
+        return { success: true };
+      } catch (error) {
+        console.error("[AuditLogRouter] Error updating retention days:", error);
+        return { success: false };
       }
     }),
 });

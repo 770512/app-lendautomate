@@ -42,6 +42,7 @@ import { serveStatic, setupVite } from "./vite";
 import webhookRouter from "../webhooks";
 import { initializeWebSocket } from "../notificationWebSocket";
 import { registerBulkStatementSSE } from "../bulk-statement-sse";
+import { registerAuditLogExportSSE } from "../audit-log-export-sse";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -80,6 +81,8 @@ async function startServer() {
   app.use("/api/webhooks", webhookRouter);
   // SSE: bulk statement job progress (replaces 2-second client polling)
   registerBulkStatementSSE(app);
+  // SSE: audit log CSV export progress
+  registerAuditLogExportSSE(app);
   // tRPC API
   app.use(
     "/api/trpc",

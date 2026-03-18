@@ -4,7 +4,7 @@
  */
 
 import { getDb } from "../../../db";
-import { auditLog, notificationAuditLog } from "../../../../drizzle/schema";
+import { auditLog, notificationAuditLog, users } from "../../../../drizzle/schema";
 import { eq, and, desc, gte, lte, lt } from "drizzle-orm";
 
 /**
@@ -586,13 +586,15 @@ export async function exportAuditLogsToCSV(
         // Apply type filter
         if (typeFilter && logType !== typeFilter) continue;
 
-        // Apply search query filter
+        // Apply search query filter (includes actorName and actorEmail)
         if (searchQuery) {
           const q = searchQuery.toLowerCase();
           const matchesSearch =
             (String(r.userId ?? "")).toLowerCase().includes(q) ||
             logAction.toLowerCase().includes(q) ||
-            JSON.stringify(logDetails).toLowerCase().includes(q);
+            JSON.stringify(logDetails).toLowerCase().includes(q) ||
+            (r.actorName ?? "").toLowerCase().includes(q) ||
+            (r.actorEmail ?? "").toLowerCase().includes(q);
           if (!matchesSearch) continue;
         }
 
@@ -673,7 +675,7 @@ export async function getAuditLogStatistics(days: number = 7): Promise<{
 /**
  * Clean up old audit logs (retention policy)
  */
-export async function cleanupOldAuditLogs(retentionDays: number = 90): Promise<number> {
+export async function cleanupOldAuditLogs(retentionDays: number = 90, tenantId?: number): Promise<number> {
   try {
     const db = await getDb();
     if (!db) {
@@ -684,8 +686,11 @@ export async function cleanupOldAuditLogs(retentionDays: number = 90): Promise<n
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-     // Delete audit logs older than the cutoff date
-    const result = await db.delete(auditLog).where(lt(auditLog.createdAt, cutoffDate));
+    // Delete audit logs older than the cutoff date, optionally scoped to a specific tenant
+    const whereClause = tenantId
+      ? and(lt(auditLog.createdAt, cutoffDate), eq(auditLog.tenantId, tenantId))
+      : lt(auditLog.createdAt, cutoffDate);
+    const result = await db.delete(auditLog).where(whereClause);
     const deletedCount = (result as any)?.rowsAffected ?? 0;
     return deletedCount;
   } catch (error) {
@@ -705,6 +710,7 @@ export async function countAuditLogs(
   searchQuery?: string,
 ): Promise<number> {
   try {
+    // Use getAuditLogsForDateRange which already joins with users (actorName/actorEmail)
     let logs = await getAuditLogsForDateRange(startDate || new Date(0), endDate || new Date());
     if (typeFilter) {
       logs = logs.filter((log) => log.type === typeFilter);
@@ -714,7 +720,10 @@ export async function countAuditLogs(
       logs = logs.filter((log) =>
         (log.userId ?? "").toLowerCase().includes(q) ||
         (log.action ?? "").toLowerCase().includes(q) ||
-        JSON.stringify(log.details ?? {}).toLowerCase().includes(q)
+        JSON.stringify(log.details ?? {}).toLowerCase().includes(q) ||
+        // Actor enrichment: also search by actorName and actorEmail
+        (log.actorName ?? "").toLowerCase().includes(q) ||
+        (log.actorEmail ?? "").toLowerCase().includes(q)
       );
     }
     return logs.length;

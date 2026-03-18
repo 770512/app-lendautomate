@@ -2461,6 +2461,31 @@ export default function TenantConfig() {
                   </Select>
                   <p className="text-xs text-muted-foreground">Export email is sent at this hour on the scheduled day</p>
                 </div>
+
+                {/* ── Retention Days ── */}
+                <div className="space-y-1.5">
+                  <Label className="flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                    Audit Log Retention (Days)
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={3650}
+                      className="w-32"
+                      value={settings?.auditLogRetentionDays ?? 90}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value);
+                        if (!isNaN(val) && val >= 1 && val <= 3650) {
+                          updateSettings.mutate({ tenantId, auditLogRetentionDays: val });
+                        }
+                      }}
+                    />
+                    <span className="text-sm text-muted-foreground">days</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">Audit log entries older than this number of days are automatically deleted by the nightly retention job. Default: 90 days.</p>
+                </div>
               </CardContent>
             </Card>
 

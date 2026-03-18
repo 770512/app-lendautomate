@@ -346,6 +346,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   auditLogExportCadence: varchar("auditLogExportCadence", { length: 20 }).default("weekly").notNull(),
   /** Hour of day (0-23) to send the export email */
   auditLogExportHour: int("auditLogExportHour").default(7).notNull(),
+  /** Audit log retention period in days. Logs older than this are deleted by the nightly cron. Default: 90 days. */
+  auditLogRetentionDays: int("auditLogRetentionDays").default(90).notNull(),
   // PDF Report Branding
   pdfLenderName: varchar("pdfLenderName", { length: 200 }),
   pdfNmlsNumber: varchar("pdfNmlsNumber", { length: 50 }),
