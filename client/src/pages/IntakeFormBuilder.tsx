@@ -6,7 +6,7 @@
  * Sprint 78-R: True @dnd-kit drag-and-drop reorder, live preview panel (two-column),
  *              slug-based public URL (/apply/:slug).
  */
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -174,6 +174,26 @@ export default function IntakeFormBuilder() {
   // Sprint 103: slug editor state
   const [editSlug, setEditSlug] = useState(false);
   const [slugInput, setSlugInput] = useState("");
+  // Sprint 106: slug availability indicator — debounced checkSlug
+  const [slugAvailable, setSlugAvailable] = useState<boolean | null>(null);
+  const [debouncedSlug, setDebouncedSlug] = useState("");
+
+  // Debounce slug input by 400 ms before firing the availability check
+  useEffect(() => {
+    if (!editSlug || !slugInput) { setDebouncedSlug(""); setSlugAvailable(null); return; }
+    const timer = setTimeout(() => setDebouncedSlug(slugInput), 400);
+    return () => clearTimeout(timer);
+  }, [slugInput, editSlug]);
+
+  const { data: slugCheckData } = trpc.intakeForms.checkSlug.useQuery(
+    { slug: debouncedSlug, excludeFormId: formId ?? undefined },
+    { enabled: !!debouncedSlug }
+  );
+
+  // Sync availability result into state
+  useEffect(() => {
+    if (slugCheckData != null) setSlugAvailable(slugCheckData.available);
+  }, [slugCheckData]);
 
   const utils = trpc.useUtils();
 
@@ -332,6 +352,9 @@ export default function IntakeFormBuilder() {
                 placeholder="my-form-slug"
                 pattern="[a-z0-9-]+"
               />
+              {/* Sprint 106: real-time slug availability badge */}
+              {slugAvailable === true && <span className="text-xs text-green-600 font-medium">Available</span>}
+              {slugAvailable === false && <span className="text-xs text-red-500 font-medium">Taken</span>}
               <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => {
                 if (!slugInput.match(/^[a-z0-9-]+$/)) { toast.error("Slug must be lowercase letters, numbers, and hyphens only"); return; }
                 updateFormMutation.mutate({ formId: formId!, slug: slugInput }, {

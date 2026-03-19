@@ -615,4 +615,18 @@ export const intakeFormsRouter = router({
         .where(eq(intakeFormExportSchedules.id, input.scheduleId));
       return { success: true, paused: input.paused, pauseUntil: input.pauseUntil ?? null };
     }),
+
+  // Sprint 106: check slug availability for real-time indicator
+  checkSlug: protectedProcedure
+    .input(z.object({ slug: z.string(), excludeFormId: z.number().optional() }))
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const dbConn = await getDb();
+      const where = input.excludeFormId
+        ? and(eq(leadIntakeForms.slug, input.slug), eq(leadIntakeForms.tenantId, tenantId), ne(leadIntakeForms.id, input.excludeFormId))
+        : and(eq(leadIntakeForms.slug, input.slug), eq(leadIntakeForms.tenantId, tenantId));
+      const [existing] = await dbConn.select({ id: leadIntakeForms.id }).from(leadIntakeForms).where(where);
+      return { available: !existing, taken: !!existing };
+    }),
 });

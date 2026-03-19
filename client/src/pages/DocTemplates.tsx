@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Plus, FileText, Edit2, Trash2, Copy, Eye, ChevronDown, ChevronUp } from "lucide-react"
+import { Loader2, Plus, FileText, Edit2, Trash2, Copy, Check, Eye, ChevronDown, ChevronUp } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { toast } from "sonner";
@@ -278,23 +278,30 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
               </button>
               {syntaxOpen && (
                 <div className="px-3 py-2 space-y-3 text-[11px]">
-                  <div>
-                    <p className="font-semibold text-primary mb-1">Conditional Block</p>
-                    <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{`{{#if loanType == "bridge"}}
-  Bridge loan terms...
-{{/if}}`}</pre>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-primary mb-1">Repeating Section</p>
-                    <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{`{{#each draws}}
-  Draw {{index}}: {{amount}}
-{{/each}}`}</pre>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-primary mb-1">Calculated Field</p>
-                    <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{`{{interestAmount = principal * rate / 12}}`}</pre>
-                    <p className="text-muted-foreground mt-1">Evaluates expr and inserts the result.</p>
-                  </div>
+                  {/* Sprint 108: copy buttons with navigator.clipboard.writeText + toast */}
+                  {[
+                    { title: "Conditional Block", snippet: `{{#if loanType == "bridge"}}\n  Bridge loan terms...\n{{/if}}` },
+                    { title: "Repeating Section", snippet: `{{#each draws}}\n  Draw {{index}}: {{amount}}\n{{/each}}` },
+                    { title: "Calculated Field",  snippet: `{{interestAmount = principal * rate / 12}}` },
+                  ].map(({ title, snippet }) => (
+                    <div key={title}>
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="font-semibold text-primary">{title}</p>
+                        <button
+                          className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+                          onClick={() => {
+                            navigator.clipboard.writeText(snippet)
+                              .then(() => toast.success("Copied to clipboard"))
+                              .catch(() => toast.error("Copy failed"));
+                          }}
+                          title="Copy snippet"
+                        >
+                          <Copy className="w-3 h-3" />Copy
+                        </button>
+                      </div>
+                      <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{snippet}</pre>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
