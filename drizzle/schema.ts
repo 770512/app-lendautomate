@@ -4334,6 +4334,8 @@ export const intakeFormSubmissions = mysqlTable("intake_form_submissions", {
   // answers: map of fieldId (string) → submitted value
   answers: json("answers").$type<Record<string, string>>().notNull(),
   submittedAt: timestamp("submittedAt").defaultNow().notNull(),
+  // Sprint 85: reviewedAt — null = unreviewed; set when a loan officer opens the submission
+  reviewedAt: timestamp("reviewedAt"),
 }, (t) => [
   index("idx_ifs_formId").on(t.formId),
   index("idx_ifs_leadId").on(t.leadId),

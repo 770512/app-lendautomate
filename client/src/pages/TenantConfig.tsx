@@ -231,6 +231,9 @@ export default function TenantConfig() {
   const [settingsForm, setSettingsForm] = useState({ emailFromName: "", emailFromAddress: "", borrowerPortalEnabled: false, investorPortalEnabled: false });
   const [pdfBrandForm, setPdfBrandForm] = useState({ lenderName: "", nmlsNumber: "", disclaimerText: "" });
   const [disputeLetterForm, setDisputeLetterForm] = useState({ bureauAddress: "", opening: "", closing: "" });
+  // Sprint 83: Intake Form Branding state
+  const [intakeFormBrandForm, setIntakeFormBrandForm] = useState({ brandColor: "#1e3a5f", logoUrl: "" });
+  const [intakeFormLogoFile, setIntakeFormLogoFile] = useState<File | null>(null);
   // Sync pdfBrandForm from settings when loaded
   useEffect(() => {
     if (settings) {
@@ -252,6 +255,16 @@ export default function TenantConfig() {
       });
     }
   }, [(settings as any)?.disputeLetterBureauAddress, (settings as any)?.disputeLetterOpening, (settings as any)?.disputeLetterClosing]);
+  // Sprint 83: Sync intakeFormBrandForm from settings
+  useEffect(() => {
+    if (settings) {
+      const s = settings as any;
+      setIntakeFormBrandForm({
+        brandColor: s.intakeFormBrandColor ?? "#1e3a5f",
+        logoUrl: s.intakeFormLogoUrl ?? "",
+      });
+    }
+  }, [(settings as any)?.intakeFormBrandColor, (settings as any)?.intakeFormLogoUrl]);
   const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
   // Custom loan products
@@ -576,6 +589,23 @@ export default function TenantConfig() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Sprint 83: upload intake form logo
+  const uploadIntakeFormLogo = trpc.tenants.uploadIntakeFormLogo.useMutation({
+    onSuccess: (data) => {
+      setIntakeFormBrandForm(f => ({ ...f, logoUrl: data.logoUrl }));
+      updateSettings.mutate({ tenantId, intakeFormLogoUrl: data.logoUrl });
+      toast.success("Logo uploaded");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const handleIntakeFormLogoUpload = async (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = (ev.target?.result as string).split(",")[1];
+      uploadIntakeFormLogo.mutate({ tenantId, base64, mimeType: file.type });
+    };
+    reader.readAsDataURL(file);
+  };
   const updateProduct = trpc.productConfig.update.useMutation({
     onSuccess: () => { toast.success("Product config updated"); refetchProducts(); },
     onError: (e) => toast.error(e.message),
@@ -2534,6 +2564,69 @@ export default function TenantConfig() {
                     onChange={(e) => setPdfBrandForm(f => ({ ...f, disclaimerText: e.target.value }))}
                   />
                   <p className="text-xs text-muted-foreground">Printed in the PDF footer. A default FCRA-compliant disclaimer is used if left blank.</p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ── Sprint 83: Intake Form Branding ─────────────────────────────────────── */}
+            <Card className="border shadow-sm col-span-1 lg:col-span-2">
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-indigo-600" />
+                    Intake Form Branding
+                  </CardTitle>
+                  <CardDescription>Customise the logo and brand colour shown on your public intake form so borrowers see your identity, not the default LendAutomate shell.</CardDescription>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => updateSettings.mutate({ tenantId, intakeFormBrandColor: intakeFormBrandForm.brandColor || null } as any)}
+                  disabled={updateSettings.isPending}
+                  className="gap-1.5"
+                >
+                  {updateSettings.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  Save Branding
+                </Button>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Brand Colour</Label>
+                    <div className="flex gap-2">
+                      <input
+                        type="color"
+                        className="w-10 h-9 rounded border cursor-pointer"
+                        value={intakeFormBrandForm.brandColor}
+                        onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, brandColor: e.target.value }))}
+                      />
+                      <Input
+                        placeholder="#1e3a5f"
+                        className="font-mono text-sm"
+                        value={intakeFormBrandForm.brandColor}
+                        onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, brandColor: e.target.value }))}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">Applied to the form header, card title, and submit button on the public intake form.</p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Logo</Label>
+                    {intakeFormBrandForm.logoUrl && (
+                      <img src={intakeFormBrandForm.logoUrl} alt="Intake form logo" className="h-10 object-contain mb-1" />
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="block text-sm text-muted-foreground file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) { setIntakeFormLogoFile(file); handleIntakeFormLogoUpload(file); }
+                      }}
+                    />
+                    {uploadIntakeFormLogo.isPending && (
+                      <p className="text-xs text-muted-foreground flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Uploading…</p>
+                    )}
+                    <p className="text-xs text-muted-foreground">PNG or SVG recommended. Displayed above the form title on the public URL.</p>
+                  </div>
                 </div>
               </CardContent>
             </Card>

@@ -23,7 +23,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   GripVertical, Plus, Trash2, ChevronUp, ChevronDown,
   Type, Mail, Phone, Hash, List, AlignLeft, CheckSquare, Calendar,
-  Link2, Copy, Check,
+  Link2, Copy, Check, Download,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -104,6 +104,43 @@ export default function IntakeFormBuilder() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  // Sprint 84: exportFormSubmissions query — fetches all submissions for CSV export
+  const { data: submissionsData, refetch: refetchSubmissions } = trpc.intakeForms.exportFormSubmissions.useQuery(
+    { formId: formId! },
+    { enabled: !!formId }
+  );
+
+  const handleExportCsv = () => {
+    const rows = submissionsData?.rows ?? [];
+    if (rows.length === 0) { toast.info("No submissions to export yet."); return; }
+    // Build CSV header from first row's fieldAnswers keys
+    const firstAnswers = rows[0].fieldAnswers as Record<string, string> | null;
+    const answerKeys = firstAnswers ? Object.keys(firstAnswers) : [];
+    const headers = ["ID", "Submitted At", "Borrower Name", "Borrower Email", "Borrower Phone", ...answerKeys];
+    const csvLines = [headers.join(",")];
+    for (const row of rows) {
+      const answers = row.fieldAnswers as Record<string, string> | null ?? {};
+      const values = [
+        String(row.id),
+        row.submittedAt ? new Date(row.submittedAt).toISOString() : "",
+        row.borrowerName ?? "",
+        row.borrowerEmail ?? "",
+        row.borrowerPhone ?? "",
+        ...answerKeys.map(k => JSON.stringify(answers[k] ?? "")),
+      ];
+      csvLines.push(values.join(","));
+    }
+    const csvContent = csvLines.join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `form-submissions-${formId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${rows.length} submission${rows.length !== 1 ? "s" : ""}`);
+  };
 
   // Sprint 77: generatePublicToken mutation — creates a shareable embed URL
   const generatePublicToken = trpc.intakeForms.generatePublicToken.useMutation({
@@ -209,6 +246,17 @@ export default function IntakeFormBuilder() {
           <p className="text-sm text-muted-foreground">/{formData.slug}</p>
         </div>
         <div className="flex items-center gap-3">
+          {/* Sprint 84: Export CSV button */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            className="gap-1.5"
+          >
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+
           {/* Sprint 77: Copy embed URL button */}
           <Button
             variant="outline"

@@ -3951,3 +3951,11 @@
 - [x] Sprint 80 — Intake form submission inbox: intake_form_submissions table, getFormSubmissions/getLeadSubmissions procedures, Form Submissions card in LeadDetail.tsx
 - [x] Sprint 81 — Bulk void audit trail: nativeAuditEvents insert per envelope in bulkVoidEnvelopes with admin userId in description
 - [x] Sprint 82 — Public form branding: intakeFormLogoUrl + intakeFormBrandColor in tenantSettings, getPublicForm returns branding, PublicIntakeForm applies logo/color
+
+- [ ] Sprint 83 — Branding settings UI: uploadIntakeFormLogo (S3) + updateSettings intakeFormBrandColor + Intake Form Branding card in TenantConfig.tsx
+- [ ] Sprint 84 — Form submissions export: exportFormSubmissions procedure + Export CSV button in IntakeFormBuilder.tsx
+- [ ] Sprint 85 — Submission inbox count badge: getUnreviewedSubmissionsCount procedure + markSubmissionsReviewed + blue badge on Leads sidebar item
+
+- [x] Sprint 83 — Branding settings UI: intakeFormLogoUrl + intakeFormBrandColor in tenant_settings; uploadIntakeFormLogo S3 procedure; Intake Form Branding card in TenantConfig.tsx
+- [x] Sprint 84 — Form submissions export: exportFormSubmissions procedure returns CSV rows; Export CSV button in IntakeFormBuilder.tsx triggers client-side download
+- [x] Sprint 85 — Submission inbox count badge: reviewedAt column on intake_form_submissions; getUnreviewedSubmissionsCount procedure; teal badge on Leads sidebar link in AppLayout.tsx

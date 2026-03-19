@@ -1,0 +1,1 @@
+ALTER TABLE `intake_form_submissions` ADD `reviewedAt` timestamp;

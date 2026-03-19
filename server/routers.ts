@@ -66,6 +66,7 @@ import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
 import { auditLogRouter } from "./modules/notifications/routers/auditLogRouter";
 import { buildHtmlEmail, type SuspiciousLoan } from "./suspicious-login-digest-cron";
+import { storagePut } from "./storage";
 import {
   generateJti,
   hashPassword,
@@ -756,6 +757,9 @@ const tenantsRouter = router({
       suspiciousIpThresholdLastName: z.number().int().min(1).max(100).optional(),
       // Suspicious Login Digest opt-out (Sprint 62)
       suspiciousLoginDigestEnabled: z.boolean().optional(),
+      // Sprint 83: Intake Form Branding
+      intakeFormLogoUrl: z.string().max(2000).optional().nullable(),
+      intakeFormBrandColor: z.string().max(20).optional().nullable(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
@@ -795,6 +799,9 @@ const tenantsRouter = router({
         ...(input.suspiciousIpThresholdOtp !== undefined ? { suspiciousIpThresholdOtp: input.suspiciousIpThresholdOtp } : {}),
         ...(input.suspiciousIpThresholdLastName !== undefined ? { suspiciousIpThresholdLastName: input.suspiciousIpThresholdLastName } : {}),
         ...(input.suspiciousLoginDigestEnabled !== undefined ? { suspiciousLoginDigestEnabled: input.suspiciousLoginDigestEnabled } : {}),
+        // Sprint 83: Intake Form Branding
+        ...(input.intakeFormLogoUrl !== undefined ? { intakeFormLogoUrl: input.intakeFormLogoUrl } : {}),
+        ...(input.intakeFormBrandColor !== undefined ? { intakeFormBrandColor: input.intakeFormBrandColor } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
@@ -966,6 +973,21 @@ const tenantsRouter = router({
       // Sprint 72: update timestamp after successful send
       digestTestRateLimitMap.set(userId, Date.now());
       return { success: true, sent: !!sent };
+    }),
+
+  // Sprint 83: upload intake form logo to S3 and return URL
+  uploadIntakeFormLogo: protectedProcedure
+    .input(z.object({
+      tenantId: z.number(),
+      base64: z.string().min(1),
+      mimeType: z.string().default("image/png"),
+    }))
+    .mutation(async ({ input }) => {
+      const buffer = Buffer.from(input.base64, "base64");
+      const ext = input.mimeType.split("/")[1] ?? "png";
+      const fileKey = `intake-form-logos/${input.tenantId}-logo-${Date.now()}.${ext}`;
+      const { url: logoUrl } = await storagePut(fileKey, buffer, input.mimeType);
+      return { logoUrl };
     }),
 });
 // ─────────────────────────────────────────────

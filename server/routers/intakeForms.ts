@@ -12,7 +12,7 @@ import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings } from "../../drizzle/schema";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, isNull, count } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -432,5 +432,48 @@ export const intakeFormsRouter = router({
         )
         .orderBy(asc(intakeFormSubmissions.submittedAt));
       return submissions;
+    }),
+
+  // ── Sprint 84: exportFormSubmissions ──────────────────────────────────────
+  exportFormSubmissions: protectedProcedure
+    .input(z.object({ formId: z.number() }))
+    .query(async ({ input, ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const rows = await db
+        .select({
+          id: intakeFormSubmissions.id,
+          submittedAt: intakeFormSubmissions.submittedAt,
+          fieldAnswers: intakeFormSubmissions.fieldAnswers,
+          borrowerName: intakeFormSubmissions.borrowerName,
+          borrowerEmail: intakeFormSubmissions.borrowerEmail,
+          borrowerPhone: intakeFormSubmissions.borrowerPhone,
+        })
+        .from(intakeFormSubmissions)
+        .where(
+          and(
+            eq(intakeFormSubmissions.formId, input.formId),
+            eq(intakeFormSubmissions.tenantId, tenantId)
+          )
+        )
+        .orderBy(asc(intakeFormSubmissions.submittedAt));
+      return { rows };
+    }),
+
+  // ── Sprint 85: getUnreviewedSubmissionsCount ─────────────────────────────────
+  getUnreviewedSubmissionsCount: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) return { count: 0 };
+      const [result] = await db
+        .select({ count: count() })
+        .from(intakeFormSubmissions)
+        .where(
+          and(
+            eq(intakeFormSubmissions.tenantId, tenantId),
+            isNull(intakeFormSubmissions.reviewedAt)
+          )
+        );
+      return { count: result?.count ?? 0 };
     }),
 });

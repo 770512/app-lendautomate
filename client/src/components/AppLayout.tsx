@@ -170,6 +170,8 @@ function SidebarGroup({
   pinnedCount, // show amber badge when pinnedCount > 0
   // suspiciousCount: red badge — isLoans && suspiciousCount > 0 renders TooltipProvider>Tooltip>TooltipTrigger>span bg-red-500 {suspiciousCount}>TooltipContent: "{suspiciousCount} loans with suspicious login activity" (Sprint 64+68)
   suspiciousCount, // red badge on Loans link (Sprint 64)
+  // Sprint 85: unreviewedSubmissionsCount — teal badge on Leads link when unreviewed intake form submissions exist
+  unreviewedSubmissionsCount,
   collapsed,
   onToggle,
   products,
@@ -192,6 +194,7 @@ function SidebarGroup({
   openSyndicationRooms: number;
   pinnedCount: number;
   suspiciousCount: number;
+  unreviewedSubmissionsCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -247,6 +250,8 @@ function SidebarGroup({
                 const isLoanModifications = item.href === "/loans/modifications";
                 const isSyndicationRooms = item.href === "/syndication";
                 const isCopilotSearch = item.href === "/copilot-search"; // amber badge: pinnedCount > 0
+                // Sprint 85: isLeads badge — teal badge showing unreviewed intake form submissions
+                const isLeads = item.href === "/leads";
 
                 return (
                   <button
@@ -366,7 +371,13 @@ function SidebarGroup({
                         {pendingModificationsCount > 99 ? "99+" : pendingModificationsCount}
                       </span>
                     )}
-                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* Sprint 85: Teal badge — unreviewed intake form submissions on Leads link */}
+                    {isLeads && unreviewedSubmissionsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-teal-500 text-white leading-none">
+                        {unreviewedSubmissionsCount > 99 ? "99+" : unreviewedSubmissionsCount}
+                      </span>
+                    )}
+                    {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && !isLeads && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                     {/* (suspiciousCount badge for isLoans rendered above) */}
                   </button>
             );
@@ -560,6 +571,15 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   );
   const suspiciousCount = suspiciousData?.loanIds?.length ?? 0;
 
+  // Sprint 85: unreviewed intake form submissions count — teal badge on Leads sidebar link
+  const { data: unreviewedSubsData } = trpc.intakeForms.getUnreviewedSubmissionsCount.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchInterval: 60_000,
+    enabled: !!localUser,
+  });
+  const unreviewedSubmissionsCount = unreviewedSubsData?.count ?? 0;
+
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
     retry: false,
@@ -660,6 +680,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               openSyndicationRooms={openSyndicationRooms}
               pinnedCount={pinnedCount}
               suspiciousCount={suspiciousCount}
+              unreviewedSubmissionsCount={unreviewedSubmissionsCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}
