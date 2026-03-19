@@ -330,6 +330,27 @@ export const borrowerRouter = router({
         sessionToken: token.slice(0, 20),
         loggedInAt: Date.now(),
       }).catch((e: unknown) => console.error("[AccessLog] insert failed:", e));
+      // Suspicious login alerting: check for 3+ distinct IPs on this loan in the last 24 hours (non-blocking)
+      const IP_THRESHOLD_OTP = 3;
+      const windowStart24hOtp = Date.now() - 24 * 60 * 60 * 1000;
+      const { and: andIp, eq: eqIp, gte: gteIp } = await import("drizzle-orm");
+      db.select({ ipAddress: borrowerAccessLog.ipAddress })
+        .from(borrowerAccessLog)
+        .where(andIp(
+          eqIp(borrowerAccessLog.tenantId, result.tenantId),
+          eqIp(borrowerAccessLog.loanId, result.loanId),
+          gteIp(borrowerAccessLog.loggedInAt, windowStart24hOtp),
+        ))
+        .then((ipRows) => {
+          const distinctIps = new Set(ipRows.map(r => r.ipAddress).filter(Boolean));
+          if (distinctIps.size >= IP_THRESHOLD_OTP) {
+            notifyOwner({
+              title: "Suspicious Login Activity Detected",
+              content: `Unusual access pattern on loan #${result.loanId}: ${distinctIps.size} distinct IP addresses have logged in within the last 24 hours. This may indicate account sharing or unauthorized access. Please review the Access History in the Borrower Portal tab.`,
+            }).catch(() => {/* non-critical */});
+          }
+        })
+        .catch(() => {/* non-critical */});
       return { token };
     }),
 
@@ -1561,5 +1582,43 @@ export const borrowerRouter = router({
       });
 
       return { success: true };
+    }),
+
+  // ── Per-loan access log CSV export (Sprint 49) ───────────────────────────────
+  getLoanAccessLogCsv: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { csv: "", count: 0 };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { borrowerAccessLog } = await import("../../drizzle/schema");
+      const { and: andFn, eq: eqFn, desc: descFn } = await import("drizzle-orm");
+      const rows = await db
+        .select()
+        .from(borrowerAccessLog)
+        .where(andFn(
+          eqFn(borrowerAccessLog.tenantId, tenantId),
+          eqFn(borrowerAccessLog.loanId, input.loanId),
+        ))
+        .orderBy(descFn(borrowerAccessLog.loggedInAt))
+        .limit(5000);
+      const esc = (v: unknown) => {
+        const s = v == null ? "" : String(v);
+        return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const header = "Date/Time (UTC),Borrower Email,Borrower Name,Loan ID,Method,IP Address,User Agent,Session Token Prefix";
+      const lines = rows.map(r => [
+        esc(new Date(r.loggedInAt).toISOString()),
+        esc(r.borrowerEmail),
+        esc(r.borrowerName),
+        esc(r.loanId),
+        esc(r.method),
+        esc(r.ipAddress),
+        esc(r.userAgent),
+        esc(r.sessionToken),
+      ].join(","));
+      return { csv: [header, ...lines].join("\n"), count: rows.length };
     }),
 });

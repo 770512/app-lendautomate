@@ -23,7 +23,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
-  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink,
+  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -91,6 +91,23 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
     { enabled: loanId > 0 }
   );
   const rows = data?.rows ?? [];
+  const { isFetching: csvLoading, refetch: fetchCsv } = trpc.borrower.getLoanAccessLogCsv.useQuery(
+    { loanId },
+    { enabled: false }
+  );
+
+  function handleDownloadCsv() {
+    fetchCsv().then(({ data: csvData }) => {
+      if (!csvData?.csv) return;
+      const blob = new Blob([csvData.csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `access-history-loan-${loanId}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
 
   const channelLabel: Record<string, string> = {
     email_otp: "Email OTP",
@@ -106,10 +123,21 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
   return (
     <Card className="mt-4">
       <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <Clock className="h-4 w-4 text-muted-foreground" />
-          Access History
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            Access History
+          </CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs h-7"
+            onClick={handleDownloadCsv}
+            disabled={csvLoading}
+          >
+            {csvLoading ? "Exporting…" : "Download CSV"}
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         {isLoading ? (
@@ -145,6 +173,61 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
               ))}
             </TableBody>
           </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── OTP Activity Card (Sprint 51) ──────────────────────────────────────────
+
+const OTP_EVENT_LABELS: Record<string, string> = {
+  otp_sent: "OTP Sent",
+  otp_verified: "OTP Verified",
+  otp_failed: "OTP Failed",
+};
+const OTP_EVENT_COLORS: Record<string, string> = {
+  otp_sent: "bg-blue-100 text-blue-800",
+  otp_verified: "bg-green-100 text-green-800",
+  otp_failed: "bg-red-100 text-red-800",
+};
+
+function OtpActivityCard({ loanId }: { loanId: number }) {
+  const { data, isLoading } = trpc.nativeEsign.getOtpEventsByLoan.useQuery(
+    { loanId },
+    { enabled: loanId > 0 }
+  );
+  const events = data ?? [];
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2">
+          <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+          OTP Activity
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-8 w-full" />)}</div>
+        ) : events.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No OTP activity recorded for this loan.</p>
+        ) : (
+          <div className="space-y-2">
+            {events.map((e) => (
+              <div key={e.id} className="flex items-center justify-between py-1.5 border-b last:border-0">
+                <div className="flex items-center gap-3">
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${OTP_EVENT_COLORS[e.eventType] ?? "bg-gray-100 text-gray-700"}`}>
+                    {OTP_EVENT_LABELS[e.eventType] ?? e.eventType}
+                  </span>
+                  <span className="text-sm text-foreground">{e.signerName ?? "Unknown Signer"}</span>
+                </div>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {new Date(e.createdAt).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
         )}
       </CardContent>
     </Card>
@@ -1096,6 +1179,7 @@ export default function LoanDetail() {
         <TabsContent value="borrower-portal">
           <BorrowerPortalTab loanId={loanId} />
           <AccessHistoryCard loanId={loanId} />
+          <OtpActivityCard loanId={loanId} />
         </TabsContent>
 
         {/* Tax Summary Tab */}

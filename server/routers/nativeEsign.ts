@@ -1656,4 +1656,51 @@ export const nativeEsignRouter = router({
       });
       return { csv: [header, ...lines].join("\n"), count: events.length };
     }),
+
+  // ── OTP Events by Loan (Sprint 51) ───────────────────────────────────
+  // Returns all otp_sent / otp_verified / otp_failed audit events across
+  // every envelope attached to a given loan, joined with signer name.
+  getOtpEventsByLoan: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      limit: z.number().int().min(1).max(200).default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Get all envelope IDs for this loan scoped to this tenant
+      const envelopeRows = await db
+        .select({ id: nativeEnvelopes.id })
+        .from(nativeEnvelopes)
+        .where(and(
+          eq(nativeEnvelopes.loanId, input.loanId),
+          eq(nativeEnvelopes.tenantId, tenantId),
+        ));
+      if (envelopeRows.length === 0) return [];
+      const envelopeIds = envelopeRows.map(e => e.id);
+      // Fetch OTP audit events for all envelopes, joined with signer name
+      const events = await db
+        .select({
+          id: nativeAuditEvents.id,
+          envelopeId: nativeAuditEvents.envelopeId,
+          signerId: nativeAuditEvents.signerId,
+          eventType: nativeAuditEvents.eventType,
+          description: nativeAuditEvents.description,
+          metadata: nativeAuditEvents.metadata,
+          createdAt: nativeAuditEvents.createdAt,
+          signerName: nativeSigners.name,
+        })
+        .from(nativeAuditEvents)
+        .leftJoin(nativeSigners, eq(nativeAuditEvents.signerId, nativeSigners.id))
+        .where(
+          and(
+            inArray(nativeAuditEvents.envelopeId, envelopeIds),
+            inArray(nativeAuditEvents.eventType, ["otp_sent", "otp_verified", "otp_failed"])
+          )
+        )
+        .orderBy(sql`${nativeAuditEvents.createdAt} DESC`)
+        .limit(input.limit);
+      return events;
+    }),
 });

@@ -14,6 +14,7 @@ import {
   tenants,
 } from "../drizzle/schema";
 import crypto from "crypto";
+import { notifyOwner } from "./_core/notification";
 
 // ─── Session helpers ──────────────────────────────────────────────────────────
 
@@ -80,6 +81,27 @@ export async function borrowerLogin(
     sessionToken: token.slice(0, 20),
     loggedInAt: Date.now(),
   }).catch((e: unknown) => console.error("[AccessLog] last_name insert failed:", e));
+
+  // Suspicious login alerting: check for 3+ distinct IPs on this loan in the last 24 hours (non-blocking)
+  const IP_THRESHOLD = 3;
+  const windowStart24h = Date.now() - 24 * 60 * 60 * 1000;
+  db.select({ ipAddress: borrowerAccessLog.ipAddress })
+    .from(borrowerAccessLog)
+    .where(and(
+      eq(borrowerAccessLog.tenantId, loan.tenantId),
+      eq(borrowerAccessLog.loanId, loan.id),
+      gte(borrowerAccessLog.loggedInAt, windowStart24h),
+    ))
+    .then((rows) => {
+      const distinctIps = new Set(rows.map(r => r.ipAddress).filter(Boolean));
+      if (distinctIps.size >= IP_THRESHOLD) {
+        notifyOwner({
+          title: "Suspicious Login Activity Detected",
+          content: `Unusual access pattern on loan #${loan.id}: ${distinctIps.size} distinct IP addresses have logged in within the last 24 hours. This may indicate account sharing or unauthorized access. Please review the Access History in the Borrower Portal tab.`,
+        }).catch(() => {/* non-critical */});
+      }
+    })
+    .catch(() => {/* non-critical */});
 
   return token;
 }
