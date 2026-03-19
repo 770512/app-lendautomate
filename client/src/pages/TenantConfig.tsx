@@ -232,9 +232,19 @@ export default function TenantConfig() {
   const [pdfBrandForm, setPdfBrandForm] = useState({ lenderName: "", nmlsNumber: "", disclaimerText: "" });
   const [disputeLetterForm, setDisputeLetterForm] = useState({ bureauAddress: "", opening: "", closing: "" });
   // Sprint 83: Intake Form Branding state
-  const [intakeFormBrandForm, setIntakeFormBrandForm] = useState({ brandColor: "#1e3a5f", logoUrl: "" });
+  const [intakeFormBrandForm, setIntakeFormBrandForm] = useState({ brandColor: "#1e3a5f", logoUrl: "", intakeDiffThreshold: 0 });
   // Sprint 93: Phone frame dark/light toggle
-  const [previewDark, setPreviewDark] = useState(false);
+  // Sprint 97: persist preview dark mode preference in localStorage
+  const PREVIEW_DARK_KEY = 'intake-preview-dark';
+  const [previewDark, setPreviewDark] = useState<boolean>(
+    () => localStorage.getItem(PREVIEW_DARK_KEY) === 'true'
+  );
+  // Sprint 97: persist toggle to localStorage on change
+  const togglePreviewDark = () => setPreviewDark(d => {
+    const next = !d;
+    localStorage.setItem(PREVIEW_DARK_KEY, String(next));
+    return next;
+  });
   const [intakeFormLogoFile, setIntakeFormLogoFile] = useState<File | null>(null);
   // Sync pdfBrandForm from settings when loaded
   useEffect(() => {
@@ -264,9 +274,10 @@ export default function TenantConfig() {
       setIntakeFormBrandForm({
         brandColor: s.intakeFormBrandColor ?? "#1e3a5f",
         logoUrl: s.intakeFormLogoUrl ?? "",
+        intakeDiffThreshold: s.intakeDiffThreshold ?? 0,
       });
     }
-  }, [(settings as any)?.intakeFormBrandColor, (settings as any)?.intakeFormLogoUrl]);
+  }, [(settings as any)?.intakeFormBrandColor, (settings as any)?.intakeFormLogoUrl, (settings as any)?.intakeDiffThreshold]);
   const [newFee, setNewFee] = useState({ feeType: "origination", name: "", amount: "", isPercentage: false });
   const [feeDialogOpen, setFeeDialogOpen] = useState(false);
   // Custom loan products
@@ -2582,7 +2593,7 @@ export default function TenantConfig() {
                 </div>
                 <Button
                   size="sm"
-                  onClick={() => updateSettings.mutate({ tenantId, intakeFormBrandColor: intakeFormBrandForm.brandColor || null } as any)}
+                  onClick={() => updateSettings.mutate({ tenantId, intakeFormBrandColor: intakeFormBrandForm.brandColor || null, intakeDiffThreshold: intakeFormBrandForm.intakeDiffThreshold } as any)}
                   disabled={updateSettings.isPending}
                   className="gap-1.5"
                 >
@@ -2632,6 +2643,20 @@ export default function TenantConfig() {
                       )}
                       <p className="text-xs text-muted-foreground">PNG or SVG recommended. Displayed above the form title on the public URL.</p>
                     </div>
+                    {/* Sprint 95: Diff highlight threshold */}
+                    <div className="space-y-1.5">
+                      <Label>Diff highlight threshold (characters)</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        step={1}
+                        placeholder="0"
+                        className="w-32"
+                        value={intakeFormBrandForm.intakeDiffThreshold}
+                        onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, intakeDiffThreshold: Math.max(0, parseInt(e.target.value) || 0) }))}
+                      />
+                      <p className="text-xs text-muted-foreground">Minimum character difference before a field is highlighted amber in the submission diff drawer. Set to 0 to highlight any difference.</p>
+                    </div>
                   </div>
 
                   {/* ── Sprint 91: Live Preview column with mobile phone frame ── */}
@@ -2643,7 +2668,7 @@ export default function TenantConfig() {
                         type="button"
                         title={previewDark ? "Switch to light mode" : "Switch to dark mode"}
                         className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
-                        onClick={() => setPreviewDark(d => !d)}
+                        onClick={togglePreviewDark}
                       >
                         {previewDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                         {previewDark ? "Light" : "Dark"}

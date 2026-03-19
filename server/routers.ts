@@ -678,6 +678,8 @@ const tenantsRouter = router({
       compliancePack: z.string().optional(),
       emailFromName: z.string().optional(),
       emailFromAddress: z.string().email().optional(),
+      // Sprint 95: diff highlight threshold — intakeDiffThreshold controls amber highlight sensitivity
+      intakeDiffThreshold: z.coerce.number().int().min(0).optional(),
       borrowerPortalEnabled: z.boolean().optional(),
       investorPortalEnabled: z.boolean().optional(),
       // Digest schedule
@@ -760,6 +762,8 @@ const tenantsRouter = router({
       // Sprint 83: Intake Form Branding
       intakeFormLogoUrl: z.string().max(2000).optional().nullable(),
       intakeFormBrandColor: z.string().max(20).optional().nullable(),
+      // Sprint 95: diff highlight threshold
+      intakeDiffThreshold: z.coerce.number().int().min(0).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
@@ -802,6 +806,8 @@ const tenantsRouter = router({
         // Sprint 83: Intake Form Branding
         ...(input.intakeFormLogoUrl !== undefined ? { intakeFormLogoUrl: input.intakeFormLogoUrl } : {}),
         ...(input.intakeFormBrandColor !== undefined ? { intakeFormBrandColor: input.intakeFormBrandColor } : {}),
+        // Sprint 95
+        ...(input.intakeDiffThreshold !== undefined ? { intakeDiffThreshold: input.intakeDiffThreshold } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

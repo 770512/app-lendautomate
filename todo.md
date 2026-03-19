@@ -3983,3 +3983,7 @@
 - [x] Sprint 92 — Submission field answer diff: 3-column diff table in Lead detail drawer
 - [x] Sprint 93 — Phone frame dark/light toggle: sun/moon toggle above mobile frame in Tenant Config
 - [x] Sprint 94 — Schedule delivery pause/resume: paused column, toggleExportSchedulePause procedure, pause/resume button on schedule rows
+
+- [ ] Sprint 95 — Diff highlight colour threshold: configurable per-tenant diffThreshold in tenantSettings
+- [ ] Sprint 96 — Pause expiry date: pauseUntil timestamp on intake_form_export_schedules with auto-resume
+- [ ] Sprint 97 — Dark mode preview persistence: localStorage for dark/light toggle in Tenant Config branding card

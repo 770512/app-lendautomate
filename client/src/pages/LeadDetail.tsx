@@ -150,6 +150,13 @@ export default function LeadDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Sprint 95: fetch tenant settings to get intakeDiffThreshold for diff highlighting
+  const { data: tenantSettingsData } = trpc.tenants.getSettings.useQuery(
+    { tenantId: (data as any)?.lead?.tenantId ?? 0 },
+    { enabled: !!(data as any)?.lead?.tenantId }
+  );
+  const diffThreshold: number = (tenantSettingsData as any)?.intakeDiffThreshold ?? 0;
+
   // Sprint 80: intake form submissions inbox — fetch raw answers for this lead
   const { data: submissionsData } = trpc.intakeForms.getLeadSubmissions.useQuery(
     { leadId: parseInt(id!) },
@@ -491,7 +498,9 @@ export default function LeadDetail() {
                                 const leadKey = diffMap[fieldId];
                                 const currentVal = leadKey ? String(lead[leadKey] ?? "") : null;
                                 const submittedVal = String(value);
-                                const hasDiff = currentVal !== null && currentVal !== submittedVal;
+                                // Sprint 95: use intakeDiffThreshold — only highlight if char diff > threshold
+                                const charDiff = currentVal !== null ? Math.abs(currentVal.length - submittedVal.length) : 0;
+                                const hasDiff = currentVal !== null && currentVal !== submittedVal && (diffThreshold === 0 || charDiff > diffThreshold);
                                 const isMatch = currentVal !== null && currentVal === submittedVal;
                                 return (
                                   <tr key={fieldId} className="border-t">

@@ -10,6 +10,8 @@
  *
  * Delivery: uses notifyOwner({ title, content }) to push the CSV summary
  * to the platform owner (the same channel used by other cron jobs).
+ *
+ * Sprint 96: auto-resume paused schedules when auto-resume timestamp has passed.
  */
 import cron from "node-cron";
 import { getDb } from "./db";
@@ -46,6 +48,23 @@ function buildCsvSummary(
 // ── Main cron tick ─────────────────────────────────────────────────────────────
 async function runIntakeFormExportCron(now: Date = new Date()): Promise<void> {
   const db = await getDb();
+
+  // Sprint 96: auto-resume schedules where pauseUntil has passed (pauseUntil <= now)
+  const pausedSchedules = await db
+    .select()
+    .from(intakeFormExportSchedules)
+    .where(eq(intakeFormExportSchedules.paused, true));
+
+  for (const s of pausedSchedules) {
+    // If pauseUntil is set and the timestamp is now or in the past, auto-resume
+    if (s.pauseUntil && s.pauseUntil <= now) {
+      await db
+        .update(intakeFormExportSchedules)
+        .set({ paused: false, pauseUntil: null })
+        .where(eq(intakeFormExportSchedules.id, s.id));
+    }
+  }
+
   // Sprint 94: only process schedules where paused = false
   const schedules = await db
     .select()

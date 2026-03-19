@@ -568,8 +568,14 @@ export const intakeFormsRouter = router({
 
   // ── Sprint 94: toggleExportSchedulePause ─────────────────────────────────────
   // Flips the paused flag on a schedule row. The cron job skips rows where paused = true.
+  // Sprint 96: also accepts pauseUntil — cron auto-resumes when this timestamp passes.
   toggleExportSchedulePause: protectedProcedure
-    .input(z.object({ scheduleId: z.number().int().positive(), paused: z.boolean() }))
+    .input(z.object({
+      scheduleId: z.number().int().positive(),
+      paused: z.boolean(),
+      // Sprint 96: optional pauseUntil timestamp (ISO string or Date)
+      pauseUntil: z.coerce.date().optional().nullable(),
+    }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
@@ -587,8 +593,12 @@ export const intakeFormsRouter = router({
       if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
       await dbConn
         .update(intakeFormExportSchedules)
-        .set({ paused: input.paused })
+        .set({
+          paused: input.paused,
+          // Sprint 96: store pauseUntil; clear it when resuming
+          pauseUntil: input.paused ? (input.pauseUntil ?? null) : null,
+        })
         .where(eq(intakeFormExportSchedules.id, input.scheduleId));
-      return { success: true, paused: input.paused };
+      return { success: true, paused: input.paused, pauseUntil: input.pauseUntil ?? null };
     }),
 });

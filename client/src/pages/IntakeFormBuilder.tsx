@@ -67,6 +67,8 @@ export default function IntakeFormBuilder() {
   const [copied, setCopied] = useState(false);
   // Sprint 88: schedule delivery cadence selection state
   const [scheduleCadence, setScheduleCadence] = useState<"daily" | "weekly">("weekly");
+  // Sprint 96: pauseUntil date state — when pausing, user can pick a resume date
+  const [pauseUntilDate, setPauseUntilDate] = useState<string>("");
 
   // ── tRPC queries and mutations ──────────────────────────────────────────────
   const utils = trpc.useUtils();
@@ -164,6 +166,7 @@ export default function IntakeFormBuilder() {
     onError: (e) => toast.error(e.message),
   });
   // Sprint 94: toggleExportSchedulePause mutation — pauses or resumes a schedule row
+  // Sprint 96: accepts pauseUntil for auto-resume scheduling
   const toggleExportSchedulePause = trpc.intakeForms.toggleExportSchedulePause.useMutation({
     onSuccess: (data) => {
       refetchSchedules();
@@ -298,9 +301,21 @@ export default function IntakeFormBuilder() {
               Add Schedule
             </Button>
           </div>
+          {/* Sprint 96: pauseUntil date picker for pausing with auto-resume */}
+          <div className="flex items-center gap-2 text-sm">
+            <label className="text-muted-foreground text-xs">Pause until:</label>
+            <input
+              type="date"
+              className="border rounded px-2 py-1 text-xs"
+              value={pauseUntilDate}
+              onChange={(e) => setPauseUntilDate(e.target.value)}
+              min={new Date().toISOString().split("T")[0]}
+            />
+            <span className="text-[10px] text-muted-foreground">(optional — leave blank to pause indefinitely)</span>
+          </div>
           {(exportSchedules ?? []).length > 0 && (
             <div className="space-y-2">
-              {(exportSchedules ?? []).map((s: { id: number; cadence: string; lastRunAt: Date | string | null; paused: boolean }) => (
+              {(exportSchedules ?? []).map((s: { id: number; cadence: string; lastRunAt: Date | string | null; paused: boolean; pauseUntil?: Date | string | null }) => (
                 <div key={s.id} className="flex items-center justify-between text-sm">
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-1.5">
@@ -312,13 +327,24 @@ export default function IntakeFormBuilder() {
                     <span className="text-[11px] text-muted-foreground">
                       Last run: {s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : "Never"}
                     </span>
+                    {/* Sprint 96: show pauseUntil date if set */}
+                    {s.paused && s.pauseUntil && (
+                      <span className="text-[11px] text-amber-600">
+                        Auto-resumes: {new Date(s.pauseUntil).toLocaleDateString()}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1">
-                    {/* Sprint 94: pause/resume toggle button */}
+                    {/* Sprint 94: pause/resume toggle button with Sprint 96 pauseUntil */}
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => toggleExportSchedulePause.mutate({ scheduleId: s.id, paused: !s.paused })}
+                      onClick={() => toggleExportSchedulePause.mutate({
+                        scheduleId: s.id,
+                        paused: !s.paused,
+                        // Sprint 96: pass pauseUntil when pausing
+                        pauseUntil: !s.paused && pauseUntilDate ? new Date(pauseUntilDate) : null,
+                      })}
                       disabled={toggleExportSchedulePause.isPending}
                       title={s.paused ? "Resume schedule" : "Pause schedule"}
                     >

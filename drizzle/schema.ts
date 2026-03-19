@@ -234,6 +234,11 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Notifications
   emailFromName: varchar("emailFromName", { length: 100 }),
   emailFromAddress: varchar("emailFromAddress", { length: 255 }),
+  // Intake Form Branding (Sprint 82) — white-label the public intake form embed
+  intakeFormLogoUrl: text("intakeFormLogoUrl"),
+  intakeFormBrandColor: varchar("intakeFormBrandColor", { length: 20 }),
+  // Sprint 95: minimum character difference before a field is highlighted amber in the submission diff drawer (0 = any diff)
+  intakeDiffThreshold: int("intakeDiffThreshold").notNull().default(0),
   // Portal
   borrowerPortalEnabled: boolean("borrowerPortalEnabled").default(false).notNull(),
   investorPortalEnabled: boolean("investorPortalEnabled").default(false).notNull(),
@@ -362,9 +367,6 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   suspiciousIpThresholdLastName: int("suspiciousIpThresholdLastName").default(2).notNull(), // alert threshold for last_name channel (higher risk)
   // Suspicious Login Digest opt-out toggle (Sprint 62) — when false, daily digest emails are suppressed
   suspiciousLoginDigestEnabled: boolean("suspiciousLoginDigestEnabled").default(true).notNull(),
-  // Intake Form Branding (Sprint 82) — white-label the public intake form embed
-  intakeFormLogoUrl: text("intakeFormLogoUrl"),
-  intakeFormBrandColor: varchar("intakeFormBrandColor", { length: 20 }),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -4357,6 +4359,8 @@ export const intakeFormExportSchedules = mysqlTable("intake_form_export_schedule
   lastRunAt: timestamp("lastRunAt"),
   // Sprint 94: paused flag — cron skips rows where paused = true
   paused: boolean("paused").notNull().default(false),
+  // Sprint 96: pauseUntil — when set, cron auto-resumes the schedule after this timestamp
+  pauseUntil: timestamp("pauseUntil"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_ifes_formId").on(t.formId),
