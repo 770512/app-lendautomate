@@ -20,14 +20,14 @@ import { and, eq, gte, or } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 
 // ── HTML email builder ────────────────────────────────────────────────────────
-interface SuspiciousLoan {
+export interface SuspiciousLoan {
   loanId: number;
   loanNumber: string;
   borrowerName: string;
   ipCount: number;
 }
 
-function buildHtmlEmail(
+export function buildHtmlEmail(
   adminName: string,
   tenantName: string,
   suspiciousLoans: SuspiciousLoan[],

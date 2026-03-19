@@ -64,6 +64,7 @@ import { copilotRouter } from "./routers/copilot";
 import { aiRouter } from "./routers/ai";
 import { promptLibraryRouter } from "./routers/promptLibrary";
 import { auditLogRouter } from "./modules/notifications/routers/auditLogRouter";
+import { buildHtmlEmail, type SuspiciousLoan } from "./suspicious-login-digest-cron";
 import {
   generateJti,
   hashPassword,
@@ -894,6 +895,27 @@ const tenantsRouter = router({
       .limit(1);
     return sub ?? null;
   }),
+  // Sprint 65: preview the suspicious-login digest email HTML without sending
+  getDigestPreviewHtml: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      // Fetch tenant name
+      const [tenant] = await db
+        .select({ name: tenants.name })
+        .from(tenants)
+        .where(eq(tenants.id, input.tenantId))
+        .limit(1);
+      const tenantName = tenant?.name ?? "Your Platform";
+      // Build sample data for preview
+      const sampleLoans: SuspiciousLoan[] = [
+        { loanId: 1, loanNumber: "LN-2024-001", borrowerName: "Jane Smith", ipCount: 5 },
+        { loanId: 2, loanNumber: "LN-2024-002", borrowerName: "John Doe", ipCount: 3 },
+      ];
+      const html = buildHtmlEmail("Admin", tenantName, sampleLoans, new Date());
+      return { html };
+    }),
 });
 // ─────────────────────────────────────────────
 // PRODUCT CONFIG ROUTERR

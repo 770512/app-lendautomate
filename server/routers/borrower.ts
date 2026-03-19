@@ -1594,32 +1594,68 @@ export const borrowerRouter = router({
       return { success: true };
     }),
 
-  // ── Per-loan access log CSV export (Sprint 49) ───────────────────────────────
+  // ── Per-loan access log CSV export (Sprint 49 + Sprint 66 suspiciousOnly filter) ──
   getLoanAccessLogCsv: protectedProcedure
     .input(z.object({
       loanId: z.number().int().positive(),
+      // Sprint 66: pass suspiciousOnly=true so CSV matches what admin sees on screen
+      suspiciousOnly: z.boolean().optional().default(false),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return { csv: "", count: 0 };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
-      const { borrowerAccessLog } = await import("../../drizzle/schema");
-      const { and: andFn, eq: eqFn, desc: descFn } = await import("drizzle-orm");
+      const { borrowerAccessLog: balTable, tenantSettings: tsTable } = await import("../../drizzle/schema");
+      const { and: andFn, eq: eqFn, desc: descFn, gte: gteFn } = await import("drizzle-orm");
+      // Sprint 66: if suspiciousOnly, build a Set of IPs that appear >= threshold in the last 24h
+      let suspiciousIpSet: Set<string> | null = null;
+      if (input.suspiciousOnly) {
+        const windowStart = Date.now() - 24 * 60 * 60 * 1000;
+        const [settings] = await db
+          .select({ otp: tsTable.suspiciousIpThresholdOtp, ln: tsTable.suspiciousIpThresholdLastName })
+          .from(tsTable)
+          .where(eqFn(tsTable.tenantId, tenantId))
+          .limit(1);
+        const ipThreshold = Math.min(settings?.otp ?? 5, settings?.ln ?? 2);
+        const recentRows = await db
+          .select({ ipAddress: balTable.ipAddress })
+          .from(balTable)
+          .where(andFn(
+            eqFn(balTable.tenantId, tenantId),
+            eqFn(balTable.loanId, input.loanId),
+            gteFn(balTable.loggedInAt, windowStart),
+          ));
+        const ipCountMap = new Map<string, number>();
+        for (const r of recentRows) {
+          if (!r.ipAddress) continue;
+          ipCountMap.set(r.ipAddress, (ipCountMap.get(r.ipAddress) ?? 0) + 1);
+        }
+        // suspiciousLoanId filter: keep only IPs with count >= threshold (distinct IPs Set)
+        suspiciousIpSet = new Set(
+          [...ipCountMap.entries()]
+            .filter(([, cnt]) => cnt >= ipThreshold)
+            .map(([ip]) => ip)
+        );
+      }
       const rows = await db
         .select()
-        .from(borrowerAccessLog)
+        .from(balTable)
         .where(andFn(
-          eqFn(borrowerAccessLog.tenantId, tenantId),
-          eqFn(borrowerAccessLog.loanId, input.loanId),
+          eqFn(balTable.tenantId, tenantId),
+          eqFn(balTable.loanId, input.loanId),
         ))
-        .orderBy(descFn(borrowerAccessLog.loggedInAt))
+        .orderBy(descFn(balTable.loggedInAt))
         .limit(5000);
+      // Apply suspiciousOnly filter: keep only rows from suspicious IPs
+      const filteredRows = input.suspiciousOnly && suspiciousIpSet
+        ? rows.filter(r => r.ipAddress && suspiciousIpSet!.has(r.ipAddress))
+        : rows;
       const esc = (v: unknown) => {
         const s = v == null ? "" : String(v);
         return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
       };
       const header = "Date/Time (UTC),Borrower Email,Borrower Name,Loan ID,Method,IP Address,User Agent,Session Token Prefix";
-      const lines = rows.map(r => [
+      const lines = filteredRows.map(r => [
         esc(new Date(r.loggedInAt).toISOString()),
         esc(r.borrowerEmail),
         esc(r.borrowerName),
@@ -1629,7 +1665,7 @@ export const borrowerRouter = router({
         esc(r.userAgent),
         esc(r.sessionToken),
       ].join(","));
-      return { csv: [header, ...lines].join("\n"), count: rows.length };
+      return { csv: [header, ...lines].join("\n"), count: filteredRows.length };
     }),
 
   // Sprint 57 — Return loanIds with 3+ distinct IPs in the last 24h for the suspicious-IP badge

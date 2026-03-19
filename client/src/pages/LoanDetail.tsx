@@ -96,6 +96,8 @@ function countryCodeToFlag(code: string): string {
 }
 
 function AccessHistoryCard({ loanId }: { loanId: number }) {
+  // Sprint 66: suspiciousOnly filter state — passed to CSV export so download matches the table view
+  const [suspiciousOnly, setSuspiciousOnly] = useState(false);
   const [accessLogOffset, setAccessLogOffset] = useState(0);
   const [allRows, setAllRows] = useState<NonNullable<ReturnType<typeof trpc.borrower.getLoanAccessLog.useQuery>['data']>['rows']>([]);
   const { data, isLoading, isFetching } = trpc.borrower.getLoanAccessLog.useQuery(
@@ -150,8 +152,9 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
+  // Sprint 66: pass suspiciousOnly to CSV query so exported file matches on-screen filter
   const { isFetching: csvLoading, refetch: fetchCsv } = trpc.borrower.getLoanAccessLogCsv.useQuery(
-    { loanId },
+    { loanId, suspiciousOnly: suspiciousOnly },
     { enabled: false }
   );
 
@@ -162,7 +165,10 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `access-history-loan-${loanId}.csv`;
+      // Sprint 66: filename includes 'suspicious' suffix when filter is active
+      a.download = suspiciousOnly
+        ? `access-history-loan-${loanId}-suspicious.csv`
+        : `access-history-loan-${loanId}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     });

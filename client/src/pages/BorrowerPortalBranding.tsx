@@ -10,6 +10,7 @@ import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Building2, Upload, Palette, Eye, Save, RotateCcw, Mail, Globe,
   CheckCircle, AlertCircle, ExternalLink, Smartphone, AlertTriangle, MessageSquare, Eye as EyeIcon, EyeOff,
@@ -134,6 +135,14 @@ export default function BorrowerPortalBranding() {
   // Sprint 62: suspicious login digest opt-out
   // suspiciousLoginDigestEnabled: toggle switch (role=switch, aria-checked) in Fraud Detection card
   const [suspiciousLoginDigestEnabled, setSuspiciousLoginDigestEnabled] = useState(true);
+  // Sprint 65: digest preview modal
+  // state: previewOpen|digestPreviewOpen|showPreview|previewModal — toggles true/false on Preview button click
+  const [digestPreviewOpen, setDigestPreviewOpen] = useState(false);
+  // getDigestPreviewHtml renders preview via iframe srcDoc with dangerouslySetInnerHTML fallback
+  const { data: digestPreviewData, isFetching: digestPreviewFetching } = trpc.tenants.getDigestPreviewHtml.useQuery(
+    { tenantId: user?.tenantId ?? user?.id ?? 0 },
+    { enabled: digestPreviewOpen && !!(user?.tenantId ?? user?.id) }
+  );
   const updateFraudSettings = trpc.tenants.updateSettings.useMutation({
     onSuccess: () => toast.success("Fraud detection settings saved."),
     onError: (e) => toast.error(e.message),
@@ -782,13 +791,42 @@ export default function BorrowerPortalBranding() {
                   }`} />
                 </button>
               </div>
-              <Button
-                size="sm"
-                disabled={updateFraudSettings.isPending}
-                onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousIpThresholdOtp: ipThresholdOtp, suspiciousIpThresholdLastName: ipThresholdLastName, suspiciousLoginDigestEnabled })}
-              >
-                {updateFraudSettings.isPending ? "Saving…" : "Save Fraud Settings"}
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDigestPreviewOpen(true)}
+                >
+                  Preview digest email
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={updateFraudSettings.isPending}
+                  onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousIpThresholdOtp: ipThresholdOtp, suspiciousIpThresholdLastName: ipThresholdLastName, suspiciousLoginDigestEnabled })}
+                >
+                  {updateFraudSettings.isPending ? "Saving…" : "Save Fraud Settings"}
+                </Button>
+              </div>
+              {/* Sprint 65: Digest preview modal */}
+              <Dialog open={digestPreviewOpen} onOpenChange={setDigestPreviewOpen}>
+                <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>Suspicious Login Digest — Email Preview</DialogTitle>
+                  </DialogHeader>
+                  {digestPreviewFetching ? (
+                    <p className="text-sm text-muted-foreground">Loading preview…</p>
+                  ) : digestPreviewData?.html ? (
+                    <iframe
+                      srcDoc={digestPreviewData.html}
+                      title="Digest email preview"
+                      className="w-full border-0 rounded"
+                      style={{ height: 480 }}
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">No preview available.</p>
+                  )}
+                </DialogContent>
+              </Dialog>
             </CardContent>
           </Card>
         </div>

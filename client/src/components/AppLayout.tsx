@@ -167,6 +167,8 @@ function SidebarGroup({
   pendingModificationsCount,
   openSyndicationRooms,
   pinnedCount, // show amber badge when pinnedCount > 0
+  // suspiciousCount: red badge — isLoans && suspiciousCount > 0 renders bg-red-500 span with {suspiciousCount} value; falls back ?? 0
+  suspiciousCount, // red badge on Loans link (Sprint 64)
   collapsed,
   onToggle,
   products,
@@ -188,6 +190,7 @@ function SidebarGroup({
   pendingModificationsCount: number;
   openSyndicationRooms: number;
   pinnedCount: number;
+  suspiciousCount: number;
   collapsed: boolean;
   onToggle: () => void;
   products?: Record<string, boolean>;
@@ -261,6 +264,12 @@ function SidebarGroup({
                         {delinquentCount > 99 ? "99+" : delinquentCount}
                       </span>
                     )}
+                    {/* Red badge: suspicious logins in last 24h — shown on Loans link (Sprint 64) */}
+                    {isLoans && suspiciousCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
+                        {suspiciousCount > 99 ? "99+" : suspiciousCount}
+                      </span>
+                    )}
                     {/* Amber badge: loans maturing in 30 days — shown on both Loans and Maturing Soon links */}
                     {(isLoans || isMaturingSoon) && maturityCount > 0 && (
                       <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
@@ -328,6 +337,7 @@ function SidebarGroup({
                       </span>
                     )}
                     {active && !isDelinquent && !isMaturingSoon && !isLoans && !isDeals && !isEsign && !isBorrowerMessages && !isSubmissionsQueue && !isFeeAnalytics && !isNotifications && !isDealsActionable && !isLoanModifications && !isSyndicationRooms && !isCopilotSearch && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                    {/* (suspiciousCount badge for isLoans rendered above) */}
                   </button>
             );
           })}
@@ -513,6 +523,12 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
     enabled: !isSuperAdmin,
   });
   const pinnedCount = pinnedCountData?.pinnedCount ?? 0;
+  // Suspicious logins in last 24h — red badge on Loans link (Sprint 64)
+  const { data: suspiciousData } = trpc.borrower.getSuspiciousLoanIds.useQuery(
+    { tenantId: localUser?.tenantId ?? 0 },
+    { enabled: !!localUser?.tenantId, refetchInterval: 60_000, retry: false }
+  );
+  const suspiciousCount = suspiciousData?.loanIds?.length ?? 0;
 
   // Onboarding wizardd — show for tenant users who haven't completed setup
   const { data: onboardingStatus, refetch: refetchOnboarding } = trpc.onboarding.getStatus.useQuery(undefined, {
@@ -613,6 +629,7 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
               pendingModificationsCount={pendingModificationsCount}
               openSyndicationRooms={openSyndicationRooms}
               pinnedCount={pinnedCount}
+              suspiciousCount={suspiciousCount}
               collapsed={!!collapsed[group.id]}
               onToggle={() => toggleGroup(group.id)}
               products={myProducts as Record<string, boolean> | undefined}
