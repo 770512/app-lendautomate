@@ -4007,3 +4007,8 @@
 - [ ] Sprint 109: Disable slug save button when slugAvailable === false
 - [ ] Sprint 110: Add "Review" quick-filter chip to Deals toolbar
 - [ ] Sprint 111: Add "Insert" button to Syntax Reference panel examples
+
+## Sprint 112–114
+- [ ] Sprint 112 — Slug collision CONFLICT toast in updateFormMutation.onError
+- [ ] Sprint 113 — Live review-stage count badge inside the Review filter chip in Deals.tsx
+- [ ] Sprint 114 — Cursor-position-aware Insert in DocTemplates template editor

@@ -221,7 +221,12 @@ export default function IntakeFormBuilder() {
   });
   const updateFormMutation = trpc.intakeForms.updateForm.useMutation({
     onSuccess: () => { utils.intakeForms.getForm.invalidate({ formId: formId! }); toast.success("Form updated"); },
-    onError: (e) => toast.error(e.message),
+    // Sprint 112: CONFLICT = slug just taken (race condition); fall back to e.message for all other errors
+    onError: (e) => {
+      if ((e as any)?.data?.code === "CONFLICT" || e.message.includes("CONFLICT"))
+        toast.error("That slug was just taken — please choose another");
+      else toast.error(e.message);
+    },
   });
 
   const { data: submissionsData } = trpc.intakeForms.exportFormSubmissions.useQuery(

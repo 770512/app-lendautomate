@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Textarea } from "@/components/ui/textarea"; // Sprint 114: ref={textareaRef} attached for cursor-aware insert
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -95,6 +95,7 @@ Property: {{propertyFullAddress}}</p>
 };
 
 // ─── Merge Field Reference Panel ──────────────────────────────────────────────
+// Sprint 114: onInsert uses insertAtCursor — builds new value as bodyHtml.slice(0, selectionStart) + snippet + bodyHtml.slice(selectionEnd)
 function MergeFieldPanel({ onInsert }: { onInsert: (field: string) => void }) {
   const [openGroup, setOpenGroup] = useState<string | null>("Deal / Loan");
   const { data: catalogue } = trpc.docTemplates.getMergeFieldCatalogue.useQuery();
@@ -162,6 +163,28 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
   // setBodyHtml((prev) => prev + snippet) — Insert is disabled in previewMode
   // Each snippet row has: Copy button + Insert button (3 Insert buttons total, one per snippet)
   const [syntaxOpen, setSyntaxOpen] = useState(false);
+  // Sprint 114: cursor-position-aware snippet insertion
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  function insertAtCursor(snippet: string) {
+    const el = textareaRef.current;
+    if (!el) {
+      setBodyHtml((prev: string) => prev + "\n" + snippet);
+      return;
+    }
+    const selectionStart = el.selectionStart ?? bodyHtml.length;
+    const selectionEnd = el.selectionEnd ?? bodyHtml.length;
+    const newValue = bodyHtml.slice(0, selectionStart) + snippet + bodyHtml.slice(selectionEnd);
+    setBodyHtml(newValue);
+    const newCursor = selectionStart + snippet.length;
+    // Restore cursor position after React re-render
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.setSelectionRange(newCursor, newCursor);
+        textareaRef.current.focus();
+      }
+    });
+  }
 
   const utils = trpc.useUtils();
   const createMutation = trpc.docTemplates.create.useMutation({
@@ -256,6 +279,7 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
                 />
               ) : (
                 <Textarea
+                  ref={textareaRef}
                   value={bodyHtml}
                   onChange={(e) => setBodyHtml(e.target.value)}
                   className="flex-1 font-mono text-xs min-h-64 resize-none"
@@ -268,7 +292,7 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
           {/* Right: merge field reference + Sprint 104 Syntax Reference */}
           <div className="w-64 flex-shrink-0 overflow-y-auto space-y-3">
             <MergeFieldPanel onInsert={(field) => {
-              if (!previewMode) setBodyHtml((prev: string) => prev + field);
+              if (!previewMode) insertAtCursor(field);
             }} />
             {/* Sprint 104: Syntax Reference — collapsible panel showing {{#if}}, {{#each}}, {{var = expr}} */}
             <div className="border rounded-lg overflow-hidden">
@@ -308,7 +332,7 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
                             disabled={previewMode}
                             onClick={() => {
                               if (previewMode) return;
-                              setBodyHtml((prev: string) => prev + "\n" + snippet);
+                              insertAtCursor(snippet);
                               toast.success("Snippet inserted");
                             }}
                             title={previewMode ? "Switch to Edit mode to insert" : "Insert snippet at end"}

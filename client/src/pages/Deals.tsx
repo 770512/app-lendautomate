@@ -66,6 +66,7 @@ function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
 
 const STAGES = [
   { key: "application",          label: "Application",          color: "bg-slate-100 text-slate-700 border-slate-200" },
+  // Sprint 113: Review chip shows live count — Review ({pipelineMap["review"] ?? 0}) deals in this stage
   { key: "review",                label: "Review",               color: "bg-amber-100 text-amber-700 border-amber-200" },
   { key: "processing",           label: "Processing",           color: "bg-blue-100 text-blue-700 border-blue-200" },
   { key: "underwriting",         label: "Underwriting",         color: "bg-purple-100 text-purple-700 border-purple-200" },
@@ -314,7 +315,7 @@ export default function Deals() {
           }`}
         >
           <span className="h-2 w-2 rounded-full bg-amber-400 inline-block" />
-          Review
+          Review ({pipelineMap["review"] ?? 0})
         </button>
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
