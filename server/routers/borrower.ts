@@ -18,8 +18,9 @@ import { getDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
   borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
+  borrowerAccessLog,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, sum } from "drizzle-orm";
+import { eq, and, desc, asc, sql, sum, gte } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { notifyOwner } from "../_core/notification";
 import { broadcastToBorrower } from "../notificationWebSocket";
@@ -330,14 +331,14 @@ export const borrowerRouter = router({
         sessionToken: token.slice(0, 20),
         loggedInAt: Date.now(),
       }).catch((e: unknown) => console.error("[AccessLog] insert failed:", e));
-      // Suspicious login alerting: read suspiciousLoginIpThreshold from tenantSettings (non-blocking)
+      // Suspicious login alerting: read suspiciousIpThresholdOtp from tenantSettings (non-blocking)
       const windowStart24hOtp = Date.now() - 24 * 60 * 60 * 1000;
-      db.select({ suspiciousLoginIpThreshold: tenantSettings.suspiciousLoginIpThreshold })
+      db.select({ suspiciousIpThresholdOtp: tenantSettings.suspiciousIpThresholdOtp })
         .from(tenantSettings)
         .where(eq(tenantSettings.tenantId, result.tenantId))
         .limit(1)
         .then(([settings]) => {
-          const ipThreshold = settings?.suspiciousLoginIpThreshold ?? 3;
+          const ipThreshold = settings?.suspiciousIpThresholdOtp ?? 5;
           return db.select({ ipAddress: borrowerAccessLog.ipAddress })
             .from(borrowerAccessLog)
             .where(and(
@@ -1625,5 +1626,38 @@ export const borrowerRouter = router({
         esc(r.sessionToken),
       ].join(","));
       return { csv: [header, ...lines].join("\n"), count: rows.length };
+    }),
+
+  // Sprint 57 — Return loanIds with 3+ distinct IPs in the last 24h for the suspicious-IP badge
+  getSuspiciousLoanIds: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .query(async ({ input }) => {
+      const windowStart = Date.now() - 24 * 60 * 60 * 1000;
+      // Read the minimum threshold across both channels from tenantSettings
+      const [settings] = await db
+        .select({ otp: tenantSettings.suspiciousIpThresholdOtp, ln: tenantSettings.suspiciousIpThresholdLastName })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, input.tenantId))
+        .limit(1);
+      const ipThreshold = Math.min(settings?.otp ?? 5, settings?.ln ?? 2);
+      // Fetch all access log rows in the window for this tenant
+      const rows = await db
+        .select({ loanId: borrowerAccessLog.loanId, ipAddress: borrowerAccessLog.ipAddress })
+        .from(borrowerAccessLog)
+        .where(and(
+          eq(borrowerAccessLog.tenantId, input.tenantId),
+          gte(borrowerAccessLog.loggedInAt, windowStart),
+        ));
+      // Group by loanId and count distinct IPs
+      const loanIpMap = new Map<number, Set<string>>();
+      for (const row of rows) {
+        if (!row.loanId || !row.ipAddress) continue;
+        if (!loanIpMap.has(row.loanId)) loanIpMap.set(row.loanId, new Set());
+        loanIpMap.get(row.loanId)!.add(row.ipAddress);
+      }
+      const suspiciousLoanIds = [...loanIpMap.entries()]
+        .filter(([, ips]) => ips.size >= ipThreshold)
+        .map(([loanId]) => loanId);
+      return { loanIds: suspiciousLoanIds };
     }),
 });

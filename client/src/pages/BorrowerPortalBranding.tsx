@@ -128,8 +128,9 @@ export default function BorrowerPortalBranding() {
   const [verifying, setVerifying] = useState(false);
   const [copyDomainDone, setCopyDomainDone] = useState(false);
 
-  // Fraud Detection state
-  const [ipThreshold, setIpThreshold] = useState(3);
+  // Fraud Detection state (per-channel — Sprint 55)
+  const [ipThresholdOtp, setIpThresholdOtp] = useState(5);
+  const [ipThresholdLastName, setIpThresholdLastName] = useState(2);
   const updateFraudSettings = trpc.tenants.updateSettings.useMutation({
     onSuccess: () => toast.success("Fraud detection settings saved."),
     onError: (e) => toast.error(e.message),
@@ -139,8 +140,11 @@ export default function BorrowerPortalBranding() {
     { enabled: !!(user?.tenantId ?? user?.id) }
   );
   useEffect(() => {
-    if (tenantSettingsData?.suspiciousLoginIpThreshold !== undefined) {
-      setIpThreshold(tenantSettingsData.suspiciousLoginIpThreshold);
+    if (tenantSettingsData?.suspiciousIpThresholdOtp !== undefined) {
+      setIpThresholdOtp(tenantSettingsData.suspiciousIpThresholdOtp);
+    }
+    if (tenantSettingsData?.suspiciousIpThresholdLastName !== undefined) {
+      setIpThresholdLastName(tenantSettingsData.suspiciousIpThresholdLastName);
     }
   }, [tenantSettingsData]);
 
@@ -724,24 +728,39 @@ export default function BorrowerPortalBranding() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label className="text-sm">Suspicious IP Threshold</Label>
+                <Label className="text-sm">OTP Channel Threshold (email_otp / sms_otp)</Label>
                 <div className="flex items-center gap-3">
                   <Input
                     type="number"
                     min={1}
                     max={100}
-                    value={ipThreshold}
-                    onChange={(e) => setIpThreshold(Math.max(1, Math.min(100, Number(e.target.value))))}
+                    value={ipThresholdOtp}
+                    onChange={(e) => setIpThresholdOtp(Math.max(1, Math.min(100, Number(e.target.value))))}
                     className="h-9 text-sm w-28"
-                    aria-label="suspicious-login-ip-threshold"
+                    aria-label="suspicious-ip-threshold-otp"
                   />
                   <span className="text-xs text-muted-foreground">distinct IPs within 24 h triggers an admin alert</span>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-sm">Last-Name Channel Threshold (higher risk)</Label>
+                <div className="flex items-center gap-3">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={ipThresholdLastName}
+                    onChange={(e) => setIpThresholdLastName(Math.max(1, Math.min(100, Number(e.target.value))))}
+                    className="h-9 text-sm w-28"
+                    aria-label="suspicious-ip-threshold-last-name"
+                  />
+                  <span className="text-xs text-muted-foreground">last-name logins are higher risk — recommend a lower threshold</span>
                 </div>
               </div>
               <Button
                 size="sm"
                 disabled={updateFraudSettings.isPending}
-                onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousLoginIpThreshold: ipThreshold })}
+                onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousIpThresholdOtp: ipThresholdOtp, suspiciousIpThresholdLastName: ipThresholdLastName })}
               >
                 {updateFraudSettings.isPending ? "Saving…" : "Save Fraud Settings"}
               </Button>

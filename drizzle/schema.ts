@@ -357,8 +357,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   disputeLetterBureauAddress: text("disputeLetterBureauAddress"),
   disputeLetterOpening: text("disputeLetterOpening"),
   disputeLetterClosing: text("disputeLetterClosing"),
-  // Fraud Detection
-  suspiciousLoginIpThreshold: int("suspiciousLoginIpThreshold").default(3).notNull(), // alert when this many distinct IPs log in within 24h
+  // Fraud Detection (per-channel thresholds — Sprint 55)
+  suspiciousIpThresholdOtp: int("suspiciousIpThresholdOtp").default(5).notNull(), // alert threshold for email_otp / sms_otp channels
+  suspiciousIpThresholdLastName: int("suspiciousIpThresholdLastName").default(2).notNull(), // alert threshold for last_name channel (higher risk)
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

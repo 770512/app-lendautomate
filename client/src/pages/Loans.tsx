@@ -14,8 +14,9 @@ import {
 } from "@/components/ui/table";
 import {
   DollarSign, TrendingUp, AlertTriangle, CheckCircle,
-  Search, Eye, FileText, Download, MessageSquare, ChevronDown,
+  Search, Eye, FileText, Download, MessageSquare, ChevronDown, ShieldAlert,
 } from "lucide-react"
+import { useAuth } from "@/_core/hooks/useAuth";
 import { useMemo, useState } from "react";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -127,8 +128,15 @@ export default function Loans() {
     },
   });
 
+  const { user } = useAuth();
   const { data: stats } = trpc.servicing.getStats.useQuery();
   const { data: settingsData } = trpc.tenants.getSettings.useQuery();
+  // Sprint 57 — Suspicious-IP badge: loans with 3+ distinct IPs in 24h
+  const { data: suspiciousData } = trpc.borrower.getSuspiciousLoanIds.useQuery(
+    { tenantId: user?.tenantId ?? user?.id ?? 0 },
+    { enabled: !!(user?.tenantId ?? user?.id), refetchInterval: 5 * 60 * 1000 }
+  );
+  const suspiciousLoanIds = new Set(suspiciousData?.loanIds ?? []);
   const maturityAlertDays = settingsData?.maturityAlertDays ?? 30;
   const { data: maturityCountData } = trpc.servicing.getMaturityCount.useQuery(
     undefined,
@@ -342,6 +350,17 @@ export default function Loans() {
                     <TableCell className="font-mono text-sm font-medium">
                       <span className="flex items-center gap-1.5">
                         {loan.loanNumber}
+                        {/* Sprint 57 — Suspicious-IP badge */}
+                        {suspiciousLoanIds.has(loan.id) && (
+                          <span
+                            title="Suspicious login activity: 3+ distinct IP addresses accessed this loan in the last 24 hours"
+                            aria-label="Suspicious login activity detected"
+                            className="inline-flex items-center gap-0.5 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700"
+                          >
+                            <ShieldAlert className="h-2.5 w-2.5 text-red-600" />
+                            Suspicious
+                          </span>
+                        )}
                         {/* sharedWithTenant badge — shows expiry if sharedUntil is set */}
                         {sharedLoanIds.has(loan.id) && (
                           <DropdownMenu>

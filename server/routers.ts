@@ -743,8 +743,9 @@ const tenantsRouter = router({
       disputeLetterBureauAddress: z.string().max(2000).optional().nullable(),
       disputeLetterOpening: z.string().max(4000).optional().nullable(),
       disputeLetterClosing: z.string().max(2000).optional().nullable(),
-      // Fraud Detection
-      suspiciousLoginIpThreshold: z.number().int().min(1).max(100).optional(),
+      // Fraud Detection (per-channel — Sprint 55)
+      suspiciousIpThresholdOtp: z.number().int().min(1).max(100).optional(),
+      suspiciousIpThresholdLastName: z.number().int().min(1).max(100).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
@@ -781,7 +782,8 @@ const tenantsRouter = router({
         ...(input.modExpiryForbearance !== undefined ? { modExpiryForbearance: input.modExpiryForbearance } : {}),
         ...(input.modExpiryOther !== undefined ? { modExpiryOther: input.modExpiryOther } : {}),
         ...(input.auditLogRetentionDays !== undefined ? { auditLogRetentionDays: input.auditLogRetentionDays } : {}),
-        ...(input.suspiciousLoginIpThreshold !== undefined ? { suspiciousLoginIpThreshold: input.suspiciousLoginIpThreshold } : {}),
+        ...(input.suspiciousIpThresholdOtp !== undefined ? { suspiciousIpThresholdOtp: input.suspiciousIpThresholdOtp } : {}),
+        ...(input.suspiciousIpThresholdLastName !== undefined ? { suspiciousIpThresholdLastName: input.suspiciousIpThresholdLastName } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

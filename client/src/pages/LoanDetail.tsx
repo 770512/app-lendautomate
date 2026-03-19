@@ -85,6 +85,16 @@ type PaymentForm = z.infer<typeof paymentSchema>;
 
 // ─── Access History Card ─────────────────────────────────────────────────────
 
+/** Sprint 56 — Convert ISO-3166-1 alpha-2 country code to flag emoji */
+function countryCodeToFlag(code: string): string {
+  if (!code || code.length !== 2) return "";
+  const chars = code.toUpperCase().split("");
+  return String.fromCodePoint(
+    chars[0].charCodeAt(0) - 65 + 0x1F1E6,
+    chars[1].charCodeAt(0) - 65 + 0x1F1E6,
+  );
+}
+
 function AccessHistoryCard({ loanId }: { loanId: number }) {
   const { data, isLoading } = trpc.borrower.getLoanAccessLog.useQuery(
     { loanId },
@@ -92,18 +102,20 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
   );
   const rows = data?.rows ?? [];
 
-  // IP Geolocation cache (Sprint 54)
-  const [geoCache, setGeoCache] = useState<Map<string, { country: string; city: string }>>(new Map());
+  // IP Geolocation cache (Sprint 54 + Sprint 56 flag emoji)
+  const [geoCache, setGeoCache] = useState<Map<string, { country: string; city: string; countryCode: string }>>(new Map());
   useEffect(() => {
     if (!rows.length) return;
     const uniqueIps = [...new Set(rows.map(r => r.ipAddress).filter(Boolean) as string[])];
     uniqueIps.forEach(ip => {
       if (geoCache.has(ip)) return;
-      fetch(`https://ip-api.com/json/${ip}?fields=country,city,status`)
+      // Skip loopback / private IPs
+      if (ip === "127.0.0.1" || ip === "::1" || ip.startsWith("192.168.") || ip.startsWith("10.") || ip.includes("localhost")) return;
+      fetch(`https://ip-api.com/json/${ip}?fields=country,city,countryCode,status`)
         .then(res => res.json())
         .then(geo => {
           if (geo.status === "success") {
-            setGeoCache(prev => new Map(prev).set(ip, { country: geo.country ?? "Unknown", city: geo.city ?? "Unknown" }));
+            setGeoCache(prev => new Map(prev).set(ip, { country: geo.country ?? "Unknown", city: geo.city ?? "Unknown", countryCode: geo.countryCode ?? "" }));
           }
         })
         .catch(() => {});
@@ -192,7 +204,7 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{r.ipAddress ?? "—"}</TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {geo ? `${geo.city}, ${geo.country}` : "—"}
+                    {geo ? `${countryCodeToFlag(geo.countryCode)} ${geo.city}, ${geo.country}`.trim() : "—"}
                   </TableCell>
                 </TableRow>
                 );

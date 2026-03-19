@@ -85,12 +85,12 @@ export async function borrowerLogin(
 
   // Suspicious login alerting: read threshold dynamically from tenantSettings (non-blocking)
   const windowStart24h = Date.now() - 24 * 60 * 60 * 1000;
-  db.select({ suspiciousLoginIpThreshold: tenantSettings.suspiciousLoginIpThreshold })
+  db.select({ suspiciousIpThresholdLastName: tenantSettings.suspiciousIpThresholdLastName })
     .from(tenantSettings)
     .where(eq(tenantSettings.tenantId, loan.tenantId))
     .limit(1)
     .then(([settings]) => {
-      const ipThreshold = settings?.suspiciousLoginIpThreshold ?? 3;
+      const ipThreshold = settings?.suspiciousIpThresholdLastName ?? 2;
       return db.select({ ipAddress: borrowerAccessLog.ipAddress })
         .from(borrowerAccessLog)
         .where(and(
