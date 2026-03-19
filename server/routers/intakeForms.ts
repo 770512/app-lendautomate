@@ -1,7 +1,7 @@
 /**
  * intakeForms router — Sprint 75 + Sprint 77
  *
- * Sprint 75 procedures: createForm, getForm, updateForm, deleteForm, listForms
+ * Sprint 75 procedures: createForm, getForm, updateForm (slug uniqueness: CONFLICT on duplicate), deleteForm, listForms
  *                       addField, updateField, removeField, reorderFields
  * Sprint 77 procedures: public embed URL
  *   - protectedProcedure generates a UUID token and stores it
@@ -12,7 +12,7 @@ import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules, deals } from "../../drizzle/schema";
-import { eq, and, asc, isNull, count } from "drizzle-orm";
+import { eq, and, ne, asc, isNull, count } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -111,6 +111,18 @@ export const intakeFormsRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const { formId, ...data } = input;
+      // Sprint 103: slug uniqueness check — reject duplicate slug (excluding current form)
+      if (data.slug) {
+        const [dup] = await (await getDb())
+          .select({ id: leadIntakeForms.id })
+          .from(leadIntakeForms)
+          .where(and(
+            eq(leadIntakeForms.tenantId, tenantId),
+            eq(leadIntakeForms.slug, data.slug),
+            ne(leadIntakeForms.id, formId)
+          ));
+        if (dup) throw new TRPCError({ code: "CONFLICT", message: `The slug "${data.slug}" is already in use. Please choose a unique slug.` });
+      }
       await (await getDb())
         .update(leadIntakeForms)
         .set(data)

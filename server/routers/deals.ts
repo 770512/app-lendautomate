@@ -289,6 +289,25 @@ export const dealsRouter = router({
       const result = await getDealById(input.id, tenantId);
       if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
 
+      // Sprint 105: auto-advance stage application → review on first open
+      if (!result.deal.firstOpenedAt && result.deal.stage === "application") {
+        const db = getDb();
+        const { deals: dealsTable, leadActivities } = await import("../../drizzle/schema");
+        await db.update(dealsTable)
+          .set({ firstOpenedAt: new Date(), stage: "review" })
+          .where(and(eq(dealsTable.id, input.id), eq(dealsTable.tenantId, tenantId)));
+        await db.insert(leadActivities).values({
+          leadId: result.deal.leadId ?? 0,
+          tenantId,
+          userId: (ctx.user as any).id,
+          eventType: "stage_change",
+          description: "Deal stage auto-advanced from application to review on first open",
+          createdAt: new Date(),
+        });
+        result.deal.firstOpenedAt = new Date();
+        result.deal.stage = "review";
+      }
+
       const [conditions, documents, timeline, notes] = await Promise.all([
         listDealConditions(input.id, tenantId),
         listDealDocuments(input.id, tenantId),

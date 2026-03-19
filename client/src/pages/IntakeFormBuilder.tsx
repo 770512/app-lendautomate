@@ -20,7 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   GripVertical, Plus, Trash2,
   Type, Mail, Phone, Hash, List, AlignLeft, CheckSquare, Calendar,
-  Link2, Copy, Check, Download, Eye, Paperclip,
+  Link2, Copy, Check, Download, Eye, Paperclip, Pencil, X as XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -171,6 +171,9 @@ export default function IntakeFormBuilder() {
   const [scheduleCadence, setScheduleCadence] = useState<"daily" | "weekly">("weekly");
   // Sprint 96: pauseUntil date state
   const [pauseUntilDate, setPauseUntilDate] = useState<string>("");
+  // Sprint 103: slug editor state
+  const [editSlug, setEditSlug] = useState(false);
+  const [slugInput, setSlugInput] = useState("");
 
   const utils = trpc.useUtils();
 
@@ -318,7 +321,33 @@ export default function IntakeFormBuilder() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold">{formData.title}</h1>
-          <p className="text-sm text-muted-foreground font-mono">/apply/{formData.slug}</p>
+          {/* Sprint 103: Inline slug editor with Pencil icon — a-z0-9- pattern enforced */}
+          {editSlug ? (
+            <div className="flex items-center gap-2 mt-1">
+              <span className="text-sm text-muted-foreground">/apply/</span>
+              <Input
+                value={slugInput}
+                onChange={(e) => setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                className="h-7 text-xs font-mono w-48"
+                placeholder="my-form-slug"
+                pattern="[a-z0-9-]+"
+              />
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => {
+                if (!slugInput.match(/^[a-z0-9-]+$/)) { toast.error("Slug must be lowercase letters, numbers, and hyphens only"); return; }
+                updateFormMutation.mutate({ formId: formId!, slug: slugInput }, {
+                  onSuccess: () => setEditSlug(false),
+                });
+              }}><Check className="h-3.5 w-3.5" /></Button>
+              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditSlug(false)}><XIcon className="h-3.5 w-3.5" /></Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1 mt-1">
+              <p className="text-sm text-muted-foreground font-mono">/apply/{formData.slug}</p>
+              <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => { setSlugInput(formData.slug ?? ""); setEditSlug(true); }}>
+                <Pencil className="h-3 w-3" />
+              </Button>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <Button variant="outline" size="sm" onClick={handleExportCsv} className="gap-1.5">

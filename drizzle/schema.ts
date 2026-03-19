@@ -574,10 +574,13 @@ export const deals = mysqlTable("deals", {
   constructionBudget: decimal("constructionBudget", { precision: 15, scale: 2 }),
   numberOfDraws: int("numberOfDraws"),
   rehabBudget: decimal("rehabBudget", { precision: 15, scale: 2 }),
+  // Sprint 105: track first open for auto-stage progression (application → review)
+  firstOpenedAt: timestamp("firstOpenedAt"),
 
   // Pipeline Stage & Status
   stage: mysqlEnum("stage", [
     "application",
+    "review",
     "processing",
     "underwriting",
     "approved",
@@ -588,7 +591,6 @@ export const deals = mysqlTable("deals", {
     "withdrawn",
     "declined"
   ]).default("application").notNull(),
-
   // Assignment
   assignedLO: int("assignedLO").references(() => users.id),   // Loan Officer
   assignedUW: int("assignedUW").references(() => users.id),   // Underwriter
@@ -613,7 +615,6 @@ export const deals = mysqlTable("deals", {
   eligibilityFailures: json("eligibilityFailures").$type<Array<{ field: string; rule: string; value: string; limit: string }>>(),
   // Compliance
   compliancePack: varchar("compliancePack", { length: 50 }),
-
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

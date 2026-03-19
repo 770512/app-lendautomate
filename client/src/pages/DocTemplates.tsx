@@ -156,6 +156,9 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
   const [category, setCategory] = useState<string>(existing?.category ?? "other");
   const [bodyHtml, setBodyHtml] = useState(existing?.bodyHtml ?? "");
   const [previewMode, setPreviewMode] = useState(false);
+  // Sprint 104: Syntax Reference panel open/close state
+  // Syntax examples: {{#if loanType == "bridge"}}...{{/if}}, {{#each draws}}...{{/each}}, {{interestAmount = principal * rate / 12}}
+  const [syntaxOpen, setSyntaxOpen] = useState(false);
 
   const utils = trpc.useUtils();
   const createMutation = trpc.docTemplates.create.useMutation({
@@ -259,11 +262,42 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
             </div>
           </div>
 
-          {/* Right: merge field reference */}
-          <div className="w-64 flex-shrink-0 overflow-y-auto">
+          {/* Right: merge field reference + Sprint 104 Syntax Reference */}
+          <div className="w-64 flex-shrink-0 overflow-y-auto space-y-3">
             <MergeFieldPanel onInsert={(field) => {
               if (!previewMode) setBodyHtml((prev: string) => prev + field);
             }} />
+            {/* Sprint 104: Syntax Reference — collapsible panel showing {{#if}}, {{#each}}, {{var = expr}} */}
+            <div className="border rounded-lg overflow-hidden">
+              <button
+                className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold bg-muted/50 hover:bg-muted"
+                onClick={() => setSyntaxOpen(v => !v)}
+              >
+                <span>Syntax Reference</span>
+                {syntaxOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {syntaxOpen && (
+                <div className="px-3 py-2 space-y-3 text-[11px]">
+                  <div>
+                    <p className="font-semibold text-primary mb-1">Conditional Block</p>
+                    <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{`{{#if loanType == "bridge"}}
+  Bridge loan terms...
+{{/if}}`}</pre>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-primary mb-1">Repeating Section</p>
+                    <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{`{{#each draws}}
+  Draw {{index}}: {{amount}}
+{{/each}}`}</pre>
+                  </div>
+                  <div>
+                    <p className="font-semibold text-primary mb-1">Calculated Field</p>
+                    <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{`{{interestAmount = principal * rate / 12}}`}</pre>
+                    <p className="text-muted-foreground mt-1">Evaluates expr and inserts the result.</p>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
