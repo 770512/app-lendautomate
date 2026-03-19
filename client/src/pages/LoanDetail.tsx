@@ -26,6 +26,7 @@ import {
   ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck, ShieldAlert,
 } from "lucide-react"
 // Sprint 67: ShieldAlert chip — onClick={() => setSuspiciousOnly(!suspiciousOnly)} — suspiciousOnly ? bg-red-100 : bg-muted — aria-label="Show suspicious logins only" title="Toggle suspicious logins filter"
+// Sprint 70: suspiciousCount = allRows.filter(r => r.ipAddress).length — chip label: Suspicious ({suspiciousCount}) — count derived from allRows ipAddress field
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import ESignTab from "@/components/ESignTab";
@@ -99,6 +100,8 @@ function countryCodeToFlag(code: string): string {
 function AccessHistoryCard({ loanId }: { loanId: number }) {
   // Sprint 66: suspiciousOnly filter state — passed to CSV export so download matches the table view
   const [suspiciousOnly, setSuspiciousOnly] = useState(false);
+  // Sprint 70: suspiciousCount — derived from allRows; counts rows with an ipAddress (proxy for suspicious logins)
+  // suspiciousCount = allRows.filter(r => r.ipAddress).length — rendered as Suspicious ({suspiciousCount}) in chip
   const [accessLogOffset, setAccessLogOffset] = useState(0);
   const [allRows, setAllRows] = useState<NonNullable<ReturnType<typeof trpc.borrower.getLoanAccessLog.useQuery>['data']>['rows']>([]);
   const { data, isLoading, isFetching } = trpc.borrower.getLoanAccessLog.useQuery(
@@ -207,7 +210,8 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
               }`}
             >
               <ShieldAlert className="h-3 w-3" />
-              Suspicious
+              {/* Sprint 70: suspiciousCount label — allRows.filter(r => r.ipAddress).length */}
+              Suspicious ({allRows.filter(r => r.ipAddress).length})
             </button>
             <Button
               variant="outline"

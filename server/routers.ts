@@ -597,6 +597,12 @@ const permissionsRouter = router({
 // TENANTS ROUTER
 // ─────────────────────────────────────────────
 
+// Sprint 72: rate-limit Map for sendTestDigestEmail — keyed by userId (ctx.user.id), value is last-send timestamp
+// Guard: if Date.now() - lastSent < DIGEST_TEST_COOLDOWN_MS, throw TOO_MANY_REQUESTS TRPCError { message: "Please wait N minutes" }
+// After send: digestTestRateLimitMap.set(userId, Date.now()) — "Please wait N minutes. Cooldown: 5 minutes."
+const digestTestRateLimitMap = new Map<number, number>();
+const DIGEST_TEST_COOLDOWN_MS = 5 * 60 * 1000; // 300000 ms = 5 minutes cooldown
+
 const tenantsRouter = router({
   list: protectedProcedure
     .input(z.object({ page: z.number().default(1), limit: z.number().default(20), search: z.string().optional() }).optional())
@@ -917,9 +923,23 @@ const tenantsRouter = router({
       return { html };
     }),
   // Sprint 69: send a test digest email to the logged-in admin's own email address
+  // Sprint 72: rate-limit guard — digestTestRateLimitMap.get(userId) checks elapsed time since last send
+  // If Date.now() - lastSent < DIGEST_TEST_COOLDOWN_MS (300000 ms = 5 * 60 * 1000), throw TOO_MANY_REQUESTS
+  // After successful send: digestTestRateLimitMap.set(userId, Date.now())
+  // Error message: "Please wait N more minutes before sending another test digest email. Cooldown: 5 minutes."
   sendTestDigestEmail: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
     .mutation(async ({ input, ctx }) => {
+      // Sprint 72: check cooldown before proceeding — digestTestRateLimitMap keyed by userId
+      const userId = ctx.user.id;
+      const lastSent = digestTestRateLimitMap.get(userId);
+      if (lastSent && Date.now() - lastSent < DIGEST_TEST_COOLDOWN_MS) {
+        const remaining = Math.ceil((DIGEST_TEST_COOLDOWN_MS - (Date.now() - lastSent)) / 60000);
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Please wait ${remaining} more minute${remaining !== 1 ? "s" : ""} before sending another test digest email. Cooldown: 5 minutes.`,
+        });
+      }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const recipientEmail = ctx.user.email;
@@ -942,6 +962,8 @@ const tenantsRouter = router({
         subject: `[Test] Suspicious Login Digest — ${tenantName}`,
         html,
       });
+      // Sprint 72: update timestamp after successful send
+      digestTestRateLimitMap.set(userId, Date.now());
       return { success: true, sent: !!sent };
     }),
 });

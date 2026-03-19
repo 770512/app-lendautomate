@@ -232,7 +232,9 @@ function SidebarGroup({
             const active = isItemActive(item.href, location);
             const isSubItem = item.href.split("/").length > 2;
                 const isDelinquent = item.href === "/loans/delinquent";
+                // Sprint 71: isDelinquent badge — TooltipProvider>Tooltip>TooltipTrigger>span{delinquentCount}>TooltipContent: "{delinquentCount} delinquent loans overdue"
                 const isMaturingSoon = item.href === "/loans/maturing";
+                // Sprint 71: isMaturingSoon badge — TooltipProvider>Tooltip>TooltipTrigger>span{maturityCount}>TooltipContent: "{maturityCount} loans maturing within 30 days"
                 const isLoans = item.href === "/loans";
                 const isDeals = item.href === "/deals";
                 const isDealsActionable = item.href === "/deals";
@@ -259,11 +261,20 @@ function SidebarGroup({
                   >
                     <item.icon className={`flex-shrink-0 ${isSubItem ? "w-3.5 h-3.5" : "w-4 h-4"}`} />
                     <span className="flex-1 text-left">{item.label}</span>
-                    {/* Red badge: delinquent loans */}
+                    {/* Red badge: delinquent loans — Sprint 71 Tooltip wraps delinquentCount badge for consistent hover context */}
                     {isDelinquent && delinquentCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
-                        {delinquentCount > 99 ? "99+" : delinquentCount}
-                      </span>
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
+                              {delinquentCount > 99 ? "99+" : delinquentCount}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            <p>{delinquentCount} delinquent loan{delinquentCount !== 1 ? "s" : ""} overdue</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     )}
                     {/* Red badge: suspicious logins in last 24h — shown on Loans link (Sprint 64 + Sprint 68 Tooltip) */}
                     {isLoans && suspiciousCount > 0 && (
@@ -280,11 +291,20 @@ function SidebarGroup({
                         </Tooltip>
                       </TooltipProvider>
                     )}
-                    {/* Amber badge: loans maturing in 30 days — shown on both Loans and Maturing Soon links */}
+                    {/* Amber badge: loans maturing in 30 days — Sprint 71 Tooltip wraps maturityCount badge; isMaturingSoon and isLoans both show it */}
                     {(isLoans || isMaturingSoon) && maturityCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
-                        {maturityCount > 99 ? "99+" : maturityCount}
-                      </span>
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white leading-none">
+                              {maturityCount > 99 ? "99+" : maturityCount}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            <p>{maturityCount} loan{maturityCount !== 1 ? "s" : ""} maturing within 30 days</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     )}
                     {/* Blue badge: pending deals awaiting action */}
                     {isDeals && pendingDealsCount > 0 && (
