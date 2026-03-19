@@ -45,6 +45,7 @@ const LoanModifications = lazy(() => import("./pages/LoanModifications"));
 const SyndicationRooms = lazy(() => import("./pages/SyndicationRooms"));
 const SyndicationRoomDetail = lazy(() => import("./pages/SyndicationRoomDetail"));
 const NativeEnvelopes = lazy(() => import("./pages/NativeEnvelopes"));
+const IntakeFormBuilder = lazy(() => import("./pages/IntakeFormBuilder"));
 const NativeEnvelopesList = lazy(() => import("./pages/NativeEnvelopesList"));
 const NativeEnvelopeDetail = lazy(() => import("./pages/NativeEnvelopeDetail"));
 const CreateEnvelopePage = lazy(() => import("./pages/CreateEnvelopePage"));
@@ -212,6 +213,8 @@ function Router() {
       <Route path="/investor/login" component={InvestorLogin} />
       <Route path="/investor/portal" component={InvestorPortalDashboard} />
       <Route path="/investor" component={InvestorLogin} />
+      <Route path="/intake-forms/:formId" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
+      <Route path="/intake-forms" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />
       <Route path="/borrower-portal-branding" component={() => <ProtectedRoute component={BorrowerPortalBranding} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-access-log" component={() => <ProtectedRoute component={BorrowerAccessLog} skeleton={<TableSkeleton />} />} />

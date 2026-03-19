@@ -29,6 +29,7 @@ import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
 import { nativeEsignRouter } from "./routers/nativeEsign";
+import { intakeFormsRouter } from "./routers/intakeForms";
 import { drawsRouter } from "./routers/draws";
 import { superAdminRouter } from "./routers/superAdmin";
 import { emailDeliveryRouter } from "./routers/emailDelivery";
@@ -1350,6 +1351,7 @@ export const appRouter = router({
   integrations: integrationsRouter,
   esign: esignRouter,
   nativeEsign: nativeEsignRouter,
+  intakeForms: intakeFormsRouter,
   creditBureau: creditBureauRouter,
   docTemplates: docTemplatesRouter,
   taxForms: taxFormsRouter,

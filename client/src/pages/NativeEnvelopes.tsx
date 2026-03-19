@@ -1,16 +1,31 @@
 /**
- * NativeEnvelopes.tsx — Sprint 73
+ * NativeEnvelopes.tsx — Sprint 73 + Sprint 74
  *
  * Unified hub page for the /native-esign route.
- * Shows 4 stat cards (Total, Draft, Pending, Completed + completionRate),
- * a "New Envelope" CTA, and embeds the full NativeEnvelopesList table below.
+ * Sprint 73: 4 stat cards (Total, Draft, Pending, Completed + completionRate),
+ *            "New Envelope" CTA, embedded NativeEnvelopesList table.
+ * Sprint 74: statusFilter useState default='all' — 5 chips (All/Draft/Pending/Completed/Voided).
+ *            Active chip: ring-2 bg-primary. statusFilter prop passed to
+ *            NativeEnvelopesList so the table pre-filters to the selected status.
  */
+import { useState } from "react";
 import { Link } from "wouter";
-import { PenLine, FileText, Clock, CheckCircle2, Plus } from "lucide-react";
+import { PenLine, FileText, Clock, CheckCircle2, Plus, Ban } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import NativeEnvelopesList from "./NativeEnvelopesList";
+
+// ── Status chip definitions ────────────────────────────────────────────────────
+const STATUS_CHIPS = [
+  { value: "all",       label: "All" },
+  { value: "draft",     label: "Draft" },
+  { value: "pending",   label: "Pending" },
+  { value: "completed", label: "Completed" },
+  { value: "voided",    label: "Voided" },
+] as const;
+
+type StatusChipValue = typeof STATUS_CHIPS[number]["value"];
 
 // ─── Stat card config ─────────────────────────────────────────────────────────
 interface StatCard {
@@ -22,6 +37,11 @@ interface StatCard {
 }
 
 export default function NativeEnvelopes() {
+  // Sprint 74: statusFilter state (useState) — default "all"; passed to NativeEnvelopesList
+  // Active chip: statusFilter === "all" | "draft" | "pending" | "completed" | "voided"
+  // → ring-2 ring-primary/30 bg-primary border-primary
+  const [statusFilter, setStatusFilter] = useState<StatusChipValue>("all");
+
   // getEnvelopeStats — aggregate counts for the hub cards
   const { data: stats, isLoading: statsLoading } = trpc.nativeEsign.getEnvelopeStats.useQuery();
 
@@ -102,8 +122,31 @@ export default function NativeEnvelopes() {
         })}
       </div>
 
-      {/* ── Envelope list ──────────────────────────────────────────────────── */}
-      <NativeEnvelopesList />
+      {/* ── Status filter chips ────────────────────────────────────────────── */}
+      {/* Sprint 74: clicking a chip sets statusFilter and pre-filters the list */}
+      <div className="flex flex-wrap gap-2">
+        {STATUS_CHIPS.map((chip) => {
+          const isActive = statusFilter === chip.value;
+          return (
+            <button
+              key={chip.value}
+              onClick={() => setStatusFilter(chip.value)}
+              className={[
+                "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium border transition-colors",
+                isActive
+                  ? "bg-primary text-primary-foreground border-primary ring-2 ring-primary/30"
+                  : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground",
+              ].join(" ")}
+            >
+              {chip.value === "voided" && <Ban className="h-3 w-3" />}
+              {chip.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ── Envelope list — receives statusFilter prop ──────────────────────── */}
+      <NativeEnvelopesList statusFilter={statusFilter} />
     </div>
   );
 }

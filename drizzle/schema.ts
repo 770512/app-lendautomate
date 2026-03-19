@@ -4268,3 +4268,50 @@ export const payrollWebhookSecrets = mysqlTable("payroll_webhook_secrets", {
 ]);
 export type PayrollWebhookSecret = typeof payrollWebhookSecrets.$inferSelect;
 export type InsertPayrollWebhookSecret = typeof payrollWebhookSecrets.$inferInsert;
+
+// ── Lead Intake Forms ───────────────────────────────────────────────────────
+// Sprint 75: Configurable application intake form builder.
+// Lenders can create branded forms that feed directly into the Leads pipeline.
+export const leadIntakeForms = mysqlTable("lead_intake_forms", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  title: varchar("title", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull(),
+  description: text("description"),
+  isPublished: boolean("isPublished").default(false).notNull(),
+  submitButtonLabel: varchar("submitButtonLabel", { length: 100 }).default("Submit Application"),
+  successMessage: text("successMessage"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_lif_tenantId").on(t.tenantId),
+  uniqueIndex("uq_lif_tenant_slug").on(t.tenantId, t.slug),
+]);
+export type LeadIntakeForm = typeof leadIntakeForms.$inferSelect;
+export type InsertLeadIntakeForm = typeof leadIntakeForms.$inferInsert;
+
+// ── Lead Intake Form Fields ─────────────────────────────────────────────────
+// Each row represents one field in a lead_intake_forms form.
+// fieldType drives the rendered input; options is a JSON array for select/radio.
+export const leadIntakeFormFields = mysqlTable("lead_intake_form_fields", {
+  id: int("id").autoincrement().primaryKey(),
+  formId: int("formId").notNull().references(() => leadIntakeForms.id, { onDelete: "cascade" }),
+  fieldType: mysqlEnum("fieldType", [
+    "text", "email", "phone", "number",
+    "select", "textarea", "checkbox", "date",
+  ]).notNull(),
+  label: varchar("label", { length: 255 }).notNull(),
+  placeholder: varchar("placeholder", { length: 255 }),
+  helpText: varchar("helpText", { length: 500 }),
+  required: boolean("required").default(false).notNull(),
+  options: text("options"), // JSON array of strings for select/radio
+  sortOrder: int("sortOrder").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_liff_formId").on(t.formId),
+  index("idx_liff_sortOrder").on(t.sortOrder),
+]);
+export type LeadIntakeFormField = typeof leadIntakeFormFields.$inferSelect;
+export type InsertLeadIntakeFormField = typeof leadIntakeFormFields.$inferInsert;

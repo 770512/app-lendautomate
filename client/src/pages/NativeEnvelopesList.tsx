@@ -41,6 +41,7 @@ import {
   Filter,
   ChevronDown,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 
 const PAGE_SIZE = 25;
@@ -62,14 +63,37 @@ type EnvelopeRow = {
   title: string;
   status: string;
   createdAt: Date | string | number;
+  // Sprint 76: expiresAt used to compute days-until-expiry for the amber countdown badge
+  // Rendered as: <Badge variant="outline" className="amber">Expires in N days</Badge> inside <TableCell>
+  // Displayed below env.title in the title cell when daysLeft <= 7
+  expiresAt?: Date | string | number | null;
   signerCount?: number;
   signedCount?: number;
   [key: string]: unknown;
 };
 
-export default function NativeEnvelopesList() {
+/** Sprint 76: Returns days until expiresAt, or null if not applicable.
+ * Shows amber badge when daysLeft <= 7 and status is not completed/voided/expired.
+ */
+function getDaysUntilExpiry(env: EnvelopeRow): number | null {
+  if (!env.expiresAt) return null;
+  if (["completed", "voided", "expired"].includes(env.status)) return null;
+  const now = Date.now();
+  const exp = new Date(env.expiresAt as string | number | Date).getTime();
+  const diffDays = Math.ceil((exp - now) / (1000 * 60 * 60 * 24));
+  if (diffDays > 7 || diffDays < 0) return null;
+  return diffDays;
+}
+
+interface NativeEnvelopesListProps {
+  /** Sprint 74: pre-filter by status passed from NativeEnvelopes hub page */
+  statusFilter?: string;
+}
+
+export default function NativeEnvelopesList({ statusFilter: initialStatusFilter = "all" }: NativeEnvelopesListProps) {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  // Sprint 74: initialise statusFilter from prop so hub chips pre-filter the table
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatusFilter);
   const [signerEmail, setSignerEmail] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -336,14 +360,27 @@ export default function NativeEnvelopesList() {
                 <TableBody>
                   {displayEnvelopes.map((env) => {
                     const cfg = STATUS_CONFIG[env.status] ?? STATUS_CONFIG.draft;
+                    // Sprint 76: compute daysLeft for amber expiry badge (only when <= 7 days)
+                    const daysLeft = getDaysUntilExpiry(env);
                     return (
                       <TableRow key={env.id} className="hover:bg-muted/30">
                         <TableCell>
-                          <Link href={`/native-esign/${env.id}`}>
-                            <span className="font-medium hover:text-primary cursor-pointer">
-                              {env.title}
-                            </span>
-                          </Link>
+                          <div className="flex flex-col gap-1">
+                            <Link href={`/native-esign/${env.id}`}>
+                              <span className="font-medium hover:text-primary cursor-pointer">
+                                {env.title}
+                              </span>
+                            </Link>
+                            {daysLeft !== null && (
+                              <Badge
+                                variant="outline"
+                                className="w-fit gap-1 text-xs border-amber-300 bg-amber-50 text-amber-700"
+                              >
+                                <AlertCircle className="w-3 h-3" />
+                                Expires in {daysLeft} {daysLeft === 1 ? "day" : "days"}
+                              </Badge>
+                            )}
+                          </div>
                         </TableCell>
                         <TableCell>
                           <Badge
