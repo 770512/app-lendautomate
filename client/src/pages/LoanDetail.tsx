@@ -83,6 +83,74 @@ const paymentSchema = z.object({
 });
 type PaymentForm = z.infer<typeof paymentSchema>;
 
+// ─── Access History Card ─────────────────────────────────────────────────────
+
+function AccessHistoryCard({ loanId }: { loanId: number }) {
+  const { data, isLoading } = trpc.borrower.getLoanAccessLog.useQuery(
+    { loanId },
+    { enabled: loanId > 0 }
+  );
+  const rows = data?.rows ?? [];
+
+  const channelLabel: Record<string, string> = {
+    email_otp: "Email OTP",
+    sms_otp: "SMS OTP",
+    last_name: "Last Name",
+  };
+  const channelColor: Record<string, string> = {
+    email_otp: "bg-blue-100 text-blue-800",
+    sms_otp: "bg-purple-100 text-purple-800",
+    last_name: "bg-slate-100 text-slate-700",
+  };
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <CardTitle className="text-base flex items-center gap-2">
+          <Clock className="h-4 w-4 text-muted-foreground" />
+          Access History
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-8 w-full" />)}</div>
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No portal logins recorded for this loan.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Login Time</TableHead>
+                <TableHead>Borrower Email</TableHead>
+                <TableHead>Borrower Name</TableHead>
+                <TableHead>Channel</TableHead>
+                <TableHead>IP Address</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                    {new Date(r.loggedInAt).toLocaleString()}
+                  </TableCell>
+                  <TableCell className="text-sm">{r.borrowerEmail}</TableCell>
+                  <TableCell className="text-sm">{r.borrowerName ?? "—"}</TableCell>
+                  <TableCell>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${channelColor[r.method] ?? "bg-gray-100 text-gray-700"}`}>
+                      {channelLabel[r.method] ?? r.method}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">{r.ipAddress ?? "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export default function LoanDetail() {
@@ -1027,6 +1095,7 @@ export default function LoanDetail() {
         </TabsContent>
         <TabsContent value="borrower-portal">
           <BorrowerPortalTab loanId={loanId} />
+          <AccessHistoryCard loanId={loanId} />
         </TabsContent>
 
         {/* Tax Summary Tab */}

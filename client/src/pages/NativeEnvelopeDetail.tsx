@@ -69,6 +69,23 @@ function OtpEventsSection({
     { envelopeId },
     { enabled: envelopeId > 0 }
   );
+  const { data: csvData, isFetching: csvLoading, refetch: fetchCsv } = trpc.nativeEsign.getOtpEventsCsv.useQuery(
+    { envelopeId },
+    { enabled: false }
+  );
+
+  function handleDownloadCsv() {
+    fetchCsv().then(({ data }) => {
+      if (!data?.csv) return;
+      const blob = new Blob([data.csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `otp-events-envelope-${envelopeId}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
 
   return (
     <Card>
@@ -108,6 +125,17 @@ function OtpEventsSection({
 
           {/* ── OTP Events tab ── */}
           <TabsContent value="otp-events" className="mt-0">
+            <div className="flex justify-end mb-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-xs h-7"
+                onClick={handleDownloadCsv}
+                disabled={csvLoading}
+              >
+                {csvLoading ? "Exporting…" : "Download CSV"}
+              </Button>
+            </div>
             {otpLoading ? (
               <p className="text-xs text-muted-foreground">Loading OTP events…</p>
             ) : !otpEvents || otpEvents.length === 0 ? (

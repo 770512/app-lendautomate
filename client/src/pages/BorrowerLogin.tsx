@@ -359,13 +359,28 @@ export default function BorrowerLogin() {
                           ? "Verifying..."
                           : "Verify & Sign In"}
                     </Button>
+                    {resendCountdown > 0 && (
+                      <div className="w-full space-y-1">
+                        <div className="w-full h-1 rounded-full bg-slate-700 overflow-hidden">
+                          <div
+                            role="progressbar"
+                            aria-valuenow={resendCountdown}
+                            aria-valuemin={0}
+                            aria-valuemax={60}
+                            className="h-1 rounded-full bg-primary transition-all duration-1000 ease-linear"
+                            style={{ width: `${(resendCountdown / 60) * 100}%` }}
+                          />
+                        </div>
+                        <p className="text-xs text-slate-500 text-center">{resendCountdown}s until resend is available</p>
+                      </div>
+                    )}
                     <button
                       type="button"
                       className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-500"
                       disabled={resendCountdown > 0}
                       onClick={() => { setOtpSent(false); setOtpCode(""); setLockedUntilMs(null); }}
                     >
-                      {resendCountdown > 0 ? `Resend available in ${resendCountdown}s` : "← Use a different email or resend code"}
+                      {resendCountdown > 0 ? "" : "← Use a different email or resend code"}
                     </button>
                   </form>
                 )}
@@ -427,13 +442,28 @@ export default function BorrowerLogin() {
                             ? "Verifying..."
                             : "Verify & Sign In"}
                       </Button>
+                      {resendCountdown > 0 && (
+                        <div className="w-full space-y-1">
+                          <div className="w-full h-1 rounded-full bg-slate-700 overflow-hidden">
+                            <div
+                              role="progressbar"
+                              aria-valuenow={resendCountdown}
+                              aria-valuemin={0}
+                              aria-valuemax={60}
+                              className="h-1 rounded-full bg-primary transition-all duration-1000 ease-linear"
+                              style={{ width: `${(resendCountdown / 60) * 100}%` }}
+                            />
+                          </div>
+                          <p className="text-xs text-slate-500 text-center">{resendCountdown}s until resend is available</p>
+                        </div>
+                      )}
                       <button
                         type="button"
                         className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-500"
                         disabled={resendCountdown > 0}
                         onClick={() => { setSmsSent(false); setSmsCode(""); setLockedUntilMs(null); }}
                       >
-                        {resendCountdown > 0 ? `Resend available in ${resendCountdown}s` : "← Resend code or use a different email"}
+                        {resendCountdown > 0 ? "" : "← Resend code or use a different email"}
                       </button>
                     </form>
                   )}

@@ -1,0 +1,1 @@
+ALTER TABLE `borrower_access_log` MODIFY COLUMN `method` enum('email_otp','sms_otp','last_name') NOT NULL DEFAULT 'email_otp';

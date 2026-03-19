@@ -3034,7 +3034,7 @@ export const borrowerAccessLog = mysqlTable("borrower_access_log", {
   loanNumber: varchar("loanNumber", { length: 50 }),
   borrowerEmail: varchar("borrowerEmail", { length: 320 }).notNull(),
   borrowerName: varchar("borrowerName", { length: 300 }),
-  method: mysqlEnum("method", ["email_otp", "sms_otp"]).notNull().default("email_otp"),
+  method: mysqlEnum("method", ["email_otp", "sms_otp", "last_name"]).notNull().default("email_otp"),
   ipAddress: varchar("ipAddress", { length: 45 }),
   userAgent: varchar("userAgent", { length: 500 }),
   sessionToken: varchar("sessionToken", { length: 120 }),

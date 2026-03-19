@@ -1217,6 +1217,30 @@ export const borrowerRouter = router({
       return { csv: [header, ...lines].join("\n"), count: rows.length };
     }),
 
+  // ── Per-loan access log (for Loan Detail Access History card) ───────────────
+  getLoanAccessLog: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      limit: z.number().int().min(1).max(200).default(50),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { rows: [] };
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { borrowerAccessLog } = await import("../../drizzle/schema");
+      const { and: andFn, eq: eqFn, desc: descFn } = await import("drizzle-orm");
+      const rows = await db
+        .select()
+        .from(borrowerAccessLog)
+        .where(andFn(
+          eqFn(borrowerAccessLog.tenantId, tenantId),
+          eqFn(borrowerAccessLog.loanId, input.loanId),
+        ))
+        .orderBy(descFn(borrowerAccessLog.loggedInAt))
+        .limit(input.limit);
+      return { rows };
+    }),
+
   // ── Twilio / SMS OTP Settings ───────────────────────────────────────────────
   updateTwilioSettings: protectedProcedure
     .input(z.object({

@@ -7,6 +7,7 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "./db";
 import {
   borrowerSessions,
+  borrowerAccessLog,
   loans,
   loanSchedule,
   paymentTransactions,
@@ -54,6 +55,31 @@ export async function borrowerLogin(
     token,
     expiresAt,
   });
+
+  // Fetch loan meta for access log (non-critical)
+  const [loanMeta] = await db
+    .select({
+      loanNumber: loans.loanNumber,
+      firstName: loans.borrowerFirstName,
+      lastName: loans.borrowerLastName,
+      email: loans.borrowerEmail,
+    })
+    .from(loans)
+    .where(eq(loans.id, loan.id))
+    .limit(1)
+    .catch(() => [null]);
+
+  // Write access log entry (non-blocking, last_name channel)
+  db.insert(borrowerAccessLog).values({
+    tenantId: loan.tenantId,
+    loanId: loan.id,
+    loanNumber: loanMeta?.loanNumber ?? null,
+    borrowerEmail: loanMeta?.email ?? "unknown",
+    borrowerName: loanMeta ? `${loanMeta.firstName ?? ""} ${loanMeta.lastName ?? ""}`.trim() : null,
+    method: "last_name",
+    sessionToken: token.slice(0, 20),
+    loggedInAt: Date.now(),
+  }).catch((e: unknown) => console.error("[AccessLog] last_name insert failed:", e));
 
   return token;
 }

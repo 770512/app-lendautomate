@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `borrower_access_log` MODIFY COLUMN `method` enum('email_otp','sms_otp','last_name') NOT NULL DEFAULT 'email_otp';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `borrower_access_log` MODIFY COLUMN `method` enum('email_otp','sms_otp','last_name') NOT NULL DEFAULT 'email_otp';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1704
+}
