@@ -460,25 +460,54 @@ export default function LeadDetail() {
                         <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-amber-500/15 text-amber-600">Unreviewed</span>
                       )}
                     </div>
-                    {/* Field answers table */}
-                    <div className="border rounded-lg overflow-hidden">
-                      <table className="w-full text-sm">
-                        <thead className="bg-muted/40">
-                          <tr>
-                            <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Field</th>
-                            <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Answer</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {Object.entries((selectedSubmission.fieldAnswers ?? selectedSubmission.answers) ?? {}).map(([fieldId, value]) => (
-                            <tr key={fieldId} className="border-t">
-                              <td className="px-3 py-2 text-muted-foreground align-top">{fieldId}</td>
-                              <td className="px-3 py-2 font-medium break-words">{String(value)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                    {/* Sprint 92: Field answer diff table — Field | Submitted | Current */}
+                    {(() => {
+                      // diffMap: maps common intake field IDs to lead object keys
+                      const diffMap: Record<string, keyof typeof lead> = {
+                        email: "email",
+                        borrower_email: "email",
+                        phone: "phone",
+                        borrower_phone: "phone",
+                        firstName: "firstName",
+                        first_name: "firstName",
+                        lastName: "lastName",
+                        last_name: "lastName",
+                        propertyAddress: "propertyAddress",
+                        property_address: "propertyAddress",
+                      };
+                      const answers = (selectedSubmission.fieldAnswers ?? selectedSubmission.answers) ?? {};
+                      return (
+                        <div className="border rounded-lg overflow-hidden">
+                          <table className="w-full text-sm">
+                            <thead className="bg-muted/40">
+                              <tr>
+                                <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Field</th>
+                                <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Submitted</th>
+                                <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Current</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {Object.entries(answers).map(([fieldId, value]) => {
+                                const leadKey = diffMap[fieldId];
+                                const currentVal = leadKey ? String(lead[leadKey] ?? "") : null;
+                                const submittedVal = String(value);
+                                const hasDiff = currentVal !== null && currentVal !== submittedVal;
+                                const isMatch = currentVal !== null && currentVal === submittedVal;
+                                return (
+                                  <tr key={fieldId} className="border-t">
+                                    <td className="px-3 py-2 text-muted-foreground align-top">{fieldId}</td>
+                                    <td className="px-3 py-2 font-medium break-words">{submittedVal}</td>
+                                    <td className={`px-3 py-2 break-words ${hasDiff ? "text-amber-600 font-semibold" : isMatch ? "text-green-600" : "text-muted-foreground"}`}>
+                                      {currentVal !== null ? currentVal : <span className="italic text-muted-foreground">—</span>}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
                   </>
                 )}
               </SheetContent>

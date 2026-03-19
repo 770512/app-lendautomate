@@ -163,6 +163,14 @@ export default function IntakeFormBuilder() {
     },
     onError: (e) => toast.error(e.message),
   });
+  // Sprint 94: toggleExportSchedulePause mutation — pauses or resumes a schedule row
+  const toggleExportSchedulePause = trpc.intakeForms.toggleExportSchedulePause.useMutation({
+    onSuccess: (data) => {
+      refetchSchedules();
+      toast.success(data.paused ? "Schedule paused" : "Schedule resumed");
+    },
+    onError: (e) => toast.error(e.message),
+  });
   // Sprint 77: generatePublicToken mutation — creates a shareable embed URL
   const generatePublicToken = trpc.intakeForms.generatePublicToken.useMutation({
     onSuccess: (data) => {
@@ -292,23 +300,39 @@ export default function IntakeFormBuilder() {
           </div>
           {(exportSchedules ?? []).length > 0 && (
             <div className="space-y-2">
-              {(exportSchedules ?? []).map((s: { id: number; cadence: string; lastRunAt: Date | string | null }) => (
+              {(exportSchedules ?? []).map((s: { id: number; cadence: string; lastRunAt: Date | string | null; paused: boolean }) => (
                 <div key={s.id} className="flex items-center justify-between text-sm">
                   <div className="flex flex-col gap-0.5">
-                    <Badge variant="secondary" className="capitalize w-fit">{s.cadence}</Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="secondary" className="capitalize w-fit">{s.cadence}</Badge>
+                      {/* Sprint 94: paused badge */}
+                      {s.paused && <Badge variant="outline" className="text-[10px] text-muted-foreground">Paused</Badge>}
+                    </div>
                     {/* Sprint 90: Last run indicator */}
                     <span className="text-[11px] text-muted-foreground">
                       Last run: {s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : "Never"}
                     </span>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => deleteExportSchedule.mutate({ scheduleId: s.id })}
-                    disabled={deleteExportSchedule.isPending}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    {/* Sprint 94: pause/resume toggle button */}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => toggleExportSchedulePause.mutate({ scheduleId: s.id, paused: !s.paused })}
+                      disabled={toggleExportSchedulePause.isPending}
+                      title={s.paused ? "Resume schedule" : "Pause schedule"}
+                    >
+                      {s.paused ? "Resume" : "Pause"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => deleteExportSchedule.mutate({ scheduleId: s.id })}
+                      disabled={deleteExportSchedule.isPending}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

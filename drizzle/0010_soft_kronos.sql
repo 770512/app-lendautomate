@@ -1,0 +1,1 @@
+ALTER TABLE `intake_form_export_schedules` ADD `paused` boolean DEFAULT false NOT NULL;

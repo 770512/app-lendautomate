@@ -565,4 +565,30 @@ export const intakeFormsRouter = router({
           )
         );
     }),
+
+  // ── Sprint 94: toggleExportSchedulePause ─────────────────────────────────────
+  // Flips the paused flag on a schedule row. The cron job skips rows where paused = true.
+  toggleExportSchedulePause: protectedProcedure
+    .input(z.object({ scheduleId: z.number().int().positive(), paused: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const dbConn = await getDb();
+      // Verify ownership before update
+      const [existing] = await dbConn
+        .select({ id: intakeFormExportSchedules.id })
+        .from(intakeFormExportSchedules)
+        .where(
+          and(
+            eq(intakeFormExportSchedules.id, input.scheduleId),
+            eq(intakeFormExportSchedules.tenantId, tenantId)
+          )
+        );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      await dbConn
+        .update(intakeFormExportSchedules)
+        .set({ paused: input.paused })
+        .where(eq(intakeFormExportSchedules.id, input.scheduleId));
+      return { success: true, paused: input.paused };
+    }),
 });

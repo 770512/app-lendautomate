@@ -46,7 +46,11 @@ function buildCsvSummary(
 // ── Main cron tick ─────────────────────────────────────────────────────────────
 async function runIntakeFormExportCron(now: Date = new Date()): Promise<void> {
   const db = await getDb();
-  const schedules = await db.select().from(intakeFormExportSchedules);
+  // Sprint 94: only process schedules where paused = false
+  const schedules = await db
+    .select()
+    .from(intakeFormExportSchedules)
+    .where(eq(intakeFormExportSchedules.paused, false));
 
   for (const schedule of schedules) {
     if (!shouldRunNow(schedule.cadence, now)) continue;

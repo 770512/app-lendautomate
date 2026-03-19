@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -233,6 +233,8 @@ export default function TenantConfig() {
   const [disputeLetterForm, setDisputeLetterForm] = useState({ bureauAddress: "", opening: "", closing: "" });
   // Sprint 83: Intake Form Branding state
   const [intakeFormBrandForm, setIntakeFormBrandForm] = useState({ brandColor: "#1e3a5f", logoUrl: "" });
+  // Sprint 93: Phone frame dark/light toggle
+  const [previewDark, setPreviewDark] = useState(false);
   const [intakeFormLogoFile, setIntakeFormLogoFile] = useState<File | null>(null);
   // Sync pdfBrandForm from settings when loaded
   useEffect(() => {
@@ -2634,7 +2636,19 @@ export default function TenantConfig() {
 
                   {/* ── Sprint 91: Live Preview column with mobile phone frame ── */}
                   <div className="space-y-2">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview</p>
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview</p>
+                      {/* Sprint 93: Dark/light toggle button */}
+                      <button
+                        type="button"
+                        title={previewDark ? "Switch to light mode" : "Switch to dark mode"}
+                        className="flex items-center gap-1 px-2 py-1 rounded text-xs text-muted-foreground hover:text-foreground hover:bg-muted border border-border"
+                        onClick={() => setPreviewDark(d => !d)}
+                      >
+                        {previewDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+                        {previewDark ? "Light" : "Dark"}
+                      </button>
+                    </div>
                     {/* Sprint 91: Mobile phone frame */}
                     <div className="flex justify-center">
                       <div className="relative w-[280px] border-[6px] border-slate-800 rounded-[36px] overflow-hidden shadow-xl bg-background">
@@ -2643,7 +2657,7 @@ export default function TenantConfig() {
                           <div className="w-16 h-1.5 rounded-full bg-slate-600" />
                         </div>
                         {/* Preview content inside phone frame */}
-                        <div className="border-0 rounded-none overflow-hidden bg-muted/10">
+                        <div className={`border-0 rounded-none overflow-hidden ${previewDark ? "bg-gray-900" : "bg-muted/10"}`}>
                           {/* Preview header with brand colour */}
                           <div
                             className="px-4 pt-4 pb-3 flex flex-col items-center gap-2"

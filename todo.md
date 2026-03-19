@@ -3975,3 +3975,11 @@
 - [x] Sprint 89 — Submission detail drawer: slide-over Sheet in Lead detail inbox with field answers table and markReviewed on open
 - [x] Sprint 90 — Export schedule last-run indicator: lastRunAt shown on each schedule row with toLocaleString() and Never fallback
 - [x] Sprint 91 — Branding preview mobile frame: w-[280px] phone outline with notch, rounded-[36px] border-slate-800, overflow-hidden wrapping the live preview
+
+- [ ] Sprint 92 — Submission field answer diff: highlight original submitted value vs current lead field in drawer
+- [ ] Sprint 93 — Phone frame dark/light toggle: sun/moon button above mobile frame in Tenant Config branding card
+- [ ] Sprint 94 — Schedule delivery pause/resume: paused toggle on each export schedule row
+
+- [x] Sprint 92 — Submission field answer diff: 3-column diff table in Lead detail drawer
+- [x] Sprint 93 — Phone frame dark/light toggle: sun/moon toggle above mobile frame in Tenant Config
+- [x] Sprint 94 — Schedule delivery pause/resume: paused column, toggleExportSchedulePause procedure, pause/resume button on schedule rows

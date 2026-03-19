@@ -4355,6 +4355,8 @@ export const intakeFormExportSchedules = mysqlTable("intake_form_export_schedule
   cadence: varchar("cadence", { length: 16 }).notNull().default("weekly"),
   // lastRunAt: updated by the cron after each successful delivery to prevent double-sends
   lastRunAt: timestamp("lastRunAt"),
+  // Sprint 94: paused flag — cron skips rows where paused = true
+  paused: boolean("paused").notNull().default(false),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_ifes_formId").on(t.formId),
