@@ -12,6 +12,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import {
   CheckCircle,
@@ -54,6 +55,104 @@ const SIGNER_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   signed: { label: "Signed", color: "bg-emerald-100 text-emerald-700" },
   declined: { label: "Declined", color: "bg-red-100 text-red-700" },
 };
+
+// ── OtpEventsSection ─────────────────────────────────────────────────────────
+// Tabbed panel: Audit Trail (all events) + OTP Events (filtered)
+function OtpEventsSection({
+  envelopeId,
+  auditEvents,
+}: {
+  envelopeId: number;
+  auditEvents: Array<{ id: number; eventType: string; description?: string | null; createdAt: Date | string }>;
+}) {
+  const { data: otpEvents, isLoading: otpLoading } = trpc.nativeEsign.getOtpEvents.useQuery(
+    { envelopeId },
+    { enabled: envelopeId > 0 }
+  );
+
+  return (
+    <Card>
+      <Tabs defaultValue="audit">
+        <CardHeader className="pb-2">
+          <TabsList className="w-full">
+            <TabsTrigger value="audit" className="flex-1 text-xs">Audit Trail</TabsTrigger>
+            <TabsTrigger value="otp-events" className="flex-1 text-xs">OTP Events</TabsTrigger>
+          </TabsList>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {/* ── Audit Trail tab ── */}
+          <TabsContent value="audit" className="mt-0">
+            {auditEvents.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No events yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {auditEvents.map((event) => (
+                  <div key={event.id} className="flex gap-2">
+                    <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
+                    <div>
+                      <p className="text-xs font-medium capitalize">
+                        {event.eventType.replace(/_/g, " ")}
+                      </p>
+                      {event.description && (
+                        <p className="text-xs text-muted-foreground">{event.description}</p>
+                      )}
+                      <p className="text-xs text-muted-foreground/60">
+                        {new Date(event.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          {/* ── OTP Events tab ── */}
+          <TabsContent value="otp-events" className="mt-0">
+            {otpLoading ? (
+              <p className="text-xs text-muted-foreground">Loading OTP events…</p>
+            ) : !otpEvents || otpEvents.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No OTP events for this envelope.</p>
+            ) : (
+              <div className="space-y-3">
+                {otpEvents.map((event) => {
+                  const meta = event.metadata ? (() => { try { return JSON.parse(event.metadata as string); } catch { return {}; } })() : {};
+                  const attempt = meta?.attempt ?? meta?.attempts ?? null;
+                  const eventLabel = event.eventType === "otp_sent"
+                    ? "OTP Sent"
+                    : event.eventType === "otp_verified"
+                    ? "OTP Verified"
+                    : "OTP Failed";
+                  const dotColor = event.eventType === "otp_verified"
+                    ? "bg-emerald-500"
+                    : event.eventType === "otp_failed"
+                    ? "bg-red-500"
+                    : "bg-blue-500";
+                  return (
+                    <div key={event.id} className="flex gap-2">
+                      <div className={`w-1.5 h-1.5 rounded-full ${dotColor} mt-1.5 shrink-0`} />
+                      <div>
+                        <p className="text-xs font-medium">{eventLabel}</p>
+                        {event.signerName && (
+                          <p className="text-xs text-muted-foreground">Signer: {event.signerName}</p>
+                        )}
+                        {attempt !== null && (
+                          <p className="text-xs text-muted-foreground">Attempt: {attempt}</p>
+                        )}
+                        <p className="text-xs text-muted-foreground/60">
+                          {new Date(event.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </TabsContent>
+        </CardContent>
+      </Tabs>
+    </Card>
+  );
+}
 
 export default function NativeEnvelopeDetail() {
   const { id } = useParams<{ id: string }>();
@@ -444,37 +543,9 @@ export default function NativeEnvelopeDetail() {
           )}
         </div>
 
-        {/* Audit trail */}
+        {/* Audit trail + OTP Events tabs */}
         <div>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Audit Trail</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {data.auditEvents.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No events yet.</p>
-              ) : (
-                <div className="space-y-3">
-                  {data.auditEvents.map((event) => (
-                    <div key={event.id} className="flex gap-2">
-                      <div className="w-1.5 h-1.5 rounded-full bg-primary mt-1.5 shrink-0" />
-                      <div>
-                        <p className="text-xs font-medium capitalize">
-                          {event.eventType.replace(/_/g, " ")}
-                        </p>
-                        {event.description && (
-                          <p className="text-xs text-muted-foreground">{event.description}</p>
-                        )}
-                        <p className="text-xs text-muted-foreground/60">
-                          {new Date(event.createdAt).toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <OtpEventsSection envelopeId={envelopeId} auditEvents={data.auditEvents} />
         </div>
       </div>
     </div>

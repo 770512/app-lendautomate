@@ -1,0 +1,1 @@
+ALTER TABLE `borrower_otp_codes` ADD `resendAfter` timestamp;

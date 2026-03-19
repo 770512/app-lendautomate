@@ -1556,4 +1556,44 @@ export const nativeEsignRouter = router({
       return { success: true, signerName: signer.name, signerEmail: signer.email };
     }),
 
+  // ── getOtpEvents ─────────────────────────────────────────────────────────
+  // Returns all otp_sent / otp_verified / otp_failed audit events for an
+  // envelope, joined with the signer name for display in the OTP Events tab.
+  getOtpEvents: protectedProcedure
+    .input(z.object({
+      envelopeId: z.number().int().positive(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Verify envelope belongs to this tenant
+      const [envelope] = await db.select({ id: nativeEnvelopes.id })
+        .from(nativeEnvelopes)
+        .where(and(eq(nativeEnvelopes.id, input.envelopeId), eq(nativeEnvelopes.tenantId, tenantId)))
+        .limit(1);
+      if (!envelope) throw new TRPCError({ code: "NOT_FOUND", message: "Envelope not found" });
+      // Fetch OTP audit events joined with signer name
+      const events = await db
+        .select({
+          id: nativeAuditEvents.id,
+          envelopeId: nativeAuditEvents.envelopeId,
+          signerId: nativeAuditEvents.signerId,
+          eventType: nativeAuditEvents.eventType,
+          description: nativeAuditEvents.description,
+          metadata: nativeAuditEvents.metadata,
+          createdAt: nativeAuditEvents.createdAt,
+          signerName: nativeSigners.name,
+        })
+        .from(nativeAuditEvents)
+        .leftJoin(nativeSigners, eq(nativeAuditEvents.signerId, nativeSigners.id))
+        .where(
+          and(
+            eq(nativeAuditEvents.envelopeId, input.envelopeId),
+            inArray(nativeAuditEvents.eventType, ["otp_sent", "otp_verified", "otp_failed"])
+          )
+        )
+        .orderBy(sql`${nativeAuditEvents.createdAt} DESC`);
+      return events;
+    }),
 });

@@ -56,6 +56,9 @@ export default function BorrowerLogin() {
   const [lockedUntilMs, setLockedUntilMs] = useState<number | null>(null);
   const [countdownSeconds, setCountdownSeconds] = useState(0);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Resend cooldown state (60-second server-side throttle)
+  const [resendCountdown, setResendCountdown] = useState(0);
+  const resendRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(search);
@@ -97,15 +100,44 @@ export default function BorrowerLogin() {
     onError: (e) => toast.error(e.message),
   });
 
+  const startResendCountdown = (ms: number) => {
+    if (resendRef.current) clearInterval(resendRef.current);
+    const endAt = Date.now() + ms;
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      setResendCountdown(remaining);
+      if (remaining <= 0 && resendRef.current) clearInterval(resendRef.current);
+    };
+    tick();
+    resendRef.current = setInterval(tick, 1000);
+  };
+
   const requestOtpMutation = trpc.borrower.requestOtp.useMutation({
-    onSuccess: () => { setOtpSent(true); toast.success("Check your email — a 6-digit code has been sent."); },
+    onSuccess: (data) => {
+      const cooldownMs = (data as any).cooldownMs as number | undefined;
+      if (cooldownMs && cooldownMs > 0) {
+        startResendCountdown(cooldownMs);
+        toast.info(`Please wait ${Math.ceil(cooldownMs / 1000)}s before requesting another code.`);
+        return;
+      }
+      setOtpSent(true);
+      startResendCountdown(60000);
+      toast.success("Check your email — a 6-digit code has been sent.");
+    },
     onError: (e) => toast.error(e.message),
   });
 
   const requestSmsOtpMutation = trpc.borrower.requestOtp.useMutation({
     onSuccess: (data) => {
+      const cooldownMs = (data as any).cooldownMs as number | undefined;
+      if (cooldownMs && cooldownMs > 0) {
+        startResendCountdown(cooldownMs);
+        toast.info(`Please wait ${Math.ceil(cooldownMs / 1000)}s before requesting another code.`);
+        return;
+      }
       setSmsSent(true);
       setMaskedPhone((data as any).maskedPhone ?? null);
+      startResendCountdown(60000);
       toast.success("A 6-digit code has been sent to your phone.");
     },
     onError: (e) => toast.error(e.message),
@@ -327,8 +359,13 @@ export default function BorrowerLogin() {
                           ? "Verifying..."
                           : "Verify & Sign In"}
                     </Button>
-                    <button type="button" className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors" onClick={() => { setOtpSent(false); setOtpCode(""); setLockedUntilMs(null); }}>
-                      ← Use a different email or resend code
+                    <button
+                      type="button"
+                      className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-500"
+                      disabled={resendCountdown > 0}
+                      onClick={() => { setOtpSent(false); setOtpCode(""); setLockedUntilMs(null); }}
+                    >
+                      {resendCountdown > 0 ? `Resend available in ${resendCountdown}s` : "← Use a different email or resend code"}
                     </button>
                   </form>
                 )}
@@ -390,8 +427,13 @@ export default function BorrowerLogin() {
                             ? "Verifying..."
                             : "Verify & Sign In"}
                       </Button>
-                      <button type="button" className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors" onClick={() => { setSmsSent(false); setSmsCode(""); setLockedUntilMs(null); }}>
-                        ← Resend code or use a different email
+                      <button
+                        type="button"
+                        className="w-full text-slate-500 text-sm hover:text-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-slate-500"
+                        disabled={resendCountdown > 0}
+                        onClick={() => { setSmsSent(false); setSmsCode(""); setLockedUntilMs(null); }}
+                      >
+                        {resendCountdown > 0 ? `Resend available in ${resendCountdown}s` : "← Resend code or use a different email"}
                       </button>
                     </form>
                   )}

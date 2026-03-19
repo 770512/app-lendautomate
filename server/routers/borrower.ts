@@ -153,8 +153,14 @@ export const borrowerRouter = router({
       // Always return success to prevent email enumeration
       if (!loan) return { success: true };
 
-      const code = await createBorrowerOtp(loan.id, loan.tenantId, input.email);
-      if (!code) return { success: true }; // Rate limited — silently succeed
+      const otpResult = await createBorrowerOtp(loan.id, loan.tenantId, input.email);
+      // 60-second cooldown active — return cooldownMs so the client can show a countdown
+      if (otpResult !== null && typeof otpResult === "object" && "cooldownMs" in otpResult) {
+        return { success: true, cooldownMs: otpResult.cooldownMs };
+      }
+      // Volume rate-limited — silently succeed
+      if (!otpResult) return { success: true };
+      const code = otpResult;
 
       // Get tenant branding (portal-specific, falling back to tenant defaults)
       const [tenant] = await db.select({

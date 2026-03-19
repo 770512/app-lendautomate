@@ -193,18 +193,33 @@ import { borrowerOtpCodes } from "../drizzle/schema";
 
 /**
  * Generate a 6-digit OTP for email-based login.
- * Rate-limited: max 3 codes per email per 10 minutes.
- * Returns the code on success, null if rate-limited.
+ * Rate-limited: max 3 codes per email per 10 minutes, plus a 60-second
+ * per-request resend cooldown enforced server-side.
+ * Returns the code on success, null if rate-limited, or
+ * { cooldownMs: number } if the 60-second cooldown is still active.
  */
 export async function createBorrowerOtp(
   loanId: number,
   tenantId: number,
   email: string
-): Promise<string | null> {
+): Promise<string | null | { cooldownMs: number }> {
   const db = await getDb();
   if (!db) return null;
 
-  // Rate-limit: no more than 3 OTPs per email in the last 10 minutes
+  // ── 60-second per-request resend cooldown ─────────────────────────────────
+  // Check the most recent OTP for this email to see if resendAfter is still in the future
+  const [latest] = await db
+    .select({ id: borrowerOtpCodes.id, resendAfter: borrowerOtpCodes.resendAfter })
+    .from(borrowerOtpCodes)
+    .where(eq(borrowerOtpCodes.email, email.toLowerCase()))
+    .orderBy(sql`${borrowerOtpCodes.createdAt} DESC`)
+    .limit(1);
+  if (latest?.resendAfter && latest.resendAfter > new Date()) {
+    const cooldownMs = latest.resendAfter.getTime() - Date.now();
+    return { cooldownMs };
+  }
+
+  // ── Volume rate-limit: max 3 OTPs per email in the last 10 minutes ────────
   const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
   const recentCodes = await db
     .select({ id: borrowerOtpCodes.id })
@@ -220,6 +235,7 @@ export async function createBorrowerOtp(
   // Generate 6-digit code
   const code = Math.floor(100000 + Math.random() * 900000).toString();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+  const resendAfter = new Date(Date.now() + 60 * 1000); // 60-second cooldown
 
   await db.insert(borrowerOtpCodes).values({
     loanId,
@@ -227,6 +243,7 @@ export async function createBorrowerOtp(
     email: email.toLowerCase(),
     code,
     expiresAt,
+    resendAfter,
   });
 
   return code;
