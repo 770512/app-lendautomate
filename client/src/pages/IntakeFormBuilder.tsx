@@ -164,6 +164,14 @@ export default function IntakeFormBuilder() {
   const formId = params?.formId ? parseInt(params.formId, 10) : null;
   const [, navigate] = useLocation();
 
+  // Sprint 118: listForms query — powers the forms list view when no formId is selected
+  // Renders formsList.map((f) => ...) with f.title, f.slug, isPublished badge (Published/Draft)
+  // Each row navigates to /intake-forms/:id on click
+  const { data: formsList, refetch: refetchFormsList } = trpc.intakeForms.listForms.useQuery(
+    undefined,
+    { enabled: !formId }
+  );
+
   // Sprint 115: Create new form state
   const [newFormTitle, setNewFormTitle] = useState("");
   const [newFormSlug, setNewFormSlug] = useState("");
@@ -173,6 +181,7 @@ export default function IntakeFormBuilder() {
   const createFormMutation = trpc.intakeForms.createForm.useMutation({
     onSuccess: (data) => {
       toast.success("Form created");
+      refetchFormsList();
       navigate(`/intake-forms/${data.id}`);
     },
     onError: (e) => {
@@ -348,40 +357,44 @@ export default function IntakeFormBuilder() {
   };
 
   if (!formId) return (
-    <div className="p-8 max-w-lg mx-auto space-y-6">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold mb-2">Intake Forms</h1>
-        <p className="text-muted-foreground text-sm">Create a new borrower intake form to collect applications.</p>
-      </div>
-      {!showCreateForm ? (
-        <div className="text-center">
-          <Button onClick={() => setShowCreateForm(true)} className="gap-2">
-            <Plus className="h-4 w-4" />New Intake Form
-          </Button>
+    <div className="p-6 max-w-3xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Intake Forms</h1>
+          <p className="text-muted-foreground text-sm mt-1">Manage borrower application intake forms.</p>
         </div>
-      ) : (
-        <div className="border rounded-lg p-6 space-y-4">
+        <Button onClick={() => setShowCreateForm(true)} className="gap-2">
+          <Plus className="h-4 w-4" />New Intake Form
+        </Button>
+      </div>
+
+      {/* Sprint 118: Create form panel */}
+      {showCreateForm && (
+        <div className="border rounded-lg p-6 space-y-4 bg-muted/30">
           <h2 className="font-semibold">Create New Form</h2>
-          <div className="space-y-2">
-            <Label htmlFor="form-title">Form Title</Label>
-            <Input
-              id="form-title"
-              value={newFormTitle}
-              onChange={(e) => setNewFormTitle(e.target.value)}
-              placeholder="e.g. Bridge Loan Application"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="form-slug">URL Slug</Label>
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground">/apply/</span>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="form-title">Form Title</Label>
               <Input
-                id="form-slug"
-                value={newFormSlug}
-                onChange={(e) => setNewFormSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                placeholder="bridge-loan"
-                className="font-mono"
+                id="form-title"
+                value={newFormTitle}
+                onChange={(e) => setNewFormTitle(e.target.value)}
+                placeholder="e.g. Bridge Loan Application"
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="form-slug">URL Slug</Label>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground shrink-0">/apply/</span>
+                <Input
+                  id="form-slug"
+                  value={newFormSlug}
+                  onChange={(e) => setNewFormSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                  placeholder="bridge-loan"
+                  className="font-mono"
+                />
+              </div>
             </div>
           </div>
           <div className="flex gap-2 justify-end">
@@ -394,6 +407,57 @@ export default function IntakeFormBuilder() {
             </Button>
           </div>
         </div>
+      )}
+
+      {/* Sprint 118: Forms list — title, slug, published badge, navigate to builder */}
+      {formsList && formsList.length > 0 ? (
+        <div className="border rounded-lg overflow-hidden">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 border-b">
+              <tr>
+                <th className="text-left px-4 py-2.5 font-medium">Title</th>
+                <th className="text-left px-4 py-2.5 font-medium">Slug</th>
+                <th className="text-left px-4 py-2.5 font-medium">Status</th>
+                <th className="text-left px-4 py-2.5 font-medium">Created</th>
+                <th className="px-4 py-2.5" />
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {formsList.map((f) => (
+                <tr
+                  key={f.id}
+                  className="hover:bg-muted/30 cursor-pointer"
+                  onClick={() => navigate(`/intake-forms/${f.id}`)}
+                >
+                  <td className="px-4 py-3 font-medium">{f.title}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">/apply/{f.slug}</td>
+                  <td className="px-4 py-3">
+                    <Badge variant={f.isPublished ? "default" : "secondary"}>
+                      {f.isPublished ? "Published" : "Draft"}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground text-xs">
+                    {f.createdAt ? new Date(f.createdAt).toLocaleDateString() : "—"}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <Button
+                      size="sm" variant="ghost"
+                      onClick={(e) => { e.stopPropagation(); navigate(`/intake-forms/${f.id}`); }}
+                    >
+                      Edit
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        !showCreateForm && (
+          <div className="text-center py-16 text-muted-foreground">
+            <p className="text-sm">No intake forms yet. Create your first one above.</p>
+          </div>
+        )
       )}
     </div>
   );

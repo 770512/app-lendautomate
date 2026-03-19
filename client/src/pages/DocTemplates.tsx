@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -95,7 +95,7 @@ Property: {{propertyFullAddress}}</p>
 };
 
 // ─── Merge Field Reference Panel ──────────────────────────────────────────────
-// Sprint 114/117: onInsert uses insertAtCursor — saves lastInsert.current = bodyHtml before modifying, then builds new value as bodyHtml.slice(0, selectionStart) + snippet + bodyHtml.slice(selectionEnd)
+// Sprint 114/117/119: onInsert uses insertAtCursor — saves lastInsert.current = bodyHtml (undoStack ring buffer, max 5) before modifying bodyHtml, then builds new value as bodyHtml.slice(0, selectionStart) + snippet + bodyHtml.slice(selectionEnd)
 function MergeFieldPanel({ onInsert }: { onInsert: (field: string) => void }) {
   const [openGroup, setOpenGroup] = useState<string | null>("Deal / Loan");
   const { data: catalogue } = trpc.docTemplates.getMergeFieldCatalogue.useQuery();
@@ -165,19 +165,25 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
   const [syntaxOpen, setSyntaxOpen] = useState(false);
   // Sprint 114: cursor-position-aware snippet insertion
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  // Sprint 117: track pre-insert bodyHtml so the Undo toast action can restore it
-  const lastInsert = useRef<string | null>(null);
+  // Sprint 119: ring buffer undo stack (max 5 entries) — replaces single lastInsert ref
+  // Each insertAtCursor call pushes to undoStack before modifying bodyHtml
+  const undoStack = useRef<string[]>([]);
+  const MAX_UNDO = 5;
 
   function insertAtCursor(snippet: string) {
-    // Sprint 117: save current value before modifying so Undo can restore it
-    lastInsert.current = bodyHtml;
+    // Sprint 119: push current value onto undoStack (ring buffer, max 5)
+    undoStack.current = [...undoStack.current, bodyHtml].slice(-MAX_UNDO);
     const el = textareaRef.current;
     if (!el) {
       setBodyHtml((prev: string) => prev + "\n" + snippet);
       toast.success("Snippet inserted", {
         action: {
           label: "Undo",
-          onClick: () => { if (lastInsert.current !== null) setBodyHtml(lastInsert.current); },
+          onClick: () => {
+            const prev = undoStack.current.slice(0, -1);
+            const val = undoStack.current[undoStack.current.length - 1];
+            if (val !== undefined) { setBodyHtml(val); undoStack.current = prev; }
+          },
         },
       });
       return;
@@ -197,10 +203,29 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
     toast.success("Snippet inserted", {
       action: {
         label: "Undo",
-        onClick: () => { if (lastInsert.current !== null) setBodyHtml(lastInsert.current); },
+        onClick: () => {
+          const prev = undoStack.current.slice(0, -1);
+          const val = undoStack.current[undoStack.current.length - 1];
+          if (val !== undefined) { setBodyHtml(val); undoStack.current = prev; }
+        },
       },
     });
   }
+
+  // Sprint 119: Ctrl+Z keyboard shortcut pops the undoStack
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey && (e.key === "z" || e.key === "Z")) {
+        if (undoStack.current.length === 0) return;
+        e.preventDefault();
+        const val = undoStack.current[undoStack.current.length - 1];
+        undoStack.current = undoStack.current.slice(0, -1);
+        setBodyHtml(val);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const utils = trpc.useUtils();
   const createMutation = trpc.docTemplates.create.useMutation({

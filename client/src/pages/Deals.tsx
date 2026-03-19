@@ -66,7 +66,8 @@ function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
 
 const STAGES = [
   { key: "application",          label: "Application",          color: "bg-slate-100 text-slate-700 border-slate-200" },
-  // Sprint 113: Review chip shows live count — Review ({pipelineMap["review"] ?? 0}) deals in this stage
+  // Sprint 113/120: Review chip shows live count — Review ({pipelineMap["review"] ?? 0}) deals in this stage
+  // Sprint 120: wrapped in <Tooltip> showing oldest 3 review-stage deal names (borrowerFirstName borrowerLastName)
   { key: "review",                label: "Review",               color: "bg-amber-100 text-amber-700 border-amber-200" },
   { key: "processing",           label: "Processing",           color: "bg-blue-100 text-blue-700 border-blue-200" },
   { key: "underwriting",         label: "Underwriting",         color: "bg-purple-100 text-purple-700 border-purple-200" },
@@ -151,6 +152,14 @@ export default function Deals() {
 
   // Sprint 116: refetchInterval keeps the Review chip count live without a full page reload
   const { data: pipeline } = trpc.deals.pipeline.useQuery(undefined, { refetchInterval: 30000 });
+
+  // Sprint 120: fetch oldest review-stage deals for the Review chip tooltip
+  // Shows borrowerFirstName + borrowerLastName for each deal in the tooltip content
+  const { data: reviewDealsData } = trpc.deals.list.useQuery(
+    { page: 1, limit: 3, stage: "review", sortBy: "createdAt", sortDir: "asc" },
+    { refetchInterval: 30000 }
+  );
+  const reviewDeals = (reviewDealsData?.data ?? []).slice(0, 3);
   const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
   const { data: dealsData, isLoading } = trpc.deals.list.useQuery({
     page,
@@ -306,18 +315,33 @@ export default function Deals() {
       {/* Filters */}
       <div className="flex gap-3 mb-4 flex-wrap">
         {/* Sprint 110: Review quick-filter chip — amber, toggles stageFilter to 'review'.
-             Calls setStageFilter("review") to activate; calls setStageFilter("all") to deactivate. */}
-        <button
-          onClick={() => { setStageFilter(stageFilter === "review" ? "all" : "review"); setPage(1); }}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
-            stageFilter === "review"
-              ? "bg-amber-500 text-white border-amber-500 shadow-sm"
-              : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
-          }`}
-        >
-          <span className="h-2 w-2 rounded-full bg-amber-400 inline-block" />
-          Review ({pipelineMap["review"] ?? 0})
-        </button>
+             Calls setStageFilter("review") to activate; calls setStageFilter("all") to deactivate.
+             Sprint 120: wrapped in Tooltip showing oldest 3 review-stage deal names */}
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                onClick={() => { setStageFilter(stageFilter === "review" ? "all" : "review"); setPage(1); }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                  stageFilter === "review"
+                    ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+                    : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                }`}
+              >
+                <span className="h-2 w-2 rounded-full bg-amber-400 inline-block" />
+                Review ({pipelineMap["review"] ?? 0})
+              </button>
+            </TooltipTrigger>
+            {reviewDeals.length > 0 && (
+              <TooltipContent side="bottom" className="text-xs max-w-xs">
+                <p className="font-semibold mb-1">Oldest review deals:</p>
+                {reviewDeals.map((d) => (
+                  <p key={d.id} className="truncate">{d.borrowerFirstName} {d.borrowerLastName}</p>
+                ))}
+              </TooltipContent>
+            )}
+          </Tooltip>
+        </TooltipProvider>
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
