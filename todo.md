@@ -3967,3 +3967,11 @@
 - [x] Sprint 86 — markSubmissionReviewed mutation: sets reviewedAt=NOW() on open, clears badge count
 - [x] Sprint 87 — Branding live preview panel: two-column layout in Tenant Config Intake Form Branding card
 - [x] Sprint 88 — CSV export scheduling: intake_form_export_schedules table, hourly cron, Schedule Delivery UI in IntakeFormBuilder
+
+- [ ] Sprint 89 — Submission detail drawer: slide-over showing all field answers in Lead detail inbox
+- [ ] Sprint 90 — Export schedule last-run indicator: show lastRunAt on each schedule row
+- [ ] Sprint 91 — Branding preview mobile frame: mobile-phone outline in Tenant Config preview panel
+
+- [x] Sprint 89 — Submission detail drawer: slide-over Sheet in Lead detail inbox with field answers table and markReviewed on open
+- [x] Sprint 90 — Export schedule last-run indicator: lastRunAt shown on each schedule row with toLocaleString() and Never fallback
+- [x] Sprint 91 — Branding preview mobile frame: w-[280px] phone outline with notch, rounded-[36px] border-slate-800, overflow-hidden wrapping the live preview

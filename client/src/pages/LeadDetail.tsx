@@ -13,6 +13,7 @@ import {
   Calendar, CheckCircle2, XCircle, AlertCircle, Pin,
   Loader2, ChevronDown, Edit2, Trash2, RotateCcw, Archive, Sparkles
 } from "lucide-react"
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { LeadCopilot } from '@/components/LeadCopilot';
@@ -85,6 +86,8 @@ export default function LeadDetail() {
   const [showAddNote, setShowAddNote] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showCopilot, setShowCopilot] = useState(false);
+  // Sprint 89: selected submission for slide-over drawer
+  const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
 
   const utils = trpc.useUtils();
 
@@ -396,7 +399,7 @@ export default function LeadDetail() {
               </CardContent>
             </Card>
 
-            {/* Form Submissions — Sprint 80 */}
+            {/* Form Submissions — Sprint 80 / Sprint 89 */}
             {formSubmissions.length > 0 && (
               <Card>
                 <CardHeader className="pb-3">
@@ -404,49 +407,82 @@ export default function LeadDetail() {
                     Form Submissions
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-2">
                   {formSubmissions.map((sub: any, idx: number) => (
-                    // Sprint 86: onClick marks submission as reviewed (sets reviewedAt = NOW())
+                    // Sprint 89: clicking a row opens the slide-over drawer
                     <div
                       key={sub.id}
-                      className="border rounded-lg p-3 bg-muted/20 space-y-2 cursor-pointer hover:bg-muted/30 transition-colors"
+                      className="border rounded-lg p-3 bg-muted/20 flex items-center justify-between cursor-pointer hover:bg-muted/30 transition-colors"
                       onClick={() => {
+                        // Sprint 86: mark as reviewed when opened
                         if (!sub.reviewedAt) {
                           markReviewedMutation.mutate({ submissionId: sub.id });
                         }
+                        setSelectedSubmission(sub);
                       }}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-primary">Submission #{idx + 1}</span>
-                        <div className="flex items-center gap-2">
-                          {/* Sprint 86: reviewed badge — shown when reviewedAt is set */}
-                          {sub.reviewedAt ? (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-green-500/15 text-green-600">
-                              Reviewed
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600">
-                              Unreviewed
-                            </span>
-                          )}
-                          <span className="text-xs text-muted-foreground">
-                            {new Date(sub.submittedAt).toLocaleString()}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        {Object.entries(sub.answers ?? {}).map(([fieldId, value]) => (
-                          <div key={fieldId} className="grid grid-cols-2 gap-2 text-sm">
-                            <span className="text-muted-foreground text-xs">Field {fieldId}</span>
-                            <span className="font-medium text-xs break-words">{String(value)}</span>
-                          </div>
-                        ))}
+                      <span className="text-xs font-semibold text-primary">Submission #{idx + 1}</span>
+                      <div className="flex items-center gap-2">
+                        {sub.reviewedAt ? (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-green-500/15 text-green-600">Reviewed</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600">Unreviewed</span>
+                        )}
+                        <span className="text-xs text-muted-foreground">{new Date(sub.submittedAt).toLocaleString()}</span>
                       </div>
                     </div>
                   ))}
                 </CardContent>
               </Card>
             )}
+
+            {/* Sprint 89: Submission detail slide-over drawer */}
+            <Sheet open={!!selectedSubmission} onOpenChange={(open) => { if (!open) setSelectedSubmission(null); }}>
+              <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
+                {selectedSubmission && (
+                  <>
+                    <SheetHeader className="mb-4">
+                      <SheetTitle>Submission Detail</SheetTitle>
+                      <SheetDescription>
+                        {selectedSubmission.borrowerName && (
+                          <span className="block font-medium text-foreground">{selectedSubmission.borrowerName}</span>
+                        )}
+                        <span className="text-xs text-muted-foreground">
+                          Submitted {new Date(selectedSubmission.submittedAt).toLocaleString()}
+                        </span>
+                      </SheetDescription>
+                    </SheetHeader>
+                    {/* Reviewed badge */}
+                    <div className="mb-4">
+                      {selectedSubmission.reviewedAt ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-green-500/15 text-green-600">Reviewed</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold bg-amber-500/15 text-amber-600">Unreviewed</span>
+                      )}
+                    </div>
+                    {/* Field answers table */}
+                    <div className="border rounded-lg overflow-hidden">
+                      <table className="w-full text-sm">
+                        <thead className="bg-muted/40">
+                          <tr>
+                            <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Field</th>
+                            <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground">Answer</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {Object.entries((selectedSubmission.fieldAnswers ?? selectedSubmission.answers) ?? {}).map(([fieldId, value]) => (
+                            <tr key={fieldId} className="border-t">
+                              <td className="px-3 py-2 text-muted-foreground align-top">{fieldId}</td>
+                              <td className="px-3 py-2 font-medium break-words">{String(value)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </SheetContent>
+            </Sheet>
 
             {/* Notes */}
             <Card>

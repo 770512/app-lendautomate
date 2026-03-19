@@ -2632,42 +2632,56 @@ export default function TenantConfig() {
                     </div>
                   </div>
 
-                  {/* ── Sprint 87: Live Preview column ── */}
+                  {/* ── Sprint 91: Live Preview column with mobile phone frame ── */}
                   <div className="space-y-2">
                     <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview</p>
-                    <div className="border rounded-lg overflow-hidden bg-muted/10">
-                      {/* Preview header with brand colour */}
-                      <div
-                        className="px-4 pt-4 pb-3 flex flex-col items-center gap-2"
-                        style={{ backgroundColor: intakeFormBrandForm.brandColor }}
-                      >
-                        {intakeFormBrandForm.logoUrl && (
-                          <img
-                            src={intakeFormBrandForm.logoUrl}
-                            alt="Brand logo preview"
-                            className="h-8 object-contain"
-                          />
-                        )}
-                        <p className="text-sm font-bold text-white">Loan Application</p>
-                      </div>
-                      {/* Preview form body */}
-                      <div className="px-4 py-3 space-y-2">
-                        <div className="space-y-1">
-                          <p className="text-xs text-muted-foreground">Full Name</p>
-                          <div className="h-7 rounded border bg-background" />
+                    {/* Sprint 91: Mobile phone frame */}
+                    <div className="flex justify-center">
+                      <div className="relative w-[280px] border-[6px] border-slate-800 rounded-[36px] overflow-hidden shadow-xl bg-background">
+                        {/* Notch / speaker bar */}
+                        <div className="bg-slate-800 flex justify-center items-center py-1.5">
+                          <div className="w-16 h-1.5 rounded-full bg-slate-600" />
                         </div>
-                        <div className="space-y-1">
-                          <p className="text-xs text-muted-foreground">Email Address</p>
-                          <div className="h-7 rounded border bg-background" />
+                        {/* Preview content inside phone frame */}
+                        <div className="border-0 rounded-none overflow-hidden bg-muted/10">
+                          {/* Preview header with brand colour */}
+                          <div
+                            className="px-4 pt-4 pb-3 flex flex-col items-center gap-2"
+                            style={{ backgroundColor: intakeFormBrandForm.brandColor }}
+                          >
+                            {intakeFormBrandForm.logoUrl && (
+                              <img
+                                src={intakeFormBrandForm.logoUrl}
+                                alt="Brand logo preview"
+                                className="h-8 object-contain"
+                              />
+                            )}
+                            <p className="text-sm font-bold text-white">Loan Application</p>
+                          </div>
+                          {/* Preview form body */}
+                          <div className="px-4 py-3 space-y-2">
+                            <div className="space-y-1">
+                              <p className="text-xs text-muted-foreground">Full Name</p>
+                              <div className="h-7 rounded border bg-background" />
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-xs text-muted-foreground">Email Address</p>
+                              <div className="h-7 rounded border bg-background" />
+                            </div>
+                            {/* Preview submit button with brand colour */}
+                            <button
+                              type="button"
+                              className="w-full mt-1 py-1.5 rounded text-xs font-semibold text-white"
+                              style={{ backgroundColor: intakeFormBrandForm.brandColor }}
+                            >
+                              Submit Application
+                            </button>
+                          </div>
                         </div>
-                        {/* Preview submit button with brand colour */}
-                        <button
-                          type="button"
-                          className="w-full mt-1 py-1.5 rounded text-xs font-semibold text-white"
-                          style={{ backgroundColor: intakeFormBrandForm.brandColor }}
-                        >
-                          Submit Application
-                        </button>
+                        {/* Bottom home bar */}
+                        <div className="bg-slate-800 flex justify-center items-center py-1.5">
+                          <div className="w-10 h-1 rounded-full bg-slate-600" />
+                        </div>
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">This preview updates as you change the colour and logo above.</p>

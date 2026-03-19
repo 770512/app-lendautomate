@@ -292,9 +292,15 @@ export default function IntakeFormBuilder() {
           </div>
           {(exportSchedules ?? []).length > 0 && (
             <div className="space-y-2">
-              {(exportSchedules ?? []).map((s: { id: number; cadence: string }) => (
+              {(exportSchedules ?? []).map((s: { id: number; cadence: string; lastRunAt: Date | string | null }) => (
                 <div key={s.id} className="flex items-center justify-between text-sm">
-                  <Badge variant="secondary" className="capitalize">{s.cadence}</Badge>
+                  <div className="flex flex-col gap-0.5">
+                    <Badge variant="secondary" className="capitalize w-fit">{s.cadence}</Badge>
+                    {/* Sprint 90: Last run indicator */}
+                    <span className="text-[11px] text-muted-foreground">
+                      Last run: {s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : "Never"}
+                    </span>
+                  </div>
                   <Button
                     variant="ghost"
                     size="sm"
