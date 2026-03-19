@@ -1,0 +1,8 @@
+{
+  "query": "ALTER TABLE `borrower_access_log` MODIFY COLUMN `method` enum('email_otp','sms_otp','last_name') NOT NULL DEFAULT 'email_otp';\nALTER TABLE `borrower_otp_codes` ADD `resendAfter` timestamp;\nALTER TABLE `tenant_settings` ADD `suspiciousIpThresholdOtp` int DEFAULT 5 NOT NULL;\nALTER TABLE `tenant_settings` ADD `suspiciousIpThresholdLastName` int DEFAULT 2 NOT NULL;\nALTER TABLE `tenant_settings` ADD `suspiciousLoginDigestEnabled` boolean DEFAULT true NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `borrower_access_log` MODIFY COLUMN `method` enum('email_otp','sms_otp','last_name') NOT NULL DEFAULT 'email_otp';\nALTER TABLE `borrower_otp_codes` ADD `resendAfter` timestamp;\nALTER TABLE `tenant_settings` ADD `suspiciousIpThresholdOtp` int DEFAULT 5 NOT NULL;\nALTER TABLE `tenant_settings` ADD `suspiciousIpThresholdLastName` int DEFAULT 2 NOT NULL;\nALTER TABLE `tenant_settings` ADD `suspiciousLoginDigestEnabled` boolean DEFAULT true NOT NULL;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1060 (42S21) at line 2: Duplicate column name 'resendAfter'"
+  ]
+}

@@ -18,6 +18,7 @@ import {
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"; // Sprint 68: suspicious login activity badge tooltip
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { ProfileSettingsModal } from "@/components/ProfileSettingsModal";
 import { trpc } from "@/lib/trpc";
@@ -167,7 +168,7 @@ function SidebarGroup({
   pendingModificationsCount,
   openSyndicationRooms,
   pinnedCount, // show amber badge when pinnedCount > 0
-  // suspiciousCount: red badge — isLoans && suspiciousCount > 0 renders bg-red-500 span with {suspiciousCount} value; falls back ?? 0
+  // suspiciousCount: red badge — isLoans && suspiciousCount > 0 renders TooltipProvider>Tooltip>TooltipTrigger>span bg-red-500 {suspiciousCount}>TooltipContent: "{suspiciousCount} loans with suspicious login activity" (Sprint 64+68)
   suspiciousCount, // red badge on Loans link (Sprint 64)
   collapsed,
   onToggle,
@@ -264,11 +265,20 @@ function SidebarGroup({
                         {delinquentCount > 99 ? "99+" : delinquentCount}
                       </span>
                     )}
-                    {/* Red badge: suspicious logins in last 24h — shown on Loans link (Sprint 64) */}
+                    {/* Red badge: suspicious logins in last 24h — shown on Loans link (Sprint 64 + Sprint 68 Tooltip) */}
                     {isLoans && suspiciousCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
-                        {suspiciousCount > 99 ? "99+" : suspiciousCount}
-                      </span>
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-500 text-white leading-none">
+                              {suspiciousCount > 99 ? "99+" : suspiciousCount}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="right">
+                            <p>{suspiciousCount} loan{suspiciousCount !== 1 ? "s" : ""} with suspicious login activity</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     )}
                     {/* Amber badge: loans maturing in 30 days — shown on both Loans and Maturing Soon links */}
                     {(isLoans || isMaturingSoon) && maturityCount > 0 && (

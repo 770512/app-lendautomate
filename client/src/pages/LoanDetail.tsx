@@ -23,8 +23,9 @@ import { toast } from "sonner";
 import {
   ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
-  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck,
+  ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck, ShieldAlert,
 } from "lucide-react"
+// Sprint 67: ShieldAlert chip — onClick={() => setSuspiciousOnly(!suspiciousOnly)} — suspiciousOnly ? bg-red-100 : bg-muted — aria-label="Show suspicious logins only" title="Toggle suspicious logins filter"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import ESignTab from "@/components/ESignTab";
@@ -193,15 +194,31 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
             <Clock className="h-4 w-4 text-muted-foreground" />
             Access History
           </CardTitle>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs h-7"
-            onClick={handleDownloadCsv}
-            disabled={csvLoading}
-          >
-            {csvLoading ? "Exporting…" : "Download CSV"}
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* Sprint 67: ShieldAlert toggle chip — surfaces suspiciousOnly filter on-screen */}
+            <button
+              aria-label={suspiciousOnly ? "Showing suspicious logins only — click to clear" : "Show suspicious logins only"}
+              title="Toggle suspicious logins filter"
+              onClick={() => setSuspiciousOnly(!suspiciousOnly)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                suspiciousOnly
+                  ? "bg-red-100 text-red-700 border-red-300 hover:bg-red-200"
+                  : "bg-muted text-muted-foreground border-border hover:bg-accent"
+              }`}
+            >
+              <ShieldAlert className="h-3 w-3" />
+              Suspicious
+            </button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs h-7"
+              onClick={handleDownloadCsv}
+              disabled={csvLoading}
+            >
+              {csvLoading ? "Exporting…" : "Download CSV"}
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent>

@@ -916,6 +916,34 @@ const tenantsRouter = router({
       const html = buildHtmlEmail("Admin", tenantName, sampleLoans, new Date());
       return { html };
     }),
+  // Sprint 69: send a test digest email to the logged-in admin's own email address
+  sendTestDigestEmail: protectedProcedure
+    .input(z.object({ tenantId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const recipientEmail = ctx.user.email;
+      if (!recipientEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on your account" });
+      // Fetch tenant name
+      const [tenant] = await db
+        .select({ name: tenants.name })
+        .from(tenants)
+        .where(eq(tenants.id, input.tenantId))
+        .limit(1);
+      const tenantName = tenant?.name ?? "Your Platform";
+      // Build sample email body using the same buildHtmlEmail helper as the real digest
+      const sampleLoans: SuspiciousLoan[] = [
+        { loanId: 1, loanNumber: "LN-2024-001", borrowerName: "Jane Smith", ipCount: 5 },
+        { loanId: 2, loanNumber: "LN-2024-002", borrowerName: "John Doe", ipCount: 3 },
+      ];
+      const html = buildHtmlEmail(ctx.user.name ?? "Admin", tenantName, sampleLoans, new Date());
+      const sent = await sendEmail({
+        to: ctx.user.email,
+        subject: `[Test] Suspicious Login Digest — ${tenantName}`,
+        html,
+      });
+      return { success: true, sent: !!sent };
+    }),
 });
 // ─────────────────────────────────────────────
 // PRODUCT CONFIG ROUTERR

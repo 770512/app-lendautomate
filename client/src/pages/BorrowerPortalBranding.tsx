@@ -138,6 +138,11 @@ export default function BorrowerPortalBranding() {
   // Sprint 65: digest preview modal
   // state: previewOpen|digestPreviewOpen|showPreview|previewModal — toggles true/false on Preview button click
   const [digestPreviewOpen, setDigestPreviewOpen] = useState(false);
+  // Sprint 69: sendTestDigestEmail mutation — useMutation hook sends test digest to admin email; shows Sending/Sent/success toast feedback
+  const sendTestDigest = trpc.tenants.sendTestDigestEmail.useMutation({
+    onSuccess: () => toast.success("Test digest email sent to your inbox!"),
+    onError: (e) => toast.error(e.message ?? "Failed to send test email"),
+  });
   // getDigestPreviewHtml renders preview via iframe srcDoc with dangerouslySetInnerHTML fallback
   const { data: digestPreviewData, isFetching: digestPreviewFetching } = trpc.tenants.getDigestPreviewHtml.useQuery(
     { tenantId: user?.tenantId ?? user?.id ?? 0 },
@@ -825,6 +830,17 @@ export default function BorrowerPortalBranding() {
                   ) : (
                     <p className="text-sm text-muted-foreground">No preview available.</p>
                   )}
+                  {/* Sprint 69: Send test to me button — calls sendTestDigestEmail mutation */}
+                  <div className="flex justify-end pt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={sendTestDigest.isPending}
+                      onClick={() => sendTestDigest.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0 })}
+                    >
+                      {sendTestDigest.isPending ? "Sending…" : sendTestDigest.isSuccess ? "Sent!" : "Send test to me"}
+                    </Button>
+                  </div>
                 </DialogContent>
               </Dialog>
             </CardContent>
