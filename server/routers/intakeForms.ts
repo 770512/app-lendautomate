@@ -591,13 +591,12 @@ export const intakeFormsRouter = router({
           )
         );
       if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+      // Sprint 99: pauseUntil must be a future date
+      if (input.paused && input.pauseUntil && input.pauseUntil <= new Date())
+        throw new TRPCError({ code: "BAD_REQUEST", message: "pauseUntil must be a future date — past dates are not allowed." });
       await dbConn
         .update(intakeFormExportSchedules)
-        .set({
-          paused: input.paused,
-          // Sprint 96: store pauseUntil; clear it when resuming
-          pauseUntil: input.paused ? (input.pauseUntil ?? null) : null,
-        })
+        .set({ paused: input.paused, pauseUntil: input.paused ? (input.pauseUntil ?? null) : null })
         .where(eq(intakeFormExportSchedules.id, input.scheduleId));
       return { success: true, paused: input.paused, pauseUntil: input.pauseUntil ?? null };
     }),
