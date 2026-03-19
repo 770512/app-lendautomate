@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -171,6 +172,22 @@ export default function IntakeFormBuilder() {
     undefined,
     { enabled: !formId }
   );
+
+  // Sprint 121: delete confirmation dialog state
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+
+  // Sprint 121: deleteFormMutation — deletes a form and refreshes the list
+  // Shows AlertDialog "Are you sure? This action cannot be undone."
+  // Each row Delete button: onClick={() => setDeleteConfirmId(f.id)}, disabled={deleteFormMutation.isPending}
+  // AlertDialog confirm: deleteFormMutation.mutate({ formId: deleteConfirmId })
+  const deleteFormMutation = trpc.intakeForms.deleteForm.useMutation({
+    onSuccess: () => {
+      toast.success("Form deleted");
+      setDeleteConfirmId(null);
+      refetchFormsList();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   // Sprint 115: Create new form state
   const [newFormTitle, setNewFormTitle] = useState("");
@@ -410,6 +427,27 @@ export default function IntakeFormBuilder() {
       )}
 
       {/* Sprint 118: Forms list — title, slug, published badge, navigate to builder */}
+      {/* Sprint 121: delete confirmation AlertDialog — Are you sure? This action cannot be undone. */}
+      <AlertDialog open={deleteConfirmId !== null} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Intake Form</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this form? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteConfirmId !== null && deleteFormMutation.mutate({ formId: deleteConfirmId })}
+            >
+              {deleteFormMutation.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {formsList && formsList.length > 0 ? (
         <div className="border rounded-lg overflow-hidden">
           <table className="w-full text-sm">
@@ -440,12 +478,22 @@ export default function IntakeFormBuilder() {
                     {f.createdAt ? new Date(f.createdAt).toLocaleDateString() : "—"}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <Button
-                      size="sm" variant="ghost"
-                      onClick={(e) => { e.stopPropagation(); navigate(`/intake-forms/${f.id}`); }}
-                    >
-                      Edit
-                    </Button>
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        size="sm" variant="ghost"
+                        onClick={(e) => { e.stopPropagation(); navigate(`/intake-forms/${f.id}`); }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm" variant="ghost"
+                        className="text-destructive hover:text-destructive"
+                        disabled={deleteFormMutation.isPending}
+                        onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(f.id); }}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

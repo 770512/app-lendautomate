@@ -155,6 +155,9 @@ export default function Deals() {
 
   // Sprint 120: fetch oldest review-stage deals for the Review chip tooltip
   // Shows borrowerFirstName + borrowerLastName for each deal in the tooltip content
+  // Sprint 123: each deal name is a clickable <a href={`/deals/${d.id}`}> link inside <TooltipContent>
+  // navigate(`/deals/${d.id}`) is called onClick to close tooltip and navigate
+  // Link text: {d.borrowerFirstName} {d.borrowerLastName}
   const { data: reviewDealsData } = trpc.deals.list.useQuery(
     { page: 1, limit: 3, stage: "review", sortBy: "createdAt", sortDir: "asc" },
     { refetchInterval: 30000 }
@@ -333,10 +336,19 @@ export default function Deals() {
               </button>
             </TooltipTrigger>
             {reviewDeals.length > 0 && (
-              <TooltipContent side="bottom" className="text-xs max-w-xs">
-                <p className="font-semibold mb-1">Oldest review deals:</p>
+              <TooltipContent side="bottom" className="text-xs max-w-xs p-2">
+                <p className="font-semibold mb-1.5">Oldest review deals:</p>
+                {/* Sprint 123: each deal name is a clickable link to /deals/:id */}
                 {reviewDeals.map((d) => (
-                  <p key={d.id} className="truncate">{d.borrowerFirstName} {d.borrowerLastName}</p>
+                  <p key={d.id} className="truncate">
+                    <a
+                      href={`/deals/${d.id}`}
+                      className="hover:underline text-amber-600 dark:text-amber-400"
+                      onClick={(e) => { e.stopPropagation(); navigate(`/deals/${d.id}`); e.preventDefault(); }}
+                    >
+                      {d.borrowerFirstName} {d.borrowerLastName}
+                    </a>
+                  </p>
                 ))}
               </TooltipContent>
             )}

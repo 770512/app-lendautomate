@@ -292,12 +292,19 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
               <Label>Description</Label>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Brief description of this template" />
             </div>
-
             {/* Body editor */}
             <div className="flex-1 flex flex-col space-y-1">
               <div className="flex items-center justify-between">
-                <Label>Template Body (HTML with {"{{merge_fields}}"})</Label>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
+                  <Label>Template Body (HTML with {"{{merge_fields}}"})</Label>
+                  {/* Sprint 122: undo indicator — shows ⟲ N when undoStack.current.length > 0 */}
+                  {undoStack.current.length > 0 && (
+                    <span className="inline-flex items-center gap-0.5 text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      <span>⟲</span>
+                      <span>{undoStack.current.length}</span>
+                    </span>
+                  )}
+                </div>               <div className="flex gap-2">
                   {DEFAULT_TEMPLATES[category] && (
                     <Button variant="outline" size="sm" onClick={loadDefault}>
                       Load Default
