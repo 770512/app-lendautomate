@@ -1,11 +1,14 @@
 /**
- * PublicIntakeForm.tsx — Sprint 77
+ * PublicIntakeForm.tsx — Sprint 77 + Sprint 78-R
  *
  * Public-facing intake form page for unauthenticated borrowers.
- * Accessible at /forms/:token — no login required.
+ * Accessible at /forms/:token (token-based) OR /apply/:slug (slug-based).
+ *
+ * Sprint 78-R: Added /apply/:slug route support via getPublicFormBySlug.
  *
  * Uses:
- *   - trpc.intakeForms.getPublicForm (publicProcedure) to load form + fields
+ *   - trpc.intakeForms.getPublicForm (publicProcedure) to load form by token
+ *   - trpc.intakeForms.getPublicFormBySlug (publicProcedure) to load form by slug
  *   - trpc.intakeForms.submitPublicForm (publicProcedure) to submit answers
  *
  * On successful submission, shows the form's successMessage or a default thank-you.
@@ -24,18 +27,29 @@ import { CheckCircle2, Loader2 } from "lucide-react";
 
 // ── PublicIntakeForm component ────────────────────────────────────────────────
 export default function PublicIntakeForm() {
-  const [, params] = useRoute("/forms/:token");
-  const token = params?.token ?? "";
+  // Sprint 78-R: support both /forms/:token and /apply/:slug
+  const [, tokenParams] = useRoute("/forms/:token");
+  const [, slugParams] = useRoute("/apply/:slug");
+  const token = tokenParams?.token ?? "";
+  const formSlug = slugParams?.slug ?? "";
 
   // Form answer state: fieldId (string) → value (string)
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
 
-  // Load form + fields via getPublicForm (publicProcedure — no auth)
-  const { data: formData, isLoading, error } = trpc.intakeForms.getPublicForm.useQuery(
+  // Load form by token (Sprint 77)
+  const tokenQuery = trpc.intakeForms.getPublicForm.useQuery(
     { token },
     { enabled: !!token }
   );
+
+  // Sprint 78-R: Load form by slug via getPublicFormBySlug
+  const slugQuery = trpc.intakeForms.getPublicFormBySlug.useQuery(
+    { slug: formSlug },
+    { enabled: !!formSlug && !token }
+  );
+
+  const { data: formData, isLoading, error } = token ? tokenQuery : slugQuery;
 
   // Submit answers via submitPublicForm (publicProcedure — no auth)
   const submitPublicForm = trpc.intakeForms.submitPublicForm.useMutation({
@@ -45,8 +59,8 @@ export default function PublicIntakeForm() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) return;
-    submitPublicForm.mutate({ token, answers });
+    const resolvedToken = token || (formData as any)?.publicToken || "";
+    submitPublicForm.mutate({ token: resolvedToken, answers, slug: formSlug || undefined });
   };
 
   const setAnswer = (fieldId: number, value: string) => {
@@ -54,7 +68,7 @@ export default function PublicIntakeForm() {
   };
 
   // ── Render states ─────────────────────────────────────────────────────────────
-  if (!token) {
+  if (!token && !formSlug) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <p className="text-muted-foreground">Invalid form link.</p>
@@ -181,6 +195,17 @@ export default function PublicIntakeForm() {
                         {field.placeholder ?? field.label}
                       </Label>
                     </div>
+                  ) : field.fieldType === "file" ? (
+                    <Input
+                      id={`field-${fieldId}`}
+                      type="file"
+                      accept="*/*"
+                      required={field.required}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) setAnswer(fieldId, file.name);
+                      }}
+                    />
                   ) : (
                     <Input
                       id={`field-${fieldId}`}

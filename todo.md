@@ -3987,3 +3987,18 @@
 - [ ] Sprint 95 — Diff highlight colour threshold: configurable per-tenant diffThreshold in tenantSettings
 - [ ] Sprint 96 — Pause expiry date: pauseUntil timestamp on intake_form_export_schedules with auto-resume
 - [ ] Sprint 97 — Dark mode preview persistence: localStorage for dark/light toggle in Tenant Config branding card
+
+## Sprint 78/79/80 Remediation
+
+- [ ] Sprint 78-R1: Install @dnd-kit and wire true drag-and-drop reorder in IntakeFormBuilder
+- [ ] Sprint 78-R2: Add live preview panel (two-column layout) in IntakeFormBuilder
+- [ ] Sprint 78-R3: Change public URL to /apply/:formSlug (slug-based)
+- [ ] Sprint 78-R4: Add "Intake Forms" sidebar nav entry under Origination
+- [ ] Sprint 78-R5: Add "Manage Forms" link from TenantConfig branding card
+- [ ] Sprint 79-R1: Create deals record (status=applied) on public form submission
+- [ ] Sprint 79-R2: Add S3 file upload support to public intake form
+- [ ] Sprint 79-R3: Send borrower acknowledgement email via Resend on submission
+- [ ] Sprint 79-R4: Move unreviewed submissions badge to Deals sidebar nav item
+- [ ] Sprint 80-R1: Extend renderTemplate with conditional blocks
+- [ ] Sprint 80-R2: Add calculated fields to template engine
+- [ ] Sprint 80-R3: Add repeating sections to template engine

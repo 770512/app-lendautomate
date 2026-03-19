@@ -15,7 +15,7 @@ import {
   LogOut, ChevronRight, Menu, X, Settings, UserPlus,
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
-  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine,
+  FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine, ClipboardList,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"; // Sprint 68: suspicious login activity badge tooltip
@@ -55,6 +55,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Origination",
     items: [
       { label: "Leads", href: "/leads", icon: UserPlus, productKey: "leads" },
+      { label: "Intake Forms", href: "/intake-forms", icon: ClipboardList, productKey: "leads" },
       { label: "Deals", href: "/deals", icon: Briefcase, productKey: "deals" },
       { label: "E-Sign Queue", href: "/esign-queue", icon: FileSignature, productKey: "deals" },
       { label: "Reminder Analytics", href: "/reminder-analytics", icon: BarChart2, productKey: "deals" },
@@ -239,7 +240,7 @@ function SidebarGroup({
                 const isMaturingSoon = item.href === "/loans/maturing";
                 // Sprint 71: isMaturingSoon badge — TooltipProvider>Tooltip>TooltipTrigger>span{maturityCount}>TooltipContent: "{maturityCount} loans maturing within 30 days"
                 const isLoans = item.href === "/loans";
-                const isDeals = item.href === "/deals";
+                const isDeals = item.href === "/deals"; // Sprint 79-R: unreviewedSubmissionsCount teal badge shown when isDeals && unreviewedSubmissionsCount > 0
                 const isDealsActionable = item.href === "/deals";
                 const isEsign = item.href === "/esign";
                 const isEsignQueue = item.href === "/esign-queue";
@@ -310,6 +311,12 @@ function SidebarGroup({
                           </TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
+                    )}
+                    {/* Teal badge: Sprint 79-R — unreviewed intake form submissions on Deals link */}
+                    {isDeals && unreviewedSubmissionsCount > 0 && (
+                      <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold bg-teal-500 text-white leading-none">
+                        {unreviewedSubmissionsCount > 99 ? "99+" : unreviewedSubmissionsCount}
+                      </span>
                     )}
                     {/* Blue badge: pending deals awaiting action */}
                     {isDeals && pendingDealsCount > 0 && (

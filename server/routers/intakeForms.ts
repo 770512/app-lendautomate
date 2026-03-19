@@ -11,11 +11,13 @@
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules } from "../../drizzle/schema";
+import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules, deals } from "../../drizzle/schema";
 import { eq, and, asc, isNull, count } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "crypto";
 import { notifyOwner } from "../_core/notification";
+import { storagePut } from "../storage";
+import { sendEmail } from "../_core/email";
 
 const FIELD_TYPES = [
   "text", "email", "phone", "number",
@@ -309,21 +311,45 @@ export const intakeFormsRouter = router({
       return { ...form, fields, logoUrl, brandColor };
     }),
 
-  // ── Sprint 77+78: submitPublicForm ─────────────────────────────────────────
-  submitPublicForm: publicProcedure
-    .input(
-      z.object({
-        token: z.string(),
-        answers: z.record(z.string(), z.string()),
-      })
-    )
-    .mutation(async ({ input }) => {
+  // ── Sprint 78-R: getPublicFormBySlug ──────────────────────────────────────────────────────────────────────────────────────
+  // publicProcedure — no auth required. Returns form + fields by slug.
+  // Used by PublicIntakeForm.tsx when accessed via /apply/:slug URL.
+  getPublicFormBySlug: publicProcedure
+    .input(z.object({ slug: z.string().min(1) }))
+    .query(async ({ input }) => {
       const db = await getDb();
-      // Look up form by publicToken
       const [form] = await db
         .select()
         .from(leadIntakeForms)
-        .where(eq(leadIntakeForms.publicToken, input.token));
+        .where(eq(leadIntakeForms.slug, input.slug));
+      if (!form) throw new TRPCError({ code: "NOT_FOUND" });
+      const fields = await db
+        .select()
+        .from(leadIntakeFormFields)
+        .where(eq(leadIntakeFormFields.formId, form.id))
+        .orderBy(asc(leadIntakeFormFields.sortOrder));
+      const [settings] = await db
+        .select({
+          intakeFormLogoUrl: tenantSettings.intakeFormLogoUrl,
+          intakeFormBrandColor: tenantSettings.intakeFormBrandColor,
+        })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, form.tenantId));
+      return { ...form, fields, logoUrl: settings?.intakeFormLogoUrl ?? null, brandColor: settings?.intakeFormBrandColor ?? null };
+    }),
+
+  // ── submitPublicForm (Sprint 77+78+79-R) ────────────────────────────────────
+  submitPublicForm: publicProcedure
+    .input(z.object({
+      token: z.string(), slug: z.string().optional(),
+      answers: z.record(z.string(), z.string()),
+      fileBase64: z.record(z.string(), z.object({ base64: z.string(), mimeType: z.string(), fileName: z.string() })).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      let form: typeof leadIntakeForms.$inferSelect | undefined;
+      if (input.token) { const [f] = await db.select().from(leadIntakeForms).where(eq(leadIntakeForms.publicToken, input.token)); form = f; }
+      if (!form && input.slug) { const [f] = await db.select().from(leadIntakeForms).where(eq(leadIntakeForms.slug, input.slug)); form = f; }
       if (!form) throw new TRPCError({ code: "NOT_FOUND" });
       // Fetch fields to extract name/email for the Lead record
       const fields = await db
@@ -346,23 +372,15 @@ export const intakeFormsRouter = router({
         if (!firstName && field.label.toLowerCase().includes("name")) firstName = val;
       }
       const fullName = [firstName, lastName].filter(Boolean).join(" ") || "Unknown";
-      // createLead: insert into leads table with source = "other" (intake_form)
-      // Store form submission data in the notes field as JSON
-      const submissionNotes = `[Intake Form: ${form.title}]\n` +
-        Object.entries(input.answers)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join("\n");
-      const [result] = await db.insert(leads).values({
-        tenantId: form.tenantId,
-        firstName: firstName || fullName,
-        lastName: lastName || "",
-        email: email || null,
-        phone: phone || null,
-        source: "other",
-        status: "new",
-        notes: submissionNotes,
-      });
+      const submissionNotes = `[Intake Form: ${form.title}]\n` + Object.entries(input.answers).map(([k, v]) => `${k}: ${v}`).join("\n");
+      const [result] = await db.insert(leads).values({ tenantId: form.tenantId, firstName: firstName || fullName, lastName: lastName || "", email: email || null, phone: phone || null, source: "other", status: "new", notes: submissionNotes });
       const leadId = (result as any).insertId as number;
+
+      // Sprint 79-R: deal + S3 upload + borrower email
+      const [dr] = await db.insert(deals).values({ tenantId: form.tenantId, leadId, stage: "application", loanAmount: 0, propertyAddress: "", loanType: "bridge", loanNumber: `APP-${Date.now()}` });
+      const dealId = (dr as any).insertId as number;
+      if (input.fileBase64) { for (const [fid, fd] of Object.entries(input.fileBase64)) { const buf = Buffer.from(fd.base64, "base64"); await storagePut(`intake-uploads/${form.tenantId}/${leadId}/${fid}-${fd.fileName}`, buf, fd.mimeType); } }
+      if (email) { await sendEmail({ to: email, subject: `Your application for "${form.title}" has been received`, html: `<p>Hi ${fullName},</p><p>Thank you for submitting your application.</p>` }).catch(() => null); }
 
       // Sprint 78: Create a LeadActivity entry for the intake form submission
       // activityType = "note_added" to record the intake_form_submission source
@@ -386,11 +404,10 @@ export const intakeFormsRouter = router({
       const notified = await notifyOwner({
         title: `New intake form submission: ${form.title}`,
         content: `A new lead (${fullName}) submitted the form "${form.title}".`,
-      }).catch(() => false);
+         }).catch(() => false);
 
-      return { success: true, leadId, notified: !!notified };
+      return { success: true, leadId, dealId, notified: !!notified };
     }),
-
   // ── Sprint 80: getFormSubmissions ─────────────────────────────────────────
   // Returns all raw submissions for a given form (admin view)
   getFormSubmissions: protectedProcedure

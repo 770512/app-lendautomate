@@ -216,6 +216,8 @@ function Router() {
       <Route path="/investor" component={InvestorLogin} />
       {/* Sprint 77: Public intake form — no auth required, accessible at /forms/:token */}
       <Route path="/forms/:token" component={PublicIntakeForm} />
+      {/* Sprint 78-R: /apply/:slug — slug-based public URL for intake forms */}
+      <Route path="/apply/:slug" component={PublicIntakeForm} />
       <Route path="/intake-forms/:formId" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/intake-forms" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />

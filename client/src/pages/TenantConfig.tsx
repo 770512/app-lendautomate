@@ -2589,7 +2589,7 @@ export default function TenantConfig() {
                     <Palette className="w-4 h-4 text-indigo-600" />
                     Intake Form Branding
                   </CardTitle>
-                  <CardDescription>Customise the logo and brand colour shown on your public intake form so borrowers see your identity, not the default LendAutomate shell.</CardDescription>
+                  <CardDescription>Customise the logo and brand colour shown on your public intake form so borrowers see your identity, not the default LendAutomate shell. <a href="/intake-forms" className="text-primary underline">Open Form Builder</a> to manage fields.</CardDescription>
                 </div>
                 <Button
                   size="sm"

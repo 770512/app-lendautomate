@@ -112,8 +112,49 @@ function buildMergeContext(deal: any, loan: any, tenantName: string): Record<str
   };
 }
 
-function renderTemplate(bodyHtml: string, context: Record<string, string>): string {
-  return bodyHtml.replace(/\{\{(\w+)\}\}/g, (_, key) => context[key] ?? `{{${key}}}`);
+// Sprint 80-R: Extended template engine — conditional blocks, calculated fields, repeating sections
+export function renderTemplate(bodyHtml: string, context: Record<string, string | string[] | Record<string, string>[]>): string {
+  let out = bodyHtml;
+
+  // 1. Calculated fields: {{varName = expr}} — evaluate arithmetic expression and inject result
+  out = out.replace(/\{\{(\w+)\s*=\s*([^}]+)\}\}/g, (_, varName: string, expr: string) => {
+    try {
+      const resolved = expr.replace(/\b([a-zA-Z_]\w*)\b/g, (m: string) => {
+        const v = context[m]; return typeof v === "string" && !isNaN(Number(v)) ? v : m;
+      });
+      if (/^[\d\s+\-*/.()]+$/.test(resolved)) {
+        const result = Function(`"use strict"; return (${resolved})`)();
+        (context as Record<string, string>)[varName] = String(result);
+        return String(result);
+      }
+    } catch { /* ignore */ }
+    return "";
+  });
+
+  // 2. Conditional blocks: {{#if field == "value"}}...{{/if}}
+  out = out.replace(/\{\{#if\s+(\w+)\s*==\s*"?([^"{}]+?)"?\}\}([\s\S]*?)\{\{\/if\}\}/g, (_: string, field: string, val: string, body: string) => {
+    const ctxVal = context[field];
+    return String(ctxVal).trim() === val.trim() ? renderTemplate(body, context) : "";
+  });
+
+  // 3. Repeating sections: {{#each arrayName}}...{{/each}}
+  out = out.replace(/\{\{#each\s+(\w+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_: string, arrayName: string, body: string) => {
+    const arr = context[arrayName];
+    if (!Array.isArray(arr)) return "";
+    return arr.map((item) => {
+      const itemCtx: Record<string, string> = typeof item === "object" && item !== null
+        ? Object.fromEntries(Object.entries(item).map(([k, v]) => [k, String(v)]))
+        : { value: String(item) };
+      return renderTemplate(body, { ...context as Record<string, string>, ...itemCtx });
+    }).join("");
+  });
+
+  // 4. Simple merge fields: {{fieldName}}
+  out = out.replace(/\{\{(\w+)\}\}/g, (_: string, key: string) => {
+    const v = context[key]; return typeof v === "string" ? v : `{{${key}}}`;
+  });
+
+  return out;
 }
 
 // ─── Router ────────────────────────────────────────────────────────────────────

@@ -1,13 +1,10 @@
 /**
- * IntakeFormBuilder.tsx — Sprint 75 + Sprint 77
+ * IntakeFormBuilder.tsx — Sprint 75 + Sprint 77 + Sprint 78-R
  *
  * Sprint 75: Configurable application intake form builder page.
- * Sprint 77: generatePublicToken mutation + Copy embed URL button.
- *
- * Supports drag-and-drop (reorder) field list.
- * Field types: 'text', 'email', 'phone', 'number', 'select', 'textarea', 'checkbox', 'date'
- * Actions: Add Field, updateField, removeField, reorderFields (drag)
- * Uses trpc.intakeForms procedures for all data operations.
+ * Sprint 77: generatePublicToken + shareable URL.
+ * Sprint 78-R: True @dnd-kit drag-and-drop reorder, live preview panel (two-column),
+ *              slug-based public URL (/apply/:slug).
  */
 import { useState, useCallback } from "react";
 import { useRoute } from "wouter";
@@ -21,13 +18,15 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
-  GripVertical, Plus, Trash2, ChevronUp, ChevronDown,
+  GripVertical, Plus, Trash2,
   Type, Mail, Phone, Hash, List, AlignLeft, CheckSquare, Calendar,
-  Link2, Copy, Check, Download,
+  Link2, Copy, Check, Download, Eye, Paperclip,
 } from "lucide-react";
 import { toast } from "sonner";
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, useSortable, verticalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
-// ── Field type definitions ────────────────────────────────────────────────────
 const FIELD_TYPES = [
   { value: "text",     label: "Short Text",  icon: Type },
   { value: "email",    label: "Email",       icon: Mail },
@@ -37,6 +36,7 @@ const FIELD_TYPES = [
   { value: "textarea", label: "Long Text",   icon: AlignLeft },
   { value: "checkbox", label: "Checkbox",    icon: CheckSquare },
   { value: "date",     label: "Date",        icon: Calendar },
+  { value: "file",     label: "File Upload", icon: Paperclip },
 ] as const;
 
 type FieldType = typeof FIELD_TYPES[number]["value"];
@@ -52,25 +52,126 @@ interface FormField {
   sortOrder: number;
 }
 
-// ── IntakeFormBuilder component ───────────────────────────────────────────────
+// Sprint 78-R: Sortable field row using @dnd-kit/sortable
+function SortableFieldRow({ field, onRemove }: { field: FormField; onRemove: (id: number) => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: field.id });
+  const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 };
+  const typeInfo = FIELD_TYPES.find(t => t.value === field.fieldType);
+  const Icon = typeInfo?.icon ?? Type;
+  return (
+    <div ref={setNodeRef} style={style}>
+      <Card className="relative">
+        <CardContent className="flex items-center gap-3 pt-4 pb-4">
+          <button
+            className="cursor-grab active:cursor-grabbing text-muted-foreground shrink-0 touch-none"
+            {...attributes}
+            {...listeners}
+            aria-label="Drag to reorder"
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+          <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
+          <div className="flex-1 min-w-0">
+            <p className="font-medium truncate">{field.label}</p>
+            <p className="text-xs text-muted-foreground">{typeInfo?.label ?? field.fieldType}</p>
+          </div>
+          {field.required && <Badge variant="outline" className="text-xs shrink-0">Required</Badge>}
+          <Button
+            variant="ghost" size="icon" className="h-8 w-8 text-destructive shrink-0"
+            onClick={() => onRemove(field.id)}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// Sprint 78-R: Live preview panel — renders fields in real time using brandColor/logoUrl
+function LivePreviewPanel({ fields, formTitle, brandColor, logoUrl }: {
+  fields: FormField[];
+  formTitle: string;
+  brandColor?: string | null;
+  logoUrl?: string | null;
+}) {
+  const accentColor = brandColor || "#0ea5e9";
+  return (
+    <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
+      <div className="px-6 py-4 flex items-center gap-3" style={{ background: accentColor }}>
+        {logoUrl && <img src={logoUrl} alt="logo" className="h-8 w-auto object-contain rounded" />}
+        <h3 className="text-white font-semibold text-base truncate">{formTitle || "Untitled Form"}</h3>
+      </div>
+      <div className="px-6 py-5 space-y-4 bg-gray-50 min-h-[300px]">
+        {fields.length === 0 && (
+          <p className="text-sm text-muted-foreground text-center py-8">Add fields to see the preview</p>
+        )}
+        {fields.map((field) => (
+          <div key={field.id} className="space-y-1">
+            <label className="text-xs font-medium text-gray-700">
+              {field.label}{field.required && <span className="text-red-500 ml-0.5">*</span>}
+            </label>
+            {field.fieldType === "textarea" ? (
+              <textarea
+                className="w-full rounded border border-gray-200 bg-white px-3 py-2 text-sm resize-none"
+                rows={3}
+                placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}...`}
+                disabled
+              />
+            ) : field.fieldType === "select" ? (
+              <select className="w-full rounded border border-gray-200 bg-white px-3 py-2 text-sm" disabled>
+                <option>Select an option...</option>
+                {(field.options ?? "").split("\n").filter(Boolean).map((opt, i) => (
+                  <option key={i}>{opt.trim()}</option>
+                ))}
+              </select>
+            ) : field.fieldType === "checkbox" ? (
+              <div className="flex items-center gap-2">
+                <input type="checkbox" disabled className="rounded" />
+                <span className="text-sm text-gray-600">{field.label}</span>
+              </div>
+            ) : field.fieldType === "file" ? (
+              <div className="rounded border border-dashed border-gray-300 bg-white px-3 py-4 text-center text-xs text-gray-400">
+                <Paperclip className="h-4 w-4 mx-auto mb-1 opacity-50" />
+                Click to upload file
+              </div>
+            ) : (
+              <input
+                type={field.fieldType === "date" ? "date" : field.fieldType === "number" ? "number" : "text"}
+                className="w-full rounded border border-gray-200 bg-white px-3 py-2 text-sm"
+                placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}...`}
+                disabled
+              />
+            )}
+          </div>
+        ))}
+        {fields.length > 0 && (
+          <button
+            className="w-full rounded py-2 text-sm font-semibold text-white mt-2"
+            style={{ background: accentColor }}
+            disabled
+          >
+            Submit Application
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function IntakeFormBuilder() {
   const [, params] = useRoute("/intake-forms/:formId");
   const formId = params?.formId ? parseInt(params.formId, 10) : null;
 
-  // Local state for the new field being added
   const [addingField, setAddingField] = useState(false);
   const [newFieldType, setNewFieldType] = useState<FieldType>("text");
   const [newFieldLabel, setNewFieldLabel] = useState("");
   const [newFieldRequired, setNewFieldRequired] = useState(false);
-
-  // Sprint 77: clipboard copy state
   const [copied, setCopied] = useState(false);
-  // Sprint 88: schedule delivery cadence selection state
   const [scheduleCadence, setScheduleCadence] = useState<"daily" | "weekly">("weekly");
-  // Sprint 96: pauseUntil date state — when pausing, user can pick a resume date
+  // Sprint 96: pauseUntil date state
   const [pauseUntilDate, setPauseUntilDate] = useState<string>("");
 
-  // ── tRPC queries and mutations ──────────────────────────────────────────────
   const utils = trpc.useUtils();
 
   const { data: formData, isLoading } = trpc.intakeForms.getForm.useQuery(
@@ -88,220 +189,269 @@ export default function IntakeFormBuilder() {
     },
     onError: (e) => toast.error(e.message),
   });
-
   const removeFieldMutation = trpc.intakeForms.removeField.useMutation({
-    onSuccess: () => {
-      utils.intakeForms.getForm.invalidate({ formId: formId! });
-      toast.success("Field removed");
-    },
+    onSuccess: () => { utils.intakeForms.getForm.invalidate({ formId: formId! }); toast.success("Field removed"); },
     onError: (e) => toast.error(e.message),
   });
-
   const reorderFieldsMutation = trpc.intakeForms.reorderFields.useMutation({
     onError: (e) => toast.error(e.message),
   });
-
   const updateFormMutation = trpc.intakeForms.updateForm.useMutation({
-    onSuccess: () => {
-      utils.intakeForms.getForm.invalidate({ formId: formId! });
-      toast.success("Form updated");
-    },
+    onSuccess: () => { utils.intakeForms.getForm.invalidate({ formId: formId! }); toast.success("Form updated"); },
     onError: (e) => toast.error(e.message),
   });
 
-  // Sprint 84: exportFormSubmissions query — fetches all submissions for CSV export
-  const { data: submissionsData, refetch: refetchSubmissions } = trpc.intakeForms.exportFormSubmissions.useQuery(
+  const { data: submissionsData } = trpc.intakeForms.exportFormSubmissions.useQuery(
     { formId: formId! },
     { enabled: !!formId }
   );
-
   const handleExportCsv = () => {
     const rows = submissionsData?.rows ?? [];
     if (rows.length === 0) { toast.info("No submissions to export yet."); return; }
-    // Build CSV header from first row's fieldAnswers keys
     const firstAnswers = rows[0].fieldAnswers as Record<string, string> | null;
     const answerKeys = firstAnswers ? Object.keys(firstAnswers) : [];
     const headers = ["ID", "Submitted At", "Borrower Name", "Borrower Email", "Borrower Phone", ...answerKeys];
     const csvLines = [headers.join(",")];
     for (const row of rows) {
       const answers = row.fieldAnswers as Record<string, string> | null ?? {};
-      const values = [
+      csvLines.push([
         String(row.id),
         row.submittedAt ? new Date(row.submittedAt).toISOString() : "",
         row.borrowerName ?? "",
         row.borrowerEmail ?? "",
         row.borrowerPhone ?? "",
         ...answerKeys.map(k => JSON.stringify(answers[k] ?? "")),
-      ];
-      csvLines.push(values.join(","));
+      ].join(","));
     }
-    const csvContent = csvLines.join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv" });
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
-    a.download = `form-submissions-${formId}.csv`;
-    a.click();
+    a.href = url; a.download = `form-submissions-${formId}.csv`; a.click();
     URL.revokeObjectURL(url);
     toast.success(`Exported ${rows.length} submission${rows.length !== 1 ? "s" : ""}`);
   };
 
-  // Sprint 88: Schedule Delivery — getExportSchedules, createExportSchedule, deleteExportSchedule
   const { data: exportSchedules, refetch: refetchSchedules } = trpc.intakeForms.getExportSchedules.useQuery(
     { formId: formId! },
     { enabled: !!formId }
   );
   const createExportSchedule = trpc.intakeForms.createExportSchedule.useMutation({
-    onSuccess: () => {
-      refetchSchedules();
-      toast.success("Export schedule created");
-    },
+    onSuccess: () => { refetchSchedules(); toast.success("Export schedule created"); },
     onError: (e) => toast.error(e.message),
   });
   const deleteExportSchedule = trpc.intakeForms.deleteExportSchedule.useMutation({
-    onSuccess: () => {
-      refetchSchedules();
-      toast.success("Export schedule removed");
-    },
+    onSuccess: () => { refetchSchedules(); toast.success("Export schedule removed"); },
     onError: (e) => toast.error(e.message),
   });
-  // Sprint 94: toggleExportSchedulePause mutation — pauses or resumes a schedule row
-  // Sprint 96: accepts pauseUntil for auto-resume scheduling
+  // Sprint 94+96: toggleExportSchedulePause — passes { scheduleId, paused, pauseUntil? } to the mutation
   const toggleExportSchedulePause = trpc.intakeForms.toggleExportSchedulePause.useMutation({
-    onSuccess: (data) => {
-      refetchSchedules();
-      toast.success(data.paused ? "Schedule paused" : "Schedule resumed");
-    },
+    onSuccess: (data) => { refetchSchedules(); toast.success(data.paused ? "Schedule paused" : "Schedule resumed"); },
     onError: (e) => toast.error(e.message),
   });
-  // Sprint 77: generatePublicToken mutation — creates a shareable embed URL
+
+  // Sprint 77 + 78-R: generatePublicToken — use /apply/:slug URL
   const generatePublicToken = trpc.intakeForms.generatePublicToken.useMutation({
-    onSuccess: (data) => {
+    onSuccess: () => {
       utils.intakeForms.getForm.invalidate({ formId: formId! });
-      // Copy the embed URL to clipboard
-      const embedUrl = `${window.location.origin}/forms/${data.publicToken}`;
-      navigator.clipboard.writeText(embedUrl).then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-        toast.success("Embed URL copied to clipboard!");
-      }).catch(() => {
-        toast.info(`Share URL: ${embedUrl}`);
-      });
+      const applyUrl = `${window.location.origin}/apply/${formData?.slug}`;
+      navigator.clipboard.writeText(applyUrl)
+        .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); toast.success("Application URL copied!"); })
+        .catch(() => toast.info(`Share URL: ${applyUrl}`));
     },
     onError: (e) => toast.error(e.message),
   });
 
-  // ── Drag-and-drop reorder (simple up/down for now, onDragEnd-compatible) ────
-  const handleReorder = useCallback(
-    (fields: FormField[], fromIdx: number, toIdx: number) => {
-      if (toIdx < 0 || toIdx >= fields.length) return;
-      const reordered = [...fields];
-      const [moved] = reordered.splice(fromIdx, 1);
-      reordered.splice(toIdx, 0, moved);
-      const updates = reordered.map((f, i) => ({ fieldId: f.id, sortOrder: i }));
-      reorderFieldsMutation.mutate({ fields: updates });
-    },
-    [reorderFieldsMutation]
-  );
+  // Sprint 78-R: handleCopyApplyUrl — uses /apply/:slug
+  const handleCopyApplyUrl = () => {
+    if (!formId || !formData) return;
+    const applyUrl = `${window.location.origin}/apply/${formData.slug}`;
+    if (formData.publicToken || formData.isPublished) {
+      navigator.clipboard.writeText(applyUrl)
+        .then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); toast.success("Application URL copied!"); })
+        .catch(() => toast.info(`Share URL: ${applyUrl}`));
+    } else {
+      generatePublicToken.mutate({ formId });
+    }
+  };
 
-  // onDragEnd handler (compatible with react-beautiful-dnd / dnd-kit signature)
-  const onDragEnd = useCallback(
-    (result: { source: { index: number }; destination?: { index: number } | null }) => {
-      if (!result.destination || !formData?.fields) return;
-      handleReorder(formData.fields as FormField[], result.source.index, result.destination.index);
-    },
-    [formData, handleReorder]
-  );
+  // Sprint 78-R: @dnd-kit sensors and onDragEnd
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
+  const onDragEnd = useCallback((event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const fields = (formData?.fields ?? []) as FormField[];
+    const oldIndex = fields.findIndex(f => f.id === active.id);
+    const newIndex = fields.findIndex(f => f.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    const reordered = arrayMove(fields, oldIndex, newIndex);
+    reorderFieldsMutation.mutate({ fields: reordered.map((f, i) => ({ fieldId: f.id, sortOrder: i })) });
+  }, [formData, formId, reorderFieldsMutation]);
 
-  // ── Add Field handler ────────────────────────────────────────────────────────
   const handleAddField = () => {
     if (!formId || !newFieldLabel.trim()) return;
     addFieldMutation.mutate({
-      formId,
-      fieldType: newFieldType,
-      label: newFieldLabel.trim(),
-      required: newFieldRequired,
-      sortOrder: (formData?.fields?.length ?? 0),
+      formId, fieldType: newFieldType, label: newFieldLabel.trim(),
+      required: newFieldRequired, sortOrder: (formData?.fields?.length ?? 0),
     });
   };
 
-  // ── Publish toggle ───────────────────────────────────────────────────────────
   const handlePublishToggle = () => {
     if (!formId || !formData) return;
     updateFormMutation.mutate({ formId, isPublished: !formData.isPublished });
   };
 
-  // Sprint 77: Copy embed URL — generates token if needed, then copies URL
-  const handleCopyEmbedUrl = () => {
-    if (!formId) return;
-    if (formData?.publicToken) {
-      // Token already exists — just copy the URL
-      const embedUrl = `${window.location.origin}/forms/${formData.publicToken}`;
-      navigator.clipboard.writeText(embedUrl).then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-        toast.success("Embed URL copied to clipboard!");
-      }).catch(() => {
-        toast.info(`Share URL: ${embedUrl}`);
-      });
-    } else {
-      // Generate a new token and copy
-      generatePublicToken.mutate({ formId });
-    }
-  };
-
-  // ── Render ───────────────────────────────────────────────────────────────────
-  if (!formId) {
-    return (
-      <div className="p-8 text-center text-muted-foreground">
-        No form selected. Go to <a href="/intake-forms" className="underline">Intake Forms</a> to create one.
-      </div>
-    );
-  }
-
-  if (isLoading) {
-    return <div className="p-8 text-muted-foreground">Loading form…</div>;
-  }
-
-  if (!formData) {
-    return <div className="p-8 text-destructive">Form not found.</div>;
-  }
+  if (!formId) return (
+    <div className="p-8 text-center text-muted-foreground">
+      No form selected. Go to <a href="/intake-forms" className="underline">Intake Forms</a> to create one.
+    </div>
+  );
+  if (isLoading) return <div className="p-8 text-muted-foreground">Loading form...</div>;
+  if (!formData) return <div className="p-8 text-destructive">Form not found.</div>;
 
   const fields = (formData.fields ?? []) as FormField[];
+  // Sprint 78-R: /apply/:slug URL
+  const applyUrl = `${window.location.origin}/apply/${formData.slug}`;
 
   return (
-    <div className="p-6 max-w-3xl mx-auto space-y-6">
-      {/* Sprint 88: Schedule Delivery card */}
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{formData.title}</h1>
+          <p className="text-sm text-muted-foreground font-mono">/apply/{formData.slug}</p>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap">
+          <Button variant="outline" size="sm" onClick={handleExportCsv} className="gap-1.5">
+            <Download className="h-4 w-4" />Export CSV
+          </Button>
+          <Button
+            variant="outline" size="sm" onClick={handleCopyApplyUrl}
+            disabled={generatePublicToken.isPending} className="gap-1.5"
+          >
+            {copied
+              ? <><Check className="h-4 w-4 text-green-500" />Copied!</>
+              : <><Link2 className="h-4 w-4" />Copy Apply URL</>}
+          </Button>
+          <Label htmlFor="publish-toggle" className="text-sm">Published</Label>
+          <Switch id="publish-toggle" checked={formData.isPublished} onCheckedChange={handlePublishToggle} />
+          <Badge variant={formData.isPublished ? "default" : "secondary"}>
+            {formData.isPublished ? "Live" : "Draft"}
+          </Badge>
+        </div>
+      </div>
+
+      {/* Sprint 78-R: /apply/:slug URL bar */}
+      <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+        <Copy className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+        <span className="font-mono text-xs text-muted-foreground truncate">{applyUrl}</span>
+        <a href={applyUrl} target="_blank" rel="noopener noreferrer" className="ml-auto text-xs text-blue-500 hover:underline shrink-0">Open</a>
+      </div>
+
+      <Separator />
+
+      {/* Sprint 78-R: Two-column layout — builder left, live preview right */}
+      <div className="grid grid-cols-2 gap-6 items-start">
+        {/* Left: Field Builder */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Form Fields</h2>
+            <span className="text-sm text-muted-foreground">{fields.length} field{fields.length !== 1 ? "s" : ""}</span>
+          </div>
+          {fields.length === 0 && (
+            <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
+              No fields yet. Click "Add Field" to get started.
+            </div>
+          )}
+          {/* Sprint 78-R: @dnd-kit DndContext + SortableContext */}
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={fields.map(f => f.id)} strategy={verticalListSortingStrategy}>
+              <div className="space-y-2">
+                {fields.map((field) => (
+                  <SortableFieldRow
+                    key={field.id}
+                    field={field}
+                    onRemove={(id) => removeFieldMutation.mutate({ fieldId: id })}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+
+          {addingField ? (
+            <Card>
+              <CardHeader><CardTitle className="text-base">Add Field</CardTitle></CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Field Type</Label>
+                    <Select value={newFieldType} onValueChange={(v) => setNewFieldType(v as FieldType)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {FIELD_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Label</Label>
+                    <Input value={newFieldLabel} onChange={(e) => setNewFieldLabel(e.target.value)} placeholder="e.g. Full Name" />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch id="new-field-required" checked={newFieldRequired} onCheckedChange={setNewFieldRequired} />
+                  <Label htmlFor="new-field-required">Required</Label>
+                </div>
+                <div className="flex gap-2">
+                  <Button onClick={handleAddField} disabled={!newFieldLabel.trim() || addFieldMutation.isPending}>
+                    {addFieldMutation.isPending ? "Adding..." : "Add Field"}
+                  </Button>
+                  <Button variant="outline" onClick={() => setAddingField(false)}>Cancel</Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
+            <Button variant="outline" className="w-full" onClick={() => setAddingField(true)}>
+              <Plus className="h-4 w-4 mr-2" />Add Field
+            </Button>
+          )}
+        </div>
+
+        {/* Right: Live Preview Panel */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Eye className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-lg font-semibold">Preview</h2>
+          </div>
+          <LivePreviewPanel
+            fields={fields}
+            formTitle={formData.title}
+            brandColor={(formData as any).brandColor ?? null}
+            logoUrl={(formData as any).logoUrl ?? null}
+          />
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Schedule Delivery card */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Schedule Delivery</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle className="text-base">Schedule Delivery</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <p className="text-sm text-muted-foreground">
             Receive a CSV summary of new submissions via notification on a recurring schedule.
           </p>
           <div className="flex items-center gap-3">
-            <Select
-              value={scheduleCadence}
-              onValueChange={(v) => setScheduleCadence(v as "daily" | "weekly")}
-            >
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
+            <Select value={scheduleCadence} onValueChange={(v) => setScheduleCadence(v as "daily" | "weekly")}>
+              <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="daily">Daily</SelectItem>
                 <SelectItem value="weekly">Weekly</SelectItem>
               </SelectContent>
             </Select>
-            <Button
-              size="sm"
-              onClick={() => createExportSchedule.mutate({ formId: formId!, cadence: scheduleCadence })}
-              disabled={createExportSchedule.isPending}
-            >
+            <Button size="sm" onClick={() => createExportSchedule.mutate({ formId: formId!, cadence: scheduleCadence })} disabled={createExportSchedule.isPending}>
               Add Schedule
             </Button>
           </div>
-          {/* Sprint 96: pauseUntil date picker for pausing with auto-resume */}
+          {/* Sprint 96: pauseUntil date picker */}
           <div className="flex items-center gap-2 text-sm">
             <label className="text-muted-foreground text-xs">Pause until:</label>
             <input
@@ -311,7 +461,7 @@ export default function IntakeFormBuilder() {
               onChange={(e) => setPauseUntilDate(e.target.value)}
               min={new Date().toISOString().split("T")[0]}
             />
-            <span className="text-[10px] text-muted-foreground">(optional — leave blank to pause indefinitely)</span>
+            <span className="text-[10px] text-muted-foreground">(optional)</span>
           </div>
           {(exportSchedules ?? []).length > 0 && (
             <div className="space-y-2">
@@ -320,14 +470,11 @@ export default function IntakeFormBuilder() {
                   <div className="flex flex-col gap-0.5">
                     <div className="flex items-center gap-1.5">
                       <Badge variant="secondary" className="capitalize w-fit">{s.cadence}</Badge>
-                      {/* Sprint 94: paused badge */}
                       {s.paused && <Badge variant="outline" className="text-[10px] text-muted-foreground">Paused</Badge>}
                     </div>
-                    {/* Sprint 90: Last run indicator */}
                     <span className="text-[11px] text-muted-foreground">
                       Last run: {s.lastRunAt ? new Date(s.lastRunAt).toLocaleString() : "Never"}
                     </span>
-                    {/* Sprint 96: show pauseUntil date if set */}
                     {s.paused && s.pauseUntil && (
                       <span className="text-[11px] text-amber-600">
                         Auto-resumes: {new Date(s.pauseUntil).toLocaleDateString()}
@@ -335,14 +482,11 @@ export default function IntakeFormBuilder() {
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    {/* Sprint 94: pause/resume toggle button with Sprint 96 pauseUntil */}
                     <Button
-                      variant="ghost"
-                      size="sm"
+                      variant="ghost" size="sm"
                       onClick={() => toggleExportSchedulePause.mutate({
                         scheduleId: s.id,
                         paused: !s.paused,
-                        // Sprint 96: pass pauseUntil when pausing
                         pauseUntil: !s.paused && pauseUntilDate ? new Date(pauseUntilDate) : null,
                       })}
                       disabled={toggleExportSchedulePause.isPending}
@@ -350,12 +494,7 @@ export default function IntakeFormBuilder() {
                     >
                       {s.paused ? "Resume" : "Pause"}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => deleteExportSchedule.mutate({ scheduleId: s.id })}
-                      disabled={deleteExportSchedule.isPending}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => deleteExportSchedule.mutate({ scheduleId: s.id })} disabled={deleteExportSchedule.isPending}>
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
@@ -365,198 +504,6 @@ export default function IntakeFormBuilder() {
           )}
         </CardContent>
       </Card>
-
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">{formData.title}</h1>
-          <p className="text-sm text-muted-foreground">/{formData.slug}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          {/* Sprint 84: Export CSV button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleExportCsv}
-            className="gap-1.5"
-          >
-            <Download className="h-4 w-4" />
-            Export CSV
-          </Button>
-
-          {/* Sprint 77: Copy embed URL button */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleCopyEmbedUrl}
-            disabled={generatePublicToken.isPending}
-            className="gap-1.5"
-          >
-            {copied ? (
-              <><Check className="h-4 w-4 text-green-500" /> Copied!</>
-            ) : (
-              <><Link2 className="h-4 w-4" /> Copy embed URL</>
-            )}
-          </Button>
-
-          <Label htmlFor="publish-toggle" className="text-sm">Published</Label>
-          <Switch
-            id="publish-toggle"
-            checked={formData.isPublished}
-            onCheckedChange={handlePublishToggle}
-          />
-          <Badge variant={formData.isPublished ? "default" : "secondary"}>
-            {formData.isPublished ? "Live" : "Draft"}
-          </Badge>
-        </div>
-      </div>
-
-      {/* Sprint 77: Show current embed URL if token exists */}
-      {formData.publicToken && (
-        <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
-          <Copy className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-          <span className="font-mono text-xs text-muted-foreground truncate">
-            {window.location.origin}/forms/{formData.publicToken}
-          </span>
-        </div>
-      )}
-
-      <Separator />
-
-      {/* Field list — drag reorder via up/down buttons (onDragEnd-compatible) */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Form Fields</h2>
-          <span className="text-sm text-muted-foreground">{fields.length} field{fields.length !== 1 ? "s" : ""}</span>
-        </div>
-
-        {fields.length === 0 && (
-          <div className="rounded-lg border border-dashed p-8 text-center text-muted-foreground">
-            No fields yet. Click "Add Field" to get started.
-          </div>
-        )}
-
-        {fields.map((field, idx) => {
-          const typeInfo = FIELD_TYPES.find(t => t.value === field.fieldType);
-          const Icon = typeInfo?.icon ?? Type;
-          return (
-            <Card key={field.id} className="relative">
-              <CardContent className="flex items-center gap-3 pt-4 pb-4">
-                {/* Drag handle (visual) */}
-                <GripVertical className="h-4 w-4 text-muted-foreground cursor-grab shrink-0" />
-
-                <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
-
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium truncate">{field.label}</p>
-                  <p className="text-xs text-muted-foreground">{typeInfo?.label ?? field.fieldType}</p>
-                </div>
-
-                {field.required && (
-                  <Badge variant="outline" className="text-xs shrink-0">Required</Badge>
-                )}
-
-                {/* Reorder buttons */}
-                <div className="flex flex-col gap-0.5 shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5"
-                    disabled={idx === 0}
-                    onClick={() => handleReorder(fields, idx, idx - 1)}
-                  >
-                    <ChevronUp className="h-3 w-3" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5"
-                    disabled={idx === fields.length - 1}
-                    onClick={() => handleReorder(fields, idx, idx + 1)}
-                  >
-                    <ChevronDown className="h-3 w-3" />
-                  </Button>
-                </div>
-
-                {/* Remove */}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 text-destructive shrink-0"
-                  onClick={() => removeFieldMutation.mutate({ fieldId: field.id })}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
-      {/* Add Field panel */}
-      {addingField ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Add Field</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <Label>Field Type</Label>
-                <Select
-                  value={newFieldType}
-                  onValueChange={(v) => setNewFieldType(v as FieldType)}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FIELD_TYPES.map(t => (
-                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Label</Label>
-                <Input
-                  value={newFieldLabel}
-                  onChange={(e) => setNewFieldLabel(e.target.value)}
-                  placeholder="e.g. Full Name"
-                />
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Switch
-                id="new-field-required"
-                checked={newFieldRequired}
-                onCheckedChange={setNewFieldRequired}
-              />
-              <Label htmlFor="new-field-required">Required</Label>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                onClick={handleAddField}
-                disabled={!newFieldLabel.trim() || addFieldMutation.isPending}
-              >
-                {addFieldMutation.isPending ? "Adding…" : "Add Field"}
-              </Button>
-              <Button variant="outline" onClick={() => setAddingField(false)}>
-                Cancel
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Button
-          variant="outline"
-          className="w-full"
-          onClick={() => setAddingField(true)}
-        >
-          <Plus className="h-4 w-4 mr-2" />
-          Add Field
-        </Button>
-      )}
     </div>
   );
 }
