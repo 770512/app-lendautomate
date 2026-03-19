@@ -566,34 +566,20 @@ export const intakeFormsRouter = router({
         );
     }),
 
-  // ── Sprint 94: toggleExportSchedulePause ─────────────────────────────────────
-  // Flips the paused flag on a schedule row. The cron job skips rows where paused = true.
-  // Sprint 96: also accepts pauseUntil — cron auto-resumes when this timestamp passes.
+  // Sprint 94/96/99/101/102: toggleExportSchedulePause
   toggleExportSchedulePause: protectedProcedure
-    .input(z.object({
-      scheduleId: z.number().int().positive(),
-      paused: z.boolean(),
-      // Sprint 96: optional pauseUntil timestamp (ISO string or Date)
-      pauseUntil: z.coerce.date().optional().nullable(),
-    }))
+    .input(z.object({ scheduleId: z.number().int().positive(), paused: z.boolean(), pauseUntil: z.coerce.date().optional().nullable() }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
       const dbConn = await getDb();
-      // Verify ownership before update
-      const [existing] = await dbConn
-        .select({ id: intakeFormExportSchedules.id })
-        .from(intakeFormExportSchedules)
-        .where(
-          and(
-            eq(intakeFormExportSchedules.id, input.scheduleId),
-            eq(intakeFormExportSchedules.tenantId, tenantId)
-          )
-        );
+      const [existing] = await dbConn.select({ id: intakeFormExportSchedules.id }).from(intakeFormExportSchedules).where(and(eq(intakeFormExportSchedules.id, input.scheduleId), eq(intakeFormExportSchedules.tenantId, tenantId)));
       if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
-      // Sprint 99: pauseUntil must be a future date
-      if (input.paused && input.pauseUntil && input.pauseUntil <= new Date())
-        throw new TRPCError({ code: "BAD_REQUEST", message: "pauseUntil must be a future date — past dates are not allowed." });
+      // Sprint 99/101/102: pauseUntil range validation
+      if (input.paused && input.pauseUntil) { const ms = input.pauseUntil.getTime(), now = Date.now();
+        if (ms <= now) throw new TRPCError({ code: "BAD_REQUEST", message: "pauseUntil must be a future date." });
+        if (ms < now + 3_600_000) throw new TRPCError({ code: "BAD_REQUEST", message: "pauseUntil must be at least 1 hour in the future." });
+        if (ms > now + 90 * 86_400_000) throw new TRPCError({ code: "BAD_REQUEST", message: "pauseUntil cannot exceed 90 days maximum." }); }
       await dbConn
         .update(intakeFormExportSchedules)
         .set({ paused: input.paused, pauseUntil: input.paused ? (input.pauseUntil ?? null) : null })
