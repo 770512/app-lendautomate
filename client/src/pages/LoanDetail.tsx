@@ -96,11 +96,23 @@ function countryCodeToFlag(code: string): string {
 }
 
 function AccessHistoryCard({ loanId }: { loanId: number }) {
-  const { data, isLoading } = trpc.borrower.getLoanAccessLog.useQuery(
-    { loanId },
+  const [accessLogOffset, setAccessLogOffset] = useState(0);
+  const [allRows, setAllRows] = useState<NonNullable<ReturnType<typeof trpc.borrower.getLoanAccessLog.useQuery>['data']>['rows']>([]);
+  const { data, isLoading, isFetching } = trpc.borrower.getLoanAccessLog.useQuery(
+    { loanId, limit: 50, offset: accessLogOffset },
     { enabled: loanId > 0 }
   );
-  const rows = data?.rows ?? [];
+  const hasMore = data?.hasMore ?? false;
+  useEffect(() => {
+    if (!data?.rows) return;
+    if (accessLogOffset === 0) {
+      setAllRows(data.rows);
+    } else {
+      setAllRows(prev => [...prev, ...data.rows]);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  const rows = allRows;
 
   // IP Geolocation cache (Sprint 54 + Sprint 56 flag emoji)
   const [geoCache, setGeoCache] = useState<Map<string, { country: string; city: string; countryCode: string }>>(new Map());
@@ -212,6 +224,19 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
 
             </TableBody>
           </Table>
+        )}
+        {hasMore && (
+          <div className="mt-3 flex justify-center">
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs"
+              disabled={isFetching}
+              onClick={() => setAccessLogOffset(prev => prev + 50)}
+            >
+              {isFetching ? "Loading…" : "Load more"}
+            </Button>
+          </div>
         )}
       </CardContent>
     </Card>

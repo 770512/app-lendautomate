@@ -1249,10 +1249,11 @@ export const borrowerRouter = router({
     .input(z.object({
       loanId: z.number().int().positive(),
       limit: z.number().int().min(1).max(200).default(50),
+      offset: z.number().int().min(0).default(0),
     }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
-      if (!db) return { rows: [] };
+      if (!db) return { rows: [], hasMore: false };
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const { borrowerAccessLog } = await import("../../drizzle/schema");
       const { and: andFn, eq: eqFn, desc: descFn } = await import("drizzle-orm");
@@ -1264,8 +1265,11 @@ export const borrowerRouter = router({
           eqFn(borrowerAccessLog.loanId, input.loanId),
         ))
         .orderBy(descFn(borrowerAccessLog.loggedInAt))
-        .limit(input.limit);
-      return { rows };
+        .limit(input.limit + 1)
+        .offset(input.offset);
+      const hasMore = rows.length > input.limit;
+      if (hasMore) rows.pop();
+      return { rows, hasMore };
     }),
 
   // ── Twilio / SMS OTP Settings ───────────────────────────────────────────────

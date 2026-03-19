@@ -10,7 +10,7 @@ import {
   Users, Building2, Shield, Activity, ArrowRight, PenLine,
   DollarSign, AlertTriangle, Briefcase, PieChart, UserCheck, FileText,
   CreditCard, GitBranch, PhoneCall, Clock, CalendarClock, Hourglass,
-  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle,
+  CheckCircle2, AlertCircle, Settings, Timer, Bell, Banknote, Send, XCircle, ShieldAlert,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';
@@ -164,6 +164,11 @@ export default function Dashboard() {
   const { data: budgetAlerts } = trpc.draws.getBudgetVarianceAlerts.useQuery({ thresholdPct: 90 });
   const { data: highResistanceData } = trpc.dashboard.getHighResistanceEnvelopes.useQuery();
   const { data: pendingFeeAlerts } = trpc.productFeeDefaults.getPendingFeeAlerts.useQuery();
+  const { data: suspiciousData } = trpc.borrower.getSuspiciousLoanIds.useQuery(
+    { tenantId: localUser?.tenantId ?? 0 },
+    { enabled: !!localUser?.tenantId }
+  );
+  const suspiciousCount = suspiciousData?.loanIds?.length ?? 0;
   const currentTaxYear = new Date().getFullYear() - 1;
   const { data: fireSummary } = trpc.fireSubmissions.getSummary.useQuery({ taxYear: currentTaxYear });
   const [leaderboardPeriod, setLeaderboardPeriod] = useState<"month" | "quarter" | "all">("month");
@@ -241,6 +246,15 @@ export default function Dashboard() {
       value: isLoading ? null : String(pendingCCCount),
       description: pendingCCCount > 0 ? `${formatCurrency(pendingCCTotal)} outstanding` : "No open capital calls",
       href: pendingCCCount > 0 ? "/funds" : undefined,
+    },
+    {
+      label: "Suspicious Logins",
+      icon: ShieldAlert,
+      color: suspiciousCount > 0 ? "text-red-600" : "text-slate-400",
+      bg: suspiciousCount > 0 ? "bg-red-50" : "bg-slate-50",
+      value: isLoading ? null : String(suspiciousCount),
+      description: suspiciousCount > 0 ? `${suspiciousCount} loan${suspiciousCount === 1 ? "" : "s"} with suspicious IP activity` : "No suspicious login activity",
+      href: suspiciousCount > 0 ? "/loans?filter=suspicious" : undefined,
     },
   ];
 
