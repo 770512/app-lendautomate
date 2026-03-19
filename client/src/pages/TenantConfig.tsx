@@ -2589,43 +2589,88 @@ export default function TenantConfig() {
                 </Button>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label>Brand Colour</Label>
-                    <div className="flex gap-2">
-                      <input
-                        type="color"
-                        className="w-10 h-9 rounded border cursor-pointer"
-                        value={intakeFormBrandForm.brandColor}
-                        onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, brandColor: e.target.value }))}
-                      />
-                      <Input
-                        placeholder="#1e3a5f"
-                        className="font-mono text-sm"
-                        value={intakeFormBrandForm.brandColor}
-                        onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, brandColor: e.target.value }))}
-                      />
+                {/* Sprint 87: Two-column layout — controls left, Live Preview right */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* ── Controls column ── */}
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label>Brand Colour</Label>
+                      <div className="flex gap-2">
+                        <input
+                          type="color"
+                          className="w-10 h-9 rounded border cursor-pointer"
+                          value={intakeFormBrandForm.brandColor}
+                          onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, brandColor: e.target.value }))}
+                        />
+                        <Input
+                          placeholder="#1e3a5f"
+                          className="font-mono text-sm"
+                          value={intakeFormBrandForm.brandColor}
+                          onChange={(e) => setIntakeFormBrandForm(f => ({ ...f, brandColor: e.target.value }))}
+                        />
+                      </div>
+                      <p className="text-xs text-muted-foreground">Applied to the form header, card title, and submit button on the public intake form.</p>
                     </div>
-                    <p className="text-xs text-muted-foreground">Applied to the form header, card title, and submit button on the public intake form.</p>
+                    <div className="space-y-1.5">
+                      <Label>Logo</Label>
+                      {intakeFormBrandForm.logoUrl && (
+                        <img src={intakeFormBrandForm.logoUrl} alt="Intake form logo" className="h-10 object-contain mb-1" />
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="block text-sm text-muted-foreground file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) { setIntakeFormLogoFile(file); handleIntakeFormLogoUpload(file); }
+                        }}
+                      />
+                      {uploadIntakeFormLogo.isPending && (
+                        <p className="text-xs text-muted-foreground flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Uploading…</p>
+                      )}
+                      <p className="text-xs text-muted-foreground">PNG or SVG recommended. Displayed above the form title on the public URL.</p>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label>Logo</Label>
-                    {intakeFormBrandForm.logoUrl && (
-                      <img src={intakeFormBrandForm.logoUrl} alt="Intake form logo" className="h-10 object-contain mb-1" />
-                    )}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="block text-sm text-muted-foreground file:mr-2 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) { setIntakeFormLogoFile(file); handleIntakeFormLogoUpload(file); }
-                      }}
-                    />
-                    {uploadIntakeFormLogo.isPending && (
-                      <p className="text-xs text-muted-foreground flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />Uploading…</p>
-                    )}
-                    <p className="text-xs text-muted-foreground">PNG or SVG recommended. Displayed above the form title on the public URL.</p>
+
+                  {/* ── Sprint 87: Live Preview column ── */}
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview</p>
+                    <div className="border rounded-lg overflow-hidden bg-muted/10">
+                      {/* Preview header with brand colour */}
+                      <div
+                        className="px-4 pt-4 pb-3 flex flex-col items-center gap-2"
+                        style={{ backgroundColor: intakeFormBrandForm.brandColor }}
+                      >
+                        {intakeFormBrandForm.logoUrl && (
+                          <img
+                            src={intakeFormBrandForm.logoUrl}
+                            alt="Brand logo preview"
+                            className="h-8 object-contain"
+                          />
+                        )}
+                        <p className="text-sm font-bold text-white">Loan Application</p>
+                      </div>
+                      {/* Preview form body */}
+                      <div className="px-4 py-3 space-y-2">
+                        <div className="space-y-1">
+                          <p className="text-xs text-muted-foreground">Full Name</p>
+                          <div className="h-7 rounded border bg-background" />
+                        </div>
+                        <div className="space-y-1">
+                          <p className="text-xs text-muted-foreground">Email Address</p>
+                          <div className="h-7 rounded border bg-background" />
+                        </div>
+                        {/* Preview submit button with brand colour */}
+                        <button
+                          type="button"
+                          className="w-full mt-1 py-1.5 rounded text-xs font-semibold text-white"
+                          style={{ backgroundColor: intakeFormBrandForm.brandColor }}
+                        >
+                          Submit Application
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">This preview updates as you change the colour and logo above.</p>
                   </div>
                 </div>
               </CardContent>

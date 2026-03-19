@@ -154,6 +154,15 @@ export default function LeadDetail() {
   );
   const formSubmissions = (submissionsData ?? []) as any[];
 
+  // Sprint 86: mark submission as reviewed — sets reviewedAt = NOW() and clears badge
+  const markReviewedMutation = trpc.intakeForms.markSubmissionReviewed.useMutation({
+    onSuccess: () => {
+      // Invalidate getUnreviewedSubmissionsCount so the sidebar badge updates
+      utils.intakeForms.getUnreviewedSubmissionsCount.invalidate();
+      utils.intakeForms.getLeadSubmissions.invalidate({ leadId: parseInt(id!) });
+    },
+  });
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -397,12 +406,33 @@ export default function LeadDetail() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {formSubmissions.map((sub: any, idx: number) => (
-                    <div key={sub.id} className="border rounded-lg p-3 bg-muted/20 space-y-2">
+                    // Sprint 86: onClick marks submission as reviewed (sets reviewedAt = NOW())
+                    <div
+                      key={sub.id}
+                      className="border rounded-lg p-3 bg-muted/20 space-y-2 cursor-pointer hover:bg-muted/30 transition-colors"
+                      onClick={() => {
+                        if (!sub.reviewedAt) {
+                          markReviewedMutation.mutate({ submissionId: sub.id });
+                        }
+                      }}
+                    >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-semibold text-primary">Submission #{idx + 1}</span>
-                        <span className="text-xs text-muted-foreground">
-                          submittedAt: {new Date(sub.submittedAt).toLocaleString()}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          {/* Sprint 86: reviewed badge — shown when reviewedAt is set */}
+                          {sub.reviewedAt ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-green-500/15 text-green-600">
+                              Reviewed
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-600">
+                              Unreviewed
+                            </span>
+                          )}
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(sub.submittedAt).toLocaleString()}
+                          </span>
+                        </div>
                       </div>
                       <div className="space-y-1">
                         {Object.entries(sub.answers ?? {}).map(([fieldId, value]) => (

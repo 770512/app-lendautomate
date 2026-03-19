@@ -3959,3 +3959,11 @@
 - [x] Sprint 83 — Branding settings UI: intakeFormLogoUrl + intakeFormBrandColor in tenant_settings; uploadIntakeFormLogo S3 procedure; Intake Form Branding card in TenantConfig.tsx
 - [x] Sprint 84 — Form submissions export: exportFormSubmissions procedure returns CSV rows; Export CSV button in IntakeFormBuilder.tsx triggers client-side download
 - [x] Sprint 85 — Submission inbox count badge: reviewedAt column on intake_form_submissions; getUnreviewedSubmissionsCount procedure; teal badge on Leads sidebar link in AppLayout.tsx
+
+- [ ] Sprint 86 — Mark submission as reviewed: markSubmissionReviewed mutation sets reviewedAt=NOW(); auto-called when loan officer opens a submission in Lead detail inbox
+- [ ] Sprint 87 — Branding preview: live preview panel in Tenant Config Intake Form Branding card showing logo + brand colour on mock public form
+- [ ] Sprint 88 — CSV export scheduling: intake_form_export_schedules table; cron job sends CSV via notifyOwner; scheduling UI in IntakeFormBuilder
+
+- [x] Sprint 86 — markSubmissionReviewed mutation: sets reviewedAt=NOW() on open, clears badge count
+- [x] Sprint 87 — Branding live preview panel: two-column layout in Tenant Config Intake Form Branding card
+- [x] Sprint 88 — CSV export scheduling: intake_form_export_schedules table, hourly cron, Schedule Delivery UI in IntakeFormBuilder

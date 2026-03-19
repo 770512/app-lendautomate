@@ -4343,3 +4343,22 @@ export const intakeFormSubmissions = mysqlTable("intake_form_submissions", {
 ]);
 export type IntakeFormSubmission = typeof intakeFormSubmissions.$inferSelect;
 export type InsertIntakeFormSubmission = typeof intakeFormSubmissions.$inferInsert;
+
+// ─── Intake Form Export Schedules (Sprint 88) ─────────────────────────────────
+// Each row configures a recurring CSV export for a given intake form.
+// The cron job checks this table hourly and fires notifyOwner when the cadence matches.
+export const intakeFormExportSchedules = mysqlTable("intake_form_export_schedules", {
+  id: int("id").autoincrement().primaryKey(),
+  formId: int("formId").notNull().references(() => leadIntakeForms.id, { onDelete: "cascade" }),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  // cadence: "daily" fires every day at 07:00 UTC; "weekly" fires every Monday at 07:00 UTC
+  cadence: varchar("cadence", { length: 16 }).notNull().default("weekly"),
+  // lastRunAt: updated by the cron after each successful delivery to prevent double-sends
+  lastRunAt: timestamp("lastRunAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_ifes_formId").on(t.formId),
+  index("idx_ifes_tenantId").on(t.tenantId),
+]);
+export type IntakeFormExportSchedule = typeof intakeFormExportSchedules.$inferSelect;
+export type InsertIntakeFormExportSchedule = typeof intakeFormExportSchedules.$inferInsert;

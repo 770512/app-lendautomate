@@ -65,6 +65,8 @@ export default function IntakeFormBuilder() {
 
   // Sprint 77: clipboard copy state
   const [copied, setCopied] = useState(false);
+  // Sprint 88: schedule delivery cadence selection state
+  const [scheduleCadence, setScheduleCadence] = useState<"daily" | "weekly">("weekly");
 
   // ── tRPC queries and mutations ──────────────────────────────────────────────
   const utils = trpc.useUtils();
@@ -142,6 +144,25 @@ export default function IntakeFormBuilder() {
     toast.success(`Exported ${rows.length} submission${rows.length !== 1 ? "s" : ""}`);
   };
 
+  // Sprint 88: Schedule Delivery — getExportSchedules, createExportSchedule, deleteExportSchedule
+  const { data: exportSchedules, refetch: refetchSchedules } = trpc.intakeForms.getExportSchedules.useQuery(
+    { formId: formId! },
+    { enabled: !!formId }
+  );
+  const createExportSchedule = trpc.intakeForms.createExportSchedule.useMutation({
+    onSuccess: () => {
+      refetchSchedules();
+      toast.success("Export schedule created");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteExportSchedule = trpc.intakeForms.deleteExportSchedule.useMutation({
+    onSuccess: () => {
+      refetchSchedules();
+      toast.success("Export schedule removed");
+    },
+    onError: (e) => toast.error(e.message),
+  });
   // Sprint 77: generatePublicToken mutation — creates a shareable embed URL
   const generatePublicToken = trpc.intakeForms.generatePublicToken.useMutation({
     onSuccess: (data) => {
@@ -239,6 +260,56 @@ export default function IntakeFormBuilder() {
 
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">
+      {/* Sprint 88: Schedule Delivery card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Schedule Delivery</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Receive a CSV summary of new submissions via notification on a recurring schedule.
+          </p>
+          <div className="flex items-center gap-3">
+            <Select
+              value={scheduleCadence}
+              onValueChange={(v) => setScheduleCadence(v as "daily" | "weekly")}
+            >
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="daily">Daily</SelectItem>
+                <SelectItem value="weekly">Weekly</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              size="sm"
+              onClick={() => createExportSchedule.mutate({ formId: formId!, cadence: scheduleCadence })}
+              disabled={createExportSchedule.isPending}
+            >
+              Add Schedule
+            </Button>
+          </div>
+          {(exportSchedules ?? []).length > 0 && (
+            <div className="space-y-2">
+              {(exportSchedules ?? []).map((s: { id: number; cadence: string }) => (
+                <div key={s.id} className="flex items-center justify-between text-sm">
+                  <Badge variant="secondary" className="capitalize">{s.cadence}</Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => deleteExportSchedule.mutate({ scheduleId: s.id })}
+                    disabled={deleteExportSchedule.isPending}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

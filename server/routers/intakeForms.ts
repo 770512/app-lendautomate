@@ -11,7 +11,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings } from "../../drizzle/schema";
+import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules } from "../../drizzle/schema";
 import { eq, and, asc, isNull, count } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "crypto";
@@ -460,6 +460,37 @@ export const intakeFormsRouter = router({
       return { rows };
     }),
 
+  // ── Sprint 86: markSubmissionReviewed ──────────────────────────────────────
+  // Sets reviewedAt = NOW() on a submission, clearing it from the badge count.
+  markSubmissionReviewed: protectedProcedure
+    .input(z.object({ submissionId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      // Verify the submission belongs to this tenant
+      const [existing] = await db
+        .select({ id: intakeFormSubmissions.id })
+        .from(intakeFormSubmissions)
+        .where(
+          and(
+            eq(intakeFormSubmissions.id, input.submissionId),
+            eq(intakeFormSubmissions.tenantId, tenantId)
+          )
+        );
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Submission not found" });
+      await db
+        .update(intakeFormSubmissions)
+        .set({ reviewedAt: new Date() })
+        .where(
+          and(
+            eq(intakeFormSubmissions.id, input.submissionId),
+            eq(intakeFormSubmissions.tenantId, tenantId)
+          )
+        );
+      return { success: true };
+    }),
+
   // ── Sprint 85: getUnreviewedSubmissionsCount ─────────────────────────────────
   getUnreviewedSubmissionsCount: protectedProcedure
     .query(async ({ ctx }) => {
@@ -475,5 +506,63 @@ export const intakeFormsRouter = router({
           )
         );
       return { count: result?.count ?? 0 };
+    }),
+
+  // ── Sprint 88: createExportSchedule ──────────────────────────────────────────
+  // Creates a recurring CSV export schedule for a given intake form.
+  createExportSchedule: protectedProcedure
+    .input(z.object({
+      formId: z.number().int().positive(),
+      cadence: z.enum(["daily", "weekly"]).default("weekly"),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const dbConn = await getDb();
+      const [form] = await dbConn
+        .select({ id: leadIntakeForms.id })
+        .from(leadIntakeForms)
+        .where(and(eq(leadIntakeForms.id, input.formId), eq(leadIntakeForms.tenantId, tenantId)));
+      if (!form) throw new TRPCError({ code: "NOT_FOUND", message: "Form not found" });
+      const [inserted] = await dbConn
+        .insert(intakeFormExportSchedules)
+        .values({ formId: input.formId, tenantId, cadence: input.cadence });
+      return { id: (inserted as any).insertId, success: true };
+    }),
+
+  // ── Sprint 88: deleteExportSchedule ──────────────────────────────────────────
+  deleteExportSchedule: protectedProcedure
+    .input(z.object({ scheduleId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const dbConn = await getDb();
+      await dbConn
+        .delete(intakeFormExportSchedules)
+        .where(
+          and(
+            eq(intakeFormExportSchedules.id, input.scheduleId),
+            eq(intakeFormExportSchedules.tenantId, tenantId)
+          )
+        );
+      return { success: true };
+    }),
+
+  // ── Sprint 88: getExportSchedules ────────────────────────────────────────────
+  getExportSchedules: protectedProcedure
+    .input(z.object({ formId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) return [];
+      const dbConn = await getDb();
+      return dbConn
+        .select()
+        .from(intakeFormExportSchedules)
+        .where(
+          and(
+            eq(intakeFormExportSchedules.formId, input.formId),
+            eq(intakeFormExportSchedules.tenantId, tenantId)
+          )
+        );
     }),
 });
