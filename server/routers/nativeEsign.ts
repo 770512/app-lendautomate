@@ -1424,7 +1424,32 @@ export const nativeEsignRouter = router({
       return { envelopes, total: envelopes.length, hasMore };
     }),
 
-  // ── getSignerProgress ─────────────────────────────────────────────────────
+  // ── getEnvelopeStats (protectedProcedure) ──────────────────────────────────
+  // Returns aggregate counts: total, draft, pending (sent+in_progress),
+  // completed, voided, and completionRate (completed / total * 100).
+  getEnvelopeStats: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const rows = await db
+        .select({ status: nativeEnvelopes.status })
+        .from(nativeEnvelopes)
+        .where(eq(nativeEnvelopes.tenantId, tenantId));
+
+      const total = rows.length;
+      const draft = rows.filter((r) => r.status === "draft").length;
+      const pending = rows.filter((r) => r.status === "sent" || r.status === "in_progress").length;
+      const completed = rows.filter((r) => r.status === "completed").length;
+      const voided = rows.filter((r) => r.status === "voided").length;
+      const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+      return { total, draft, pending, completed, voided, completionRate };
+    }),
+
+  // Queries nativeAuditEvents joined with nativeSigners to build per-signer
+  // progress timeline. Returns signer status, signedAt, and audit events.
   getSignerProgress: protectedProcedure
     .input(z.object({ envelopeId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

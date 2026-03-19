@@ -44,6 +44,7 @@ const PayoffRequests = lazy(() => import("./pages/PayoffRequests"));
 const LoanModifications = lazy(() => import("./pages/LoanModifications"));
 const SyndicationRooms = lazy(() => import("./pages/SyndicationRooms"));
 const SyndicationRoomDetail = lazy(() => import("./pages/SyndicationRoomDetail"));
+const NativeEnvelopes = lazy(() => import("./pages/NativeEnvelopes"));
 const NativeEnvelopesList = lazy(() => import("./pages/NativeEnvelopesList"));
 const NativeEnvelopeDetail = lazy(() => import("./pages/NativeEnvelopeDetail"));
 const CreateEnvelopePage = lazy(() => import("./pages/CreateEnvelopePage"));
@@ -254,7 +255,7 @@ function Router() {
       <Route path="/native-esign/templates" component={() => <ProtectedRoute component={EnvelopeTemplateLibrary} skeleton={<TableSkeleton />} />} />
       <Route path="/native-esign/new" component={() => <ProtectedRoute component={CreateEnvelopePage} skeleton={<FormSkeleton />} />} />
       <Route path="/native-esign/:id" component={() => <ProtectedRoute component={NativeEnvelopeDetail} skeleton={<DetailSkeleton />} />} />
-      <Route path="/native-esign" component={() => <ProtectedRoute component={NativeEnvelopesList} skeleton={<TableSkeleton />} />} />
+      <Route path="/native-esign" component={() => <ProtectedRoute component={NativeEnvelopes} skeleton={<TableSkeleton />} />} />
       <Route path="/sign/:token" component={SigningCeremonyPage} />
       <Route path="/loans/:id" component={() => <ProtectedRoute component={LoanDetail} skeleton={<DetailSkeleton />} />} />
       <Route path="/loans" component={() => <ProtectedRoute component={Loans} skeleton={<TableSkeleton />} />} />
