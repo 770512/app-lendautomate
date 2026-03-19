@@ -1,0 +1,9 @@
+{
+  "query": "\n-- Sprint 77: Add publicToken to lead_intake_forms (if tables don't exist yet, create them)\n-- First check if lead_intake_forms exists and add column if needed\nALTER TABLE `lead_intake_forms` ADD COLUMN IF NOT EXISTS `publicToken` varchar(64);\n-- Add unique index if not exists\nCREATE UNIQUE INDEX IF NOT EXISTS `uq_lif_publicToken` ON `lead_intake_forms` (`publicToken`);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \n-- Sprint 77: Add publicToken to lead_intake_forms (if tables don't exist yet, create them)\n-- First check if lead_intake_forms exists and add column if needed\nALTER TABLE `lead_intake_forms` ADD COLUMN IF NOT EXISTS `publicToken` varchar(64);\n-- Add unique index if not exists\nCREATE UNIQUE INDEX IF NOT EXISTS `uq_lif_publicToken` ON `lead_intake_forms` (`publicToken`);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2330
+}

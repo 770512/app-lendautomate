@@ -3937,3 +3937,13 @@
 - [ ] Write model-comparison test suite (invokeLLM routing, fallback, structured response)
 - [ ] Write WebSocket real-time update tests (streaming, connection handling, tenant isolation)
 - [ ] Run all tests and confirm passing
+
+## Sprint 77-79 (Q2 2026 Roadmap)
+- [x] Sprint 77 — Intake form public embed URL: publicToken column in lead_intake_forms, generatePublicToken procedure, getPublicForm public procedure, submitPublicForm public procedure, PublicIntakeForm.tsx page, /forms/:token route in App.tsx
+- [x] Sprint 78 — Intake form submission notifications: notifyOwner call on submitPublicForm, leadActivities entry created on each submission
+- [x] Sprint 79 — Envelope bulk void: bulkVoidEnvelopes protectedProcedure in nativeEsign router, selectedIds state + Checkbox column in NativeEnvelopesList, "Void selected" button (disabled when none selected), AlertDialog confirmation
+
+## Sprint 77-79 (Q2 2026 Roadmap)
+- [x] Sprint 77 — Intake form public embed URL: publicToken column, generatePublicToken, getPublicForm, submitPublicForm procedures, PublicIntakeForm.tsx page, /forms/:token route
+- [x] Sprint 78 — Intake form submission notifications: notifyOwner on submitPublicForm, leadActivities entry per submission
+- [x] Sprint 79 — Envelope bulk void: bulkVoidEnvelopes procedure, selectedIds state + Checkbox column, Void selected button, AlertDialog confirmation

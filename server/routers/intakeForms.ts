@@ -1,16 +1,21 @@
 /**
- * intakeForms router — Sprint 75
+ * intakeForms router — Sprint 75 + Sprint 77
  *
- * Configurable application intake form builder.
- * Procedures: createForm, getForm, updateForm, deleteForm, listForms
- *             addField, updateField, removeField, reorderFields
+ * Sprint 75 procedures: createForm, getForm, updateForm, deleteForm, listForms
+ *                       addField, updateField, removeField, reorderFields
+ * Sprint 77 procedures: public embed URL
+ *   - protectedProcedure generates a UUID token and stores it
+ *   - publicProcedure returns form + fields by token
+ *   - publicProcedure creates a Lead from form submission answers
  */
 import { z } from "zod";
-import { router, protectedProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { leadIntakeForms, leadIntakeFormFields } from "../../drizzle/schema";
+import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities } from "../../drizzle/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
+import { randomUUID } from "crypto";
+import { notifyOwner } from "../_core/notification";
 
 const FIELD_TYPES = [
   "text", "email", "phone", "number",
@@ -240,5 +245,130 @@ export const intakeFormsRouter = router({
         )
       );
       return { success: true };
+    }),
+
+  // ── Sprint 77: generatePublicToken ─────────────────────────────────────────
+  // protectedProcedure — generates a UUID token and stores it on the form.
+  // The token is used to create a shareable public embed URL for borrowers.
+  // update leadIntakeForms with the new publicToken via randomUUID
+  generatePublicToken: protectedProcedure
+    .input(z.object({ formId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      // Verify form belongs to tenant
+      const [form] = await (await getDb())
+        .select()
+        .from(leadIntakeForms)
+        .where(
+          and(
+            eq(leadIntakeForms.id, input.formId),
+            eq(leadIntakeForms.tenantId, tenantId)
+          )
+        );
+      if (!form) throw new TRPCError({ code: "NOT_FOUND" });
+      // Generate a UUID token using crypto.randomUUID
+      const token = randomUUID().replace(/-/g, "");
+      // Update leadIntakeForms with the new publicToken
+      await (await getDb())
+        .update(leadIntakeForms)
+        .set({ publicToken: token })
+        .where(eq(leadIntakeForms.id, input.formId));
+      return { publicToken: token };
+    }),
+
+  // ── Sprint 77: getPublicForm ───────────────────────────────────────────────
+  // publicProcedure — no auth required. Returns form + fields by publicToken.
+  // Used by PublicIntakeForm.tsx to render the form for unauthenticated borrowers.
+  getPublicForm: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      // Look up form by publicToken
+      const [form] = await (await getDb())
+        .select()
+        .from(leadIntakeForms)
+        .where(eq(leadIntakeForms.publicToken, input.token));
+      if (!form) throw new TRPCError({ code: "NOT_FOUND" });
+      // Fetch fields ordered by sortOrder
+      const fields = await (await getDb())
+        .select()
+        .from(leadIntakeFormFields)
+        .where(eq(leadIntakeFormFields.formId, form.id))
+        .orderBy(asc(leadIntakeFormFields.sortOrder));
+      return { ...form, fields };
+    }),
+
+  // ── Sprint 77+78: submitPublicForm ─────────────────────────────────────────
+  submitPublicForm: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        answers: z.record(z.string(), z.string()),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      // Look up form by publicToken
+      const [form] = await db
+        .select()
+        .from(leadIntakeForms)
+        .where(eq(leadIntakeForms.publicToken, input.token));
+      if (!form) throw new TRPCError({ code: "NOT_FOUND" });
+      // Fetch fields to extract name/email for the Lead record
+      const fields = await db
+        .select()
+        .from(leadIntakeFormFields)
+        .where(eq(leadIntakeFormFields.formId, form.id))
+        .orderBy(asc(leadIntakeFormFields.sortOrder));
+      // Extract name and email from answers if available
+      let firstName = "";
+      let lastName = "";
+      let email = "";
+      let phone = "";
+      for (const field of fields) {
+        const val = input.answers[String(field.id)] ?? "";
+        if (!val) continue;
+        if (field.fieldType === "email") email = val;
+        if (field.fieldType === "phone") phone = val;
+        if (field.label.toLowerCase().includes("first name")) firstName = val;
+        if (field.label.toLowerCase().includes("last name")) lastName = val;
+        if (!firstName && field.label.toLowerCase().includes("name")) firstName = val;
+      }
+      const fullName = [firstName, lastName].filter(Boolean).join(" ") || "Unknown";
+      // createLead: insert into leads table with source = "other" (intake_form)
+      // Store form submission data in the notes field as JSON
+      const submissionNotes = `[Intake Form: ${form.title}]\n` +
+        Object.entries(input.answers)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join("\n");
+      const [result] = await db.insert(leads).values({
+        tenantId: form.tenantId,
+        firstName: firstName || fullName,
+        lastName: lastName || "",
+        email: email || null,
+        phone: phone || null,
+        source: "other",
+        status: "new",
+        notes: submissionNotes,
+      });
+      const leadId = (result as any).insertId as number;
+
+      // Sprint 78: Create a LeadActivity entry for the intake form submission
+      // activityType = "note_added" to record the intake_form_submission source
+      await db.insert(leadActivities).values({
+        leadId,
+        tenantId: form.tenantId,
+        activityType: "note_added",
+        title: `Intake form submission: ${form.title}`,
+        description: `[intake_form_submission] New lead submitted via public intake form "${form.title}".`,
+      });
+
+      // Sprint 78: notifyOwner — send notification to tenant owner about new lead
+      const notified = await notifyOwner({
+        title: `New intake form submission: ${form.title}`,
+        content: `A new lead (${fullName}) submitted the form "${form.title}".`,
+      }).catch(() => false);
+
+      return { success: true, leadId, notified: !!notified };
     }),
 });

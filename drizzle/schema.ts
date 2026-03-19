@@ -4281,12 +4281,16 @@ export const leadIntakeForms = mysqlTable("lead_intake_forms", {
   isPublished: boolean("isPublished").default(false).notNull(),
   submitButtonLabel: varchar("submitButtonLabel", { length: 100 }).default("Submit Application"),
   successMessage: text("successMessage"),
+  // Sprint 77: publicToken — unique shareable token for the public embed URL
+  // Borrowers access the form at /forms/:publicToken without logging in
+  publicToken: varchar("publicToken", { length: 64 }),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
   index("idx_lif_tenantId").on(t.tenantId),
   uniqueIndex("uq_lif_tenant_slug").on(t.tenantId, t.slug),
+  uniqueIndex("uq_lif_publicToken").on(t.publicToken),
 ]);
 export type LeadIntakeForm = typeof leadIntakeForms.$inferSelect;
 export type InsertLeadIntakeForm = typeof leadIntakeForms.$inferInsert;

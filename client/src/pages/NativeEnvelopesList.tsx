@@ -6,6 +6,8 @@
  * and wired to searchEnvelopes procedure when any filter is active.
  *
  * Sprint 6b: Load More pagination — offset-based, works for both search and base list.
+ *
+ * Sprint 79: Checkbox + bulk void action.
  */
 import { useState, useCallback } from "react";
 import { Link } from "wouter";
@@ -13,6 +15,17 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Select,
   SelectContent,
@@ -42,7 +55,9 @@ import {
   ChevronDown,
   Loader2,
   AlertCircle,
+  Ban,
 } from "lucide-react";
+import { toast } from "sonner";
 
 const PAGE_SIZE = 25;
 
@@ -148,7 +163,37 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
 
   const utils = trpc.useUtils();
 
-  // ── Load More handler ──────────────────────────────────────────────────────
+  // Sprint 79: selectedIds — Set of envelope IDs selected via checkboxes
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showVoidConfirm, setShowVoidConfirm] = useState(false);
+
+  // Sprint 79: bulkVoidEnvelopes mutation
+  const bulkVoidEnvelopes = trpc.nativeEsign.bulkVoidEnvelopes.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Voided ${data.count} envelope${data.count !== 1 ? "s" : ""}`);
+      setSelectedIds(new Set());
+      setShowVoidConfirm(false);
+      utils.nativeEsign.listEnvelopes.invalidate();
+      utils.nativeEsign.searchEnvelopes.invalidate();
+      utils.nativeEsign.getEnvelopeStats.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleBulkVoid = () => {
+    if (selectedIds.size === 0) return;
+    bulkVoidEnvelopes.mutate({ envelopeIds: Array.from(selectedIds) });
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  // ── Load More handler ──────────────────────────────────────────────
   const handleLoadMore = useCallback(async () => {
     if (loadingMore) return;
     setLoadingMore(true);
@@ -260,12 +305,27 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
                 </span>
               )}
             </CardTitle>
-            {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={clearFilters} className="text-xs gap-1">
-                <Filter className="w-3 h-3" />
-                Clear Filters
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {/* Sprint 79: Void selected button — disabled when no envelopes are selected */}
+              {selectedIds.size > 0 && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setShowVoidConfirm(true)}
+                  disabled={selectedIds.size === 0 || bulkVoidEnvelopes.isPending}
+                  className="gap-1.5"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  Void selected ({selectedIds.size})
+                </Button>
+              )}
+              {hasFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters} className="text-xs gap-1">
+                  <Filter className="w-3 h-3" />
+                  Clear Filters
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="pt-0 space-y-4">
@@ -350,6 +410,20 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {/* Sprint 79: Checkbox column for bulk selection */}
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={displayEnvelopes.length > 0 && selectedIds.size === displayEnvelopes.length}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setSelectedIds(new Set(displayEnvelopes.map((e) => e.id)));
+                          } else {
+                            setSelectedIds(new Set());
+                          }
+                        }}
+                        aria-label="Select all envelopes"
+                      />
+                    </TableHead>
                     <TableHead>Title</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Signers</TableHead>
@@ -364,6 +438,14 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
                     const daysLeft = getDaysUntilExpiry(env);
                     return (
                       <TableRow key={env.id} className="hover:bg-muted/30">
+                        {/* Sprint 79: Per-row checkbox */}
+                        <TableCell className="w-10">
+                          <Checkbox
+                            checked={selectedIds.has(env.id)}
+                            onCheckedChange={() => toggleSelect(env.id)}
+                            aria-label={`Select envelope ${env.title}`}
+                          />
+                        </TableCell>
                         <TableCell>
                           <div className="flex flex-col gap-1">
                             <Link href={`/native-esign/${env.id}`}>
@@ -444,6 +526,28 @@ export default function NativeEnvelopesList({ statusFilter: initialStatusFilter 
           )}
         </CardContent>
       </Card>
+
+      {/* Sprint 79: Bulk void confirmation AlertDialog */}
+      <AlertDialog open={showVoidConfirm} onOpenChange={setShowVoidConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Void {selectedIds.size} envelope{selectedIds.size !== 1 ? "s" : ""}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to void the selected envelope{selectedIds.size !== 1 ? "s" : ""}?
+              This action cannot be undone and will cancel all pending signatures.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkVoid}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {bulkVoidEnvelopes.isPending ? "Voiding…" : "Void selected"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

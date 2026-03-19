@@ -1,7 +1,9 @@
 /**
- * IntakeFormBuilder.tsx — Sprint 75
+ * IntakeFormBuilder.tsx — Sprint 75 + Sprint 77
  *
- * Configurable application intake form builder page.
+ * Sprint 75: Configurable application intake form builder page.
+ * Sprint 77: generatePublicToken mutation + Copy embed URL button.
+ *
  * Supports drag-and-drop (reorder) field list.
  * Field types: 'text', 'email', 'phone', 'number', 'select', 'textarea', 'checkbox', 'date'
  * Actions: Add Field, updateField, removeField, reorderFields (drag)
@@ -21,6 +23,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   GripVertical, Plus, Trash2, ChevronUp, ChevronDown,
   Type, Mail, Phone, Hash, List, AlignLeft, CheckSquare, Calendar,
+  Link2, Copy, Check,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -60,6 +63,9 @@ export default function IntakeFormBuilder() {
   const [newFieldLabel, setNewFieldLabel] = useState("");
   const [newFieldRequired, setNewFieldRequired] = useState(false);
 
+  // Sprint 77: clipboard copy state
+  const [copied, setCopied] = useState(false);
+
   // ── tRPC queries and mutations ──────────────────────────────────────────────
   const utils = trpc.useUtils();
 
@@ -95,6 +101,23 @@ export default function IntakeFormBuilder() {
     onSuccess: () => {
       utils.intakeForms.getForm.invalidate({ formId: formId! });
       toast.success("Form updated");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // Sprint 77: generatePublicToken mutation — creates a shareable embed URL
+  const generatePublicToken = trpc.intakeForms.generatePublicToken.useMutation({
+    onSuccess: (data) => {
+      utils.intakeForms.getForm.invalidate({ formId: formId! });
+      // Copy the embed URL to clipboard
+      const embedUrl = `${window.location.origin}/forms/${data.publicToken}`;
+      navigator.clipboard.writeText(embedUrl).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+        toast.success("Embed URL copied to clipboard!");
+      }).catch(() => {
+        toast.info(`Share URL: ${embedUrl}`);
+      });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -139,6 +162,25 @@ export default function IntakeFormBuilder() {
     updateFormMutation.mutate({ formId, isPublished: !formData.isPublished });
   };
 
+  // Sprint 77: Copy embed URL — generates token if needed, then copies URL
+  const handleCopyEmbedUrl = () => {
+    if (!formId) return;
+    if (formData?.publicToken) {
+      // Token already exists — just copy the URL
+      const embedUrl = `${window.location.origin}/forms/${formData.publicToken}`;
+      navigator.clipboard.writeText(embedUrl).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+        toast.success("Embed URL copied to clipboard!");
+      }).catch(() => {
+        toast.info(`Share URL: ${embedUrl}`);
+      });
+    } else {
+      // Generate a new token and copy
+      generatePublicToken.mutate({ formId });
+    }
+  };
+
   // ── Render ───────────────────────────────────────────────────────────────────
   if (!formId) {
     return (
@@ -167,6 +209,21 @@ export default function IntakeFormBuilder() {
           <p className="text-sm text-muted-foreground">/{formData.slug}</p>
         </div>
         <div className="flex items-center gap-3">
+          {/* Sprint 77: Copy embed URL button */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleCopyEmbedUrl}
+            disabled={generatePublicToken.isPending}
+            className="gap-1.5"
+          >
+            {copied ? (
+              <><Check className="h-4 w-4 text-green-500" /> Copied!</>
+            ) : (
+              <><Link2 className="h-4 w-4" /> Copy embed URL</>
+            )}
+          </Button>
+
           <Label htmlFor="publish-toggle" className="text-sm">Published</Label>
           <Switch
             id="publish-toggle"
@@ -178,6 +235,16 @@ export default function IntakeFormBuilder() {
           </Badge>
         </div>
       </div>
+
+      {/* Sprint 77: Show current embed URL if token exists */}
+      {formData.publicToken && (
+        <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+          <Copy className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <span className="font-mono text-xs text-muted-foreground truncate">
+            {window.location.origin}/forms/{formData.publicToken}
+          </span>
+        </div>
+      )}
 
       <Separator />
 

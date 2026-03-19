@@ -46,6 +46,7 @@ const SyndicationRooms = lazy(() => import("./pages/SyndicationRooms"));
 const SyndicationRoomDetail = lazy(() => import("./pages/SyndicationRoomDetail"));
 const NativeEnvelopes = lazy(() => import("./pages/NativeEnvelopes"));
 const IntakeFormBuilder = lazy(() => import("./pages/IntakeFormBuilder"));
+const PublicIntakeForm = lazy(() => import("./pages/PublicIntakeForm"));
 const NativeEnvelopesList = lazy(() => import("./pages/NativeEnvelopesList"));
 const NativeEnvelopeDetail = lazy(() => import("./pages/NativeEnvelopeDetail"));
 const CreateEnvelopePage = lazy(() => import("./pages/CreateEnvelopePage"));
@@ -213,6 +214,8 @@ function Router() {
       <Route path="/investor/login" component={InvestorLogin} />
       <Route path="/investor/portal" component={InvestorPortalDashboard} />
       <Route path="/investor" component={InvestorLogin} />
+      {/* Sprint 77: Public intake form — no auth required, accessible at /forms/:token */}
+      <Route path="/forms/:token" component={PublicIntakeForm} />
       <Route path="/intake-forms/:formId" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/intake-forms" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />

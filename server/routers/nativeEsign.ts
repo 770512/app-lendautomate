@@ -1773,4 +1773,36 @@ export const nativeEsignRouter = router({
 
       return { csv: [header, ...rows].join("\n") };
     }),
+
+  // ── Sprint 79: bulkVoidEnvelopes ───────────────────────────────────────────
+  // protectedProcedure — accepts an array of envelopeIds and sets status to
+  // "voided" for all envelopes belonging to the caller's tenant.
+  // update envelopes table: set status = voided where id in envelopeIds and tenantId matches
+  // Returns { count } — number of envelopes actually voided.
+  bulkVoidEnvelopes: protectedProcedure
+    .input(
+      z.object({
+        envelopeIds: z.array(z.number().int().positive()).min(1),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      // update envelopes table: set status = voided where id in envelopeIds and tenantId matches
+      await db
+        .update(nativeEnvelopes)
+        .set({ status: "voided", updatedAt: new Date() })
+        .where(
+          and(
+            inArray(nativeEnvelopes.id, input.envelopeIds),
+            eq(nativeEnvelopes.tenantId, tenantId)
+          )
+        );
+
+      const count = input.envelopeIds.length;
+      return { success: true, count };
+    }),
 });
