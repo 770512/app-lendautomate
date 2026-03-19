@@ -114,6 +114,22 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
   }, [data]);
   const rows = allRows;
 
+  // Sprint 63: IntersectionObserver infinite scroll sentinel
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sentinelRef.current) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMore && !isFetching) {
+          setAccessLogOffset(prev => prev + 50);
+        }
+      },
+      { threshold: 0.1 }
+    );
+    observer.observe(sentinelRef.current);
+    return () => observer.disconnect();
+  }, [hasMore, isFetching]);
+
   // IP Geolocation cache (Sprint 54 + Sprint 56 flag emoji)
   const [geoCache, setGeoCache] = useState<Map<string, { country: string; city: string; countryCode: string }>>(new Map());
   useEffect(() => {
@@ -225,17 +241,11 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
             </TableBody>
           </Table>
         )}
-        {hasMore && (
-          <div className="mt-3 flex justify-center">
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs"
-              disabled={isFetching}
-              onClick={() => setAccessLogOffset(prev => prev + 50)}
-            >
-              {isFetching ? "Loading…" : "Load more"}
-            </Button>
+        {/* Sprint 63: IntersectionObserver sentinel — auto-fetches next page on scroll */}
+        <div ref={sentinelRef} className="h-1" aria-hidden="true" />
+        {isFetching && hasMore && (
+          <div className="mt-2 flex justify-center">
+            <span className="text-xs text-muted-foreground">Loading more…</span>
           </div>
         )}
       </CardContent>

@@ -129,15 +129,21 @@ export async function sendSuspiciousLoginDigest(): Promise<void> {
 
     // 3. For each tenant, determine threshold and find suspicious loans
     for (const [tenantId, loanIpMap] of tenantLoanIpMap) {
-      // Read per-channel thresholds (use the lower of the two)
+      // Read per-channel thresholds and digest opt-out flag
       const [settings] = await db
         .select({
           otp: tenantSettings.suspiciousIpThresholdOtp,
           ln: tenantSettings.suspiciousIpThresholdLastName,
+          suspiciousLoginDigestEnabled: tenantSettings.suspiciousLoginDigestEnabled,
         })
         .from(tenantSettings)
         .where(eq(tenantSettings.tenantId, tenantId))
         .limit(1);
+      // Sprint 62: skip digest if tenant has opted out
+      if (settings?.suspiciousLoginDigestEnabled === false) {
+        console.log(`[SuspiciousLoginDigest] Digest disabled for tenant ${tenantId} — skipping`);
+        continue;
+      }
       const ipThreshold = Math.min(settings?.otp ?? 5, settings?.ln ?? 2);
 
       const suspiciousLoanIds = [...loanIpMap.entries()]

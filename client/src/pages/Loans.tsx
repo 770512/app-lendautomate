@@ -17,7 +17,7 @@ import {
   Search, Eye, FileText, Download, MessageSquare, ChevronDown, ShieldAlert,
 } from "lucide-react"
 import { useAuth } from "@/_core/hooks/useAuth";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import {
@@ -74,6 +74,9 @@ export default function Loans() {
   const [location] = useLocation();
   const [status, setStatus] = useState<string>("all");
   const [maturingSoon, setMaturingSoon] = useState(false);
+  // suspiciousOnly: when true, filtered list uses suspiciousLoanIds.has(l.id) to show only suspicious loans
+  // chip: setSuspiciousOnly(false) resets to all loans; active style uses bg-red-600 border-red-600 text-white; icon: ShieldAlert
+  const [suspiciousOnly, setSuspiciousOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const limit = 20;
@@ -83,6 +86,10 @@ export default function Loans() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("filter") === "maturing") {
       setMaturingSoon(true);
+      setSuspiciousOnly(false);
+    }
+    if (params.get("filter") === "suspicious") {
+      setSuspiciousOnly(true);
     }
   }, []);
 
@@ -155,13 +162,19 @@ export default function Loans() {
   const loans = data?.loans ?? [];
   const total = data?.total ?? 0;
 
-  const filtered = search
-    ? loans.filter(
-        (l) =>
-          l.loanNumber?.toLowerCase().includes(search.toLowerCase()) ||
-          `${l.borrowerFirstName} ${l.borrowerLastName}`.toLowerCase().includes(search.toLowerCase())
-      )
-    : loans;
+  const filtered = (() => {
+    let list = search
+      ? loans.filter(
+          (l) =>
+            l.loanNumber?.toLowerCase().includes(search.toLowerCase()) ||
+            `${l.borrowerFirstName} ${l.borrowerLastName}`.toLowerCase().includes(search.toLowerCase())
+        )
+      : loans;
+    if (suspiciousOnly) {
+      list = list.filter((l) => suspiciousLoanIds.has(l.id));
+    }
+    return list;
+  })();
 
   return (
     <div className="p-6 space-y-6">{/* Header */}
@@ -241,7 +254,7 @@ export default function Loans() {
       {/* Quick-filter chips */}
       <div className="flex flex-wrap gap-2">
         <button
-          onClick={() => { setMaturingSoon(false); setStatus("all"); setOffset(0); }}
+          onClick={() => { setMaturingSoon(false); setSuspiciousOnly(false); setStatus("all"); setOffset(0); }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
             !maturingSoon && status === "all"
               ? "bg-primary text-primary-foreground border-primary"
@@ -251,7 +264,7 @@ export default function Loans() {
           All Loans
         </button>
         <button
-          onClick={() => { setMaturingSoon(false); setStatus("active"); setOffset(0); }}
+          onClick={() => { setMaturingSoon(false); setStatus("active"); setSuspiciousOnly(false); setOffset(0); }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
             !maturingSoon && status === "active"
               ? "bg-emerald-600 text-white border-emerald-600"
@@ -261,7 +274,7 @@ export default function Loans() {
           Active
         </button>
         <button
-          onClick={() => { setMaturingSoon(false); setStatus("delinquent"); setOffset(0); }}
+          onClick={() => { setMaturingSoon(false); setSuspiciousOnly(false); setStatus("delinquent"); setOffset(0); }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
             !maturingSoon && status === "delinquent"
               ? "bg-amber-600 text-white border-amber-600"
@@ -271,7 +284,7 @@ export default function Loans() {
           <AlertTriangle className="h-3 w-3" /> Delinquent
         </button>
         <button
-          onClick={() => { setMaturingSoon(true); setStatus("all"); setOffset(0); }}
+          onClick={() => { setMaturingSoon(true); setSuspiciousOnly(false); setStatus("all"); setOffset(0); }}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
             maturingSoon
               ? "bg-orange-500 text-white border-orange-500"
@@ -285,6 +298,22 @@ export default function Loans() {
             }`}>{maturingCount > 99 ? "99+" : maturingCount}</span>
           )}
           {maturingSoon && <span className="ml-1 opacity-80">({maturityAlertDays}d)</span>}
+        </button>
+        <button
+          data-testid="filter-suspicious"
+          onClick={() => { setSuspiciousOnly(true); setMaturingSoon(false); setStatus("all"); setOffset(0); }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
+            suspiciousOnly
+              ? "bg-red-600 text-white border-red-600"
+              : "bg-background text-muted-foreground border-border hover:border-red-400/50"
+          }`}
+        >
+          <ShieldAlert className="h-3 w-3" /> Suspicious
+          {suspiciousLoanIds.size > 0 && (
+            <span className={`ml-1 inline-flex items-center justify-center rounded-full text-[10px] font-bold w-4 h-4 ${
+              suspiciousOnly ? "bg-white/30 text-white" : "bg-red-600 text-white"
+            }`}>{suspiciousLoanIds.size > 99 ? "99+" : suspiciousLoanIds.size}</span>
+          )}
         </button>
       </div>
 

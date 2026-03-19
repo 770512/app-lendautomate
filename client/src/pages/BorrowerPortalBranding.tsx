@@ -131,6 +131,9 @@ export default function BorrowerPortalBranding() {
   // Fraud Detection state (per-channel — Sprint 55)
   const [ipThresholdOtp, setIpThresholdOtp] = useState(5);
   const [ipThresholdLastName, setIpThresholdLastName] = useState(2);
+  // Sprint 62: suspicious login digest opt-out
+  // suspiciousLoginDigestEnabled: toggle switch (role=switch, aria-checked) in Fraud Detection card
+  const [suspiciousLoginDigestEnabled, setSuspiciousLoginDigestEnabled] = useState(true);
   const updateFraudSettings = trpc.tenants.updateSettings.useMutation({
     onSuccess: () => toast.success("Fraud detection settings saved."),
     onError: (e) => toast.error(e.message),
@@ -145,6 +148,9 @@ export default function BorrowerPortalBranding() {
     }
     if (tenantSettingsData?.suspiciousIpThresholdLastName !== undefined) {
       setIpThresholdLastName(tenantSettingsData.suspiciousIpThresholdLastName);
+    }
+    if (tenantSettingsData?.suspiciousLoginDigestEnabled !== undefined) {
+      setSuspiciousLoginDigestEnabled(tenantSettingsData.suspiciousLoginDigestEnabled);
     }
   }, [tenantSettingsData]);
 
@@ -757,10 +763,29 @@ export default function BorrowerPortalBranding() {
                   <span className="text-xs text-muted-foreground">last-name logins are higher risk — recommend a lower threshold</span>
                 </div>
               </div>
+              <div className="flex items-center justify-between py-2 border-t border-border">
+                <div>
+                  <p className="text-sm font-medium">Daily Suspicious Login Digest</p>
+                  <p className="text-xs text-muted-foreground">Send a daily email digest of suspicious login activity to admins</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={suspiciousLoginDigestEnabled}
+                  onClick={() => setSuspiciousLoginDigestEnabled(!suspiciousLoginDigestEnabled)}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    suspiciousLoginDigestEnabled ? "bg-primary" : "bg-muted"
+                  }`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    suspiciousLoginDigestEnabled ? "translate-x-6" : "translate-x-1"
+                  }`} />
+                </button>
+              </div>
               <Button
                 size="sm"
                 disabled={updateFraudSettings.isPending}
-                onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousIpThresholdOtp: ipThresholdOtp, suspiciousIpThresholdLastName: ipThresholdLastName })}
+                onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousIpThresholdOtp: ipThresholdOtp, suspiciousIpThresholdLastName: ipThresholdLastName, suspiciousLoginDigestEnabled })}
               >
                 {updateFraudSettings.isPending ? "Saving…" : "Save Fraud Settings"}
               </Button>

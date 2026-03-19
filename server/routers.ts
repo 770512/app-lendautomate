@@ -746,6 +746,8 @@ const tenantsRouter = router({
       // Fraud Detection (per-channel — Sprint 55)
       suspiciousIpThresholdOtp: z.number().int().min(1).max(100).optional(),
       suspiciousIpThresholdLastName: z.number().int().min(1).max(100).optional(),
+      // Suspicious Login Digest opt-out (Sprint 62)
+      suspiciousLoginDigestEnabled: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
@@ -784,6 +786,7 @@ const tenantsRouter = router({
         ...(input.auditLogRetentionDays !== undefined ? { auditLogRetentionDays: input.auditLogRetentionDays } : {}),
         ...(input.suspiciousIpThresholdOtp !== undefined ? { suspiciousIpThresholdOtp: input.suspiciousIpThresholdOtp } : {}),
         ...(input.suspiciousIpThresholdLastName !== undefined ? { suspiciousIpThresholdLastName: input.suspiciousIpThresholdLastName } : {}),
+        ...(input.suspiciousLoginDigestEnabled !== undefined ? { suspiciousLoginDigestEnabled: input.suspiciousLoginDigestEnabled } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
