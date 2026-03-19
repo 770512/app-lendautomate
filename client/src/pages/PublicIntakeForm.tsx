@@ -95,12 +95,34 @@ export default function PublicIntakeForm() {
   }
 
   const fields = formData.fields ?? [];
+  // Sprint 82: Extract branding from API response
+  const logoUrl = (formData as any).logoUrl as string | null;
+  const brandColor = (formData as any).brandColor as string | null;
 
   return (
-    <div className="min-h-screen bg-background flex items-start justify-center p-4 pt-12">
+    <div
+      className="min-h-screen flex items-start justify-center p-4 pt-12"
+      style={{ background: brandColor ? `${brandColor}10` : undefined }}
+    >
       <Card className="w-full max-w-lg">
         <CardHeader>
-          <CardTitle className="text-2xl">{formData.title}</CardTitle>
+          {/* Sprint 82: Show tenant logo when available */}
+          {logoUrl && (
+            <div className="mb-3 flex justify-center">
+              <img
+                src={logoUrl}
+                alt="Lender logo"
+                className="h-12 object-contain"
+                style={{ maxWidth: "160px" }}
+              />
+            </div>
+          )}
+          <CardTitle
+            className="text-2xl"
+            style={brandColor ? { color: brandColor } : undefined}
+          >
+            {formData.title}
+          </CardTitle>
           {formData.description && (
             <CardDescription>{formData.description}</CardDescription>
           )}
@@ -180,6 +202,7 @@ export default function PublicIntakeForm() {
             <Button
               type="submit"
               className="w-full"
+              style={brandColor ? { backgroundColor: brandColor, borderColor: brandColor } : undefined}
               disabled={submitPublicForm.isPending}
             >
               {submitPublicForm.isPending ? (

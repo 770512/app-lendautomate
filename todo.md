@@ -3947,3 +3947,7 @@
 - [x] Sprint 77 — Intake form public embed URL: publicToken column, generatePublicToken, getPublicForm, submitPublicForm procedures, PublicIntakeForm.tsx page, /forms/:token route
 - [x] Sprint 78 — Intake form submission notifications: notifyOwner on submitPublicForm, leadActivities entry per submission
 - [x] Sprint 79 — Envelope bulk void: bulkVoidEnvelopes procedure, selectedIds state + Checkbox column, Void selected button, AlertDialog confirmation
+
+- [x] Sprint 80 — Intake form submission inbox: intake_form_submissions table, getFormSubmissions/getLeadSubmissions procedures, Form Submissions card in LeadDetail.tsx
+- [x] Sprint 81 — Bulk void audit trail: nativeAuditEvents insert per envelope in bulkVoidEnvelopes with admin userId in description
+- [x] Sprint 82 — Public form branding: intakeFormLogoUrl + intakeFormBrandColor in tenantSettings, getPublicForm returns branding, PublicIntakeForm applies logo/color

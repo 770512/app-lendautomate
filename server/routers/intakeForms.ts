@@ -11,7 +11,7 @@
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities } from "../../drizzle/schema";
+import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings } from "../../drizzle/schema";
 import { eq, and, asc } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "crypto";
@@ -283,19 +283,30 @@ export const intakeFormsRouter = router({
   getPublicForm: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
+      const db = await getDb();
       // Look up form by publicToken
-      const [form] = await (await getDb())
+      const [form] = await db
         .select()
         .from(leadIntakeForms)
         .where(eq(leadIntakeForms.publicToken, input.token));
       if (!form) throw new TRPCError({ code: "NOT_FOUND" });
       // Fetch fields ordered by sortOrder
-      const fields = await (await getDb())
+      const fields = await db
         .select()
         .from(leadIntakeFormFields)
         .where(eq(leadIntakeFormFields.formId, form.id))
         .orderBy(asc(leadIntakeFormFields.sortOrder));
-      return { ...form, fields };
+      // Sprint 82: Fetch tenant branding for white-labelled public form
+      const [settings] = await db
+        .select({
+          intakeFormLogoUrl: tenantSettings.intakeFormLogoUrl,
+          intakeFormBrandColor: tenantSettings.intakeFormBrandColor,
+        })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, form.tenantId));
+      const logoUrl = settings?.intakeFormLogoUrl ?? null;
+      const brandColor = settings?.intakeFormBrandColor ?? null;
+      return { ...form, fields, logoUrl, brandColor };
     }),
 
   // ── Sprint 77+78: submitPublicForm ─────────────────────────────────────────
@@ -363,6 +374,14 @@ export const intakeFormsRouter = router({
         description: `[intake_form_submission] New lead submitted via public intake form "${form.title}".`,
       });
 
+      // Sprint 80: Persist raw submission answers into intake_form_submissions
+      await db.insert(intakeFormSubmissions).values({
+        formId: form.id,
+        leadId,
+        tenantId: form.tenantId,
+        answers: input.answers,
+      });
+
       // Sprint 78: notifyOwner — send notification to tenant owner about new lead
       const notified = await notifyOwner({
         title: `New intake form submission: ${form.title}`,
@@ -370,5 +389,48 @@ export const intakeFormsRouter = router({
       }).catch(() => false);
 
       return { success: true, leadId, notified: !!notified };
+    }),
+
+  // ── Sprint 80: getFormSubmissions ─────────────────────────────────────────
+  // Returns all raw submissions for a given form (admin view)
+  getFormSubmissions: protectedProcedure
+    .input(z.object({ formId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      // Verify form belongs to tenant
+      const [form] = await db
+        .select()
+        .from(leadIntakeForms)
+        .where(and(eq(leadIntakeForms.id, input.formId), eq(leadIntakeForms.tenantId, tenantId)));
+      if (!form) throw new TRPCError({ code: "NOT_FOUND" });
+      const submissions = await db
+        .select()
+        .from(intakeFormSubmissions)
+        .where(eq(intakeFormSubmissions.formId, input.formId))
+        .orderBy(asc(intakeFormSubmissions.submittedAt));
+      return submissions;
+    }),
+
+  // ── Sprint 80: getLeadSubmissions ─────────────────────────────────────────
+  // Returns all intake form submissions linked to a specific lead
+  getLeadSubmissions: protectedProcedure
+    .input(z.object({ leadId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const submissions = await db
+        .select()
+        .from(intakeFormSubmissions)
+        .where(
+          and(
+            eq(intakeFormSubmissions.leadId, input.leadId),
+            eq(intakeFormSubmissions.tenantId, tenantId)
+          )
+        )
+        .orderBy(asc(intakeFormSubmissions.submittedAt));
+      return submissions;
     }),
 });

@@ -362,6 +362,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   suspiciousIpThresholdLastName: int("suspiciousIpThresholdLastName").default(2).notNull(), // alert threshold for last_name channel (higher risk)
   // Suspicious Login Digest opt-out toggle (Sprint 62) — when false, daily digest emails are suppressed
   suspiciousLoginDigestEnabled: boolean("suspiciousLoginDigestEnabled").default(true).notNull(),
+  // Intake Form Branding (Sprint 82) — white-label the public intake form embed
+  intakeFormLogoUrl: text("intakeFormLogoUrl"),
+  intakeFormBrandColor: varchar("intakeFormBrandColor", { length: 20 }),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -4319,3 +4322,22 @@ export const leadIntakeFormFields = mysqlTable("lead_intake_form_fields", {
 ]);
 export type LeadIntakeFormField = typeof leadIntakeFormFields.$inferSelect;
 export type InsertLeadIntakeFormField = typeof leadIntakeFormFields.$inferInsert;
+
+// ─── Intake Form Submissions (Sprint 80) ──────────────────────────────────────
+// Each row stores the raw answers submitted via the public intake form embed URL.
+// This gives loan officers a full audit trail of what the borrower originally entered.
+export const intakeFormSubmissions = mysqlTable("intake_form_submissions", {
+  id: int("id").autoincrement().primaryKey(),
+  formId: int("formId").notNull().references(() => leadIntakeForms.id, { onDelete: "cascade" }),
+  leadId: int("leadId").references(() => leads.id, { onDelete: "set null" }),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  // answers: map of fieldId (string) → submitted value
+  answers: json("answers").$type<Record<string, string>>().notNull(),
+  submittedAt: timestamp("submittedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_ifs_formId").on(t.formId),
+  index("idx_ifs_leadId").on(t.leadId),
+  index("idx_ifs_tenantId").on(t.tenantId),
+]);
+export type IntakeFormSubmission = typeof intakeFormSubmissions.$inferSelect;
+export type InsertIntakeFormSubmission = typeof intakeFormSubmissions.$inferInsert;

@@ -1802,6 +1802,18 @@ export const nativeEsignRouter = router({
           )
         );
 
+      // Sprint 81: insert one nativeAuditEvents row per voided envelope
+      // description includes the admin's userId for a consistent audit trail
+      await Promise.all(
+        input.envelopeIds.map((envelopeId) =>
+          db.insert(nativeAuditEvents).values({
+            envelopeId,
+            tenantId,
+            eventType: "envelope_voided",
+            description: `Bulk void by admin userId=${ctx.user.id}`,
+          })
+        )
+      );
       const count = input.envelopeIds.length;
       return { success: true, count };
     }),

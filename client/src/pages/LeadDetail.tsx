@@ -147,6 +147,13 @@ export default function LeadDetail() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Sprint 80: intake form submissions inbox — fetch raw answers for this lead
+  const { data: submissionsData } = trpc.intakeForms.getLeadSubmissions.useQuery(
+    { leadId: parseInt(id!) },
+    { enabled: !!id }
+  );
+  const formSubmissions = (submissionsData ?? []) as any[];
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -379,6 +386,37 @@ export default function LeadDetail() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Form Submissions — Sprint 80 */}
+            {formSubmissions.length > 0 && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+                    Form Submissions
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {formSubmissions.map((sub: any, idx: number) => (
+                    <div key={sub.id} className="border rounded-lg p-3 bg-muted/20 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-primary">Submission #{idx + 1}</span>
+                        <span className="text-xs text-muted-foreground">
+                          submittedAt: {new Date(sub.submittedAt).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        {Object.entries(sub.answers ?? {}).map(([fieldId, value]) => (
+                          <div key={fieldId} className="grid grid-cols-2 gap-2 text-sm">
+                            <span className="text-muted-foreground text-xs">Field {fieldId}</span>
+                            <span className="font-medium text-xs break-words">{String(value)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Notes */}
             <Card>
