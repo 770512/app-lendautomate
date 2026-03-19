@@ -95,7 +95,7 @@ Property: {{propertyFullAddress}}</p>
 };
 
 // ─── Merge Field Reference Panel ──────────────────────────────────────────────
-// Sprint 114: onInsert uses insertAtCursor — builds new value as bodyHtml.slice(0, selectionStart) + snippet + bodyHtml.slice(selectionEnd)
+// Sprint 114/117: onInsert uses insertAtCursor — saves lastInsert.current = bodyHtml before modifying, then builds new value as bodyHtml.slice(0, selectionStart) + snippet + bodyHtml.slice(selectionEnd)
 function MergeFieldPanel({ onInsert }: { onInsert: (field: string) => void }) {
   const [openGroup, setOpenGroup] = useState<string | null>("Deal / Loan");
   const { data: catalogue } = trpc.docTemplates.getMergeFieldCatalogue.useQuery();
@@ -165,11 +165,21 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
   const [syntaxOpen, setSyntaxOpen] = useState(false);
   // Sprint 114: cursor-position-aware snippet insertion
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Sprint 117: track pre-insert bodyHtml so the Undo toast action can restore it
+  const lastInsert = useRef<string | null>(null);
 
   function insertAtCursor(snippet: string) {
+    // Sprint 117: save current value before modifying so Undo can restore it
+    lastInsert.current = bodyHtml;
     const el = textareaRef.current;
     if (!el) {
       setBodyHtml((prev: string) => prev + "\n" + snippet);
+      toast.success("Snippet inserted", {
+        action: {
+          label: "Undo",
+          onClick: () => { if (lastInsert.current !== null) setBodyHtml(lastInsert.current); },
+        },
+      });
       return;
     }
     const selectionStart = el.selectionStart ?? bodyHtml.length;
@@ -183,6 +193,12 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
         textareaRef.current.setSelectionRange(newCursor, newCursor);
         textareaRef.current.focus();
       }
+    });
+    toast.success("Snippet inserted", {
+      action: {
+        label: "Undo",
+        onClick: () => { if (lastInsert.current !== null) setBodyHtml(lastInsert.current); },
+      },
     });
   }
 
@@ -333,7 +349,6 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
                             onClick={() => {
                               if (previewMode) return;
                               insertAtCursor(snippet);
-                              toast.success("Snippet inserted");
                             }}
                             title={previewMode ? "Switch to Edit mode to insert" : "Insert snippet at end"}
                           >

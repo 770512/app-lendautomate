@@ -149,7 +149,8 @@ export default function Deals() {
     onError: (err) => toast.error(err.message),
   });
 
-  const { data: pipeline } = trpc.deals.pipeline.useQuery();
+  // Sprint 116: refetchInterval keeps the Review chip count live without a full page reload
+  const { data: pipeline } = trpc.deals.pipeline.useQuery(undefined, { refetchInterval: 30000 });
   const { data: staffList = [] } = trpc.deals.getStaff.useQuery();
   const { data: dealsData, isLoading } = trpc.deals.list.useQuery({
     page,

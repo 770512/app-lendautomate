@@ -7,7 +7,7 @@
  *              slug-based public URL (/apply/:slug).
  */
 import { useState, useCallback, useEffect } from "react";
-import { useRoute } from "wouter";
+import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -162,6 +162,25 @@ function LivePreviewPanel({ fields, formTitle, brandColor, logoUrl }: {
 export default function IntakeFormBuilder() {
   const [, params] = useRoute("/intake-forms/:formId");
   const formId = params?.formId ? parseInt(params.formId, 10) : null;
+  const [, navigate] = useLocation();
+
+  // Sprint 115: Create new form state
+  const [newFormTitle, setNewFormTitle] = useState("");
+  const [newFormSlug, setNewFormSlug] = useState("");
+  const [showCreateForm, setShowCreateForm] = useState(false);
+
+  // Sprint 115: createFormMutation — mirrors Sprint 112 CONFLICT handling for slug collisions
+  const createFormMutation = trpc.intakeForms.createForm.useMutation({
+    onSuccess: (data) => {
+      toast.success("Form created");
+      navigate(`/intake-forms/${data.id}`);
+    },
+    onError: (e) => {
+      if ((e as any)?.data?.code === "CONFLICT" || e.message.includes("CONFLICT"))
+        toast.error("That slug was just taken — please choose another");
+      else toast.error(e.message);
+    },
+  });
 
   const [addingField, setAddingField] = useState(false);
   const [newFieldType, setNewFieldType] = useState<FieldType>("text");
@@ -329,8 +348,53 @@ export default function IntakeFormBuilder() {
   };
 
   if (!formId) return (
-    <div className="p-8 text-center text-muted-foreground">
-      No form selected. Go to <a href="/intake-forms" className="underline">Intake Forms</a> to create one.
+    <div className="p-8 max-w-lg mx-auto space-y-6">
+      <div className="text-center">
+        <h1 className="text-2xl font-bold mb-2">Intake Forms</h1>
+        <p className="text-muted-foreground text-sm">Create a new borrower intake form to collect applications.</p>
+      </div>
+      {!showCreateForm ? (
+        <div className="text-center">
+          <Button onClick={() => setShowCreateForm(true)} className="gap-2">
+            <Plus className="h-4 w-4" />New Intake Form
+          </Button>
+        </div>
+      ) : (
+        <div className="border rounded-lg p-6 space-y-4">
+          <h2 className="font-semibold">Create New Form</h2>
+          <div className="space-y-2">
+            <Label htmlFor="form-title">Form Title</Label>
+            <Input
+              id="form-title"
+              value={newFormTitle}
+              onChange={(e) => setNewFormTitle(e.target.value)}
+              placeholder="e.g. Bridge Loan Application"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="form-slug">URL Slug</Label>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">/apply/</span>
+              <Input
+                id="form-slug"
+                value={newFormSlug}
+                onChange={(e) => setNewFormSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                placeholder="bridge-loan"
+                className="font-mono"
+              />
+            </div>
+          </div>
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" onClick={() => setShowCreateForm(false)}>Cancel</Button>
+            <Button
+              disabled={!newFormTitle || !newFormSlug || createFormMutation.isPending}
+              onClick={() => createFormMutation.mutate({ title: newFormTitle, slug: newFormSlug })}
+            >
+              {createFormMutation.isPending ? "Creating..." : "Create Form"}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
   if (isLoading) return <div className="p-8 text-muted-foreground">Loading form...</div>;
