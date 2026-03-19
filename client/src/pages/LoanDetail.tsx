@@ -91,6 +91,25 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
     { enabled: loanId > 0 }
   );
   const rows = data?.rows ?? [];
+
+  // IP Geolocation cache (Sprint 54)
+  const [geoCache, setGeoCache] = useState<Map<string, { country: string; city: string }>>(new Map());
+  useEffect(() => {
+    if (!rows.length) return;
+    const uniqueIps = [...new Set(rows.map(r => r.ipAddress).filter(Boolean) as string[])];
+    uniqueIps.forEach(ip => {
+      if (geoCache.has(ip)) return;
+      fetch(`https://ip-api.com/json/${ip}?fields=country,city,status`)
+        .then(res => res.json())
+        .then(geo => {
+          if (geo.status === "success") {
+            setGeoCache(prev => new Map(prev).set(ip, { country: geo.country ?? "Unknown", city: geo.city ?? "Unknown" }));
+          }
+        })
+        .catch(() => {});
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
   const { isFetching: csvLoading, refetch: fetchCsv } = trpc.borrower.getLoanAccessLogCsv.useQuery(
     { loanId },
     { enabled: false }
@@ -153,10 +172,13 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
                 <TableHead>Borrower Name</TableHead>
                 <TableHead>Channel</TableHead>
                 <TableHead>IP Address</TableHead>
+                <TableHead>Location</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r) => (
+              {rows.map((r) => {
+                const geo = r.ipAddress ? geoCache.get(r.ipAddress) : undefined;
+                return (
                 <TableRow key={r.id}>
                   <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                     {new Date(r.loggedInAt).toLocaleString()}
@@ -169,8 +191,13 @@ function AccessHistoryCard({ loanId }: { loanId: number }) {
                     </span>
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">{r.ipAddress ?? "—"}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {geo ? `${geo.city}, ${geo.country}` : "—"}
+                  </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
+
             </TableBody>
           </Table>
         )}
@@ -197,15 +224,41 @@ function OtpActivityCard({ loanId }: { loanId: number }) {
     { loanId },
     { enabled: loanId > 0 }
   );
+  const { data: csvData, isLoading: csvLoading } = trpc.nativeEsign.getOtpEventsByLoanCsv.useQuery(
+    { loanId },
+    { enabled: loanId > 0 }
+  );
   const events = data ?? [];
+
+  const handleDownloadCsv = () => {
+    const csv = csvData?.csv ?? "";
+    if (!csv) return;
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `otp-activity-loan-${loanId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <Card className="mt-4">
       <CardHeader>
-        <CardTitle className="text-base flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-          OTP Activity
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+            OTP Activity
+          </CardTitle>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={csvLoading || !csvData?.csv}
+            onClick={handleDownloadCsv}
+          >
+            Download CSV
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         {isLoading ? (

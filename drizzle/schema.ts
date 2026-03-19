@@ -357,6 +357,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   disputeLetterBureauAddress: text("disputeLetterBureauAddress"),
   disputeLetterOpening: text("disputeLetterOpening"),
   disputeLetterClosing: text("disputeLetterClosing"),
+  // Fraud Detection
+  suspiciousLoginIpThreshold: int("suspiciousLoginIpThreshold").default(3).notNull(), // alert when this many distinct IPs log in within 24h
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

@@ -330,25 +330,30 @@ export const borrowerRouter = router({
         sessionToken: token.slice(0, 20),
         loggedInAt: Date.now(),
       }).catch((e: unknown) => console.error("[AccessLog] insert failed:", e));
-      // Suspicious login alerting: check for 3+ distinct IPs on this loan in the last 24 hours (non-blocking)
-      const IP_THRESHOLD_OTP = 3;
+      // Suspicious login alerting: read suspiciousLoginIpThreshold from tenantSettings (non-blocking)
       const windowStart24hOtp = Date.now() - 24 * 60 * 60 * 1000;
-      const { and: andIp, eq: eqIp, gte: gteIp } = await import("drizzle-orm");
-      db.select({ ipAddress: borrowerAccessLog.ipAddress })
-        .from(borrowerAccessLog)
-        .where(andIp(
-          eqIp(borrowerAccessLog.tenantId, result.tenantId),
-          eqIp(borrowerAccessLog.loanId, result.loanId),
-          gteIp(borrowerAccessLog.loggedInAt, windowStart24hOtp),
-        ))
-        .then((ipRows) => {
-          const distinctIps = new Set(ipRows.map(r => r.ipAddress).filter(Boolean));
-          if (distinctIps.size >= IP_THRESHOLD_OTP) {
-            notifyOwner({
-              title: "Suspicious Login Activity Detected",
-              content: `Unusual access pattern on loan #${result.loanId}: ${distinctIps.size} distinct IP addresses have logged in within the last 24 hours. This may indicate account sharing or unauthorized access. Please review the Access History in the Borrower Portal tab.`,
-            }).catch(() => {/* non-critical */});
-          }
+      db.select({ suspiciousLoginIpThreshold: tenantSettings.suspiciousLoginIpThreshold })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, result.tenantId))
+        .limit(1)
+        .then(([settings]) => {
+          const ipThreshold = settings?.suspiciousLoginIpThreshold ?? 3;
+          return db.select({ ipAddress: borrowerAccessLog.ipAddress })
+            .from(borrowerAccessLog)
+            .where(and(
+              eq(borrowerAccessLog.tenantId, result.tenantId),
+              eq(borrowerAccessLog.loanId, result.loanId),
+              gte(borrowerAccessLog.loggedInAt, windowStart24hOtp),
+            ))
+            .then((ipRows) => {
+              const distinctIps = new Set(ipRows.map(r => r.ipAddress).filter(Boolean));
+              if (distinctIps.size >= ipThreshold) {
+                notifyOwner({
+                  title: "Suspicious Login Activity Detected",
+                  content: `Unusual access pattern on loan #${result.loanId}: ${distinctIps.size} distinct IP addresses have logged in within the last 24 hours. This may indicate account sharing or unauthorized access. Please review the Access History in the Borrower Portal tab.`,
+                }).catch(() => {/* non-critical */});
+              }
+            });
         })
         .catch(() => {/* non-critical */});
       return { token };

@@ -1,0 +1,1 @@
+ALTER TABLE `tenant_settings` ADD `suspiciousLoginIpThreshold` int DEFAULT 3 NOT NULL;

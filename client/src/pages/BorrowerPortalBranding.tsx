@@ -128,6 +128,22 @@ export default function BorrowerPortalBranding() {
   const [verifying, setVerifying] = useState(false);
   const [copyDomainDone, setCopyDomainDone] = useState(false);
 
+  // Fraud Detection state
+  const [ipThreshold, setIpThreshold] = useState(3);
+  const updateFraudSettings = trpc.tenants.updateSettings.useMutation({
+    onSuccess: () => toast.success("Fraud detection settings saved."),
+    onError: (e) => toast.error(e.message),
+  });
+  const { data: tenantSettingsData } = trpc.tenants.getSettings.useQuery(
+    { tenantId: user?.tenantId ?? user?.id ?? 0 },
+    { enabled: !!(user?.tenantId ?? user?.id) }
+  );
+  useEffect(() => {
+    if (tenantSettingsData?.suspiciousLoginIpThreshold !== undefined) {
+      setIpThreshold(tenantSettingsData.suspiciousLoginIpThreshold);
+    }
+  }, [tenantSettingsData]);
+
   // Twilio / SMS OTP state
   const [twilioSid, setTwilioSid] = useState("");
   const [twilioToken, setTwilioToken] = useState("");
@@ -694,6 +710,41 @@ export default function BorrowerPortalBranding() {
                   </Button>
                 </div>
               </div>
+            </CardContent>
+          </Card>
+
+          {/* ── Fraud Detection ── */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                Fraud Detection
+              </CardTitle>
+              <CardDescription className="text-xs">Alert when multiple IP addresses access the same loan within 24 hours.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label className="text-sm">Suspicious IP Threshold</Label>
+                <div className="flex items-center gap-3">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={ipThreshold}
+                    onChange={(e) => setIpThreshold(Math.max(1, Math.min(100, Number(e.target.value))))}
+                    className="h-9 text-sm w-28"
+                    aria-label="suspicious-login-ip-threshold"
+                  />
+                  <span className="text-xs text-muted-foreground">distinct IPs within 24 h triggers an admin alert</span>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                disabled={updateFraudSettings.isPending}
+                onClick={() => updateFraudSettings.mutate({ tenantId: user?.tenantId ?? user?.id ?? 0, suspiciousLoginIpThreshold: ipThreshold })}
+              >
+                {updateFraudSettings.isPending ? "Saving…" : "Save Fraud Settings"}
+              </Button>
             </CardContent>
           </Card>
         </div>

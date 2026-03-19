@@ -1703,4 +1703,49 @@ export const nativeEsignRouter = router({
         .limit(input.limit);
       return events;
     }),
+
+  getOtpEventsByLoanCsv: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { csv: "" };
+
+      // Get all envelopes for this loan
+      const envelopeRows = await db
+        .select({ id: nativeEnvelopes.id })
+        .from(nativeEnvelopes)
+        .where(eq(nativeEnvelopes.loanId, input.loanId));
+      if (envelopeRows.length === 0) return { csv: "" };
+
+      const envelopeIds = envelopeRows.map(e => e.id);
+
+      const events = await db
+        .select({
+          envelopeId: nativeAuditEvents.envelopeId,
+          eventType: nativeAuditEvents.eventType,
+          metadata: nativeAuditEvents.metadata,
+          createdAt: nativeAuditEvents.createdAt,
+          signerName: nativeSigners.name,
+        })
+        .from(nativeAuditEvents)
+        .leftJoin(nativeSigners, eq(nativeAuditEvents.signerId, nativeSigners.id))
+        .where(
+          and(
+            inArray(nativeAuditEvents.envelopeId, envelopeIds),
+            inArray(nativeAuditEvents.eventType, ["otp_sent", "otp_verified", "otp_failed"])
+          )
+        )
+        .orderBy(sql`${nativeAuditEvents.createdAt} DESC`);
+
+      const header = "envelopeId,signerName,eventType,attempt,timestamp";
+      const rows = events.map(e => {
+        const meta = e.metadata as Record<string, unknown> | null;
+        const attempt = meta?.attempt ?? "";
+        const ts = e.createdAt ? new Date(e.createdAt).toISOString() : "";
+        const signerName = (e.signerName ?? "").replace(/,/g, " ");
+        return `${e.envelopeId},${signerName},${e.eventType},${attempt},${ts}`;
+      });
+
+      return { csv: [header, ...rows].join("\n") };
+    }),
 });
