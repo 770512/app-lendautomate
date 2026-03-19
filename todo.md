@@ -4002,3 +4002,8 @@
 - [ ] Sprint 80-R1: Extend renderTemplate with conditional blocks
 - [ ] Sprint 80-R2: Add calculated fields to template engine
 - [ ] Sprint 80-R3: Add repeating sections to template engine
+
+## Sprint 109–111
+- [ ] Sprint 109: Disable slug save button when slugAvailable === false
+- [ ] Sprint 110: Add "Review" quick-filter chip to Deals toolbar
+- [ ] Sprint 111: Add "Insert" button to Syntax Reference panel examples

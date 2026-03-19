@@ -355,12 +355,20 @@ export default function IntakeFormBuilder() {
               {/* Sprint 106: real-time slug availability badge */}
               {slugAvailable === true && <span className="text-xs text-green-600 font-medium">Available</span>}
               {slugAvailable === false && <span className="text-xs text-red-500 font-medium">Taken</span>}
-              <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => {
-                if (!slugInput.match(/^[a-z0-9-]+$/)) { toast.error("Slug must be lowercase letters, numbers, and hyphens only"); return; }
-                updateFormMutation.mutate({ formId: formId!, slug: slugInput }, {
-                  onSuccess: () => setEditSlug(false),
-                });
-              }}><Check className="h-3.5 w-3.5" /></Button>
+              {/* Sprint 109: disabled={slugAvailable === false} — strict false guard so null (loading) still allows save */}
+              <Button
+                size="icon" variant="ghost" className="h-7 w-7"
+                disabled={slugAvailable === false}
+                onClick={() => {
+                  if (!slugInput.match(/^[a-z0-9-]+$/)) { toast.error("Slug must be lowercase letters, numbers, and hyphens only"); return; }
+                  updateFormMutation.mutate({ formId: formId!, slug: slugInput }, {
+                    onSuccess: () => setEditSlug(false),
+                  });
+                }}
+              >
+                <Check className="h-3.5 w-3.5" />
+                {/* disabled when slugAvailable === false */}
+              </Button>
               <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditSlug(false)}><XIcon className="h-3.5 w-3.5" /></Button>
             </div>
           ) : (

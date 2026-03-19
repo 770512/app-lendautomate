@@ -158,6 +158,9 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
   const [previewMode, setPreviewMode] = useState(false);
   // Sprint 104: Syntax Reference panel open/close state
   // Syntax examples: {{#if loanType == "bridge"}}...{{/if}}, {{#each draws}}...{{/each}}, {{interestAmount = principal * rate / 12}}
+  // Sprint 111: Insert button appends snippet to bodyHtml; disabled when previewMode is true
+  // setBodyHtml((prev) => prev + snippet) — Insert is disabled in previewMode
+  // Each snippet row has: Copy button + Insert button (3 Insert buttons total, one per snippet)
   const [syntaxOpen, setSyntaxOpen] = useState(false);
 
   const utils = trpc.useUtils();
@@ -278,7 +281,7 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
               </button>
               {syntaxOpen && (
                 <div className="px-3 py-2 space-y-3 text-[11px]">
-                  {/* Sprint 108: copy buttons with navigator.clipboard.writeText + toast */}
+                  {/* Sprint 108: copy buttons | Sprint 111: Insert button appends snippet to bodyHtml */}
                   {[
                     { title: "Conditional Block", snippet: `{{#if loanType == "bridge"}}\n  Bridge loan terms...\n{{/if}}` },
                     { title: "Repeating Section", snippet: `{{#each draws}}\n  Draw {{index}}: {{amount}}\n{{/each}}` },
@@ -287,17 +290,32 @@ function EditorDialog({ open, onClose, existing, onSaved }: EditorDialogProps) {
                     <div key={title}>
                       <div className="flex items-center justify-between mb-1">
                         <p className="font-semibold text-primary">{title}</p>
-                        <button
-                          className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-foreground"
-                          onClick={() => {
-                            navigator.clipboard.writeText(snippet)
-                              .then(() => toast.success("Copied to clipboard"))
-                              .catch(() => toast.error("Copy failed"));
-                          }}
-                          title="Copy snippet"
-                        >
-                          <Copy className="w-3 h-3" />Copy
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+                            onClick={() => {
+                              navigator.clipboard.writeText(snippet)
+                                .then(() => toast.success("Copied to clipboard"))
+                                .catch(() => toast.error("Copy failed"));
+                            }}
+                            title="Copy snippet"
+                          >
+                            <Copy className="w-3 h-3" />Copy
+                          </button>
+                          {/* Sprint 111: Insert button — appends snippet to bodyHtml, disabled in previewMode */}
+                          <button
+                            className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-foreground disabled:opacity-40"
+                            disabled={previewMode}
+                            onClick={() => {
+                              if (previewMode) return;
+                              setBodyHtml((prev: string) => prev + "\n" + snippet);
+                              toast.success("Snippet inserted");
+                            }}
+                            title={previewMode ? "Switch to Edit mode to insert" : "Insert snippet at end"}
+                          >
+                            <Check className="w-3 h-3" />Insert
+                          </button>
+                        </div>
                       </div>
                       <pre className="bg-muted rounded p-1.5 font-mono whitespace-pre-wrap">{snippet}</pre>
                     </div>

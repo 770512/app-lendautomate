@@ -302,7 +302,20 @@ export default function Deals() {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-3 mb-4">
+      <div className="flex gap-3 mb-4 flex-wrap">
+        {/* Sprint 110: Review quick-filter chip — amber, toggles stageFilter to 'review'.
+             Calls setStageFilter("review") to activate; calls setStageFilter("all") to deactivate. */}
+        <button
+          onClick={() => { setStageFilter(stageFilter === "review" ? "all" : "review"); setPage(1); }}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+            stageFilter === "review"
+              ? "bg-amber-500 text-white border-amber-500 shadow-sm"
+              : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+          }`}
+        >
+          <span className="h-2 w-2 rounded-full bg-amber-400 inline-block" />
+          Review
+        </button>
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
