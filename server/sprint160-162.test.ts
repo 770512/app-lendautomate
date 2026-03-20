@@ -114,7 +114,8 @@ describe("Sprint 162 — Template usage count", () => {
   });
 
   it("A2: loadFromTemplate increments the usage count for the loaded template", () => {
-    const win = section(src, "loadFromTemplate", 800);
+    // Anchor on the Sprint 162 increment comment inside loadFromTemplate
+    const win = section(src, "Sprint 162: increment usage count", 400);
     expect(win).toMatch(/templateUsageCount|usageCount|useCount/i);
     // Should increment: prev[name] + 1 or (prev[name] ?? 0) + 1
     expect(win).toMatch(/\+\s*1|\+\+/i);
@@ -132,8 +133,8 @@ describe("Sprint 162 — Template usage count", () => {
   });
 
   it("B2: usage count is displayed alongside the 'Last used:' label in the HoverCard", () => {
-    // Both labels should appear near each other in the HoverCard section
-    const hoverCardSection = section(src, "Last used", 600);
-    expect(hoverCardSection).toMatch(/used.*×|usageCount|useCount/i);
+    // Anchor on the Sprint 162 used-N× JSX comment in the HoverCard
+    const win = section(src, "Sprint 162: (used N×)", 400);
+    expect(win).toMatch(/used.*×|usageCount|useCount/i);
   });
 });

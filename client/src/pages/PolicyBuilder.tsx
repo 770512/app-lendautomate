@@ -263,7 +263,21 @@ function PolicyFormDialog({
   // Sprint 159: templateLastUsed — Record<string,number> keyed by template name; stores Date.now() on load
   //   loadFromTemplate calls setTemplateLastUsed({ ...prev, [name]: Date.now() })
   //   HoverCard shows "Last used: Mar 20" via toLocaleDateString, or "Never" fallback
-  const [templateLastUsed, setTemplateLastUsed] = useState<Record<string, number>>({});
+  // Sprint 167: templateLastUsed is persisted to localStorage (key 'templateLastUsed')
+  //   Lazy initializer reads stored JSON on mount; useEffect writes on every change
+  const LS_LAST_USED_KEY = "templateLastUsed";
+  const [templateLastUsed, setTemplateLastUsed] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(LS_LAST_USED_KEY);
+      if (!raw) return {};
+      return JSON.parse(raw) as Record<string, number>;
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem(LS_LAST_USED_KEY, JSON.stringify(templateLastUsed));
+  }, [templateLastUsed]);
   // Sprint 162: templateUsageCount — Record<string,number> tracking how many times each template was loaded
   //   Incremented in loadFromTemplate: (prev[name] ?? 0) + 1
   //   HoverCard shows "(used N×)" label when count > 0; hidden when count is 0

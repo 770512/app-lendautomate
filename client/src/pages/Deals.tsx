@@ -958,9 +958,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
     { dealId },
     { enabled: dealId > 0 }
   );
-  const allChartData = (evaluations ?? [])
-    .slice()
-    .reverse()
+  const _reversedEvals = (evaluations ?? []).slice().reverse();
+  const allChartData = _reversedEvals
     .map((e: any, i: number) => ({
       run: i + 1,
       scorePercent: e.scorePercent ?? 0,
@@ -969,6 +968,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
       failedRules: Array.isArray(e.ruleResults)
         ? (e.ruleResults as Array<{ field: string; label: string; value: unknown; passed: boolean; hardStop: boolean }>).filter((r) => !r.passed)
         : [],
+      // Sprint 168: scoreDrop — true when scorePercent decreased vs previous run (i===0 is never a drop)
+      scoreDrop: i === 0
+        ? false
+        : (e.scorePercent ?? 0) < (_reversedEvals[i - 1].scorePercent ?? 0),
     }));
   // Sprint 155: slice allChartData based on zoom selection
   const chartData = zoom === "all" ? allChartData : allChartData.slice(-Number(zoom));
@@ -991,9 +994,18 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
     );
   }
   // Sprint 158: downloadCSV — exports visible chartData as CSV (date, scorePercent)
+  // Sprint 166: extended to include failedRules column (comma-separated field:value pairs)
+  //   Each row: date, scorePercent, failedRules (e.g. "ltv:85,creditScore:600" or "" when none)
   const downloadCSV = () => {
-    const header = "date,scorePercent";
-    const rows = chartData.map((r: any) => `${r.date},${r.scorePercent}`);
+    const header = "date,scorePercent,failedRules";
+    const rows = chartData.map((r: any) => {
+      // Sprint 166: serialise failedRules as "field:value" pairs joined by ","
+      const failedRulesStr = r.failedRules && r.failedRules.length > 0
+        ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
+        : "";
+      // Wrap in quotes to handle commas inside failedRulesStr
+      return `${r.date},${r.scorePercent},"${failedRulesStr}"`;
+    });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -1075,7 +1087,11 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                   className="w-full flex items-center justify-between px-3 py-1.5 text-xs hover:bg-muted/50"
                   onClick={() => setExpandedRun(expandedRun === r.run ? null : r.run)}
                 >
-                  <span className="font-medium">Run {r.run} — {r.date}</span>
+                  <span className="font-medium flex items-center gap-1">
+                    Run {r.run} — {r.date}
+                    {/* Sprint 168: red TrendingDown icon when scorePercent dropped vs previous run */}
+                    {r.scoreDrop && <TrendingDown className="w-3 h-3 text-red-500" aria-label="Score dropped" />}
+                  </span>
                   <span className="flex items-center gap-1 text-muted-foreground">
                     {r.failedRules.length > 0
                       ? <span className="text-destructive">{r.failedRules.length} failed rule{r.failedRules.length !== 1 ? "s" : ""}</span>
