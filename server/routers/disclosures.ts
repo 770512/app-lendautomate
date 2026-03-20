@@ -223,6 +223,7 @@ export const disclosuresRouter = router({
   // sendDisclosure: emails the generated HTML to the borrower via Resend,
   // records sentAt on the deal_disclosures row. subject includes disclosureType.
   // Uses sendEmail helper with html body; updates sentAt and status="sent".
+  // Sprint 151: increments resendCount by + 1 when status was already "sent" (re-send path)
   // Sprint 136: accepts origin to build ackUrl = `${origin}/ack/${disc.ackToken}`
   // and appends an acknowledgement CTA to the email body.
   sendDisclosure: protectedProcedure
@@ -285,10 +286,17 @@ export const disclosuresRouter = router({
       });
 
       // Record sentAt on the disclosure row
+      // Sprint 151: increment resendCount when re-sending (status was already "sent")
       const sentAt = Date.now();
+      const isResend = disc.status === "sent";
       await db
         .update(dealDisclosures)
-        .set({ sentAt, status: "sent" })
+        .set({
+          sentAt,
+          status: "sent",
+          // Sprint 151: resendCount + 1 when re-sending, keep 0 on first send
+          resendCount: isResend ? (disc.resendCount ?? 0) + 1 : (disc.resendCount ?? 0),
+        })
         .where(eq(dealDisclosures.id, input.disclosureId));
 
       return { success: true, sentAt };

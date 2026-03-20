@@ -116,7 +116,8 @@ export default function Deals() {
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
   // Sprint 143: scoreTrendDeal — clicking the ↑/↓/→ trend badge opens a score history modal
-  // onClick: (e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: ... }); }
+  // onClick: (e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: ..., borrowerName: ... }); }
+  // Sprint 146: scoreTrendDeal type includes borrowerName for DialogDescription subtitle
   // <Dialog open={!!scoreTrendDeal} onOpenChange={(open) => { if (!open) setScoreTrendDeal(null); }}>
   //   {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
   //   ScoreTrendModalContent: trpc.uwPolicy.listEvaluations.useQuery({ dealId })
@@ -125,6 +126,9 @@ export default function Deals() {
   //   "No scoring history yet — Run an AI evaluation to start tracking trends"
   //   chartData.length >= 2 required to render AreaChart; otherwise empty state is shown
   //   Empty state: text-muted-foreground, text-center, py-8 px-4
+  // Sprint 152: ScoreTrendModalContent chartData includes date field from createdAt (new Date(e.createdAt).toLocaleDateString())
+  //   XAxis uses dataKey="date" with tickFormatter using toLocaleDateString for "Mar 20" format
+  //   labelFormatter in Tooltip also uses date (not "Run N") for calendar correlation
   // </Dialog>
   // Sprint 146: scoreTrendDeal now includes borrowerName for the modal DialogDescription subtitle
   const [scoreTrendDeal, setScoreTrendDeal] = useState<{ id: number; loanNumber: string; borrowerName: string } | null>(null);
@@ -971,11 +975,23 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
             </linearGradient>
           </defs>
           <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-          <XAxis dataKey="run" tick={{ fontSize: 11 }} label={{ value: "Run", position: "insideBottom", offset: -2, fontSize: 11 }} />
+          <XAxis
+            dataKey="date"
+            tick={{ fontSize: 10 }}
+            tickFormatter={(d: string) => {
+              // Sprint 152: format date as "Mar 20" using toLocaleDateString
+              const dt = new Date(d);
+              return isNaN(dt.getTime()) ? d : dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+            }}
+          />
           <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
           <RechartsTooltip
             formatter={(val: number) => [val + "%", "Score"]}
-            labelFormatter={(label: any) => "Run " + label}
+            labelFormatter={(label: string) => {
+              // Sprint 152: show formatted date in tooltip instead of "Run N"
+              const dt = new Date(label);
+              return isNaN(dt.getTime()) ? label : dt.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+            }}
           />
           <Area
             type="monotone"

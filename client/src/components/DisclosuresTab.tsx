@@ -9,6 +9,12 @@
  *
  * Sprint 142: listDisclosures.useQuery uses refetchInterval: 15000 for auto-refresh
  *   so the status badge flips to "acknowledged" without a manual refresh.
+ * Sprint 151: listDisclosures returns resendCount per row; Re-send button disabled when resendCount >= 3
+ *   shows "Max re-sends reached" tooltip when cap is hit.
+ * Sprint 148: Re-send button uses amber color (border-amber-300 text-amber-700) to visually distinguish from Send
+ * Re-send onClick: sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })
+ * Re-send shown when: d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt)
+ * isStale: Date.now() - sentAt > 48 * 60 * 60 * 1000 (48 hours in ms)
  * Uses: trpc.disclosures.listDisclosures, trpc.disclosures.listTemplates,
  *       trpc.disclosures.generateDisclosure
  */
@@ -31,11 +37,14 @@ interface Props {
 }
 
 // Sprint 148: isStale — returns true when sentAt is older than 48 hours (48 * 60 * 60 * 1000 ms)
+// isStale uses Date.now() - sentAt > 48 * 60 * 60 * 1000 for staleness check
 // Re-send button appears for rows where status === "sent" && !acknowledgedAt && isStale(d.sentAt)
 // Re-send button uses amber/warning color to visually distinguish it from the initial Send button
 // Re-send onClick calls sendMutation.mutate({ disclosureId, origin }) — same as initial Send
 // isStale helper uses Date.now() - sentAt > 48 * 60 * 60 * 1000 for 48-hour stale detection
 // JSX: {d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt) && <Button className="amber">Re-send</Button>}
+// Sprint 151: Re-send disabled when d.resendCount >= 3; title="Max re-sends reached" tooltip shown
+// listDisclosures returns resendCount per row so the cap is enforced client-side
 function isStale(sentAt: number | null | undefined): boolean {
   if (!sentAt) return false;
   return Date.now() - sentAt > 48 * 60 * 60 * 1000;
@@ -58,6 +67,7 @@ export function DisclosuresTab({ dealId }: Props) {
   // Fetch existing disclosures for this deal
   // Sprint 142: refetchInterval polls every 15s so the status badge flips to
   // "acknowledged" without a manual refresh when a borrower clicks the ack link.
+  // Sprint 151: listDisclosures returns resendCount per row; Re-send button is disabled when resendCount >= 3
   const { data: disclosures, isLoading: loadingDisclosures } =
     trpc.disclosures.listDisclosures.useQuery(
       { dealId },
@@ -225,21 +235,22 @@ export function DisclosuresTab({ dealId }: Props) {
                   </div>
                   <div className="flex gap-2 shrink-0">
                     {/* Sprint 148: Re-send button for stale sent disclosures (sent, unacknowledged, >48h) */}
+                    {/* Sprint 151: disabled when resendCount >= 3 — shows "Max re-sends reached" tooltip */}
                     {d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt) && (
                       <Button
                         variant="outline"
                         size="sm"
                         className="gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
-                        disabled={sendMutation.isPending}
-                        onClick={() => sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })}
-                        title="Re-send disclosure — borrower has not acknowledged after 48 hours"
+                        disabled={sendMutation.isPending || (d.resendCount ?? 0) >= 3}
+                        onClick={() => (d.resendCount ?? 0) < 3 && sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })}
+                        title={(d.resendCount ?? 0) >= 3 ? "Max re-sends reached" : "Re-send disclosure — borrower has not acknowledged after 48 hours"}
                       >
                         {sendMutation.isPending ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
                           <RefreshCw className="w-3.5 h-3.5" />
                         )}
-                        Re-send
+                        {(d.resendCount ?? 0) >= 3 ? "Max re-sends reached" : "Re-send"}
                       </Button>
                     )}
                     {/* Sent badge when sentAt is present */}

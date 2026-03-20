@@ -8,6 +8,7 @@
  */
 import { useState } from "react";
 // Sprint 141: HoverCardContent renders t.description as a text-muted-foreground subtitle
+// Sprint 153: HoverCardContent renders t.version as a <Badge> in the title/header area
 import {
   HoverCard,
   HoverCardContent,
@@ -88,13 +89,17 @@ const OPERATOR_OPTIONS: { value: RuleOperator; label: string }[] = [
 // On selection: setRules(template.rules) — template rules replace current rules state
 // Sprint 138: Each SelectItem is wrapped in a HoverCard that shows a read-only rule preview table
 // Sprint 141: description field added to each template for HoverCard subtitle
+// Sprint 153: version field added to each template; rendered as a Badge in HoverCard title area
+// RULE_TEMPLATES type shape: { name: string; description?: string; version: string; rules: ... }
 const RULE_TEMPLATES: Array<{
   name: string;
   description?: string;
+  version?: string;
   rules: Omit<PolicyRule, "id">[];
 }> = [
   {
     name: "Conservative Bridge",
+    version: "v1.0",
     description: "Best for 12-month bridge loans under $2M with strong borrower credit.",
     rules: [
       { field: "ltv", operator: "lte", value: "65", hardStop: true, label: "Max LTV 65%" },
@@ -104,6 +109,7 @@ const RULE_TEMPLATES: Array<{
   },
   {
     name: "Standard DSCR",
+    version: "v1.0",
     description: "Ideal for stabilized rental properties with predictable cash flow.",
     rules: [
       { field: "dscr", operator: "gte", value: "1.25", hardStop: true, label: "Min DSCR 1.25" },
@@ -113,6 +119,7 @@ const RULE_TEMPLATES: Array<{
   },
   {
     name: "High-LTV Rehab",
+    version: "v1.1",
     description: "For experienced fix-and-flip investors needing up to 90% LTV.",
     rules: [
       { field: "ltv", operator: "lte", value: "90", hardStop: true, label: "Max LTV 90% (rehab)" },
@@ -122,6 +129,7 @@ const RULE_TEMPLATES: Array<{
   },
   {
     name: "Aggressive Growth",
+    version: "v1.0",
     description: "High-velocity origination template for KYC-cleared borrowers up to $2M.",
     rules: [
       { field: "ltv", operator: "lte", value: "85", hardStop: true, label: "Max LTV 85%" },
@@ -404,7 +412,13 @@ function PolicyFormDialog({
                           <SelectItem value={t.name}>{t.name}</SelectItem>
                         </HoverCardTrigger>
                         <HoverCardContent side="right" align="start" className="w-80 p-3">
-                          <p className="text-xs font-semibold mb-1">{t.name} — Rule Preview</p>
+                          {/* Sprint 153: version badge in HoverCard title/header area */}
+                          <div className="flex items-center gap-2 mb-1">
+                            <p className="text-xs font-semibold">{t.name} — Rule Preview</p>
+                            {t.version && (
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{t.version}</Badge>
+                            )}
+                          </div>
                           {/* Sprint 141: description subtitle — muted text below the title */}
                           {t.description && (
                             <p className="text-xs text-muted-foreground mb-2">{t.description}</p>

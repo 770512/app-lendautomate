@@ -4482,6 +4482,8 @@ export const dealDisclosures = mysqlTable("deal_disclosures", {
   // Email delivery tracking
   sentAt: timestamp("sentAt"),
   sentTo: varchar("sentTo", { length: 255 }),
+  // Sprint 151: resendCount tracks how many times the disclosure has been re-sent (capped at 3)
+  resendCount: int("resendCount").default(0).notNull(),
   generatedBy: int("generatedBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
