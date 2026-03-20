@@ -955,7 +955,22 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
   const [expandedRun, setExpandedRun] = React.useState<number | null>(null);
   // Sprint 172: dropThreshold — configurable minimum point drop to trigger scoreDrop alert (default 10)
-  const [dropThreshold, setDropThreshold] = React.useState(10);
+  // Sprint 175: persist dropThreshold to localStorage so LO's preference survives page reloads
+  //   Key: 'scoreTrendDropThreshold'; lazy initializer reads stored value; useEffect writes on change
+  const LS_DROP_THRESHOLD_KEY = "scoreTrendDropThreshold";
+  const [dropThreshold, setDropThreshold] = React.useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(LS_DROP_THRESHOLD_KEY);
+      if (!raw) return 10;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed >= 1 ? parsed : 10;
+    } catch {
+      return 10;
+    }
+  });
+  React.useEffect(() => {
+    localStorage.setItem(LS_DROP_THRESHOLD_KEY, String(dropThreshold));
+  }, [dropThreshold]);
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
@@ -1096,6 +1111,7 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
       <div className="mt-4 border-t border-border pt-3">
         <p className="text-xs font-medium text-muted-foreground mb-2">Evaluation Notes</p>
         {/* Sprint 169: score drop summary badge — shows "N of M runs showed a score drop" above the list */}
+        {/* Sprint 177: zoom-aware — dropCount and totalRuns use chartData (the zoomed slice), not allChartData */}
         {(() => {
           const dropCount = chartData.filter((r: any) => r.scoreDrop).length;
           const totalRuns = chartData.length;

@@ -661,10 +661,15 @@ function PolicyFormDialog({
               setTemplateUsageCount((prev) => { const next = { ...prev }; delete next[resetStatsTemplate]; return next; });
               setTemplateLastUsed((prev) => { const next = { ...prev }; delete next[resetStatsTemplate]; return next; });
               // Sprint 173: append reset action to templateResetLog audit log
-              setTemplateResetLog((prev) => [
-                ...prev,
-                { templateName: resetStatsTemplate, resetAt: Date.now(), adminName: user?.name ?? user?.email ?? "Admin" },
-              ]);
+              // Sprint 176: cap at 50 entries per template to prevent unbounded localStorage growth
+              setTemplateResetLog((prev) => {
+                const newEntry = { templateName: resetStatsTemplate, resetAt: Date.now(), adminName: user?.name ?? user?.email ?? "Admin" };
+                const allEntries = [...prev, newEntry];
+                // Keep only the last 50 entries for this template; preserve all other templates' entries
+                const thisTemplate = allEntries.filter((e) => e.templateName === resetStatsTemplate).slice(-50);
+                const otherTemplates = allEntries.filter((e) => e.templateName !== resetStatsTemplate);
+                return [...otherTemplates, ...thisTemplate];
+              });
               toast.success(`Stats reset for “${resetStatsTemplate}”`);
               setResetStatsTemplate(null);
             }}
