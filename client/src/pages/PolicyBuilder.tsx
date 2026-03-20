@@ -243,6 +243,8 @@ function PolicyFormDialog({
   const [resetStatsTemplate, setResetStatsTemplate] = useState<string | null>(null);
   // Sprint 173: showResetHistory — tracks which template's Reset history section is expanded
   const [showResetHistory, setShowResetHistory] = useState<string | null>(null);
+  // Sprint 198: clearAllLogTemplate — admin-only Clear all button in Reset history; opens confirmation dialog
+  const [clearAllLogTemplate, setClearAllLogTemplate] = useState<string | null>(null);
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [rules, setRules] = useState<PolicyRule[]>(initial?.rules ?? []);
@@ -614,6 +616,16 @@ function PolicyFormDialog({
                                   >
                                     Export log
                                   </button>
+                                  {/* Sprint 198: Clear all button — admin-only, opens confirmation dialog to clear all log entries for this template */}
+                                  {isAdmin && (
+                                    <button
+                                      type="button"
+                                      className="text-[10px] text-destructive hover:underline mt-0.5 block"
+                                      onClick={() => setClearAllLogTemplate(t.name)}
+                                    >
+                                      Clear all
+                                    </button>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -719,6 +731,32 @@ function PolicyFormDialog({
             }}
           >
             Reset stats
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    {/* Sprint 198: Clear all AlertDialog — confirms clearing all reset log entries for the selected template */}
+    <AlertDialog open={clearAllLogTemplate !== null} onOpenChange={(v) => !v && setClearAllLogTemplate(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Clear all reset history?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will permanently remove all reset log entries for “{clearAllLogTemplate}” from this device.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => {
+              if (!clearAllLogTemplate) return;
+              // Sprint 198: filter out all entries for this template from templateResetLog
+              setTemplateResetLog((prev) => prev.filter((e) => e.templateName !== clearAllLogTemplate));
+              setClearAllLogTemplate(null);
+              toast.success(`Reset history cleared for “${clearAllLogTemplate}”`);
+            }}
+          >
+            Clear all
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

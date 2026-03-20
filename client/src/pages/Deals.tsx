@@ -1004,8 +1004,18 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   }, [dropThreshold]);
   // Sprint 186: isCopied state for copy-to-clipboard confirmation flash
   const [isCopied, setIsCopied] = React.useState(false);
-  // Sprint 194: lastExportedAt — human-readable label shown below Download/Copy buttons after export
-  const [lastExportedAt, setLastExportedAt] = React.useState<string | null>(null);
+  // Sprint 197: isCopying — disabled state for Copy button while clipboard write is in-flight, prevents double-clicks
+  const [isCopying, setIsCopying] = React.useState(false);
+  // Sprint 196: persist lastExportedAt to sessionStorage (key scoreTrendLastExportedAt) so it survives tab refresh
+  const [lastExportedAt, setLastExportedAt] = React.useState<string | null>(() => {
+    try { return sessionStorage.getItem("scoreTrendLastExportedAt"); } catch { return null; }
+  });
+  React.useEffect(() => {
+    try {
+      if (lastExportedAt) { sessionStorage.setItem("scoreTrendLastExportedAt", lastExportedAt); }
+      else { sessionStorage.removeItem("scoreTrendLastExportedAt"); }
+    } catch { /* ignore */ }
+  }, [lastExportedAt]);
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
@@ -1243,10 +1253,13 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           variant="outline"
           size="sm"
           className="gap-1.5 text-xs"
+          disabled={isCopying}
           onClick={() => {
             // Sprint 186: copyCSV — builds same CSV string as downloadCSV and writes to clipboard
             // Sprint 188: include dealName column (same as downloadCSV)
             // Sprint 191: include exportedAt column (same as downloadCSV)
+            // Sprint 197: set isCopying=true to disable button while in-flight
+            setIsCopying(true);
             const runCount = allChartData.length;
             const dealName = loanNumber;
             const exportedAt = new Date().toISOString();
@@ -1267,6 +1280,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                 toast.success("Copied to clipboard");
                 // Sprint 194: set human-readable label for copyCSV clipboard path
                 setLastExportedAt(new Date().toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
+                // Sprint 197: reset isCopying after success
+                setIsCopying(false);
               }).catch(() => {
                 // Sprint 187: async rejection — fall back to execCommand
                 try {
@@ -1287,9 +1302,13 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                     // Sprint 190: execCommand returned false — show error toast
                     toast.error("Copy failed — please use Download CSV instead");
                   }
+                  // Sprint 197: reset isCopying after async fallback
+                  setIsCopying(false);
                 } catch {
                   // Sprint 190: both clipboard and execCommand failed — show error toast
                   toast.error("Copy failed — please use Download CSV instead");
+                  // Sprint 197: reset isCopying on error
+                  setIsCopying(false);
                 }
               });
             } catch {
@@ -1312,9 +1331,13 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                   // Sprint 190: execCommand returned false — show error toast
                   toast.error("Copy failed — please use Download CSV instead");
                 }
+                // Sprint 197: reset isCopying after sync fallback
+                setIsCopying(false);
               } catch {
                 // Sprint 190: both clipboard and execCommand failed — show error toast
                 toast.error("Copy failed — please use Download CSV instead");
+                // Sprint 197: reset isCopying on sync error
+                setIsCopying(false);
               }
             }
           }}
