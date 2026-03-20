@@ -19,7 +19,7 @@
  * Uses: trpc.disclosures.listDisclosures, trpc.disclosures.listTemplates,
  *       trpc.disclosures.generateDisclosure
  */
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -64,6 +64,30 @@ export function DisclosuresTab({ dealId }: Props) {
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Sprint 157: resendCooldowns — Record<disclosureId, expiryTimestamp> for 60-min cooldown
+  // After clicking Re-send, the button is disabled for 60 * 60 * 1000 (3600000 ms = 60 minutes)
+  // Countdown shows "Re-send available in N min" while cooldown is active
+  // useEffect ticker runs every 30s to clear expired cooldowns using Date.now() >= expiry
+  const [resendCooldowns, setResendCooldowns] = useState<Record<number, number>>({});
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      setResendCooldowns((prev) => {
+        const updated = { ...prev };
+        let changed = false;
+        for (const key of Object.keys(updated)) {
+          if (now >= updated[Number(key)]) {
+            delete updated[Number(key)];
+            changed = true;
+          }
+        }
+        return changed ? updated : prev;
+      });
+      setTick((t) => t + 1);
+    }, 30_000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Fetch existing disclosures for this deal
   // Sprint 142: refetchInterval polls every 15s so the status badge flips to
@@ -237,29 +261,52 @@ export function DisclosuresTab({ dealId }: Props) {
                   <div className="flex gap-2 shrink-0">
                     {/* Sprint 148: Re-send button for stale sent disclosures (sent, unacknowledged, >48h) */}
                     {/* Sprint 151: disabled when resendCount >= 3 — shows "Max re-sends reached" tooltip */}
-                    {d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
-                        disabled={sendMutation.isPending || (d.resendCount ?? 0) >= 3}
-                        onClick={() => (d.resendCount ?? 0) < 3 && sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })}
-                        title={(d.resendCount ?? 0) >= 3 ? "Max re-sends reached" : "Re-send disclosure — borrower has not acknowledged after 48 hours"}
-                      >
-                        {sendMutation.isPending ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        )}
-                        {(d.resendCount ?? 0) >= 3 ? "Max re-sends reached" : "Re-send"}
-                        {/* Sprint 154: (N/3) counter — shows resendCount out of 3 cap */}
-                        {(d.resendCount ?? 0) < 3 && (
-                          <span className="text-xs text-muted-foreground opacity-70 ml-0.5">
-                            ({d.resendCount ?? 0}/3)
-                          </span>
-                        )}
-                      </Button>
-                    )}
+                    {/* Sprint 157: resendCooldowns disables button for 60 min (3600000 ms) after click */}
+                    {d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt) && (() => {
+                      const cooldownExpiry = resendCooldowns[d.id];
+                      const isCoolingDown = cooldownExpiry != null && Date.now() < cooldownExpiry;
+                      const minsLeft = isCoolingDown
+                        ? Math.max(1, Math.ceil((cooldownExpiry! - Date.now()) / 60_000))
+                        : 0;
+                      const isCapped = (d.resendCount ?? 0) >= 3;
+                      return (
+                        <div className="flex flex-col items-end gap-0.5">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
+                            disabled={sendMutation.isPending || isCapped || isCoolingDown}
+                            onClick={() => {
+                              if (!isCapped && !isCoolingDown) {
+                                sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin });
+                                // Sprint 157: set 60-minute cooldown (3600000 ms = 60 * 60 * 1000)
+                                setResendCooldowns((prev) => ({ ...prev, [d.id]: Date.now() + 60 * 60 * 1000 }));
+                              }
+                            }}
+                            title={isCapped ? "Max re-sends reached" : isCoolingDown ? `Re-send available in ${minsLeft} min` : "Re-send disclosure"}
+                          >
+                            {sendMutation.isPending ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RefreshCw className="w-3.5 h-3.5" />
+                            )}
+                            {isCapped ? "Max re-sends reached" : "Re-send"}
+                            {/* Sprint 154: (N/3) counter */}
+                            {!isCapped && (
+                              <span className="text-xs text-muted-foreground opacity-70 ml-0.5">
+                                ({d.resendCount ?? 0}/3)
+                              </span>
+                            )}
+                          </Button>
+                          {/* Sprint 157: countdown text when cooldown is active */}
+                          {isCoolingDown && (
+                            <span className="text-[10px] text-muted-foreground">
+                              Re-send available in {minsLeft} min
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {/* Sent badge when sentAt is present */}
                     {d.sentAt ? (
                       <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-200 gap-1">

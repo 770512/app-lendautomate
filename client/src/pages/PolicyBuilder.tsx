@@ -260,6 +260,10 @@ function PolicyFormDialog({
   // Sprint 156: bumpVersion — increments patch number of a template version (e.g. v1.0 → v1.1)
   //   parses major.minor via split("."), increments minor, calls setCustomTemplates to persist
   //   shows toast success "Version bumped" after update
+  // Sprint 159: templateLastUsed — Record<string,number> keyed by template name; stores Date.now() on load
+  //   loadFromTemplate calls setTemplateLastUsed({ ...prev, [name]: Date.now() })
+  //   HoverCard shows "Last used: Mar 20" via toLocaleDateString, or "Never" fallback
+  const [templateLastUsed, setTemplateLastUsed] = useState<Record<string, number>>({});
   const [localTemplates, setLocalTemplates] = useState<typeof RULE_TEMPLATES>(() => RULE_TEMPLATES);
   function bumpVersion(templateName: string) {
     const updated = localTemplates.map((t) => {
@@ -330,6 +334,8 @@ function PolicyFormDialog({
     if (!tpl) return;
     const newRules: PolicyRule[] = tpl.rules.map((r) => ({ ...r, id: nanoid() }));
     setRules(newRules);
+    // Sprint 159: record last-used timestamp (Date.now()) for this template
+    setTemplateLastUsed((prev) => ({ ...prev, [templateName]: Date.now() }));
     toast.success(`Loaded template: ${tpl.name}`);
   }
 
@@ -462,6 +468,12 @@ function PolicyFormDialog({
                               ))}
                             </tbody>
                           </table>
+                          {/* Sprint 159: Last used timestamp — toLocaleDateString or "Never" fallback */}
+                          <p className="text-[10px] text-muted-foreground mt-1">
+                            Last used: {templateLastUsed[t.name]
+                              ? new Date(templateLastUsed[t.name]).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+                              : "Never"}
+                          </p>
                           {/* Sprint 156: Bump version footer button */}
                           <div className="mt-2 pt-2 border-t border-border flex justify-end">
                             <Button

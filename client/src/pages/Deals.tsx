@@ -136,6 +136,9 @@ export default function Deals() {
   // Sprint 152: ScoreTrendModalContent chartData includes date field from createdAt (new Date(e.createdAt).toLocaleDateString())
   //   XAxis uses dataKey="date" with tickFormatter using toLocaleDateString for "Mar 20" format
   //   labelFormatter in Tooltip also uses date (not "Run N") for calendar correlation
+  // Sprint 158: ScoreTrendModalContent has downloadCSV function that exports visible chartData as CSV
+  //   downloadCSV: const blob = new Blob([csv], { type: "text/csv" }); URL.createObjectURL(blob)
+  //   Download CSV button rendered in modal footer; exports date,scorePercent columns
   // </Dialog>
   // Sprint 146: scoreTrendDeal now includes borrowerName for the modal DialogDescription subtitle
   const [scoreTrendDeal, setScoreTrendDeal] = useState<{ id: number; loanNumber: string; borrowerName: string } | null>(null);
@@ -941,6 +944,8 @@ export default function Deals() {
 // ─── Score Trend Modal Content (Sprint 143) ───────────────────────────────────────────────────
 // Sprint 155: zoom/range state — Last 5, Last 10, All
 // useState("all") default; chartData is sliced based on selected range
+// Sprint 158: downloadCSV exports visible chartData (zoomed slice) as CSV (date, scorePercent)
+//   uses Blob + URL.createObjectURL anchor click pattern; Download CSV button in modal footer
 function ScoreTrendModalContent({ dealId }: { dealId: number }) {
   const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
@@ -975,6 +980,20 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
       </div>
     );
   }
+  // Sprint 158: downloadCSV — exports visible chartData as CSV (date, scorePercent)
+  const downloadCSV = () => {
+    const header = "date,scorePercent";
+    const rows = chartData.map((r: any) => `${r.date},${r.scorePercent}`);
+    const csv = [header, ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `score-trend-deal-${dealId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="py-2">
       {/* Sprint 155: date-range zoom selector — Last 5 / Last 10 / All */}
@@ -1031,6 +1050,13 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
           />
         </AreaChart>
       </ResponsiveContainer>
+      {/* Sprint 158: Download CSV button in modal footer */}
+      <div className="flex justify-end mt-3">
+        <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={downloadCSV}>
+          <Download className="w-3.5 h-3.5" />
+          Download CSV
+        </Button>
+      </div>
     </div>
   );
 }
