@@ -4369,3 +4369,75 @@ export const intakeFormExportSchedules = mysqlTable("intake_form_export_schedule
 ]);
 export type IntakeFormExportSchedule = typeof intakeFormExportSchedules.$inferSelect;
 export type InsertIntakeFormExportSchedule = typeof intakeFormExportSchedules.$inferInsert;
+
+// ─── Underwriting Policies (Sprint 124) ───────────────────────────────────────
+// Each row is a named policy with a JSON rules array and pass/fail thresholds.
+// The evaluate procedure runs a deal's metrics against the active policy and
+// persists the result to underwriting_evaluations.
+// underwriting_evaluations fields: dealId, ruleResults, outcome (approve/conditional/decline)
+export const underwritingPolicies = mysqlTable("underwriting_policies", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  // JSON array of policy rules: [{id, field, operator, value, hardStop, label}]
+  rules: json("rules").$type<Array<{
+    id: string;
+    field: string;
+    operator: string;
+    value: string | number | string[];
+    hardStop: boolean;
+    label?: string;
+  }>>().notNull(),
+  // Pass threshold (0-100 score percent) — deals above this are approved
+  approveThreshold: int("approveThreshold").notNull().default(80),
+  // Conditional threshold — deals between conditional and approve are conditional
+  conditionalThreshold: int("conditionalThreshold").notNull().default(60),
+  isActive: boolean("isActive").notNull().default(true),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_uw_policies_tenantId").on(t.tenantId),
+  index("idx_uw_policies_isActive").on(t.isActive),
+]);
+export type UnderwritingPolicy = typeof underwritingPolicies.$inferSelect;
+export type InsertUnderwritingPolicy = typeof underwritingPolicies.$inferInsert;
+
+// ─── Underwriting Evaluations (Sprint 124) ────────────────────────────────────
+// Persisted result of running a deal through an underwriting policy.
+// One row per evaluation run — multiple runs per deal are allowed.
+export const underwritingEvaluations = mysqlTable("underwriting_evaluations", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  policyId: int("policyId").references(() => underwritingPolicies.id),
+  // Outcome of the evaluation
+  outcome: mysqlEnum("outcome", ["approve", "conditional", "decline"]).notNull(),
+  // Numeric score (0-100 percent)
+  scorePercent: decimal("scorePercent", { precision: 5, scale: 2 }),
+  // Whether a hard-stop rule was triggered
+  hardStopTriggered: boolean("hardStopTriggered").notNull().default(false),
+  hardStopReason: text("hardStopReason"),
+  // Per-rule results: [{field, label, value, passed, hardStop}]
+  ruleResults: json("ruleResults").$type<Array<{
+    field: string;
+    label: string;
+    value: unknown;
+    passed: boolean;
+    hardStop: boolean;
+  }>>(),
+  // Snapshot of deal metrics used for this evaluation
+  inputSnapshot: json("inputSnapshot").$type<Record<string, unknown>>(),
+  // FICO and KYC status injected at evaluation time (Sprint 128)
+  ficoScore: int("ficoScore"),
+  kycStatus: varchar("kycStatus", { length: 50 }),
+  runBy: int("runBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_uw_evals_tenantId").on(t.tenantId),
+  index("idx_uw_evals_dealId").on(t.dealId),
+  index("idx_uw_evals_outcome").on(t.outcome),
+]);
+export type UnderwritingEvaluation = typeof underwritingEvaluations.$inferSelect;
+export type InsertUnderwritingEvaluation = typeof underwritingEvaluations.$inferInsert;

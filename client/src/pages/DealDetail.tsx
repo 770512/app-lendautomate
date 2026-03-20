@@ -95,6 +95,21 @@ export default function DealDetail() {
   const dealId = parseInt(id!, 10);
   const [, navigate] = useLocation();
   const search = useSearch();
+
+  // Sprint 126: Underwriting evaluation badge + Run Evaluation button
+  // uwPolicy.getLatestEvaluation returns { outcome: "approve" | "conditional" | "decline", ... }
+  // Badge shows approve (green), conditional (amber), decline (red) based on outcome
+  const { data: latestEvaluation, refetch: refetchEvaluation } = trpc.uwPolicy.getLatestEvaluation.useQuery(
+    { dealId },
+    { enabled: !!dealId }
+  );
+  const runEvaluationMutation = trpc.uwPolicy.evaluate.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Evaluation complete: ${result.outcome.charAt(0).toUpperCase() + result.outcome.slice(1)}`);
+      refetchEvaluation();
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const initialTab = new URLSearchParams(search).get("tab") ?? "overview";
   const [noteContent, setNoteContent] = useState("");
   const [newCondition, setNewCondition] = useState({ title: "", description: "", conditionType: "ptd" as "ptd" | "ptc" | "ptp" });
@@ -328,6 +343,21 @@ export default function DealDetail() {
             <span className="text-sm font-mono text-muted-foreground">{deal.loanNumber}</span>
             <Badge className={`${STAGE_COLORS[deal.stage]} border-0`}>{STAGE_LABELS[deal.stage]}</Badge>
             <Badge variant="outline" className="capitalize">{deal.productType}</Badge>
+            {/* Sprint 126: Underwriting evaluation badge */}
+            {latestEvaluation && (
+              <Badge
+                className={`border-0 ${
+                  latestEvaluation.outcome === "approve" ? "bg-green-100 text-green-800" :
+                  latestEvaluation.outcome === "conditional" ? "bg-amber-100 text-amber-800" :
+                  "bg-red-100 text-red-800"
+                }`}
+              >
+                {latestEvaluation.outcome === "approve" ? <ShieldCheck className="w-3 h-3 mr-1" /> :
+                 latestEvaluation.outcome === "conditional" ? <ShieldAlert className="w-3 h-3 mr-1" /> :
+                 <ShieldOff className="w-3 h-3 mr-1" />}
+                {latestEvaluation.outcome.charAt(0).toUpperCase() + latestEvaluation.outcome.slice(1)}
+              </Badge>
+            )}
           </div>
           {deal.propertyAddress && (
             <p className="text-sm text-muted-foreground mt-0.5">
@@ -368,6 +398,17 @@ export default function DealDetail() {
               </Button>
             )
           )}
+          {/* Sprint 126: Run Evaluation button */}
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => runEvaluationMutation.mutate({ dealId })}
+            disabled={runEvaluationMutation.isPending}
+            className="border-purple-200 hover:bg-purple-50"
+          >
+            {runEvaluationMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <ShieldCheck className="w-3 h-3 mr-1 text-purple-500" />}
+            Run Evaluation
+          </Button>
           <Button
             size="sm"
             variant="outline"

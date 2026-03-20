@@ -1,0 +1,464 @@
+/**
+ * Sprint 125 — Policy Builder UI
+ *
+ * Allows admins to create, edit, and manage underwriting policies.
+ * Each policy has a name, description, a list of rules, and pass/fail thresholds.
+ * Policy list renders: policy.name, policy.isActive (active/inactive badge), policy.rules[]
+ * Calls: trpc.uwPolicy.listPolicies, createPolicy, updatePolicy, deletePolicy
+ */
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { PlusCircle, Pencil, Trash2, ShieldCheck } from "lucide-react";
+import { nanoid } from "nanoid";
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+type RuleOperator = "lt" | "lte" | "gt" | "gte" | "eq" | "neq" | "in" | "not_in";
+
+interface PolicyRule {
+  id: string;
+  field: string;
+  operator: RuleOperator;
+  value: string | number | string[];
+  hardStop: boolean;
+  label?: string;
+}
+
+const FIELD_OPTIONS = [
+  { value: "ltv", label: "LTV (%)" },
+  { value: "loanAmount", label: "Loan Amount ($)" },
+  { value: "creditScore", label: "Credit Score" },
+  { value: "dscr", label: "DSCR" },
+  { value: "propertyType", label: "Property Type" },
+  { value: "state", label: "State" },
+  { value: "borrowerExperience", label: "Borrower Experience" },
+  { value: "kycStatus", label: "KYC Status" },
+  { value: "ficoScore", label: "FICO Score" },
+];
+
+const OPERATOR_OPTIONS: { value: RuleOperator; label: string }[] = [
+  { value: "lt", label: "< Less than" },
+  { value: "lte", label: "\u2264 Less than or equal" },
+  { value: "gt", label: "> Greater than" },
+  { value: "gte", label: "\u2265 Greater than or equal" },
+  { value: "eq", label: "= Equals" },
+  { value: "neq", label: "\u2260 Not equals" },
+  { value: "in", label: "In list" },
+  { value: "not_in", label: "Not in list" },
+];
+
+const OUTCOME_COLORS: Record<string, string> = {
+  approve: "bg-green-100 text-green-800",
+  conditional: "bg-amber-100 text-amber-800",
+  decline: "bg-red-100 text-red-800",
+};
+
+// ─── Rule Editor ──────────────────────────────────────────────────────────────
+function RuleRow({
+  rule,
+  onChange,
+  onRemove,
+}: {
+  rule: PolicyRule;
+  onChange: (r: PolicyRule) => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="grid grid-cols-12 gap-2 items-center py-2 border-b last:border-0">
+      <div className="col-span-3">
+        <Select value={rule.field} onValueChange={(v) => onChange({ ...rule, field: v })}>
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue placeholder="Field" />
+          </SelectTrigger>
+          <SelectContent>
+            {FIELD_OPTIONS.map((f) => (
+              <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="col-span-3">
+        <Select value={rule.operator} onValueChange={(v) => onChange({ ...rule, operator: v as RuleOperator })}>
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue placeholder="Operator" />
+          </SelectTrigger>
+          <SelectContent>
+            {OPERATOR_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="col-span-3">
+        <Input
+          className="h-8 text-xs"
+          placeholder="Value"
+          value={Array.isArray(rule.value) ? rule.value.join(",") : String(rule.value)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            const val = (rule.operator === "in" || rule.operator === "not_in")
+              ? raw.split(",").map((s) => s.trim())
+              : raw;
+            onChange({ ...rule, value: val });
+          }}
+        />
+      </div>
+      <div className="col-span-2 flex items-center gap-1">
+        <Switch
+          checked={rule.hardStop}
+          onCheckedChange={(v) => onChange({ ...rule, hardStop: v })}
+          className="scale-75"
+        />
+        <span className="text-xs text-muted-foreground">Hard stop</span>
+      </div>
+      <div className="col-span-1 flex justify-end">
+        <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={onRemove}>
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Policy Form Dialog ───────────────────────────────────────────────────────
+function PolicyFormDialog({
+  open,
+  onClose,
+  initial,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  initial?: {
+    id?: number;
+    name: string;
+    description?: string | null;
+    rules: PolicyRule[];
+    approveThreshold: number;
+    conditionalThreshold: number;
+    isActive: boolean;
+  };
+  onSaved: () => void;
+}) {
+  const isEdit = !!initial?.id;
+  const [name, setName] = useState(initial?.name ?? "");
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [rules, setRules] = useState<PolicyRule[]>(initial?.rules ?? []);
+  const [approveThreshold, setApproveThreshold] = useState(initial?.approveThreshold ?? 80);
+  const [conditionalThreshold, setConditionalThreshold] = useState(initial?.conditionalThreshold ?? 60);
+  const [isActive, setIsActive] = useState(initial?.isActive ?? true);
+
+  const utils = trpc.useUtils();
+
+  const createMutation = trpc.uwPolicy.createPolicy.useMutation({
+    onSuccess: () => {
+      toast.success("Policy created");
+      utils.uwPolicy.listPolicies.invalidate();
+      onSaved();
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateMutation = trpc.uwPolicy.updatePolicy.useMutation({
+    onSuccess: () => {
+      toast.success("Policy updated");
+      utils.uwPolicy.listPolicies.invalidate();
+      onSaved();
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  function addRule() {
+    setRules((prev) => [
+      ...prev,
+      { id: nanoid(), field: "ltv", operator: "lte", value: "75", hardStop: false, label: "" },
+    ]);
+  }
+
+  function handleSave() {
+    if (!name.trim()) { toast.error("Policy name is required"); return; }
+    const payload = {
+      name: name.trim(),
+      description: description.trim() || undefined,
+      rules,
+      approveThreshold,
+      conditionalThreshold,
+      isActive,
+    };
+    if (isEdit && initial?.id) {
+      updateMutation.mutate({ id: initial.id, ...payload });
+    } else {
+      createMutation.mutate(payload);
+    }
+  }
+
+  const isPending = createMutation.isPending || updateMutation.isPending;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{isEdit ? "Edit Policy" : "New Underwriting Policy"}</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 pt-2">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label>Policy Name</Label>
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Standard Bridge Loan" />
+            </div>
+            <div className="space-y-1">
+              <Label>Status</Label>
+              <div className="flex items-center gap-2 pt-2">
+                <Switch checked={isActive} onCheckedChange={setIsActive} />
+                <span className="text-sm">{isActive ? "Active" : "Inactive"}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Description (optional)</Label>
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Describe when this policy applies…"
+              rows={2}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <Label>Approve threshold (%)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={approveThreshold}
+                onChange={(e) => setApproveThreshold(Number(e.target.value))}
+              />
+              <p className="text-xs text-muted-foreground">Score ≥ this → Approve</p>
+            </div>
+            <div className="space-y-1">
+              <Label>Conditional threshold (%)</Label>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={conditionalThreshold}
+                onChange={(e) => setConditionalThreshold(Number(e.target.value))}
+              />
+              <p className="text-xs text-muted-foreground">Score ≥ this (but below approve) → Conditional</p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Rules ({rules.length})</Label>
+              <Button variant="outline" size="sm" onClick={addRule}>
+                <PlusCircle className="h-3.5 w-3.5 mr-1" /> Add Rule
+              </Button>
+            </div>
+            {rules.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No rules yet. Add a rule to define pass/fail criteria.</p>
+            ) : (
+              <div className="border rounded-md px-3">
+                <div className="grid grid-cols-12 gap-2 py-1 text-xs font-medium text-muted-foreground border-b">
+                  <div className="col-span-3">Field</div>
+                  <div className="col-span-3">Operator</div>
+                  <div className="col-span-3">Value</div>
+                  <div className="col-span-2">Hard stop</div>
+                  <div className="col-span-1" />
+                </div>
+                {rules.map((rule) => (
+                  <RuleRow
+                    key={rule.id}
+                    rule={rule}
+                    onChange={(updated) => setRules((prev) => prev.map((r) => r.id === updated.id ? updated : r))}
+                    onRemove={() => setRules((prev) => prev.filter((r) => r.id !== rule.id))}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSave} disabled={isPending}>
+            {isPending ? "Saving…" : isEdit ? "Update Policy" : "Create Policy"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+export default function PolicyBuilder() {
+  const { data: policies = [], isLoading, refetch } = trpc.uwPolicy.listPolicies.useQuery();
+  const [showCreate, setShowCreate] = useState(false);
+  const [editPolicy, setEditPolicy] = useState<(typeof policies)[0] | null>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
+
+  const utils = trpc.useUtils();
+  const deleteMutation = trpc.uwPolicy.deletePolicy.useMutation({
+    onSuccess: () => {
+      toast.success("Policy deactivated");
+      utils.uwPolicy.listPolicies.invalidate();
+      setDeleteId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="h-6 w-6 text-primary" />
+          <div>
+            <h1 className="text-2xl font-bold">Policy Builder</h1>
+            <p className="text-sm text-muted-foreground">Define underwriting rules that evaluate deals automatically</p>
+          </div>
+        </div>
+        <Button onClick={() => setShowCreate(true)}>
+          <PlusCircle className="h-4 w-4 mr-1" /> New Policy
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="text-center py-12 text-muted-foreground">Loading policies…</div>
+      ) : policies.length === 0 ? (
+        <div className="text-center py-16 border-2 border-dashed rounded-xl">
+          <ShieldCheck className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
+          <p className="font-medium">No policies yet</p>
+          <p className="text-sm text-muted-foreground mb-4">Create your first underwriting policy to start evaluating deals</p>
+          <Button onClick={() => setShowCreate(true)}>Create Policy</Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {policies.map((policy) => (
+            <div key={policy.id} className="border rounded-xl p-4 flex items-start justify-between gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-semibold">{policy.name}</span>
+                  <Badge variant={policy.isActive ? "default" : "secondary"}>
+                    {policy.isActive ? "Active" : "Inactive"}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {Array.isArray(policy.rules) ? policy.rules.length : 0} rule{Array.isArray(policy.rules) && policy.rules.length !== 1 ? "s" : ""}
+                  </span>
+                </div>
+                {policy.description && (
+                  <p className="text-sm text-muted-foreground mt-1 truncate">{policy.description}</p>
+                )}
+                <div className="flex gap-4 mt-2 text-xs text-muted-foreground">
+                  <span>Approve ≥ {policy.approveThreshold}%</span>
+                  <span>Conditional ≥ {policy.conditionalThreshold}%</span>
+                  <span>Created {new Date(policy.createdAt).toLocaleDateString()}</span>
+                </div>
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditPolicy(policy)}
+                >
+                  <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  onClick={() => setDeleteId(policy.id)}
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-1" /> Delete
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Create dialog */}
+      {showCreate && (
+        <PolicyFormDialog
+          open={showCreate}
+          onClose={() => setShowCreate(false)}
+          onSaved={() => refetch()}
+        />
+      )}
+
+      {/* Edit dialog */}
+      {editPolicy && (
+        <PolicyFormDialog
+          open={!!editPolicy}
+          onClose={() => setEditPolicy(null)}
+          initial={{
+            id: editPolicy.id,
+            name: editPolicy.name,
+            description: editPolicy.description,
+            rules: (editPolicy.rules ?? []) as PolicyRule[],
+            approveThreshold: editPolicy.approveThreshold,
+            conditionalThreshold: editPolicy.conditionalThreshold,
+            isActive: editPolicy.isActive ?? true,
+          }}
+          onSaved={() => refetch()}
+        />
+      )}
+
+      {/* Delete confirmation */}
+      <AlertDialog open={deleteId !== null} onOpenChange={(v) => !v && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deactivate this policy?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The policy will be marked inactive and will no longer be used for new evaluations.
+              Existing evaluation records are preserved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteId !== null && deleteMutation.mutate({ id: deleteId })}
+            >
+              Deactivate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

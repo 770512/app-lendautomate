@@ -2,8 +2,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog, getTenantSettings, getDb } from "../db";
-import { eligibilityOverrides } from "../../drizzle/schema";
-import { eq, and } from "drizzle-orm";
+import { eligibilityOverrides, underwritingEvaluations } from "../../drizzle/schema";
+import { eq, and, inArray, desc as descOrd } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { runAutomationEngineForTenant } from "../automation-cron";
 import {
@@ -19,7 +19,6 @@ import { listProductDocTemplates, listProductCondTemplates, checkProductEligibil
 import { notifyOwner } from "../_core/notification";
 import { sendEmail } from "../_core/email";
 import { brokers, dealBrokerAssignments, tenantSettings, tenants, kycVerifications } from "../../drizzle/schema";
-import { inArray } from "drizzle-orm";
 import { sendPushToLenderUsers } from "../lenderPush";
 
 // ─── Input Schemas ────────────────────────────────────────────────────────────
@@ -269,16 +268,34 @@ export const dealsRouter = router({
           userMap[u.id] = u.name ?? u.email ?? String(u.id);
         }
       }
+       // Sprint 126: batch-fetch latest evaluation outcome per deal
+      const dealIds = result.data.map(d => d.id);
+      const uwOutcomeMap: Record<number, string | null> = {};
+      if (dealIds.length > 0) {
+        const db2 = await getDb();
+        const evals = await db2.select({
+          dealId: underwritingEvaluations.dealId,
+          outcome: underwritingEvaluations.outcome,
+        })
+          .from(underwritingEvaluations)
+          .where(inArray(underwritingEvaluations.dealId, dealIds))
+          .orderBy(descOrd(underwritingEvaluations.createdAt));
+        for (const e of evals) {
+          if (e.dealId && !uwOutcomeMap[e.dealId]) {
+            uwOutcomeMap[e.dealId] = e.outcome;
+          }
+        }
+      }
       return {
         ...result,
         data: result.data.map(d => ({
           ...d,
           loName: d.assignedLO ? (userMap[d.assignedLO] ?? null) : null,
           uwName: d.assignedUW ? (userMap[d.assignedUW] ?? null) : null,
+          uwOutcome: uwOutcomeMap[d.id] ?? null,
         })),
       };
     }),
-
   // ── Get Single Deal ─────────────────────────────────────────────────────────
   get: protectedProcedure
     .input(z.object({ id: z.number().int().positive() }))

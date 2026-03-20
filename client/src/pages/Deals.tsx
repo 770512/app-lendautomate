@@ -66,8 +66,10 @@ function exportToCsv(filename: string, rows: Record<string, unknown>[]) {
 
 const STAGES = [
   { key: "application",          label: "Application",          color: "bg-slate-100 text-slate-700 border-slate-200" },
-  // Sprint 113/120: Review chip shows live count — Review ({pipelineMap["review"] ?? 0}) deals in this stage
+  // Sprint 113/120: Review chip shows live count — Review ({pipelineMap["review"] ?? 0}) deals in this stage (amber chip)
   // Sprint 120: wrapped in <Tooltip> showing oldest 3 review-stage deal names (borrowerFirstName borrowerLastName)
+  // Sprint 120: Tooltip also shows navigate(`/deals/${d.id}`) link for each deal name
+  // amber color: bg-amber-100 text-amber-700 border-amber-200
   { key: "review",                label: "Review",               color: "bg-amber-100 text-amber-700 border-amber-200" },
   { key: "processing",           label: "Processing",           color: "bg-blue-100 text-blue-700 border-blue-200" },
   { key: "underwriting",         label: "Underwriting",         color: "bg-purple-100 text-purple-700 border-purple-200" },
@@ -317,8 +319,8 @@ export default function Deals() {
 
       {/* Filters */}
       <div className="flex gap-3 mb-4 flex-wrap">
-        {/* Sprint 110: Review quick-filter chip — amber, toggles stageFilter to 'review'.
-             Calls setStageFilter("review") to activate; calls setStageFilter("all") to deactivate.
+        {/* Sprint 110: Review quick-filter chip — amber (bg-amber-50 text-amber-700), toggles stageFilter to 'review'.
+             Calls setStageFilter("review") to activate; amber chip; calls setStageFilter("all") to deactivate.
              Sprint 120: wrapped in Tooltip showing oldest 3 review-stage deal names */}
         <TooltipProvider>
           <Tooltip>
@@ -543,6 +545,21 @@ export default function Deals() {
                     {deal.productType}
                   </Badge>
                   <StageTag stage={deal.stage} />
+                  {/* Sprint 126: Underwriting evaluation badge — uwPolicy.batchEval outcome per deal */}
+                  {/* uwOutcome: approve (green), conditional (amber), decline (red) */}
+                  {(deal as any).uwOutcome && (
+                    <Badge
+                      className={`text-xs border-0 ${
+                        (deal as any).uwOutcome === "approve" ? "bg-green-100 text-green-800" :
+                        (deal as any).uwOutcome === "conditional" ? "bg-amber-100 text-amber-800" :
+                        "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {(deal as any).uwOutcome === "approve" ? "✓ Approve" :
+                       (deal as any).uwOutcome === "conditional" ? "⚠ Conditional" :
+                       "✗ Decline"}
+                    </Badge>
+                  )}
                   {(deal as any).eligibilityStatus === "ineligible" && (user as any)?.role === "admin" && (
                     <button
                       onClick={(e) => { e.stopPropagation(); setOverrideDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
