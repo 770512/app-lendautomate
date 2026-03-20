@@ -565,6 +565,8 @@ function PolicyFormDialog({
                               </button>
                               {showResetHistory === t.name && (
                                 <>
+                                  {/* Sprint 192: max-h-32 overflow-y-auto wrapper to prevent HoverCard overflow with many reset entries */}
+                                  <div className="max-h-32 overflow-y-auto">
                                   {/* Sprint 183: avatar initials — circular badge with admin's initials for scannability */}
                                   <ul className="mt-0.5 space-y-0.5">
                                     {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => {
@@ -584,6 +586,7 @@ function PolicyFormDialog({
                                       );
                                     })}
                                   </ul>
+                                  </div>
                                   {/* Sprint 179: Export log button — downloads reset log as CSV (templateName,resetAt,adminName) */}
                                   <button
                                     type="button"

@@ -1059,14 +1059,16 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
     const runCount = allChartData.length;
     // Sprint 188: prepend dealName column so exported files are self-identifying without relying on filename
     const dealName = loanNumber;
-    const header = "dealName,run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
+    // Sprint 191: exportedAt ISO timestamp so recipients know when the snapshot was taken
+    const exportedAt = new Date().toISOString();
+    const header = "dealName,run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold,exportedAt";
     const rows = chartData.map((r: any) => {
       // Sprint 166: serialise failedRules as "field:value" pairs joined by ";"
       const failedRulesStr = r.failedRules && r.failedRules.length > 0
         ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
         : "";
-      // Sprint 170: r.run is first column; Sprint 174: scoreDrop; Sprint 182: runCount; Sprint 184: dropThreshold; Sprint 188: dealName
-      return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
+      // Sprint 170: r.run is first column; Sprint 174: scoreDrop; Sprint 182: runCount; Sprint 184: dropThreshold; Sprint 188: dealName; Sprint 191: exportedAt
+      return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold},"${exportedAt}"`;
     });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -1240,14 +1242,16 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           onClick={() => {
             // Sprint 186: copyCSV — builds same CSV string as downloadCSV and writes to clipboard
             // Sprint 188: include dealName column (same as downloadCSV)
+            // Sprint 191: include exportedAt column (same as downloadCSV)
             const runCount = allChartData.length;
             const dealName = loanNumber;
-            const header = "dealName,run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
+            const exportedAt = new Date().toISOString();
+            const header = "dealName,run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold,exportedAt";
             const rows = chartData.map((r: any) => {
               const failedRulesStr = r.failedRules && r.failedRules.length > 0
                 ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
                 : "";
-              return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
+              return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold},"${exportedAt}"`;
             });
             const csv = [header, ...rows].join("\n");
             // Sprint 187: try/catch with textarea fallback for insecure contexts (HTTP / restricted iframes)
@@ -1257,25 +1261,45 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                 setTimeout(() => setIsCopied(false), 2000);
               }).catch(() => {
                 // Sprint 187: async rejection — fall back to execCommand
+                try {
+                  const ta = document.createElement("textarea");
+                  ta.value = csv;
+                  document.body.appendChild(ta);
+                  ta.select();
+                  const ok = document.execCommand("copy");
+                  document.body.removeChild(ta);
+                  if (ok) {
+                    setIsCopied(true);
+                    setTimeout(() => setIsCopied(false), 2000);
+                  } else {
+                    // Sprint 190: execCommand returned false — show error toast
+                    toast.error("Copy failed — please use Download CSV instead");
+                  }
+                } catch {
+                  // Sprint 190: both clipboard and execCommand failed — show error toast
+                  toast.error("Copy failed — please use Download CSV instead");
+                }
+              });
+            } catch {
+              // Sprint 187: synchronous throw (e.g. insecure context) — use textarea fallback
+              try {
                 const ta = document.createElement("textarea");
                 ta.value = csv;
                 document.body.appendChild(ta);
                 ta.select();
-                document.execCommand("copy");
+                const ok = document.execCommand("copy");
                 document.body.removeChild(ta);
-                setIsCopied(true);
-                setTimeout(() => setIsCopied(false), 2000);
-              });
-            } catch {
-              // Sprint 187: synchronous throw (e.g. insecure context) — use textarea fallback
-              const ta = document.createElement("textarea");
-              ta.value = csv;
-              document.body.appendChild(ta);
-              ta.select();
-              document.execCommand("copy");
-              document.body.removeChild(ta);
-              setIsCopied(true);
-              setTimeout(() => setIsCopied(false), 2000);
+                if (ok) {
+                  setIsCopied(true);
+                  setTimeout(() => setIsCopied(false), 2000);
+                } else {
+                  // Sprint 190: execCommand returned false — show error toast
+                  toast.error("Copy failed — please use Download CSV instead");
+                }
+              } catch {
+                // Sprint 190: both clipboard and execCommand failed — show error toast
+                toast.error("Copy failed — please use Download CSV instead");
+              }
             }
           }}
         >
