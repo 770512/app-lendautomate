@@ -7,6 +7,7 @@
  * Calls: trpc.uwPolicy.listPolicies, createPolicy, updatePolicy, deletePolicy
  */
 import { useState, useEffect } from "react";
+import { useAuth } from "@/_core/hooks/useAuth";
 // Sprint 141: HoverCardContent renders t.description as a text-muted-foreground subtitle
 // Sprint 153: HoverCardContent renders t.version as a <Badge> in the title/header area
 // Sprint 156: HoverCardContent footer has a "Bump version" button with onClick={() => bumpVersion(t.name)}
@@ -236,6 +237,10 @@ function PolicyFormDialog({
   onSaved: () => void;
 }) {
   const isEdit = !!initial?.id;
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  // Sprint 171: resetStatsTemplate — name of template whose stats are being reset (null = dialog closed)
+  const [resetStatsTemplate, setResetStatsTemplate] = useState<string | null>(null);
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [rules, setRules] = useState<PolicyRule[]>(initial?.rules ?? []);
@@ -374,6 +379,7 @@ function PolicyFormDialog({
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
@@ -528,11 +534,22 @@ function PolicyFormDialog({
                             )}
                           </div>
                           {/* Sprint 156: Bump version footer button */}
-                          <div className="mt-2 pt-2 border-t border-border flex justify-end">
+                          {/* Sprint 171: Reset stats button — admin-only, opens AlertDialog confirmation */}
+                          <div className="mt-2 pt-2 border-t border-border flex justify-between items-center">
+                            {isAdmin && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 text-xs px-2 text-destructive hover:text-destructive"
+                                onClick={() => setResetStatsTemplate(t.name)}
+                              >
+                                Reset stats
+                              </Button>
+                            )}
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-6 text-xs px-2"
+                              className="h-6 text-xs px-2 ml-auto"
                               onClick={() => bumpVersion(t.name)}
                             >
                               Bump version
@@ -583,6 +600,35 @@ function PolicyFormDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+    {/* Sprint 171: AlertDialog — confirms before clearing templateUsageCount and templateLastUsed for a template */}
+    <AlertDialog open={!!resetStatsTemplate} onOpenChange={(v) => !v && setResetStatsTemplate(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Reset template stats?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This will clear the usage count and last-used date for
+            <strong> {resetStatsTemplate}</strong>. This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() => {
+              if (!resetStatsTemplate) return;
+              // Sprint 171: clear both templateUsageCount and templateLastUsed for this template
+              setTemplateUsageCount((prev) => { const next = { ...prev }; delete next[resetStatsTemplate]; return next; });
+              setTemplateLastUsed((prev) => { const next = { ...prev }; delete next[resetStatsTemplate]; return next; });
+              toast.success(`Stats reset for “${resetStatsTemplate}”`);
+              setResetStatsTemplate(null);
+            }}
+          >
+            Reset stats
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 

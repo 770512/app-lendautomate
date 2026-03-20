@@ -996,15 +996,17 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   // Sprint 158: downloadCSV — exports visible chartData as CSV (date, scorePercent)
   // Sprint 166: extended to include failedRules column (comma-separated field:value pairs)
   //   Each row: date, scorePercent, failedRules (e.g. "ltv:85,creditScore:600" or "" when none)
+  // Sprint 170: prepend run column before date so rows are sortable by run number
+  //   Header: run,date,scorePercent,failedRules
   const downloadCSV = () => {
-    const header = "date,scorePercent,failedRules";
+    const header = "run,date,scorePercent,failedRules";
     const rows = chartData.map((r: any) => {
-      // Sprint 166: serialise failedRules as "field:value" pairs joined by ","
+      // Sprint 166: serialise failedRules as "field:value" pairs joined by ";"
       const failedRulesStr = r.failedRules && r.failedRules.length > 0
         ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
         : "";
-      // Wrap in quotes to handle commas inside failedRulesStr
-      return `${r.date},${r.scorePercent},"${failedRulesStr}"`;
+      // Sprint 170: r.run is the first column
+      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}"`;
     });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -1076,6 +1078,18 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
       {/* Sprint 165: Evaluation notes — expandable rows showing failedRules per run */}
       <div className="mt-4 border-t border-border pt-3">
         <p className="text-xs font-medium text-muted-foreground mb-2">Evaluation Notes</p>
+        {/* Sprint 169: score drop summary badge — shows "N of M runs showed a score drop" above the list */}
+        {(() => {
+          const dropCount = chartData.filter((r: any) => r.scoreDrop).length;
+          const totalRuns = chartData.length;
+          return dropCount > 0 ? (
+            <p className="text-xs text-red-500 font-medium mb-2">
+              {dropCount} of {totalRuns} run{totalRuns !== 1 ? "s" : ""} showed a score drop
+            </p>
+          ) : (
+            <p className="text-xs text-emerald-600 font-medium mb-2">No score drops detected</p>
+          );
+        })()}
         {chartData.every((r: any) => r.failedRules.length === 0) ? (
           <p className="text-xs text-muted-foreground">All rules passed across visible runs.</p>
         ) : (
