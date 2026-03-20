@@ -7,6 +7,8 @@
  * Sprint 139: acknowledgedAt is displayed with locale-aware toLocaleString formatting
  *   e.g. "Acknowledged Mar 20, 2026 at 2:15 PM" in text-green-700 style
  *
+ * Sprint 142: listDisclosures.useQuery uses refetchInterval: 15000 for auto-refresh
+ *   so the status badge flips to "acknowledged" without a manual refresh.
  * Uses: trpc.disclosures.listDisclosures, trpc.disclosures.listTemplates,
  *       trpc.disclosures.generateDisclosure
  */
@@ -42,8 +44,13 @@ export function DisclosuresTab({ dealId }: Props) {
   const [previewOpen, setPreviewOpen] = useState(false);
 
   // Fetch existing disclosures for this deal
+  // Sprint 142: refetchInterval polls every 15s so the status badge flips to
+  // "acknowledged" without a manual refresh when a borrower clicks the ack link.
   const { data: disclosures, isLoading: loadingDisclosures } =
-    trpc.disclosures.listDisclosures.useQuery({ dealId });
+    trpc.disclosures.listDisclosures.useQuery(
+      { dealId },
+      { refetchInterval: 15000 }
+    );
 
   // Fetch available templates
   const { data: templates, isLoading: loadingTemplates } =

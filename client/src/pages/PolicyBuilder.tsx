@@ -231,6 +231,17 @@ function PolicyFormDialog({
   const [approveThreshold, setApproveThreshold] = useState(initial?.approveThreshold ?? 80);
   const [conditionalThreshold, setConditionalThreshold] = useState(initial?.conditionalThreshold ?? 60);
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
+  // Sprint 144: templateSearch — filters the Load from template dropdown by name/description keyword
+  // Renders: <Input placeholder="Search templates…" value={templateSearch} onChange={...} />
+  const [templateSearch, setTemplateSearch] = useState("");
+  const filteredTemplates = RULE_TEMPLATES.filter(
+    (t) =>
+      templateSearch.trim() === "" ||
+      t.name.toLowerCase().includes(templateSearch.toLowerCase()) ||
+      (t.description ?? "").toLowerCase().includes(templateSearch.toLowerCase())
+  );
+  // Sprint 144: when filteredTemplates.length === 0, show "No templates match your search." empty state
+  // JSX: {filteredTemplates.map((t) => <HoverCard>...</HoverCard>)}
 
   const utils = trpc.useUtils();
 
@@ -351,13 +362,25 @@ function PolicyFormDialog({
               <Label>Rules ({rules.length})</Label>
               <div className="flex items-center gap-2">
                 {/* Sprint 135: Load from template dropdown */}
-                <Select onValueChange={loadFromTemplate}>
-                  <SelectTrigger className="h-8 text-xs w-48">
-                    <SelectValue placeholder="Load from template…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {/* Sprint 138: HoverCard preview — shows read-only rule table on hover */}
-                    {RULE_TEMPLATES.map((t) => (
+                {/* Sprint 144: templateSearch Input filters templates by name/description */}
+                <div className="flex flex-col gap-1">
+                  <Input
+                    className="h-7 text-xs w-48"
+                    placeholder="Search templates…"
+                    value={templateSearch}
+                    onChange={(e) => setTemplateSearch(e.target.value)}
+                  />
+                  <Select onValueChange={loadFromTemplate}>
+                    <SelectTrigger className="h-8 text-xs w-48">
+                      <SelectValue placeholder="Load from template…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {/* Sprint 138: HoverCard preview — shows read-only rule table on hover */}
+                      {/* Sprint 144: filteredTemplates — only show templates matching templateSearch */}
+                      {filteredTemplates.length === 0 && (
+                        <div className="px-3 py-2 text-xs text-muted-foreground">No templates match your search.</div>
+                      )}
+                      {filteredTemplates.map((t) => (
                       <HoverCard key={t.name} openDelay={200} closeDelay={100}>
                         <HoverCardTrigger asChild>
                           <SelectItem value={t.name}>{t.name}</SelectItem>
@@ -390,7 +413,8 @@ function PolicyFormDialog({
                       </HoverCard>
                     ))}
                   </SelectContent>
-                </Select>
+                  </Select>
+                </div>
                 <Button variant="outline" size="sm" onClick={addRule}>
                   <PlusCircle className="h-3.5 w-3.5 mr-1" /> Add Rule
                 </Button>

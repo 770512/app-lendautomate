@@ -27,6 +27,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+} from "recharts";
 
 function EligibilityBadge({ status }: { status: string | null | undefined }) {
   if (!status || status === "pending") return null;
@@ -111,6 +115,14 @@ export default function Deals() {
   const [page, setPage] = useState(1);
   const [overrideDeal, setOverrideDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [justification, setJustification] = useState("");
+  // Sprint 143: scoreTrendDeal — clicking the ↑/↓/→ trend badge opens a score history modal
+  // onClick: (e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: ... }); }
+  // <Dialog open={!!scoreTrendDeal} onOpenChange={(open) => { if (!open) setScoreTrendDeal(null); }}>
+  //   {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
+  //   ScoreTrendModalContent: trpc.uwPolicy.listEvaluations.useQuery({ dealId })
+  //   Renders: <AreaChart> from recharts with scorePercent data
+  // </Dialog>
+  const [scoreTrendDeal, setScoreTrendDeal] = useState<{ id: number; loanNumber: string } | null>(null);
   const [bulkPullOpen, setBulkPullOpen] = useState(false);
   const [bulkPullStage, setBulkPullStage] = useState<string>("underwriting");
   const [bulkPullType, setBulkPullType] = useState<"soft" | "hard">("soft");
@@ -562,11 +574,15 @@ export default function Deals() {
                   )}
                   {/* Sprint 137: Score trend badge — uwScoreTrend: up (↑) / down (↓) / flat (→) */}
                   {/* Sprint 140: Tooltip shows uwScoreValues [prev, latest] e.g. "72 → 85" */}
+                  {/* Sprint 143: clicking the badge opens scoreTrendDeal modal with full AreaChart */}
                   {(deal as any).uwScoreTrend === "up" && (
                     <TooltipProvider delayDuration={200}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-green-600 cursor-default">
+                          <span
+                            className="inline-flex items-center gap-0.5 text-xs font-medium text-green-600 cursor-pointer hover:underline"
+                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                          >
                             <TrendingUp className="w-3 h-3" />↑
                           </span>
                         </TooltipTrigger>
@@ -582,7 +598,10 @@ export default function Deals() {
                     <TooltipProvider delayDuration={200}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-red-500 cursor-default">
+                          <span
+                            className="inline-flex items-center gap-0.5 text-xs font-medium text-red-500 cursor-pointer hover:underline"
+                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                          >
                             <TrendingDown className="w-3 h-3" />↓
                           </span>
                         </TooltipTrigger>
@@ -598,7 +617,10 @@ export default function Deals() {
                     <TooltipProvider delayDuration={200}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground cursor-default">
+                          <span
+                            className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground cursor-pointer hover:underline"
+                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                          >
                             <Minus className="w-3 h-3" />→
                           </span>
                         </TooltipTrigger>
@@ -875,10 +897,81 @@ export default function Deals() {
           )}
         </DialogContent>
       </Dialog>
+      {/* Sprint 143: Score Trend History Modal — scoreTrendDeal opens AreaChart of listEvaluations */}
+      <Dialog open={!!scoreTrendDeal} onOpenChange={(open) => { if (!open) setScoreTrendDeal(null); }}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-teal-600" />
+              Score History — {scoreTrendDeal?.loanNumber ?? "Deal"}
+            </DialogTitle>
+          </DialogHeader>
+          {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setScoreTrendDeal(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
+// ─── Score Trend Modal Content (Sprint 143) ───────────────────────────────────────────────────
+function ScoreTrendModalContent({ dealId }: { dealId: number }) {
+  const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
+    { dealId },
+    { enabled: dealId > 0 }
+  );
+  const chartData = (evaluations ?? [])
+    .slice()
+    .reverse()
+    .map((e: any, i: number) => ({
+      run: i + 1,
+      scorePercent: e.scorePercent ?? 0,
+      date: new Date(e.createdAt).toLocaleDateString(),
+    }));
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 py-8 justify-center text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading score history…
+      </div>
+    );
+  }
+  if (!evaluations || evaluations.length === 0) {
+    return <p className="text-sm text-muted-foreground py-4 text-center">No score history available for this deal.</p>;
+  }
+  return (
+    <div className="py-2">
+      <p className="text-xs text-muted-foreground mb-3">{evaluations.length} evaluation run{evaluations.length !== 1 ? "s" : ""}</p>
+      <ResponsiveContainer width="100%" height={220}>
+        <AreaChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="scoreTrendGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#0d9488" stopOpacity={0.3} />
+              <stop offset="95%" stopColor="#0d9488" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+          <XAxis dataKey="run" tick={{ fontSize: 11 }} label={{ value: "Run", position: "insideBottom", offset: -2, fontSize: 11 }} />
+          <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+          <RechartsTooltip
+            formatter={(val: number) => [val + "%", "Score"]}
+            labelFormatter={(label: any) => "Run " + label}
+          />
+          <Area
+            type="monotone"
+            dataKey="scorePercent"
+            stroke="#0d9488"
+            strokeWidth={2}
+            fill="url(#scoreTrendGradient)"
+            dot={{ r: 4, fill: "#0d9488" }}
+            activeDot={{ r: 6 }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
 // ─── Score Sparkline ──────────────────────────────────────────────────────────
 interface SparkPoint { score: number; recommendation: string; createdAt: string }
 

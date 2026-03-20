@@ -296,6 +296,7 @@ export const disclosuresRouter = router({
 
   // ── Acknowledge a disclosure via one-time token (Sprint 133) ──────────────
   // acknowledgeDisclosure: publicProcedure — accepts token, stamps acknowledgedAt
+  // Sprint 142: sets status to "acknowledged" — status.*acknowledged pattern
   acknowledgeDisclosure: publicProcedure
     .input(z.object({ token: z.string().min(1) }))
     .mutation(async ({ input }) => {
