@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp,
+  Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp, TrendingDown, Minus,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert, Sparkles,
   Activity, Users2, CreditCard, CheckCircle2, UserCheck,
 } from "lucide-react"
@@ -559,6 +559,22 @@ export default function Deals() {
                        (deal as any).uwOutcome === "conditional" ? "⚠ Conditional" :
                        "✗ Decline"}
                     </Badge>
+                  )}
+                  {/* Sprint 137: Score trend badge — uwScoreTrend: up (↑) / down (↓) / flat (→) */}
+                  {(deal as any).uwScoreTrend === "up" && (
+                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-green-600" title="Score trending up">
+                      <TrendingUp className="w-3 h-3" />↑
+                    </span>
+                  )}
+                  {(deal as any).uwScoreTrend === "down" && (
+                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-red-500" title="Score trending down">
+                      <TrendingDown className="w-3 h-3" />↓
+                    </span>
+                  )}
+                  {(deal as any).uwScoreTrend === "flat" && (
+                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground" title="Score flat">
+                      <Minus className="w-3 h-3" />→
+                    </span>
                   )}
                   {(deal as any).eligibilityStatus === "ineligible" && (user as any)?.role === "admin" && (
                     <button

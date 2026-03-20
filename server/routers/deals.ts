@@ -2,7 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog, getTenantSettings, getDb } from "../db";
-import { eligibilityOverrides, underwritingEvaluations } from "../../drizzle/schema";
+import { eligibilityOverrides, underwritingEvaluations, scoringHistory } from "../../drizzle/schema";
 import { eq, and, inArray, desc as descOrd } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { runAutomationEngineForTenant } from "../automation-cron";
@@ -286,6 +286,43 @@ export const dealsRouter = router({
           }
         }
       }
+
+      // Sprint 137: batch-fetch last 2 scorePercent values per deal from scoring_history
+      // to compute uwScoreTrend: "up" | "down" | "flat"
+      const uwScoreTrendMap: Record<number, "up" | "down" | "flat"> = {};
+      if (dealIds.length > 0) {
+        const db3 = await getDb();
+        const scoreRows = await db3.select({
+          dealId: scoringHistory.dealId,
+          scorePercent: scoringHistory.scorePercent,
+          createdAt: scoringHistory.createdAt,
+        })
+          .from(scoringHistory)
+          .where(inArray(scoringHistory.dealId, dealIds))
+          .orderBy(descOrd(scoringHistory.createdAt));
+        // Group last 2 scores per deal
+        const scoresByDeal: Record<number, number[]> = {};
+        for (const row of scoreRows) {
+          if (!row.dealId) continue;
+          if (!scoresByDeal[row.dealId]) scoresByDeal[row.dealId] = [];
+          if (scoresByDeal[row.dealId].length < 2) {
+            scoresByDeal[row.dealId].push(row.scorePercent ?? 0);
+          }
+        }
+        for (const [dealIdStr, scores] of Object.entries(scoresByDeal)) {
+          const dealId = Number(dealIdStr);
+          if (scores.length < 2) {
+            uwScoreTrendMap[dealId] = "flat";
+          } else {
+            // scores[0] = latest, scores[1] = previous (desc order)
+            const diff = scores[0] - scores[1];
+            if (diff > 0) uwScoreTrendMap[dealId] = "up";
+            else if (diff < 0) uwScoreTrendMap[dealId] = "down";
+            else uwScoreTrendMap[dealId] = "flat";
+          }
+        }
+      }
+
       return {
         ...result,
         data: result.data.map(d => ({
@@ -293,6 +330,7 @@ export const dealsRouter = router({
           loName: d.assignedLO ? (userMap[d.assignedLO] ?? null) : null,
           uwName: d.assignedUW ? (userMap[d.assignedUW] ?? null) : null,
           uwOutcome: uwOutcomeMap[d.id] ?? null,
+          uwScoreTrend: uwScoreTrendMap[d.id] ?? null,
         })),
       };
     }),

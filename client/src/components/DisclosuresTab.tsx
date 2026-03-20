@@ -65,6 +65,7 @@ export function DisclosuresTab({ dealId }: Props) {
   };
 
   // Sprint 130: sendDisclosure mutation — emails generated HTML, records sentAt
+  // Sprint 136: passes origin = window.location.origin so server can build ackUrl
   const sendMutation = trpc.disclosures.sendDisclosure.useMutation({
     onSuccess: () => {
       toast.success("Disclosure sent to borrower");
@@ -202,7 +203,7 @@ export function DisclosuresTab({ dealId }: Props) {
                         size="sm"
                         className="gap-1"
                         disabled={sendMutation.isPending}
-                        onClick={() => sendMutation.mutate({ disclosureId: d.id })}
+                        onClick={() => sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })}
                       >
                         {sendMutation.isPending ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />

@@ -223,8 +223,13 @@ export const disclosuresRouter = router({
   // sendDisclosure: emails the generated HTML to the borrower via Resend,
   // records sentAt on the deal_disclosures row. subject includes disclosureType.
   // Uses sendEmail helper with html body; updates sentAt and status="sent".
+  // Sprint 136: accepts origin to build ackUrl = `${origin}/ack/${disc.ackToken}`
+  // and appends an acknowledgement CTA to the email body.
   sendDisclosure: protectedProcedure
-    .input(z.object({ disclosureId: z.number().int().positive() }))
+    .input(z.object({
+      disclosureId: z.number().int().positive(),
+      origin: z.string().url().optional(),
+    }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
@@ -257,13 +262,26 @@ export const disclosuresRouter = router({
         .limit(1);
       if (!deal?.borrowerEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "Borrower email not found" });
 
+      // Sprint 136: build acknowledgement URL from origin + ackToken
+      const ackUrl = input.origin && disc.ackToken
+        ? `${input.origin}/ack/${disc.ackToken}`
+        : null;
+
+      // Build email body — append ack CTA when ackUrl is available
+      const ackHtml = ackUrl
+        ? `<hr style="margin:24px 0"><p style="font-family:sans-serif;font-size:14px">Please acknowledge receipt by clicking the link below:</p><p><a href="${ackUrl}" style="background:#0d9488;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;font-family:sans-serif">Acknowledge Disclosure</a></p><p style="font-family:sans-serif;font-size:12px;color:#888">Or copy this link: ${ackUrl}</p>`
+        : "";
+      const ackText = ackUrl
+        ? `\n\nAcknowledge receipt here: ${ackUrl}`
+        : "";
+
       // Send email via Resend / configured provider
       const subject = `Disclosure: ${disc.disclosureType ?? "Document"} — Please Review`;
       await sendEmail({
         to: deal.borrowerEmail,
         subject,
-        html: disc.generatedHtml,
-        text: "Please review the attached disclosure document.",
+        html: disc.generatedHtml + ackHtml,
+        text: "Please review the attached disclosure document." + ackText,
       });
 
       // Record sentAt on the disclosure row

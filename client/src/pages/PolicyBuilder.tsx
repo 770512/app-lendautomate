@@ -7,6 +7,11 @@
  * Calls: trpc.uwPolicy.listPolicies, createPolicy, updatePolicy, deletePolicy
  */
 import { useState } from "react";
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -80,6 +85,7 @@ const OPERATOR_OPTIONS: { value: RuleOperator; label: string }[] = [
 // ─── Sprint 135: Pre-built rule templates for quick policy bootstrapping ────────────────
 // RULE_TEMPLATES: Conservative Bridge (LTV), Standard DSCR, High-LTV Rehab, Aggressive Growth
 // On selection: setRules(template.rules) — template rules replace current rules state
+// Sprint 138: Each SelectItem is wrapped in a HoverCard that shows a read-only rule preview table
 const RULE_TEMPLATES: Array<{
   name: string;
   rules: Omit<PolicyRule, "id">[];
@@ -343,8 +349,34 @@ function PolicyFormDialog({
                     <SelectValue placeholder="Load from template…" />
                   </SelectTrigger>
                   <SelectContent>
+                    {/* Sprint 138: HoverCard preview — shows read-only rule table on hover */}
                     {RULE_TEMPLATES.map((t) => (
-                      <SelectItem key={t.name} value={t.name}>{t.name}</SelectItem>
+                      <HoverCard key={t.name} openDelay={200} closeDelay={100}>
+                        <HoverCardTrigger asChild>
+                          <SelectItem value={t.name}>{t.name}</SelectItem>
+                        </HoverCardTrigger>
+                        <HoverCardContent side="right" align="start" className="w-80 p-3">
+                          <p className="text-xs font-semibold mb-2">{t.name} — Rule Preview</p>
+                          <table className="w-full text-xs border-collapse">
+                            <thead>
+                              <tr className="text-muted-foreground">
+                                <th className="text-left py-0.5 pr-2">Field</th>
+                                <th className="text-left py-0.5 pr-2">Operator</th>
+                                <th className="text-left py-0.5">Value</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {t.rules.map((r, i) => (
+                                <tr key={i} className="border-t border-border">
+                                  <td className="py-0.5 pr-2 font-medium">{r.field}</td>
+                                  <td className="py-0.5 pr-2 text-muted-foreground">{r.operator}</td>
+                                  <td className="py-0.5">{Array.isArray(r.value) ? r.value.join(", ") : String(r.value)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </HoverCardContent>
+                      </HoverCard>
                     ))}
                   </SelectContent>
                 </Select>
