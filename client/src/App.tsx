@@ -115,6 +115,8 @@ const LLMMonitoringDashboard = lazy(() => import("@/pages/LLMMonitoringDashboard
 const HelpAnalyticsDashboard = lazy(() => import("@/pages/HelpAnalyticsDashboard"));
 const HelpContentManagementCMS = lazy(() => import("@/pages/HelpContentManagementCMS"));
 const PromptLibrary = lazy(() => import("@/pages/PromptLibrary"));
+// Sprint 133: AckDisclosure — public disclosure acknowledgement page at /ack/:token
+const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
 
 // Page-level loading fallback
 const PageSpinner = () => (
@@ -219,6 +221,8 @@ function Router() {
       <Route path="/forms/:token" component={PublicIntakeForm} />
       {/* Sprint 78-R: /apply/:slug — slug-based public URL for intake forms */}
       <Route path="/apply/:slug" component={PublicIntakeForm} />
+      {/* Sprint 133: /ack/:token — public disclosure acknowledgement, no auth required */}
+      <Route path="/ack/:token" component={AckDisclosure} />
       <Route path="/intake-forms/:formId" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/intake-forms" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />

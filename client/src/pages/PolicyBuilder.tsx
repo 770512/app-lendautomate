@@ -77,6 +77,47 @@ const OPERATOR_OPTIONS: { value: RuleOperator; label: string }[] = [
   { value: "not_in", label: "Not in list" },
 ];
 
+// ─── Sprint 135: Pre-built rule templates for quick policy bootstrapping ────────────────
+// RULE_TEMPLATES: Conservative Bridge (LTV), Standard DSCR, High-LTV Rehab, Aggressive Growth
+// On selection: setRules(template.rules) — template rules replace current rules state
+const RULE_TEMPLATES: Array<{
+  name: string;
+  rules: Omit<PolicyRule, "id">[];
+}> = [
+  {
+    name: "Conservative Bridge",
+    rules: [
+      { field: "ltv", operator: "lte", value: "65", hardStop: true, label: "Max LTV 65%" },
+      { field: "creditScore", operator: "gte", value: "680", hardStop: true, label: "Min credit score 680" },
+      { field: "ficoScore", operator: "gte", value: "680", hardStop: false, label: "Min FICO 680" },
+    ],
+  },
+  {
+    name: "Standard DSCR",
+    rules: [
+      { field: "dscr", operator: "gte", value: "1.25", hardStop: true, label: "Min DSCR 1.25" },
+      { field: "ltv", operator: "lte", value: "75", hardStop: false, label: "Max LTV 75%" },
+      { field: "creditScore", operator: "gte", value: "640", hardStop: false, label: "Min credit score 640" },
+    ],
+  },
+  {
+    name: "High-LTV Rehab",
+    rules: [
+      { field: "ltv", operator: "lte", value: "90", hardStop: true, label: "Max LTV 90% (rehab)" },
+      { field: "borrowerExperience", operator: "gte", value: "2", hardStop: false, label: "Min 2 prior projects" },
+      { field: "dscr", operator: "gte", value: "1.0", hardStop: false, label: "Min DSCR 1.0" },
+    ],
+  },
+  {
+    name: "Aggressive Growth",
+    rules: [
+      { field: "ltv", operator: "lte", value: "85", hardStop: true, label: "Max LTV 85%" },
+      { field: "loanAmount", operator: "lte", value: "2000000", hardStop: false, label: "Max loan $2M" },
+      { field: "kycStatus", operator: "eq", value: "approved", hardStop: true, label: "KYC must be approved" },
+    ],
+  },
+];
+
 const OUTCOME_COLORS: Record<string, string> = {
   approve: "bg-green-100 text-green-800",
   conditional: "bg-amber-100 text-amber-800",
@@ -226,6 +267,15 @@ function PolicyFormDialog({
 
   const isPending = createMutation.isPending || updateMutation.isPending;
 
+  // Sprint 135: Load from template handler — populates rules state from RULE_TEMPLATES
+  function loadFromTemplate(templateName: string) {
+    const tpl = RULE_TEMPLATES.find((t) => t.name === templateName);
+    if (!tpl) return;
+    const newRules: PolicyRule[] = tpl.rules.map((r) => ({ ...r, id: nanoid() }));
+    setRules(newRules);
+    toast.success(`Loaded template: ${tpl.name}`);
+  }
+
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
@@ -286,9 +336,22 @@ function PolicyFormDialog({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label>Rules ({rules.length})</Label>
-              <Button variant="outline" size="sm" onClick={addRule}>
-                <PlusCircle className="h-3.5 w-3.5 mr-1" /> Add Rule
-              </Button>
+              <div className="flex items-center gap-2">
+                {/* Sprint 135: Load from template dropdown */}
+                <Select onValueChange={loadFromTemplate}>
+                  <SelectTrigger className="h-8 text-xs w-48">
+                    <SelectValue placeholder="Load from template…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RULE_TEMPLATES.map((t) => (
+                      <SelectItem key={t.name} value={t.name}>{t.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button variant="outline" size="sm" onClick={addRule}>
+                  <PlusCircle className="h-3.5 w-3.5 mr-1" /> Add Rule
+                </Button>
+              </div>
             </div>
             {rules.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-4">No rules yet. Add a rule to define pass/fail criteria.</p>

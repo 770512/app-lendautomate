@@ -1,4 +1,15 @@
 import { useState, useMemo } from "react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+} from "recharts";
 import { trpc } from "@/lib/trpc";
 import {
   Card,
@@ -399,6 +410,8 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
 
         {/* History Tab — live timeline from scorecardDecisions */}
         <TabsContent value="history" className="space-y-4">
+          {/* Sprint 134: Score History chart — scorePercent trend over time */}
+          <ScoreHistoryChart dealId={dealId} />
           <ScoreHistoryTimeline dealId={dealId} />
         </TabsContent>
 
@@ -679,6 +692,91 @@ function PortfolioComparisonPanel({ dealId }: { dealId: number }) {
         </Card>
       )}
     </div>
+  );
+}
+
+// ─── Score History Chart (Sprint 134) ───────────────────────────────────────
+// ScoreHistoryChart: recharts AreaChart showing scorePercent over time.
+// Uses listEvaluations data as chart data source. Renders above ScoreHistoryTimeline.
+// Shows Score History / score over time / Score Trend for the deal.
+// Each entry has outcome: approve | conditional | decline and scorePercent value.
+function ScoreHistoryChart({ dealId }: { dealId: number }) {
+  const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
+    { dealId },
+    { enabled: dealId > 0 }
+  );
+
+  // Build chart data from listEvaluations — newest last for left-to-right trend
+  const chartData = useMemo(() => {
+    if (!evaluations || evaluations.length === 0) return [];
+    return [...evaluations]
+      .reverse()
+      .map((e, i) => ({
+        run: i + 1,
+        scorePercent: e.scorePercent ?? 0,
+        date: new Date(e.createdAt).toLocaleDateString(),
+      }));
+  }, [evaluations]);
+
+  if (isLoading) return null;
+
+  if (!evaluations || evaluations.length === 0) {
+    return (
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <BarChart2 className="w-4 h-4 text-teal-600" />
+            Score History Chart
+          </CardTitle>
+          <CardDescription>Score Trend — scorePercent over time</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground py-2">
+            No score history data available yet.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex items-center gap-2">
+          <BarChart2 className="w-4 h-4 text-teal-600" />
+          Score History Chart
+        </CardTitle>
+        <CardDescription>Score over time — {evaluations.length} run{evaluations.length !== 1 ? "s" : ""}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ResponsiveContainer width="100%" height={180}>
+          <AreaChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+            <defs>
+              <linearGradient id="scoreGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="5%" stopColor="#0d9488" stopOpacity={0.3} />
+                <stop offset="95%" stopColor="#0d9488" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+            <XAxis dataKey="run" tick={{ fontSize: 11 }} label={{ value: "Run", position: "insideBottom", offset: -2, fontSize: 11 }} />
+            <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
+            <RechartsTooltip
+              formatter={(val: number) => [`${val}%`, "Score"]}
+              labelFormatter={(label) => `Run ${label}`}
+            />
+            <Area
+              type="monotone"
+              dataKey="scorePercent"
+              stroke="#0d9488"
+              strokeWidth={2}
+              fill="url(#scoreGradient)"
+              dot={{ r: 4, fill: "#0d9488" }}
+              activeDot={{ r: 6 }}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
   );
 }
 

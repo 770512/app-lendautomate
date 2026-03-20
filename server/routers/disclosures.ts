@@ -19,7 +19,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { getDb } from "../db";
 import { sendEmail } from "../_core/email";
-import { router, protectedProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import {
   disclosureTemplates,
   dealDisclosures,
@@ -274,6 +274,31 @@ export const disclosuresRouter = router({
         .where(eq(dealDisclosures.id, input.disclosureId));
 
       return { success: true, sentAt };
+    }),
+
+  // ── Acknowledge a disclosure via one-time token (Sprint 133) ──────────────
+  // acknowledgeDisclosure: publicProcedure — accepts token, stamps acknowledgedAt
+  acknowledgeDisclosure: publicProcedure
+    .input(z.object({ token: z.string().min(1) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db
+        .select()
+        .from(dealDisclosures)
+        .where(eq(dealDisclosures.ackToken, input.token))
+        .limit(1);
+      if (!rows.length)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Invalid or expired token" });
+      const row = rows[0];
+      if (row.acknowledgedAt)
+        return { alreadyAcknowledged: true, acknowledgedAt: row.acknowledgedAt };
+      const acknowledgedAt = Date.now();
+      await db
+        .update(dealDisclosures)
+        .set({ acknowledgedAt, status: "acknowledged" })
+        .where(eq(dealDisclosures.id, row.id));
+      return { alreadyAcknowledged: false, acknowledgedAt };
     }),
 
   // ── Delete a disclosure template ──────────────────────────────────────────
