@@ -568,11 +568,12 @@ function PolicyFormDialog({
                                   {/* Sprint 183: avatar initials — circular badge with admin's initials for scannability */}
                                   <ul className="mt-0.5 space-y-0.5">
                                     {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => {
-                                      const initials = entry.adminName
-                                        .split(" ")
-                                        .map((w: string) => w.charAt(0).toUpperCase())
+                                      // Sprint 185: cap avatar to 2 initials; append '+' when adminName has more than 2 words
+                                      const words = entry.adminName.split(" ");
+                                      const initials = words
                                         .slice(0, 2)
-                                        .join("");
+                                        .map((w: string) => w.charAt(0).toUpperCase())
+                                        .join("") + (words.length > 2 ? "+" : "");
                                       return (
                                         <li key={idx} className="text-[10px] text-muted-foreground flex items-center gap-1">
                                           <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-primary/20 text-primary font-semibold text-[8px] shrink-0">

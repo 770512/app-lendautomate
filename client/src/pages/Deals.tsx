@@ -1002,6 +1002,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   React.useEffect(() => {
     localStorage.setItem(LS_DROP_THRESHOLD_KEY, String(dropThreshold));
   }, [dropThreshold]);
+  // Sprint 186: isCopied state for copy-to-clipboard confirmation flash
+  const [isCopied, setIsCopied] = React.useState(false);
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
@@ -1051,16 +1053,18 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   //   Header: run,date,scorePercent,failedRules,scoreDrop
   // Sprint 182: append runCount column — total evaluation runs at export time (allChartData.length)
   //   Header: run,date,scorePercent,failedRules,scoreDrop,runCount
+  // Sprint 184: append dropThreshold column — active threshold at export time so scoreDrop is self-documenting
+  //   Header: run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold
   const downloadCSV = () => {
     const runCount = allChartData.length;
-    const header = "run,date,scorePercent,failedRules,scoreDrop,runCount";
+    const header = "run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
     const rows = chartData.map((r: any) => {
       // Sprint 166: serialise failedRules as "field:value" pairs joined by ";"
       const failedRulesStr = r.failedRules && r.failedRules.length > 0
         ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
         : "";
-      // Sprint 170: r.run is the first column; Sprint 174: r.scoreDrop; Sprint 182: ${runCount} last
-      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount}`;
+      // Sprint 170: r.run is the first column; Sprint 174: r.scoreDrop; Sprint 182: runCount; Sprint 184: dropThreshold
+      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
     });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -1225,7 +1229,31 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
         )}
       </div>
       {/* Sprint 158: Download CSV button in modal footer */}
-      <div className="flex justify-end mt-3">
+      {/* Sprint 186: Copy CSV to clipboard button next to Download CSV */}
+      <div className="flex justify-end gap-2 mt-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 text-xs"
+          onClick={() => {
+            // Sprint 186: copyCSV — builds same CSV string as downloadCSV and writes to clipboard
+            const runCount = allChartData.length;
+            const header = "run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
+            const rows = chartData.map((r: any) => {
+              const failedRulesStr = r.failedRules && r.failedRules.length > 0
+                ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
+                : "";
+              return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
+            });
+            const csv = [header, ...rows].join("\n");
+            navigator.clipboard.writeText(csv).then(() => {
+              setIsCopied(true);
+              setTimeout(() => setIsCopied(false), 2000);
+            }).catch(() => {});
+          }}
+        >
+          {isCopied ? "Copied!" : "Copy"}
+        </Button>
         <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={downloadCSV}>
           <Download className="w-3.5 h-3.5" />
           Download CSV

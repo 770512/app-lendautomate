@@ -72,7 +72,8 @@ describe("Sprint 182 — CSV export: include runCount column", () => {
   });
 
   it("A3: the runCount value appears in each CSV row", () => {
-    const win = section(dealsSrc, "Sprint 182", 1000);
+    // Sprint 184 added ~200 chars after Sprint 182 comment; use 1400 char window
+    const win = section(dealsSrc, "Sprint 182", 1400);
     // Each row should include runCount variable
     expect(win).toMatch(/runCount/i);
     // The row template literal should include it
@@ -93,7 +94,8 @@ describe("Sprint 182 — CSV export: include runCount column", () => {
 // ─── Sprint 183 ───────────────────────────────────────────────────────────────
 describe("Sprint 183 — templateResetLog: show resetter avatar initials", () => {
   it("A1: each reset log entry renders a circular avatar element", () => {
-    const win = section(policySrc, "Sprint 183", 1000);
+    // Sprint 185 added ~200 chars after Sprint 183 comment; use 1300 char window
+    const win = section(policySrc, "Sprint 183", 1300);
     // Must have rounded-full for circular avatar
     expect(win).toMatch(/rounded-full/i);
   });
@@ -117,7 +119,8 @@ describe("Sprint 183 — templateResetLog: show resetter avatar initials", () =>
   });
 
   it("B2: the avatar has a background color class (bg-*) for visual distinction", () => {
-    const win = section(policySrc, "Sprint 183", 1000);
+    // Sprint 185 added ~200 chars after Sprint 183 comment; use 1300 char window
+    const win = section(policySrc, "Sprint 183", 1300);
     expect(win).toMatch(/bg-[a-z]+-[0-9]+|bg-primary|bg-muted/i);
   });
 });
