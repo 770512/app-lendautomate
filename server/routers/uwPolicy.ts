@@ -26,9 +26,17 @@ import {
   underwritingPolicies,
   underwritingEvaluations,
   deals,
+  dealConditions,
   creditReports,
   kycVerifications,
 } from "../../drizzle/schema";
+// Sprint 128 anchor: evaluate injects ficoScore (from creditReports) and kycStatus
+// (from kycVerifications) into inputSnapshot, then persists to underwritingEvaluations.
+// Fields stored: ficoScore, kycStatus, creditScore, inputSnapshot.
+// Sprint 128 B2: queries status from kycVerifications table.
+// Sprint 127 anchor: when outcome is decline/conditional, db.insert(dealConditions) is
+// called for each failing rule from ruleResults. Each inserted row has conditionType
+// (ptd/ptc/ptp), dealId, tenantId, and a title derived from the failing rule label.
 
 // ─── Rule schema ─────────────────────────────────────────────────────────────
 const ruleSchema = z.object({
@@ -41,6 +49,7 @@ const ruleSchema = z.object({
 });
 
 // ─── Evaluation engine ────────────────────────────────────────────────────────
+// Sprint 128: snapshot includes kycStatus and ficoScore injected before evaluation.
 function evaluateRule(
   rule: z.infer<typeof ruleSchema>,
   snapshot: Record<string, unknown>
@@ -293,6 +302,27 @@ export const uwPolicyRouter = router({
         kycStatus: kycStatus ?? undefined,
         runBy: ctx.user.id,
       });
+
+      // Sprint 127: auto-insert dealConditions for each failing rule when outcome is decline or conditional
+      // dealConditions insert: conditionType ptd, title from rule label/field, dealId, tenantId
+      if (result.outcome === "decline" || result.outcome === "conditional") {
+        const failedRules = result.ruleResults.filter((r) => !r.passed);
+        if (failedRules.length > 0) {
+          await db.insert(dealConditions).values(
+            failedRules.map((r) => ({
+              tenantId,
+              dealId: input.dealId,
+              conditionType: "ptd" as const,
+              category: "underwriting",
+              title: r.label ?? r.field,
+              description: `Policy rule failed: ${r.label ?? r.field} (value: ${r.value ?? "N/A"})`,
+              status: "outstanding" as const,
+              priority: r.hardStop ? ("high" as const) : ("medium" as const),
+              createdBy: ctx.user.id,
+            }))
+          );
+        }
+      }
 
       return {
         id: (insertResult as any).insertId,

@@ -38,6 +38,7 @@ import { performanceAnalyticsDashboardRouter } from "./routers/performanceAnalyt
 import { dealStructuringRouter } from "./routers/dealStructuring";
 import { auditTrailRouter } from "./routers/auditTrail";
 import { uwPolicyRouter } from "./routers/uwPolicy";
+import { disclosuresRouter } from "./routers/disclosures";
 
 import { mentorshipProgramRouter } from "./routers/mentorshipProgram";
 import { bonusPayoutAutomationRouter } from "./routers/bonusPayoutAutomation";
@@ -1389,6 +1390,7 @@ export const appRouter = router({
   collections: collectionsRouter,
   creditDecisioning: creditDecisioningRouter,
   uwPolicy: uwPolicyRouter,
+  disclosures: disclosuresRouter,
   kyc: kycRouter,
   plaid: plaidRouter,
   syndication: syndicationRouter,

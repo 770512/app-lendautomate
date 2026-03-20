@@ -4441,3 +4441,54 @@ export const underwritingEvaluations = mysqlTable("underwriting_evaluations", {
 ]);
 export type UnderwritingEvaluation = typeof underwritingEvaluations.$inferSelect;
 export type InsertUnderwritingEvaluation = typeof underwritingEvaluations.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DISCLOSURE TEMPLATES  (Sprint 129)
+// ─────────────────────────────────────────────
+export const disclosureTemplates = mysqlTable("disclosure_templates", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  // HTML body with {{merge_field}} placeholders
+  bodyHtml: text("bodyHtml").notNull(),
+  // Type of disclosure (e.g. "loan_estimate", "closing_disclosure", "privacy_notice", "custom")
+  disclosureType: varchar("disclosureType", { length: 100 }).default("custom"),
+  isActive: boolean("isActive").default(true).notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_disclosure_templates_tenantId").on(t.tenantId),
+]);
+export type DisclosureTemplate = typeof disclosureTemplates.$inferSelect;
+export type InsertDisclosureTemplate = typeof disclosureTemplates.$inferInsert;
+
+// ─────────────────────────────────────────────
+// DEAL DISCLOSURES  (Sprint 129)
+// ─────────────────────────────────────────────
+export const dealDisclosures = mysqlTable("deal_disclosures", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  templateId: int("templateId").notNull().references(() => disclosureTemplates.id),
+  // Rendered HTML after merge-field substitution
+  generatedHtml: text("generatedHtml").notNull(),
+  // Delivery status lifecycle
+  status: mysqlEnum("status", ["pending", "sent", "acknowledged", "expired"]).default("pending").notNull(),
+  // Acknowledgement token for the borrower link
+  ackToken: varchar("ackToken", { length: 128 }),
+  acknowledgedAt: timestamp("acknowledgedAt"),
+  // Email delivery tracking
+  sentAt: timestamp("sentAt"),
+  sentTo: varchar("sentTo", { length: 255 }),
+  generatedBy: int("generatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_deal_disclosures_tenantId").on(t.tenantId),
+  index("idx_deal_disclosures_dealId").on(t.dealId),
+  index("idx_deal_disclosures_status").on(t.status),
+]);
+export type DealDisclosure = typeof dealDisclosures.$inferSelect;
+export type InsertDealDisclosure = typeof dealDisclosures.$inferInsert;

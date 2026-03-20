@@ -1,0 +1,218 @@
+/**
+ * DisclosuresTab (Sprint 129)
+ *
+ * Displays deal_disclosures for a deal and allows generating new ones from
+ * disclosure_templates. Shows status badges (pending/sent/acknowledged/expired),
+ * generatedHtml preview, sentAt, acknowledgedAt timestamps.
+ *
+ * Uses: trpc.disclosures.listDisclosures, trpc.disclosures.listTemplates,
+ *       trpc.disclosures.generateDisclosure
+ */
+import React, { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import { Loader2, Plus, Eye, FileText } from "lucide-react";
+
+interface Props {
+  dealId: number;
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-800 border-amber-200",
+  sent: "bg-blue-100 text-blue-800 border-blue-200",
+  acknowledged: "bg-green-100 text-green-800 border-green-200",
+  expired: "bg-gray-100 text-gray-600 border-gray-200",
+};
+
+export function DisclosuresTab({ dealId }: Props) {
+  const utils = trpc.useUtils();
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  // Fetch existing disclosures for this deal
+  const { data: disclosures, isLoading: loadingDisclosures } =
+    trpc.disclosures.listDisclosures.useQuery({ dealId });
+
+  // Fetch available templates
+  const { data: templates, isLoading: loadingTemplates } =
+    trpc.disclosures.listTemplates.useQuery();
+
+  // Generate a new disclosure
+  const generateMutation = trpc.disclosures.generateDisclosure.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Disclosure generated: ${data.templateName}`);
+      utils.disclosures.listDisclosures.invalidate({ dealId });
+      setSelectedTemplateId("");
+    },
+    onError: (err) => {
+      toast.error(err.message ?? "Failed to generate disclosure");
+    },
+  });
+
+  const handleGenerate = () => {
+    if (!selectedTemplateId) return;
+    generateMutation.mutate({ dealId, templateId: Number(selectedTemplateId) });
+  };
+
+  const handlePreview = (html: string) => {
+    setPreviewHtml(html);
+    setPreviewOpen(true);
+  };
+
+  const activeTemplates = (templates ?? []).filter((t) => t.isActive);
+
+  return (
+    <div className="space-y-4 pt-2">
+      {/* Generate new disclosure */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileText className="w-4 h-4 text-teal-600" />
+            Generate Disclosure
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex gap-3 items-end">
+            <div className="flex-1">
+              <label className="text-sm font-medium text-muted-foreground mb-1 block">
+                Select Template
+              </label>
+              {loadingTemplates ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading templates…
+                </div>
+              ) : activeTemplates.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No active disclosure templates. Create one in the Disclosure Templates admin page.
+                </p>
+              ) : (
+                <Select value={selectedTemplateId} onValueChange={setSelectedTemplateId}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Choose a template…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activeTemplates.map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.name}
+                        {t.disclosureType && t.disclosureType !== "custom" && (
+                          <span className="ml-2 text-xs text-muted-foreground">
+                            ({t.disclosureType})
+                          </span>
+                        )}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+            <Button
+              onClick={handleGenerate}
+              disabled={!selectedTemplateId || generateMutation.isPending}
+              className="gap-2"
+            >
+              {generateMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Plus className="w-4 h-4" />
+              )}
+              Generate
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Existing disclosures list */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">
+            Disclosures ({(disclosures ?? []).length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {loadingDisclosures ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+            </div>
+          ) : (disclosures ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              No disclosures generated yet.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {(disclosures ?? []).map((d) => (
+                <div
+                  key={d.id}
+                  className="flex items-start justify-between gap-4 p-3 border rounded-lg"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Badge
+                        variant="outline"
+                        className={STATUS_COLORS[d.status] ?? ""}
+                      >
+                        {d.status}
+                      </Badge>
+                      <span className="text-xs text-muted-foreground">
+                        Generated {new Date(d.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    {d.sentAt && (
+                      <p className="text-xs text-muted-foreground">
+                        Sent: {new Date(d.sentAt).toLocaleString()}
+                        {d.sentTo && ` → ${d.sentTo}`}
+                      </p>
+                    )}
+                    {d.acknowledgedAt && (
+                      <p className="text-xs text-green-700">
+                        Acknowledged: {new Date(d.acknowledgedAt).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1 shrink-0"
+                    onClick={() => handlePreview(d.generatedHtml)}
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Preview
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* HTML Preview Dialog */}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Disclosure Preview</DialogTitle>
+          </DialogHeader>
+          <div
+            className="prose prose-sm max-w-none border rounded p-4 bg-white text-gray-900"
+            dangerouslySetInnerHTML={{ __html: previewHtml ?? "" }}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreviewOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export default DisclosuresTab;

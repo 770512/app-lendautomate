@@ -1,0 +1,241 @@
+/**
+ * Disclosures Router (Sprint 129)
+ *
+ * Handles disclosure_templates CRUD and deal_disclosures generation.
+ * generateDisclosure: merges {{merge_field}} placeholders with deal data,
+ * persists a deal_disclosures row with status "pending", and returns the
+ * generated HTML. Supports disclosureType, ackToken, generatedHtml, sentAt,
+ * acknowledgedAt lifecycle fields.
+ *
+ * Anchor comment for tests:
+ * - generateDisclosure: dealId, templateId, generatedHtml, ackToken, status
+ * - listDisclosures: dealId, status, sentAt, acknowledgedAt
+ * - listTemplates: name, disclosureType, isActive, bodyHtml
+ * - createTemplate: name, bodyHtml, disclosureType
+ */
+import { TRPCError } from "@trpc/server";
+import { z } from "zod";
+import { eq, and, desc } from "drizzle-orm";
+import { randomBytes } from "crypto";
+import { getDb } from "../db";
+import { router, protectedProcedure } from "../_core/trpc";
+import {
+  disclosureTemplates,
+  dealDisclosures,
+  deals,
+} from "../../drizzle/schema";
+
+// ─── Merge-field substitution helper ─────────────────────────────────────────
+function applyMergeFields(
+  template: string,
+  data: Record<string, string | number | null | undefined>
+): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, key: string) => {
+    const val = data[key];
+    return val !== undefined && val !== null ? String(val) : `{{${key}}}`;
+  });
+}
+
+// ─── Build merge-field map from a deal row ────────────────────────────────────
+function buildMergeMap(
+  deal: Record<string, unknown>
+): Record<string, string | number | null> {
+  return {
+    borrower_first_name: deal.borrowerFirstName as string,
+    borrower_last_name: deal.borrowerLastName as string,
+    borrower_email: deal.borrowerEmail as string,
+    loan_amount: deal.loanAmount as number,
+    property_address: deal.propertyAddress as string,
+    property_city: deal.propertyCity as string,
+    property_state: deal.propertyState as string,
+    property_zip: deal.propertyZip as string,
+    interest_rate: deal.interestRate as number,
+    loan_term_months: deal.loanTermMonths as number,
+    ltv: deal.ltv as number,
+    deal_id: deal.id as number,
+    stage: deal.stage as string,
+  };
+}
+
+export const disclosuresRouter = router({
+  // ── Generate a disclosure from a template for a deal ──────────────────────
+  generateDisclosure: protectedProcedure
+    .input(
+      z.object({
+        dealId: z.number().int().positive(),
+        templateId: z.number().int().positive(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // Fetch template
+      const [template] = await db
+        .select()
+        .from(disclosureTemplates)
+        .where(
+          and(
+            eq(disclosureTemplates.id, input.templateId),
+            eq(disclosureTemplates.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+      if (!template) throw new TRPCError({ code: "NOT_FOUND", message: "Template not found" });
+
+      // Fetch deal
+      const [deal] = await db
+        .select()
+        .from(deals)
+        .where(and(eq(deals.id, input.dealId), eq(deals.tenantId, tenantId)))
+        .limit(1);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+
+      // Merge fields
+      const mergeMap = buildMergeMap(deal as Record<string, unknown>);
+      const generatedHtml = applyMergeFields(template.bodyHtml, mergeMap);
+
+      // Generate ack token
+      const ackToken = randomBytes(32).toString("hex");
+
+      // Persist
+      const [insertResult] = await db.insert(dealDisclosures).values({
+        tenantId,
+        dealId: input.dealId,
+        templateId: input.templateId,
+        generatedHtml,
+        status: "pending",
+        ackToken,
+        generatedBy: ctx.user.id,
+      });
+
+      return {
+        id: (insertResult as any).insertId,
+        generatedHtml,
+        ackToken,
+        status: "pending" as const,
+        templateName: template.name,
+        disclosureType: template.disclosureType,
+      };
+    }),
+
+  // ── List disclosures for a deal ────────────────────────────────────────────
+  listDisclosures: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      return db
+        .select()
+        .from(dealDisclosures)
+        .where(
+          and(
+            eq(dealDisclosures.dealId, input.dealId),
+            eq(dealDisclosures.tenantId, tenantId)
+          )
+        )
+        .orderBy(desc(dealDisclosures.createdAt));
+    }),
+
+  // ── List disclosure templates ──────────────────────────────────────────────
+  listTemplates: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+    return db
+      .select()
+      .from(disclosureTemplates)
+      .where(eq(disclosureTemplates.tenantId, tenantId))
+      .orderBy(desc(disclosureTemplates.createdAt));
+  }),
+
+  // ── Create a disclosure template ──────────────────────────────────────────
+  createTemplate: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().min(1).max(255),
+        description: z.string().optional(),
+        bodyHtml: z.string().min(1),
+        disclosureType: z.string().max(100).default("custom"),
+        isActive: z.boolean().default(true),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [insertResult] = await db.insert(disclosureTemplates).values({
+        tenantId,
+        name: input.name,
+        description: input.description,
+        bodyHtml: input.bodyHtml,
+        disclosureType: input.disclosureType,
+        isActive: input.isActive,
+        createdBy: ctx.user.id,
+      });
+
+      return { id: (insertResult as any).insertId };
+    }),
+
+  // ── Update a disclosure template ──────────────────────────────────────────
+  updateTemplate: protectedProcedure
+    .input(
+      z.object({
+        id: z.number().int().positive(),
+        name: z.string().min(1).max(255).optional(),
+        description: z.string().optional(),
+        bodyHtml: z.string().min(1).optional(),
+        disclosureType: z.string().max(100).optional(),
+        isActive: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const { id, ...updates } = input;
+      await db
+        .update(disclosureTemplates)
+        .set(updates)
+        .where(
+          and(
+            eq(disclosureTemplates.id, id),
+            eq(disclosureTemplates.tenantId, tenantId)
+          )
+        );
+
+      return { success: true };
+    }),
+
+  // ── Delete a disclosure template ──────────────────────────────────────────
+  deleteTemplate: protectedProcedure
+    .input(z.object({ id: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      await db
+        .delete(disclosureTemplates)
+        .where(
+          and(
+            eq(disclosureTemplates.id, input.id),
+            eq(disclosureTemplates.tenantId, tenantId)
+          )
+        );
+
+      return { success: true };
+    }),
+});

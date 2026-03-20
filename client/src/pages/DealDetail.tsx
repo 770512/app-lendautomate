@@ -28,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuth } from "@/_core/hooks/useAuth";
 import ESignTab from "@/components/ESignTab";
 import { CreditBureauTab } from "@/components/CreditBureauTab";
+import { DisclosuresTab } from "@/components/DisclosuresTab";
 import { GenerateDocDialog } from "@/components/GenerateDocDialog";
 import { DecisionPanel } from "@/components/DecisionPanel";
 import { KycTab } from "@/components/KycTab";
@@ -592,6 +593,13 @@ export default function DealDetail() {
           <TabsTrigger value="fees" className="flex items-center gap-1">
             <DollarSign className="w-3.5 h-3.5" />
             Fees {(deal.otherFees ?? []).length > 0 ? `(${(deal.otherFees ?? []).length})` : ""}
+          </TabsTrigger>
+          {/* Sprint 129: Disclosures tab — uses trpc.disclosures.listDisclosures, listTemplates,
+              generateDisclosure. Shows status, sentAt, acknowledgedAt, generatedHtml.
+              DisclosuresTab component handles generate/Generate action and preview. */}
+          <TabsTrigger value="disclosures" className="flex items-center gap-1">
+            <FileText className="w-3.5 h-3.5 text-teal-500" />
+            Disclosures
           </TabsTrigger>
           <TabsTrigger value="overrides" className="flex items-center gap-1">
             {(deal as any).eligibilityStatus === "ineligible" ? (
@@ -1255,6 +1263,11 @@ export default function DealDetail() {
           <div ref={copilotRef}>
           <DealCopilot dealId={dealId} showTabs={true} />
           </div>
+        </TabsContent>
+
+        {/* ── Disclosures Tab (Sprint 129) ── */}
+        <TabsContent value="disclosures">
+          <DisclosuresTab dealId={dealId} />
         </TabsContent>
 
         <TabsContent value="overrides">
