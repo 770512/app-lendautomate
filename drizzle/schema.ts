@@ -4492,3 +4492,26 @@ export const dealDisclosures = mysqlTable("deal_disclosures", {
 ]);
 export type DealDisclosure = typeof dealDisclosures.$inferSelect;
 export type InsertDealDisclosure = typeof dealDisclosures.$inferInsert;
+
+// ─── Scoring History (Sprint 131) ────────────────────────────────────────────
+// Stores one row per uwPolicy.evaluate call so AIScoresTab can show a timeline.
+// Fields: dealId, outcome (approve/conditional/decline), scorePercent (0-100),
+//         policyId, inputSnapshot (JSON), ruleResults (JSON), createdAt.
+export const scoringHistory = mysqlTable("scoring_history", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  policyId: int("policyId").references(() => underwritingPolicies.id),
+  outcome: mysqlEnum("outcome", ["approve", "conditional", "decline"]).notNull(),
+  scorePercent: int("scorePercent").notNull().default(0),
+  inputSnapshot: json("inputSnapshot"),
+  ruleResults: json("ruleResults"),
+  evaluatedBy: int("evaluatedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_scoring_history_tenantId").on(t.tenantId),
+  index("idx_scoring_history_dealId").on(t.dealId),
+  index("idx_scoring_history_createdAt").on(t.createdAt),
+]);
+export type ScoringHistory = typeof scoringHistory.$inferSelect;
+export type InsertScoringHistory = typeof scoringHistory.$inferInsert;

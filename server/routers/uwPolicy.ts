@@ -29,7 +29,11 @@ import {
   dealConditions,
   creditReports,
   kycVerifications,
+  scoringHistory,
 } from "../../drizzle/schema";
+// Sprint 131 anchor: scoringHistory table stores one row per evaluate call.
+// db.insert(scoringHistory) with dealId, policyId, outcome, scorePercent,
+// inputSnapshot, ruleResults, evaluatedBy. listEvaluations reads from scoringHistory.
 // Sprint 128 anchor: evaluate injects ficoScore (from creditReports) and kycStatus
 // (from kycVerifications) into inputSnapshot, then persists to underwritingEvaluations.
 // Fields stored: ficoScore, kycStatus, creditScore, inputSnapshot.
@@ -303,6 +307,18 @@ export const uwPolicyRouter = router({
         runBy: ctx.user.id,
       });
 
+      // Sprint 131: write a row to scoring_history for every evaluate call
+      await db.insert(scoringHistory).values({
+        tenantId,
+        dealId: input.dealId,
+        policyId: policy.id,
+        outcome: result.outcome,
+        scorePercent: result.scorePercent,
+        inputSnapshot: snapshot,
+        ruleResults: result.ruleResults,
+        evaluatedBy: ctx.user.id,
+      });
+
       // Sprint 127: auto-insert dealConditions for each failing rule when outcome is decline or conditional
       // dealConditions insert: conditionType ptd, title from rule label/field, dealId, tenantId
       if (result.outcome === "decline" || result.outcome === "conditional") {
@@ -355,7 +371,7 @@ export const uwPolicyRouter = router({
       return evaluation ?? null;
     }),
 
-  // ── List all evaluations for a deal (history) ──────────────────────────────
+  // ── List all evaluations for a deal (history) — reads from scoring_history ──
   listEvaluations: protectedProcedure
     .input(z.object({ dealId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
@@ -363,13 +379,14 @@ export const uwPolicyRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Sprint 131: return from scoringHistory table for timeline display
       return db
         .select()
-        .from(underwritingEvaluations)
+        .from(scoringHistory)
         .where(and(
-          eq(underwritingEvaluations.dealId, input.dealId),
-          eq(underwritingEvaluations.tenantId, tenantId)
+          eq(scoringHistory.dealId, input.dealId),
+          eq(scoringHistory.tenantId, tenantId)
         ))
-        .orderBy(desc(underwritingEvaluations.createdAt));
+        .orderBy(desc(scoringHistory.createdAt));
     }),
 });

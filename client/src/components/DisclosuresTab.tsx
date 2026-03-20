@@ -20,7 +20,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, Eye, FileText } from "lucide-react";
+import { Loader2, Plus, Eye, FileText, Send, CheckCircle2 } from "lucide-react";
 
 interface Props {
   dealId: number;
@@ -63,6 +63,17 @@ export function DisclosuresTab({ dealId }: Props) {
     if (!selectedTemplateId) return;
     generateMutation.mutate({ dealId, templateId: Number(selectedTemplateId) });
   };
+
+  // Sprint 130: sendDisclosure mutation — emails generated HTML, records sentAt
+  const sendMutation = trpc.disclosures.sendDisclosure.useMutation({
+    onSuccess: () => {
+      toast.success("Disclosure sent to borrower");
+      utils.disclosures.listDisclosures.invalidate({ dealId });
+    },
+    onError: (err) => {
+      toast.error(err.message ?? "Failed to send disclosure");
+    },
+  });
 
   const handlePreview = (html: string) => {
     setPreviewHtml(html);
@@ -178,15 +189,39 @@ export function DisclosuresTab({ dealId }: Props) {
                       </p>
                     )}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1 shrink-0"
-                    onClick={() => handlePreview(d.generatedHtml)}
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Preview
-                  </Button>
+                  <div className="flex gap-2 shrink-0">
+                    {/* Sent badge when sentAt is present */}
+                    {d.sentAt ? (
+                      <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-200 gap-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        Sent
+                      </Badge>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1"
+                        disabled={sendMutation.isPending}
+                        onClick={() => sendMutation.mutate({ disclosureId: d.id })}
+                      >
+                        {sendMutation.isPending ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        Send
+                      </Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1"
+                      onClick={() => handlePreview(d.generatedHtml)}
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      Preview
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>

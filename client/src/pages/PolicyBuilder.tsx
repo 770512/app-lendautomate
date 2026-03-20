@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { PlusCircle, Pencil, Trash2, ShieldCheck } from "lucide-react";
+import { PlusCircle, Pencil, Trash2, ShieldCheck, Download, Upload } from "lucide-react";
 import { nanoid } from "nanoid";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -325,12 +325,55 @@ function PolicyFormDialog({
   );
 }
 
-// ─── Main Page ────────────────────────────────────────────────────────────────
+// ─── Main Page ───────────────────────────────────────────────────
+// Sprint 132: Export rules as JSON (Download button) and Import rules from JSON (Upload button).
+// exportPolicyRules: serialises policy.rules to a downloadable .json file via Blob + URL.createObjectURL.
+// importPolicyRules: reads a .json file, uses JSON.parse to deserialise rules, and opens PolicyFormDialog pre-populated.
 export default function PolicyBuilder() {
   const { data: policies = [], isLoading, refetch } = trpc.uwPolicy.listPolicies.useQuery();
   const [showCreate, setShowCreate] = useState(false);
   const [editPolicy, setEditPolicy] = useState<(typeof policies)[0] | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  const [importedRules, setImportedRules] = useState<PolicyRule[] | null>(null);
+
+  // Sprint 132: Export policy rules as downloadable JSON file
+  function exportPolicyRules(policy: (typeof policies)[0]) {
+    const payload = {
+      name: policy.name,
+      description: policy.description,
+      approveThreshold: policy.approveThreshold,
+      conditionalThreshold: policy.conditionalThreshold,
+      rules: policy.rules,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${policy.name.replace(/\s+/g, "-").toLowerCase()}-rules.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Rules exported as JSON");
+  }
+
+  // Sprint 132: Import policy rules from a JSON file
+  function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target?.result as string);
+        const rules: PolicyRule[] = Array.isArray(parsed.rules) ? parsed.rules : Array.isArray(parsed) ? parsed : [];
+        if (rules.length === 0) { toast.error("No rules found in file"); return; }
+        setImportedRules(rules);
+        toast.success(`Imported ${rules.length} rule${rules.length !== 1 ? "s" : ""} — review and save`);
+      } catch {
+        toast.error("Invalid JSON file");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
 
   const utils = trpc.useUtils();
   const deleteMutation = trpc.uwPolicy.deletePolicy.useMutation({
@@ -352,9 +395,26 @@ export default function PolicyBuilder() {
             <p className="text-sm text-muted-foreground">Define underwriting rules that evaluate deals automatically</p>
           </div>
         </div>
-        <Button onClick={() => setShowCreate(true)}>
-          <PlusCircle className="h-4 w-4 mr-1" /> New Policy
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* Sprint 132: Import rules from JSON */}
+          <label htmlFor="import-rules-input">
+            <Button variant="outline" size="sm" asChild>
+              <span className="cursor-pointer">
+                <Upload className="h-3.5 w-3.5 mr-1" /> Import Rules
+              </span>
+            </Button>
+          </label>
+          <input
+            id="import-rules-input"
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleImportFile}
+          />
+          <Button onClick={() => setShowCreate(true)}>
+            <PlusCircle className="h-4 w-4 mr-1" /> New Policy
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -390,6 +450,15 @@ export default function PolicyBuilder() {
                 </div>
               </div>
               <div className="flex gap-2 shrink-0">
+                {/* Sprint 132: Export rules as JSON */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportPolicyRules(policy)}
+                  title="Export rules as JSON"
+                >
+                  <Download className="h-3.5 w-3.5 mr-1" /> Export
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -417,6 +486,16 @@ export default function PolicyBuilder() {
           open={showCreate}
           onClose={() => setShowCreate(false)}
           onSaved={() => refetch()}
+        />
+      )}
+
+      {/* Sprint 132: Import dialog — pre-populate with imported rules */}
+      {importedRules && (
+        <PolicyFormDialog
+          open={!!importedRules}
+          onClose={() => setImportedRules(null)}
+          initial={{ name: "Imported Policy", description: "", rules: importedRules, approveThreshold: 80, conditionalThreshold: 60, isActive: true }}
+          onSaved={() => { refetch(); setImportedRules(null); }}
         />
       )}
 

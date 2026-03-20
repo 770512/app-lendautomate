@@ -682,10 +682,13 @@ function PortfolioComparisonPanel({ dealId }: { dealId: number }) {
   );
 }
 
-// ─── Score History Timeline ───────────────────────────────────────────────────
+// ─── Score History Timeline ─────────────────────────────────────────────────
+// Sprint 131: wired to trpc.uwPolicy.listEvaluations which reads from scoring_history table.
+// Each row has: id, dealId, policyId, outcome (approve/conditional/decline),
+// scorePercent, inputSnapshot, ruleResults, evaluatedBy, createdAt.
 function ScoreHistoryTimeline({ dealId }: { dealId: number }) {
-  const { data: history, isLoading } = trpc.ai.getScoreHistory.useQuery(
-    { dealId, limit: 20 },
+  const { data: history, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
+    { dealId },
     { enabled: dealId > 0 }
   );
 
@@ -751,9 +754,11 @@ function ScoreHistoryTimeline({ dealId }: { dealId: number }) {
         <ol className="relative border-l border-border ml-2 space-y-6">
           {history.map((entry, idx) => {
             const isLatest = idx === 0;
-            const dotColor = entry.recommendation === "approve"
+            // Sprint 131: scoringHistory uses 'outcome' not 'recommendation'
+            const outcome = entry.outcome;
+            const dotColor = outcome === "approve"
               ? "bg-green-500"
-              : entry.recommendation === "conditional"
+              : outcome === "conditional"
                 ? "bg-yellow-500"
                 : "bg-red-500";
             return (
@@ -761,30 +766,25 @@ function ScoreHistoryTimeline({ dealId }: { dealId: number }) {
                 {/* Timeline dot */}
                 <span className={`absolute -left-1.5 mt-1 w-3 h-3 rounded-full border-2 border-background ${dotColor}`} />
                 <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <span className={`text-sm font-semibold ${recommendationColor(entry.recommendation)}`}>
-                    {entry.scorePercent.toFixed(1)}%
+                  <span className={`text-sm font-semibold ${recommendationColor(outcome)}`}>
+                    {entry.scorePercent}%
                   </span>
-                  <Badge variant={recommendationBadge(entry.recommendation)} className="text-xs capitalize">
-                    {entry.recommendation}
+                  <Badge variant={recommendationBadge(outcome)} className="text-xs capitalize">
+                    {outcome}
                   </Badge>
                   {isLatest && <Badge variant="outline" className="text-xs">Latest</Badge>}
-                  {entry.hardStopTriggered && (
-                    <Badge variant="destructive" className="text-xs">Hard Stop</Badge>
-                  )}
                 </div>
-                <p className="text-xs text-muted-foreground mb-0.5">{entry.scorecardName}</p>
-                {entry.hardStopReason && (
-                  <p className="text-xs text-red-500 mb-0.5">⛔ {entry.hardStopReason}</p>
-                )}
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
                     <Clock className="w-3 h-3" />
                     {new Date(entry.createdAt).toLocaleString()}
                   </span>
-                  <span className="flex items-center gap-1">
-                    <User className="w-3 h-3" />
-                    {entry.runByName}
-                  </span>
+                  {entry.policyId && (
+                    <span className="flex items-center gap-1">
+                      <User className="w-3 h-3" />
+                      Policy #{entry.policyId}
+                    </span>
+                  )}
                 </div>
               </li>
             );

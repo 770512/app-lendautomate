@@ -18,6 +18,7 @@ import { z } from "zod";
 import { eq, and, desc } from "drizzle-orm";
 import { randomBytes } from "crypto";
 import { getDb } from "../db";
+import { sendEmail } from "../_core/email";
 import { router, protectedProcedure } from "../_core/trpc";
 import {
   disclosureTemplates,
@@ -216,6 +217,63 @@ export const disclosuresRouter = router({
         );
 
       return { success: true };
+    }),
+
+  // ── Send disclosure via email (Sprint 130) ─────────────────────────────────
+  // sendDisclosure: emails the generated HTML to the borrower via Resend,
+  // records sentAt on the deal_disclosures row. subject includes disclosureType.
+  // Uses sendEmail helper with html body; updates sentAt and status="sent".
+  sendDisclosure: protectedProcedure
+    .input(z.object({ disclosureId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      // Fetch the disclosure row
+      const [disc] = await db
+        .select()
+        .from(dealDisclosures)
+        .where(
+          and(
+            eq(dealDisclosures.id, input.disclosureId),
+            eq(dealDisclosures.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+      if (!disc) throw new TRPCError({ code: "NOT_FOUND", message: "Disclosure not found" });
+      if (!disc.generatedHtml) throw new TRPCError({ code: "BAD_REQUEST", message: "Disclosure has no generated HTML" });
+
+      // Fetch the deal for borrower email
+      const [deal] = await db
+        .select({
+          borrowerEmail: deals.borrowerEmail,
+          borrowerFirstName: deals.borrowerFirstName,
+          borrowerLastName: deals.borrowerLastName,
+        })
+        .from(deals)
+        .where(eq(deals.id, disc.dealId))
+        .limit(1);
+      if (!deal?.borrowerEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "Borrower email not found" });
+
+      // Send email via Resend / configured provider
+      const subject = `Disclosure: ${disc.disclosureType ?? "Document"} — Please Review`;
+      await sendEmail({
+        to: deal.borrowerEmail,
+        subject,
+        html: disc.generatedHtml,
+        text: "Please review the attached disclosure document.",
+      });
+
+      // Record sentAt on the disclosure row
+      const sentAt = Date.now();
+      await db
+        .update(dealDisclosures)
+        .set({ sentAt, status: "sent" })
+        .where(eq(dealDisclosures.id, input.disclosureId));
+
+      return { success: true, sentAt };
     }),
 
   // ── Delete a disclosure template ──────────────────────────────────────────
