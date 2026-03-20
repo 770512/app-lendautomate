@@ -569,6 +569,10 @@ function PolicyFormDialog({
                               </button>
                               {showResetHistory === t.name && (
                                 <>
+                                  {/* Sprint 204: empty state — show 'No resets recorded yet.' when log is empty (e.g. after Clear all) */}
+                                  {templateResetLog.filter((e) => e.templateName === t.name).length === 0 && (
+                                    <p className="text-xs text-muted-foreground mt-0.5">No resets recorded yet.</p>
+                                  )}
                                   {/* Sprint 192: max-h-32 overflow-y-auto wrapper to prevent HoverCard overflow with many reset entries */}
                                   <div className="max-h-32 overflow-y-auto">
                                   {/* Sprint 183: avatar initials — circular badge with admin's initials for scannability */}

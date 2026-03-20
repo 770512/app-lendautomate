@@ -89,8 +89,8 @@ describe("Sprint 179 — templateResetLog export CSV button", () => {
     // The Export log button is inside the showResetHistory === t.name conditional block
     // showResetHistory appears ~865 chars BEFORE 'Export log', so use a large leading window
     const idx = policySrc.indexOf("Export log");
-    // Sprint 185 added ~160 chars between showResetHistory and Export log; increase window to 2000
-    const broader = policySrc.slice(Math.max(0, idx - 2000), idx + 400);
+    // Sprint 204 added ~321 chars (empty state element) between showResetHistory and Export log; increase window to 2500
+    const broader = policySrc.slice(Math.max(0, idx - 2500), idx + 400);
     expect(broader).toMatch(/showResetHistory/i);
   });
 });

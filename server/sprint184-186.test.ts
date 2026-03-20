@@ -102,7 +102,8 @@ describe("Sprint 186 — Score trend modal: copy CSV to clipboard", () => {
 
   it("A2: navigator.clipboard.writeText is called with the CSV string", () => {
     // Anchor on the copyCSV inline comment inside the onClick handler
-    const win = section(dealsSrc, "Sprint 186: copyCSV", 1600);
+    // Sprint 202-203 added 3 comment lines before navigator.clipboard; increase window to 1800
+    const win = section(dealsSrc, "Sprint 186: copyCSV", 1800);
     expect(win).toMatch(/navigator\.clipboard\.writeText/i);
   });
 

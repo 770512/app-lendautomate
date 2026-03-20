@@ -35,18 +35,20 @@ describe("Sprint 187 — Copy button: fallback for insecure contexts", () => {
   });
 
   it("A2: the catch block falls back to document.execCommand('copy')", () => {
-    const win = section(dealsSrc, "Sprint 187", 1100);
-    expect(win).toMatch(/execCommand\s*\(\s*['"]copy['"]\s*\)/i);
+    // Sprint 202-203 added 3 comment lines before the catch block; increase window to 1400
+    const win = section(dealsSrc, "Sprint 187", 1400);
+    expect(win).toMatch(/execCommand\s*\(\s*['"']copy['"']\s*\)/i);
   });
 
   it("A3: the fallback uses a temporary textarea element", () => {
-    const win = section(dealsSrc, "Sprint 187", 1100);
+    const win = section(dealsSrc, "Sprint 187", 1200);
     expect(win).toMatch(/textarea/i);
     expect(win).toMatch(/document\.createElement/i);
   });
 
   it("B1: the fallback textarea is appended to and then removed from the DOM", () => {
-    const win = section(dealsSrc, "Sprint 187", 1200);
+    // Sprint 202-203 added 3 comment lines before the catch block; increase window to 1400
+    const win = section(dealsSrc, "Sprint 187", 1400);
     expect(win).toMatch(/appendChild|append\(/i);
     expect(win).toMatch(/removeChild|remove\(\)/i);
   });

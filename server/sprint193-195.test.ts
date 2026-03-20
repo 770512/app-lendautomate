@@ -97,7 +97,8 @@ describe("Sprint 194 — exportedAt: human-readable format in modal", () => {
 
   it("A3: copyCSV also sets lastExportedAt", () => {
     // The setter should appear in the copyCSV body too
-    const win = section(dealsSrc, "Sprint 186: copyCSV", 1800, 100);
+    // Sprint 202-203 added 3 comment lines before the success path; increase window to 2200
+    const win = section(dealsSrc, "Sprint 186: copyCSV", 2200, 100);
     expect(win).toMatch(/setLastExportedAt|setExportedLabel|setExportLabel/i);
   });
 

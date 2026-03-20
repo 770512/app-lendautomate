@@ -1006,6 +1006,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   const [isCopied, setIsCopied] = React.useState(false);
   // Sprint 197: isCopying — disabled state for Copy button while clipboard write is in-flight, prevents double-clicks
   const [isCopying, setIsCopying] = React.useState(false);
+  // Sprint 203: copyTimeoutRef — stores the safety-net setTimeout ID so it can be cleared on successful copy
+  const copyTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // Sprint 196: persist lastExportedAt to sessionStorage (key scoreTrendLastExportedAt) so it survives tab refresh
   const [lastExportedAt, setLastExportedAt] = React.useState<string | null>(() => {
     try { return sessionStorage.getItem("scoreTrendLastExportedAt"); } catch { return null; }
@@ -1263,7 +1265,9 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
             // Sprint 197: set isCopying=true to disable button while in-flight
             setIsCopying(true);
             // Sprint 199: safety-net timeout — reset isCopying after 5s if clipboard API hangs without resolving
-            setTimeout(() => setIsCopying(false), 5000);
+            // Sprint 202: exportedAt below also serves as the date-stamp annotation for clipboard path (same as download filename)
+            // Sprint 203: store the timeout ID in copyTimeoutRef so it can be cancelled on fast success
+            copyTimeoutRef.current = setTimeout(() => setIsCopying(false), 5000);
             const runCount = allChartData.length;
             const dealName = loanNumber;
             const exportedAt = new Date().toISOString();
@@ -1284,6 +1288,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                 toast.success("Copied to clipboard");
                 // Sprint 194: set human-readable label for copyCSV clipboard path
                 setLastExportedAt(new Date().toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
+                // Sprint 203: clear the safety-net timer since copy succeeded before the 5s fallback
+                clearTimeout(copyTimeoutRef.current!);
                 // Sprint 197: reset isCopying after success
                 setIsCopying(false);
               }).catch(() => {
