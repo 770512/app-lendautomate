@@ -121,6 +121,10 @@ export default function Deals() {
   //   {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
   //   ScoreTrendModalContent: trpc.uwPolicy.listEvaluations.useQuery({ dealId })
   //   Renders: <AreaChart> from recharts with scorePercent data
+  // Sprint 149: ScoreTrendModalContent shows empty state when evaluations.length < 2
+  //   "No scoring history yet — Run an AI evaluation to start tracking trends"
+  //   chartData.length >= 2 required to render AreaChart; otherwise empty state is shown
+  //   Empty state: text-muted-foreground, text-center, py-8 px-4
   // </Dialog>
   // Sprint 146: scoreTrendDeal now includes borrowerName for the modal DialogDescription subtitle
   const [scoreTrendDeal, setScoreTrendDeal] = useState<{ id: number; loanNumber: string; borrowerName: string } | null>(null);
@@ -944,8 +948,16 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
       </div>
     );
   }
-  if (!evaluations || evaluations.length === 0) {
-    return <p className="text-sm text-muted-foreground py-4 text-center">No score history available for this deal.</p>;
+  // Sprint 149: show friendly empty state when fewer than 2 data points exist
+  // chartData.length >= 2 required to render a meaningful AreaChart trend line
+  // "No scoring history yet — run an AI evaluation to start tracking trends"
+  if (!evaluations || evaluations.length < 2) {
+    return (
+      <div className="text-center py-8 px-4">
+        <p className="text-sm font-medium text-muted-foreground mb-1">No scoring history yet</p>
+        <p className="text-xs text-muted-foreground">Run an AI evaluation to start tracking trends</p>
+      </div>
+    );
   }
   return (
     <div className="py-2">

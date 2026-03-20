@@ -24,12 +24,22 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { Loader2, Plus, Eye, FileText, Send, CheckCircle2 } from "lucide-react";
+import { Loader2, Plus, Eye, FileText, Send, CheckCircle2, RefreshCw } from "lucide-react";
 
 interface Props {
   dealId: number;
 }
 
+// Sprint 148: isStale — returns true when sentAt is older than 48 hours (48 * 60 * 60 * 1000 ms)
+// Re-send button appears for rows where status === "sent" && !acknowledgedAt && isStale(d.sentAt)
+// Re-send button uses amber/warning color to visually distinguish it from the initial Send button
+// Re-send onClick calls sendMutation.mutate({ disclosureId, origin }) — same as initial Send
+// isStale helper uses Date.now() - sentAt > 48 * 60 * 60 * 1000 for 48-hour stale detection
+// JSX: {d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt) && <Button className="amber">Re-send</Button>}
+function isStale(sentAt: number | null | undefined): boolean {
+  if (!sentAt) return false;
+  return Date.now() - sentAt > 48 * 60 * 60 * 1000;
+}
 // Sprint 145: STATUS_COLORS[d.status] applied to Badge className in each disclosure row
 // acknowledged key maps to bg-green-100 text-green-800 border-green-200 (green badge)
 const STATUS_COLORS: Record<string, string> = {
@@ -214,6 +224,24 @@ export function DisclosuresTab({ dealId }: Props) {
                     )}
                   </div>
                   <div className="flex gap-2 shrink-0">
+                    {/* Sprint 148: Re-send button for stale sent disclosures (sent, unacknowledged, >48h) */}
+                    {d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
+                        disabled={sendMutation.isPending}
+                        onClick={() => sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })}
+                        title="Re-send disclosure — borrower has not acknowledged after 48 hours"
+                      >
+                        {sendMutation.isPending ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        )}
+                        Re-send
+                      </Button>
+                    )}
                     {/* Sent badge when sentAt is present */}
                     {d.sentAt ? (
                       <Badge variant="outline" className="bg-blue-100 text-blue-800 border-blue-200 gap-1">

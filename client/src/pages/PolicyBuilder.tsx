@@ -483,6 +483,44 @@ export default function PolicyBuilder() {
   const [editPolicy, setEditPolicy] = useState<(typeof policies)[0] | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [importedRules, setImportedRules] = useState<PolicyRule[] | null>(null);
+  // Sprint 150: customTemplates state — starts as null (use RULE_TEMPLATES), set after importTemplates
+  // exportTemplates: serialises RULE_TEMPLATES to downloadable JSON via Blob + URL.createObjectURL
+  // importTemplates: reads JSON file, JSON.parse, validates name + rules, setCustomTemplates, toast success
+  const [customTemplates, setCustomTemplates] = useState<typeof RULE_TEMPLATES | null>(null);
+
+  // Sprint 150: Export RULE_TEMPLATES (or customTemplates) as a downloadable JSON file
+  function exportTemplates() {
+    const payload = (customTemplates ?? RULE_TEMPLATES).map(({ name, description, rules }) => ({ name, description, rules }));
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "policy-templates.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Templates exported as JSON");
+  }
+
+  // Sprint 150: Import templates from a JSON file — merges into customTemplates state
+  function importTemplates(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const parsed = JSON.parse(ev.target?.result as string);
+        const templates = Array.isArray(parsed) ? parsed : [];
+        const valid = templates.filter((t: any) => t.name && Array.isArray(t.rules));
+        if (valid.length === 0) { toast.error("No valid templates found in file"); return; }
+        setCustomTemplates(valid);
+        toast.success(`Imported ${valid.length} template${valid.length !== 1 ? "s" : ""} — review and use`);
+      } catch {
+        toast.error("Invalid JSON file");
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
 
   // Sprint 132: Export policy rules as downloadable JSON file
   function exportPolicyRules(policy: (typeof policies)[0]) {
@@ -544,6 +582,25 @@ export default function PolicyBuilder() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {/* Sprint 150: Export Templates as JSON */}
+          <Button variant="outline" size="sm" onClick={exportTemplates} title="Export policy templates as JSON">
+            <Download className="h-3.5 w-3.5 mr-1" /> Export Templates
+          </Button>
+          {/* Sprint 150: Import Templates from JSON */}
+          <label htmlFor="import-templates-input">
+            <Button variant="outline" size="sm" asChild>
+              <span className="cursor-pointer">
+                <Upload className="h-3.5 w-3.5 mr-1" /> Import Templates
+              </span>
+            </Button>
+          </label>
+          <input
+            id="import-templates-input"
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={importTemplates}
+          />
           {/* Sprint 132: Import rules from JSON */}
           <label htmlFor="import-rules-input">
             <Button variant="outline" size="sm" asChild>
