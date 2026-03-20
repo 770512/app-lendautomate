@@ -7,6 +7,7 @@
  * Calls: trpc.uwPolicy.listPolicies, createPolicy, updatePolicy, deletePolicy
  */
 import { useState } from "react";
+// Sprint 141: HoverCardContent renders t.description as a text-muted-foreground subtitle
 import {
   HoverCard,
   HoverCardContent,
@@ -86,12 +87,15 @@ const OPERATOR_OPTIONS: { value: RuleOperator; label: string }[] = [
 // RULE_TEMPLATES: Conservative Bridge (LTV), Standard DSCR, High-LTV Rehab, Aggressive Growth
 // On selection: setRules(template.rules) — template rules replace current rules state
 // Sprint 138: Each SelectItem is wrapped in a HoverCard that shows a read-only rule preview table
+// Sprint 141: description field added to each template for HoverCard subtitle
 const RULE_TEMPLATES: Array<{
   name: string;
+  description?: string;
   rules: Omit<PolicyRule, "id">[];
 }> = [
   {
     name: "Conservative Bridge",
+    description: "Best for 12-month bridge loans under $2M with strong borrower credit.",
     rules: [
       { field: "ltv", operator: "lte", value: "65", hardStop: true, label: "Max LTV 65%" },
       { field: "creditScore", operator: "gte", value: "680", hardStop: true, label: "Min credit score 680" },
@@ -100,6 +104,7 @@ const RULE_TEMPLATES: Array<{
   },
   {
     name: "Standard DSCR",
+    description: "Ideal for stabilized rental properties with predictable cash flow.",
     rules: [
       { field: "dscr", operator: "gte", value: "1.25", hardStop: true, label: "Min DSCR 1.25" },
       { field: "ltv", operator: "lte", value: "75", hardStop: false, label: "Max LTV 75%" },
@@ -108,6 +113,7 @@ const RULE_TEMPLATES: Array<{
   },
   {
     name: "High-LTV Rehab",
+    description: "For experienced fix-and-flip investors needing up to 90% LTV.",
     rules: [
       { field: "ltv", operator: "lte", value: "90", hardStop: true, label: "Max LTV 90% (rehab)" },
       { field: "borrowerExperience", operator: "gte", value: "2", hardStop: false, label: "Min 2 prior projects" },
@@ -116,6 +122,7 @@ const RULE_TEMPLATES: Array<{
   },
   {
     name: "Aggressive Growth",
+    description: "High-velocity origination template for KYC-cleared borrowers up to $2M.",
     rules: [
       { field: "ltv", operator: "lte", value: "85", hardStop: true, label: "Max LTV 85%" },
       { field: "loanAmount", operator: "lte", value: "2000000", hardStop: false, label: "Max loan $2M" },
@@ -356,7 +363,11 @@ function PolicyFormDialog({
                           <SelectItem value={t.name}>{t.name}</SelectItem>
                         </HoverCardTrigger>
                         <HoverCardContent side="right" align="start" className="w-80 p-3">
-                          <p className="text-xs font-semibold mb-2">{t.name} — Rule Preview</p>
+                          <p className="text-xs font-semibold mb-1">{t.name} — Rule Preview</p>
+                          {/* Sprint 141: description subtitle — muted text below the title */}
+                          {t.description && (
+                            <p className="text-xs text-muted-foreground mb-2">{t.description}</p>
+                          )}
                           <table className="w-full text-xs border-collapse">
                             <thead>
                               <tr className="text-muted-foreground">

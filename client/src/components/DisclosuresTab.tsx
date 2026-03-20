@@ -3,7 +3,9 @@
  *
  * Displays deal_disclosures for a deal and allows generating new ones from
  * disclosure_templates. Shows status badges (pending/sent/acknowledged/expired),
- * generatedHtml preview, sentAt, acknowledgedAt timestamps.
+ * generatedHtml preview, sentAt timestamps.
+ * Sprint 139: acknowledgedAt is displayed with locale-aware toLocaleString formatting
+ *   e.g. "Acknowledged Mar 20, 2026 at 2:15 PM" in text-green-700 style
  *
  * Uses: trpc.disclosures.listDisclosures, trpc.disclosures.listTemplates,
  *       trpc.disclosures.generateDisclosure
@@ -185,8 +187,20 @@ export function DisclosuresTab({ dealId }: Props) {
                       </p>
                     )}
                     {d.acknowledgedAt && (
-                      <p className="text-xs text-green-700">
-                        Acknowledged: {new Date(d.acknowledgedAt).toLocaleString()}
+                      // Sprint 139: acknowledgedAt timestamp display — locale-aware date+time format
+                      // e.g. "Acknowledged Mar 20, 2026 at 2:15 PM"
+                      <p className="text-xs font-medium text-green-700 flex items-center gap-1">
+                        <span className="text-green-600">✓</span>
+                        <span>
+                          Acknowledged{" "}
+                          {new Date(d.acknowledgedAt).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
                       </p>
                     )}
                   </div>

@@ -289,7 +289,9 @@ export const dealsRouter = router({
 
       // Sprint 137: batch-fetch last 2 scorePercent values per deal from scoring_history
       // to compute uwScoreTrend: "up" | "down" | "flat"
+      // Sprint 140: also store uwScoreValues [prev, latest] for tooltip display
       const uwScoreTrendMap: Record<number, "up" | "down" | "flat"> = {};
+      const uwScoreValuesMap: Record<number, [number, number]> = {};
       if (dealIds.length > 0) {
         const db3 = await getDb();
         const scoreRows = await db3.select({
@@ -319,6 +321,8 @@ export const dealsRouter = router({
             if (diff > 0) uwScoreTrendMap[dealId] = "up";
             else if (diff < 0) uwScoreTrendMap[dealId] = "down";
             else uwScoreTrendMap[dealId] = "flat";
+            // Sprint 140: store [prev, latest] for tooltip e.g. "72 → 85"
+            uwScoreValuesMap[dealId] = [scores[1], scores[0]];
           }
         }
       }
@@ -331,6 +335,7 @@ export const dealsRouter = router({
           uwName: d.assignedUW ? (userMap[d.assignedUW] ?? null) : null,
           uwOutcome: uwOutcomeMap[d.id] ?? null,
           uwScoreTrend: uwScoreTrendMap[d.id] ?? null,
+          uwScoreValues: uwScoreValuesMap[d.id] ?? null,
         })),
       };
     }),

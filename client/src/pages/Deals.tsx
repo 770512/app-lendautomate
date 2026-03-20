@@ -561,20 +561,54 @@ export default function Deals() {
                     </Badge>
                   )}
                   {/* Sprint 137: Score trend badge — uwScoreTrend: up (↑) / down (↓) / flat (→) */}
+                  {/* Sprint 140: Tooltip shows uwScoreValues [prev, latest] e.g. "72 → 85" */}
                   {(deal as any).uwScoreTrend === "up" && (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-green-600" title="Score trending up">
-                      <TrendingUp className="w-3 h-3" />↑
-                    </span>
+                    <TooltipProvider delayDuration={200}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-green-600 cursor-default">
+                            <TrendingUp className="w-3 h-3" />↑
+                          </span>
+                        </TooltipTrigger>
+                        {(deal as any).uwScoreValues?.length === 2 && (
+                          <TooltipContent side="top" className="text-xs">
+                            {(deal as any).uwScoreValues[0]} → {(deal as any).uwScoreValues[1]}
+                          </TooltipContent>
+                        )}
+                      </Tooltip>
+                    </TooltipProvider>
                   )}
                   {(deal as any).uwScoreTrend === "down" && (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-red-500" title="Score trending down">
-                      <TrendingDown className="w-3 h-3" />↓
-                    </span>
+                    <TooltipProvider delayDuration={200}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-red-500 cursor-default">
+                            <TrendingDown className="w-3 h-3" />↓
+                          </span>
+                        </TooltipTrigger>
+                        {(deal as any).uwScoreValues?.length === 2 && (
+                          <TooltipContent side="top" className="text-xs">
+                            {(deal as any).uwScoreValues[0]} → {(deal as any).uwScoreValues[1]}
+                          </TooltipContent>
+                        )}
+                      </Tooltip>
+                    </TooltipProvider>
                   )}
                   {(deal as any).uwScoreTrend === "flat" && (
-                    <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground" title="Score flat">
-                      <Minus className="w-3 h-3" />→
-                    </span>
+                    <TooltipProvider delayDuration={200}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <span className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground cursor-default">
+                            <Minus className="w-3 h-3" />→
+                          </span>
+                        </TooltipTrigger>
+                        {(deal as any).uwScoreValues?.length === 2 && (
+                          <TooltipContent side="top" className="text-xs">
+                            {(deal as any).uwScoreValues[0]} → {(deal as any).uwScoreValues[1]}
+                          </TooltipContent>
+                        )}
+                      </Tooltip>
+                    </TooltipProvider>
                   )}
                   {(deal as any).eligibilityStatus === "ineligible" && (user as any)?.role === "admin" && (
                     <button
