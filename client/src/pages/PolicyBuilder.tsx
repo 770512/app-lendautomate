@@ -264,6 +264,10 @@ function PolicyFormDialog({
   //   loadFromTemplate calls setTemplateLastUsed({ ...prev, [name]: Date.now() })
   //   HoverCard shows "Last used: Mar 20" via toLocaleDateString, or "Never" fallback
   const [templateLastUsed, setTemplateLastUsed] = useState<Record<string, number>>({});
+  // Sprint 162: templateUsageCount — Record<string,number> tracking how many times each template was loaded
+  //   Incremented in loadFromTemplate: (prev[name] ?? 0) + 1
+  //   HoverCard shows "(used N×)" label when count > 0; hidden when count is 0
+  const [templateUsageCount, setTemplateUsageCount] = useState<Record<string, number>>({});
   const [localTemplates, setLocalTemplates] = useState<typeof RULE_TEMPLATES>(() => RULE_TEMPLATES);
   function bumpVersion(templateName: string) {
     const updated = localTemplates.map((t) => {
@@ -336,6 +340,8 @@ function PolicyFormDialog({
     setRules(newRules);
     // Sprint 159: record last-used timestamp (Date.now()) for this template
     setTemplateLastUsed((prev) => ({ ...prev, [templateName]: Date.now() }));
+    // Sprint 162: increment usage count for this template
+    setTemplateUsageCount((prev) => ({ ...prev, [templateName]: (prev[templateName] ?? 0) + 1 }));
     toast.success(`Loaded template: ${tpl.name}`);
   }
 
@@ -469,11 +475,19 @@ function PolicyFormDialog({
                             </tbody>
                           </table>
                           {/* Sprint 159: Last used timestamp — toLocaleDateString or "Never" fallback */}
-                          <p className="text-[10px] text-muted-foreground mt-1">
-                            Last used: {templateLastUsed[t.name]
-                              ? new Date(templateLastUsed[t.name]).toLocaleDateString(undefined, { month: "short", day: "numeric" })
-                              : "Never"}
-                          </p>
+                          {/* Sprint 162: (used N×) label shown when count > 0 */}
+                          <div className="flex items-center gap-2 mt-1">
+                            <p className="text-[10px] text-muted-foreground">
+                              Last used: {templateLastUsed[t.name]
+                                ? new Date(templateLastUsed[t.name]).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+                                : "Never"}
+                            </p>
+                            {(templateUsageCount[t.name] ?? 0) > 0 && (
+                              <p className="text-[10px] text-muted-foreground">
+                                (used {templateUsageCount[t.name]}×)
+                              </p>
+                            )}
+                          </div>
                           {/* Sprint 156: Bump version footer button */}
                           <div className="mt-2 pt-2 border-t border-border flex justify-end">
                             <Button

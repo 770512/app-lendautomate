@@ -931,7 +931,7 @@ export default function Deals() {
               </DialogDescription>
             )}
           </DialogHeader>
-          {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
+          {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} loanNumber={scoreTrendDeal.loanNumber} />}
           <DialogFooter>
             <Button variant="outline" onClick={() => setScoreTrendDeal(null)}>Close</Button>
           </DialogFooter>
@@ -946,7 +946,9 @@ export default function Deals() {
 // useState("all") default; chartData is sliced based on selected range
 // Sprint 158: downloadCSV exports visible chartData (zoomed slice) as CSV (date, scorePercent)
 //   uses Blob + URL.createObjectURL anchor click pattern; Download CSV button in modal footer
-function ScoreTrendModalContent({ dealId }: { dealId: number }) {
+// Sprint 161: loanNumber prop added so CSV filename is prefixed with deal loan number
+//   e.g. LN-2024-0042-score-trend.csv for easy identification in downloads folder
+function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNumber: string }) {
   const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
@@ -989,7 +991,8 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `score-trend-deal-${dealId}.csv`;
+    // Sprint 161: prefix filename with loanNumber for easy identification
+    a.download = `${loanNumber}-score-trend.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

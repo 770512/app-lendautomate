@@ -68,8 +68,33 @@ export function DisclosuresTab({ dealId }: Props) {
   // After clicking Re-send, the button is disabled for 60 * 60 * 1000 (3600000 ms = 60 minutes)
   // Countdown shows "Re-send available in N min" while cooldown is active
   // useEffect ticker runs every 30s to clear expired cooldowns using Date.now() >= expiry
-  const [resendCooldowns, setResendCooldowns] = useState<Record<number, number>>({});
+  // Sprint 160: resendCooldowns is persisted to localStorage so cooldowns survive page reloads.
+  //   Key: 'resendCooldowns'. On init, expired entries (expiry < Date.now()) are pruned.
+  //   JSON.parse / JSON.stringify used for serialisation.
+  const LS_KEY = "resendCooldowns";
+  const [resendCooldowns, setResendCooldowns] = useState<Record<number, number>>(() => {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return {};
+      const parsed: Record<number, number> = JSON.parse(raw);
+      const now = Date.now();
+      // Prune expired entries on load
+      const pruned: Record<number, number> = {};
+      for (const key of Object.keys(parsed)) {
+        if (parsed[Number(key)] > now) {
+          pruned[Number(key)] = parsed[Number(key)];
+        }
+      }
+      return pruned;
+    } catch {
+      return {};
+    }
+  });
   const [, setTick] = useState(0);
+  // Sprint 160: persist resendCooldowns to localStorage whenever it changes
+  useEffect(() => {
+    localStorage.setItem(LS_KEY, JSON.stringify(resendCooldowns));
+  }, [resendCooldowns]);
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
