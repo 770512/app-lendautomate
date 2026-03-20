@@ -564,13 +564,35 @@ function PolicyFormDialog({
                                 {showResetHistory === t.name ? " ▲" : " ▼"}
                               </button>
                               {showResetHistory === t.name && (
-                                <ul className="mt-0.5 space-y-0.5">
-                                  {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => (
-                                    <li key={idx} className="text-[10px] text-muted-foreground">
-                                      {new Date(entry.resetAt).toLocaleDateString()} — {entry.adminName}
-                                    </li>
-                                  ))}
-                                </ul>
+                                <>
+                                  <ul className="mt-0.5 space-y-0.5">
+                                    {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => (
+                                      <li key={idx} className="text-[10px] text-muted-foreground">
+                                        {new Date(entry.resetAt).toLocaleDateString()} — {entry.adminName}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                  {/* Sprint 179: Export log button — downloads reset log as CSV (templateName,resetAt,adminName) */}
+                                  <button
+                                    type="button"
+                                    className="text-[10px] text-blue-600 hover:underline mt-0.5 block"
+                                    onClick={() => {
+                                      const log = templateResetLog.filter((e) => e.templateName === t.name);
+                                      const header = "templateName,resetAt,adminName";
+                                      const rows = log.map((e) => `"${e.templateName}",${e.resetAt},"${e.adminName}"`);
+                                      const csv = [header, ...rows].join("\n");
+                                      const blob = new Blob([csv], { type: "text/csv" });
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement("a");
+                                      a.href = url;
+                                      a.download = `${t.name}-reset-log.csv`;
+                                      a.click();
+                                      URL.revokeObjectURL(url);
+                                    }}
+                                  >
+                                    Export log
+                                  </button>
+                                </>
                               )}
                             </div>
                           )}

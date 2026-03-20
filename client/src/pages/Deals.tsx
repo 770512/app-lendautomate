@@ -952,7 +952,21 @@ export default function Deals() {
 //   Each chart row has failedRules: Array<{field, label, value, passed, hardStop}>
 //   Expandable row below chart shows failed rules per evaluation run
 function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNumber: string }) {
-  const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
+  // Sprint 178: persist zoom selector to localStorage so LO's last-used level survives page reloads
+  //   Key: 'scoreTrendZoom'; lazy initializer reads stored value; useEffect writes on change
+  const LS_ZOOM_KEY = "scoreTrendZoom";
+  const [zoom, setZoom] = React.useState<"5" | "10" | "all">(() => {
+    try {
+      const raw = localStorage.getItem(LS_ZOOM_KEY);
+      if (raw === "5" || raw === "10" || raw === "all") return raw;
+      return "all";
+    } catch {
+      return "all";
+    }
+  });
+  React.useEffect(() => {
+    localStorage.setItem(LS_ZOOM_KEY, zoom);
+  }, [zoom]);
   const [expandedRun, setExpandedRun] = React.useState<number | null>(null);
   // Sprint 172: dropThreshold — configurable minimum point drop to trigger scoreDrop alert (default 10)
   // Sprint 175: persist dropThreshold to localStorage so LO's preference survives page reloads
@@ -1127,12 +1141,29 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           <p className="text-xs text-muted-foreground">All rules passed across visible runs.</p>
         ) : (
           <div className="space-y-1">
-            {chartData.map((r: any) => (
+            {/* Sprint 180: keyboard navigation — Enter/Space toggles expand; ArrowDown/Up moves focus to next/prev row */}
+            {chartData.map((r: any, idx: number) => (
               <div key={r.run} className="border border-border rounded">
                 <button
                   type="button"
                   className="w-full flex items-center justify-between px-3 py-1.5 text-xs hover:bg-muted/50"
+                  tabIndex={0}
+                  role="button"
                   onClick={() => setExpandedRun(expandedRun === r.run ? null : r.run)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setExpandedRun(expandedRun === r.run ? null : r.run);
+                    } else if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      const next = e.currentTarget.parentElement?.parentElement?.children[idx + 1]?.querySelector("button") as HTMLButtonElement | null;
+                      next?.focus();
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const prev = e.currentTarget.parentElement?.parentElement?.children[idx - 1]?.querySelector("button") as HTMLButtonElement | null;
+                      prev?.focus();
+                    }
+                  }}
                 >
                   <span className="font-medium flex items-center gap-1">
                     Run {r.run} — {r.date}
