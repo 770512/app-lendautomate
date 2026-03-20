@@ -79,7 +79,8 @@ describe("Sprint 170 — CSV export: include run number column", () => {
   });
 
   it("A2: each CSV row includes r.run as the first value", () => {
-    const win = section(src, "Sprint 170", 600);
+    // Anchor on the Sprint 170 row comment inside downloadCSV body
+    const win = section(src, "Sprint 170: r.run is the first column", 300);
     expect(win).toMatch(/r\.run|`\$\{r\.run\}/i);
   });
 

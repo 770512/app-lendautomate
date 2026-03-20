@@ -954,6 +954,8 @@ export default function Deals() {
 function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNumber: string }) {
   const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
   const [expandedRun, setExpandedRun] = React.useState<number | null>(null);
+  // Sprint 172: dropThreshold — configurable minimum point drop to trigger scoreDrop alert (default 10)
+  const [dropThreshold, setDropThreshold] = React.useState(10);
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
@@ -969,9 +971,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
         ? (e.ruleResults as Array<{ field: string; label: string; value: unknown; passed: boolean; hardStop: boolean }>).filter((r) => !r.passed)
         : [],
       // Sprint 168: scoreDrop — true when scorePercent decreased vs previous run (i===0 is never a drop)
+      // Sprint 172: scoreDrop uses dropThreshold — only fires when delta >= threshold (default 10 points)
       scoreDrop: i === 0
         ? false
-        : (e.scorePercent ?? 0) < (_reversedEvals[i - 1].scorePercent ?? 0),
+        : (_reversedEvals[i - 1].scorePercent ?? 0) - (e.scorePercent ?? 0) >= dropThreshold,
     }));
   // Sprint 155: slice allChartData based on zoom selection
   const chartData = zoom === "all" ? allChartData : allChartData.slice(-Number(zoom));
@@ -998,15 +1001,17 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   //   Each row: date, scorePercent, failedRules (e.g. "ltv:85,creditScore:600" or "" when none)
   // Sprint 170: prepend run column before date so rows are sortable by run number
   //   Header: run,date,scorePercent,failedRules
+  // Sprint 174: append scoreDrop boolean column so downstream tools can filter drop events
+  //   Header: run,date,scorePercent,failedRules,scoreDrop
   const downloadCSV = () => {
-    const header = "run,date,scorePercent,failedRules";
+    const header = "run,date,scorePercent,failedRules,scoreDrop";
     const rows = chartData.map((r: any) => {
       // Sprint 166: serialise failedRules as "field:value" pairs joined by ";"
       const failedRulesStr = r.failedRules && r.failedRules.length > 0
         ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
         : "";
-      // Sprint 170: r.run is the first column
-      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}"`;
+      // Sprint 170: r.run is the first column; Sprint 174: r.scoreDrop is the last column
+      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop}`;
     });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -1036,6 +1041,18 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           </Button>
         ))}
         <span className="text-xs text-muted-foreground ml-auto">{evaluations.length} run{evaluations.length !== 1 ? "s" : ""}</span>
+        {/* Sprint 172: threshold input — configurable drop threshold to gate scoreDrop alerts */}
+        <span className="text-xs text-muted-foreground ml-2">Drop ≥</span>
+        <input
+          type="number"
+          min={1}
+          max={100}
+          value={dropThreshold}
+          onChange={(e) => setDropThreshold(Math.max(1, Number(e.target.value)))}
+          className="w-12 h-6 text-xs border border-border rounded px-1 text-center"
+          aria-label="Drop threshold"
+        />
+        <span className="text-xs text-muted-foreground">pts</span>
       </div>
       <ResponsiveContainer width="100%" height={220}>
         <AreaChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>

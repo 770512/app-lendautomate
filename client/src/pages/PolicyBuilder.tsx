@@ -241,6 +241,8 @@ function PolicyFormDialog({
   const isAdmin = user?.role === "admin";
   // Sprint 171: resetStatsTemplate — name of template whose stats are being reset (null = dialog closed)
   const [resetStatsTemplate, setResetStatsTemplate] = useState<string | null>(null);
+  // Sprint 173: showResetHistory — tracks which template's Reset history section is expanded
+  const [showResetHistory, setShowResetHistory] = useState<string | null>(null);
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [rules, setRules] = useState<PolicyRule[]>(initial?.rules ?? []);
@@ -301,6 +303,23 @@ function PolicyFormDialog({
   useEffect(() => {
     localStorage.setItem(LS_USAGE_KEY, JSON.stringify(templateUsageCount));
   }, [templateUsageCount]);
+  // Sprint 173: templateResetLog — audit log of each Reset stats action
+  //   Each entry: { templateName: string; resetAt: number (Date.now()); adminName: string }
+  //   Persisted to localStorage (key 'templateResetLog') so the log survives page reloads
+  const LS_RESET_LOG_KEY = "templateResetLog";
+  type ResetLogEntry = { templateName: string; resetAt: number; adminName: string };
+  const [templateResetLog, setTemplateResetLog] = useState<ResetLogEntry[]>(() => {
+    try {
+      const raw = localStorage.getItem(LS_RESET_LOG_KEY);
+      if (!raw) return [];
+      return JSON.parse(raw) as ResetLogEntry[];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem(LS_RESET_LOG_KEY, JSON.stringify(templateResetLog));
+  }, [templateResetLog]);
   const [localTemplates, setLocalTemplates] = useState<typeof RULE_TEMPLATES>(() => RULE_TEMPLATES);
   function bumpVersion(templateName: string) {
     const updated = localTemplates.map((t) => {
@@ -533,6 +552,28 @@ function PolicyFormDialog({
                               </p>
                             )}
                           </div>
+                          {/* Sprint 173: Reset history — collapsible audit log of reset actions for this template */}
+                          {isAdmin && templateResetLog.filter((e) => e.templateName === t.name).length > 0 && (
+                            <div className="mt-1">
+                              <button
+                                type="button"
+                                className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-0.5"
+                                onClick={() => setShowResetHistory(showResetHistory === t.name ? null : t.name)}
+                              >
+                                Reset history ({templateResetLog.filter((e) => e.templateName === t.name).length})
+                                {showResetHistory === t.name ? " ▲" : " ▼"}
+                              </button>
+                              {showResetHistory === t.name && (
+                                <ul className="mt-0.5 space-y-0.5">
+                                  {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => (
+                                    <li key={idx} className="text-[10px] text-muted-foreground">
+                                      {new Date(entry.resetAt).toLocaleDateString()} — {entry.adminName}
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )}
                           {/* Sprint 156: Bump version footer button */}
                           {/* Sprint 171: Reset stats button — admin-only, opens AlertDialog confirmation */}
                           <div className="mt-2 pt-2 border-t border-border flex justify-between items-center">
@@ -619,6 +660,11 @@ function PolicyFormDialog({
               // Sprint 171: clear both templateUsageCount and templateLastUsed for this template
               setTemplateUsageCount((prev) => { const next = { ...prev }; delete next[resetStatsTemplate]; return next; });
               setTemplateLastUsed((prev) => { const next = { ...prev }; delete next[resetStatsTemplate]; return next; });
+              // Sprint 173: append reset action to templateResetLog audit log
+              setTemplateResetLog((prev) => [
+                ...prev,
+                { templateName: resetStatsTemplate, resetAt: Date.now(), adminName: user?.name ?? user?.email ?? "Admin" },
+              ]);
               toast.success(`Stats reset for “${resetStatsTemplate}”`);
               setResetStatsTemplate(null);
             }}
