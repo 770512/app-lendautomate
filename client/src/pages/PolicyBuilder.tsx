@@ -559,8 +559,10 @@ function PolicyFormDialog({
                                 type="button"
                                 className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-0.5"
                                 onClick={() => setShowResetHistory(showResetHistory === t.name ? null : t.name)}
-                              >
-                                Reset history ({templateResetLog.filter((e) => e.templateName === t.name).length})
+                               >
+                                Reset history
+                                {/* Sprint 195: entry count badge — bg-muted pill showing number of reset entries */}
+                                <span className="ml-1 px-1 py-0.5 rounded bg-muted text-[9px] font-medium">{templateResetLog.filter((e) => e.templateName === t.name).length}</span>
                                 {showResetHistory === t.name ? " ▲" : " ▼"}
                               </button>
                               {showResetHistory === t.name && (

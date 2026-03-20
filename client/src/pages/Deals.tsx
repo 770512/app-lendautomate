@@ -1004,6 +1004,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   }, [dropThreshold]);
   // Sprint 186: isCopied state for copy-to-clipboard confirmation flash
   const [isCopied, setIsCopied] = React.useState(false);
+  // Sprint 194: lastExportedAt — human-readable label shown below Download/Copy buttons after export
+  const [lastExportedAt, setLastExportedAt] = React.useState<string | null>(null);
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
@@ -1071,6 +1073,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
       return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold},"${exportedAt}"`;
     });
     const csv = [header, ...rows].join("\n");
+    // Sprint 194: set human-readable label for display below buttons after download
+    setLastExportedAt(new Date().toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -1259,6 +1263,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
               navigator.clipboard.writeText(csv).then(() => {
                 setIsCopied(true);
                 setTimeout(() => setIsCopied(false), 2000);
+                // Sprint 193: success toast on clipboard API path
+                toast.success("Copied to clipboard");
+                // Sprint 194: set human-readable label for copyCSV clipboard path
+                setLastExportedAt(new Date().toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
               }).catch(() => {
                 // Sprint 187: async rejection — fall back to execCommand
                 try {
@@ -1271,6 +1279,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                   if (ok) {
                     setIsCopied(true);
                     setTimeout(() => setIsCopied(false), 2000);
+                    // Sprint 193: success toast on async execCommand fallback path
+                    toast.success("Copied to clipboard");
+                    // Sprint 194: set human-readable label for async execCommand path
+                    setLastExportedAt(new Date().toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
                   } else {
                     // Sprint 190: execCommand returned false — show error toast
                     toast.error("Copy failed — please use Download CSV instead");
@@ -1292,6 +1304,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
                 if (ok) {
                   setIsCopied(true);
                   setTimeout(() => setIsCopied(false), 2000);
+                  // Sprint 193: success toast on sync execCommand fallback path
+                  toast.success("Copied to clipboard");
+                  // Sprint 194: set human-readable label for sync execCommand path
+                  setLastExportedAt(new Date().toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
                 } else {
                   // Sprint 190: execCommand returned false — show error toast
                   toast.error("Copy failed — please use Download CSV instead");
@@ -1310,6 +1326,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           Download CSV
         </Button>
       </div>
+      {/* Sprint 194: human-readable exportedAt label below buttons — shows when last exported */}
+      {lastExportedAt && (
+        <p className="text-[10px] text-muted-foreground mt-1 text-right">Exported {lastExportedAt}</p>
+      )}
     </div>
   );
 }
