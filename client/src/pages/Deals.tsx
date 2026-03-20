@@ -1057,14 +1057,16 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   //   Header: run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold
   const downloadCSV = () => {
     const runCount = allChartData.length;
-    const header = "run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
+    // Sprint 188: prepend dealName column so exported files are self-identifying without relying on filename
+    const dealName = loanNumber;
+    const header = "dealName,run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
     const rows = chartData.map((r: any) => {
       // Sprint 166: serialise failedRules as "field:value" pairs joined by ";"
       const failedRulesStr = r.failedRules && r.failedRules.length > 0
         ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
         : "";
-      // Sprint 170: r.run is the first column; Sprint 174: r.scoreDrop; Sprint 182: runCount; Sprint 184: dropThreshold
-      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
+      // Sprint 170: r.run is first column; Sprint 174: scoreDrop; Sprint 182: runCount; Sprint 184: dropThreshold; Sprint 188: dealName
+      return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
     });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
@@ -1237,19 +1239,44 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           className="gap-1.5 text-xs"
           onClick={() => {
             // Sprint 186: copyCSV — builds same CSV string as downloadCSV and writes to clipboard
+            // Sprint 188: include dealName column (same as downloadCSV)
             const runCount = allChartData.length;
-            const header = "run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
+            const dealName = loanNumber;
+            const header = "dealName,run,date,scorePercent,failedRules,scoreDrop,runCount,dropThreshold";
             const rows = chartData.map((r: any) => {
               const failedRulesStr = r.failedRules && r.failedRules.length > 0
                 ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
                 : "";
-              return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
+              return `"${dealName}",${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount},${dropThreshold}`;
             });
             const csv = [header, ...rows].join("\n");
-            navigator.clipboard.writeText(csv).then(() => {
+            // Sprint 187: try/catch with textarea fallback for insecure contexts (HTTP / restricted iframes)
+            try {
+              navigator.clipboard.writeText(csv).then(() => {
+                setIsCopied(true);
+                setTimeout(() => setIsCopied(false), 2000);
+              }).catch(() => {
+                // Sprint 187: async rejection — fall back to execCommand
+                const ta = document.createElement("textarea");
+                ta.value = csv;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+                setIsCopied(true);
+                setTimeout(() => setIsCopied(false), 2000);
+              });
+            } catch {
+              // Sprint 187: synchronous throw (e.g. insecure context) — use textarea fallback
+              const ta = document.createElement("textarea");
+              ta.value = csv;
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand("copy");
+              document.body.removeChild(ta);
               setIsCopied(true);
               setTimeout(() => setIsCopied(false), 2000);
-            }).catch(() => {});
+            }
           }}
         >
           {isCopied ? "Copied!" : "Copy"}

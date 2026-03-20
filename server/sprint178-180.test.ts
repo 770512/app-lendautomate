@@ -73,12 +73,14 @@ describe("Sprint 179 — templateResetLog export CSV button", () => {
   });
 
   it("A3: the export creates an anchor element with a.download to trigger the CSV download", () => {
-    const win = section(policySrc, "Sprint 179", 1200);
+    // Sprint 189 added ~200 more chars between Sprint 179 anchor and a.download; use 1600 window
+    const win = section(policySrc, "Sprint 179", 1600);
     expect(win).toMatch(/a\.download|\.download\s*=/i);
   });
 
   it("B1: the exported CSV filename includes the template name", () => {
-    const win = section(policySrc, "Sprint 179", 1200);
+    // Sprint 189 added ~200 more chars; use 1700 window
+    const win = section(policySrc, "Sprint 179", 1700);
     expect(win).toMatch(/t\.name|templateName/i);
     expect(win).toMatch(/\.csv/i);
   });

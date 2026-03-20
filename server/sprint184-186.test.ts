@@ -42,7 +42,8 @@ describe("Sprint 184 — CSV export: add dropThreshold column", () => {
   });
 
   it("A3: each CSV row appends the dropThreshold value", () => {
-    const win = section(dealsSrc, "Sprint 184", 1000);
+    // Anchor on the Sprint 188 prepend comment; row template is ~800 chars after anchor — use 1200 window
+    const win = section(dealsSrc, "Sprint 188: prepend dealName", 1200);
     // Row template literal must include ${dropThreshold}
     expect(win).toMatch(/\$\{dropThreshold\}/i);
   });

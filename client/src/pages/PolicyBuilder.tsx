@@ -590,8 +590,13 @@ function PolicyFormDialog({
                                     className="text-[10px] text-blue-600 hover:underline mt-0.5 block"
                                     onClick={() => {
                                       const log = templateResetLog.filter((e) => e.templateName === t.name);
-                                      const header = "templateName,resetAt,adminName";
-                                      const rows = log.map((e) => `"${e.templateName}",${e.resetAt},"${e.adminName}"`);
+                                      // Sprint 189: include initials column using same 2-initial + overflow logic as avatar
+                                      const header = "templateName,resetAt,adminName,initials";
+                                      const rows = log.map((e) => {
+                                        const words = e.adminName.split(" ").filter(Boolean);
+                                        const initials = words.slice(0, 2).map((w: string) => w.charAt(0).toUpperCase()).join("") + (words.length > 2 ? "+" : "");
+                                        return `"${e.templateName}",${e.resetAt},"${e.adminName}","${initials}"`;
+                                      });
                                       const csv = [header, ...rows].join("\n");
                                       const blob = new Blob([csv], { type: "text/csv" });
                                       const url = URL.createObjectURL(blob);
