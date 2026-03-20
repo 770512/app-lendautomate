@@ -16,7 +16,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -122,7 +122,8 @@ export default function Deals() {
   //   ScoreTrendModalContent: trpc.uwPolicy.listEvaluations.useQuery({ dealId })
   //   Renders: <AreaChart> from recharts with scorePercent data
   // </Dialog>
-  const [scoreTrendDeal, setScoreTrendDeal] = useState<{ id: number; loanNumber: string } | null>(null);
+  // Sprint 146: scoreTrendDeal now includes borrowerName for the modal DialogDescription subtitle
+  const [scoreTrendDeal, setScoreTrendDeal] = useState<{ id: number; loanNumber: string; borrowerName: string } | null>(null);
   const [bulkPullOpen, setBulkPullOpen] = useState(false);
   const [bulkPullStage, setBulkPullStage] = useState<string>("underwriting");
   const [bulkPullType, setBulkPullType] = useState<"soft" | "hard">("soft");
@@ -581,7 +582,7 @@ export default function Deals() {
                         <TooltipTrigger asChild>
                           <span
                             className="inline-flex items-center gap-0.5 text-xs font-medium text-green-600 cursor-pointer hover:underline"
-                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "", borrowerName: `${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim() }); }}
                           >
                             <TrendingUp className="w-3 h-3" />↑
                           </span>
@@ -600,7 +601,7 @@ export default function Deals() {
                         <TooltipTrigger asChild>
                           <span
                             className="inline-flex items-center gap-0.5 text-xs font-medium text-red-500 cursor-pointer hover:underline"
-                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "", borrowerName: `${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim() }); }}
                           >
                             <TrendingDown className="w-3 h-3" />↓
                           </span>
@@ -619,7 +620,7 @@ export default function Deals() {
                         <TooltipTrigger asChild>
                           <span
                             className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground cursor-pointer hover:underline"
-                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "" }); }}
+                            onClick={(e) => { e.stopPropagation(); setScoreTrendDeal({ id: deal.id, loanNumber: deal.loanNumber ?? "", borrowerName: `${deal.borrowerFirstName ?? ""} ${deal.borrowerLastName ?? ""}`.trim() }); }}
                           >
                             <Minus className="w-3 h-3" />→
                           </span>
@@ -905,6 +906,12 @@ export default function Deals() {
               <TrendingUp className="w-5 h-5 text-teal-600" />
               Score History — {scoreTrendDeal?.loanNumber ?? "Deal"}
             </DialogTitle>
+            {/* Sprint 146: borrowerName subtitle in DialogDescription so LOs know which deal they are viewing */}
+            {scoreTrendDeal?.borrowerName && (
+              <DialogDescription className="text-sm text-muted-foreground">
+                {scoreTrendDeal.borrowerName}
+              </DialogDescription>
+            )}
           </DialogHeader>
           {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
           <DialogFooter>

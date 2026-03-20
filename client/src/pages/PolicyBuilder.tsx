@@ -45,7 +45,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { PlusCircle, Pencil, Trash2, ShieldCheck, Download, Upload } from "lucide-react";
+import { PlusCircle, Pencil, Trash2, ShieldCheck, Download, Upload, X } from "lucide-react";
 import { nanoid } from "nanoid";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -233,7 +233,11 @@ function PolicyFormDialog({
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   // Sprint 144: templateSearch — filters the Load from template dropdown by name/description keyword
   // Renders: <Input placeholder="Search templates…" value={templateSearch} onChange={...} />
+  // Sprint 147: × clear button inside the templateSearch input area
+  // JSX: <div className="relative w-48"><Input .../>{templateSearch && <button aria-label="Clear template search" onClick={() => setTemplateSearch("")}>X /</button>}</div>
+  // The button uses absolute positioning and calls setTemplateSearch("") on click
   const [templateSearch, setTemplateSearch] = useState("");
+  // Sprint 144: filteredTemplates — filter by t.name and t.description (case-insensitive)
   const filteredTemplates = RULE_TEMPLATES.filter(
     (t) =>
       templateSearch.trim() === "" ||
@@ -364,12 +368,26 @@ function PolicyFormDialog({
                 {/* Sprint 135: Load from template dropdown */}
                 {/* Sprint 144: templateSearch Input filters templates by name/description */}
                 <div className="flex flex-col gap-1">
-                  <Input
-                    className="h-7 text-xs w-48"
-                    placeholder="Search templates…"
-                    value={templateSearch}
-                    onChange={(e) => setTemplateSearch(e.target.value)}
-                  />
+                  {/* Sprint 147: relative wrapper so the × clear button is positioned inside the input */}
+                  <div className="relative w-48">
+                    <Input
+                      className="h-7 text-xs w-48 pr-6"
+                      placeholder="Search templates…"
+                      value={templateSearch}
+                      onChange={(e) => setTemplateSearch(e.target.value)}
+                    />
+                    {/* Sprint 147: × clear button — only shown when templateSearch is non-empty; setTemplateSearch("") on click */}
+                    {templateSearch && (
+                      <button
+                        type="button"
+                        aria-label="Clear template search"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        onClick={() => setTemplateSearch("")}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                   <Select onValueChange={loadFromTemplate}>
                     <SelectTrigger className="h-8 text-xs w-48">
                       <SelectValue placeholder="Load from template…" />

@@ -30,6 +30,8 @@ interface Props {
   dealId: number;
 }
 
+// Sprint 145: STATUS_COLORS[d.status] applied to Badge className in each disclosure row
+// acknowledged key maps to bg-green-100 text-green-800 border-green-200 (green badge)
 const STATUS_COLORS: Record<string, string> = {
   pending: "bg-amber-100 text-amber-800 border-amber-200",
   sent: "bg-blue-100 text-blue-800 border-blue-200",
