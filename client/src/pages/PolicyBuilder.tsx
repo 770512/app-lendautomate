@@ -752,8 +752,10 @@ function PolicyFormDialog({
               if (!clearAllLogTemplate) return;
               // Sprint 198: filter out all entries for this template from templateResetLog
               setTemplateResetLog((prev) => prev.filter((e) => e.templateName !== clearAllLogTemplate));
+              // Sprint 200: auto-collapse the now-empty Reset history section
+              setShowResetHistory(null);
               setClearAllLogTemplate(null);
-              toast.success(`Reset history cleared for “${clearAllLogTemplate}”`);
+              toast.success(`Reset history cleared for "${clearAllLogTemplate}"`);
             }}
           >
             Clear all

@@ -1090,7 +1090,9 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
     const a = document.createElement("a");
     a.href = url;
     // Sprint 161: prefix filename with loanNumber for easy identification
-    a.download = `${loanNumber}-score-trend.csv`;
+    // Sprint 201: append export date to filename so downloaded files are self-dating
+    const exportDateStr = exportedAt.slice(0, 10);
+    a.download = `${loanNumber}-score-trend-${exportDateStr}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1260,6 +1262,8 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
             // Sprint 191: include exportedAt column (same as downloadCSV)
             // Sprint 197: set isCopying=true to disable button while in-flight
             setIsCopying(true);
+            // Sprint 199: safety-net timeout — reset isCopying after 5s if clipboard API hangs without resolving
+            setTimeout(() => setIsCopying(false), 5000);
             const runCount = allChartData.length;
             const dealName = loanNumber;
             const exportedAt = new Date().toISOString();
