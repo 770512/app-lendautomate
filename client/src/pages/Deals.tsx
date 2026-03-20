@@ -967,7 +967,24 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   React.useEffect(() => {
     localStorage.setItem(LS_ZOOM_KEY, zoom);
   }, [zoom]);
-  const [expandedRun, setExpandedRun] = React.useState<number | null>(null);
+  // Sprint 181: persist expandedRun to sessionStorage (key scoreTrendExpandedRun) so it survives tab refresh
+  const [expandedRun, setExpandedRun] = React.useState<number | null>(() => {
+    try {
+      const stored = sessionStorage.getItem("scoreTrendExpandedRun");
+      if (stored === null || stored === "") return null;
+      const parsed = parseInt(stored, 10);
+      return isNaN(parsed) ? null : parsed;
+    } catch { return null; }
+  });
+  React.useEffect(() => {
+    try {
+      if (expandedRun === null) {
+        sessionStorage.removeItem("scoreTrendExpandedRun");
+      } else {
+        sessionStorage.setItem("scoreTrendExpandedRun", String(expandedRun));
+      }
+    } catch { /* ignore */ }
+  }, [expandedRun]);
   // Sprint 172: dropThreshold — configurable minimum point drop to trigger scoreDrop alert (default 10)
   // Sprint 175: persist dropThreshold to localStorage so LO's preference survives page reloads
   //   Key: 'scoreTrendDropThreshold'; lazy initializer reads stored value; useEffect writes on change
@@ -1032,15 +1049,18 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
   //   Header: run,date,scorePercent,failedRules
   // Sprint 174: append scoreDrop boolean column so downstream tools can filter drop events
   //   Header: run,date,scorePercent,failedRules,scoreDrop
+  // Sprint 182: append runCount column — total evaluation runs at export time (allChartData.length)
+  //   Header: run,date,scorePercent,failedRules,scoreDrop,runCount
   const downloadCSV = () => {
-    const header = "run,date,scorePercent,failedRules,scoreDrop";
+    const runCount = allChartData.length;
+    const header = "run,date,scorePercent,failedRules,scoreDrop,runCount";
     const rows = chartData.map((r: any) => {
       // Sprint 166: serialise failedRules as "field:value" pairs joined by ";"
       const failedRulesStr = r.failedRules && r.failedRules.length > 0
         ? r.failedRules.map((fr: any) => `${fr.field}:${fr.value}`).join(";")
         : "";
-      // Sprint 170: r.run is the first column; Sprint 174: r.scoreDrop is the last column
-      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop}`;
+      // Sprint 170: r.run is the first column; Sprint 174: r.scoreDrop; Sprint 182: ${runCount} last
+      return `${r.run},${r.date},${r.scorePercent},"${failedRulesStr}",${r.scoreDrop},${runCount}`;
     });
     const csv = [header, ...rows].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });

@@ -565,12 +565,23 @@ function PolicyFormDialog({
                               </button>
                               {showResetHistory === t.name && (
                                 <>
+                                  {/* Sprint 183: avatar initials — circular badge with admin's initials for scannability */}
                                   <ul className="mt-0.5 space-y-0.5">
-                                    {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => (
-                                      <li key={idx} className="text-[10px] text-muted-foreground">
-                                        {new Date(entry.resetAt).toLocaleDateString()} — {entry.adminName}
-                                      </li>
-                                    ))}
+                                    {templateResetLog.filter((e) => e.templateName === t.name).map((entry, idx) => {
+                                      const initials = entry.adminName
+                                        .split(" ")
+                                        .map((w: string) => w.charAt(0).toUpperCase())
+                                        .slice(0, 2)
+                                        .join("");
+                                      return (
+                                        <li key={idx} className="text-[10px] text-muted-foreground flex items-center gap-1">
+                                          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-primary/20 text-primary font-semibold text-[8px] shrink-0">
+                                            {initials}
+                                          </span>
+                                          {new Date(entry.resetAt).toLocaleDateString()} — {entry.adminName}
+                                        </li>
+                                      );
+                                    })}
                                   </ul>
                                   {/* Sprint 179: Export log button — downloads reset log as CSV (templateName,resetAt,adminName) */}
                                   <button
