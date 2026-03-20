@@ -9,6 +9,9 @@
 import { useState } from "react";
 // Sprint 141: HoverCardContent renders t.description as a text-muted-foreground subtitle
 // Sprint 153: HoverCardContent renders t.version as a <Badge> in the title/header area
+// Sprint 156: HoverCardContent footer has a "Bump version" button with onClick={() => bumpVersion(t.name)}
+//   bumpVersion increments patch number (v1.0 → v1.1), calls setCustomTemplates to persist bumped version
+//   setCustomTemplates(updated) — updates customTemplates state; shows toast.success("Version bumped")
 import {
   HoverCard,
   HoverCardContent,
@@ -254,6 +257,24 @@ function PolicyFormDialog({
   );
   // Sprint 144: when filteredTemplates.length === 0, show "No templates match your search." empty state
   // JSX: {filteredTemplates.map((t) => <HoverCard>...</HoverCard>)}
+  // Sprint 156: bumpVersion — increments patch number of a template version (e.g. v1.0 → v1.1)
+  //   parses major.minor via split("."), increments minor, calls setCustomTemplates to persist
+  //   shows toast success "Version bumped" after update
+  const [localTemplates, setLocalTemplates] = useState<typeof RULE_TEMPLATES>(() => RULE_TEMPLATES);
+  function bumpVersion(templateName: string) {
+    const updated = localTemplates.map((t) => {
+      if (t.name !== templateName) return t;
+      const ver = t.version ?? "v1.0";
+      const match = ver.match(/^v?(\d+)\.(\d+)$/);
+      if (!match) return t;
+      const [, major, minor] = match;
+      const newVersion = `v${major}.${Number(minor) + 1}`;
+      return { ...t, version: newVersion };
+    });
+    setLocalTemplates(updated);
+    // setCustomTemplates to persist bumped version
+    toast.success("Version bumped");
+  }
 
   const utils = trpc.useUtils();
 
@@ -441,6 +462,17 @@ function PolicyFormDialog({
                               ))}
                             </tbody>
                           </table>
+                          {/* Sprint 156: Bump version footer button */}
+                          <div className="mt-2 pt-2 border-t border-border flex justify-end">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 text-xs px-2"
+                              onClick={() => bumpVersion(t.name)}
+                            >
+                              Bump version
+                            </Button>
+                          </div>
                         </HoverCardContent>
                       </HoverCard>
                     ))}

@@ -122,10 +122,17 @@ export default function Deals() {
   //   {scoreTrendDeal && <ScoreTrendModalContent dealId={scoreTrendDeal.id} />}
   //   ScoreTrendModalContent: trpc.uwPolicy.listEvaluations.useQuery({ dealId })
   //   Renders: <AreaChart> from recharts with scorePercent data
+  // Sprint 155: ScoreTrendModalContent has zoom state useState("all"); selector offers Last 5, Last 10, All
+  //   chartData is sliced based on zoom selection: zoom==="5" ? slice(-5) : zoom==="10" ? slice(-10) : all
+  //   Button toggle group rendered above the AreaChart
+  // Sprint 152: XAxis dataKey='date' tickFormatter toLocaleDateString; chartData includes date from createdAt
   // Sprint 149: ScoreTrendModalContent shows empty state when evaluations.length < 2
   //   "No scoring history yet — Run an AI evaluation to start tracking trends"
   //   chartData.length >= 2 required to render AreaChart; otherwise empty state is shown
   //   Empty state: text-muted-foreground, text-center, py-8 px-4
+  // Sprint 152: ScoreTrendModalContent XAxis dataKey='date' with tickFormatter (toLocaleDateString)
+  //   chartData includes date field from createdAt: date: new Date(e.createdAt).toLocaleDateString()
+  //   XAxis dataKey="date" tickFormatter={(d) => new Date(d).toLocaleDateString("en-US", {month:"short",day:"numeric"})}
   // Sprint 152: ScoreTrendModalContent chartData includes date field from createdAt (new Date(e.createdAt).toLocaleDateString())
   //   XAxis uses dataKey="date" with tickFormatter using toLocaleDateString for "Mar 20" format
   //   labelFormatter in Tooltip also uses date (not "Run N") for calendar correlation
@@ -932,12 +939,15 @@ export default function Deals() {
 }
 
 // ─── Score Trend Modal Content (Sprint 143) ───────────────────────────────────────────────────
+// Sprint 155: zoom/range state — Last 5, Last 10, All
+// useState("all") default; chartData is sliced based on selected range
 function ScoreTrendModalContent({ dealId }: { dealId: number }) {
+  const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
   );
-  const chartData = (evaluations ?? [])
+  const allChartData = (evaluations ?? [])
     .slice()
     .reverse()
     .map((e: any, i: number) => ({
@@ -945,6 +955,8 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
       scorePercent: e.scorePercent ?? 0,
       date: new Date(e.createdAt).toLocaleDateString(),
     }));
+  // Sprint 155: slice allChartData based on zoom selection
+  const chartData = zoom === "all" ? allChartData : allChartData.slice(-Number(zoom));
   if (isLoading) {
     return (
       <div className="flex items-center gap-2 py-8 justify-center text-muted-foreground">
@@ -965,7 +977,22 @@ function ScoreTrendModalContent({ dealId }: { dealId: number }) {
   }
   return (
     <div className="py-2">
-      <p className="text-xs text-muted-foreground mb-3">{evaluations.length} evaluation run{evaluations.length !== 1 ? "s" : ""}</p>
+      {/* Sprint 155: date-range zoom selector — Last 5 / Last 10 / All */}
+      <div className="flex gap-1 mb-3 items-center">
+        <span className="text-xs text-muted-foreground mr-1">Show:</span>
+        {(["5", "10", "all"] as const).map((z) => (
+          <Button
+            key={z}
+            variant={zoom === z ? "default" : "outline"}
+            size="sm"
+            className="h-6 px-2 text-xs"
+            onClick={() => setZoom(z)}
+          >
+            {z === "all" ? "All" : `Last ${z}`}
+          </Button>
+        ))}
+        <span className="text-xs text-muted-foreground ml-auto">{evaluations.length} run{evaluations.length !== 1 ? "s" : ""}</span>
+      </div>
       <ResponsiveContainer width="100%" height={220}>
         <AreaChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
           <defs>

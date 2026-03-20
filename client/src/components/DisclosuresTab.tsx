@@ -12,6 +12,7 @@
  * Sprint 151: listDisclosures returns resendCount per row; Re-send button disabled when resendCount >= 3
  *   shows "Max re-sends reached" tooltip when cap is hit.
  * Sprint 148: Re-send button uses amber color (border-amber-300 text-amber-700) to visually distinguish from Send
+ * Sprint 154: Re-send button shows (N/3) counter inline — e.g. (0/3), (1/3), (2/3) — text-xs text-muted-foreground opacity-70
  * Re-send onClick: sendMutation.mutate({ disclosureId: d.id, origin: window.location.origin })
  * Re-send shown when: d.status === "sent" && !d.acknowledgedAt && isStale(d.sentAt)
  * isStale: Date.now() - sentAt > 48 * 60 * 60 * 1000 (48 hours in ms)
@@ -251,6 +252,12 @@ export function DisclosuresTab({ dealId }: Props) {
                           <RefreshCw className="w-3.5 h-3.5" />
                         )}
                         {(d.resendCount ?? 0) >= 3 ? "Max re-sends reached" : "Re-send"}
+                        {/* Sprint 154: (N/3) counter — shows resendCount out of 3 cap */}
+                        {(d.resendCount ?? 0) < 3 && (
+                          <span className="text-xs text-muted-foreground opacity-70 ml-0.5">
+                            ({d.resendCount ?? 0}/3)
+                          </span>
+                        )}
                       </Button>
                     )}
                     {/* Sent badge when sentAt is present */}
