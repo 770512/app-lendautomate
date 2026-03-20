@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Plus, Search, LayoutGrid, List, DollarSign, Clock, TrendingUp, TrendingDown, Minus,
   Building2, User, ChevronRight, Loader2, Download, ShieldCheck, ShieldX, ShieldAlert, Sparkles,
-  Activity, Users2, CreditCard, CheckCircle2, UserCheck,
+  Activity, Users2, CreditCard, CheckCircle2, UserCheck, ChevronDown, ChevronUp,
 } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -948,8 +948,12 @@ export default function Deals() {
 //   uses Blob + URL.createObjectURL anchor click pattern; Download CSV button in modal footer
 // Sprint 161: loanNumber prop added so CSV filename is prefixed with deal loan number
 //   e.g. LN-2024-0042-score-trend.csv for easy identification in downloads folder
+// Sprint 165: allChartData includes failedRules (filtered from ruleResults where passed===false)
+//   Each chart row has failedRules: Array<{field, label, value, passed, hardStop}>
+//   Expandable row below chart shows failed rules per evaluation run
 function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNumber: string }) {
   const [zoom, setZoom] = React.useState<"5" | "10" | "all">("all");
+  const [expandedRun, setExpandedRun] = React.useState<number | null>(null);
   const { data: evaluations, isLoading } = trpc.uwPolicy.listEvaluations.useQuery(
     { dealId },
     { enabled: dealId > 0 }
@@ -961,6 +965,10 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
       run: i + 1,
       scorePercent: e.scorePercent ?? 0,
       date: new Date(e.createdAt).toLocaleDateString(),
+      // Sprint 165: include failedRules from ruleResults for evaluation notes
+      failedRules: Array.isArray(e.ruleResults)
+        ? (e.ruleResults as Array<{ field: string; label: string; value: unknown; passed: boolean; hardStop: boolean }>).filter((r) => !r.passed)
+        : [],
     }));
   // Sprint 155: slice allChartData based on zoom selection
   const chartData = zoom === "all" ? allChartData : allChartData.slice(-Number(zoom));
@@ -1053,6 +1061,55 @@ function ScoreTrendModalContent({ dealId, loanNumber }: { dealId: number; loanNu
           />
         </AreaChart>
       </ResponsiveContainer>
+      {/* Sprint 165: Evaluation notes — expandable rows showing failedRules per run */}
+      <div className="mt-4 border-t border-border pt-3">
+        <p className="text-xs font-medium text-muted-foreground mb-2">Evaluation Notes</p>
+        {chartData.every((r: any) => r.failedRules.length === 0) ? (
+          <p className="text-xs text-muted-foreground">All rules passed across visible runs.</p>
+        ) : (
+          <div className="space-y-1">
+            {chartData.map((r: any) => (
+              <div key={r.run} className="border border-border rounded">
+                <button
+                  type="button"
+                  className="w-full flex items-center justify-between px-3 py-1.5 text-xs hover:bg-muted/50"
+                  onClick={() => setExpandedRun(expandedRun === r.run ? null : r.run)}
+                >
+                  <span className="font-medium">Run {r.run} — {r.date}</span>
+                  <span className="flex items-center gap-1 text-muted-foreground">
+                    {r.failedRules.length > 0
+                      ? <span className="text-destructive">{r.failedRules.length} failed rule{r.failedRules.length !== 1 ? "s" : ""}</span>
+                      : <span className="text-emerald-600">All passed</span>}
+                    {expandedRun === r.run ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                  </span>
+                </button>
+                {expandedRun === r.run && r.failedRules.length > 0 && (
+                  <div className="px-3 pb-2">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="text-muted-foreground">
+                          <th className="text-left py-0.5 pr-2">Field</th>
+                          <th className="text-left py-0.5 pr-2">Label</th>
+                          <th className="text-left py-0.5">Value</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {r.failedRules.map((fr: any, fi: number) => (
+                          <tr key={fi} className="border-t border-border">
+                            <td className="py-0.5 pr-2 font-medium">{fr.field}</td>
+                            <td className="py-0.5 pr-2 text-muted-foreground">{fr.label || fr.field}</td>
+                            <td className="py-0.5">{String(fr.value)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       {/* Sprint 158: Download CSV button in modal footer */}
       <div className="flex justify-end mt-3">
         <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={downloadCSV}>

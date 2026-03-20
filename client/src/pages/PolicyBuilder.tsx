@@ -6,7 +6,7 @@
  * Policy list renders: policy.name, policy.isActive (active/inactive badge), policy.rules[]
  * Calls: trpc.uwPolicy.listPolicies, createPolicy, updatePolicy, deletePolicy
  */
-import { useState } from "react";
+import { useState, useEffect } from "react";
 // Sprint 141: HoverCardContent renders t.description as a text-muted-foreground subtitle
 // Sprint 153: HoverCardContent renders t.version as a <Badge> in the title/header area
 // Sprint 156: HoverCardContent footer has a "Bump version" button with onClick={() => bumpVersion(t.name)}
@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { PlusCircle, Pencil, Trash2, ShieldCheck, Download, Upload, X } from "lucide-react";
+import { PlusCircle, Pencil, Trash2, ShieldCheck, Download, Upload, X, Star } from "lucide-react";
 import { nanoid } from "nanoid";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -267,7 +267,21 @@ function PolicyFormDialog({
   // Sprint 162: templateUsageCount — Record<string,number> tracking how many times each template was loaded
   //   Incremented in loadFromTemplate: (prev[name] ?? 0) + 1
   //   HoverCard shows "(used N×)" label when count > 0; hidden when count is 0
-  const [templateUsageCount, setTemplateUsageCount] = useState<Record<string, number>>({});
+  // Sprint 163: templateUsageCount is persisted to localStorage (key 'templateUsageCount')
+  //   Lazy initializer reads stored JSON on mount; useEffect writes on every change
+  const LS_USAGE_KEY = "templateUsageCount";
+  const [templateUsageCount, setTemplateUsageCount] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(LS_USAGE_KEY);
+      if (!raw) return {};
+      return JSON.parse(raw) as Record<string, number>;
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    localStorage.setItem(LS_USAGE_KEY, JSON.stringify(templateUsageCount));
+  }, [templateUsageCount]);
   const [localTemplates, setLocalTemplates] = useState<typeof RULE_TEMPLATES>(() => RULE_TEMPLATES);
   function bumpVersion(templateName: string) {
     const updated = localTemplates.map((t) => {
@@ -439,17 +453,28 @@ function PolicyFormDialog({
                       {filteredTemplates.length === 0 && (
                         <div className="px-3 py-2 text-xs text-muted-foreground">No templates match your search.</div>
                       )}
-                      {filteredTemplates.map((t) => (
+                      {/* Sprint 164: identify the template with the highest usage count (maxUsage) */}
+                      {(() => {
+                        const maxUsage = Math.max(0, ...filteredTemplates.map((t) => templateUsageCount[t.name] ?? 0));
+                        return filteredTemplates.map((t) => {
+                          const isMostUsed = maxUsage > 0 && (templateUsageCount[t.name] ?? 0) === maxUsage;
+                          return (
                       <HoverCard key={t.name} openDelay={200} closeDelay={100}>
                         <HoverCardTrigger asChild>
                           <SelectItem value={t.name}>{t.name}</SelectItem>
                         </HoverCardTrigger>
                         <HoverCardContent side="right" align="start" className="w-80 p-3">
                           {/* Sprint 153: version badge in HoverCard title/header area */}
+                          {/* Sprint 164: Most used badge for the template with highest templateUsageCount */}
                           <div className="flex items-center gap-2 mb-1">
                             <p className="text-xs font-semibold">{t.name} — Rule Preview</p>
                             {t.version && (
                               <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{t.version}</Badge>
+                            )}
+                            {isMostUsed && (
+                              <Badge className="text-[10px] px-1.5 py-0 bg-amber-100 text-amber-700 border-amber-200 gap-0.5">
+                                <Star className="w-2.5 h-2.5" /> Most used
+                              </Badge>
                             )}
                           </div>
                           {/* Sprint 141: description subtitle — muted text below the title */}
@@ -501,7 +526,9 @@ function PolicyFormDialog({
                           </div>
                         </HoverCardContent>
                       </HoverCard>
-                    ))}
+                          );
+                        });
+                      })()}
                   </SelectContent>
                   </Select>
                 </div>
