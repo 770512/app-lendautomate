@@ -3,7 +3,7 @@
  * Sprints 234-243
  */
 import { z } from "zod";
-import { eq, desc, asc } from "drizzle-orm";
+import { eq, desc, asc, sql } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -604,6 +604,87 @@ export const escrowRouter = router({
       .orderBy(desc(escrowDigestLog.sentAt))
       .limit(20);
   }),
+
+  // Sprint 418: retryDigestEmail — re-send a failed digest and insert a new log row
+  // Sprint 419: increments retryCount on the original failed log row
+  // Sprint 420: links new log row to original via retriedFromId
+  // Sprint 421: guarded — only allows retry when original status is "failed"
+  // Sprint 422: registered in escrowRouter
+  retryDigestEmail: protectedProcedure
+    .input(z.object({ logId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+
+      // Sprint 421: fetch the original log row and guard against non-failed rows
+      const originalLogs = await db
+        .select()
+        .from(escrowDigestLog)
+        .where(eq(escrowDigestLog.id, input.logId))
+        .limit(1);
+      const originalLog = originalLogs[0];
+      if (!originalLog) throw new Error("Log row not found");
+      if (originalLog.status !== "failed") {
+        throw new Error("Only failed digest log rows can be retried");
+      }
+
+      // Fetch prefs to get recipientEmail
+      const prefs = await db
+        .select()
+        .from(escrowDigestPrefs)
+        .where(eq(escrowDigestPrefs.tenantId, tenantId))
+        .limit(1);
+      if (!prefs[0]) throw new Error("Digest preferences not configured");
+      const { recipientEmail, digestDays } = prefs[0];
+      const html = await buildDigestHtml(tenantId, digestDays, db);
+
+      // Re-send via Resend
+      const resendKey = process.env.RESEND_API_KEY ?? "";
+      let resendMessageId: string | null = null;
+      let sendStatus = "sent";
+      let sendError: string | null = null;
+      if (resendKey) {
+        try {
+          const resendRes = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${resendKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              from: "noreply@lendautomate.com",
+              to: [recipientEmail],
+              subject: `Escrow Digest (Retry) — digest resend`,
+              html,
+            }),
+          });
+          const resendJson = await resendRes.json().catch(() => ({})) as Record<string, unknown>;
+          resendMessageId = (resendJson.id as string) ?? null;
+        } catch (err: unknown) {
+          sendStatus = "failed";
+          sendError = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      // Sprint 419: increment retryCount on the original failed log row
+      await db
+        .update(escrowDigestLog)
+        .set({ retryCount: sql`${escrowDigestLog.retryCount} + 1` })
+        .where(eq(escrowDigestLog.id, input.logId));
+
+      // Sprint 420: insert new log row linked to original via retriedFromId
+      await db.insert(escrowDigestLog).values({
+        tenantId,
+        sentAt: new Date(),
+        resendMessageId: resendMessageId ?? undefined,
+        status: sendStatus,
+        errorMessage: sendError ?? undefined,
+        retriedFromId: input.logId,
+      });
+
+      return { retried: true, status: sendStatus };
+    }),
 });
 
 // --- buildDigestHtml helper (Sprints 349-351) ---

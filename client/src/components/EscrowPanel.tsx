@@ -37,7 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
-import { AlertTriangle, Plus, DollarSign, ArrowUpCircle, ArrowDownCircle, Settings2 } from "lucide-react";
+import { AlertTriangle, Plus, DollarSign, ArrowUpCircle, ArrowDownCircle, Settings2, Loader2 } from "lucide-react";
 
 // ─── Sprint 244: EscrowPanel ──────────────────────────────────────────────────
 export function EscrowPanel({ loanId }: { loanId: number }) {
@@ -640,6 +640,12 @@ function DigestPrefsPanel() {
   // Sprint 382: fetch digest delivery logs via trpc.escrow.listDigestLogs
   const { data: digestLogs = [] } = trpc.escrow.listDigestLogs.useQuery();
 
+  // Sprint 424: retryDigestEmail mutation — retry a failed digest send
+  const digestUtils = trpc.useUtils();
+  const retryMutation = trpc.escrow.retryDigestEmail.useMutation({
+    onSuccess: () => digestUtils.escrow.listDigestLogs.invalidate(),
+  });
+
   function handlePreview() {
     // Sprint 354: trigger preview fetch and open dialog
     refetchPreview();
@@ -791,6 +797,25 @@ function DigestPrefsPanel() {
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground font-mono truncate max-w-[180px]">
                     {log.resendMessageId ?? "—"}
+                  </TableCell>
+                  {/* Sprint 423: Retry button — only shown for failed rows */}
+                  <TableCell>
+                    {log.status === "failed" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-6 text-xs px-2"
+                        disabled={retryMutation.isPending}
+                        onClick={() => retryMutation.mutate({ logId: log.id })}
+                      >
+                        {/* Sprint 425: loading state while mutation is in-flight */}
+                        {retryMutation.isPending ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          "Retry"
+                        )}
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

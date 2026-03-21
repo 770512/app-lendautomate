@@ -4847,6 +4847,10 @@ export const escrowDigestLog = mysqlTable("escrow_digest_log", {
   // Sprint 386: webhook confirmation columns
   deliveredAt: timestamp("deliveredAt"),
   confirmedStatus: varchar("confirmedStatus", { length: 32 }),
+  // Sprint 416: retryCount — number of retry attempts made for this log row
+  retryCount: int("retryCount").default(0).notNull(),
+  // Sprint 417: retriedFromId — FK to the original failed log row (nullable)
+  retriedFromId: int("retriedFromId"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 export type EscrowDigestLog = typeof escrowDigestLog.$inferSelect;
