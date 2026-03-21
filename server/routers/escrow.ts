@@ -13,6 +13,7 @@ import {
   escrowSchedule,
   escrowScheduleLog,
   escrowDigestPrefs,
+  escrowDigestLog,
 } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
 import { ENV } from "../_core/env";
@@ -528,22 +529,43 @@ export const escrowRouter = router({
       };
     });
     // Sprint 320: send via RESEND_API_KEY
+    // Sprint 378: insert a row into escrowDigestLog after each send attempt
+    // Sprint 379: capture Resend response id and store in resendMessageId
     const resendKey = process.env.RESEND_API_KEY ?? "";
+    let resendMessageId: string | null = null;
+    let sendStatus = "sent";
+    let sendError: string | null = null;
     if (resendKey) {
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: "noreply@lendautomate.com",
-          to: [recipientEmail],
-          subject: `Escrow Digest — ${upcoming.length} disbursement(s) due in ${digestDays} days`,
-          html,
-        }),
-      });
+      try {
+        const resendRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: "noreply@lendautomate.com",
+            to: [recipientEmail],
+            subject: `Escrow Digest — ${upcoming.length} disbursement(s) due in ${digestDays} days`,
+            html,
+          }),
+        });
+        // Sprint 379: extract Resend message id from response
+        const resendJson = await resendRes.json().catch(() => ({})) as Record<string, unknown>;
+        resendMessageId = (resendJson.id as string) ?? null;
+      } catch (err: unknown) {
+        sendStatus = "failed";
+        sendError = err instanceof Error ? err.message : String(err);
+      }
     }
+    // Sprint 378: insert log row for this send attempt
+    await db.insert(escrowDigestLog).values({
+      tenantId,
+      sentAt: new Date(),
+      resendMessageId: resendMessageId ?? undefined,
+      status: sendStatus,
+      errorMessage: sendError ?? undefined,
+    });
     // Sprint 320: update lastSentAt on success
     await db
       .update(escrowDigestPrefs)
@@ -567,6 +589,19 @@ export const escrowRouter = router({
     // Sprint 353: build and return html without calling Resend
     const html = await buildDigestHtml(tenantId, digestDays, db);
     return { html };
+  }),
+
+  // Sprint 380: listDigestLogs — returns last 20 digest send log rows for the tenant
+  listDigestLogs: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId!;
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    return db
+      .select()
+      .from(escrowDigestLog)
+      .where(eq(escrowDigestLog.tenantId, tenantId))
+      .orderBy(desc(escrowDigestLog.sentAt))
+      .limit(20);
   }),
 });
 

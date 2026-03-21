@@ -4828,6 +4828,20 @@ export const escrowDigestPrefs = mysqlTable("escrow_digest_prefs", {
 export type EscrowDigestPrefs = typeof escrowDigestPrefs.$inferSelect;
 export type InsertEscrowDigestPrefs = typeof escrowDigestPrefs.$inferInsert;
 
+// ─── Sprint 376: escrowDigestLog table ─────────────────────────────────────
+// Sprint 376: escrowDigestLog — tracks each digest send attempt per tenant.
+// Sprint 377: columns: id, tenantId, sentAt, resendMessageId, status, errorMessage.
+export const escrowDigestLog = mysqlTable("escrow_digest_log", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+  resendMessageId: varchar("resendMessageId", { length: 255 }),
+  status: varchar("status", { length: 32 }).notNull().default("sent"),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+export type EscrowDigestLog = typeof escrowDigestLog.$inferSelect;
+export type InsertEscrowDigestLog = typeof escrowDigestLog.$inferInsert;
 
 // --- Sprint 336: qbCacheRefreshSchedule --- per-tenant nightly refresh scheduler config
 export const qbCacheRefreshSchedule = mysqlTable('qb_cache_refresh_schedule', {

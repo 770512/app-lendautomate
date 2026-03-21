@@ -28,6 +28,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 import { AlertTriangle, Plus, DollarSign, ArrowUpCircle, ArrowDownCircle, Settings2 } from "lucide-react";
 
@@ -594,6 +602,7 @@ function CreateEscrowDialog({
 // Sprint 325: shows a badge with the count of upcoming disbursements.
 // Sprint 354: wires trpc.escrow.getDigestPreview and shows a Preview button.
 // Sprint 355: opens a Dialog showing the preview HTML on Preview click.
+// Sprint 381: DigestPrefsPanel includes a Delivery History section showing per-send delivery status.
 function DigestPrefsPanel() {
   const { data: prefs } = trpc.escrow.getDigestPrefs.useQuery();
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -627,6 +636,9 @@ function DigestPrefsPanel() {
     undefined,
     { enabled: false }
   );
+
+  // Sprint 382: fetch digest delivery logs via trpc.escrow.listDigestLogs
+  const { data: digestLogs = [] } = trpc.escrow.listDigestLogs.useQuery();
 
   function handlePreview() {
     // Sprint 354: trigger preview fetch and open dialog
@@ -726,6 +738,43 @@ function DigestPrefsPanel() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Sprint 383: Delivery History table — shows sentAt, status, resendMessageId per send */}
+      <div className="pt-3 space-y-2">
+        <p className="text-xs font-medium">Delivery History</p>
+        {/* Sprint 385: empty state when no logs exist */}
+        {digestLogs.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No delivery history yet.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Sent At</TableHead>
+                <TableHead className="text-xs">Status</TableHead>
+                <TableHead className="text-xs">Message ID</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {digestLogs.map((log) => (
+                <TableRow key={log.id}>
+                  <TableCell className="text-xs">
+                    {new Date(log.sentAt).toLocaleString()}
+                  </TableCell>
+                  {/* Sprint 384: Badge — green for sent, red for failed */}
+                  <TableCell>
+                    <Badge variant={log.status === "sent" ? "default" : "destructive"} className="text-xs">
+                      {log.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground font-mono truncate max-w-[180px]">
+                    {log.resendMessageId ?? "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
     </div>
   );
 }

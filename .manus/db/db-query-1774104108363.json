@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `escrow_digest_log` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `tenantId` int NOT NULL,\n  `sentAt` timestamp NOT NULL DEFAULT (now()),\n  `resendMessageId` varchar(255),\n  `status` varchar(32) NOT NULL DEFAULT 'sent',\n  `errorMessage` text,\n  `createdAt` timestamp NOT NULL DEFAULT (now()),\n  CONSTRAINT `escrow_digest_log_id` PRIMARY KEY(`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE IF NOT EXISTS `escrow_digest_log` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `tenantId` int NOT NULL,\n  `sentAt` timestamp NOT NULL DEFAULT (now()),\n  `resendMessageId` varchar(255),\n  `status` varchar(32) NOT NULL DEFAULT 'sent',\n  `errorMessage` text,\n  `createdAt` timestamp NOT NULL DEFAULT (now()),\n  CONSTRAINT `escrow_digest_log_id` PRIMARY KEY(`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1736
+}

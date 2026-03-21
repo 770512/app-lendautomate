@@ -438,8 +438,8 @@ describe("Sprint 249: EscrowPanel disbursement list with mark-paid", () => {
     expect(win).toMatch(/disbursement|Disbursement/i);
   });
   it("B1 — mark paid button calls trpc.escrow.markDisbursementPaid", () => {
-    // Sprint 249 first occurrence is in file header; markDisbursementPaid is ~6229 chars after anchor
-    const win = section(escrowPanelSrc, "Sprint 249", 0, 6400);
+    // Sprint 249 first occurrence is in file header; markDisbursementPaid is ~6458 chars after anchor
+    const win = section(escrowPanelSrc, "Sprint 249", 0, 6600);
     expect(win).toMatch(/trpc\.escrow\.markDisbursementPaid|escrow\.markDisbursementPaid/);
   });
 });
