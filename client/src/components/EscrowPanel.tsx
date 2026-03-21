@@ -592,6 +592,8 @@ function CreateEscrowDialog({
 // Sprint 323: rendered inside EscrowPanel as a "Digest Settings" section.
 // Sprint 324: includes a "Send Digest Now" button calling trpc.escrow.sendDigestEmail.
 // Sprint 325: shows a badge with the count of upcoming disbursements.
+// Sprint 354: wires trpc.escrow.getDigestPreview and shows a Preview button.
+// Sprint 355: opens a Dialog showing the preview HTML on Preview click.
 function DigestPrefsPanel() {
   const { data: prefs } = trpc.escrow.getDigestPrefs.useQuery();
   const [recipientEmail, setRecipientEmail] = useState("");
@@ -618,6 +620,19 @@ function DigestPrefsPanel() {
     { days: digestDays },
     { enabled: true }
   );
+
+  // Sprint 354: getDigestPreview — fetch HTML preview without sending
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const { data: previewData, refetch: refetchPreview } = trpc.escrow.getDigestPreview.useQuery(
+    undefined,
+    { enabled: false }
+  );
+
+  function handlePreview() {
+    // Sprint 354: trigger preview fetch and open dialog
+    refetchPreview();
+    setPreviewOpen(true);
+  }
 
   return (
     <div className="space-y-3 pt-2">
@@ -665,7 +680,7 @@ function DigestPrefsPanel() {
           </Button>
         </div>
       </div>
-      <div className="flex gap-2 pt-1">
+      <div className="flex gap-2 pt-1 flex-wrap">
         <Button
           size="sm"
           className="text-xs h-8"
@@ -684,7 +699,33 @@ function DigestPrefsPanel() {
         >
           {sendMutation.isPending ? "Sending…" : "Send Digest Now"}
         </Button>
+        {/* Sprint 354: Preview button — opens the digest HTML in a dialog */}
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-xs h-8"
+          onClick={handlePreview}
+        >
+          Preview
+        </Button>
       </div>
+
+      {/* Sprint 355: Dialog showing the preview HTML */}
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Digest Email Preview</DialogTitle>
+          </DialogHeader>
+          {previewData?.html ? (
+            <div
+              className="text-sm"
+              dangerouslySetInnerHTML={{ __html: previewData.html }}
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">Loading preview…</p>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

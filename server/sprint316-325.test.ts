@@ -151,11 +151,11 @@ describe("Sprint 320: escrow.sendDigestEmail procedure", () => {
     expect(escrowRouterSrc).toContain("sendDigestEmail");
   });
   it("B1 — sendDigestEmail uses RESEND_API_KEY or Resend", () => {
-    const win = section(escrowRouterSrc, "Sprint 320", 0, 1500);
+    const win = section(escrowRouterSrc, "Sprint 320", 0, 2500);
     expect(win).toMatch(/RESEND_API_KEY|resend\.com|resend\.emails|Resend/i);
   });
   it("B2 — sendDigestEmail updates lastSentAt", () => {
-    const win = section(escrowRouterSrc, "Sprint 320", 0, 1500);
+    const win = section(escrowRouterSrc, "Sprint 320", 0, 2500);
     expect(win).toContain("lastSentAt");
   });
 });
@@ -221,7 +221,7 @@ describe("Sprint 325: upcoming disbursements count badge", () => {
     expect(escrowPanelSrc).toContain("Sprint 325");
   });
   it("B1 — getUpcomingDisbursements is called in EscrowPanel", () => {
-    const win = section(escrowPanelSrc, "Sprint 325", 0, 1000);
+    const win = section(escrowPanelSrc, "Sprint 325", 0, 1200);
     expect(win).toMatch(/getUpcomingDisbursements|trpc\.escrow\.getUpcomingDisbursements/);
   });
   it("B2 — a badge or count is rendered for upcoming disbursements", () => {

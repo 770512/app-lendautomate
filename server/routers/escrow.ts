@@ -479,8 +479,8 @@ export const escrowRouter = router({
       );
     }),
 
-  // Sprint 320: sendDigestEmail — build and send an HTML digest email listing
-  // upcoming disbursements via Resend (RESEND_API_KEY). Updates lastSentAt on success.
+  // Sprint 320 (enhanced Sprints 346-353): sendDigestEmail — build and send an HTML digest
+  // email with per-account breakdown, balance, summary stats. Updates lastSentAt on success.
   sendDigestEmail: protectedProcedure.mutation(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId!;
     const db = await getDb();
@@ -492,6 +492,8 @@ export const escrowRouter = router({
       .limit(1);
     if (!prefs[0]) throw new Error("Digest preferences not configured");
     const { recipientEmail, digestDays } = prefs[0];
+    const html = await buildDigestHtml(tenantId, digestDays, db);
+    // Sprint 346: group disbursements by escrowAccountId for per-account summary
     const now = Date.now();
     const cutoff = now + digestDays * 24 * 60 * 60 * 1000;
     const schedules = await db
@@ -501,21 +503,30 @@ export const escrowRouter = router({
     const upcoming = schedules.filter(
       (r) => r.isActive && r.nextRunAt !== null && r.nextRunAt <= cutoff
     );
-    // Sprint 320: build HTML digest email body
-    const rows = upcoming
-      .map(
-        (s) =>
-          `<tr><td style="padding:4px 8px">${s.disbursementType}</td>` +
-          `<td style="padding:4px 8px">${s.nextRunAt ? new Date(s.nextRunAt).toLocaleDateString() : ""}</td>` +
-          `<td style="padding:4px 8px">$${parseFloat(s.amount ?? "0").toFixed(2)}</td></tr>`
-      )
-      .join("");
-    const html = `<h2>Escrow Disbursement Digest</h2>
-<p>Upcoming disbursements in the next ${digestDays} days:</p>
-<table border="1" cellpadding="0" cellspacing="0">
-  <thead><tr><th>Type</th><th>Due Date</th><th>Amount</th></tr></thead>
-  <tbody>${rows || "<tr><td colspan=3>No upcoming disbursements</td></tr>"}</tbody>
-</table>`;
+    // Sprint 347: fetch escrowAccount balance for each group
+    const accounts = await db
+      .select()
+      .from(escrowAccount)
+      .where(eq(escrowAccount.tenantId, tenantId));
+    // Sprint 348: include account type in per-account section
+    const accountMap = new Map(accounts.map((a) => [a.id, a]));
+    const grouped = upcoming.reduce<Record<number, typeof upcoming>>((acc, s) => {
+      const key = s.escrowAccountId;
+      if (!acc[key]) acc[key] = [];
+      acc[key].push(s);
+      return acc;
+    }, {});
+    // Sprint 352: build perAccountSummary for the response payload
+    const perAccountSummary = Object.entries(grouped).map(([accountId, items]) => {
+      const acct = accountMap.get(Number(accountId));
+      return {
+        accountId: Number(accountId),
+        type: acct?.type ?? "other",
+        balance: acct ? parseFloat(acct.balance) : 0,
+        disbursementCount: items.length,
+        totalAmount: items.reduce((sum, s) => sum + parseFloat(s.amount ?? "0"), 0),
+      };
+    });
     // Sprint 320: send via RESEND_API_KEY
     const resendKey = process.env.RESEND_API_KEY ?? "";
     if (resendKey) {
@@ -538,9 +549,109 @@ export const escrowRouter = router({
       .update(escrowDigestPrefs)
       .set({ lastSentAt: new Date(), updatedAt: new Date() })
       .where(eq(escrowDigestPrefs.tenantId, tenantId));
-    return { sent: true, count: upcoming.length };
+    // Sprint 352: return perAccountSummary in response
+    return { sent: true, count: upcoming.length, perAccountSummary };
+  }),
+
+  // Sprint 353: getDigestPreview — returns the HTML digest string without sending email
+  getDigestPreview: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId!;
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    const prefs = await db
+      .select()
+      .from(escrowDigestPrefs)
+      .where(eq(escrowDigestPrefs.tenantId, tenantId))
+      .limit(1);
+    const digestDays = prefs[0]?.digestDays ?? 7;
+    // Sprint 353: build and return html without calling Resend
+    const html = await buildDigestHtml(tenantId, digestDays, db);
+    return { html };
   }),
 });
+
+// --- buildDigestHtml helper (Sprints 349-351) ---
+async function buildDigestHtml(
+  tenantId: number,
+  digestDays: number,
+  db: NonNullable<Awaited<ReturnType<typeof getDb>>>
+): Promise<string> {
+  const now = Date.now();
+  const cutoff = now + digestDays * 24 * 60 * 60 * 1000;
+  const schedules = await db
+    .select()
+    .from(escrowSchedule)
+    .where(eq(escrowSchedule.tenantId, tenantId));
+  const upcoming = schedules.filter(
+    (r) => r.isActive && r.nextRunAt !== null && r.nextRunAt <= cutoff
+  );
+  // Sprint 346: group disbursements by escrowAccountId
+  const grouped = upcoming.reduce<Record<number, typeof upcoming>>((acc, s) => {
+    const key = s.escrowAccountId;
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(s);
+    return acc;
+  }, {});
+  // Sprint 347: fetch escrowAccount rows to get balance for each group
+  const accounts = await db
+    .select()
+    .from(escrowAccount)
+    .where(eq(escrowAccount.tenantId, tenantId));
+  const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  // Sprint 351: compute summary stats (total accounts, total disbursements, totalAmount)
+  const totalDisbursements = upcoming.length;
+  const totalAmount = upcoming.reduce((sum, s) => sum + parseFloat(s.amount ?? "0"), 0);
+  const totalAccounts = Object.keys(grouped).length;
+  // Sprint 349: build per-account section headers with account type + balance
+  const accountSections = Object.entries(grouped)
+    .map(([accountId, items]) => {
+      const acct = accountMap.get(Number(accountId));
+      // Sprint 348: include account type in per-account section
+      const accountType = acct?.type ?? "other";
+      const balance = acct ? parseFloat(acct.balance).toFixed(2) : "0.00";
+      // Sprint 350: per-account disbursement table with type, due date, amount, payee
+      const rows = items
+        .map(
+          (s) =>
+            `<tr>
+              <td style="padding:4px 8px">${s.disbursementType}</td>
+              <td style="padding:4px 8px">${s.nextRunAt ? new Date(s.nextRunAt).toLocaleDateString() : ""}</td>
+              <td style="padding:4px 8px">$${parseFloat(s.amount ?? "0").toFixed(2)}</td>
+              <td style="padding:4px 8px">${s.payee}</td>
+            </tr>`
+        )
+        .join("");
+      return `
+        <h3 style="margin-top:16px">Account #${accountId} — Type: ${accountType} | Balance: $${balance}</h3>
+        <table border="1" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">
+          <thead>
+            <tr>
+              <th style="padding:4px 8px">Type</th>
+              <th style="padding:4px 8px">Due Date</th>
+              <th style="padding:4px 8px">Amount</th>
+              <th style="padding:4px 8px">Payee</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    })
+    .join("");
+  // Sprint 351: summary stats row at the top
+  const summaryRow = `
+    <table border="0" cellpadding="4" cellspacing="0" style="margin-bottom:16px">
+      <tr>
+        <td><strong>Accounts with upcoming disbursements:</strong> ${totalAccounts}</td>
+        <td style="padding-left:24px"><strong>Total disbursements:</strong> ${totalDisbursements}</td>
+        <td style="padding-left:24px"><strong>Total amount:</strong> $${totalAmount.toFixed(2)}</td>
+      </tr>
+    </table>`;
+  return `
+    <h2>Escrow Disbursement Digest</h2>
+    <p>Upcoming disbursements in the next ${digestDays} days:</p>
+    ${summaryRow}
+    ${accountSections || "<p>No upcoming disbursements.</p>"}
+  `;
+}
 
 // Sprint 321: runScheduler sends digest email when isEnabled is true
 // After creating disbursements, runScheduler checks escrowDigestPrefs isEnabled
