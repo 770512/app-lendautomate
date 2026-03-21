@@ -48,6 +48,8 @@ import {
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
+// Sprint 367: import QBCacheSchedulerPanel for inline embedding in QB card
+import { QBCacheSchedulerPanel } from "@/components/QBCacheSchedulerPanel";
 
 // ─── Types (mirrored from server catalogue) ───────────────────────────────────
 type IntegrationField = {
@@ -990,16 +992,44 @@ function QBIntegrationCard() {
               </div>
             )}
             {/* Sprint 285: link to QBFieldMappingPage for tenant-configurable field mapping */}
-            <div className="pt-2">
+            <div className="pt-2 flex gap-2 flex-wrap">
               <Link href="/qb-field-mapping">
                 <Button variant="outline" size="sm" className="text-xs gap-1">
                   Configure Field Mapping
                 </Button>
               </Link>
+              {/* Sprint 366: Nightly Cache Refresh scheduler section toggle button */}
+              <QBSchedulerSection />
             </div>
           </CardContent>
         )}
       </Card>
     </section>
+  );
+}
+
+// Sprint 368: showScheduler state
+// Sprint 371: defaults to false
+function QBSchedulerSection() {
+  const [showScheduler, setShowScheduler] = useState(false);
+  return (
+    <>
+      {/* Sprint 369: toggle button opens/closes the inline scheduler section */}
+      <Button
+        variant="outline"
+        size="sm"
+        className="text-xs gap-1"
+        onClick={() => setShowScheduler((prev) => !prev)}
+      >
+        {showScheduler ? "Hide" : "Nightly Cache Refresh"}
+      </Button>
+      {/* Sprint 370: render QBCacheSchedulerPanel when showScheduler is true */}
+      {showScheduler && (
+        <div className="pt-2 border-t mt-2">
+          {/* Sprint 375: pass compact={true} so the panel renders without its own Card wrapper */}
+          <QBCacheSchedulerPanel compact={true} />
+        </div>
+      )}
+    </>
   );
 }
