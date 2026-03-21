@@ -133,6 +133,15 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
   const [thumbnailCanvases, setThumbnailCanvases] = useState<HTMLCanvasElement[]>([]);
   // Sprint 359: showThumbnails state — default true, toggled by collapse button
   const [showThumbnails, setShowThumbnails] = useState(true);
+  // Sprint 396: zoomLevel state — initialised from localStorage key 'pdfViewer.zoomLevel', default 1.0
+  const [zoomLevel, setZoomLevel] = useState<number>(() => {
+    const stored = localStorage.getItem("pdfViewer.zoomLevel");
+    return stored ? parseFloat(stored) || 1.0 : 1.0;
+  });
+  // Sprint 398: zoomIn — increment zoomLevel by 0.25, clamped to max 3.0
+  const zoomIn = () => setZoomLevel((z) => Math.min(3.0, Math.round((z + 0.25) * 100) / 100));
+  // Sprint 399: zoomOut — decrement zoomLevel by 0.25, clamped to min 0.25
+  const zoomOut = () => setZoomLevel((z) => Math.max(0.25, Math.round((z - 0.25) * 100) / 100));
   // Sprint 330: goToPrevPage — decrement currentPage clamped to 1
   const goToPrevPage = () => setCurrentPage((p) => Math.max(1, p - 1));
   // Sprint 331: goToNextPage — increment currentPage clamped to totalPages
@@ -182,7 +191,9 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
         // Sprint 329: renderPage uses currentPage instead of hardcoded page number
         return pdf.getPage(currentPage).then((page) => {
           if (cancelled) return;
-          const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+          // Sprint 397: zoomLevel multiplied into the base scale so the canvas scales with user zoom
+          const baseScale = width / page.getViewport({ scale: 1 }).width;
+          const viewport = page.getViewport({ scale: baseScale * zoomLevel });
           const canvas = canvasRef.current;
           if (!canvas) return;
           const ctx = canvas.getContext("2d");
@@ -201,7 +212,12 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
         }
       });
     return () => { cancelled = true; };
-  }, [fileUrl, currentPage, width]);
+  }, [fileUrl, currentPage, width, zoomLevel]);
+
+  // Sprint 404: persist zoomLevel to localStorage whenever it changes
+  useEffect(() => {
+    localStorage.setItem("pdfViewer.zoomLevel", String(zoomLevel));
+  }, [zoomLevel]);
 
   return (
     // Sprint 365: flex-row layout — thumbnail sidebar alongside main canvas
@@ -257,6 +273,41 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
             </button>
           </div>
         )}
+        {/* Sprint 403: zoom controls toolbar — flex row with zoom-out, indicator, zoom-in, reset */}
+        <div className="flex items-center justify-center gap-1 px-2 py-1 border-t bg-background text-xs">
+          {/* Sprint 401: Zoom out button */}
+          <button
+            aria-label="Zoom out"
+            onClick={zoomOut}
+            disabled={zoomLevel <= 0.25}
+            className="px-1.5 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted border"
+          >
+            −
+          </button>
+          {/* Sprint 402: zoom level indicator — shows percentage using Math.round */}
+          {/* Sprint 405: clicking the percentage resets zoom to 1.0 and removes localStorage key */}
+          <button
+            aria-label="Reset zoom"
+            onClick={() => {
+              // Sprint 405: reset zoomLevel to 1.0 and remove the localStorage key
+              setZoomLevel(1.0);
+              localStorage.removeItem("pdfViewer.zoomLevel");
+            }}
+            className="px-2 py-0.5 rounded text-xs hover:bg-muted border min-w-[44px] text-center"
+            title="Reset zoom to 100%"
+          >
+            {Math.round(zoomLevel * 100)}%
+          </button>
+          {/* Sprint 400: Zoom in button */}
+          <button
+            aria-label="Zoom in"
+            onClick={zoomIn}
+            disabled={zoomLevel >= 3.0}
+            className="px-1.5 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted border"
+          >
+            +
+          </button>
+        </div>
       </div>
     </div>
   );
