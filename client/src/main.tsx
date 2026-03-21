@@ -113,6 +113,20 @@ const trpcClient = trpc.createClient({
         return globalThis.fetch(input, {
           ...(init ?? {}),
           credentials: "include",
+        }).then(async (res) => {
+          // Guard against HTML error pages (e.g. Vite 404 during hot-reload)
+          // being returned for /api/trpc requests, which causes a JSON parse error.
+          const contentType = res.headers.get("content-type") ?? "";
+          if (!contentType.includes("application/json") && !contentType.includes("text/plain")) {
+            const text = await res.text();
+            if (text.trim().startsWith("<")) {
+              return new Response(
+                JSON.stringify([{ error: { json: { message: "Server temporarily unavailable. Please refresh.", code: -32000, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 503 } } } }]),
+                { status: 503, headers: { "Content-Type": "application/json" } }
+              );
+            }
+          }
+          return res;
         });
       },
     }),
