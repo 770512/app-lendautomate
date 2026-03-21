@@ -740,6 +740,8 @@ function DigestPrefsPanel() {
       </Dialog>
 
       {/* Sprint 383: Delivery History table — shows sentAt, status, resendMessageId per send */}
+      {/* Sprint 394: also shows confirmedStatus badge from Resend webhook confirmation */}
+      {/* Sprint 395: shows deliveredAt timestamp when webhook has confirmed delivery */}
       <div className="pt-3 space-y-2">
         <p className="text-xs font-medium">Delivery History</p>
         {/* Sprint 385: empty state when no logs exist */}
@@ -751,6 +753,8 @@ function DigestPrefsPanel() {
               <TableRow>
                 <TableHead className="text-xs">Sent At</TableHead>
                 <TableHead className="text-xs">Status</TableHead>
+                {/* Sprint 394: Confirmed column for webhook-confirmed delivery status */}
+                <TableHead className="text-xs">Confirmed</TableHead>
                 <TableHead className="text-xs">Message ID</TableHead>
               </TableRow>
             </TableHeader>
@@ -759,12 +763,31 @@ function DigestPrefsPanel() {
                 <TableRow key={log.id}>
                   <TableCell className="text-xs">
                     {new Date(log.sentAt).toLocaleString()}
+                    {/* Sprint 395: deliveredAt shown as secondary line when set */}
+                    {log.deliveredAt && (
+                      <div className="text-[10px] text-muted-foreground mt-0.5">
+                        Delivered: {new Date(log.deliveredAt).toLocaleDateString()}
+                      </div>
+                    )}
                   </TableCell>
                   {/* Sprint 384: Badge — green for sent, red for failed */}
                   <TableCell>
                     <Badge variant={log.status === "sent" ? "default" : "destructive"} className="text-xs">
                       {log.status}
                     </Badge>
+                  </TableCell>
+                  {/* Sprint 394: confirmedStatus Badge from Resend webhook */}
+                  <TableCell>
+                    {log.confirmedStatus ? (
+                      <Badge
+                        variant={log.confirmedStatus === "delivered" ? "default" : "destructive"}
+                        className="text-xs"
+                      >
+                        {log.confirmedStatus === "delivered" ? "Confirmed" : log.confirmedStatus}
+                      </Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground font-mono truncate max-w-[180px]">
                     {log.resendMessageId ?? "—"}

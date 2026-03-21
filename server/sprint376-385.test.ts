@@ -62,7 +62,8 @@ describe("Sprint 376 — escrowDigestLog schema table", () => {
     const src = fs.existsSync(schemaPath)
       ? fs.readFileSync(schemaPath, "utf-8")
       : "";
-    const win = section(src, "escrowDigestLog", 0, 400);
+    // window extended to 500 to account for Sprint 386 comment lines added above mysqlTable
+    const win = section(src, "escrowDigestLog", 0, 500);
     expect(win).toMatch(/mysqlTable/);
   });
 });
@@ -275,16 +276,16 @@ describe("Sprint 384 — Status Badge in Delivery History", () => {
     const src = fs.existsSync(escrowPanelPath)
       ? fs.readFileSync(escrowPanelPath, "utf-8")
       : "";
-    // Use occurrence=2 to find the JSX comment (not the function header comment)
-    const win = section(src, "Delivery History", 0, 1200, 2);
+    // window extended to 2000 to account for Sprint 394/395 Confirmed column added before the Badge
+    const win = section(src, "Delivery History", 0, 2000, 2);
     expect(win).toMatch(/<Badge/);
   });
   it("B2 — Badge uses destructive variant for failed status", () => {
     const src = fs.existsSync(escrowPanelPath)
       ? fs.readFileSync(escrowPanelPath, "utf-8")
       : "";
-    // Use occurrence=2 to find the JSX comment (not the function header comment)
-    const win = section(src, "Delivery History", 0, 1200, 2);
+    // window extended to 2000 to account for Sprint 394/395 Confirmed column added before the Badge
+    const win = section(src, "Delivery History", 0, 2000, 2);
     expect(win).toMatch(/destructive/);
   });
 });

@@ -21,7 +21,7 @@ import {
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 import { getDb } from "./db";
-import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals } from "../drizzle/schema";
+import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { decryptValue, getIntegrationValue } from "./routers/integrations";
 import crypto from "crypto";
@@ -397,10 +397,76 @@ webhookRouter.post("/credit-alert", async (req: Request, res: Response) => {
 });
 
 /**
+ * Sprint 388: POST /api/webhooks/resend-digest
+ * Receives Resend delivery events for escrow digest emails and updates
+ * the escrowDigestLog row matching the resendMessageId.
+ *
+ * Sprint 389: verifies HMAC-SHA256 signature via verifyResendSignature().
+ * Sprint 390: looks up escrowDigestLog by resendMessageId.
+ * Sprint 391: sets confirmedStatus="delivered" + deliveredAt on email.delivered.
+ * Sprint 392: sets confirmedStatus="bounced" on email.bounced.
+ */
+webhookRouter.post("/resend-digest", async (req: Request, res: Response) => {
+  try {
+    // Sprint 389: verify Resend webhook signature
+    const signature = req.headers["svix-signature"] as string
+      || req.headers["x-resend-signature"] as string
+      || "";
+    const rawPayload = JSON.stringify(req.body);
+    const secret = ENV.resendWebhookSecret;
+    if (secret && !verifyResendSignature(rawPayload, signature, secret)) {
+      console.warn("[resend-digest] Invalid webhook signature");
+      return res.status(401).json({ error: "Invalid signature" });
+    }
+    const event = req.body;
+    const eventType: string = event?.type ?? "";
+    // Sprint 390: resolve the resendMessageId from the event payload
+    const resendMessageId: string | null =
+      event?.data?.email_id ?? event?.email_id ?? event?.id ?? null;
+    if (!resendMessageId) {
+      return res.status(400).json({ error: "Missing email_id" });
+    }
+    const db = await getDb();
+    if (!db) return res.status(500).json({ error: "DB unavailable" });
+    // Sprint 390: find the escrowDigestLog row by resendMessageId
+    const rows = await db
+      .select()
+      .from(escrowDigestLog)
+      .where(eq(escrowDigestLog.resendMessageId, resendMessageId))
+      .limit(1);
+    if (!rows[0]) {
+      // Not a digest email — ignore gracefully
+      return res.status(200).json({ message: "No matching digest log" });
+    }
+    const logId = rows[0].id;
+    if (eventType === "email.delivered") {
+      // Sprint 391: mark as delivered with timestamp
+      await db
+        .update(escrowDigestLog)
+        .set({ confirmedStatus: "delivered", deliveredAt: new Date() })
+        .where(eq(escrowDigestLog.id, logId));
+    } else if (eventType === "email.bounced") {
+      // Sprint 392: mark confirmedStatus=bounced in escrowDigestLog
+      await db.update(escrowDigestLog).set({ confirmedStatus: "bounced" })
+        .where(eq(escrowDigestLog.id, logId));
+    } else if (eventType === "email.complained") {
+      await db
+        .update(escrowDigestLog)
+        .set({ confirmedStatus: "complained" })
+        .where(eq(escrowDigestLog.id, logId));
+    }
+    console.log(`[resend-digest] ${eventType} for messageId=${resendMessageId}`);
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("[resend-digest] Error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
  * Health check endpoint for webhooks
  */
 webhookRouter.get("/health", (req: Request, res: Response) => {
   return res.status(200).json({ status: "ok", message: "Webhook service is running" });
 });
-
 export default webhookRouter;

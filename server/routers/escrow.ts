@@ -592,6 +592,7 @@ export const escrowRouter = router({
   }),
 
   // Sprint 380: listDigestLogs — returns last 20 digest send log rows for the tenant
+  // Sprint 393: response includes deliveredAt and confirmedStatus (new columns from Sprint 386)
   listDigestLogs: protectedProcedure.query(async ({ ctx }) => {
     const tenantId = ctx.user.tenantId!;
     const db = await getDb();

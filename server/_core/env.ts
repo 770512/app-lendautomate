@@ -11,4 +11,6 @@ export const ENV = {
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY ?? "",
   groqApiKey: process.env.GROQ_API_KEY ?? "",
   dropboxSignWebhookSecret: process.env.DROPBOX_SIGN_WEBHOOK_SECRET ?? "",
+  // Sprint 387: RESEND_WEBHOOK_SECRET for verifying Resend delivery webhook signatures
+  resendWebhookSecret: process.env.RESEND_WEBHOOK_SECRET ?? "",
 };

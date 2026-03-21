@@ -4831,6 +4831,8 @@ export type InsertEscrowDigestPrefs = typeof escrowDigestPrefs.$inferInsert;
 // ─── Sprint 376: escrowDigestLog table ─────────────────────────────────────
 // Sprint 376: escrowDigestLog — tracks each digest send attempt per tenant.
 // Sprint 377: columns: id, tenantId, sentAt, resendMessageId, status, errorMessage.
+// Sprint 386: added deliveredAt (timestamp, nullable) and confirmedStatus (varchar, nullable)
+//   confirmedStatus values: "delivered" | "bounced" | "complained" | null
 export const escrowDigestLog = mysqlTable("escrow_digest_log", {
   id: int("id").primaryKey().autoincrement(),
   tenantId: int("tenantId").notNull().references(() => tenants.id),
@@ -4838,6 +4840,9 @@ export const escrowDigestLog = mysqlTable("escrow_digest_log", {
   resendMessageId: varchar("resendMessageId", { length: 255 }),
   status: varchar("status", { length: 32 }).notNull().default("sent"),
   errorMessage: text("errorMessage"),
+  // Sprint 386: webhook confirmation columns
+  deliveredAt: timestamp("deliveredAt"),
+  confirmedStatus: varchar("confirmedStatus", { length: 32 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 export type EscrowDigestLog = typeof escrowDigestLog.$inferSelect;
