@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS `document_annotation` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`jobId` int NOT NULL,\n\t`tenantId` int NOT NULL,\n\t`createdBy` int NOT NULL,\n\t`annotationType` enum('highlight','comment') NOT NULL DEFAULT 'highlight',\n\t`page` int NOT NULL DEFAULT 1,\n\t`position` json NOT NULL,\n\t`selectedText` text,\n\t`comment` text,\n\t`createdAt` timestamp NOT NULL DEFAULT (now()),\n\t`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,\n\tCONSTRAINT `document_annotation_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX IF NOT EXISTS `idx_doc_annotation_jobId` ON `document_annotation` (`jobId`);\nCREATE INDEX IF NOT EXISTS `idx_doc_annotation_tenantId` ON `document_annotation` (`tenantId`);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nCREATE TABLE IF NOT EXISTS `document_annotation` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`jobId` int NOT NULL,\n\t`tenantId` int NOT NULL,\n\t`createdBy` int NOT NULL,\n\t`annotationType` enum('highlight','comment') NOT NULL DEFAULT 'highlight',\n\t`page` int NOT NULL DEFAULT 1,\n\t`position` json NOT NULL,\n\t`selectedText` text,\n\t`comment` text,\n\t`createdAt` timestamp NOT NULL DEFAULT (now()),\n\t`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,\n\tCONSTRAINT `document_annotation_id` PRIMARY KEY(`id`)\n);\nCREATE INDEX IF NOT EXISTS `idx_doc_annotation_jobId` ON `document_annotation` (`jobId`);\nCREATE INDEX IF NOT EXISTS `idx_doc_annotation_tenantId` ON `document_annotation` (`tenantId`);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2385
+}

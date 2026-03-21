@@ -78,6 +78,10 @@ export default function WorkflowBuilder() {
   const [selectedDealRunId, setSelectedDealRunId] = useState<number | null>(null);
   // Sprint 415: Deal Execution History — dealId input for filtering runs by contextDealId
   const [historyDealId, setHistoryDealId] = useState<string>("");
+  // Sprint 493: preview-deal-id state — deal ID for dry-run branch outcome preview
+  const [previewDealId, setPreviewDealId] = useState<string>(""); // input value for deal ID preview field
+  // Sprint 495: previewResult — stores the result of the dry-run branch preview
+  const [previewResult, setPreviewResult] = useState<{ result: boolean; actual: string; field: string; operator: string; value: string } | null>(null);
   const { data: dealRuns = [] } = trpc.agent.listRunsByDeal.useQuery(
     { contextDealId: Number(historyDealId) },
     { enabled: !!historyDealId && !isNaN(Number(historyDealId)) }
@@ -115,6 +119,12 @@ export default function WorkflowBuilder() {
   const runNow = trpc.automation.runRules.useMutation({
     onSuccess: (data: any) => toast.success(`Workflow engine ran — ${data?.executed ?? 0} actions executed`),
     onError: (e) => toast.error(e.message),
+  });
+
+  // Sprint 494: previewBranch mutation — dry-run the condition against a deal's field values using dealId
+  const previewBranchMutation = trpc.agent.previewBranch.useMutation({
+    onSuccess: (data) => setPreviewResult(data),
+    onError: (e) => toast.error(`Preview failed: ${e.message}`),
   });
 
   // ── Helpers ────────────────────────────────────────────────────────────────
@@ -371,6 +381,16 @@ export default function WorkflowBuilder() {
                         {isWebhook && output.durationMs != null && (
                           <span className="text-muted-foreground">{output.durationMs}ms</span>
                         )}
+                        {/* Sprint 504: attemptCount badge for webhook_call steps — shows how many attempts were made */}
+                        {isWebhook && output.attemptCount != null && (
+                          <Badge variant="outline" className="text-[10px] font-mono">
+                            {output.attemptCount} attempt{output.attemptCount !== 1 ? "s" : ""}
+                          </Badge>
+                        )}
+                        {/* Sprint 505: allFailed badge when all retries exhausted */}
+                        {isWebhook && output.allFailed && (
+                          <Badge variant="destructive" className="text-[10px]">All retries failed</Badge>
+                        )}
                         {/* Sprint 474: branch result for conditional_branch steps */}
                         {isBranch && output.result != null && (
                           <span className={output.result ? "text-emerald-600 font-medium" : "text-rose-600 font-medium"}>
@@ -496,6 +516,53 @@ export default function WorkflowBuilder() {
                     <code className="bg-muted px-1 rounded">{form.conditionValue || "…"}</code>
                     {" → "}<span className="text-emerald-600 font-medium">true</span>{" / "}<span className="text-rose-600 font-medium">false</span>
                   </p>
+                )}
+                {/* Sprint 491-495: dry-run branch outcome against a real deal (see Preview button below) */}
+                {form.conditionField && (
+                  <div className="space-y-2 pt-1">
+                    <div className="flex gap-2 items-center">
+                      {/* Sprint 493: previewDealId input */}
+                      <Input
+                        placeholder="Deal ID for preview"
+                        value={previewDealId}
+                        onChange={(e) => { setPreviewDealId(e.target.value); setPreviewResult(null); }}
+                        className="h-7 text-xs w-36"
+                      />
+                      {/* Sprint 491-492: "Preview with Deal" Button — only shown when conditionField is set */}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        disabled={!previewDealId || previewBranchMutation.isPending}
+                        onClick={() => {
+                          if (!previewDealId) return;
+                          // Sprint 494: call trpc.agent.previewBranch with dealId + condition
+                          previewBranchMutation.mutate({
+                            dealId: Number(previewDealId),
+                            field: form.conditionField,
+                            operator: form.conditionOperator as "==" | "!=" | ">" | "<",
+                            value: form.conditionValue,
+                          });
+                        }}
+                      >
+                        {previewBranchMutation.isPending ? "Previewing…" : "Preview with Deal"}
+                      </Button>
+                    </div>
+                    {/* Sprint 495: preview result — shows true/false outcome and actual value */}
+                    {previewResult && (
+                      <div className="rounded bg-muted/50 border px-3 py-2 text-xs space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">Branch will take:</span>
+                          {previewResult.result
+                            ? <span className="text-emerald-600 font-bold">YES path</span>
+                            : <span className="text-rose-600 font-bold">NO path</span>}
+                        </div>
+                        <div className="text-muted-foreground">
+                          Actual value of <code className="bg-muted px-0.5 rounded">{previewResult.field}</code>: <code className="bg-muted px-0.5 rounded">{previewResult.actual}</code>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}

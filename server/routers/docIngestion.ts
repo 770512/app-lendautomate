@@ -3,7 +3,7 @@
  * Sprints 268-274, 297-298
  */
 import { z } from "zod";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, asc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -11,6 +11,7 @@ import {
   docIngestionField,
   loans,
   deals,
+  documentAnnotation,
 } from "../../drizzle/schema";
 import { invokeLLM } from "../_core/llm";
 
@@ -320,6 +321,59 @@ const getFieldsWithBoundingBox = protectedProcedure
     }));
   });
 
+// Sprint 508: addAnnotation — insert highlight/comment annotation into documentAnnotation table.
+// Sprint 509: accepts jobId, pageNumber, x, y, w, h, type, text, comment.
+const addAnnotation = protectedProcedure
+  .input(
+    z.object({
+      jobId: z.number(),
+      pageNumber: z.number().int().min(1).default(1),
+      x: z.number().default(0),
+      y: z.number().default(0),
+      w: z.number().default(0.1),
+      h: z.number().default(0.04),
+      type: z.enum(["highlight", "comment"]).default("highlight"),
+      text: z.string().optional(),
+      comment: z.string().optional(),
+    })
+  )
+  .mutation(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    const tenantId = ctx.user.tenantId!;
+    await db.insert(documentAnnotation).values({
+      jobId: input.jobId,
+      tenantId,
+      createdBy: ctx.user.id,
+      annotationType: input.type,
+      page: input.pageNumber,
+      position: { x: input.x, y: input.y, width: input.w, height: input.h },
+      selectedText: input.text ?? null,
+      comment: input.comment ?? null,
+    });
+    return { success: true };
+  });
+
+// ─── Sprint 509: listAnnotations ────────────────────────────────────────────
+// Sprint 509: listAnnotations — return all annotations for a given jobId, ordered by pageNumber asc.
+const listAnnotations = protectedProcedure
+  .input(z.object({ jobId: z.number() }))
+  .query(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) return [];
+    const tenantId = ctx.user.tenantId!;
+    return db
+      .select()
+      .from(documentAnnotation)
+      .where(
+        and(
+          eq(documentAnnotation.jobId, input.jobId),
+          eq(documentAnnotation.tenantId, tenantId)
+        )
+      )
+      .orderBy(asc(documentAnnotation.page), asc(documentAnnotation.createdAt));
+  });
+
 export const docIngestionRouter = router({
   submitJob,
   processJob,
@@ -329,4 +383,7 @@ export const docIngestionRouter = router({
   applyToDeal,
   rejectJob,
   getFieldsWithBoundingBox,
+  // Sprint 508-510: annotation procedures
+  addAnnotation,
+  listAnnotations,
 });

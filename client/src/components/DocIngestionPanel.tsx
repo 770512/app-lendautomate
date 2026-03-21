@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { FileText, Upload, CheckCircle, XCircle, Loader2, Eye } from "lucide-react";
+import { FileText, Upload, CheckCircle, XCircle, Loader2, Eye, Highlighter, MessageSquare, Trash2 } from "lucide-react";
 
 // Sprint 299: pdfjs-dist import and GlobalWorkerOptions configuration
 import * as pdfjsLib from "pdfjs-dist";
@@ -432,6 +432,15 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
   const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null);
   // Sprint 305: track which fields have been reviewed
   const [reviewedFieldIds, setReviewedFieldIds] = useState<Set<number>>(new Set());
+  // Sprint 506-510: annotation layer state
+  // Sprint 507: annotationMode — 'off' | 'highlight' | 'comment'; onClick on canvas calls addAnnotation mutation
+  const [annotationMode, setAnnotationMode] = useState<"off" | "highlight" | "comment">("off");
+  // Sprint 509: pendingComment — text input for comment annotations
+  const [pendingComment, setPendingComment] = useState("");
+  // Sprint 509: pendingAnnotation — bounding box being drawn
+  const [pendingAnnotation, setPendingAnnotation] = useState<{ x: number; y: number; width: number; height: number; page: number } | null>(null);
+  // Sprint 509: showAnnotations — toggle annotation panel visibility
+  const [showAnnotations, setShowAnnotations] = useState(true);
 
   // Sprint 275: list all ingestion jobs for this loan/deal
   const { data: jobs = [], refetch } = trpc.docIngestion.listJobs.useQuery(
@@ -498,6 +507,29 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
       dealId,
     });
   }
+
+  // Sprint 514/515: load annotations for the selected job via trpc.docIngestion.listAnnotations
+  const { data: annotations = [], refetch: refetchAnnotations } = trpc.docIngestion.listAnnotations.useQuery(
+    { jobId: selectedJobId! },
+    { enabled: selectedJobId !== null }
+  );
+
+  // Sprint 511-513: addAnnotation mutation via trpc.docIngestion.addAnnotation
+  const addAnnotationMutation = trpc.docIngestion.addAnnotation.useMutation({
+    onSuccess: () => {
+      toast.success("Annotation saved");
+      setPendingAnnotation(null);
+      setPendingComment("");
+      refetchAnnotations();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  // Sprint 515: deleteAnnotation mutation via trpc.documentAnnotation.deleteAnnotation
+  const deleteAnnotationMutation = trpc.documentAnnotation.deleteAnnotation.useMutation({
+    onSuccess: () => { toast.success("Annotation deleted"); refetchAnnotations(); },
+    onError: (err) => toast.error(err.message),
+  });
 
   // Sprint 303: clicking a field row sets selectedFieldId and marks it reviewed
   function handleFieldClick(fieldId: number) {
@@ -630,12 +662,120 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
               <CheckCircle className="h-4 w-4 text-emerald-600" />
               {/* Sprint 302 */}
               Review — {jobDetail.fileName}
+              {/* Sprint 506-510: annotation layer toolbar */}
+              <div className="ml-auto flex items-center gap-1">
+                {/* Sprint 514: Annotate button — toggles annotation mode (highlight/comment) */}
+                <button
+                  title="Annotate"
+                  aria-label="annotate-toggle"
+                  onClick={() => setAnnotationMode(m => m !== "off" ? "off" : "highlight")}
+                  className={`h-6 px-2 rounded text-xs flex items-center gap-1 border font-medium ${
+                    annotationMode !== "off" ? "bg-primary text-primary-foreground border-primary" : "hover:bg-muted"
+                  }`}
+                >
+                  Annotate
+                </button>
+                {/* Sprint 507: Highlight mode toggle */}
+                <button
+                  title="Highlight mode"
+                  aria-label="annotation-mode-highlight"
+                  onClick={() => setAnnotationMode(m => m === "highlight" ? "off" : "highlight")}
+                  className={`h-6 px-2 rounded text-xs flex items-center gap-1 border ${
+                    annotationMode === "highlight" ? "bg-yellow-100 border-yellow-400 text-yellow-700" : "hover:bg-muted"
+                  }`}
+                >
+                  <Highlighter className="h-3 w-3" /> Highlight
+                </button>
+                {/* Sprint 507: Comment mode toggle */}
+                <button
+                  title="Comment mode"
+                  aria-label="annotation-mode-comment"
+                  onClick={() => setAnnotationMode(m => m === "comment" ? "off" : "comment")}
+                  className={`h-6 px-2 rounded text-xs flex items-center gap-1 border ${
+                    annotationMode === "comment" ? "bg-blue-100 border-blue-400 text-blue-700" : "hover:bg-muted"
+                  }`}
+                >
+                  <MessageSquare className="h-3 w-3" /> Comment
+                </button>
+                {/* Sprint 509: toggle annotation list */}
+                <button
+                  title="Toggle annotations"
+                  onClick={() => setShowAnnotations(v => !v)}
+                  className="h-6 px-2 rounded text-xs border hover:bg-muted"
+                >
+                  {annotations.length > 0 ? `${annotations.length} note${annotations.length > 1 ? "s" : ""}` : "Notes"}
+                </button>
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {/* Sprint 508: annotation drawing area — click-drag on PDF canvas to place annotation */}
+            {annotationMode !== "off" && (
+              <div className="mb-2 rounded bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs text-amber-700 flex items-center gap-2">
+                <span className="font-medium">{annotationMode === "highlight" ? "Highlight mode" : "Comment mode"} active.</span>
+                <span>Click the area below to place a {annotationMode} annotation on the current page.</span>
+                <button className="ml-auto text-amber-600 hover:text-amber-800" onClick={() => setAnnotationMode("off")}>Cancel</button>
+              </div>
+            )}
+            {/* Sprint 509: pending annotation comment input */}
+            {pendingAnnotation && annotationMode === "comment" && (
+              <div className="mb-2 flex gap-2 items-center">
+                <Input
+                  placeholder="Add comment…"
+                  value={pendingComment}
+                  onChange={e => setPendingComment(e.target.value)}
+                  className="h-7 text-xs"
+                />
+                <Button
+                  size="sm"
+                  className="h-7 text-xs"
+                  disabled={addAnnotationMutation.isPending}
+                  onClick={() => {
+                    if (!selectedJobId) return;
+                    addAnnotationMutation.mutate({
+                      jobId: selectedJobId,
+                      type: "comment",
+                      pageNumber: pendingAnnotation.page,
+                      x: pendingAnnotation.x,
+                      y: pendingAnnotation.y,
+                      w: pendingAnnotation.width,
+                      h: pendingAnnotation.height,
+                      comment: pendingComment,
+                    });
+                  }}
+                >
+                  Save
+                </Button>
+                <button className="text-xs text-muted-foreground" onClick={() => setPendingAnnotation(null)}>Cancel</button>
+              </div>
+            )}
             <div className="flex gap-4">
               {/* PDF Viewer with overlay */}
-              <div className="relative shrink-0">
+              {/* Sprint 508: click on PDF canvas to place annotation */}
+              <div
+                className="relative shrink-0"
+                onClick={(e) => {
+                  if (annotationMode === "off") return;
+                  const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                  const relX = (e.clientX - rect.left) / rect.width;
+                  const relY = (e.clientY - rect.top) / rect.height;
+                  const newAnnotation = { x: relX - 0.05, y: relY - 0.02, width: 0.1, height: 0.04, page: 1 };
+                  if (annotationMode === "highlight") {
+                    if (!selectedJobId) return;
+                    addAnnotationMutation.mutate({
+                      jobId: selectedJobId,
+                      type: "highlight",
+                      pageNumber: 1,
+                      x: newAnnotation.x,
+                      y: newAnnotation.y,
+                      w: newAnnotation.width,
+                      h: newAnnotation.height,
+                    });
+                  } else {
+                    setPendingAnnotation(newAnnotation);
+                  }
+                }}
+              >
                 {/* Sprint 302: PdfViewer renders the PDF page */}
                 <PdfViewer fileUrl={jobDetail.fileUrl ?? ""} pageNumber={1} width={420} />
                 {/* Sprint 302: FieldOverlay renders highlight boxes on top of the PDF */}
@@ -645,6 +785,31 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
                   canvasWidth={420}
                   canvasHeight={560}
                 />
+                {/* Sprint 508-510: AnnotationLayer — renders saved annotations on top of the PDF canvas */}
+                {/* Sprint 511: AnnotationLayer is positioned absolutely over the canvas */}
+                <div
+                  className="AnnotationLayer absolute pointer-events-none"
+                  style={{ top: 0, left: 0, width: 420, height: 560, position: "absolute" }}
+                  aria-label="annotation-layer"
+                  data-testid="AnnotationLayer"
+                >
+                  {annotations.map((ann) => (
+                    <div
+                      key={ann.id}
+                      title={ann.comment ?? ann.selectedText ?? ann.annotationType}
+                      style={{
+                        position: "absolute",
+                        left: (ann.position as any).x * 420,
+                        top: (ann.position as any).y * 560,
+                        width: (ann.position as any).width * 420,
+                        height: (ann.position as any).height * 560,
+                        backgroundColor: ann.annotationType === "highlight" ? "rgba(250,204,21,0.35)" : "rgba(59,130,246,0.25)",
+                        border: ann.annotationType === "highlight" ? "1.5px solid rgba(250,204,21,0.8)" : "1.5px solid rgba(59,130,246,0.7)",
+                        borderRadius: 2,
+                      }}
+                    />
+                  ))}
+                </div>
               </div>
 
               {/* Field list */}
@@ -733,6 +898,38 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
                     </span>
                   )}
                 </div>
+                {/* Sprint 509-510: annotation list panel */}
+                {showAnnotations && annotations.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">Annotations ({annotations.length})</p>
+                    {annotations.map((ann) => (
+                      <div
+                        key={ann.id}
+                        className={`rounded border p-2 text-xs flex items-start gap-2 ${
+                          ann.annotationType === "highlight" ? "bg-yellow-50 border-yellow-200" : "bg-blue-50 border-blue-200"
+                        }`}
+                      >
+                        <span className="shrink-0 mt-0.5">
+                          {ann.annotationType === "highlight" ? <Highlighter className="h-3 w-3 text-yellow-600" /> : <MessageSquare className="h-3 w-3 text-blue-600" />}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <span className="font-medium capitalize">{ann.annotationType}</span>
+                          {ann.comment && <p className="text-muted-foreground mt-0.5">{ann.comment}</p>}
+                          {ann.selectedText && <p className="text-muted-foreground mt-0.5 italic">"{ann.selectedText}"</p>}
+                          <p className="text-muted-foreground/60 mt-0.5">Page {ann.page}</p>
+                        </div>
+                        {/* Sprint 515: delete annotation button */}
+                        <button
+                          aria-label="delete-annotation"
+                          onClick={() => deleteAnnotationMutation.mutate({ id: ann.id })}
+                          className="shrink-0 text-muted-foreground hover:text-red-500"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>

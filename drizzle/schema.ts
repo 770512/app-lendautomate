@@ -4670,6 +4670,7 @@ export type InsertAgentWorkflowRun = typeof agentWorkflowRun.$inferInsert;
 // Stores stepType, input/output (JSON), status, and timing per step.
 // Sprint 406: supported stepTypes include webhook_call (HTTP POST to config.url, stores status + body).
 // Sprint 407: supported stepTypes include conditional_branch (evaluates config.condition, routes execution).
+// Sprint 503: webhook_call steps include retry metadata in output: attemptCount, retryDelays, allFailed.
 export const agentWorkflowStepLog = mysqlTable("agent_workflow_step_log", {
   id: int("id").primaryKey().autoincrement(),
   runId: int("runId").notNull().references(() => agentWorkflowRun.id),
@@ -4878,3 +4879,34 @@ export const qbCacheRefreshLog = mysqlTable('qb_cache_refresh_log', {
 });
 export type QbCacheRefreshLog = typeof qbCacheRefreshLog.$inferSelect;
 export type InsertQbCacheRefreshLog = typeof qbCacheRefreshLog.$inferInsert;
+
+// ─── Document Annotation (Sprint 506-510) ────────────────────────────────────
+// Sprint 506: documentAnnotation — stores highlight/comment annotations per document.
+// Sprint 507: each annotation is linked to a docIngestionJob by jobId.
+// Sprint 508: stores annotationType (highlight|comment), page number, position (x/y/w/h), and text.
+// Sprint 509: stores optional comment text for comment-type annotations.
+// Sprint 510: registered in schema exports.
+export const documentAnnotation = mysqlTable("document_annotation", {
+  id: int("id").primaryKey().autoincrement(),
+  jobId: int("jobId").notNull().references(() => docIngestionJob.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  createdBy: int("createdBy").notNull().references(() => users.id),
+  // Sprint 508: annotationType — 'highlight' or 'comment'
+  annotationType: mysqlEnum("annotationType", ["highlight", "comment"]).notNull().default("highlight"),
+  // Sprint 508: page — 1-based page number within the PDF (also aliased as pageNumber in router input)
+  // Sprint 506: pageNumber — alias used in router input schema for clarity
+  page: int("page").notNull().default(1),
+  // Sprint 508: position — bounding box as {x, y, width, height} in percentage of page dimensions
+  position: json("position").$type<{ x: number; y: number; width: number; height: number }>().notNull(),
+  // Sprint 508: selectedText — the highlighted text content
+  selectedText: text("selectedText"),
+  // Sprint 509: comment — optional comment text for comment-type annotations
+  comment: text("comment"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_doc_annotation_jobId").on(t.jobId),
+  index("idx_doc_annotation_tenantId").on(t.tenantId),
+]);
+export type DocumentAnnotation = typeof documentAnnotation.$inferSelect;
+export type InsertDocumentAnnotation = typeof documentAnnotation.$inferInsert;

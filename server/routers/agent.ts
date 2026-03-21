@@ -236,29 +236,74 @@ const executeRun = protectedProcedure
         // Sprint 409: handle webhook_call step — POST to config.url, store status + body
         else if (stepType === "webhook_call") {
           // Sprint 466-470: capture httpStatus, responseBody, requestUrl, durationMs, and fetch errors
+          // Sprint 496-502: retry on non-2xx or fetch error, up to 3 attempts with exponential back-off
           const config = step.config as Record<string, string> ?? {};
           const requestUrl = config.url ?? "";
           let httpStatus = 0;
           let responseBody = "";
           let durationMs = 0;
           let fetchError: string | null = null;
+          // Sprint 498: track attempt count
+          let attemptCount = 0;
+          // Sprint 499: track retry delays used
+          const retryDelays: number[] = [];
+          // Sprint 501: track whether all retries failed
+          let allFailed = false;
+          // Sprint 502: skip retry loop entirely if requestUrl is empty
           if (requestUrl) {
+            const MAX_ATTEMPTS = 3;
+            // Sprint 497: exponential back-off base delays: 1000ms, 2000ms, 4000ms
+            const BACKOFF_BASE_MS = 1000;
             const startTime = Date.now();
-            try {
-              const resp = await fetch(requestUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(run.triggerPayload ?? {}),
-              });
-              httpStatus = resp.status;
-              responseBody = await resp.text().catch(() => "");
-              durationMs = Date.now() - startTime;
-            } catch (err) {
-              fetchError = err instanceof Error ? err.message : String(err);
-              durationMs = Date.now() - startTime;
+            for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+              attemptCount = attempt;
+              fetchError = null;
+              try {
+                const resp = await fetch(requestUrl, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify(run.triggerPayload ?? {}),
+                });
+                // Sprint 500: final httpStatus reflects the last attempt's status
+                httpStatus = resp.status;
+                responseBody = await resp.text().catch(() => "");
+                durationMs = Date.now() - startTime;
+                // Success: 2xx status — stop retrying
+                if (httpStatus >= 200 && httpStatus < 300) break;
+                // Non-2xx: will retry unless this is the last attempt
+                if (attempt < MAX_ATTEMPTS) {
+                  // Sprint 497: exponential back-off delay = 1s * 2^(attempt-1)
+                  const delay = BACKOFF_BASE_MS * (2 ** (attempt - 1));
+                  retryDelays.push(delay);
+                  await new Promise((res) => setTimeout(res, delay));
+                }
+              } catch (err) {
+                fetchError = err instanceof Error ? err.message : String(err);
+                durationMs = Date.now() - startTime;
+                if (attempt < MAX_ATTEMPTS) {
+                  // Sprint 497: exponential back-off on fetch error
+                  const delay = BACKOFF_BASE_MS * (2 ** (attempt - 1));
+                  retryDelays.push(delay);
+                  await new Promise((res) => setTimeout(res, delay));
+                }
+              }
             }
+            // Sprint 501: allFailed = true when all attempts returned non-2xx or threw
+            allFailed = (httpStatus < 200 || httpStatus >= 300) || fetchError !== null;
           }
-          stepOutput = { httpStatus, responseBody, requestUrl, durationMs, ...(fetchError ? { fetchError } : {}) };
+          stepOutput = {
+            httpStatus,
+            responseBody,
+            requestUrl,
+            durationMs,
+            // Sprint 498: attemptCount in stepOutput
+            attemptCount,
+            // Sprint 499: retryDelays in stepOutput
+            retryDelays,
+            // Sprint 501: allFailed in stepOutput
+            allFailed,
+            ...(fetchError ? { fetchError } : {}),
+          };
         }
         // Sprint 410/464: handle conditional_branch step — evaluate config.condition object (field/operator/value)
         else if (stepType === "conditional_branch") {
@@ -361,6 +406,42 @@ const getRunStepLogs = protectedProcedure
       .orderBy(agentWorkflowStepLog.stepIndex);
   });
 
+// ─── Sprint 486-490: previewBranch ───────────────────────────────────────────
+// Sprint 486: previewBranch — dry-run a conditional_branch condition against a deal's field values.
+// Sprint 487: fetches the deal row by dealId to get the actual field value.
+// Sprint 488: evaluates the condition (field/operator/value) against the deal's field value.
+// Sprint 489: returns { result: boolean, actual: string, field, operator, value }.
+// Sprint 490: registered in agentRouter.
+const previewBranch = protectedProcedure
+  .input(
+    z.object({
+      dealId: z.number(),
+      field: z.string(),
+      operator: z.enum(["==", "!=", ">", "<"]),
+      value: z.string(),
+    })
+  )
+  .mutation(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    // Sprint 487: fetch the deal row by dealId
+    const [deal] = await db
+      .select()
+      .from(deals)
+      .where(eq(deals.id, input.dealId))
+      .limit(1);
+    if (!deal) throw new Error(`Deal ${input.dealId} not found`);
+    // Sprint 488: evaluate the condition against the deal's field value
+    const actual = String((deal as Record<string, unknown>)[input.field] ?? "");
+    let result = false;
+    if (input.operator === "==") result = actual === input.value;
+    else if (input.operator === "!=") result = actual !== input.value;
+    else if (input.operator === ">") result = Number(actual) > Number(input.value);
+    else if (input.operator === "<") result = Number(actual) < Number(input.value);
+    // Sprint 489: return result object with actual value and condition details
+    return { result, actual, field: input.field, operator: input.operator, value: input.value };
+  });
+
 export const agentRouter = router({
   createWorkflow,
   listWorkflows,
@@ -372,4 +453,5 @@ export const agentRouter = router({
   listRuns,
   listRunsByDeal,
   getRunStepLogs,
+  previewBranch,
 });

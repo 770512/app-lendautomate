@@ -1357,6 +1357,8 @@ import { qbRouter } from "./routers/qb";
 import { escrowRouter } from "./routers/escrow";
 import { agentRouter } from "./routers/agent";
 import { docIngestionRouter } from "./routers/docIngestion";
+// Sprint 511-515: documentAnnotation router
+import { documentAnnotationRouter } from "./routers/documentAnnotation";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1779,6 +1781,8 @@ export const appRouter = router({
   escrow: escrowRouter,
   agent: agentRouter,
   docIngestion: docIngestionRouter,
+  // Sprint 511-515: documentAnnotation router
+  documentAnnotation: documentAnnotationRouter,
   myProducts: router({
     get: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
