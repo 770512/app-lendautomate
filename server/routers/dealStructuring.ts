@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import { invokeLLM } from "../_core/llm";
 import { getDb } from "../db";
 import { deals } from "../../drizzle/schema";
@@ -447,6 +447,83 @@ Based on this structure, provide:
         recommendation:
           recommendation.choices[0]?.message?.content ||
           "Recommendation unavailable",
+      };
+    }),
+
+  // Sprint 205: pricingCalculator — pure math engine for deal pricing
+  // Accepts loan parameters and returns calculated financial metrics.
+  // Sprint 206: interest-only monthly payment = loanAmount * (annualRate/100) / 12
+  // Sprint 207: amortizing monthly payment uses standard PMT formula P*r/(1-(1+r)^-n)
+  // Sprint 208: balloon monthly payment = interest-only; totalCost includes principal balloon
+  // Sprint 209: LTV = (loanAmount / propertyValue) * 100; null if propertyValue absent/0
+  // Sprint 210: originationFeeAmount = loanAmount * originationFeePercent / 100
+  // Sprint 211: lenderYield = (totalInterest + originationFeeAmount) / loanAmount * 100
+  pricingCalculator: publicProcedure
+    .input(
+      z.object({
+        loanAmount: z.number().positive(),
+        annualRate: z.number().min(0),
+        termMonths: z.number().int().positive(),
+        paymentType: z.enum(["interest_only", "amortizing", "balloon"]).default("interest_only"),
+        originationFeePercent: z.number().min(0).default(0),
+        propertyValue: z.number().min(0).optional(),
+      })
+    )
+    .query(({ input }) => {
+      const { loanAmount, annualRate, termMonths, paymentType, originationFeePercent, propertyValue } = input;
+      const monthlyRate = annualRate / 100 / 12;
+
+      // Sprint 206: interest-only monthly payment = loanAmount * (annualRate/100) / 12
+      let monthlyPayment: number;
+      if (paymentType === "interest_only") {
+        monthlyPayment = loanAmount * monthlyRate;
+      } else if (paymentType === "amortizing") {
+        // Sprint 207: standard PMT formula P * r / (1 - (1+r)^-n)
+        if (monthlyRate === 0) {
+          monthlyPayment = loanAmount / termMonths;
+        } else {
+          monthlyPayment = loanAmount * monthlyRate / (1 - Math.pow(1 + monthlyRate, -termMonths));
+        }
+      } else {
+        // Sprint 208: balloon — interest-only monthly payments, principal due at end
+        monthlyPayment = loanAmount * monthlyRate;
+      }
+
+      // Total interest over the term
+      let totalInterest: number;
+      if (paymentType === "amortizing") {
+        totalInterest = monthlyPayment * termMonths - loanAmount;
+      } else {
+        // interest_only and balloon: monthly interest * termMonths
+        totalInterest = monthlyPayment * termMonths;
+      }
+
+      // Sprint 208: totalCost includes balloon principal repayment at end
+      const totalCost = paymentType === "balloon"
+        ? totalInterest + loanAmount
+        : paymentType === "amortizing"
+          ? monthlyPayment * termMonths
+          : totalInterest;
+
+      // Sprint 209: LTV = loanAmount / propertyValue * 100; null if propertyValue is 0 or absent
+      const ltv: number | null =
+        propertyValue && propertyValue > 0
+          ? parseFloat(((loanAmount / propertyValue) * 100).toFixed(2))
+          : null;
+
+      // Sprint 210: originationFeeAmount = loanAmount * originationFeePercent / 100
+      const originationFeeAmount = parseFloat((loanAmount * originationFeePercent / 100).toFixed(2));
+
+      // Sprint 211: lenderYield = (totalInterest + originationFeeAmount) / loanAmount * 100
+      const lenderYield = parseFloat(((totalInterest + originationFeeAmount) / loanAmount * 100).toFixed(4));
+
+      return {
+        monthlyPayment: parseFloat(monthlyPayment.toFixed(2)),
+        totalInterest: parseFloat(totalInterest.toFixed(2)),
+        totalCost: parseFloat(totalCost.toFixed(2)),
+        lenderYield,
+        ltv,
+        originationFeeAmount,
       };
     }),
 });

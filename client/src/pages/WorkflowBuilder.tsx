@@ -1,3 +1,4 @@
+// Sprint 265: WorkflowBuilder — agentic workflow engine UI with triggerType, status, and run management.
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -60,8 +61,12 @@ export default function WorkflowBuilder() {
   const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "" });
 
   // ── Data ───────────────────────────────────────────────────────────────────
+  // Sprint 265: load agent workflows via trpc.agent.listWorkflows
+  const { data: agentWorkflows = [] } = trpc.agent.listWorkflows.useQuery();
   const { data: rulesData, refetch } = trpc.automation.listRules.useQuery();
   const stageRules: WorkflowRule[] = ((rulesData ?? []) as any[]).filter((r: any) => r.trigger === "deal_stage_change") as WorkflowRule[];
+  // Sprint 265: triggerType labels for the agent workflow list
+  const TRIGGER_LABELS: Record<string, string> = { manual: "Manual", deal_created: "Deal Created", loan_funded: "Loan Funded", payment_received: "Payment Received", document_uploaded: "Document Uploaded", custom: "Custom" };
 
   // ── Mutations ──────────────────────────────────────────────────────────────
   const createRule = trpc.automation.createRule.useMutation({

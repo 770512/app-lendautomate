@@ -34,6 +34,7 @@ import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 import { LoanModificationRequest } from "@/components/LoanModificationRequest";
+import { EscrowPanel } from "@/components/EscrowPanel";
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { LoanCopilot } from '@/components/LoanCopilot';
 
@@ -991,6 +992,8 @@ export default function LoanDetail() {
           <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
           <TabsTrigger value="borrower-submissions">Borrower Submissions</TabsTrigger>
           <TabsTrigger value="modifications">Loan Modifications</TabsTrigger>
+          {/* Sprint 250: Escrow tab */}
+          <TabsTrigger value="escrow">Escrow</TabsTrigger>
           {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
             <TabsTrigger value="draws">Construction Draws</TabsTrigger>
           )}
@@ -1689,6 +1692,10 @@ export default function LoanDetail() {
         {/* Loan Modifications Tab */}
         <TabsContent value="modifications">
           <LoanModificationRequest loanId={loanId} loan={loan} />
+        </TabsContent>
+        {/* Sprint 250: Escrow tab content — renders EscrowPanel for this loan */}
+        <TabsContent value="escrow">
+          <EscrowPanel loanId={loanId} />
         </TabsContent>
       </Tabs>
 

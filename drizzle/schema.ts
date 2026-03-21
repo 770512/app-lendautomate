@@ -4517,3 +4517,218 @@ export const scoringHistory = mysqlTable("scoring_history", {
 ]);
 export type ScoringHistory = typeof scoringHistory.$inferSelect;
 export type InsertScoringHistory = typeof scoringHistory.$inferInsert;
+
+// ─── QuickBooks Integration (Sprint 216) ─────────────────────────────────────
+// Sprint 216: qbIntegration — per-tenant QB OAuth credentials and sync state.
+// Stores accessToken, refreshToken, realmId, tokenExpiresAt, isActive, lastSyncAt.
+export const qbIntegration = mysqlTable("qb_integration", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  realmId: varchar("realmId", { length: 100 }).notNull(),
+  accessToken: text("accessToken").notNull(),
+  refreshToken: text("refreshToken").notNull(),
+  tokenExpiresAt: bigint("tokenExpiresAt", { mode: "number" }),
+  isActive: boolean("isActive").default(true).notNull(),
+  lastSyncAt: bigint("lastSyncAt", { mode: "number" }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_qb_integration_tenantId").on(t.tenantId),
+]);
+export type QbIntegration = typeof qbIntegration.$inferSelect;
+export type InsertQbIntegration = typeof qbIntegration.$inferInsert;
+
+// ─── QuickBooks Sync Log (Sprint 224) ────────────────────────────────────────
+// Sprint 224: qbSyncLog — audit trail of every QB sync operation.
+// Stores entityType (customer|invoice|payment), entityId, direction, status, errorMessage, syncedAt.
+export const qbSyncLog = mysqlTable("qb_sync_log", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  entityType: varchar("entityType", { length: 50 }).notNull(),
+  entityId: varchar("entityId", { length: 100 }).notNull(),
+  direction: mysqlEnum("direction", ["push", "pull"]).default("push").notNull(),
+  status: mysqlEnum("status", ["success", "error", "pending"]).default("pending").notNull(),
+  errorMessage: text("errorMessage"),
+  syncedAt: bigint("syncedAt", { mode: "number" }).notNull(),
+}, (t) => [
+  index("idx_qb_sync_log_tenantId").on(t.tenantId),
+  index("idx_qb_sync_log_syncedAt").on(t.syncedAt),
+]);
+export type QbSyncLog = typeof qbSyncLog.$inferSelect;
+export type InsertQbSyncLog = typeof qbSyncLog.$inferInsert;
+
+// ─── Escrow Account (Sprint 231) ─────────────────────────────────────────────
+// Sprint 231: escrowAccount — per-loan escrow/impound account.
+// Tracks balance, targetBalance, type (taxes|insurance|hoa|other), and status.
+export const escrowAccount = mysqlTable("escrow_account", {
+  id: int("id").primaryKey().autoincrement(),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  type: mysqlEnum("type", ["taxes", "insurance", "hoa", "other"]).default("taxes").notNull(),
+  balance: decimal("balance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  targetBalance: decimal("targetBalance", { precision: 15, scale: 2 }).default("0.00").notNull(),
+  status: mysqlEnum("status", ["active", "closed"]).default("active").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_escrow_account_loanId").on(t.loanId),
+  index("idx_escrow_account_tenantId").on(t.tenantId),
+]);
+export type EscrowAccount = typeof escrowAccount.$inferSelect;
+export type InsertEscrowAccount = typeof escrowAccount.$inferInsert;
+
+// ─── Escrow Transaction (Sprint 232) ─────────────────────────────────────────
+// Sprint 232: escrowTransaction — individual escrow movements (deposits, disbursements, adjustments).
+export const escrowTransaction = mysqlTable("escrow_transaction", {
+  id: int("id").primaryKey().autoincrement(),
+  escrowAccountId: int("escrowAccountId").notNull().references(() => escrowAccount.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  type: mysqlEnum("type", ["deposit", "disbursement", "adjustment"]).notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  description: text("description"),
+  transactionDate: timestamp("transactionDate").defaultNow().notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_escrow_txn_accountId").on(t.escrowAccountId),
+  index("idx_escrow_txn_tenantId").on(t.tenantId),
+]);
+export type EscrowTransaction = typeof escrowTransaction.$inferSelect;
+export type InsertEscrowTransaction = typeof escrowTransaction.$inferInsert;
+
+// ─── Escrow Disbursement (Sprint 233) ────────────────────────────────────────
+// Sprint 233: escrowDisbursement — scheduled payments from escrow (taxes, insurance premiums, HOA dues).
+export const escrowDisbursement = mysqlTable("escrow_disbursement", {
+  id: int("id").primaryKey().autoincrement(),
+  escrowAccountId: int("escrowAccountId").notNull().references(() => escrowAccount.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  payee: varchar("payee", { length: 255 }).notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  dueDate: timestamp("dueDate").notNull(),
+  status: mysqlEnum("status", ["pending", "paid", "cancelled"]).default("pending").notNull(),
+  paidAt: timestamp("paidAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_escrow_disb_accountId").on(t.escrowAccountId),
+  index("idx_escrow_disb_tenantId").on(t.tenantId),
+  index("idx_escrow_disb_dueDate").on(t.dueDate),
+]);
+export type EscrowDisbursement = typeof escrowDisbursement.$inferSelect;
+export type InsertEscrowDisbursement = typeof escrowDisbursement.$inferInsert;
+
+// ─── Agent Workflow (Sprint 251) ─────────────────────────────────────────────
+// Sprint 251: agentWorkflow — workflow definitions for the agentic automation engine.
+// Stores triggerType, steps (JSON), status, and metadata per tenant.
+export const agentWorkflow = mysqlTable("agent_workflow", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  triggerType: mysqlEnum("triggerType", [
+    "manual", "deal_created", "loan_funded", "payment_received", "document_uploaded", "custom"
+  ]).default("manual").notNull(),
+  triggerConfig: json("triggerConfig").$type<Record<string, unknown>>(),
+  steps: json("steps").$type<Array<Record<string, unknown>>>().notNull(),
+  status: mysqlEnum("status", ["active", "paused", "archived"]).default("active").notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_agent_workflow_tenantId").on(t.tenantId),
+  index("idx_agent_workflow_status").on(t.status),
+]);
+export type AgentWorkflow = typeof agentWorkflow.$inferSelect;
+export type InsertAgentWorkflow = typeof agentWorkflow.$inferInsert;
+
+// ─── Agent Workflow Run (Sprint 252) ─────────────────────────────────────────
+// Sprint 252: agentWorkflowRun — execution instances of a workflow.
+// Tracks triggeredBy, triggerPayload, status, and timing.
+export const agentWorkflowRun = mysqlTable("agent_workflow_run", {
+  id: int("id").primaryKey().autoincrement(),
+  workflowId: int("workflowId").notNull().references(() => agentWorkflow.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  triggeredBy: int("triggeredBy").references(() => users.id),
+  triggerPayload: json("triggerPayload").$type<Record<string, unknown>>(),
+  status: mysqlEnum("status", ["pending", "running", "completed", "failed"]).default("pending").notNull(),
+  startedAt: timestamp("startedAt"),
+  completedAt: timestamp("completedAt"),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_agent_run_workflowId").on(t.workflowId),
+  index("idx_agent_run_tenantId").on(t.tenantId),
+  index("idx_agent_run_status").on(t.status),
+]);
+export type AgentWorkflowRun = typeof agentWorkflowRun.$inferSelect;
+export type InsertAgentWorkflowRun = typeof agentWorkflowRun.$inferInsert;
+
+// ─── Agent Workflow Step Log (Sprint 253) ────────────────────────────────────
+// Sprint 253: agentWorkflowStepLog — per-step execution logs for each workflow run.
+// Stores stepType, input/output (JSON), status, and timing per step.
+export const agentWorkflowStepLog = mysqlTable("agent_workflow_step_log", {
+  id: int("id").primaryKey().autoincrement(),
+  runId: int("runId").notNull().references(() => agentWorkflowRun.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  stepIndex: int("stepIndex").notNull(),
+  stepType: varchar("stepType", { length: 100 }).notNull(),
+  input: json("input").$type<Record<string, unknown>>(),
+  output: json("output").$type<Record<string, unknown>>(),
+  status: mysqlEnum("status", ["pending", "running", "completed", "failed", "skipped"]).default("pending").notNull(),
+  startedAt: timestamp("startedAt"),
+  completedAt: timestamp("completedAt"),
+  errorMessage: text("errorMessage"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_agent_step_runId").on(t.runId),
+  index("idx_agent_step_tenantId").on(t.tenantId),
+]);
+export type AgentWorkflowStepLog = typeof agentWorkflowStepLog.$inferSelect;
+export type InsertAgentWorkflowStepLog = typeof agentWorkflowStepLog.$inferInsert;
+
+// ─── Doc Ingestion Job (Sprint 266) ──────────────────────────────────────────
+// Sprint 266: docIngestionJob — stores AI document ingestion jobs per tenant.
+// Tracks fileUrl, fileName, mimeType, status, extractedData, and confidence.
+export const docIngestionJob = mysqlTable("doc_ingestion_job", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").references(() => loans.id),
+  dealId: int("dealId").references(() => deals.id),
+  fileUrl: text("fileUrl").notNull(),
+  fileName: varchar("fileName", { length: 255 }).notNull(),
+  mimeType: varchar("mimeType", { length: 100 }).notNull(),
+  status: mysqlEnum("status", ["queued", "processing", "completed", "failed"]).default("queued").notNull(),
+  extractedData: json("extractedData").$type<Record<string, unknown>>(),
+  confidence: decimal("confidence", { precision: 5, scale: 4 }),
+  errorMessage: text("errorMessage"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_doc_ingestion_job_tenantId").on(t.tenantId),
+  index("idx_doc_ingestion_job_loanId").on(t.loanId),
+  index("idx_doc_ingestion_job_dealId").on(t.dealId),
+  index("idx_doc_ingestion_job_status").on(t.status),
+]);
+export type DocIngestionJob = typeof docIngestionJob.$inferSelect;
+export type InsertDocIngestionJob = typeof docIngestionJob.$inferInsert;
+
+// ─── Doc Ingestion Field (Sprint 267) ────────────────────────────────────────
+// Sprint 267: docIngestionField — per-field extraction results for each ingestion job.
+// Stores fieldName, fieldValue, confidence, pageNumber, and boundingBox.
+export const docIngestionField = mysqlTable("doc_ingestion_field", {
+  id: int("id").primaryKey().autoincrement(),
+  jobId: int("jobId").notNull().references(() => docIngestionJob.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fieldName: varchar("fieldName", { length: 255 }).notNull(),
+  fieldValue: text("fieldValue"),
+  confidence: decimal("confidence", { precision: 5, scale: 4 }),
+  pageNumber: int("pageNumber"),
+  boundingBox: json("boundingBox").$type<Record<string, number>>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_doc_ingestion_field_jobId").on(t.jobId),
+  index("idx_doc_ingestion_field_tenantId").on(t.tenantId),
+]);
+export type DocIngestionField = typeof docIngestionField.$inferSelect;
+export type InsertDocIngestionField = typeof docIngestionField.$inferInsert;

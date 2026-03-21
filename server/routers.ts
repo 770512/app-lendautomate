@@ -1353,6 +1353,10 @@ const setupRouter = router({
 // ─────────────────────────────────────────────
 import { dashboardRouter } from "./routers/dashboard";
 import { productFeeDefaultsRouter } from "./routers/productFeeDefaults";
+import { qbRouter } from "./routers/qb";
+import { escrowRouter } from "./routers/escrow";
+import { agentRouter } from "./routers/agent";
+import { docIngestionRouter } from "./routers/docIngestion";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1771,6 +1775,10 @@ export const appRouter = router({
     }),
   }),
   loanModifications: loanModificationsRouter,
+  qb: qbRouter,
+  escrow: escrowRouter,
+  agent: agentRouter,
+  docIngestion: docIngestionRouter,
   myProducts: router({
     get: protectedProcedure.query(async ({ ctx }) => {
       const db = await getDb();
