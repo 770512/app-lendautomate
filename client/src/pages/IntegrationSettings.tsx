@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "wouter";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -988,6 +989,14 @@ function QBIntegrationCard() {
                 </div>
               </div>
             )}
+            {/* Sprint 285: link to QBFieldMappingPage for tenant-configurable field mapping */}
+            <div className="pt-2">
+              <Link href="/qb-field-mapping">
+                <Button variant="outline" size="sm" className="text-xs gap-1">
+                  Configure Field Mapping
+                </Button>
+              </Link>
+            </div>
           </CardContent>
         )}
       </Card>

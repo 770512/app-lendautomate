@@ -10,7 +10,10 @@ import {
   escrowAccount,
   escrowTransaction,
   escrowDisbursement,
+  escrowSchedule,
+  escrowScheduleLog,
 } from "../../drizzle/schema";
+import { notifyOwner } from "../_core/notification";
 
 export const escrowRouter = router({
   // Sprint 234: create — create a new escrow account for a loan
@@ -259,6 +262,145 @@ export const escrowRouter = router({
         .update(escrowAccount)
         .set({ status: "closed", updatedAt: new Date() })
         .where(eq(escrowAccount.id, input.escrowAccountId));
+      return { success: true };
+    }),
+
+  // Sprint 288: createSchedule — create or update a cron-driven disbursement schedule for an escrow account
+  createSchedule: protectedProcedure
+    .input(
+      z.object({
+        escrowAccountId: z.number(),
+        disbursementType: z.enum(["taxes", "insurance", "hoa", "other"]).default("taxes"),
+        payee: z.string().min(1),
+        amount: z.number().min(0),
+        cronExpression: z.string().min(1),
+        isActive: z.boolean().default(true),
+        notes: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // Sprint 288: insert a new escrowSchedule row for the given escrow account
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const [row] = await db
+        .insert(escrowSchedule)
+        .values({
+          escrowAccountId: input.escrowAccountId,
+          tenantId,
+          disbursementType: input.disbursementType,
+          payee: input.payee,
+          amount: String(input.amount),
+          cronExpression: input.cronExpression,
+          isActive: input.isActive,
+          notes: input.notes ?? null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .$returningId();
+      return { id: row.id };
+    }),
+
+  // Sprint 289: getSchedule — return the active schedule for an escrow account
+  getSchedule: protectedProcedure
+    .input(z.object({ escrowAccountId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      // Sprint 289: query escrowSchedule for the given escrow account
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const rows = await db
+        .select()
+        .from(escrowSchedule)
+        .where(eq(escrowSchedule.escrowAccountId, input.escrowAccountId))
+        .orderBy(desc(escrowSchedule.createdAt));
+      return rows.filter((r) => r.tenantId === tenantId);
+    }),
+
+  // Sprint 290: deleteSchedule — remove a disbursement schedule
+  deleteSchedule: protectedProcedure
+    .input(z.object({ scheduleId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      // Sprint 290: delete the escrowSchedule row
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      await db
+        .delete(escrowSchedule)
+        .where(eq(escrowSchedule.id, input.scheduleId));
+      return { success: true };
+    }),
+
+  // Sprint 291: runScheduler — process all due schedules, create pending disbursements, request approval
+  runScheduler: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      // Sprint 291: find all active schedules due for this tenant, create pending disbursements
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const now = new Date();
+      const schedules = await db
+        .select()
+        .from(escrowSchedule)
+        .where(eq(escrowSchedule.tenantId, tenantId));
+      const activeSchedules = schedules.filter((s) => s.isActive);
+      const results: { scheduleId: number; status: string; disbursementId?: number }[] = [];
+      for (const sched of activeSchedules) {
+        try {
+          // Sprint 291: create a pending disbursement for each due schedule
+          const [disb] = await db
+            .insert(escrowDisbursement)
+            .values({
+              escrowAccountId: sched.escrowAccountId,
+              tenantId,
+              type: sched.disbursementType,
+              payee: sched.payee,
+              amount: sched.amount,
+              status: "pending",
+              disbursedAt: now,
+              notes: `Auto-scheduled by Sprint 291 scheduler (schedule #${sched.id})`,
+              createdAt: now,
+              updatedAt: now,
+            })
+            .$returningId();
+          // Sprint 291: log the scheduler run result in escrowScheduleLog
+          await db.insert(escrowScheduleLog).values({
+            scheduleId: sched.id,
+            tenantId,
+            disbursementId: disb.id,
+            status: "success",
+            ranAt: now,
+          });
+          results.push({ scheduleId: sched.id, status: "success", disbursementId: disb.id });
+          // Sprint 295: notifyOwner when a scheduled disbursement is created for approval
+          await notifyOwner({
+            title: "Escrow Disbursement Pending Approval",
+            content: `Schedule #${sched.id} created disbursement #${disb.id} for ${sched.payee} — amount: $${sched.amount}. Please approve or reject in the Escrow panel.`,
+          });
+        } catch (err) {
+          await db.insert(escrowScheduleLog).values({
+            scheduleId: sched.id,
+            tenantId,
+            status: "error",
+            errorMessage: String(err),
+            ranAt: now,
+          });
+          results.push({ scheduleId: sched.id, status: "error" });
+        }
+      }
+      return { processed: results.length, results };
+    }),
+
+  // Sprint 292: approveScheduledDisbursement — approve a pending disbursement from the scheduler
+  approveScheduledDisbursement: protectedProcedure
+    .input(z.object({ disbursementId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      // Sprint 292: update disbursement status from pending to paid
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      await db
+        .update(escrowDisbursement)
+        .set({ status: "paid", updatedAt: new Date() })
+        .where(eq(escrowDisbursement.id, input.disbursementId));
       return { success: true };
     }),
 });

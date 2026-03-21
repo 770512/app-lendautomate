@@ -2,8 +2,15 @@
  * DocIngestionPanel — AI Document Ingestion UI
  * Sprint 275: submit a document URL for AI ingestion, view job status,
  * and review/apply extracted fields to a loan or deal.
+ * Sprint 299: pdfjs-dist import and GlobalWorkerOptions configuration.
+ * Sprint 300: PdfViewer sub-component renders a PDF page as canvas.
+ * Sprint 301: FieldOverlay sub-component renders highlight boxes on canvas.
+ * Sprint 302: job detail view shows PdfViewer + FieldOverlay side by side.
+ * Sprint 303: clicking a field row scrolls/highlights the corresponding overlay box.
+ * Sprint 304: confidence colour-coding: green ≥ 0.8, amber 0.5-0.79, red < 0.5.
+ * Sprint 305: Apply button visible only when all fields are reviewed.
  */
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +20,10 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { FileText, Upload, CheckCircle, XCircle, Loader2, Eye } from "lucide-react";
 
+// Sprint 299: pdfjs-dist import and GlobalWorkerOptions configuration
+import * as pdfjsLib from "pdfjs-dist";
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+
 // Sprint 275: status color map for ingestion job statuses
 const STATUS_COLORS: Record<string, string> = {
   queued: "bg-slate-100 text-slate-700",
@@ -20,6 +31,125 @@ const STATUS_COLORS: Record<string, string> = {
   completed: "bg-emerald-100 text-emerald-800",
   failed: "bg-red-100 text-red-700",
 };
+
+// Sprint 304: confidence colour-coding helper
+function confidenceColor(conf: number | string | null): string {
+  const c = typeof conf === "string" ? parseFloat(conf) : (conf ?? 0);
+  if (c >= 0.8) return "text-emerald-600 border-emerald-400/40 bg-emerald-50";
+  if (c >= 0.5) return "text-amber-600 border-amber-400/40 bg-amber-50";
+  return "text-red-600 border-red-400/40 bg-red-50";
+}
+
+// Sprint 304: confidence badge colour
+function confidenceBadgeColor(conf: number | string | null): string {
+  const c = typeof conf === "string" ? parseFloat(conf) : (conf ?? 0);
+  if (c >= 0.8) return "bg-emerald-100 text-emerald-800";
+  if (c >= 0.5) return "bg-amber-100 text-amber-700";
+  return "bg-red-100 text-red-700";
+}
+
+// Sprint 300: PdfViewer sub-component renders a PDF page as canvas
+function PdfViewer({ fileUrl, pageNumber = 1, width = 480 }: { fileUrl: string; pageNumber?: number; width?: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!fileUrl) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    // Sprint 300: use getDocument from pdfjs-dist to load and render the PDF page
+    const loadingTask = pdfjsLib.getDocument({ url: fileUrl });
+    loadingTask.promise
+      .then((pdf) => {
+        if (cancelled) return;
+        return pdf.getPage(pageNumber).then((page) => {
+          if (cancelled) return;
+          const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          return page.render({ canvasContext: ctx, viewport }).promise.then(() => {
+            if (!cancelled) setLoading(false);
+          });
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err?.message ?? "Failed to load PDF");
+          setLoading(false);
+        }
+      });
+
+    return () => { cancelled = true; };
+  }, [fileUrl, pageNumber, width]);
+
+  return (
+    <div className="relative border rounded overflow-hidden bg-muted/20" style={{ width }}>
+      {loading && (
+        <div className="flex items-center justify-center h-48 text-xs text-muted-foreground gap-1">
+          <Loader2 className="h-3 w-3 animate-spin" /> Loading PDF…
+        </div>
+      )}
+      {error && (
+        <div className="flex items-center justify-center h-48 text-xs text-red-500">{error}</div>
+      )}
+      <canvas ref={canvasRef} className={loading || error ? "hidden" : "block"} />
+    </div>
+  );
+}
+
+// Sprint 301: FieldOverlay sub-component renders highlight boxes on canvas using absolute positioning
+function FieldOverlay({
+  fields,
+  selectedFieldId,
+  canvasWidth = 480,
+  canvasHeight = 640,
+}: {
+  fields: Array<{ id: number; fieldName: string; boundingBox: { page: number; x: number; y: number; w: number; h: number } | null; confidence: string | number | null }>;
+  selectedFieldId: number | null;
+  canvasWidth?: number;
+  canvasHeight?: number;
+}) {
+  return (
+    <div
+      className="relative pointer-events-none"
+      style={{ width: canvasWidth, height: canvasHeight, position: "absolute", top: 0, left: 0 }}
+    >
+      {fields.map((f) => {
+        if (!f.boundingBox) return null;
+        const { x, y, w, h } = f.boundingBox;
+        const isSelected = f.id === selectedFieldId;
+        const conf = typeof f.confidence === "string" ? parseFloat(f.confidence) : (f.confidence ?? 0);
+        const color = conf >= 0.8 ? "rgba(16,185,129,0.35)" : conf >= 0.5 ? "rgba(245,158,11,0.35)" : "rgba(239,68,68,0.35)";
+        const border = conf >= 0.8 ? "2px solid rgba(16,185,129,0.8)" : conf >= 0.5 ? "2px solid rgba(245,158,11,0.8)" : "2px solid rgba(239,68,68,0.8)";
+        return (
+          <div
+            key={f.id}
+            title={f.fieldName}
+            style={{
+              position: "absolute",
+              left: x * canvasWidth,
+              top: y * canvasHeight,
+              width: w * canvasWidth,
+              height: h * canvasHeight,
+              backgroundColor: isSelected ? "rgba(59,130,246,0.35)" : color,
+              border: isSelected ? "2px solid rgba(59,130,246,0.9)" : border,
+              borderRadius: 2,
+              boxShadow: isSelected ? "0 0 0 2px rgba(59,130,246,0.4)" : "none",
+              transition: "background-color 0.15s, border 0.15s",
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
 
 interface DocIngestionPanelProps {
   loanId?: number;
@@ -30,6 +160,10 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
   const [fileUrl, setFileUrl] = useState("");
   const [fileName, setFileName] = useState("");
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
+  // Sprint 303: selectedFieldId for field row click → overlay highlight
+  const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null);
+  // Sprint 305: track which fields have been reviewed
+  const [reviewedFieldIds, setReviewedFieldIds] = useState<Set<number>>(new Set());
 
   // Sprint 275: list all ingestion jobs for this loan/deal
   const { data: jobs = [], refetch } = trpc.docIngestion.listJobs.useQuery(
@@ -39,6 +173,12 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
 
   // Sprint 275: get details of the selected job including extractedData
   const { data: jobDetail } = trpc.docIngestion.getJob.useQuery(
+    { jobId: selectedJobId! },
+    { enabled: selectedJobId !== null }
+  );
+
+  // Sprint 302: get fields with bounding boxes for the selected job
+  const { data: fieldsWithBbox = [] } = trpc.docIngestion.getFieldsWithBoundingBox.useQuery(
     { jobId: selectedJobId! },
     { enabled: selectedJobId !== null }
   );
@@ -91,10 +231,21 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
     });
   }
 
+  // Sprint 303: clicking a field row sets selectedFieldId and marks it reviewed
+  function handleFieldClick(fieldId: number) {
+    setSelectedFieldId(fieldId === selectedFieldId ? null : fieldId);
+    setReviewedFieldIds((prev) => new Set([...prev, fieldId]));
+  }
+
+  // Sprint 305: allReviewed — Apply button enabled only when every field has been clicked/reviewed
+  const allReviewed = fieldsWithBbox.length > 0 && fieldsWithBbox.every((f) => reviewedFieldIds.has(f.id));
+
   // Sprint 275: render extracted fields from extractedData
   const extractedFields = jobDetail?.extractedData
     ? Object.entries(jobDetail.extractedData as Record<string, unknown>)
     : [];
+
+  const selectedJob = jobs.find((j) => j.id === selectedJobId);
 
   return (
     <div className="space-y-4">
@@ -176,7 +327,11 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
                       size="sm"
                       variant="outline"
                       className="h-6 text-[10px] px-2 gap-1"
-                      onClick={() => setSelectedJobId(job.id === selectedJobId ? null : job.id)}
+                      onClick={() => {
+                        setSelectedJobId(job.id === selectedJobId ? null : job.id);
+                        setSelectedFieldId(null);
+                        setReviewedFieldIds(new Set());
+                      }}
                     >
                       <Eye className="h-2.5 w-2.5" />
                       {job.id === selectedJobId ? "Hide" : "Review"}
@@ -199,57 +354,118 @@ export function DocIngestionPanel({ loanId, dealId }: DocIngestionPanelProps) {
         </Card>
       )}
 
-      {/* Extracted Fields Review */}
-      {selectedJobId !== null && jobDetail && extractedFields.length > 0 && (
+      {/* Sprint 302: job detail view — PdfViewer + FieldOverlay side by side with field list */}
+      {selectedJobId !== null && jobDetail && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
               <CheckCircle className="h-4 w-4 text-emerald-600" />
-              Extracted Fields — {jobDetail.fileName}
+              {/* Sprint 302 */}
+              Review — {jobDetail.fileName}
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {extractedFields.map(([key, value]) => (
-                <div key={key} className="rounded border p-2 bg-muted/30">
-                  <div className="font-medium text-muted-foreground capitalize">
-                    {key.replace(/([A-Z])/g, " $1").trim()}
-                  </div>
-                  <div className="mt-0.5 truncate">{String(value ?? "—")}</div>
+          <CardContent>
+            <div className="flex gap-4">
+              {/* PDF Viewer with overlay */}
+              <div className="relative shrink-0">
+                {/* Sprint 302: PdfViewer renders the PDF page */}
+                <PdfViewer fileUrl={jobDetail.fileUrl ?? ""} pageNumber={1} width={420} />
+                {/* Sprint 302: FieldOverlay renders highlight boxes on top of the PDF */}
+                <FieldOverlay
+                  fields={fieldsWithBbox}
+                  selectedFieldId={selectedFieldId}
+                  canvasWidth={420}
+                  canvasHeight={560}
+                />
+              </div>
+
+              {/* Field list */}
+              <div className="flex-1 min-w-0 space-y-2">
+                <p className="text-xs text-muted-foreground mb-2">
+                  Click a field to highlight it on the PDF. Review all fields to enable Apply.
+                </p>
+                {/* Sprint 303: field rows — clicking sets selectedFieldId */}
+                {fieldsWithBbox.length > 0 ? (
+                  fieldsWithBbox.map((f) => {
+                    const isReviewed = reviewedFieldIds.has(f.id);
+                    const isSelected = f.id === selectedFieldId;
+                    return (
+                      <div
+                        key={f.id}
+                        onClick={() => handleFieldClick(f.id)}
+                        className={`rounded border p-2 text-xs cursor-pointer transition-colors ${
+                          isSelected
+                            ? "border-blue-400 bg-blue-50"
+                            : isReviewed
+                            ? "border-emerald-300 bg-emerald-50/50"
+                            : "hover:bg-muted/40"
+                        } ${confidenceColor(f.confidence)}`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-medium capitalize">
+                            {f.fieldName.replace(/([A-Z])/g, " $1").trim()}
+                          </span>
+                          {/* Sprint 304: confidence colour-coding badge */}
+                          <Badge className={`text-[10px] px-1 ${confidenceBadgeColor(f.confidence)}`}>
+                            {typeof f.confidence === "string"
+                              ? (parseFloat(f.confidence) * 100).toFixed(0)
+                              : ((f.confidence ?? 0) * 100).toFixed(0)}%
+                          </Badge>
+                        </div>
+                        <div className="mt-0.5 text-muted-foreground truncate">{f.fieldValue ?? "—"}</div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  extractedFields.map(([key, value]) => (
+                    <div key={key} className="rounded border p-2 bg-muted/30 text-xs">
+                      <div className="font-medium text-muted-foreground capitalize">
+                        {key.replace(/([A-Z])/g, " $1").trim()}
+                      </div>
+                      <div className="mt-0.5 truncate">{String(value ?? "—")}</div>
+                    </div>
+                  ))
+                )}
+
+                {/* Sprint 305: Apply buttons — disabled until allReviewed */}
+                <div className="flex gap-2 pt-2">
+                  {loanId && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-xs h-7"
+                      disabled={applyToLoanMutation.isPending || !allReviewed}
+                      onClick={() => {
+                        const fields: Record<string, string> = {};
+                        extractedFields.forEach(([k, v]) => { fields[k] = String(v ?? ""); });
+                        applyToLoanMutation.mutate({ jobId: selectedJobId, loanId, fields });
+                      }}
+                    >
+                      Apply to Loan
+                    </Button>
+                  )}
+                  {dealId && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-xs h-7"
+                      disabled={applyToDealMutation.isPending || !allReviewed}
+                      onClick={() => {
+                        const fields: Record<string, string> = {};
+                        extractedFields.forEach(([k, v]) => { fields[k] = String(v ?? ""); });
+                        applyToDealMutation.mutate({ jobId: selectedJobId, dealId, fields });
+                      }}
+                    >
+                      Apply to Deal
+                    </Button>
+                  )}
+                  {!allReviewed && fieldsWithBbox.length > 0 && (
+                    <span className="text-xs text-muted-foreground self-center">
+                      Review all {fieldsWithBbox.length} fields to enable Apply
+                    </span>
+                  )}
                 </div>
-              ))}
-            </div>
-            <div className="flex gap-2 pt-2">
-              {loanId && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-xs h-7"
-                  onClick={() => {
-                    const fields: Record<string, string> = {};
-                    extractedFields.forEach(([k, v]) => { fields[k] = String(v ?? ""); });
-                    applyToLoanMutation.mutate({ jobId: selectedJobId, loanId, fields });
-                  }}
-                  disabled={applyToLoanMutation.isPending}
-                >
-                  Apply to Loan
-                </Button>
-              )}
-              {dealId && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-xs h-7"
-                  onClick={() => {
-                    const fields: Record<string, string> = {};
-                    extractedFields.forEach(([k, v]) => { fields[k] = String(v ?? ""); });
-                    applyToDealMutation.mutate({ jobId: selectedJobId, dealId, fields });
-                  }}
-                  disabled={applyToDealMutation.isPending}
-                >
-                  Apply to Deal
-                </Button>
-              )}
+              </div>
             </div>
           </CardContent>
         </Card>

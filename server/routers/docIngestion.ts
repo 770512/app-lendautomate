@@ -1,6 +1,6 @@
 /**
  * AI Document Ingestion Router — Phase 1
- * Sprints 268-274
+ * Sprints 268-274, 297-298
  */
 import { z } from "zod";
 import { eq, desc, and } from "drizzle-orm";
@@ -74,7 +74,7 @@ const processJob = protectedProcedure
         messages: [
           {
             role: "system",
-            content: `You are a mortgage document extraction assistant. Extract all relevant fields from the provided document and return a JSON object with field names as keys and extracted values as values. Include a 'confidence' field (0-1) for each extracted value.`,
+            content: `You are a mortgage document extraction assistant. Extract all relevant fields from the provided document and return structured JSON. Include a confidence score (0-1) and bounding box coordinates (page, x, y, w, h as fractions 0-1) for each extracted field.`,
           },
           {
             role: "user",
@@ -86,6 +86,7 @@ const processJob = protectedProcedure
             ],
           },
         ],
+        // Sprint 297: LLM JSON schema now includes boundingBox (page, x, y, w, h) per extracted field
         response_format: {
           type: "json_schema",
           json_schema: {
@@ -95,9 +96,31 @@ const processJob = protectedProcedure
               type: "object",
               properties: {
                 fields: {
-                  type: "object",
-                  description: "Extracted field key-value pairs",
-                  additionalProperties: { type: "string" },
+                  type: "array",
+                  description: "Extracted fields with values, confidence, and bounding boxes",
+                  items: {
+                    type: "object",
+                    properties: {
+                      fieldName: { type: "string", description: "Field name" },
+                      fieldValue: { type: "string", description: "Extracted value" },
+                      confidence: { type: "number", description: "Confidence 0-1" },
+                      boundingBox: {
+                        type: "object",
+                        description: "Location on PDF page (fractions 0-1)",
+                        properties: {
+                          page: { type: "number" },
+                          x: { type: "number" },
+                          y: { type: "number" },
+                          w: { type: "number" },
+                          h: { type: "number" },
+                        },
+                        required: ["page", "x", "y", "w", "h"],
+                        additionalProperties: false,
+                      },
+                    },
+                    required: ["fieldName", "fieldValue", "confidence", "boundingBox"],
+                    additionalProperties: false,
+                  },
                 },
                 overallConfidence: {
                   type: "number",
@@ -113,19 +136,24 @@ const processJob = protectedProcedure
 
       const content = response?.choices?.[0]?.message?.content ?? "{}";
       const parsed = JSON.parse(typeof content === "string" ? content : JSON.stringify(content));
-      extractedData = parsed.fields ?? {};
       confidence = parsed.overallConfidence ?? 0.85;
 
-      // Insert per-field rows
-      const fieldEntries = Object.entries(extractedData);
+      // Sprint 297: insert per-field rows with boundingBox from LLM response
+      const fieldArray = parsed.fields ?? [];
+      const fieldEntries = Array.isArray(fieldArray)
+        ? fieldArray
+        : Object.entries(extractedData).map(([k, v]) => ({ fieldName: k, fieldValue: String(v), confidence, boundingBox: null }));
+
       if (fieldEntries.length > 0) {
-        for (const [fieldName, fieldValue] of fieldEntries) {
+        for (const field of fieldEntries) {
+          extractedData[field.fieldName ?? ""] = field.fieldValue ?? "";
           await db.insert(docIngestionField).values({
             jobId: input.jobId,
             tenantId: job.tenantId,
-            fieldName,
-            fieldValue: String(fieldValue ?? ""),
-            confidence: String(confidence),
+            fieldName: field.fieldName ?? "",
+            fieldValue: String(field.fieldValue ?? ""),
+            confidence: String(field.confidence ?? confidence),
+            boundingBox: field.boundingBox ?? null,
           });
         }
       }
@@ -274,6 +302,24 @@ const rejectJob = protectedProcedure
     return { success: true };
   });
 
+// ─── Sprint 298: getFieldsWithBoundingBox ────────────────────────────────────
+// Sprint 298: return all docIngestionField rows for a job, including boundingBox data.
+const getFieldsWithBoundingBox = protectedProcedure
+  .input(z.object({ jobId: z.number() }))
+  .query(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    const fields = await db
+      .select()
+      .from(docIngestionField)
+      .where(eq(docIngestionField.jobId, input.jobId));
+    // Sprint 298: return fields with boundingBox for PDF overlay highlighting
+    return fields.map((f) => ({
+      ...f,
+      boundingBox: f.boundingBox as { page: number; x: number; y: number; w: number; h: number } | null,
+    }));
+  });
+
 export const docIngestionRouter = router({
   submitJob,
   processJob,
@@ -282,4 +328,5 @@ export const docIngestionRouter = router({
   applyToLoan,
   applyToDeal,
   rejectJob,
+  getFieldsWithBoundingBox,
 });

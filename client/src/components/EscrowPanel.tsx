@@ -147,6 +147,41 @@ function EscrowAccountDetail({
     onError: (e) => toast.error(e.message),
   });
 
+  // Sprint 293: schedule state
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [schedCron, setSchedCron] = useState("0 0 1 * *");
+  const [schedPayee, setSchedPayee] = useState("");
+  const [schedAmount, setSchedAmount] = useState("");
+  const [schedType, setSchedType] = useState<"taxes"|"insurance"|"hoa"|"other">("taxes");
+  const { data: schedules = [] } = trpc.escrow.getSchedule.useQuery({ escrowAccountId: accountId });
+  // Sprint 293: createSchedule mutation
+  const createScheduleMutation = trpc.escrow.createSchedule.useMutation({
+    onSuccess: () => {
+      toast.success("Schedule created");
+      utils.escrow.getSchedule.invalidate({ escrowAccountId: accountId });
+      setShowScheduleForm(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // Sprint 294: approveScheduledDisbursement mutation
+  const approveDisbMutation = trpc.escrow.approveScheduledDisbursement.useMutation({
+    onSuccess: () => {
+      toast.success("Disbursement approved");
+      utils.escrow.getDisbursements.invalidate({ escrowAccountId: accountId });
+      utils.escrow.getTransactions.invalidate({ escrowAccountId: accountId });
+      onRefresh();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // Sprint 294: rejectDisbursement mutation (cancel pending)
+  const rejectDisbMutation = trpc.escrow.markDisbursementPaid.useMutation({
+    onSuccess: () => {
+      toast.success("Disbursement rejected");
+      utils.escrow.getDisbursements.invalidate({ escrowAccountId: accountId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   // Sprint 249: mark paid mutation
   const markPaidMutation = trpc.escrow.markDisbursementPaid.useMutation({
     onSuccess: () => {
@@ -313,7 +348,102 @@ function EscrowAccountDetail({
         </CardContent>
       </Card>
 
-      {/* Sprint 249: Pending disbursements */}
+      {/* Sprint 293: Schedule tab — cron-driven disbursement schedule */}
+      <Card>
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-xs">Disbursement Schedule</CardTitle>
+            <Button size="sm" variant="outline" className="h-6 text-xs px-2" onClick={() => setShowScheduleForm(!showScheduleForm)}>
+              {showScheduleForm ? "Cancel" : "+ Add Schedule"}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {showScheduleForm && (
+            <div className="space-y-2 mb-3 border rounded p-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Payee</Label>
+                  <Input className="h-7 text-xs" placeholder="e.g. County Tax Office" value={schedPayee} onChange={(e) => setSchedPayee(e.target.value)} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Amount ($)</Label>
+                  <Input className="h-7 text-xs" type="number" min="0" step="0.01" placeholder="0.00" value={schedAmount} onChange={(e) => setSchedAmount(e.target.value)} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label className="text-xs">Type</Label>
+                  <Select value={schedType} onValueChange={(v) => setSchedType(v as typeof schedType)}>
+                    <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="taxes">Property Taxes</SelectItem>
+                      <SelectItem value="insurance">Insurance</SelectItem>
+                      <SelectItem value="hoa">HOA Dues</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Cron Expression</Label>
+                  <Input className="h-7 text-xs font-mono" placeholder="0 0 1 * *" value={schedCron} onChange={(e) => setSchedCron(e.target.value)} />
+                </div>
+              </div>
+              <Button size="sm" className="h-7 text-xs w-full" disabled={createScheduleMutation.isPending} onClick={() => createScheduleMutation.mutate({ escrowAccountId: accountId, disbursementType: schedType, payee: schedPayee, amount: parseFloat(schedAmount) || 0, cronExpression: schedCron })}>
+                Save Schedule
+              </Button>
+            </div>
+          )}
+          {schedules.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No schedules configured.</p>
+          ) : (
+            <div className="space-y-1">
+              {schedules.map((s) => (
+                <div key={s.id} className="flex items-center justify-between text-xs border rounded px-2 py-1.5">
+                  <div>
+                    <span className="font-medium capitalize">{s.disbursementType}</span>
+                    <span className="text-muted-foreground ml-2">{s.payee} — ${parseFloat(s.amount).toLocaleString()}</span>
+                  </div>
+                  <code className="text-muted-foreground text-[10px]">{s.cronExpression}</code>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Sprint 294: Approval gate — pending disbursements show Approve/Reject buttons */}
+      {disbursements.filter((d) => d.status === "pending").length > 0 && (
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-xs">Pending Disbursements — Approval Required</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="space-y-1.5">
+            {disbursements
+              .filter((d) => d.status === "pending")
+              .map((d) => (
+                <div key={d.id} className="flex items-center justify-between text-xs border rounded px-2 py-1.5">
+                  <div>
+                    <span className="font-medium">{d.payee}</span>
+                    <span className="text-muted-foreground ml-2">${parseFloat(d.amount).toLocaleString()}</span>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="outline" className="h-6 text-xs px-2 text-emerald-600 border-emerald-500/40" disabled={approveDisbMutation.isPending} onClick={() => approveDisbMutation.mutate({ disbursementId: d.id })}>
+                      Approve
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-6 text-xs px-2 text-red-600 border-red-500/40" disabled={rejectDisbMutation.isPending} onClick={() => rejectDisbMutation.mutate({ disbursementId: d.id })}>
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </CardContent>
+      </Card>
+      )}
+
+      {/* Sprint 249: Pending disbursements (manual) */}
       {disbursements.filter((d) => d.status === "pending").length > 0 && (
         <Card>
           <CardHeader className="pb-2">

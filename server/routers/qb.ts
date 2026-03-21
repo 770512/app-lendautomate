@@ -6,7 +6,21 @@ import { z } from "zod";
 import { eq, desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { qbIntegration, qbSyncLog, deals } from "../../drizzle/schema";
+import { qbIntegration, qbSyncLog, qbFieldMapping, deals } from "../../drizzle/schema";
+
+// ─── Sprint 280: QB_FIELD_DEFAULTS constant ─────────────────────────────────
+// Sprint 280: QB_FIELD_DEFAULTS — default LendAutomate→QB field mappings used
+// when no tenant-specific override exists. Replaces all hard-coded account refs.
+export const QB_FIELD_DEFAULTS: Array<{ fieldName: string; qbAccountCode: string; qbClassName: string }> = [
+  { fieldName: "loanAmount",       qbAccountCode: "1200", qbClassName: "Loans" },
+  { fieldName: "originationFee",   qbAccountCode: "4000", qbClassName: "Income" },
+  { fieldName: "interestIncome",   qbAccountCode: "4100", qbClassName: "Income" },
+  { fieldName: "servicingFee",     qbAccountCode: "4200", qbClassName: "Income" },
+  { fieldName: "lateFee",          qbAccountCode: "4300", qbClassName: "Income" },
+  { fieldName: "escrowTaxes",      qbAccountCode: "2100", qbClassName: "Escrow" },
+  { fieldName: "escrowInsurance",  qbAccountCode: "2110", qbClassName: "Escrow" },
+  { fieldName: "principalPayment", qbAccountCode: "1210", qbClassName: "Loans" },
+];
 
 // ─── Sprint 228: refreshQBToken helper ───────────────────────────────────────
 // Sprint 228: refreshQBToken — calls QB token refresh endpoint and updates stored tokens.
@@ -464,5 +478,59 @@ export const qbRouter = router({
       .where(eq(qbIntegration.tenantId, tenantId));
 
     return { successCount, errorCount, totalDeals: allDeals.length };
+  }),
+
+  // Sprint 277: getMapping — return current field mappings for the tenant
+  // Sprint 277: returns tenant-specific rows merged with QB_FIELD_DEFAULTS for any missing fields.
+  getMapping: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db || !ctx.user.tenantId) return QB_FIELD_DEFAULTS;
+    const rows = await db
+      .select()
+      .from(qbFieldMapping)
+      .where(eq(qbFieldMapping.tenantId, ctx.user.tenantId));
+    // Merge: start from defaults, override with tenant rows
+    const merged = QB_FIELD_DEFAULTS.map((def) => {
+      const override = rows.find((r) => r.fieldName === def.fieldName);
+      return override
+        ? { fieldName: override.fieldName, qbAccountCode: override.qbAccountCode, qbClassName: override.qbClassName }
+        : def;
+    });
+    return merged;
+  }),
+
+  // Sprint 278: saveMapping — upsert field mappings for the tenant
+  // Sprint 278: accepts a mappings array and performs insert/update for each entry.
+  saveMapping: protectedProcedure
+    .input(z.object({
+      mappings: z.array(z.object({
+        fieldName: z.string(),
+        qbAccountCode: z.string(),
+        qbClassName: z.string(),
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+      const tenantId = ctx.user.tenantId;
+      for (const m of input.mappings) {
+        // Sprint 278: upsert — insert or update on duplicate tenantId+fieldName
+        await db
+          .insert(qbFieldMapping)
+          .values({ tenantId, fieldName: m.fieldName, qbAccountCode: m.qbAccountCode, qbClassName: m.qbClassName, updatedAt: new Date() })
+          .onDuplicateKeyUpdate({ set: { qbAccountCode: m.qbAccountCode, qbClassName: m.qbClassName, updatedAt: new Date() } });
+      }
+      return { saved: input.mappings.length };
+    }),
+
+  // Sprint 279: resetMapping — delete custom mappings and revert to defaults
+  // Sprint 279: deletes all qbFieldMapping rows for the tenant so defaults are used.
+  resetMapping: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+    const { rowsAffected } = await db
+      .delete(qbFieldMapping)
+      .where(eq(qbFieldMapping.tenantId, ctx.user.tenantId));
+    return { deleted: rowsAffected };
   }),
 });

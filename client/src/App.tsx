@@ -68,6 +68,8 @@ const Reports = lazy(() => import("@/pages/Reports"));
 const Automation = lazy(() => import("@/pages/Automation"));
 const WorkflowBuilder = lazy(() => import("@/pages/WorkflowBuilder"));
 const IntegrationSettings = lazy(() => import("@/pages/IntegrationSettings"));
+// Sprint 285: QBFieldMappingPage — tenant-configurable QB field mapping screen
+const QBFieldMappingPage = lazy(() => import("@/pages/QBFieldMappingPage"));
 const LenderNotificationSettings = lazy(() => import("@/pages/LenderNotificationSettings"));
 const AdminAuditLogs = lazy(() => import("@/pages/AdminAuditLogs"));
 const NotificationSettings = lazy(() => import("@/pages/NotificationSettings"));
@@ -234,6 +236,7 @@ function Router() {
       <Route path="/tenants" component={() => <ProtectedRoute component={TenantConfig} skeleton={<FormSkeleton />} />} />
       <Route path="/audit" component={() => <ProtectedRoute component={AuditLog} skeleton={<TableSkeleton />} />} />
       <Route path="/integrations" component={() => <ProtectedRoute component={IntegrationSettings} skeleton={<FormSkeleton />} />} />
+      <Route path="/qb-field-mapping" component={() => <ProtectedRoute component={QBFieldMappingPage} skeleton={<FormSkeleton />} />} />
       <Route path="/notifications" component={() => <ProtectedRoute component={LenderNotificationSettings} skeleton={<FormSkeleton />} />} />
       <Route path="/notification-settings" component={() => <ProtectedRoute component={NotificationSettings} skeleton={<FormSkeleton />} />} />
       <Route path="/notification-history" component={() => <ProtectedRoute component={NotificationHistory} skeleton={<TableSkeleton />} />} />

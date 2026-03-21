@@ -4724,6 +4724,7 @@ export const docIngestionField = mysqlTable("doc_ingestion_field", {
   fieldValue: text("fieldValue"),
   confidence: decimal("confidence", { precision: 5, scale: 4 }),
   pageNumber: int("pageNumber"),
+  // Sprint 296: boundingBox — JSON field storing page, x, y, w, h for PDF overlay highlighting
   boundingBox: json("boundingBox").$type<Record<string, number>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [
@@ -4732,3 +4733,63 @@ export const docIngestionField = mysqlTable("doc_ingestion_field", {
 ]);
 export type DocIngestionField = typeof docIngestionField.$inferSelect;
 export type InsertDocIngestionField = typeof docIngestionField.$inferInsert;
+
+// ─── QB Field Mapping (Sprint 276) ───────────────────────────────────────────
+// Sprint 276: qbFieldMapping — per-tenant configurable mapping of LendAutomate
+// fields to QuickBooks account codes and class names.
+// Each row maps one LendAutomate fieldName → qbAccountCode + qbClassName.
+export const qbFieldMapping = mysqlTable("qb_field_mapping", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fieldName: varchar("fieldName", { length: 100 }).notNull(),
+  qbAccountCode: varchar("qbAccountCode", { length: 100 }).default("").notNull(),
+  qbClassName: varchar("qbClassName", { length: 100 }).default("").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_qb_field_mapping_tenantId").on(t.tenantId),
+  index("idx_qb_field_mapping_fieldName").on(t.fieldName),
+]);
+export type QbFieldMapping = typeof qbFieldMapping.$inferSelect;
+export type InsertQbFieldMapping = typeof qbFieldMapping.$inferInsert;
+
+// ─── Escrow Schedule (Sprint 286) ────────────────────────────────────────────
+// Sprint 286: escrowSchedule — cron-driven disbursement schedule per escrow account.
+// Stores cronExpression, disbursementType, amount, payee, isActive, and nextRunAt.
+export const escrowSchedule = mysqlTable("escrow_schedule", {
+  id: int("id").primaryKey().autoincrement(),
+  escrowAccountId: int("escrowAccountId").notNull().references(() => escrowAccount.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  disbursementType: mysqlEnum("disbursementType", ["taxes", "insurance", "hoa", "other"]).default("taxes").notNull(),
+  payee: varchar("payee", { length: 255 }).notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+  cronExpression: varchar("cronExpression", { length: 100 }).notNull(),
+  isActive: boolean("isActive").default(true).notNull(),
+  nextRunAt: timestamp("nextRunAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_escrow_schedule_accountId").on(t.escrowAccountId),
+  index("idx_escrow_schedule_tenantId").on(t.tenantId),
+  index("idx_escrow_schedule_nextRunAt").on(t.nextRunAt),
+]);
+export type EscrowSchedule = typeof escrowSchedule.$inferSelect;
+export type InsertEscrowSchedule = typeof escrowSchedule.$inferInsert;
+
+// ─── Escrow Schedule Log (Sprint 287) ────────────────────────────────────────
+// Sprint 287: escrowScheduleLog — audit trail of every scheduler run.
+// Records scheduleId, disbursementId created (if any), status, and errorMessage.
+export const escrowScheduleLog = mysqlTable("escrow_schedule_log", {
+  id: int("id").primaryKey().autoincrement(),
+  scheduleId: int("scheduleId").notNull().references(() => escrowSchedule.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  disbursementId: int("disbursementId").references(() => escrowDisbursement.id),
+  status: mysqlEnum("status", ["success", "error", "skipped"]).default("success").notNull(),
+  errorMessage: text("errorMessage"),
+  ranAt: timestamp("ranAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_escrow_sched_log_scheduleId").on(t.scheduleId),
+  index("idx_escrow_sched_log_tenantId").on(t.tenantId),
+]);
+export type EscrowScheduleLog = typeof escrowScheduleLog.$inferSelect;
+export type InsertEscrowScheduleLog = typeof escrowScheduleLog.$inferInsert;
