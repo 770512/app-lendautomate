@@ -114,7 +114,7 @@ describe("Sprint 300: PdfViewer sub-component", () => {
   it("B1 — PdfViewer renders a canvas element", () => {
     const src = fs.existsSync(panelPath) ? fs.readFileSync(panelPath, "utf-8") : "";
     // Sprint 300 comment appears 3 times; 2nd occurrence (inside PdfViewer function) is at ~2441
-    const win = section(src, "Sprint 300", 0, 2600, 2);
+    const win = section(src, "Sprint 300", 0, 3600, 2);
     expect(win).toMatch(/<canvas|canvasRef|useRef.*canvas/i);
   });
   it("B2 — PdfViewer uses getDocument from pdfjs-dist", () => {

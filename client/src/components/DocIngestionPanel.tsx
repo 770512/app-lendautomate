@@ -59,6 +59,68 @@ function confidenceBadgeColor(conf: number | string | null): string {
 // Sprint 333: page indicator shows "Page X of Y"
 // Sprint 334: Previous button disabled when currentPage === 1
 // Sprint 335: Next button disabled when currentPage === totalPages
+// Sprint 356: thumbnailCanvases state — array of canvas refs, one per page
+// Sprint 357: renderThumbnail helper renders a page at THUMB_WIDTH scale
+// Sprint 358: renderAllThumbnails iterates 1..numPages and calls renderThumbnail
+// Sprint 359: showThumbnails state — boolean (default true) controls sidebar
+// Sprint 360: ThumbnailSidebar sub-component — scrollable column of thumb canvases
+// Sprint 361: clicking a thumbnail sets currentPage to that page number
+// Sprint 362: active thumbnail highlighted with ring-2 ring-primary
+// Sprint 363: collapse toggle button with aria-label 'Toggle thumbnail sidebar'
+// Sprint 364: ThumbnailSidebar hidden when showThumbnails === false
+// Sprint 365: PdfViewer layout — flex-row side-by-side when thumbnails shown
+
+/** Sprint 357: fixed thumbnail width constant */
+const THUMB_WIDTH = 80;
+
+/** Sprint 360: ThumbnailSidebar — scrollable column of thumbnail canvases */
+function ThumbnailSidebar({
+  thumbnailCanvases,
+  currentPage,
+  onThumbnailClick,
+}: {
+  thumbnailCanvases: HTMLCanvasElement[];
+  currentPage: number;
+  onThumbnailClick: (pageNum: number) => void;
+}) {
+  return (
+    // Sprint 360: scrollable container for thumbnail strip
+    <div className="flex flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 px-1" style={{ maxHeight: 640, width: THUMB_WIDTH + 16 }}>
+      {thumbnailCanvases.map((canvas, i) => {
+        const pageNum = i + 1;
+        // Sprint 362: active thumbnail gets ring-2 ring-primary
+        const isActive = pageNum === currentPage;
+        return (
+          <div
+            key={pageNum}
+            className="flex flex-col items-center cursor-pointer"
+            // Sprint 361: clicking a thumbnail sets currentPage
+            onClick={() => onThumbnailClick(pageNum)}
+          >
+            <div
+              className={`rounded border ${
+                isActive
+                  ? "ring-2 ring-primary border-primary"
+                  : "border-muted hover:border-muted-foreground/40"
+              }`}
+            >
+              {/* Sprint 360: render the pre-drawn thumbnail canvas as an image */}
+              <img
+                src={canvas.toDataURL()}
+                alt={`Page ${pageNum}`}
+                style={{ width: THUMB_WIDTH, display: "block" }}
+                className="rounded"
+              />
+            </div>
+            {/* Sprint 360: page number label below thumbnail */}
+            <span className="text-[10px] text-muted-foreground mt-0.5">{pageNum}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [loading, setLoading] = useState(true);
@@ -67,17 +129,47 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
   const [totalPages, setTotalPages] = useState(0);
   // Sprint 327: currentPage state — 1-based, initialised to 1
   const [currentPage, setCurrentPage] = useState(1);
+  // Sprint 356: thumbnailCanvases state — array of rendered canvas elements
+  const [thumbnailCanvases, setThumbnailCanvases] = useState<HTMLCanvasElement[]>([]);
+  // Sprint 359: showThumbnails state — default true, toggled by collapse button
+  const [showThumbnails, setShowThumbnails] = useState(true);
   // Sprint 330: goToPrevPage — decrement currentPage clamped to 1
   const goToPrevPage = () => setCurrentPage((p) => Math.max(1, p - 1));
   // Sprint 331: goToNextPage — increment currentPage clamped to totalPages
   const goToNextPage = () => setCurrentPage((p) => Math.min(totalPages, p + 1));
+
+  /** Sprint 357: renderThumbnail — renders page `pageNum` at THUMB_WIDTH onto an offscreen canvas */
+  const renderThumbnail = async (
+    pdf: import("pdfjs-dist").PDFDocumentProxy,
+    pageNum: number
+  ): Promise<HTMLCanvasElement> => {
+    const page = await pdf.getPage(pageNum);
+    const nativeVp = page.getViewport({ scale: 1 });
+    const scale = THUMB_WIDTH / nativeVp.width;
+    const vp = page.getViewport({ scale });
+    const offscreen = document.createElement("canvas");
+    offscreen.width = vp.width;
+    offscreen.height = vp.height;
+    const ctx = offscreen.getContext("2d")!;
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    return offscreen;
+  };
+
+  /** Sprint 358: renderAllThumbnails — iterates 1..numPages and calls renderThumbnail */
+  const renderAllThumbnails = async (pdf: import("pdfjs-dist").PDFDocumentProxy) => {
+    const thumbs: HTMLCanvasElement[] = [];
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const canvas = await renderThumbnail(pdf, p);
+      thumbs.push(canvas);
+    }
+    setThumbnailCanvases(thumbs);
+  };
 
   useEffect(() => {
     if (!fileUrl) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
-
     // Sprint 300: use getDocument from pdfjs-dist to load and render the PDF page
     const loadingTask = pdfjsLib.getDocument({ url: fileUrl });
     loadingTask.promise
@@ -85,6 +177,8 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
         if (cancelled) return;
         // Sprint 328: onDocumentLoad sets totalPages from pdfDoc.numPages
         setTotalPages(pdf.numPages);
+        // Sprint 358: renderAllThumbnails called after document loads
+        renderAllThumbnails(pdf);
         // Sprint 329: renderPage uses currentPage instead of hardcoded page number
         return pdf.getPage(currentPage).then((page) => {
           if (cancelled) return;
@@ -106,50 +200,67 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
           setLoading(false);
         }
       });
-
     return () => { cancelled = true; };
   }, [fileUrl, currentPage, width]);
 
   return (
-    <div className="relative border rounded overflow-hidden bg-muted/20" style={{ width }}>
-      {loading && (
-        <div className="flex items-center justify-center h-48 text-xs text-muted-foreground gap-1">
-          <Loader2 className="h-3 w-3 animate-spin" /> Loading PDF…
-        </div>
+    // Sprint 365: flex-row layout — thumbnail sidebar alongside main canvas
+    <div className="flex flex-row gap-0 border rounded overflow-hidden bg-muted/20" style={{ width: showThumbnails ? width + THUMB_WIDTH + 24 : width }}>
+      {/* Sprint 364: ThumbnailSidebar hidden when showThumbnails === false */}
+      {showThumbnails && thumbnailCanvases.length > 0 && (
+        <ThumbnailSidebar
+          thumbnailCanvases={thumbnailCanvases}
+          currentPage={currentPage}
+          onThumbnailClick={setCurrentPage}
+        />
       )}
-      {error && (
-        <div className="flex items-center justify-center h-48 text-xs text-red-500">{error}</div>
-      )}
-      <canvas ref={canvasRef} className={loading || error ? "hidden" : "block"} />
-      {/* Sprint 332: page navigation controls — Previous and Next buttons */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between px-2 py-1 border-t bg-background text-xs">
-          {/* Sprint 334: Previous disabled when currentPage === 1 */}
-          <button
-            onClick={goToPrevPage}
-            disabled={currentPage === 1}
-            className="flex items-center gap-1 px-2 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted"
-          >
-            &laquo; Previous
-          </button>
-          {/* Sprint 333: page indicator showing currentPage and totalPages */}
-          <span className="text-muted-foreground">
-            Page {currentPage} of {totalPages}
-          </span>
-          {/* Sprint 335: Next disabled when currentPage === totalPages */}
-          <button
-            onClick={goToNextPage}
-            disabled={currentPage === totalPages}
-            className="flex items-center gap-1 px-2 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted"
-          >
-            Next &raquo;
-          </button>
-        </div>
-      )}
+      <div className="relative flex flex-col flex-1">
+        {/* Sprint 363: collapse toggle button with aria-label 'Toggle thumbnail sidebar' */}
+        <button
+          aria-label="Toggle thumbnail sidebar"
+          onClick={() => setShowThumbnails((v) => !v)}
+          className="absolute top-1 left-1 z-10 text-[10px] px-1 py-0.5 rounded bg-background/80 border text-muted-foreground hover:bg-muted"
+        >
+          {showThumbnails ? "‹" : "›"}
+        </button>
+        {loading && (
+          <div className="flex items-center justify-center h-48 text-xs text-muted-foreground gap-1">
+            <Loader2 className="h-3 w-3 animate-spin" /> Loading PDF…
+          </div>
+        )}
+        {error && (
+          <div className="flex items-center justify-center h-48 text-xs text-red-500">{error}</div>
+        )}
+        <canvas ref={canvasRef} className={loading || error ? "hidden" : "block"} />
+        {/* Sprint 332: page navigation controls — Previous and Next buttons */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-2 py-1 border-t bg-background text-xs">
+            {/* Sprint 334: Previous disabled when currentPage === 1 */}
+            <button
+              onClick={goToPrevPage}
+              disabled={currentPage === 1}
+              className="flex items-center gap-1 px-2 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted"
+            >
+              « Previous
+            </button>
+            {/* Sprint 333: page indicator showing currentPage and totalPages */}
+            <span className="text-muted-foreground">
+              Page {currentPage} of {totalPages}
+            </span>
+            {/* Sprint 335: Next disabled when currentPage === totalPages */}
+            <button
+              onClick={goToNextPage}
+              disabled={currentPage === totalPages}
+              className="flex items-center gap-1 px-2 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted"
+            >
+              Next »
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
-
 // Sprint 301: FieldOverlay sub-component renders highlight boxes on canvas using absolute positioning
 function FieldOverlay({
   fields,
