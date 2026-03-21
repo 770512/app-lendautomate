@@ -60,6 +60,12 @@ interface AddRuleForm {
   name: string;
   // Sprint 437: webhookUrl field — string URL for webhook_call step type
   webhookUrl: string;
+  // Sprint 457: conditionField — field name for conditional_branch condition
+  conditionField: string;
+  // Sprint 457: conditionOperator — comparison operator for conditional_branch
+  conditionOperator: string;
+  // Sprint 457: conditionValue — expected value for conditional_branch condition
+  conditionValue: string;
 }
 
 export default function WorkflowBuilder() {
@@ -67,7 +73,7 @@ export default function WorkflowBuilder() {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   // Sprint 438: webhookUrl initialized to empty string in form default
-  const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "", webhookUrl: "" });
+  const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "", webhookUrl: "", conditionField: "", conditionOperator: "==", conditionValue: "" });
   // Sprint 415: Deal Execution History — selectedDealRunId for step log expansion
   const [selectedDealRunId, setSelectedDealRunId] = useState<number | null>(null);
   // Sprint 415: Deal Execution History — dealId input for filtering runs by contextDealId
@@ -118,12 +124,18 @@ export default function WorkflowBuilder() {
   const handleCreate = () => {
     if (!form.name.trim()) { toast.error("Please enter a rule name"); return; }
     // Sprint 442: webhookUrl included in mutation payload as config.url for webhook_call
+    // Sprint 462: condition config included in mutation payload for conditional_branch
+    const actionConfig = form.action === "webhook_call"
+      ? { url: form.webhookUrl }
+      : form.action === "conditional_branch"
+        ? { condition: { field: form.conditionField, operator: form.conditionOperator, value: form.conditionValue } }
+        : undefined;
     createRule.mutate({
       name: form.name,
       trigger: "deal_stage_change",
       action: form.action as any,
       triggerConfig: { stage: form.stage },
-      actionConfig: form.action === "webhook_call" ? { url: form.webhookUrl } : undefined,
+      actionConfig,
     });
   };
 
@@ -333,14 +345,46 @@ export default function WorkflowBuilder() {
           {selectedDealRunId !== null && dealRunStepLogs.length > 0 && (
             <div className="px-6 pb-4">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Step Logs for Run #{selectedDealRunId}</p>
+              {/* Sprint 471: step log rows with httpStatus, responseBody, durationMs for webhook_call */}
               <div className="space-y-1">
-                {dealRunStepLogs.map((log: any) => (
-                  <div key={log.id} className="flex items-center gap-3 text-xs border rounded px-3 py-1.5">
-                    <span className="font-mono text-muted-foreground w-4 text-right">{log.stepIndex}</span>
-                    <span className="font-medium">{log.stepType}</span>
-                    <Badge variant={log.status === "completed" ? "default" : log.status === "failed" ? "destructive" : "secondary"} className="text-[10px]">{log.status}</Badge>
-                  </div>
-                ))}
+                {dealRunStepLogs.map((log: any) => {
+                  const output = (log.output ?? {}) as Record<string, any>;
+                  const isWebhook = log.stepType === "webhook_call";
+                  const isBranch = log.stepType === "conditional_branch";
+                  return (
+                    <div key={log.id} className="border rounded px-3 py-1.5 space-y-1">
+                      <div className="flex items-center gap-3 text-xs">
+                        <span className="font-mono text-muted-foreground w-4 text-right">{log.stepIndex}</span>
+                        <span className="font-medium">{log.stepType}</span>
+                        <Badge variant={log.status === "completed" ? "default" : log.status === "failed" ? "destructive" : "secondary"} className="text-[10px]">{log.status}</Badge>
+                        {/* Sprint 472: httpStatus badge for webhook_call steps */}
+                        {isWebhook && output.httpStatus != null && (
+                          <Badge variant={output.httpStatus >= 200 && output.httpStatus < 300 ? "default" : "destructive"} className="text-[10px] font-mono">
+                            HTTP {output.httpStatus}
+                          </Badge>
+                        )}
+                        {/* Sprint 473: requestUrl for webhook_call steps */}
+                        {isWebhook && output.requestUrl && (
+                          <span className="text-muted-foreground text-[10px] truncate max-w-[160px]" title={output.requestUrl}>{output.requestUrl}</span>
+                        )}
+                        {/* Sprint 474: durationMs for webhook_call steps */}
+                        {isWebhook && output.durationMs != null && (
+                          <span className="text-muted-foreground">{output.durationMs}ms</span>
+                        )}
+                        {/* Sprint 474: branch result for conditional_branch steps */}
+                        {isBranch && output.result != null && (
+                          <span className={output.result ? "text-emerald-600 font-medium" : "text-rose-600 font-medium"}>
+                            {output.result ? "→ true" : "→ false"}
+                          </span>
+                        )}
+                      </div>
+                      {/* Sprint 475: responseBody preview for webhook_call steps */}
+                      {isWebhook && output.responseBody && (
+                        <pre className="text-[10px] text-muted-foreground bg-muted rounded px-2 py-1 overflow-x-auto max-h-16">{String(output.responseBody).slice(0, 200)}</pre>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -413,6 +457,48 @@ export default function WorkflowBuilder() {
                 </p>
               )}
             </div>
+            {/* Sprint 458: condition editor section shown for conditional_branch */}
+            {form.action === "conditional_branch" && (
+              <div className="space-y-3">
+                <Label>Condition Editor</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {/* Sprint 459: conditionField input */}
+                  <Input
+                    placeholder="e.g. loan_amount"
+                    value={form.conditionField}
+                    onChange={(e) => setForm(f => ({ ...f, conditionField: e.target.value }))}
+                  />
+                  {/* Sprint 460: conditionOperator Select with ==, !=, >, < */}
+                  <Select value={form.conditionOperator} onValueChange={(v) => setForm(f => ({ ...f, conditionOperator: v }))}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="==">== (eq)</SelectItem>
+                      <SelectItem value="!=">!= (ne)</SelectItem>
+                      <SelectItem value=">">&gt; (gt)</SelectItem>
+                      <SelectItem value="<">&lt; (lt)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {/* Sprint 461: conditionValue input */}
+                  <Input
+                    placeholder="e.g. 500000"
+                    value={form.conditionValue}
+                    onChange={(e) => setForm(f => ({ ...f, conditionValue: e.target.value }))}
+                  />
+                </div>
+                {/* Sprint 463: branch outcome preview */}
+                {form.conditionField && (
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium">Branch outcome: </span>
+                    If <code className="bg-muted px-1 rounded">{form.conditionField}</code>{" "}
+                    <code className="bg-muted px-1 rounded">{form.conditionOperator}</code>{" "}
+                    <code className="bg-muted px-1 rounded">{form.conditionValue || "…"}</code>
+                    {" → "}<span className="text-emerald-600 font-medium">true</span>{" / "}<span className="text-rose-600 font-medium">false</span>
+                  </p>
+                )}
+              </div>
+            )}
             {/* Sprint 439: conditional URL input shown when webhook_call is selected */}
             {/* Sprint 436: config.url for webhook_call steps stored in actionConfig */}
             {form.action === "webhook_call" && (

@@ -235,37 +235,51 @@ const executeRun = protectedProcedure
         }
         // Sprint 409: handle webhook_call step — POST to config.url, store status + body
         else if (stepType === "webhook_call") {
+          // Sprint 466-470: capture httpStatus, responseBody, requestUrl, durationMs, and fetch errors
           const config = step.config as Record<string, string> ?? {};
-          const url = config.url ?? "";
-          let statusCode = 0;
+          const requestUrl = config.url ?? "";
+          let httpStatus = 0;
           let responseBody = "";
-          if (url) {
-            const resp = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(run.triggerPayload ?? {}),
-            });
-            statusCode = resp.status;
-            responseBody = await resp.text().catch(() => "");
+          let durationMs = 0;
+          let fetchError: string | null = null;
+          if (requestUrl) {
+            const startTime = Date.now();
+            try {
+              const resp = await fetch(requestUrl, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(run.triggerPayload ?? {}),
+              });
+              httpStatus = resp.status;
+              responseBody = await resp.text().catch(() => "");
+              durationMs = Date.now() - startTime;
+            } catch (err) {
+              fetchError = err instanceof Error ? err.message : String(err);
+              durationMs = Date.now() - startTime;
+            }
           }
-          stepOutput = { status: statusCode, body: responseBody };
+          stepOutput = { httpStatus, responseBody, requestUrl, durationMs, ...(fetchError ? { fetchError } : {}) };
         }
-        // Sprint 410: handle conditional_branch step — evaluate config.condition, set branch result
+        // Sprint 410/464: handle conditional_branch step — evaluate config.condition object (field/operator/value)
         else if (stepType === "conditional_branch") {
           const config = step.config as Record<string, unknown> ?? {};
-          const condition = String(config.condition ?? "");
+          // Sprint 464: read condition as object with field, operator, value
+          const conditionObj = (config.condition ?? {}) as Record<string, string>;
+          const field = conditionObj.field ?? "";
+          const operator = conditionObj.operator ?? "==";
+          const value = conditionObj.value ?? "";
           // Simple evaluation: compare field in triggerPayload against expected value
           const payload = run.triggerPayload ?? {};
-          const [field, op, expected] = condition.split(" ");
           const actual = String((payload as Record<string, unknown>)[field] ?? "");
           let taken = false;
-          if (op === "==" || op === "eq") taken = actual === expected;
-          else if (op === "!="  || op === "ne") taken = actual !== expected;
-          else if (op === ">"  || op === "gt") taken = Number(actual) > Number(expected);
-          else if (op === "<"  || op === "lt") taken = Number(actual) < Number(expected);
+          if (operator === "==" || operator === "eq") taken = actual === value;
+          else if (operator === "!=" || operator === "ne") taken = actual !== value;
+          else if (operator === ">" || operator === "gt") taken = Number(actual) > Number(value);
+          else if (operator === "<" || operator === "lt") taken = Number(actual) < Number(value);
           else taken = Boolean(actual);
           const branch = taken ? (config.trueBranch ?? "true") : (config.falseBranch ?? "false");
-          stepOutput = { condition, result: taken, branch };
+          // Sprint 465: stepOutput includes field, operator, value for step log
+          stepOutput = { field, operator, value, result: taken, branch };
         }
         else {
           stepOutput = { skipped: true, reason: `Unknown step type: ${stepType}` };

@@ -78,11 +78,16 @@ function ThumbnailSidebar({
   thumbnailCanvases,
   currentPage,
   onThumbnailClick,
+  totalPages,
 }: {
   thumbnailCanvases: HTMLCanvasElement[];
   currentPage: number;
   onThumbnailClick: (pageNum: number) => void;
+  // Sprint 484: totalPages prop for skeleton count and badge denominator
+  totalPages?: number;
 }) {
+  // Sprint 479: totalCount for page-count badge
+  const totalCount = totalPages ?? thumbnailCanvases.length;
   return (
     // Sprint 360: scrollable container for thumbnail strip
     <div className="flex flex-col gap-1 overflow-y-auto overflow-x-hidden py-1 px-1" style={{ maxHeight: 640, width: THUMB_WIDTH + 16 }}>
@@ -97,20 +102,29 @@ function ThumbnailSidebar({
             // Sprint 361: clicking a thumbnail sets currentPage
             onClick={() => onThumbnailClick(pageNum)}
           >
-            <div
-              className={`rounded border ${
-                isActive
-                  ? "ring-2 ring-primary border-primary"
-                  : "border-muted hover:border-muted-foreground/40"
-              }`}
-            >
-              {/* Sprint 360: render the pre-drawn thumbnail canvas as an image */}
-              <img
-                src={canvas.toDataURL()}
-                alt={`Page ${pageNum}`}
-                style={{ width: THUMB_WIDTH, display: "block" }}
-                className="rounded"
-              />
+            {/* Sprint 480: relative wrapper for page-count badge overlay */}
+            <div className="relative">
+              <div
+                className={`rounded border ${
+                  isActive
+                    ? "ring-2 ring-primary border-primary"
+                    : "border-muted hover:border-muted-foreground/40"
+                }`}
+              >
+                {/* Sprint 360: render the pre-drawn thumbnail canvas as an image */}
+                <img
+                  src={canvas.toDataURL()}
+                  alt={`Page ${pageNum}`}
+                  style={{ width: THUMB_WIDTH, display: "block" }}
+                  className="rounded"
+                />
+              </div>
+              {/* Sprint 481: page-count badge — shows 'X/Y' on active thumbnail */}
+              {isActive && (
+                <span className="absolute bottom-0.5 right-0.5 text-[9px] bg-primary text-primary-foreground rounded px-0.5 leading-tight">
+                  {pageNum}/{totalCount}
+                </span>
+              )}
             </div>
             {/* Sprint 360: page number label below thumbnail */}
             <span className="text-[10px] text-muted-foreground mt-0.5">{pageNum}</span>
@@ -131,8 +145,13 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
   const [currentPage, setCurrentPage] = useState(1);
   // Sprint 356: thumbnailCanvases state — array of rendered canvas elements
   const [thumbnailCanvases, setThumbnailCanvases] = useState<HTMLCanvasElement[]>([]);
-  // Sprint 359: showThumbnails state — default true, toggled by collapse button
-  const [showThumbnails, setShowThumbnails] = useState(true);
+  // Sprint 359/476: showThumbnails state — initialised from localStorage key 'pdfViewer.showThumbnails', default true
+  const [showThumbnails, setShowThumbnails] = useState<boolean>(() => {
+    const stored = localStorage.getItem("pdfViewer.showThumbnails");
+    return stored === null ? true : stored !== "false";
+  });
+  // Sprint 477: thumbnailsLoading state — true while thumbnails are being rendered
+  const [thumbnailsLoading, setThumbnailsLoading] = useState(false);
   // Sprint 435: containerRef — useRef attached to the outer viewer div for keyboard event handling
   const containerRef = useRef<HTMLDivElement>(null);
   // Sprint 396: zoomLevel state — initialised from localStorage key 'pdfViewer.zoomLevel', default 1.0
@@ -166,14 +185,18 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
     return offscreen;
   };
 
-  /** Sprint 358: renderAllThumbnails — iterates 1..numPages and calls renderThumbnail */
+  /** Sprint 358/477: renderAllThumbnails — iterates 1..numPages and calls renderThumbnail, sets thumbnailsLoading */
   const renderAllThumbnails = async (pdf: import("pdfjs-dist").PDFDocumentProxy) => {
+    // Sprint 477: set thumbnailsLoading true before rendering begins
+    setThumbnailsLoading(true);
     const thumbs: HTMLCanvasElement[] = [];
     for (let p = 1; p <= pdf.numPages; p++) {
       const canvas = await renderThumbnail(pdf, p);
       thumbs.push(canvas);
     }
     setThumbnailCanvases(thumbs);
+    // Sprint 477: clear thumbnailsLoading once all thumbnails are rendered
+    setThumbnailsLoading(false);
   };
 
   useEffect(() => {
@@ -246,18 +269,32 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
     // Sprint 435: containerRef.current is the outer div for keydown listener
     <div ref={containerRef} tabIndex={0} aria-label="PDF Viewer" className="flex flex-row gap-0 border rounded overflow-hidden bg-muted/20 focus:outline-none focus:ring-2 focus:ring-ring" style={{ width: showThumbnails ? width + THUMB_WIDTH + 24 : width }}>
       {/* Sprint 364: ThumbnailSidebar hidden when showThumbnails === false */}
-      {showThumbnails && thumbnailCanvases.length > 0 && (
-        <ThumbnailSidebar
-          thumbnailCanvases={thumbnailCanvases}
-          currentPage={currentPage}
-          onThumbnailClick={setCurrentPage}
-        />
+      {showThumbnails && (
+        thumbnailsLoading ? (
+          // Sprint 478: loading skeleton shown while thumbnails are rendering
+          <div className="flex flex-col gap-1 py-1 px-1" style={{ width: THUMB_WIDTH + 16 }}>
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded bg-muted animate-pulse" style={{ width: THUMB_WIDTH, height: THUMB_WIDTH * 1.4 }} />
+            ))}
+          </div>
+        ) : thumbnailCanvases.length > 0 ? (
+          <ThumbnailSidebar
+            thumbnailCanvases={thumbnailCanvases}
+            currentPage={currentPage}
+            onThumbnailClick={setCurrentPage}
+          />
+        ) : null
       )}
       <div className="relative flex flex-col flex-1">
-        {/* Sprint 363: collapse toggle button with aria-label 'Toggle thumbnail sidebar' */}
+        {/* Sprint 363/476: collapse toggle button — persists showThumbnails to localStorage */}
         <button
           aria-label="Toggle thumbnail sidebar"
-          onClick={() => setShowThumbnails((v) => !v)}
+          onClick={() => setShowThumbnails((v) => {
+            const next = !v;
+            // Sprint 476: persist collapse state to localStorage key 'pdfViewer.showThumbnails'
+            localStorage.setItem("pdfViewer.showThumbnails", String(next));
+            return next;
+          })}
           className="absolute top-1 left-1 z-10 text-[10px] px-1 py-0.5 rounded bg-background/80 border text-muted-foreground hover:bg-muted"
         >
           {showThumbnails ? "‹" : "›"}
