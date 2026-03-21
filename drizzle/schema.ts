@@ -4828,3 +4828,26 @@ export const escrowDigestPrefs = mysqlTable("escrow_digest_prefs", {
 export type EscrowDigestPrefs = typeof escrowDigestPrefs.$inferSelect;
 export type InsertEscrowDigestPrefs = typeof escrowDigestPrefs.$inferInsert;
 
+
+// --- Sprint 336: qbCacheRefreshSchedule --- per-tenant nightly refresh scheduler config
+export const qbCacheRefreshSchedule = mysqlTable('qb_cache_refresh_schedule', {
+  id: int('id').autoincrement().primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull().unique(),
+  isEnabled: boolean('is_enabled').default(false).notNull(),
+  cronHour: int('cron_hour').default(2).notNull(),
+  updatedAt: timestamp('updatedAt').defaultNow().onUpdateNow().notNull(),
+});
+export type QbCacheRefreshSchedule = typeof qbCacheRefreshSchedule.$inferSelect;
+export type InsertQbCacheRefreshSchedule = typeof qbCacheRefreshSchedule.$inferInsert;
+
+// --- Sprint 337: qbCacheRefreshLog --- run history with status and error
+export const qbCacheRefreshLog = mysqlTable('qb_cache_refresh_log', {
+  id: int('id').autoincrement().primaryKey(),
+  tenantId: varchar('tenant_id', { length: 64 }).notNull(),
+  status: varchar('status', { length: 16 }).notNull(),
+  accountsRefreshed: int('accounts_refreshed').default(0).notNull(),
+  errorMessage: text('error_message'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+export type QbCacheRefreshLog = typeof qbCacheRefreshLog.$inferSelect;
+export type InsertQbCacheRefreshLog = typeof qbCacheRefreshLog.$inferInsert;

@@ -6,7 +6,8 @@ import { z } from "zod";
 import { eq, desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { qbIntegration, qbSyncLog, qbFieldMapping, qbAccountCache, deals } from "../../drizzle/schema";
+import { qbIntegration, qbSyncLog, qbFieldMapping, qbAccountCache, deals, qbCacheRefreshSchedule, qbCacheRefreshLog } from "../../drizzle/schema";
+import { notifyOwner } from "../_core/notification";
 import { like, and, or } from "drizzle-orm";
 
 // ─── Sprint 280: QB_FIELD_DEFAULTS constant ─────────────────────────────────
@@ -678,5 +679,143 @@ export const qbRouter = router({
           });
       }
       return { saved: input.mappings.length };
+    }),
+
+  // Sprint 338: getRefreshSchedule — return the current nightly refresh scheduler config for the tenant
+  getRefreshSchedule: protectedProcedure.query(async ({ ctx }) => {
+    const db = getDb();
+    // Sprint 338: query qbCacheRefreshSchedule for the tenant
+    const rows = await db
+      .select()
+      .from(qbCacheRefreshSchedule)
+      .where(eq(qbCacheRefreshSchedule.tenantId, String(ctx.user.tenantId)))
+      .limit(1);
+    return rows[0] ?? { tenantId: String(ctx.user.tenantId), isEnabled: false, cronHour: 2 };
+  }),
+
+  // Sprint 339: saveRefreshSchedule — upsert the scheduler config (isEnabled, cronHour) for the tenant
+  saveRefreshSchedule: protectedProcedure
+    .input(z.object({
+      // Sprint 339: isEnabled — whether the nightly refresh is active
+      isEnabled: z.boolean(),
+      // Sprint 339: cronHour — UTC hour (0-23) at which the refresh runs
+      cronHour: z.number().int().min(0).max(23),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      // Sprint 339: upsert into qbCacheRefreshSchedule for the tenant
+      await db
+        .insert(qbCacheRefreshSchedule)
+        .values({
+          tenantId: String(ctx.user.tenantId),
+          isEnabled: input.isEnabled,
+          cronHour: input.cronHour,
+          updatedAt: new Date(),
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            isEnabled: input.isEnabled,
+            cronHour: input.cronHour,
+            updatedAt: new Date(),
+          },
+        });
+      return { saved: true };
+    }),
+
+  // Sprint 340: runCacheRefreshForAllTenants — iterate all connected QB tenants and refresh their account cache
+  // Sprint 341: logs each run into qbCacheRefreshLog with status and accountsRefreshed count
+  // Sprint 342: calls notifyOwner on failure so the platform owner is alerted
+  runCacheRefreshForAllTenants: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = getDb();
+    // Sprint 340: fetch all tenants with an active QB integration
+    const integrations = await db
+      .select()
+      .from(qbIntegration)
+      .where(eq(qbIntegration.status, "connected"));
+
+    const results: Array<{ tenantId: string; status: string; accountsRefreshed: number; error?: string }> = [];
+
+    for (const integration of integrations) {
+      const tenantId = String(integration.tenantId);
+      try {
+        // Sprint 340: call QB /v3/company/{realmId}/query for Account entities
+        const qbApiUrl = `https://quickbooks.api.intuit.com/v3/company/${integration.realmId}/query?query=SELECT%20*%20FROM%20Account%20MAXRESULTS%20500&minorversion=65`;
+        const resp = await fetch(qbApiUrl, {
+          headers: {
+            Authorization: `Bearer ${integration.accessToken}`,
+            Accept: "application/json",
+          },
+        });
+        let accountsRefreshed = 0;
+        if (resp.ok) {
+          const data = await resp.json() as { QueryResponse?: { Account?: Array<{ Id: string; Name: string; FullyQualifiedName: string; AccountType: string; AccountSubType: string }> } };
+          const accounts = data?.QueryResponse?.Account ?? [];
+          accountsRefreshed = accounts.length;
+          // Sprint 340: upsert each account into qbAccountCache
+          for (const acct of accounts) {
+            await db
+              .insert(qbAccountCache)
+              .values({
+                tenantId,
+                accountId: acct.Id,
+                name: acct.Name,
+                fullyQualifiedName: acct.FullyQualifiedName,
+                accountType: acct.AccountType,
+                accountSubType: acct.AccountSubType,
+                refreshedAt: new Date(),
+              })
+              .onDuplicateKeyUpdate({
+                set: {
+                  name: acct.Name,
+                  fullyQualifiedName: acct.FullyQualifiedName,
+                  accountType: acct.AccountType,
+                  accountSubType: acct.AccountSubType,
+                  refreshedAt: new Date(),
+                },
+              });
+          }
+        }
+        // Sprint 341: log successful run into qbCacheRefreshLog
+        await db.insert(qbCacheRefreshLog).values({
+          tenantId,
+          status: "success",
+          accountsRefreshed,
+          errorMessage: null,
+          createdAt: new Date(),
+        });
+        results.push({ tenantId, status: "success", accountsRefreshed });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        // Sprint 341: log failure run into qbCacheRefreshLog
+        await db.insert(qbCacheRefreshLog).values({
+          tenantId,
+          status: "failure",
+          accountsRefreshed: 0,
+          errorMessage: msg,
+          createdAt: new Date(),
+        });
+        // Sprint 342: notifyOwner on failure so the platform owner is alerted
+        await notifyOwner({
+          title: "QB Account Cache Refresh Failed",
+          content: `Tenant ${tenantId} QB account cache refresh failed: ${msg}`,
+        }).catch(() => {});
+        results.push({ tenantId, status: "failure", accountsRefreshed: 0, error: msg });
+      }
+    }
+    return { processed: integrations.length, results };
+  }),
+
+  // Sprint 343: listCacheRefreshLogs — return recent run log rows for the tenant, ordered by createdAt desc
+  listCacheRefreshLogs: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      // Sprint 343: query qbCacheRefreshLog for the tenant, ordered by createdAt descending
+      return db
+        .select()
+        .from(qbCacheRefreshLog)
+        .where(eq(qbCacheRefreshLog.tenantId, String(ctx.user.tenantId)))
+        .orderBy(desc(qbCacheRefreshLog.createdAt))
+        .limit(input.limit);
     }),
 });
