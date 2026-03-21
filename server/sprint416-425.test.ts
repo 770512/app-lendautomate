@@ -90,7 +90,7 @@ describe("Sprint 418 — router: retryDigestEmail procedure", () => {
   });
 
   it("B3: retryDigestEmail inserts a new escrowDigestLog row", () => {
-    const win = section(ESCROW_ROUTER, "retryDigestEmail", 0, 3000);
+    const win = section(ESCROW_ROUTER, "retryDigestEmail", 0, 3300);
     expect(win).toMatch(/insert.*escrowDigestLog|escrowDigestLog.*insert/i);
   });
 });
@@ -105,7 +105,7 @@ describe("Sprint 419 — router: retryDigestEmail increments retryCount", () => 
   });
 
   it("B2: retryCount update uses an increment expression (sql or +1)", () => {
-    const win = nthSection(ESCROW_ROUTER, "retryCount", 2, 0, 300);
+    const win = nthSection(ESCROW_ROUTER, "retryCount", 5, 0, 300);
     expect(win).toMatch(/sql|increment|\+\s*1|retryCount\s*\+/);
   });
 });

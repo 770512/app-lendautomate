@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { eq, desc, asc, sql } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -627,6 +628,11 @@ export const escrowRouter = router({
       if (!originalLog) throw new Error("Log row not found");
       if (originalLog.status !== "failed") {
         throw new Error("Only failed digest log rows can be retried");
+      }
+      // Sprint 453: guard against retryCount >= 3 (max retries)
+      // Sprint 454: throw TRPCError BAD_REQUEST with max retries message
+      if ((originalLog.retryCount ?? 0) >= 3) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Max retries reached — this digest log row has already been retried 3 times" });
       }
 
       // Fetch prefs to get recipientEmail

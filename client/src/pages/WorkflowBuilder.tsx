@@ -58,13 +58,16 @@ interface AddRuleForm {
   stage: string;
   action: string;
   name: string;
+  // Sprint 437: webhookUrl field — string URL for webhook_call step type
+  webhookUrl: string;
 }
 
 export default function WorkflowBuilder() {
   const helpTemplate = useHelpTemplate('default');
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "" });
+  // Sprint 438: webhookUrl initialized to empty string in form default
+  const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "", webhookUrl: "" });
   // Sprint 415: Deal Execution History — selectedDealRunId for step log expansion
   const [selectedDealRunId, setSelectedDealRunId] = useState<number | null>(null);
   // Sprint 415: Deal Execution History — dealId input for filtering runs by contextDealId
@@ -114,11 +117,13 @@ export default function WorkflowBuilder() {
 
   const handleCreate = () => {
     if (!form.name.trim()) { toast.error("Please enter a rule name"); return; }
+    // Sprint 442: webhookUrl included in mutation payload as config.url for webhook_call
     createRule.mutate({
       name: form.name,
       trigger: "deal_stage_change",
       action: form.action as any,
       triggerConfig: { stage: form.stage },
+      actionConfig: form.action === "webhook_call" ? { url: form.webhookUrl } : undefined,
     });
   };
 
@@ -408,6 +413,23 @@ export default function WorkflowBuilder() {
                 </p>
               )}
             </div>
+            {/* Sprint 439: conditional URL input shown when webhook_call is selected */}
+            {/* Sprint 436: config.url for webhook_call steps stored in actionConfig */}
+            {form.action === "webhook_call" && (
+              <div className="space-y-1.5">
+                {/* Sprint 441: label 'Webhook URL' for the URL input */}
+                <Label htmlFor="webhook-url">Webhook URL</Label>
+                {/* Sprint 440: placeholder 'https://example.com/webhook' */}
+                {/* Sprint 445: id='webhook-url' for accessibility */}
+                <Input
+                  id="webhook-url"
+                  aria-label="webhook-url"
+                  placeholder="https://example.com/webhook"
+                  value={form.webhookUrl}
+                  onChange={(e) => setForm(f => ({ ...f, webhookUrl: e.target.value }))}
+                />
+              </div>
+            )}
             {/* Preview */}
             <div className="rounded-lg bg-muted/40 border p-3 flex items-center gap-3 text-sm">
               <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />

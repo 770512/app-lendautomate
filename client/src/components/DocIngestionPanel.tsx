@@ -133,6 +133,8 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
   const [thumbnailCanvases, setThumbnailCanvases] = useState<HTMLCanvasElement[]>([]);
   // Sprint 359: showThumbnails state — default true, toggled by collapse button
   const [showThumbnails, setShowThumbnails] = useState(true);
+  // Sprint 435: containerRef — useRef attached to the outer viewer div for keyboard event handling
+  const containerRef = useRef<HTMLDivElement>(null);
   // Sprint 396: zoomLevel state — initialised from localStorage key 'pdfViewer.zoomLevel', default 1.0
   const [zoomLevel, setZoomLevel] = useState<number>(() => {
     const stored = localStorage.getItem("pdfViewer.zoomLevel");
@@ -219,9 +221,30 @@ function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }
     localStorage.setItem("pdfViewer.zoomLevel", String(zoomLevel));
   }, [zoomLevel]);
 
+  // Sprint 428: register keydown listener on containerRef for keyboard shortcuts
+  // Sprint 429: '+' key → zoomIn | Sprint 430: '-' key → zoomOut
+  // Sprint 431: ArrowRight → goToNextPage | Sprint 432: ArrowLeft → goToPrevPage
+  // Sprint 433: e.preventDefault() blocks browser scroll for arrow/zoom keys
+  // Sprint 434: cleanup removes the keydown listener
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "+") { e.preventDefault(); zoomIn(); }
+      else if (e.key === "-") { e.preventDefault(); zoomOut(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); goToNextPage(); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); goToPrevPage(); }
+    };
+    el.addEventListener("keydown", handleKeyDown);
+    return () => { el.removeEventListener("keydown", handleKeyDown); };
+  }, [zoomIn, zoomOut, goToNextPage, goToPrevPage]);
+
   return (
     // Sprint 365: flex-row layout — thumbnail sidebar alongside main canvas
-    <div className="flex flex-row gap-0 border rounded overflow-hidden bg-muted/20" style={{ width: showThumbnails ? width + THUMB_WIDTH + 24 : width }}>
+    // Sprint 426: tabIndex={0} makes the viewer focusable for keyboard shortcuts
+    // Sprint 427: aria-label="PDF Viewer" for accessibility
+    // Sprint 435: containerRef.current is the outer div for keydown listener
+    <div ref={containerRef} tabIndex={0} aria-label="PDF Viewer" className="flex flex-row gap-0 border rounded overflow-hidden bg-muted/20 focus:outline-none focus:ring-2 focus:ring-ring" style={{ width: showThumbnails ? width + THUMB_WIDTH + 24 : width }}>
       {/* Sprint 364: ThumbnailSidebar hidden when showThumbnails === false */}
       {showThumbnails && thumbnailCanvases.length > 0 && (
         <ThumbnailSidebar

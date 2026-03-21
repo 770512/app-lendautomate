@@ -759,6 +759,8 @@ function DigestPrefsPanel() {
               <TableRow>
                 <TableHead className="text-xs">Sent At</TableHead>
                 <TableHead className="text-xs">Status</TableHead>
+                {/* Sprint 455: Retries column header in Delivery History table */}
+                <TableHead className="text-xs">Retries</TableHead>
                 {/* Sprint 394: Confirmed column for webhook-confirmed delivery status */}
                 <TableHead className="text-xs">Confirmed</TableHead>
                 <TableHead className="text-xs">Message ID</TableHead>
@@ -782,6 +784,17 @@ function DigestPrefsPanel() {
                       {log.status}
                     </Badge>
                   </TableCell>
+                  {/* Sprint 446: retryCount displayed next to status badge */}
+                  {/* Sprint 447: badge only shown when retryCount > 0 */}
+                  {/* Sprint 448: badge shows 'N retries' text with retryCount interpolated */}
+                  {/* Sprint 449: badge uses secondary/outline variant */}
+                  <TableCell>
+                    {(log.retryCount ?? 0) > 0 && (
+                      <Badge variant="secondary" className="text-xs">
+                        {log.retryCount} {log.retryCount === 1 ? "retry" : "retries"}
+                      </Badge>
+                    )}
+                  </TableCell>
                   {/* Sprint 394: confirmedStatus Badge from Resend webhook */}
                   <TableCell>
                     {log.confirmedStatus ? (
@@ -799,22 +812,32 @@ function DigestPrefsPanel() {
                     {log.resendMessageId ?? "—"}
                   </TableCell>
                   {/* Sprint 423: Retry button — only shown for failed rows */}
+                  {/* Sprint 451: Retry button disabled when retryCount >= 3 */}
+                  {/* Sprint 452: 'Max retries reached' uses destructive/red color */}
+                  {/* Sprint 455: 'Max retries reached' text near Retry button */}
                   <TableCell>
                     {log.status === "failed" && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-6 text-xs px-2"
-                        disabled={retryMutation.isPending}
-                        onClick={() => retryMutation.mutate({ logId: log.id })}
-                      >
-                        {/* Sprint 425: loading state while mutation is in-flight */}
-                        {retryMutation.isPending ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
+                      <div className="flex flex-col gap-0.5">
+                        {/* Sprint 450: 'Max retries reached' warning when retryCount >= 3 */}
+                        {(log.retryCount ?? 0) >= 3 ? (
+                          <span className="text-xs text-destructive">Max retries reached</span>
                         ) : (
-                          "Retry"
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 text-xs px-2"
+                            disabled={retryMutation.isPending || (log.retryCount ?? 0) >= 3}
+                            onClick={() => retryMutation.mutate({ logId: log.id })}
+                          >
+                            {/* Sprint 425: loading state while mutation is in-flight */}
+                            {retryMutation.isPending ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              "Retry"
+                            )}
+                          </Button>
                         )}
-                      </Button>
+                      </div>
                     )}
                   </TableCell>
                 </TableRow>

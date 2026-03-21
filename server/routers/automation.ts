@@ -38,6 +38,7 @@ export const automationRouter = router({
       .orderBy(desc(automationRules.createdAt));
   }),
 
+  // Sprint 443: createRule input schema includes optional config (actionConfig) field
   // Create a new rule
   createRule: protectedProcedure
     .input(z.object({
@@ -45,7 +46,8 @@ export const automationRouter = router({
       description: z.string().optional(),
       trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal"]),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal", "webhook_call", "conditional_branch"]),
+      // Sprint 443: config is optional in the Zod schema — stores webhook URL or branch conditions
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().default(true),
     }))
@@ -54,7 +56,8 @@ export const automationRouter = router({
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-          const [result] = await db.insert(automationRules).values({
+      // Sprint 444: router body references config (actionConfig) when inserting
+      const [result] = await db.insert(automationRules).values({
         tenantId,
         name: input.name,
         description: input.description ?? null,
