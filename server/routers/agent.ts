@@ -233,6 +233,40 @@ const executeRun = protectedProcedure
           const content = response?.choices?.[0]?.message?.content ?? "";
           stepOutput = { response: content };
         }
+        // Sprint 409: handle webhook_call step — POST to config.url, store status + body
+        else if (stepType === "webhook_call") {
+          const config = step.config as Record<string, string> ?? {};
+          const url = config.url ?? "";
+          let statusCode = 0;
+          let responseBody = "";
+          if (url) {
+            const resp = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(run.triggerPayload ?? {}),
+            });
+            statusCode = resp.status;
+            responseBody = await resp.text().catch(() => "");
+          }
+          stepOutput = { status: statusCode, body: responseBody };
+        }
+        // Sprint 410: handle conditional_branch step — evaluate config.condition, set branch result
+        else if (stepType === "conditional_branch") {
+          const config = step.config as Record<string, unknown> ?? {};
+          const condition = String(config.condition ?? "");
+          // Simple evaluation: compare field in triggerPayload against expected value
+          const payload = run.triggerPayload ?? {};
+          const [field, op, expected] = condition.split(" ");
+          const actual = String((payload as Record<string, unknown>)[field] ?? "");
+          let taken = false;
+          if (op === "==" || op === "eq") taken = actual === expected;
+          else if (op === "!="  || op === "ne") taken = actual !== expected;
+          else if (op === ">"  || op === "gt") taken = Number(actual) > Number(expected);
+          else if (op === "<"  || op === "lt") taken = Number(actual) < Number(expected);
+          else taken = Boolean(actual);
+          const branch = taken ? (config.trueBranch ?? "true") : (config.falseBranch ?? "false");
+          stepOutput = { condition, result: taken, branch };
+        }
         else {
           stepOutput = { skipped: true, reason: `Unknown step type: ${stepType}` };
         }
@@ -284,6 +318,35 @@ const listRuns = protectedProcedure
       .limit(20);
   });
 
+// ─── Sprint 411: listRunsByDeal ─────────────────────────────────────────────
+// Sprint 411: return the last 20 runs filtered by contextDealId, ordered by createdAt desc.
+const listRunsByDeal = protectedProcedure
+  .input(z.object({ contextDealId: z.number() }))
+  .query(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) return [];
+    return db
+      .select()
+      .from(agentWorkflowRun)
+      .where(eq(agentWorkflowRun.contextDealId, input.contextDealId))
+      .orderBy(desc(agentWorkflowRun.createdAt))
+      .limit(20);
+  });
+
+// ─── Sprint 412: getRunStepLogs ───────────────────────────────────────────────
+// Sprint 412: return all step logs for a given runId, ordered by stepIndex asc.
+const getRunStepLogs = protectedProcedure
+  .input(z.object({ runId: z.number() }))
+  .query(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) return [];
+    return db
+      .select()
+      .from(agentWorkflowStepLog)
+      .where(eq(agentWorkflowStepLog.runId, input.runId))
+      .orderBy(agentWorkflowStepLog.stepIndex);
+  });
+
 export const agentRouter = router({
   createWorkflow,
   listWorkflows,
@@ -293,4 +356,6 @@ export const agentRouter = router({
   triggerWorkflow,
   executeRun,
   listRuns,
+  listRunsByDeal,
+  getRunStepLogs,
 });

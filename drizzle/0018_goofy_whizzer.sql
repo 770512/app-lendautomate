@@ -1,0 +1,2 @@
+ALTER TABLE `agent_workflow_run` ADD `contextDealId` int;--> statement-breakpoint
+ALTER TABLE `agent_workflow_run` ADD CONSTRAINT `agent_workflow_run_contextDealId_deals_id_fk` FOREIGN KEY (`contextDealId`) REFERENCES `deals`(`id`) ON DELETE no action ON UPDATE no action;

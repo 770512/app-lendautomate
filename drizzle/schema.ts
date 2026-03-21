@@ -4649,6 +4649,8 @@ export const agentWorkflowRun = mysqlTable("agent_workflow_run", {
   workflowId: int("workflowId").notNull().references(() => agentWorkflow.id),
   tenantId: int("tenantId").notNull().references(() => tenants.id),
   triggeredBy: int("triggeredBy").references(() => users.id),
+  // Sprint 408: contextDealId — optional deal context for per-deal execution history.
+  contextDealId: int("contextDealId").references(() => deals.id),
   triggerPayload: json("triggerPayload").$type<Record<string, unknown>>(),
   status: mysqlEnum("status", ["pending", "running", "completed", "failed"]).default("pending").notNull(),
   startedAt: timestamp("startedAt"),
@@ -4666,6 +4668,8 @@ export type InsertAgentWorkflowRun = typeof agentWorkflowRun.$inferInsert;
 // ─── Agent Workflow Step Log (Sprint 253) ────────────────────────────────────
 // Sprint 253: agentWorkflowStepLog — per-step execution logs for each workflow run.
 // Stores stepType, input/output (JSON), status, and timing per step.
+// Sprint 406: supported stepTypes include webhook_call (HTTP POST to config.url, stores status + body).
+// Sprint 407: supported stepTypes include conditional_branch (evaluates config.condition, routes execution).
 export const agentWorkflowStepLog = mysqlTable("agent_workflow_step_log", {
   id: int("id").primaryKey().autoincrement(),
   runId: int("runId").notNull().references(() => agentWorkflowRun.id),

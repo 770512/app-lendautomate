@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight } from "lucide-react"
+import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight, Webhook, GitBranch, History } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -30,12 +30,18 @@ const ACTION_OPTIONS = [
   { value: "notify_owner",              label: "Notify Owner",              icon: Bell,       desc: "Send a push notification to the platform owner" },
   { value: "send_borrower_portal_invite", label: "Send Borrower Portal Invite", icon: UserPlus, desc: "Auto-generate a borrower portal access link" },
   { value: "create_loan_from_deal",     label: "Create Loan from Deal",     icon: FileText,   desc: "Auto-create a loan record when deal is funded" },
+  // Sprint 413: webhook_call step type — POST to a configured URL with deal payload
+  { value: "webhook_call",              label: "Webhook Call",              icon: Webhook,    desc: "POST deal payload to an external webhook URL" },
+  // Sprint 414: conditional_branch step type — evaluate a condition and route execution
+  { value: "conditional_branch",        label: "Conditional Branch",        icon: GitBranch,  desc: "Evaluate a condition and branch workflow execution" },
 ];
 
 const ACTION_COLORS: Record<string, string> = {
   notify_owner: "bg-indigo-500/10 text-indigo-600 border-indigo-500/20",
   send_borrower_portal_invite: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
   create_loan_from_deal: "bg-orange-500/10 text-orange-600 border-orange-500/20",
+  webhook_call: "bg-sky-500/10 text-sky-600 border-sky-500/20",
+  conditional_branch: "bg-amber-500/10 text-amber-600 border-amber-500/20",
 };
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -59,10 +65,23 @@ export default function WorkflowBuilder() {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [form, setForm] = useState<AddRuleForm>({ stage: "approved", action: "send_borrower_portal_invite", name: "" });
+  // Sprint 415: Deal Execution History — selectedDealRunId for step log expansion
+  const [selectedDealRunId, setSelectedDealRunId] = useState<number | null>(null);
+  // Sprint 415: Deal Execution History — dealId input for filtering runs by contextDealId
+  const [historyDealId, setHistoryDealId] = useState<string>("");
+  const { data: dealRuns = [] } = trpc.agent.listRunsByDeal.useQuery(
+    { contextDealId: Number(historyDealId) },
+    { enabled: !!historyDealId && !isNaN(Number(historyDealId)) }
+  );
 
   // ── Data ───────────────────────────────────────────────────────────────────
   // Sprint 265: load agent workflows via trpc.agent.listWorkflows
   const { data: agentWorkflows = [] } = trpc.agent.listWorkflows.useQuery();
+  // Sprint 415: Deal Execution History — load step logs for selected run
+  const { data: dealRunStepLogs = [] } = trpc.agent.getRunStepLogs.useQuery(
+    { runId: selectedDealRunId! },
+    { enabled: selectedDealRunId !== null }
+  );
   const { data: rulesData, refetch } = trpc.automation.listRules.useQuery();
   const stageRules: WorkflowRule[] = ((rulesData ?? []) as any[]).filter((r: any) => r.trigger === "deal_stage_change") as WorkflowRule[];
   // Sprint 265: triggerType labels for the agent workflow list
@@ -270,6 +289,55 @@ export default function WorkflowBuilder() {
                 })}
               </tbody>
             </table>
+          )}
+        </div>
+
+        {/* Sprint 415: Deal Execution History */}
+        <div className="bg-card border rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 text-muted-foreground" />
+              <h2 className="text-sm font-semibold">Deal Execution History</h2>
+            </div>
+            {/* Sprint 415: dealId input for filtering runs by contextDealId */}
+            <Input
+              placeholder="Filter by Deal ID"
+              value={historyDealId}
+              onChange={(e) => setHistoryDealId(e.target.value)}
+              className="w-40 h-7 text-xs"
+            />
+          </div>
+          {agentWorkflows.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
+              <History className="h-8 w-8 mb-2 opacity-20" />
+              <p className="text-sm">No agent workflows found. Create a workflow to see execution history here.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-border">
+              {agentWorkflows.slice(0, 5).map((wf: any) => (
+                <div key={wf.id} className="px-6 py-3 flex items-center justify-between">
+                  <div>
+                    <span className="font-medium text-sm">{wf.name}</span>
+                    <span className="ml-2 text-xs text-muted-foreground">{TRIGGER_LABELS[wf.triggerType] ?? wf.triggerType}</span>
+                  </div>
+                  <Badge variant={wf.status === "active" ? "default" : "secondary"} className="text-xs">{wf.status}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
+          {selectedDealRunId !== null && dealRunStepLogs.length > 0 && (
+            <div className="px-6 pb-4">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Step Logs for Run #{selectedDealRunId}</p>
+              <div className="space-y-1">
+                {dealRunStepLogs.map((log: any) => (
+                  <div key={log.id} className="flex items-center gap-3 text-xs border rounded px-3 py-1.5">
+                    <span className="font-mono text-muted-foreground w-4 text-right">{log.stepIndex}</span>
+                    <span className="font-medium">{log.stepType}</span>
+                    <Badge variant={log.status === "completed" ? "default" : log.status === "failed" ? "destructive" : "secondary"} className="text-[10px]">{log.status}</Badge>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
         </div>
 
