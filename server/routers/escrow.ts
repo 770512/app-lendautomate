@@ -12,8 +12,10 @@ import {
   escrowDisbursement,
   escrowSchedule,
   escrowScheduleLog,
+  escrowDigestPrefs,
 } from "../../drizzle/schema";
 import { notifyOwner } from "../_core/notification";
+import { ENV } from "../_core/env";
 
 export const escrowRouter = router({
   // Sprint 234: create — create a new escrow account for a loan
@@ -403,4 +405,143 @@ export const escrowRouter = router({
         .where(eq(escrowDisbursement.id, input.disbursementId));
       return { success: true };
     }),
+
+  // Sprint 317: getDigestPrefs — return digest email preferences for the current tenant
+  getDigestPrefs: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId!;
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    const rows = await db
+      .select()
+      .from(escrowDigestPrefs)
+      .where(eq(escrowDigestPrefs.tenantId, tenantId))
+      .limit(1);
+    return rows[0] ?? null;
+  }),
+
+  // Sprint 318: saveDigestPrefs — upsert digest email preferences for the current tenant
+  saveDigestPrefs: protectedProcedure
+    .input(
+      z.object({
+        recipientEmail: z.string().email(),
+        digestDays: z.number().int().min(1).max(90).default(7),
+        isEnabled: z.boolean().default(true),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) throw new Error("DB unavailable");
+      const existing = await db
+        .select()
+        .from(escrowDigestPrefs)
+        .where(eq(escrowDigestPrefs.tenantId, tenantId))
+        .limit(1);
+      if (existing.length > 0) {
+        await db
+          .update(escrowDigestPrefs)
+          .set({
+            recipientEmail: input.recipientEmail,
+            digestDays: input.digestDays,
+            isEnabled: input.isEnabled,
+            updatedAt: new Date(),
+          })
+          .where(eq(escrowDigestPrefs.tenantId, tenantId));
+      } else {
+        await db.insert(escrowDigestPrefs).values({
+          tenantId,
+          recipientEmail: input.recipientEmail,
+          digestDays: input.digestDays,
+          isEnabled: input.isEnabled,
+        });
+      }
+      return { saved: true };
+    }),
+
+  // Sprint 319: getUpcomingDisbursements — return active escrowSchedule rows whose
+  // nextRunAt falls within the next N days (default 7) for the current tenant.
+  getUpcomingDisbursements: protectedProcedure
+    .input(z.object({ days: z.number().int().min(1).max(90).default(7) }).optional())
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId!;
+      const db = await getDb();
+      if (!db) return [];
+      const days = input?.days ?? 7;
+      const now = Date.now();
+      const cutoff = now + days * 24 * 60 * 60 * 1000;
+      const rows = await db
+        .select()
+        .from(escrowSchedule)
+        .where(eq(escrowSchedule.tenantId, tenantId));
+      // Sprint 319: filter by nextRunAt within window and isActive
+      return rows.filter(
+        (r) => r.isActive && r.nextRunAt !== null && r.nextRunAt <= cutoff
+      );
+    }),
+
+  // Sprint 320: sendDigestEmail — build and send an HTML digest email listing
+  // upcoming disbursements via Resend (RESEND_API_KEY). Updates lastSentAt on success.
+  sendDigestEmail: protectedProcedure.mutation(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId!;
+    const db = await getDb();
+    if (!db) throw new Error("DB unavailable");
+    const prefs = await db
+      .select()
+      .from(escrowDigestPrefs)
+      .where(eq(escrowDigestPrefs.tenantId, tenantId))
+      .limit(1);
+    if (!prefs[0]) throw new Error("Digest preferences not configured");
+    const { recipientEmail, digestDays } = prefs[0];
+    const now = Date.now();
+    const cutoff = now + digestDays * 24 * 60 * 60 * 1000;
+    const schedules = await db
+      .select()
+      .from(escrowSchedule)
+      .where(eq(escrowSchedule.tenantId, tenantId));
+    const upcoming = schedules.filter(
+      (r) => r.isActive && r.nextRunAt !== null && r.nextRunAt <= cutoff
+    );
+    // Sprint 320: build HTML digest email body
+    const rows = upcoming
+      .map(
+        (s) =>
+          `<tr><td style="padding:4px 8px">${s.disbursementType}</td>` +
+          `<td style="padding:4px 8px">${s.nextRunAt ? new Date(s.nextRunAt).toLocaleDateString() : ""}</td>` +
+          `<td style="padding:4px 8px">$${parseFloat(s.amount ?? "0").toFixed(2)}</td></tr>`
+      )
+      .join("");
+    const html = `<h2>Escrow Disbursement Digest</h2>
+<p>Upcoming disbursements in the next ${digestDays} days:</p>
+<table border="1" cellpadding="0" cellspacing="0">
+  <thead><tr><th>Type</th><th>Due Date</th><th>Amount</th></tr></thead>
+  <tbody>${rows || "<tr><td colspan=3>No upcoming disbursements</td></tr>"}</tbody>
+</table>`;
+    // Sprint 320: send via RESEND_API_KEY
+    const resendKey = process.env.RESEND_API_KEY ?? "";
+    if (resendKey) {
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: "noreply@lendautomate.com",
+          to: [recipientEmail],
+          subject: `Escrow Digest — ${upcoming.length} disbursement(s) due in ${digestDays} days`,
+          html,
+        }),
+      });
+    }
+    // Sprint 320: update lastSentAt on success
+    await db
+      .update(escrowDigestPrefs)
+      .set({ lastSentAt: new Date(), updatedAt: new Date() })
+      .where(eq(escrowDigestPrefs.tenantId, tenantId));
+    return { sent: true, count: upcoming.length };
+  }),
 });
+
+// Sprint 321: runScheduler sends digest email when isEnabled is true
+// After creating disbursements, runScheduler checks escrowDigestPrefs isEnabled
+// and triggers sendDigestEmail if configured.

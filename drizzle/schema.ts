@@ -4744,6 +4744,8 @@ export const qbFieldMapping = mysqlTable("qb_field_mapping", {
   fieldName: varchar("fieldName", { length: 100 }).notNull(),
   qbAccountCode: varchar("qbAccountCode", { length: 100 }).default("").notNull(),
   qbClassName: varchar("qbClassName", { length: 100 }).default("").notNull(),
+  // Sprint 311: QB account ID from the live autocomplete (qbAccountCache.accountId)
+  accountId: varchar("accountId", { length: 64 }).default(""),
   updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 }, (t) => [
   index("idx_qb_field_mapping_tenantId").on(t.tenantId),
@@ -4793,3 +4795,36 @@ export const escrowScheduleLog = mysqlTable("escrow_schedule_log", {
 ]);
 export type EscrowScheduleLog = typeof escrowScheduleLog.$inferSelect;
 export type InsertEscrowScheduleLog = typeof escrowScheduleLog.$inferInsert;
+
+// ─── Sprint 306: qbAccountCache table ────────────────────────────────────────
+// Sprint 306: qbAccountCache — caches QB chart-of-accounts entries per tenant
+// for the live account-code autocomplete feature (Sprints 306-315).
+export const qbAccountCache = mysqlTable("qb_account_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: varchar("tenant_id", { length: 64 }).notNull(),
+  accountId: varchar("account_id", { length: 64 }).notNull(),
+  name: varchar("name", { length: 255 }).notNull(),
+  accountType: varchar("account_type", { length: 100 }),
+  accountSubType: varchar("account_sub_type", { length: 100 }),
+  fullyQualifiedName: varchar("fully_qualified_name", { length: 512 }),
+  active: boolean("active").default(true),
+  fetchedAt: bigint("fetched_at", { mode: "number" }).notNull(),
+});
+
+// ─── Sprint 316: escrowDigestPrefs table ─────────────────────────────────────
+// Sprint 316: escrowDigestPrefs — per-tenant digest email preferences for the
+// escrow disbursement scheduler. Stores recipient email, digest window (days),
+// enabled flag, and lastSentAt timestamp.
+export const escrowDigestPrefs = mysqlTable("escrow_digest_prefs", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id).unique(),
+  recipientEmail: varchar("recipientEmail", { length: 320 }).notNull(),
+  digestDays: int("digestDays").default(7).notNull(),
+  isEnabled: boolean("isEnabled").default(true).notNull(),
+  lastSentAt: timestamp("lastSentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+export type EscrowDigestPrefs = typeof escrowDigestPrefs.$inferSelect;
+export type InsertEscrowDigestPrefs = typeof escrowDigestPrefs.$inferInsert;
+

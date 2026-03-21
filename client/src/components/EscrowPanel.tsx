@@ -96,6 +96,9 @@ export function EscrowPanel({ loanId }: { loanId: number }) {
         </>
       )}
 
+      {/* Sprint 323: DigestPrefsPanel — digest email settings section */}
+      <DigestPrefsPanel />
+
       {/* Create dialog */}
       <CreateEscrowDialog
         loanId={loanId}
@@ -580,6 +583,109 @@ function CreateEscrowDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ─── Sprint 322: DigestPrefsPanel sub-component ─────────────────────────────
+// Sprint 322: DigestPrefsPanel — form for configuring digest email preferences.
+// Renders recipientEmail input, digestDays input, isEnabled toggle, and Save button.
+// Sprint 323: rendered inside EscrowPanel as a "Digest Settings" section.
+// Sprint 324: includes a "Send Digest Now" button calling trpc.escrow.sendDigestEmail.
+// Sprint 325: shows a badge with the count of upcoming disbursements.
+function DigestPrefsPanel() {
+  const { data: prefs } = trpc.escrow.getDigestPrefs.useQuery();
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [digestDays, setDigestDays] = useState(7);
+  const [isEnabled, setIsEnabled] = useState(true);
+
+  // Sprint 322: populate local state from server prefs on load
+  const [loaded, setLoaded] = useState(false);
+  if (prefs && !loaded) {
+    setRecipientEmail(prefs.recipientEmail ?? "");
+    setDigestDays(prefs.digestDays ?? 7);
+    setIsEnabled(prefs.isEnabled ?? true);
+    setLoaded(true);
+  }
+
+  // Sprint 322: saveDigestPrefs mutation
+  const saveMutation = trpc.escrow.saveDigestPrefs.useMutation();
+
+  // Sprint 324: sendDigestEmail mutation — Send Digest Now button
+  const sendMutation = trpc.escrow.sendDigestEmail.useMutation();
+
+  // Sprint 325: getUpcomingDisbursements — count badge
+  const { data: upcoming = [] } = trpc.escrow.getUpcomingDisbursements.useQuery(
+    { days: digestDays },
+    { enabled: true }
+  );
+
+  return (
+    <div className="space-y-3 pt-2">
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-medium">Digest Settings</span>
+        {/* Sprint 325: upcoming disbursements count badge */}
+        {upcoming.length > 0 && (
+          <Badge variant="secondary" className="text-xs">
+            {upcoming.length} upcoming
+          </Badge>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="col-span-2 space-y-1">
+          <Label className="text-xs">Recipient Email</Label>
+          {/* Sprint 322: recipientEmail input */}
+          <Input
+            type="email"
+            value={recipientEmail}
+            onChange={(e) => setRecipientEmail(e.target.value)}
+            placeholder="e.g. admin@company.com"
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Digest Window (days)</Label>
+          <Input
+            type="number"
+            min={1}
+            max={90}
+            value={digestDays}
+            onChange={(e) => setDigestDays(parseInt(e.target.value) || 7)}
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Enabled</Label>
+          <Button
+            variant={isEnabled ? "default" : "outline"}
+            size="sm"
+            className="h-8 w-full text-xs"
+            onClick={() => setIsEnabled(!isEnabled)}
+          >
+            {isEnabled ? "Enabled" : "Disabled"}
+          </Button>
+        </div>
+      </div>
+      <div className="flex gap-2 pt-1">
+        <Button
+          size="sm"
+          className="text-xs h-8"
+          disabled={saveMutation.isPending}
+          onClick={() => saveMutation.mutate({ recipientEmail, digestDays, isEnabled })}
+        >
+          {saveMutation.isPending ? "Saving…" : "Save Preferences"}
+        </Button>
+        {/* Sprint 324: Send Digest Now button */}
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-xs h-8"
+          disabled={sendMutation.isPending}
+          onClick={() => sendMutation.mutate()}
+        >
+          {sendMutation.isPending ? "Sending…" : "Send Digest Now"}
+        </Button>
+      </div>
+    </div>
   );
 }
 

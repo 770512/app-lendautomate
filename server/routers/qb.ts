@@ -6,7 +6,8 @@ import { z } from "zod";
 import { eq, desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { qbIntegration, qbSyncLog, qbFieldMapping, deals } from "../../drizzle/schema";
+import { qbIntegration, qbSyncLog, qbFieldMapping, qbAccountCache, deals } from "../../drizzle/schema";
+import { like, and, or } from "drizzle-orm";
 
 // ─── Sprint 280: QB_FIELD_DEFAULTS constant ─────────────────────────────────
 // Sprint 280: QB_FIELD_DEFAULTS — default LendAutomate→QB field mappings used
@@ -533,4 +534,149 @@ export const qbRouter = router({
       .where(eq(qbFieldMapping.tenantId, ctx.user.tenantId));
     return { deleted: rowsAffected };
   }),
+
+  // Sprint 307: listQBAccounts — return cached QB account rows for the tenant,
+  // Sprint 307: filtered by name/fullyQualifiedName if search is provided.
+  listQBAccounts: protectedProcedure
+    .input(z.object({ search: z.string().optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) return [];
+      // Sprint 307: query qbAccountCache for the tenant, optionally filtered by search
+      const rows = await db
+        .select()
+        .from(qbAccountCache)
+        .where(
+          input.search
+            ? and(
+                eq(qbAccountCache.tenantId, String(ctx.user.tenantId)),
+                or(
+                  like(qbAccountCache.name, `%${input.search}%`),
+                  like(qbAccountCache.fullyQualifiedName, `%${input.search}%`)
+                )
+              )
+            : eq(qbAccountCache.tenantId, String(ctx.user.tenantId))
+        )
+        .limit(50);
+      return rows;
+    }),
+
+  // Sprint 308: refreshQBAccounts — fetch QB Account entities from the QB API
+  // Sprint 308: and upsert into qbAccountCache for the tenant.
+  refreshQBAccounts: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+    // Sprint 308: fetch QB integration for the tenant to get realmId + accessToken
+    const [integration] = await db
+      .select()
+      .from(qbIntegration)
+      .where(eq(qbIntegration.tenantId, ctx.user.tenantId))
+      .limit(1);
+    if (!integration?.realmId || !integration?.accessToken) {
+      throw new Error("QuickBooks not connected");
+    }
+    // Sprint 308: query QB /v3/company/{realmId}/query for Account entities
+    const qbApiUrl = `https://quickbooks.api.intuit.com/v3/company/${integration.realmId}/query?query=SELECT%20*%20FROM%20Account%20MAXRESULTS%20500&minorversion=65`;
+    const response = await fetch(qbApiUrl, {
+      headers: {
+        Authorization: `Bearer ${integration.accessToken}`,
+        Accept: "application/json",
+      },
+    });
+    if (!response.ok) throw new Error(`QB API error: ${response.status}`);
+    const data = await response.json();
+    const accounts: Array<{
+      Id: string; Name: string; AccountType: string;
+      AccountSubType: string; FullyQualifiedName: string; Active: boolean;
+    }> = data?.QueryResponse?.Account ?? [];
+    // Sprint 308: upsert each account into qbAccountCache
+    const now = Date.now();
+    for (const acct of accounts) {
+      await db
+        .insert(qbAccountCache)
+        .values({
+          tenantId: String(ctx.user.tenantId),
+          accountId: acct.Id,
+          name: acct.Name,
+          accountType: acct.AccountType,
+          accountSubType: acct.AccountSubType,
+          fullyQualifiedName: acct.FullyQualifiedName,
+          active: acct.Active,
+          fetchedAt: now,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            name: acct.Name,
+            accountType: acct.AccountType,
+            accountSubType: acct.AccountSubType,
+            fullyQualifiedName: acct.FullyQualifiedName,
+            active: acct.Active,
+            fetchedAt: now,
+          },
+        });
+    }
+    return { refreshed: accounts.length };
+  }),
+
+  // Sprint 309: getQBAccount — return a single cached QB account row by accountId.
+  getQBAccount: protectedProcedure
+    .input(z.object({ accountId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) return null;
+      // Sprint 309: query qbAccountCache for the specific accountId
+      const [row] = await db
+        .select()
+        .from(qbAccountCache)
+        .where(
+          and(
+            eq(qbAccountCache.tenantId, String(ctx.user.tenantId)),
+            eq(qbAccountCache.accountId, input.accountId)
+          )
+        )
+        .limit(1);
+      return row ?? null;
+    }),
+
+  // Sprint 310: saveMapping updated to accept optional accountId per mapping entry.
+  // Sprint 310: stores the QB account ID from the autocomplete alongside accountCode.
+  saveMappingWithAccountId: protectedProcedure
+    .input(
+      z.object({
+        mappings: z.array(
+          z.object({
+            fieldName: z.string(),
+            qbAccountCode: z.string(),
+            qbClassName: z.string(),
+            // Sprint 310: optional accountId from the live autocomplete
+            accountId: z.string().optional(),
+          })
+        ),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db || !ctx.user.tenantId) throw new Error("DB unavailable");
+      for (const m of input.mappings) {
+        await db
+          .insert(qbFieldMapping)
+          .values({
+            tenantId: ctx.user.tenantId,
+            fieldName: m.fieldName,
+            qbAccountCode: m.qbAccountCode,
+            qbClassName: m.qbClassName,
+            accountId: m.accountId ?? "",
+            updatedAt: new Date(),
+          })
+          .onDuplicateKeyUpdate({
+            set: {
+              qbAccountCode: m.qbAccountCode,
+              qbClassName: m.qbClassName,
+              accountId: m.accountId ?? "",
+              updatedAt: new Date(),
+            },
+          });
+      }
+      return { saved: input.mappings.length };
+    }),
 });

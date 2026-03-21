@@ -64,7 +64,7 @@ describe("Sprint 276: qbFieldMapping schema table", () => {
     expect(win).toMatch(/qbClassName/);
   });
   it("B3 — table has updatedAt column", () => {
-    const win = section(schemaSrc, "qbFieldMapping", 0, 700);
+    const win = section(schemaSrc, "qbFieldMapping", 0, 850);
     expect(win).toMatch(/updatedAt/);
   });
 });

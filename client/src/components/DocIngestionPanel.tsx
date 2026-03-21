@@ -49,10 +49,28 @@ function confidenceBadgeColor(conf: number | string | null): string {
 }
 
 // Sprint 300: PdfViewer sub-component renders a PDF page as canvas
-function PdfViewer({ fileUrl, pageNumber = 1, width = 480 }: { fileUrl: string; pageNumber?: number; width?: number }) {
+// Sprint 326: totalPages state — tracks total number of pages in the loaded PDF
+// Sprint 327: currentPage state — tracks the current 1-based page number
+// Sprint 328: onDocumentLoad sets totalPages from pdfDoc.numPages
+// Sprint 329: renderPage uses currentPage instead of a hardcoded page number
+// Sprint 330: goToPrevPage decrements currentPage clamped to 1
+// Sprint 331: goToNextPage increments currentPage clamped to totalPages
+// Sprint 332: Previous and Next navigation buttons wired to handlers
+// Sprint 333: page indicator shows "Page X of Y"
+// Sprint 334: Previous button disabled when currentPage === 1
+// Sprint 335: Next button disabled when currentPage === totalPages
+function PdfViewer({ fileUrl, width = 480 }: { fileUrl: string; width?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Sprint 326: totalPages state — initialised to 0 until document loads
+  const [totalPages, setTotalPages] = useState(0);
+  // Sprint 327: currentPage state — 1-based, initialised to 1
+  const [currentPage, setCurrentPage] = useState(1);
+  // Sprint 330: goToPrevPage — decrement currentPage clamped to 1
+  const goToPrevPage = () => setCurrentPage((p) => Math.max(1, p - 1));
+  // Sprint 331: goToNextPage — increment currentPage clamped to totalPages
+  const goToNextPage = () => setCurrentPage((p) => Math.min(totalPages, p + 1));
 
   useEffect(() => {
     if (!fileUrl) return;
@@ -65,7 +83,10 @@ function PdfViewer({ fileUrl, pageNumber = 1, width = 480 }: { fileUrl: string; 
     loadingTask.promise
       .then((pdf) => {
         if (cancelled) return;
-        return pdf.getPage(pageNumber).then((page) => {
+        // Sprint 328: onDocumentLoad sets totalPages from pdfDoc.numPages
+        setTotalPages(pdf.numPages);
+        // Sprint 329: renderPage uses currentPage instead of hardcoded page number
+        return pdf.getPage(currentPage).then((page) => {
           if (cancelled) return;
           const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width });
           const canvas = canvasRef.current;
@@ -87,7 +108,7 @@ function PdfViewer({ fileUrl, pageNumber = 1, width = 480 }: { fileUrl: string; 
       });
 
     return () => { cancelled = true; };
-  }, [fileUrl, pageNumber, width]);
+  }, [fileUrl, currentPage, width]);
 
   return (
     <div className="relative border rounded overflow-hidden bg-muted/20" style={{ width }}>
@@ -100,6 +121,31 @@ function PdfViewer({ fileUrl, pageNumber = 1, width = 480 }: { fileUrl: string; 
         <div className="flex items-center justify-center h-48 text-xs text-red-500">{error}</div>
       )}
       <canvas ref={canvasRef} className={loading || error ? "hidden" : "block"} />
+      {/* Sprint 332: page navigation controls — Previous and Next buttons */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between px-2 py-1 border-t bg-background text-xs">
+          {/* Sprint 334: Previous disabled when currentPage === 1 */}
+          <button
+            onClick={goToPrevPage}
+            disabled={currentPage === 1}
+            className="flex items-center gap-1 px-2 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted"
+          >
+            &laquo; Previous
+          </button>
+          {/* Sprint 333: page indicator showing currentPage and totalPages */}
+          <span className="text-muted-foreground">
+            Page {currentPage} of {totalPages}
+          </span>
+          {/* Sprint 335: Next disabled when currentPage === totalPages */}
+          <button
+            onClick={goToNextPage}
+            disabled={currentPage === totalPages}
+            className="flex items-center gap-1 px-2 py-0.5 rounded text-xs disabled:opacity-40 hover:bg-muted"
+          >
+            Next &raquo;
+          </button>
+        </div>
+      )}
     </div>
   );
 }
