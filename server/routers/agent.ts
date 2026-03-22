@@ -3,7 +3,7 @@
  * Sprints 254-264
  */
 import { z } from "zod";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, isNotNull, and, sql } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -406,6 +406,84 @@ const getRunStepLogs = protectedProcedure
       .orderBy(agentWorkflowStepLog.stepIndex);
   });
 
+// ─── suggestDealsForField ────────────────────────────────────────────────────
+// Returns up to 8 deals that have a non-null value for the given condition field.
+// Each suggestion includes id, borrowerFirstName, borrowerLastName, loanNumber,
+// and the raw field value so the UI can show context chips.
+const suggestDealsForField = protectedProcedure
+  .input(
+    z.object({
+      field: z.string().min(1),
+      limit: z.number().int().min(1).max(20).default(8),
+    })
+  )
+  .query(async ({ ctx, input }) => {
+    const db = await getDb();
+    if (!db) return [];
+    const tenantId = ctx.user.tenantId!;
+
+    // Allowlist of deal columns that can be used as condition fields
+    const ALLOWED_FIELDS = new Set([
+      "stage", "status", "productType", "loanPurpose", "paymentType",
+      "loanAmount", "interestRate", "termMonths", "ltv", "arvLtv",
+      "propertyType", "propertyState", "currency", "jurisdiction",
+      "borrowerFirstName", "borrowerLastName", "borrowerEmail", "borrowerCompany",
+      "constructionBudget", "rehabBudget", "numberOfDraws",
+    ]);
+
+    if (!ALLOWED_FIELDS.has(input.field)) {
+      // Unknown / unsafe field — return empty rather than throw
+      return [];
+    }
+
+    // Fetch deals for this tenant where the field is not null
+    const rows = await db
+      .select({
+        id: deals.id,
+        loanNumber: deals.loanNumber,
+        borrowerFirstName: deals.borrowerFirstName,
+        borrowerLastName: deals.borrowerLastName,
+        stage: deals.stage,
+        productType: deals.productType,
+        loanAmount: deals.loanAmount,
+        interestRate: deals.interestRate,
+        termMonths: deals.termMonths,
+        ltv: deals.ltv,
+        arvLtv: deals.arvLtv,
+        propertyType: deals.propertyType,
+        propertyState: deals.propertyState,
+        paymentType: deals.paymentType,
+        currency: deals.currency,
+        loanPurpose: deals.loanPurpose,
+        jurisdiction: deals.jurisdiction,
+        borrowerEmail: deals.borrowerEmail,
+        borrowerCompany: deals.borrowerCompany,
+        constructionBudget: deals.constructionBudget,
+        rehabBudget: deals.rehabBudget,
+        numberOfDraws: deals.numberOfDraws,
+      })
+      .from(deals)
+      .where(eq(deals.tenantId, tenantId))
+      .orderBy(desc(deals.id))
+      .limit(200); // fetch a batch then filter in JS so we can handle JSON fields
+
+    // Filter to rows where the requested field is non-null/non-empty
+    const suggestions = rows
+      .filter((r) => {
+        const v = (r as Record<string, unknown>)[input.field];
+        return v !== null && v !== undefined && v !== "";
+      })
+      .slice(0, input.limit)
+      .map((r) => ({
+        id: r.id,
+        loanNumber: r.loanNumber,
+        borrowerName: `${r.borrowerFirstName} ${r.borrowerLastName}`.trim(),
+        fieldValue: String((r as Record<string, unknown>)[input.field] ?? ""),
+      }));
+
+    return suggestions;
+  });
+
 // ─── Sprint 486-490: previewBranch ───────────────────────────────────────────
 // Sprint 486: previewBranch — dry-run a conditional_branch condition against a deal's field values.
 // Sprint 487: fetches the deal row by dealId to get the actual field value.
@@ -454,4 +532,5 @@ export const agentRouter = router({
   listRunsByDeal,
   getRunStepLogs,
   previewBranch,
+  suggestDealsForField,
 });

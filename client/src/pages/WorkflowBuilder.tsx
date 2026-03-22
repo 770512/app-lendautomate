@@ -121,6 +121,12 @@ export default function WorkflowBuilder() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Deal ID suggestions: query deals that have a non-null value for the selected condition field
+  const { data: dealSuggestions = [] } = trpc.agent.suggestDealsForField.useQuery(
+    { field: form.conditionField },
+    { enabled: !!form.conditionField }
+  );
+
   // Sprint 494: previewBranch mutation — dry-run the condition against a deal's field values using dealId
   const previewBranchMutation = trpc.agent.previewBranch.useMutation({
     onSuccess: (data) => setPreviewResult(data),
@@ -520,6 +526,44 @@ export default function WorkflowBuilder() {
                 {/* Sprint 491-495: dry-run branch outcome against a real deal (see Preview button below) */}
                 {form.conditionField && (
                   <div className="space-y-2 pt-1">
+                    {/* Deal ID suggestion chips — quick-pick deals with a non-null value for the selected field */}
+                    {dealSuggestions.length > 0 && (
+                      <div className="space-y-1">
+                        <p className="text-xs text-muted-foreground font-medium">
+                          Suggested deals with a <code className="bg-muted px-0.5 rounded">{form.conditionField}</code> value:
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {dealSuggestions.map((s) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              title={`Deal #${s.id} — ${s.borrowerName} — ${form.conditionField}: ${s.fieldValue}`}
+                              onClick={() => {
+                                setPreviewDealId(String(s.id));
+                                setPreviewResult(null);
+                                // Auto-run the preview when a chip is clicked
+                                previewBranchMutation.mutate({
+                                  dealId: s.id,
+                                  field: form.conditionField,
+                                  operator: form.conditionOperator as "==" | "!=" | ">" | "<",
+                                  value: form.conditionValue,
+                                });
+                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs transition-colors ${
+                                previewDealId === String(s.id)
+                                  ? "bg-primary text-primary-foreground border-primary"
+                                  : "bg-muted hover:bg-accent border-border text-foreground"
+                              }`}
+                            >
+                              <span className="font-medium">#{s.id}</span>
+                              <span className="text-muted-foreground truncate max-w-[90px]">{s.borrowerName}</span>
+                              <span className="opacity-60">·</span>
+                              <span className="font-mono truncate max-w-[80px]">{s.fieldValue}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex gap-2 items-center">
                       {/* Sprint 493: previewDealId input */}
                       <Input

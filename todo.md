@@ -4012,3 +4012,9 @@
 - [ ] Sprint 112 — Slug collision CONFLICT toast in updateFormMutation.onError
 - [ ] Sprint 113 — Live review-stage count badge inside the Review filter chip in Deals.tsx
 - [ ] Sprint 114 — Cursor-position-aware Insert in DocTemplates template editor
+
+## Branch Preview Deal ID Suggestions
+- [x] Branch preview: suggestDealsForField tRPC procedure — query deals with non-null conditionField value
+- [x] Branch preview: WorkflowBuilder UI — show suggested deal IDs as quick-pick chips below deal ID input
+- [x] Branch preview: suggestion list shows deal ID + borrower name + field value for context
+- [x] Branch preview: clicking a chip populates previewDealId and auto-runs the preview
