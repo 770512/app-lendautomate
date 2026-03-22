@@ -17,30 +17,89 @@ import { eq, desc, count, sql, and, like, gte, inArray } from "drizzle-orm";
 // Defines which modules are enabled by default for each subscription plan code.
 // When a plan is assigned, tenantProducts is upserted with these defaults.
 // Super admins can still override individual modules from the Products tab.
-const PLAN_PRODUCT_DEFAULTS: Record<string, Partial<Record<string, boolean>>> = {
+const PLAN_PRODUCT_DEFAULTS: Record<string, Partial<Record<string, boolean | number>>> = {
+  // ── Originate tier ($149/mo) — brokers, solo loan officers ──────────────────
+  originate: {
+    deals: true, loans: true, leads: true,
+    collections: true, documents: true, reports: true,
+    userManagement: true, auditLog: true,
+    // Lend-tier modules — disabled
+    funds: false, investors: false, investorPortal: false,
+    automation: true,          // enabled but capped at 5 rules
+    automationRuleLimit: 5,    // usage paywall — key upsell trigger
+    workflowBuilder: false, integrations: false,
+    taxForms: false, creditDecisioning: false,
+    rolesPermissions: false,
+    drawsAccess: false, escrowAccess: false,
+    copilotAccess: false, docAnnotation: false,
+    // Fund-tier modules — disabled
+    syndication: false,
+    // Add-ons — disabled
+    aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false,
+  },
+  // ── Lend tier ($699/mo) — direct private lenders, hard money teams ──────────
+  lend: {
+    deals: true, loans: true, leads: true,
+    collections: true, documents: true, reports: true,
+    userManagement: true, auditLog: true,
+    funds: true, investors: true, investorPortal: true,
+    automation: true, automationRuleLimit: 0, // 0 = unlimited
+    workflowBuilder: true, integrations: true,
+    taxForms: true, creditDecisioning: true,
+    rolesPermissions: true,
+    drawsAccess: true, escrowAccess: true,
+    copilotAccess: true, docAnnotation: true,
+    // Fund-tier modules — disabled
+    syndication: false,
+    // Add-ons — disabled by default (purchasable separately)
+    aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false,
+  },
+  // ── Fund tier ($1,999/mo) — private lending funds, family offices ────────────
+  fund: {
+    deals: true, loans: true, leads: true,
+    collections: true, documents: true, reports: true,
+    userManagement: true, auditLog: true,
+    funds: true, investors: true, investorPortal: true,
+    automation: true, automationRuleLimit: 0,
+    workflowBuilder: true, integrations: true,
+    taxForms: true, creditDecisioning: true,
+    rolesPermissions: true,
+    drawsAccess: true, escrowAccess: true,
+    copilotAccess: true, docAnnotation: true,
+    syndication: true,
+    // Add-ons — disabled by default (purchasable separately)
+    aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false,
+  },
+  // ── Legacy plan codes (kept for backward compatibility) ──────────────────────
   starter: {
     deals: true, loans: true, leads: true,
     funds: false, investors: false, syndication: false,
     collections: true, documents: true, reports: true,
-    automation: false, workflowBuilder: false, integrations: false,
+    automation: false, automationRuleLimit: 5, workflowBuilder: false, integrations: false,
     taxForms: false, investorPortal: false, creditDecisioning: false,
     userManagement: true, rolesPermissions: false, auditLog: true,
+    drawsAccess: false, escrowAccess: false, copilotAccess: false, docAnnotation: false,
+    aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false,
   },
   professional: {
     deals: true, loans: true, leads: true,
     funds: true, investors: true, syndication: false,
     collections: true, documents: true, reports: true,
-    automation: true, workflowBuilder: true, integrations: true,
+    automation: true, automationRuleLimit: 0, workflowBuilder: true, integrations: true,
     taxForms: true, investorPortal: true, creditDecisioning: true,
     userManagement: true, rolesPermissions: true, auditLog: true,
+    drawsAccess: true, escrowAccess: true, copilotAccess: true, docAnnotation: true,
+    aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false,
   },
   enterprise: {
     deals: true, loans: true, leads: true,
     funds: true, investors: true, syndication: true,
     collections: true, documents: true, reports: true,
-    automation: true, workflowBuilder: true, integrations: true,
+    automation: true, automationRuleLimit: 0, workflowBuilder: true, integrations: true,
     taxForms: true, investorPortal: true, creditDecisioning: true,
     userManagement: true, rolesPermissions: true, auditLog: true,
+    drawsAccess: true, escrowAccess: true, copilotAccess: true, docAnnotation: true,
+    aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false,
   },
 };
 

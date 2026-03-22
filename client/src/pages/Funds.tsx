@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,7 @@ function fmt(val: string | number | null | undefined, decimals = 0) {
 
 export default function Funds() {
   const helpTemplate = useHelpTemplate('funds');
+  const { hasModule: hasFunds, isLoading: fundsLoading } = useModuleAccess("funds");
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({
     name: "", description: "", fundType: "mortgage_fund", currency: "USD",
@@ -65,6 +68,9 @@ export default function Funds() {
       jurisdiction: form.jurisdiction as "US" | "CA",
     });
   };
+
+  if (fundsLoading) return null;
+  if (!hasFunds) return <UpgradePrompt module="funds" />;
 
   return (
     <div className="p-6 space-y-6">{/* Header */}

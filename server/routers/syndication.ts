@@ -16,6 +16,7 @@ import { storagePut } from "../storage";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
 import { broadcastWebSocketMessage, WebSocketEventType } from "../_core/websocket";
+import { requireModule } from "../_core/moduleGuard";
 
 function centsToDisplay(cents: number | null | undefined): string {
   if (cents == null) return "N/A";
@@ -96,6 +97,7 @@ export const syndicationRouter = router({
       closingDeadline: z.string().optional(), // ISO date string
     }))
     .mutation(async ({ ctx, input }) => {
+      await requireModule(ctx, 'syndication');
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });

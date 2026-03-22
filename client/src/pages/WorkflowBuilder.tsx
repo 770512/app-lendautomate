@@ -1,6 +1,8 @@
 // Sprint 265: WorkflowBuilder — agentic workflow engine UI with triggerType, status, and run management.
 import { useState, useEffect, useRef } from "react";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -71,6 +73,7 @@ interface AddRuleForm {
 
 export default function WorkflowBuilder() {
   const helpTemplate = useHelpTemplate('default');
+  const { hasModule: hasWorkflowBuilder, isLoading: wfLoading } = useModuleAccess("workflowBuilder");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   // Sprint 438: webhookUrl initialized to empty string in form default
@@ -197,6 +200,9 @@ export default function WorkflowBuilder() {
       actionConfig,
     });
   };
+
+  if (wfLoading) return null;
+  if (!hasWorkflowBuilder) return <UpgradePrompt module="workflowBuilder" />;
 
   return (
     <><div className="p-6 space-y-6">

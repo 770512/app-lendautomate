@@ -1798,14 +1798,21 @@ export const appRouter = router({
   documentAnnotation: documentAnnotationRouter,
   myProducts: router({
     get: protectedProcedure.query(async ({ ctx }) => {
+      // Full-access fallback for dev / newly provisioned tenants
+      const FULL_ACCESS = {
+        deals: true, loans: true, leads: true, funds: true, investors: true,
+        syndication: true, collections: true, documents: true, reports: true,
+        automation: true, automationRuleLimit: 0, workflowBuilder: true,
+        integrations: true, taxForms: true, investorPortal: true,
+        creditDecisioning: true, userManagement: true, rolesPermissions: true,
+        auditLog: true, drawsAccess: true, escrowAccess: true,
+        copilotAccess: true, docAnnotation: true,
+        aiCredit: true, smsAutomation: true, compliancePack: true, whiteLabelAddon: true,
+      };
       const db = await getDb();
-      if (!db || !ctx.user.tenantId) {
-        return { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true };
-      }
+      if (!db || !ctx.user.tenantId) return FULL_ACCESS;
       const rows = await db.select().from(tenantProducts).where(eq(tenantProducts.tenantId, ctx.user.tenantId)).limit(1);
-      if (rows.length === 0) {
-        return { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true };
-      }
+      if (rows.length === 0) return FULL_ACCESS;
       return rows[0];
     }),
   }),

@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { creditScorecards, scorecardDecisions, deals } from "../../drizzle/schema";
 import { eq, and, desc, isNull } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
+import { requireModule } from "../_core/moduleGuard";
 
 // ─── Rule Schema ──────────────────────────────────────────────────────────────
 const ruleSchema = z.object({

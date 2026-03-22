@@ -110,9 +110,14 @@ export default function SubscriptionManagement() {
   });
 
   const planTiers = [
+    // Legacy plan codes
     { code: "starter", color: "from-slate-700 to-slate-800" },
     { code: "professional", color: "from-indigo-800 to-indigo-900" },
     { code: "enterprise", color: "from-violet-800 to-violet-900" },
+    // New packaging tiers
+    { code: "originate", color: "from-emerald-700 to-emerald-800" },
+    { code: "lend", color: "from-blue-800 to-blue-900" },
+    { code: "fund", color: "from-violet-800 to-violet-900" },
   ];
 
   return (

@@ -48,6 +48,7 @@ import {
   getUpcomingCapitalCalls,
 } from "../funds.db";
 import { createAuditLog, getDb } from "../db";
+import { requireModule } from "../_core/moduleGuard";
 
 // ─── FUNDS ROUTER ─────────────────────────────────────────────────────────────
 
@@ -70,6 +71,7 @@ export const fundsRouter = router({
       managedBy: z.number().int().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      await requireModule(ctx, 'funds');
       if (!ctx.user?.tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "Tenant required" });
       const fundData = { ...input, tenantId: ctx.user.tenantId };
       const fundOrId = await createFund(fundData as Parameters<typeof createFund>[0]);

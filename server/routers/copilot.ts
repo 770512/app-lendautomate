@@ -12,6 +12,7 @@ import { getDb } from '../db';
 import { deals, loans, copilotConversations, copilotExportLogs, users } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
+import { requireModule } from '../_core/moduleGuard';
 
 export const copilotRouter = router({
   /**
@@ -31,6 +32,7 @@ export const copilotRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      await requireModule(ctx, 'copilotAccess');
       try {
         const db = await getDb();
         if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });

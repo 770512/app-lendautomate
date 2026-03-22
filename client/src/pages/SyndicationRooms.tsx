@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -295,6 +297,7 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
 
 export default function SyndicationRooms() {
   const [, navigate] = useLocation();
+  const { hasModule: hasSyndication, isLoading: syndicationLoading } = useModuleAccess("syndication");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
@@ -313,6 +316,9 @@ export default function SyndicationRooms() {
   const rooms: Room[] = (data?.rooms ?? []) as Room[];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / 12);
+
+  if (syndicationLoading) return null;
+  if (!hasSyndication) return <UpgradePrompt module="syndication" />;
 
   return (
     <div className="space-y-6">

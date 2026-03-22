@@ -4036,3 +4036,19 @@
 - [ ] TenantConfig: "Reset to default" link next to debounce input (sets value back to 300)
 - [ ] WorkflowBuilder: loading spinner on suggestion chips while isFetching
 - [ ] Copilot Search: debounce search input using getSuggestionDebounceMs tenant setting
+
+## Packaging Strategy Restructuring
+
+- [ ] Schema: add aiCredit, smsAutomation, compliancePack, whiteLabelAddon, docAnnotation, copilotAccess, drawsAccess, escrowAccess, automationRuleLimit columns to tenantProducts
+- [ ] Schema: rename plan codes starter→originate, professional→lend, enterprise→fund in PLAN_PRODUCT_DEFAULTS
+- [ ] Schema: migrate subscription_plans table data to new tier names
+- [ ] Server: create requireModule() guard helper in server/_core/moduleGuard.ts
+- [ ] Server: wire requireModule to copilot, workflowBuilder, investorPortal, funds, creditDecisioning, docAnnotation, aiCredit, smsAutomation, compliancePack procedures
+- [ ] Server: enforce automationRuleLimit (5 for originate) in automation router
+- [ ] Frontend: build UpgradePrompt component with tier/add-on context
+- [ ] Frontend: wrap all gated routes in App.tsx with ModuleGate component
+- [ ] Frontend: update AppLayout nav productKey mappings for new module keys
+- [ ] Frontend: update sidebar to show locked modules as greyed-out with lock icon
+- [ ] SuperAdmin: update TenantDetail plan selector to show Originate/Lend/Fund tiers
+- [ ] SuperAdmin: update PLAN_PRODUCT_DEFAULTS and PLAN_INCLUDED_MODULES to new tier matrix
+- [ ] SuperAdmin: update SubscriptionManagement page to show new tier names

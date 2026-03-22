@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,6 +70,7 @@ type GroupedResults = {
 
 export default function CopilotSearch() {
   const [, navigate] = useLocation();
+  const { hasModule: hasCopilot, isLoading: copilotLoading } = useModuleAccess("copilotAccess");
   const [query, setQuery] = useState("");
   // debouncedQuery is now derived via useDebounce hook below (tenant-configurable delay)
   const [contextType, setContextType] = useState<ContextType>("loan");
@@ -380,6 +383,9 @@ export default function CopilotSearch() {
       tags: bulkTagList,
     });
   };
+
+  if (copilotLoading) return null;
+  if (!hasCopilot) return <UpgradePrompt module="copilotAccess" />;
 
   return (
     <div className="p-6 max-w-4xl mx-auto">

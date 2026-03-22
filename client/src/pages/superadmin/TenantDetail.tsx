@@ -53,15 +53,29 @@ const MODULES: ModuleDef[] = [
   { key: "userManagement", label: "User Management", description: "Invite, manage, and deactivate tenant users", category: "Admin" },
   { key: "rolesPermissions", label: "Roles & Permissions", description: "Custom role definitions and access control", category: "Admin" },
   { key: "auditLog", label: "Audit Log", description: "Full audit trail of all platform actions", category: "Admin" },
+  // ─── Add-on modules (available on any tier for an additional fee) ─────────
+  { key: "copilotAccess", label: "Copilot AI (Add-on)", description: "AI-powered conversation search and deal intelligence", category: "Add-ons" },
+  { key: "docAnnotation", label: "PDF Annotation Layer (Add-on)", description: "Highlight and comment on ingested documents", category: "Add-ons" },
+  { key: "draws", label: "Draw Management (Add-on)", description: "Construction draw requests, inspections, and disbursements", category: "Add-ons" },
+  { key: "escrow", label: "Escrow Management (Add-on)", description: "Escrow account tracking and reconciliation", category: "Add-ons" },
+  { key: "aiCredit", label: "AI Credit Intelligence (Add-on)", description: "Predictive deal scoring, risk alerts, and market benchmarks", category: "Add-ons" },
+  { key: "smsAutomation", label: "SMS & Campaign Automation (Add-on)", description: "Twilio-powered SMS and drip campaign builder", category: "Add-ons" },
+  { key: "compliancePack", label: "Compliance Pack (Add-on)", description: "HMDA module, loan tape export, and regulatory reports", category: "Add-ons" },
+  { key: "whiteLabelAddon", label: "White Label (Add-on)", description: "Custom branding, domain, and logo for Originate/Lend tiers", category: "Add-ons" },
 ];
 
-const CATEGORIES = ["Core", "Funds & Investors", "Operations", "Intelligence", "Automation", "Admin"];
+const CATEGORIES = ["Core", "Funds & Investors", "Operations", "Intelligence", "Automation", "Admin", "Add-ons"];
 
 /// ─── Products Tab ──────────────────────────────────────────────
 const PLAN_INCLUDED_MODULES: Record<string, string[]> = {
+  // Legacy plan codes (kept for backward compatibility)
   starter: ["Deals", "Loan Servicing", "Leads CRM", "Collections", "Document Tracker", "Reports & Analytics", "User Management", "Audit Log"],
   professional: ["All Starter modules", "Fund Management", "Investors", "Automation Engine", "Workflow Builder", "Integrations", "Tax Forms", "Investor Portal", "Credit Decisioning", "Roles & Permissions"],
   enterprise: ["All Professional modules", "Syndication"],
+  // New packaging tiers
+  originate: ["Deals", "Loan Servicing", "Leads CRM", "Collections", "Document Tracker", "Reports & Analytics", "User Management", "Audit Log", "Borrower Portal", "Broker Portal", "5 Automation Rules"],
+  lend: ["All Originate modules", "Fund Management", "Investors", "Unlimited Automation Rules", "Workflow Builder", "Copilot AI", "Draw Management", "Escrow", "Credit Decisioning", "Investor Portal", "Tax Forms", "Roles & Permissions"],
+  fund: ["All Lend modules", "Syndication Rooms", "Co-lending", "White Label", "Priority Support"],
 };
 
 function ProductsTab({ tenantId, subscription }: {
@@ -112,9 +126,14 @@ function ProductsTab({ tenantId, subscription }: {
   const applyPlanDefaults = () => {
     if (!planCode) return;
     const PLAN_DEFAULTS: Record<string, Partial<Record<string, boolean>>> = {
-      starter: { deals: true, loans: true, leads: true, funds: false, investors: false, syndication: false, collections: true, documents: true, reports: true, automation: false, workflowBuilder: false, integrations: false, taxForms: false, investorPortal: false, creditDecisioning: false, userManagement: true, rolesPermissions: false, auditLog: true },
-      professional: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: false, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true },
-      enterprise: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true },
+      // Legacy plan codes (kept for backward compatibility)
+      starter: { deals: true, loans: true, leads: true, funds: false, investors: false, syndication: false, collections: true, documents: true, reports: true, automation: false, workflowBuilder: false, integrations: false, taxForms: false, investorPortal: false, creditDecisioning: false, userManagement: true, rolesPermissions: false, auditLog: true, copilotAccess: false, docAnnotation: false, draws: false, escrow: false, aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false },
+      professional: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: false, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true, copilotAccess: true, docAnnotation: true, draws: true, escrow: true, aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false },
+      enterprise: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true, copilotAccess: true, docAnnotation: true, draws: true, escrow: true, aiCredit: true, smsAutomation: true, compliancePack: true, whiteLabelAddon: true },
+      // New packaging tiers
+      originate: { deals: true, loans: true, leads: true, funds: false, investors: false, syndication: false, collections: true, documents: true, reports: true, automation: true, workflowBuilder: false, integrations: false, taxForms: false, investorPortal: false, creditDecisioning: false, userManagement: true, rolesPermissions: false, auditLog: true, copilotAccess: false, docAnnotation: false, draws: false, escrow: false, aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false },
+      lend: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: false, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true, copilotAccess: true, docAnnotation: true, draws: true, escrow: true, aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: false },
+      fund: { deals: true, loans: true, leads: true, funds: true, investors: true, syndication: true, collections: true, documents: true, reports: true, automation: true, workflowBuilder: true, integrations: true, taxForms: true, investorPortal: true, creditDecisioning: true, userManagement: true, rolesPermissions: true, auditLog: true, copilotAccess: true, docAnnotation: true, draws: true, escrow: true, aiCredit: false, smsAutomation: false, compliancePack: false, whiteLabelAddon: true },
     };
     const defaults = PLAN_DEFAULTS[planCode];
     if (defaults) {

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useModuleAccess } from "@/hooks/useModuleAccess";
+import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -350,6 +352,7 @@ function ScorecardEditorDialog({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function CreditDecisioning() {
   const helpTemplate = useHelpTemplate('default');
+  const { hasModule: hasCreditDecisioning, isLoading: creditLoading } = useModuleAccess("creditDecisioning");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<Scorecard | null>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -384,6 +387,9 @@ export default function CreditDecisioning() {
     if (rec === "conditional") return "text-amber-600 bg-amber-50 border-amber-200";
     return "text-destructive bg-destructive/10 border-destructive/20";
   };
+
+  if (creditLoading) return null;
+  if (!hasCreditDecisioning) return <UpgradePrompt module="creditDecisioning" />;
 
   return (
     <div className="p-6 space-y-6 max-w-5xl mx-auto">

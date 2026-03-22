@@ -64,6 +64,18 @@ export const tenantProducts = mysqlTable("tenantProducts", {
   userManagement: boolean("userManagement").default(true).notNull(),
   rolesPermissions: boolean("rolesPermissions").default(true).notNull(),
   auditLog: boolean("auditLog").default(true).notNull(),
+  // ── Tier-gated feature flags (Lend tier) ──────────────────────────────────
+  drawsAccess: boolean("drawsAccess").default(true).notNull(),       // Draw management
+  escrowAccess: boolean("escrowAccess").default(true).notNull(),     // Escrow management
+  copilotAccess: boolean("copilotAccess").default(true).notNull(),   // Copilot AI Search
+  docAnnotation: boolean("docAnnotation").default(true).notNull(),   // PDF annotation layer
+  // ── Add-on modules ────────────────────────────────────────────────────────
+  aiCredit: boolean("aiCredit").default(false).notNull(),           // AI Credit Intelligence add-on
+  smsAutomation: boolean("smsAutomation").default(false).notNull(), // SMS & Campaign Automation add-on
+  compliancePack: boolean("compliancePack").default(false).notNull(), // Compliance Pack add-on
+  whiteLabelAddon: boolean("whiteLabelAddon").default(false).notNull(), // White Label add-on (Lend tier)
+  // ── Usage limits ─────────────────────────────────────────────────────────
+  automationRuleLimit: int("automationRuleLimit").default(0).notNull(), // 0 = unlimited; 5 = Originate tier cap
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 export type TenantProducts = typeof tenantProducts.$inferSelect;
