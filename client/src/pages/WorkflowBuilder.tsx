@@ -1,5 +1,5 @@
 // Sprint 265: WorkflowBuilder — agentic workflow engine UI with triggerType, status, and run management.
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -79,9 +79,33 @@ export default function WorkflowBuilder() {
   // Sprint 415: Deal Execution History — dealId input for filtering runs by contextDealId
   const [historyDealId, setHistoryDealId] = useState<string>("");
   // Sprint 493: preview-deal-id state — deal ID for dry-run branch outcome preview
-  const [previewDealId, setPreviewDealId] = useState<string>(""); // input value for deal ID preview field
+  // Persisted in localStorage keyed by rule name so the chip stays pre-selected on reopen
+  const lsKey = `branch-preview-deal:${form.name || "__new__"}`;
+  const [previewDealId, setPreviewDealId] = useState<string>(() => {
+    try { return localStorage.getItem(lsKey) ?? ""; } catch { return ""; }
+  });
+  // Sync previewDealId to localStorage whenever it changes
+  const prevLsKey = useRef(lsKey);
+  useEffect(() => {
+    try {
+      if (previewDealId) localStorage.setItem(lsKey, previewDealId);
+      else localStorage.removeItem(lsKey);
+    } catch { /* ignore */ }
+  }, [previewDealId, lsKey]);
+  // Reset previewDealId when the rule name changes (new rule context)
+  useEffect(() => {
+    if (prevLsKey.current !== lsKey) {
+      prevLsKey.current = lsKey;
+      try { setPreviewDealId(localStorage.getItem(lsKey) ?? ""); } catch { setPreviewDealId(""); }
+    }
+  }, [lsKey]);
   // Sprint 495: previewResult — stores the result of the dry-run branch preview
   const [previewResult, setPreviewResult] = useState<{ result: boolean; actual: string; field: string; operator: string; value: string } | null>(null);
+  // Suggestion filter: partial-match text to narrow chips
+  const [suggestionFilter, setSuggestionFilter] = useState<string>("");
+  // Suggestion pagination: how many chips to show (increments of 8)
+  const PAGE_SIZE = 8;
+  const [suggestionOffset, setSuggestionOffset] = useState<number>(0);
   const { data: dealRuns = [] } = trpc.agent.listRunsByDeal.useQuery(
     { contextDealId: Number(historyDealId) },
     { enabled: !!historyDealId && !isNaN(Number(historyDealId)) }
@@ -122,10 +146,13 @@ export default function WorkflowBuilder() {
   });
 
   // Deal ID suggestions: query deals that have a non-null value for the selected condition field
-  const { data: dealSuggestions = [] } = trpc.agent.suggestDealsForField.useQuery(
-    { field: form.conditionField },
-    { enabled: !!form.conditionField }
+  // Supports fieldValueFilter (partial match) and offset (pagination)
+  const { data: dealSuggestionsData } = trpc.agent.suggestDealsForField.useQuery(
+    { field: form.conditionField, fieldValueFilter: suggestionFilter || undefined, limit: PAGE_SIZE, offset: suggestionOffset },
+    { enabled: !!form.conditionField, keepPreviousData: true }
   );
+  const dealSuggestions = dealSuggestionsData?.items ?? [];
+  const dealSuggestionsTotal = dealSuggestionsData?.total ?? 0;
 
   // Sprint 494: previewBranch mutation — dry-run the condition against a deal's field values using dealId
   const previewBranchMutation = trpc.agent.previewBranch.useMutation({
@@ -527,43 +554,80 @@ export default function WorkflowBuilder() {
                 {form.conditionField && (
                   <div className="space-y-2 pt-1">
                     {/* Deal ID suggestion chips — quick-pick deals with a non-null value for the selected field */}
-                    {dealSuggestions.length > 0 && (
-                      <div className="space-y-1">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
                         <p className="text-xs text-muted-foreground font-medium">
-                          Suggested deals with a <code className="bg-muted px-0.5 rounded">{form.conditionField}</code> value:
+                          Suggested deals with a <code className="bg-muted px-0.5 rounded">{form.conditionField}</code> value
+                          {dealSuggestionsTotal > 0 && <span className="ml-1 opacity-60">({dealSuggestionsTotal} total)</span>}:
                         </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {dealSuggestions.map((s) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              title={`Deal #${s.id} — ${s.borrowerName} — ${form.conditionField}: ${s.fieldValue}`}
-                              onClick={() => {
-                                setPreviewDealId(String(s.id));
-                                setPreviewResult(null);
-                                // Auto-run the preview when a chip is clicked
-                                previewBranchMutation.mutate({
-                                  dealId: s.id,
-                                  field: form.conditionField,
-                                  operator: form.conditionOperator as "==" | "!=" | ">" | "<",
-                                  value: form.conditionValue,
-                                });
-                              }}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs transition-colors ${
-                                previewDealId === String(s.id)
-                                  ? "bg-primary text-primary-foreground border-primary"
-                                  : "bg-muted hover:bg-accent border-border text-foreground"
-                              }`}
-                            >
-                              <span className="font-medium">#{s.id}</span>
-                              <span className="text-muted-foreground truncate max-w-[90px]">{s.borrowerName}</span>
-                              <span className="opacity-60">·</span>
-                              <span className="font-mono truncate max-w-[80px]">{s.fieldValue}</span>
-                            </button>
-                          ))}
-                        </div>
+                        {/* Field-value filter input — narrows chips by partial match on the field value */}
+                        <Input
+                          placeholder={`Filter by ${form.conditionField}…`}
+                          value={suggestionFilter}
+                          onChange={(e) => { setSuggestionFilter(e.target.value); setSuggestionOffset(0); }}
+                          className="h-6 text-xs w-40 shrink-0"
+                        />
                       </div>
-                    )}
+                      {dealSuggestions.length > 0 ? (
+                        <>
+                          <div className="flex flex-wrap gap-1.5">
+                            {dealSuggestions.map((s) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                title={`Deal #${s.id} — ${s.borrowerName} — ${form.conditionField}: ${s.fieldValue}`}
+                                onClick={() => {
+                                  setPreviewDealId(String(s.id));
+                                  setPreviewResult(null);
+                                  // Auto-run the preview when a chip is clicked
+                                  previewBranchMutation.mutate({
+                                    dealId: s.id,
+                                    field: form.conditionField,
+                                    operator: form.conditionOperator as "==" | "!=" | ">" | "<",
+                                    value: form.conditionValue,
+                                  });
+                                }}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs transition-colors ${
+                                  previewDealId === String(s.id)
+                                    ? "bg-primary text-primary-foreground border-primary"
+                                    : "bg-muted hover:bg-accent border-border text-foreground"
+                                }`}
+                              >
+                                <span className="font-medium">#{s.id}</span>
+                                <span className="text-muted-foreground truncate max-w-[90px]">{s.borrowerName}</span>
+                                <span className="opacity-60">·</span>
+                                <span className="font-mono truncate max-w-[80px]">{s.fieldValue}</span>
+                              </button>
+                            ))}
+                          </div>
+                          {/* Pagination controls: Show more / Show less */}
+                          <div className="flex items-center gap-2">
+                            {suggestionOffset + PAGE_SIZE < dealSuggestionsTotal && (
+                              <button
+                                type="button"
+                                onClick={() => setSuggestionOffset(o => o + PAGE_SIZE)}
+                                className="text-xs text-primary hover:underline"
+                              >
+                                Show more ({dealSuggestionsTotal - suggestionOffset - PAGE_SIZE} remaining)
+                              </button>
+                            )}
+                            {suggestionOffset > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setSuggestionOffset(o => Math.max(0, o - PAGE_SIZE))}
+                                className="text-xs text-muted-foreground hover:underline"
+                              >
+                                Show less
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground italic">
+                          {suggestionFilter ? `No deals match “${suggestionFilter}” for ${form.conditionField}` : `No deals found with a ${form.conditionField} value`}
+                        </p>
+                      )}
+                    </div>
                     <div className="flex gap-2 items-center">
                       {/* Sprint 493: previewDealId input */}
                       <Input

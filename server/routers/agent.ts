@@ -407,19 +407,24 @@ const getRunStepLogs = protectedProcedure
   });
 
 // ─── suggestDealsForField ────────────────────────────────────────────────────
-// Returns up to 8 deals that have a non-null value for the given condition field.
-// Each suggestion includes id, borrowerFirstName, borrowerLastName, loanNumber,
-// and the raw field value so the UI can show context chips.
+// Returns deals that have a non-null value for the given condition field.
+// Supports:
+//   - fieldValueFilter: optional partial-match filter on the field value (case-insensitive)
+//   - limit: max results returned (up to 100, default 8) — used for pagination via Show more
+//   - offset: skip N results — enables cursor-style pagination
+// Each result includes id, loanNumber, borrowerName, and fieldValue.
 const suggestDealsForField = protectedProcedure
   .input(
     z.object({
       field: z.string().min(1),
-      limit: z.number().int().min(1).max(20).default(8),
+      limit: z.number().int().min(1).max(100).default(8),
+      offset: z.number().int().min(0).default(0),
+      fieldValueFilter: z.string().optional(), // partial match filter on the field value
     })
   )
   .query(async ({ ctx, input }) => {
     const db = await getDb();
-    if (!db) return [];
+    if (!db) return { items: [], total: 0 };
     const tenantId = ctx.user.tenantId!;
 
     // Allowlist of deal columns that can be used as condition fields
@@ -433,10 +438,11 @@ const suggestDealsForField = protectedProcedure
 
     if (!ALLOWED_FIELDS.has(input.field)) {
       // Unknown / unsafe field — return empty rather than throw
-      return [];
+      return { items: [], total: 0 };
     }
 
-    // Fetch deals for this tenant where the field is not null
+    // Fetch a generous batch for this tenant, then filter in JS
+    // (avoids dynamic SQL column references while keeping the query safe)
     const rows = await db
       .select({
         id: deals.id,
@@ -465,15 +471,25 @@ const suggestDealsForField = protectedProcedure
       .from(deals)
       .where(eq(deals.tenantId, tenantId))
       .orderBy(desc(deals.id))
-      .limit(200); // fetch a batch then filter in JS so we can handle JSON fields
+      .limit(500); // generous batch; JS-filtered below
 
-    // Filter to rows where the requested field is non-null/non-empty
-    const suggestions = rows
-      .filter((r) => {
-        const v = (r as Record<string, unknown>)[input.field];
-        return v !== null && v !== undefined && v !== "";
-      })
-      .slice(0, input.limit)
+    const filterLower = input.fieldValueFilter?.toLowerCase().trim() ?? "";
+
+    // Filter: non-null field value + optional partial fieldValueFilter match
+    const matched = rows.filter((r) => {
+      const v = (r as Record<string, unknown>)[input.field];
+      if (v === null || v === undefined || v === "") return false;
+      if (filterLower) {
+        return String(v).toLowerCase().includes(filterLower);
+      }
+      return true;
+    });
+
+    const total = matched.length;
+
+    // Apply offset + limit for pagination
+    const page = matched
+      .slice(input.offset, input.offset + input.limit)
       .map((r) => ({
         id: r.id,
         loanNumber: r.loanNumber,
@@ -481,7 +497,7 @@ const suggestDealsForField = protectedProcedure
         fieldValue: String((r as Record<string, unknown>)[input.field] ?? ""),
       }));
 
-    return suggestions;
+    return { items: page, total };
   });
 
 // ─── Sprint 486-490: previewBranch ───────────────────────────────────────────

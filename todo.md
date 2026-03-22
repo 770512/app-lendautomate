@@ -4018,3 +4018,8 @@
 - [x] Branch preview: WorkflowBuilder UI — show suggested deal IDs as quick-pick chips below deal ID input
 - [x] Branch preview: suggestion list shows deal ID + borrower name + field value for context
 - [x] Branch preview: clicking a chip populates previewDealId and auto-runs the preview
+
+## Branch Preview Suggestion Enhancements
+- [x] Suggestion chips: pagination with "Show more" toggle (page size 8, load more on demand)
+- [x] Suggestion chips: field-value filter input to narrow chips by partial match
+- [x] Suggestion chips: persist last-used preview deal ID per workflow in localStorage
