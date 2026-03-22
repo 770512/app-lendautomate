@@ -443,12 +443,14 @@ const suggestDealsForField = protectedProcedure
 
     // Fetch a generous batch for this tenant, then filter in JS
     // (avoids dynamic SQL column references while keeping the query safe)
+    // Sorted by updatedAt DESC so the most recently touched deals surface first
     const rows = await db
       .select({
         id: deals.id,
         loanNumber: deals.loanNumber,
         borrowerFirstName: deals.borrowerFirstName,
         borrowerLastName: deals.borrowerLastName,
+        updatedAt: deals.updatedAt,
         stage: deals.stage,
         productType: deals.productType,
         loanAmount: deals.loanAmount,
@@ -470,7 +472,7 @@ const suggestDealsForField = protectedProcedure
       })
       .from(deals)
       .where(eq(deals.tenantId, tenantId))
-      .orderBy(desc(deals.id))
+      .orderBy(desc(deals.updatedAt)) // most recently updated deals appear first
       .limit(500); // generous batch; JS-filtered below
 
     const filterLower = input.fieldValueFilter?.toLowerCase().trim() ?? "";

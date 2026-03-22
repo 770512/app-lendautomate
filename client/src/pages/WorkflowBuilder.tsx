@@ -1,5 +1,6 @@
 // Sprint 265: WorkflowBuilder — agentic workflow engine UI with triggerType, status, and run management.
 import { useState, useEffect, useRef } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { PageHelpButton } from "@/components/PageHelpButton";
@@ -103,6 +104,8 @@ export default function WorkflowBuilder() {
   const [previewResult, setPreviewResult] = useState<{ result: boolean; actual: string; field: string; operator: string; value: string } | null>(null);
   // Suggestion filter: partial-match text to narrow chips
   const [suggestionFilter, setSuggestionFilter] = useState<string>("");
+  // Debounced filter — 300ms delay so the server query fires only after the user stops typing
+  const debouncedSuggestionFilter = useDebounce(suggestionFilter, 300);
   // Suggestion pagination: how many chips to show (increments of 8)
   const PAGE_SIZE = 8;
   const [suggestionOffset, setSuggestionOffset] = useState<number>(0);
@@ -131,7 +134,14 @@ export default function WorkflowBuilder() {
   });
 
   const deleteRule = trpc.automation.deleteRule.useMutation({
-    onSuccess: () => { toast.success("Rule deleted"); refetch(); setDeleteId(null); },
+    onSuccess: (_data, variables) => {
+      // Clear the localStorage entry for this rule's branch preview deal ID
+      const deletedRule = stageRules.find((r) => r.id === variables.id);
+      if (deletedRule?.name) {
+        try { localStorage.removeItem(`branch-preview-deal:${deletedRule.name}`); } catch { /* ignore */ }
+      }
+      toast.success("Rule deleted"); refetch(); setDeleteId(null);
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -146,9 +156,10 @@ export default function WorkflowBuilder() {
   });
 
   // Deal ID suggestions: query deals that have a non-null value for the selected condition field
-  // Supports fieldValueFilter (partial match) and offset (pagination)
+  // Supports fieldValueFilter (debounced partial match) and offset (pagination)
+  // Results are sorted by updatedAt DESC so the most recently touched deals appear first
   const { data: dealSuggestionsData } = trpc.agent.suggestDealsForField.useQuery(
-    { field: form.conditionField, fieldValueFilter: suggestionFilter || undefined, limit: PAGE_SIZE, offset: suggestionOffset },
+    { field: form.conditionField, fieldValueFilter: debouncedSuggestionFilter || undefined, limit: PAGE_SIZE, offset: suggestionOffset },
     { enabled: !!form.conditionField, keepPreviousData: true }
   );
   const dealSuggestions = dealSuggestionsData?.items ?? [];

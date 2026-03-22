@@ -4023,3 +4023,8 @@
 - [x] Suggestion chips: pagination with "Show more" toggle (page size 8, load more on demand)
 - [x] Suggestion chips: field-value filter input to narrow chips by partial match
 - [x] Suggestion chips: persist last-used preview deal ID per workflow in localStorage
+
+## Suggestion Chip Polish (Debounce / Sort / LS Cleanup)
+- [x] Debounce filter input: 300ms useDebounce hook on suggestionFilter before sending to query
+- [x] Sort suggestions by updatedAt DESC (most recently updated deal first)
+- [x] Clear localStorage on rule deletion: removeItem(branch-preview-deal:${rule.name}) in deleteRule.onSuccess
