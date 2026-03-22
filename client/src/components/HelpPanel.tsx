@@ -1387,44 +1387,6 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
   },
 
-  "/esign-queue": {
-    pageTitle: "E-Sign Queue",
-    summary: "Track and manage all electronic signature envelopes sent from deals and documents.",
-    sections: [
-      {
-        title: "Envelope Lifecycle",
-        content:
-          "Every document sent for e-signature creates an envelope that moves through these statuses: Draft (created, not yet sent), Sent (delivered to the signer's inbox), Viewed (signer opened the document), Signed (all signers have completed signing), Declined (signer declined to sign), Voided (cancelled by your team). The status badge on each row updates automatically.",
-      },
-      {
-        title: "Sending Reminders",
-        content:
-          "For envelopes in Sent or Viewed status, click the Remind button to send the signer an email reminder with a direct signing link. You can also bulk-remind multiple envelopes at once using the checkbox column and the 'Remind Selected' action. All reminder events are logged in the Reminder Log tab for compliance.",
-      },
-      {
-        title: "Voiding an Envelope",
-        content:
-          "To cancel a pending envelope, click the Void button and enter a reason. The signer will receive an email notifying them the document has been voided and is no longer valid for signing. Voided envelopes remain visible in the queue with a Voided badge for audit purposes.",
-      },
-      {
-        title: "Reminder Analytics & Drill-Down",
-        content:
-          "Click 'Reminder Analytics' in the sidebar to view daily send volumes, open rates, and snooze counts. Click any bar on the daily chart to drill down into the individual reminder events for that day — showing which envelopes were reminded, by whom, and at what time. Use the CSV export to pull the full reminder log for compliance reporting.",
-      },
-      {
-        title: "Filtering & Search",
-        content:
-          "Filter envelopes by status (All, Sent, Viewed, Signed, Voided) using the tabs at the top. Use the search bar to find envelopes by signer name, email, or document title. The date range picker narrows results to a specific period.",
-      },
-    ],
-    tips: [
-      "Envelopes in 'Sent' status for more than 3 days without being viewed are good candidates for a reminder.",
-      "Void and re-send if a document needs corrections — do not ask the signer to ignore the original.",
-      "The Reminder Log CSV export is accepted as evidence of notification attempts in most compliance audits.",
-      "Click a row in the Reminder Analytics leaderboard to jump directly to that envelope in the queue.",
-    ],
-  },
-
   "/borrower-portal-settings": {
     pageTitle: "Borrower Portal Settings",
     summary: "Configure the borrower-facing self-service portal — enable/disable access, set up OTP delivery, customise branding, and test SMS notifications.",
@@ -1468,6 +1430,623 @@ const HELP_CONTENT: Record<string, PageHelp> = {
     ],
   },
 
+
+  "/copilot-search": {
+    pageTitle: "Copilot AI Search",
+    summary: "Ask natural-language questions about your portfolio — Copilot searches across loans, deals, borrowers, documents, and notes to surface the most relevant answers instantly.",
+    sections: [
+      {
+        title: "How to Search",
+        content:
+          "Type any question in plain English into the search bar at the top of any page or on the Copilot Search page directly. Examples: 'Show me all loans maturing in the next 30 days', 'Which deals are in underwriting for borrower John Smith?', 'Find all documents uploaded last week'. Press Enter or click the search icon to run the query.",
+      },
+      {
+        title: "Understanding Results",
+        content:
+          "Results are grouped by entity type — Loans, Deals, Borrowers, Documents, and Notes. Each result card shows the most relevant fields and a relevance score. Click any result to navigate directly to that record.",
+      },
+      {
+        title: "Search Filters",
+        content:
+          "Use the filter chips below the search bar to narrow results by entity type, date range, or status. Filters are cumulative — you can combine multiple filters to drill down further.",
+      },
+      {
+        title: "AI-Powered Summaries",
+        content:
+          "For complex queries, Copilot generates a natural-language summary above the results list. This summary synthesises the top results and highlights key patterns — useful for portfolio reviews and quick status checks.",
+      },
+      {
+        title: "Search History",
+        content:
+          "Your recent searches are saved and accessible from the search bar dropdown. Click any past query to re-run it. Admins can view aggregate search analytics under Super Admin → Copilot Audit Log.",
+      },
+    ],
+    tips: [
+      "Use the Ask AI bar in the header on any page — it will navigate to Copilot Search with your query pre-filled.",
+      "Phrase queries as questions for best results: 'Which loans are past due?' works better than 'past due loans'.",
+      "Combine entity types in one query: 'Show deals and loans for borrower Jane Doe' returns both.",
+      "Copilot respects your role permissions — you only see records you have access to.",
+    ],
+  },
+  "/super-admin/subscriptions": {
+    pageTitle: "Subscriptions & Billing",
+    summary: "Manage subscription plans, pricing tiers, module feature flags, and tenant subscription renewals from one central location.",
+    sections: [
+      {
+        title: "Plans Tab",
+        content:
+          "The Plans tab lists all subscription tiers defined in the platform. Each plan card shows the plan name, code, pricing, resource limits (users, loans, funds, storage), and included features. Click the pencil icon on any plan to edit its name, pricing, limits, and feature list. Use the 'New Plan' button to create additional tiers.",
+      },
+      {
+        title: "Pricing Manager Tab",
+        content:
+          "The Pricing Manager provides a focused interface for editing plan economics and module defaults. Select a plan from the left panel to open its detail editor on the right. You can update monthly price, annual price, user/loan/fund/storage limits, and toggle the plan active or inactive — all changes auto-save on field blur.",
+      },
+      {
+        title: "Module Defaults",
+        content:
+          "Each plan has a set of module defaults that control which features are enabled when a tenant is first assigned that plan. Toggle individual modules on or off in the Module Defaults grid. Dirty (unsaved) changes are highlighted in violet — click 'Save N changes' to persist them. Note: module defaults only affect new tenant assignments; existing tenants retain their current module settings until manually updated.",
+      },
+      {
+        title: "Tenant Subscriptions Tab",
+        content:
+          "The Tenant Subscriptions tab lists every active and expired subscription across all tenants. Use the Renew button to extend a subscription by one billing cycle. For bulk renewals, select multiple rows using the checkboxes and click 'Bulk Renew'. Expiring subscriptions are highlighted in amber; expired ones in red.",
+      },
+      {
+        title: "Deleting a Plan",
+        content:
+          "To delete a plan, open the Pricing Manager tab, select the plan, and click 'Delete Plan'. Plans with active tenant subscriptions cannot be deleted — you must first migrate those tenants to another plan or cancel their subscriptions.",
+      },
+    ],
+    tips: [
+      "Use the Pricing Manager tab for quick price changes — it auto-saves on field blur without needing a dialog.",
+      "Module defaults are a template — individual tenants can always be overridden from the Tenant Detail page.",
+      "Annual price is typically set to 10 months of the monthly price to incentivise annual billing.",
+      "Deactivating a plan prevents new tenants from being assigned to it but does not affect existing subscribers.",
+    ],
+  },
+  "/doc-templates": {
+    pageTitle: "Document Templates",
+    summary: "Create and manage reusable document templates that auto-populate with loan and borrower data for faster document generation.",
+    sections: [
+      {
+        title: "Creating a Template",
+        content:
+          "Click 'New Template' to upload a Word (.docx) or PDF template. Use merge tags (e.g., {{borrower_name}}, {{loan_amount}}) in your template file to mark fields that will be auto-populated when the document is generated. The platform supports all standard loan, deal, and borrower fields as merge tags.",
+      },
+      {
+        title: "Using Templates",
+        content:
+          "From any Deal or Loan detail page, go to the Documents tab and click 'Generate from Template'. Select the template, review the pre-populated fields, and click Generate. The completed document is saved to the deal's document list and can be sent for e-signature.",
+      },
+      {
+        title: "Template Categories",
+        content:
+          "Organise templates by category (Commitment Letters, Loan Agreements, Disclosure Forms, etc.) using the Category field. Categories appear as filter tabs on the template library page for quick access.",
+      },
+    ],
+    tips: [
+      "Test templates with a sample deal before deploying to production to verify all merge tags populate correctly.",
+      "Use conditional blocks in Word templates to show/hide sections based on loan type or deal stage.",
+      "Templates are versioned — uploading a new file creates a new version while preserving the original.",
+    ],
+  },
+  "/policy-builder": {
+    pageTitle: "Policy Builder",
+    summary: "Define credit and underwriting policies as structured rule sets that automatically evaluate deal eligibility and flag violations.",
+    sections: [
+      {
+        title: "Creating a Policy",
+        content:
+          "Click 'New Policy' and give it a name and description. Add rules using the rule builder — each rule consists of a field (e.g., LTV, FICO, loan amount), an operator (greater than, less than, equals, etc.), and a threshold value. Rules can be grouped with AND/OR logic.",
+      },
+      {
+        title: "Assigning Policies to Products",
+        content:
+          "Policies are assigned to loan products. Go to Settings → Loan Products, select a product, and assign one or more policies. When a deal is created for that product, the assigned policies are evaluated automatically.",
+      },
+      {
+        title: "Eligibility Violations",
+        content:
+          "When a deal violates a policy rule, an amber banner appears on the Deal Detail page listing each violation. Underwriters can mark violations as 'Resolved' with a note, or escalate for exception approval.",
+      },
+    ],
+    tips: [
+      "Start with your most common rejection reasons and build policies around them first.",
+      "Use the 'Test Policy' button to run a policy against historical deals before activating it.",
+      "Policies can be set to 'Advisory' mode — violations are flagged but do not block stage advancement.",
+    ],
+  },
+  "/prompt-library": {
+    pageTitle: "Prompt Library",
+    summary: "Manage the AI prompt templates used by Copilot and automated workflows to ensure consistent, accurate responses across your platform.",
+    sections: [
+      {
+        title: "Viewing Prompts",
+        content:
+          "The Prompt Library lists all system and custom prompts. System prompts are built-in and cannot be deleted, but can be overridden with a custom version. Custom prompts are fully editable.",
+      },
+      {
+        title: "Creating a Custom Prompt",
+        content:
+          "Click 'New Prompt' and select the prompt type (Copilot Search, Document Summary, Risk Assessment, etc.). Write the prompt text using the template editor. Use {{variable}} syntax for dynamic values that will be injected at runtime.",
+      },
+      {
+        title: "Testing Prompts",
+        content:
+          "Use the 'Test' button next to any prompt to run it against sample data and preview the AI response. This helps you refine prompts before they go live.",
+      },
+    ],
+    tips: [
+      "Keep prompts concise and specific — shorter, focused prompts generally produce better AI responses.",
+      "Include examples in your prompt text to guide the AI toward the format you expect.",
+      "Version your prompts by duplicating before making major changes so you can roll back if needed.",
+    ],
+  },
+  "/email-analytics": {
+    pageTitle: "Email Analytics",
+    summary: "Track email delivery, open rates, click rates, and bounce rates for all automated emails sent through the platform.",
+    sections: [
+      {
+        title: "Metrics Overview",
+        content:
+          "The dashboard shows aggregate email metrics: total sent, delivered, opened, clicked, bounced, and unsubscribed. Use the date range picker to filter by time period.",
+      },
+      {
+        title: "Per-Template Breakdown",
+        content:
+          "The table below the summary cards breaks down metrics by email template type (Payment Reminder, Maturity Notice, Welcome Email, etc.). Click any row to see individual send records.",
+      },
+      {
+        title: "Bounce Management",
+        content:
+          "Bounced email addresses are automatically suppressed from future sends. Review the Bounces tab to identify and correct invalid email addresses in borrower or investor records.",
+      },
+    ],
+    tips: [
+      "Open rates below 20% may indicate subject line issues — try A/B testing subject lines in your email templates.",
+      "High bounce rates on a specific template usually point to a data quality issue in that borrower segment.",
+    ],
+  },
+  "/reminder-analytics": {
+    pageTitle: "Reminder Analytics",
+    summary: "Monitor the performance of automated payment reminders and maturity notices — track delivery, response rates, and payment outcomes.",
+    sections: [
+      {
+        title: "Reminder Performance",
+        content:
+          "See how many reminders were sent, delivered, and resulted in on-time payments. The conversion rate shows the percentage of reminded borrowers who paid within 3 days of the reminder.",
+      },
+      {
+        title: "Reminder Schedule",
+        content:
+          "Review and adjust the reminder schedule (e.g., 30 days before maturity, 7 days before payment due) from Settings → Automation. Changes take effect for the next scheduled run.",
+      },
+    ],
+    tips: [
+      "SMS reminders typically have 3-5x higher open rates than email — enable SMS in Settings → Automation if not already active.",
+      "Segment reminder analytics by loan product to identify which product types have the highest late payment rates.",
+    ],
+  },
+  "/fee-analytics": {
+    pageTitle: "Fee Analytics",
+    summary: "Analyse fee income across your portfolio — origination fees, late fees, extension fees, and other charges collected.",
+    sections: [
+      {
+        title: "Fee Summary",
+        content:
+          "The summary cards show total fees collected in the selected period, broken down by fee type. The trend chart shows fee income over time.",
+      },
+      {
+        title: "Fee Breakdown by Loan",
+        content:
+          "The table shows fees collected per loan. Filter by fee type, date range, or loan status to drill into specific segments.",
+      },
+      {
+        title: "Waived Fees",
+        content:
+          "The Waived Fees tab shows all fees that were waived and by whom. Use this for audit and exception reporting.",
+      },
+    ],
+    tips: [
+      "Cross-reference fee analytics with the Audit Log to verify fee waivers were properly authorised.",
+      "Export fee data to CSV for reconciliation with your accounting system.",
+    ],
+  },
+  "/esign-queue": {
+    pageTitle: "E-Sign Queue",
+    summary: "Monitor all pending and completed e-signature envelopes across your portfolio — track signers, completion status, and expiry dates.",
+    sections: [
+      {
+        title: "Queue Overview",
+        content:
+          "The queue lists all active envelopes sorted by urgency (expiring soonest first). Each row shows the envelope name, deal/loan reference, signers, status, and expiry date.",
+      },
+      {
+        title: "Resending Envelopes",
+        content:
+          "Click 'Resend' on any pending envelope to send a new signing invitation to all outstanding signers. Use this when a signer reports not receiving the original email.",
+      },
+      {
+        title: "Voiding Envelopes",
+        content:
+          "To cancel a signing request, click 'Void' and provide a reason. Voided envelopes cannot be re-activated — you will need to create a new envelope.",
+      },
+    ],
+    tips: [
+      "Set envelope expiry to 14 days for standard documents and 30 days for complex multi-party agreements.",
+      "Use the Native E-Sign module for full envelope creation and template management.",
+      "Completed envelopes are automatically saved to the deal's Documents tab.",
+    ],
+  },
+  "/native-esign": {
+    pageTitle: "Native E-Sign",
+    summary: "Create, send, and manage e-signature envelopes natively within the platform — no third-party e-sign service required.",
+    sections: [
+      {
+        title: "Creating an Envelope",
+        content:
+          "Click 'New Envelope' to start the envelope wizard. Upload the document(s), add signers with their name and email, and place signature fields by dragging them onto the document preview. Set the signing order if multiple signers need to sign sequentially.",
+      },
+      {
+        title: "Templates",
+        content:
+          "Save frequently used envelope configurations as templates. Go to Native E-Sign → Templates to manage your template library. Templates pre-populate signers, signature field positions, and document attachments.",
+      },
+      {
+        title: "Signing Experience",
+        content:
+          "Signers receive an email with a secure link. They review the document, click each signature field, and apply their signature (drawn, typed, or uploaded). Completed envelopes are returned to the platform and saved automatically.",
+      },
+      {
+        title: "Audit Trail",
+        content:
+          "Every envelope has a tamper-evident audit trail showing each signer's IP address, timestamp, and device. Download the certificate of completion from the envelope detail page.",
+      },
+    ],
+    tips: [
+      "Use templates for standard loan documents to reduce setup time from minutes to seconds.",
+      "Enable SMS notifications for signers who prefer text reminders over email.",
+      "The audit trail is legally admissible evidence of signing in most jurisdictions — download and archive it with the loan file.",
+    ],
+  },
+  "/admin/metrics": {
+    pageTitle: "Admin Metrics Dashboard",
+    summary: "Platform-wide operational metrics for tenant administrators — monitor user activity, loan volumes, document throughput, and system health.",
+    sections: [
+      {
+        title: "Activity Summary",
+        content:
+          "The top row shows key activity metrics for the selected period: active users, new deals, loans funded, documents uploaded, and e-sign completions.",
+      },
+      {
+        title: "Trend Charts",
+        content:
+          "Line charts show weekly trends for the most important metrics. Use the period selector to compare current vs prior period performance.",
+      },
+      {
+        title: "User Activity",
+        content:
+          "The User Activity table shows login frequency, last active date, and action counts per user. Use this to identify inactive users or unusually high activity that may warrant investigation.",
+      },
+    ],
+    tips: [
+      "Export metrics to CSV for monthly board reporting.",
+      "Set up automated metric digest emails from Settings → Notifications to receive weekly summaries.",
+    ],
+  },
+  "/admin/audit-logs": {
+    pageTitle: "Admin Audit Logs",
+    summary: "A complete, tamper-evident log of all user actions within your organisation — essential for compliance, security, and dispute resolution.",
+    sections: [
+      {
+        title: "Searching Logs",
+        content:
+          "Use the search bar to filter by user, action type, entity (loan, deal, document, etc.), or date range. Combine multiple filters for precise queries.",
+      },
+      {
+        title: "Log Entries",
+        content:
+          "Each log entry shows: timestamp, user, action (created, updated, deleted, viewed, exported), entity type and ID, and a diff of changed fields where applicable.",
+      },
+      {
+        title: "Exporting Logs",
+        content:
+          "Click 'Export' to download the filtered log as CSV or PDF. Exports are themselves logged in the audit trail.",
+      },
+    ],
+    tips: [
+      "Run monthly audit log reviews as part of your compliance programme.",
+      "Filter by 'deleted' actions to track any records that were removed and by whom.",
+      "Audit logs are retained for 7 years and cannot be modified or deleted by any user.",
+    ],
+  },
+  "/admin/compliance-reports": {
+    pageTitle: "Compliance Reports",
+    summary: "Generate regulatory and internal compliance reports — HMDA, fair lending analysis, portfolio concentration, and custom report templates.",
+    sections: [
+      {
+        title: "Standard Reports",
+        content:
+          "Select from the library of pre-built compliance reports. Each report has a description, required date range, and optional filters. Click 'Generate' to produce the report as PDF or CSV.",
+      },
+      {
+        title: "Scheduling Reports",
+        content:
+          "Use the Schedule tab to set up recurring report generation. Reports can be emailed to designated recipients automatically on a daily, weekly, monthly, or quarterly basis.",
+      },
+      {
+        title: "Custom Reports",
+        content:
+          "The Custom Report builder allows you to select fields, apply filters, and define groupings for bespoke reporting needs. Save custom reports to the library for reuse.",
+      },
+    ],
+    tips: [
+      "Run HMDA reports quarterly rather than annually to catch data quality issues early.",
+      "Use the fair lending analysis report to monitor for disparate impact across protected classes.",
+    ],
+  },
+  "/notification-settings": {
+    pageTitle: "Notification Settings",
+    summary: "Configure which events trigger notifications, who receives them, and through which channels (email, SMS, in-app).",
+    sections: [
+      {
+        title: "Notification Channels",
+        content:
+          "Toggle email, SMS, and in-app notifications independently for each event type. SMS notifications require a verified phone number on the user's profile.",
+      },
+      {
+        title: "Event Types",
+        content:
+          "Configure notifications for: payment received, payment overdue, maturity approaching, document uploaded, deal stage changed, e-sign completed, and more. Each event can be assigned to specific roles or individual users.",
+      },
+      {
+        title: "Digest Mode",
+        content:
+          "Enable digest mode to batch notifications into a single daily or weekly summary email instead of individual alerts. Useful for high-volume events like document uploads.",
+      },
+    ],
+    tips: [
+      "Set up maturity notifications at 90, 60, 30, and 7 days for proactive portfolio management.",
+      "Use role-based notification routing so underwriters only receive deal-stage alerts, not payment events.",
+    ],
+  },
+  "/notification-history": {
+    pageTitle: "Notification History",
+    summary: "Review all notifications sent through the platform — track delivery status, open rates, and re-send failed notifications.",
+    sections: [
+      {
+        title: "Notification Log",
+        content:
+          "The log shows every notification sent with timestamp, recipient, channel (email/SMS/in-app), event type, and delivery status. Filter by date range, recipient, or status.",
+      },
+      {
+        title: "Re-sending Notifications",
+        content:
+          "Click 'Resend' on any failed notification to retry delivery. The system will attempt re-delivery up to 3 times for email and SMS.",
+      },
+    ],
+    tips: [
+      "Review failed notifications weekly to identify email address or phone number data quality issues.",
+      "High failure rates on a specific notification type may indicate a template rendering error — check the template in Notification Settings.",
+    ],
+  },
+  "/super-admin": {
+    pageTitle: "Super Admin Dashboard",
+    summary: "Platform-wide oversight for Super Administrators — monitor tenant health, subscription status, system performance, and platform configuration.",
+    sections: [
+      {
+        title: "Tenant Overview",
+        content:
+          "The dashboard shows aggregate counts across all tenants: active tenants, total users, loans under management, and subscription revenue. Click any metric card to drill into the detailed list.",
+      },
+      {
+        title: "Navigation",
+        content:
+          "Use the Super Admin sidebar to access: Tenant Management, User Management, Subscriptions & Billing, Platform Monitoring, Platform Config, Support Tools, Copilot Audit Log, Copilot Tag Manager, and KYC Overrides.",
+      },
+      {
+        title: "Quick Actions",
+        content:
+          "The Quick Actions panel provides shortcuts to the most common Super Admin tasks: onboard a new tenant, renew a subscription, impersonate a user for support, and view the latest system alerts.",
+      },
+    ],
+    tips: [
+      "Check the Platform Monitoring page daily for any system health alerts or elevated error rates.",
+      "Use the Copilot Audit Log to review AI search usage patterns and identify any misuse.",
+      "The Pricing Manager tab in Subscriptions & Billing is the fastest way to update plan pricing without creating a new plan.",
+    ],
+  },
+  "/super-admin/tenants": {
+    pageTitle: "Tenant Management",
+    summary: "View, manage, and configure all tenants on the platform — onboarding status, module access, subscription, and tenant settings.",
+    sections: [
+      {
+        title: "Tenant Directory",
+        content:
+          "The directory lists all tenants with their status (active, suspended, trial), subscription plan, user count, and last activity. Use the search and filter controls to find specific tenants.",
+      },
+      {
+        title: "Activating & Suspending Tenants",
+        content:
+          "Click the action menu on any tenant row to activate, suspend, or delete the tenant. Suspended tenants cannot log in but their data is preserved. Use bulk select for mass activate/suspend operations.",
+      },
+      {
+        title: "Tenant Detail",
+        content:
+          "Click any tenant row to open the Tenant Detail page — showing full company info, enabled modules, subscription history, user list, and onboarding documents.",
+      },
+    ],
+    tips: [
+      "Use the 'Expiring Soon' filter to proactively reach out to tenants before their subscription lapses.",
+      "Module access can be customised per tenant from the Tenant Detail page — useful for enterprise clients with bespoke requirements.",
+    ],
+  },
+  "/super-admin/users": {
+    pageTitle: "User Management",
+    summary: "Manage all users across all tenants — view profiles, reset passwords, change roles, and investigate account issues.",
+    sections: [
+      {
+        title: "User Search",
+        content:
+          "Search by name, email, or tenant. Filter by role (admin, user, super_admin) or status (active, suspended, invited). The results table shows last login, tenant, and role.",
+      },
+      {
+        title: "User Actions",
+        content:
+          "From the action menu on any user: reset password, change role, suspend/activate account, or impersonate the user for support purposes. All actions are logged in the audit trail.",
+      },
+    ],
+    tips: [
+      "Use impersonation sparingly and always log the reason — impersonation sessions are fully audited.",
+      "Bulk-suspend users from a specific tenant when that tenant's subscription is cancelled.",
+    ],
+  },
+  "/super-admin/monitoring": {
+    pageTitle: "Platform Monitoring",
+    summary: "Real-time and historical system health metrics — server performance, API response times, error rates, and background job status.",
+    sections: [
+      {
+        title: "System Health",
+        content:
+          "The health dashboard shows CPU, memory, and database connection pool usage in real time. Green indicates normal, amber is a warning, red requires immediate attention.",
+      },
+      {
+        title: "Error Rates",
+        content:
+          "The error rate chart shows 4xx and 5xx HTTP errors over time. Spikes in 5xx errors indicate server-side issues — check the server logs for details.",
+      },
+      {
+        title: "Background Jobs",
+        content:
+          "The Jobs panel shows the status of scheduled background jobs (payment reminders, report generation, data sync). Failed jobs are highlighted in red with the error message.",
+      },
+    ],
+    tips: [
+      "Set up alerting thresholds in Platform Config to receive email notifications when error rates exceed acceptable levels.",
+      "Review the background jobs panel after any deployment to confirm all scheduled tasks are running correctly.",
+    ],
+  },
+  "/super-admin/config": {
+    pageTitle: "Platform Configuration",
+    summary: "Configure global platform settings — feature flags, API keys, email/SMS providers, rate limits, and system-wide defaults.",
+    sections: [
+      {
+        title: "Feature Flags",
+        content:
+          "Toggle platform-wide feature flags to enable or disable features for all tenants simultaneously. Feature flags override individual tenant module settings.",
+      },
+      {
+        title: "API Keys",
+        content:
+          "Manage API keys for external integrations — email providers (Resend), SMS gateways, credit bureau connections, and mapping services. Keys are stored encrypted and never exposed in the UI after saving.",
+      },
+      {
+        title: "Rate Limits",
+        content:
+          "Configure API rate limits per tenant tier to prevent abuse and ensure fair resource allocation. Changes take effect immediately.",
+      },
+    ],
+    tips: [
+      "Test API key changes in a staging environment before applying to production.",
+      "Document all configuration changes in the change log field — this creates an audit trail for platform changes.",
+    ],
+  },
+  "/super-admin/support": {
+    pageTitle: "Support Tools",
+    summary: "Diagnostic and support tools for resolving tenant issues — data inspection, session management, and support ticket integration.",
+    sections: [
+      {
+        title: "Tenant Diagnostics",
+        content:
+          "Enter a tenant ID to run a full diagnostic — checks subscription status, module configuration, user count, recent errors, and data integrity. Results are displayed as a pass/fail checklist.",
+      },
+      {
+        title: "Session Management",
+        content:
+          "View and terminate active user sessions. Useful when a user is locked out or when a security incident requires immediate session invalidation.",
+      },
+      {
+        title: "Data Correction",
+        content:
+          "The Data Correction panel provides controlled tools for fixing data integrity issues — re-running calculations, re-triggering notifications, and correcting orphaned records. All corrections are logged.",
+      },
+    ],
+    tips: [
+      "Always run the tenant diagnostic before attempting any manual data correction.",
+      "Document support actions in the ticket system — this creates a history of issues and resolutions for each tenant.",
+    ],
+  },
+  "/super-admin/copilot-audit": {
+    pageTitle: "Copilot Audit Log",
+    summary: "Review all AI search queries made by users across all tenants — monitor usage patterns, identify misuse, and track query quality.",
+    sections: [
+      {
+        title: "Query Log",
+        content:
+          "The log shows every Copilot search query with timestamp, user, tenant, query text, result count, and response time. Filter by tenant, date range, or query type.",
+      },
+      {
+        title: "Usage Analytics",
+        content:
+          "The analytics panel shows aggregate Copilot usage: queries per day, most active users, most common query topics, and average response times.",
+      },
+      {
+        title: "Quality Review",
+        content:
+          "Flag queries that returned poor results for review. The flagged queries feed into the prompt improvement workflow.",
+      },
+    ],
+    tips: [
+      "Review the top 20 queries weekly to identify gaps in the knowledge base that could be addressed with better data or prompts.",
+      "High response times (>3s) may indicate index performance issues — escalate to the engineering team.",
+    ],
+  },
+  "/super-admin/copilot-tags": {
+    pageTitle: "Copilot Tag Manager",
+    summary: "Manage the taxonomy of tags used to categorise Copilot search results and improve AI response relevance.",
+    sections: [
+      {
+        title: "Tag Hierarchy",
+        content:
+          "Tags are organised in a two-level hierarchy: category (e.g., Loan, Deal, Borrower) and sub-tag (e.g., Loan > Delinquent, Deal > Underwriting). Maintain a clean hierarchy to ensure consistent search result categorisation.",
+      },
+      {
+        title: "Creating Tags",
+        content:
+          "Click 'New Tag' to add a tag. Assign it to a category, provide a description, and optionally link it to specific data fields. Tags are applied automatically by the AI based on query context.",
+      },
+      {
+        title: "Tag Analytics",
+        content:
+          "The analytics tab shows which tags are most frequently matched in search results. Low-match tags may indicate the tag definition needs refinement.",
+      },
+    ],
+    tips: [
+      "Keep tag names short and unambiguous — they appear in search result filters.",
+      "Review and prune unused tags quarterly to keep the taxonomy clean.",
+    ],
+  },
+  "/super-admin/kyc-overrides": {
+    pageTitle: "KYC Overrides Audit",
+    summary: "Review all manual KYC (Know Your Customer) verification overrides — track who approved exceptions and the justification provided.",
+    sections: [
+      {
+        title: "Override Log",
+        content:
+          "The log lists all KYC overrides with: timestamp, overriding admin, affected borrower/entity, original KYC status, override reason, and supporting documentation reference.",
+      },
+      {
+        title: "Override Policy",
+        content:
+          "KYC overrides require a documented reason and are subject to secondary approval for high-risk categories. The approval workflow is configured in Platform Config → KYC Settings.",
+      },
+    ],
+    tips: [
+      "Run a monthly KYC override report and review with your compliance officer.",
+      "Overrides with vague reasons (e.g., 'approved by manager') should be flagged for follow-up documentation.",
+    ],
+  },
   "/borrower/portal": {
     pageTitle: "Borrower Portal",
     summary: "A secure self-service portal where borrowers can view their loan details, upload documents, and track payment history.",
@@ -1626,6 +2205,20 @@ function getHelpForPath(path: string): PageHelp {
       ...HELP_CONTENT["/syndication"],
       pageTitle: "Syndication Room Detail",
       summary: "Manage a single co-lending room — participants, commitments, workspace messages, and syndication documents.",
+    };
+  }
+  if (path.startsWith("/super-admin/tenants/")) {
+    return {
+      ...HELP_CONTENT["/super-admin/tenants"],
+      pageTitle: "Tenant Detail",
+      summary: "Full profile for a single tenant — company info, enabled modules, subscription history, and user list.",
+    };
+  }
+  if (path.startsWith("/native-esign/") && path !== "/native-esign/new" && path !== "/native-esign/templates") {
+    return {
+      ...HELP_CONTENT["/native-esign"],
+      pageTitle: "Envelope Detail",
+      summary: "Review the status, signers, and audit trail for a single e-signature envelope.",
     };
   }
   return DEFAULT_HELP;

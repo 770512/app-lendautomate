@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useModuleAccess } from "@/hooks/useModuleAccess";
 import { UpgradePrompt } from "@/components/UpgradePrompt";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -70,8 +70,11 @@ type GroupedResults = {
 
 export default function CopilotSearch() {
   const [, navigate] = useLocation();
+  const searchStr = useSearch();
   const { hasModule: hasCopilot, isLoading: copilotLoading } = useModuleAccess("copilotAccess");
-  const [query, setQuery] = useState("");
+  // Pre-fill query from ?q= URL param (set by header Ask AI search bar)
+  const initialQuery = new URLSearchParams(searchStr).get("q") ?? "";
+  const [query, setQuery] = useState(initialQuery);
   // debouncedQuery is now derived via useDebounce hook below (tenant-configurable delay)
   const [contextType, setContextType] = useState<ContextType>("loan");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);

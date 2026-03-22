@@ -4052,3 +4052,11 @@
 - [ ] SuperAdmin: update TenantDetail plan selector to show Originate/Lend/Fund tiers
 - [ ] SuperAdmin: update PLAN_PRODUCT_DEFAULTS and PLAN_INCLUDED_MODULES to new tier matrix
 - [ ] SuperAdmin: update SubscriptionManagement page to show new tier names
+
+## Session: Ask AI Fix, Pricing Manager, Help Sections (Mar 2026)
+
+- [x] Fix Ask AI header search bar — AppLayout navigates to /copilot-search?q= on pendingQuery, CopilotSearch pre-fills from URL param
+- [x] Super Admin Pricing Manager tab — plan selector, inline pricing editor (auto-save on blur), module flag matrix with dirty tracking, delete plan with confirmation dialog
+- [x] Backend: deletePlan, getPlanModuleDefaults, updatePlanModuleDefaults procedures added to superAdmin router
+- [x] Help sections added for 22 new pages: copilot-search, super-admin/subscriptions, doc-templates, policy-builder, prompt-library, email-analytics, reminder-analytics, fee-analytics, esign-queue, native-esign, admin/metrics, admin/audit-logs, notification-settings, notification-history, super-admin, super-admin/tenants, super-admin/users, super-admin/monitoring, super-admin/config, super-admin/support, super-admin/copilot-audit, super-admin/copilot-tags, super-admin/kyc-overrides
+- [x] Route matching added for /super-admin/tenants/:id and /native-esign/:id detail pages

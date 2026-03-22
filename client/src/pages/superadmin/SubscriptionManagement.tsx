@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square } from "lucide-react";
+import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square, Trash2, Settings2, AlertTriangle } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
 const subStatusColors: Record<string, string> = {
@@ -120,6 +120,53 @@ export default function SubscriptionManagement() {
     { code: "fund", color: "from-violet-800 to-violet-900" },
   ];
 
+  // Pricing Manager state
+  const [selectedPricingPlan, setSelectedPricingPlan] = useState<number | null>(null);
+  const [deletePlanId, setDeletePlanId] = useState<number | null>(null);
+  const [moduleEdits, setModuleEdits] = useState<Record<string, boolean | number>>({});
+  const [moduleEditorCode, setModuleEditorCode] = useState<string | null>(null);
+  const selectedPlan = plans?.find(p => p.id === selectedPricingPlan) ?? null;
+  const { data: moduleDefaults, refetch: refetchModuleDefaults } = trpc.superAdmin.getPlanModuleDefaults.useQuery(
+    { planCode: moduleEditorCode ?? "" },
+    { enabled: !!moduleEditorCode }
+  );
+  const deletePlanMutation = trpc.superAdmin.deletePlan.useMutation({
+    onSuccess: () => { utils.superAdmin.listPlans.invalidate(); setDeletePlanId(null); setSelectedPricingPlan(null); toast.success("Plan deleted"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const updateModulesMutation = trpc.superAdmin.updatePlanModuleDefaults.useMutation({
+    onSuccess: (result) => { refetchModuleDefaults(); setModuleEdits({}); toast.success(`Module defaults updated for ${result.planCode}`); },
+    onError: (e) => toast.error(e.message),
+  });
+  const MODULE_KEYS = [
+    { key: "deals", label: "Deals / Origination" },
+    { key: "loans", label: "Loan Servicing" },
+    { key: "leads", label: "Leads CRM" },
+    { key: "collections", label: "Collections" },
+    { key: "documents", label: "Document Tracker" },
+    { key: "reports", label: "Reports & Analytics" },
+    { key: "userManagement", label: "User Management" },
+    { key: "auditLog", label: "Audit Log" },
+    { key: "funds", label: "Fund Management" },
+    { key: "investors", label: "Investors" },
+    { key: "investorPortal", label: "Investor Portal" },
+    { key: "automation", label: "Automation Engine" },
+    { key: "workflowBuilder", label: "Workflow Builder" },
+    { key: "integrations", label: "Integrations" },
+    { key: "taxForms", label: "Tax Forms" },
+    { key: "creditDecisioning", label: "Credit Decisioning" },
+    { key: "rolesPermissions", label: "Roles & Permissions" },
+    { key: "drawsAccess", label: "Draws Access" },
+    { key: "escrowAccess", label: "Escrow Access" },
+    { key: "copilotAccess", label: "Copilot AI Search" },
+    { key: "docAnnotation", label: "Doc Annotation" },
+    { key: "syndication", label: "Syndication Rooms" },
+    { key: "aiCredit", label: "AI Credit (Add-on)" },
+    { key: "smsAutomation", label: "SMS Automation (Add-on)" },
+    { key: "compliancePack", label: "Compliance Pack (Add-on)" },
+    { key: "whiteLabelAddon", label: "White Label (Add-on)" },
+  ];
+
   return (
     <SuperAdminLayout>
       <div className="p-8">
@@ -140,6 +187,9 @@ export default function SubscriptionManagement() {
             </TabsTrigger>
             <TabsTrigger value="subscriptions" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
               Tenant Subscriptions ({subscriptions?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger value="pricing-manager" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              <Settings2 className="w-3.5 h-3.5 mr-1.5 inline" /> Pricing Manager
             </TabsTrigger>
           </TabsList>
 
@@ -228,6 +278,144 @@ export default function SubscriptionManagement() {
                 })}
               </div>
             )}
+          </TabsContent>
+
+          {/* Pricing Manager Tab */}
+          <TabsContent value="pricing-manager">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wide">Select Plan</h3>
+                {isLoading ? (
+                  <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-16 bg-slate-800 rounded-lg animate-pulse" />)}</div>
+                ) : (
+                  (plans ?? []).map(plan => {
+                    const isSelected = selectedPricingPlan === plan.id;
+                    return (
+                      <button
+                        key={plan.id}
+                        onClick={() => { setSelectedPricingPlan(plan.id); setModuleEditorCode(plan.code); setModuleEdits({}); }}
+                        className={`w-full text-left rounded-lg border px-4 py-3 transition-all ${isSelected ? "border-violet-500 bg-violet-900/30" : "border-slate-700 bg-slate-800/50 hover:border-slate-600"}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-sm font-semibold text-white">{plan.name}</p>
+                            <p className="text-xs text-slate-400 mt-0.5">{plan.code}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm font-bold text-violet-300">${Number(plan.monthlyPrice).toLocaleString()}<span className="text-xs font-normal text-slate-500">/mo</span></p>
+                            {plan.isActive ? <Badge className="bg-emerald-900/50 text-emerald-400 border-emerald-700 text-xs mt-0.5">Active</Badge> : <Badge className="bg-slate-700 text-slate-400 border-slate-600 text-xs mt-0.5">Inactive</Badge>}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+              <div className="lg:col-span-2">
+                {!selectedPlan ? (
+                  <div className="flex flex-col items-center justify-center h-64 text-slate-500">
+                    <Settings2 className="w-10 h-10 mb-3 opacity-30" />
+                    <p className="text-sm">Select a plan to manage pricing and module defaults</p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <Card className="bg-slate-900 border-slate-700">
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="text-base text-white">{selectedPlan.name} &mdash; Pricing</CardTitle>
+                          <Button size="sm" variant="ghost" className="text-red-400 hover:text-red-300 hover:bg-red-900/20 h-7 px-2" onClick={() => setDeletePlanId(selectedPlan.id)}>
+                            <Trash2 className="w-3.5 h-3.5 mr-1" /> Delete Plan
+                          </Button>
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid grid-cols-2 gap-4 mb-4">
+                          <div>
+                            <Label className="text-slate-300 text-xs">Monthly Price ($)</Label>
+                            <Input type="number" defaultValue={Number(selectedPlan.monthlyPrice)} key={`monthly-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, monthlyPrice: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                          </div>
+                          <div>
+                            <Label className="text-slate-300 text-xs">Annual Price ($)</Label>
+                            <Input type="number" defaultValue={Number(selectedPlan.annualPrice)} key={`annual-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, annualPrice: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                          </div>
+                          <div>
+                            <Label className="text-slate-300 text-xs">Max Users</Label>
+                            <Input type="number" defaultValue={selectedPlan.maxUsers} key={`users-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, maxUsers: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                          </div>
+                          <div>
+                            <Label className="text-slate-300 text-xs">Max Loans</Label>
+                            <Input type="number" defaultValue={selectedPlan.maxLoans} key={`loans-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, maxLoans: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                          </div>
+                          <div>
+                            <Label className="text-slate-300 text-xs">Max Funds</Label>
+                            <Input type="number" defaultValue={selectedPlan.maxFunds ?? 0} key={`funds-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, maxFunds: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                          </div>
+                          <div>
+                            <Label className="text-slate-300 text-xs">Storage (GB)</Label>
+                            <Input type="number" defaultValue={selectedPlan.maxStorageGb} key={`storage-${selectedPlan.id}`} onBlur={e => updateMutation.mutate({ id: selectedPlan.id, maxStorageGb: Number(e.target.value) })} className="mt-1 bg-slate-800 border-slate-700 text-white" />
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 pt-2 border-t border-slate-700">
+                          <Switch checked={selectedPlan.isActive ?? true} onCheckedChange={v => updateMutation.mutate({ id: selectedPlan.id, isActive: v })} />
+                          <Label className="text-slate-300 text-sm">Plan Active</Label>
+                          {updateMutation.isPending && <span className="text-xs text-slate-500 ml-2">Saving…</span>}
+                        </div>
+                      </CardContent>
+                    </Card>
+                    <Card className="bg-slate-900 border-slate-700">
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="text-base text-white">Module Defaults for <span className="text-violet-400">{selectedPlan.code}</span></CardTitle>
+                          {Object.keys(moduleEdits).length > 0 && (
+                            <Button size="sm" className="bg-violet-600 hover:bg-violet-700 h-7 px-3 text-xs" disabled={updateModulesMutation.isPending} onClick={() => updateModulesMutation.mutate({ planCode: selectedPlan.code, modules: moduleEdits })}>
+                              {updateModulesMutation.isPending ? "Saving…" : `Save ${Object.keys(moduleEdits).length} change${Object.keys(moduleEdits).length > 1 ? "s" : ""}`}
+                            </Button>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">These defaults are applied when a tenant is assigned this plan. Individual tenants can still be overridden from the Tenant Detail page.</p>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {MODULE_KEYS.map(({ key, label }) => {
+                            const currentDefault = moduleDefaults?.defaults?.[key];
+                            const editedValue = moduleEdits[key];
+                            const effectiveValue = editedValue !== undefined ? editedValue : currentDefault;
+                            const isEnabled = effectiveValue === true || (typeof effectiveValue === "number" && effectiveValue > 0);
+                            const isDirty = editedValue !== undefined;
+                            return (
+                              <div key={key} className={`flex items-center justify-between rounded-md px-3 py-2 border transition-colors ${isDirty ? "border-violet-600 bg-violet-900/20" : "border-slate-700/50 bg-slate-800/30"}`}>
+                                <span className={`text-xs font-medium ${isEnabled ? "text-slate-200" : "text-slate-500"}`}>{label}</span>
+                                <Switch checked={!!isEnabled} onCheckedChange={v => setModuleEdits(prev => ({ ...prev, [key]: v }))} />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                )}
+              </div>
+            </div>
+            <Dialog open={!!deletePlanId} onOpenChange={(o) => { if (!o) setDeletePlanId(null); }}>
+              <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2 text-red-400">
+                    <AlertTriangle className="w-5 h-5" /> Delete Plan
+                  </DialogTitle>
+                </DialogHeader>
+                <div className="py-3">
+                  <div className="bg-red-900/20 border border-red-800 rounded-lg p-3">
+                    <p className="text-sm text-red-300">This will permanently delete the plan. Plans with active subscriptions cannot be deleted.</p>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="ghost" onClick={() => setDeletePlanId(null)} className="text-slate-400">Cancel</Button>
+                  <Button className="bg-red-600 hover:bg-red-700" disabled={deletePlanMutation.isPending} onClick={() => deletePlanId && deletePlanMutation.mutate({ id: deletePlanId })}>
+                    {deletePlanMutation.isPending ? "Deleting..." : "Delete Plan"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </TabsContent>
 
           {/* ── Tenant Subscriptions Tab ── */}

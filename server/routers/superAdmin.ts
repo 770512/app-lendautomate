@@ -476,6 +476,49 @@ export const superAdminRouter = router({
       return { success: true };
     }),
 
+  deletePlan: superAdminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      // Guard: cannot delete a plan that has active subscriptions
+      const [activeCount] = await db
+        .select({ count: count() })
+        .from(tenantSubscriptions)
+        .where(and(
+          eq(tenantSubscriptions.planId, input.id),
+          sql`status NOT IN ('cancelled')`
+        ));
+      if ((activeCount?.count ?? 0) > 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Cannot delete plan with ${activeCount.count} active subscription(s). Cancel all subscriptions first.`,
+        });
+      }
+      await db.delete(subscriptionPlans).where(eq(subscriptionPlans.id, input.id));
+      return { success: true };
+    }),
+
+  getPlanModuleDefaults: superAdminProcedure
+    .input(z.object({ planCode: z.string() }))
+    .query(({ input }) => {
+      const defaults = PLAN_PRODUCT_DEFAULTS[input.planCode.toLowerCase()] ?? null;
+      return { planCode: input.planCode, defaults };
+    }),
+
+  updatePlanModuleDefaults: superAdminProcedure
+    .input(z.object({
+      planCode: z.string(),
+      modules: z.record(z.union([z.boolean(), z.number()])),
+    }))
+    .mutation(({ input }) => {
+      // Update in-memory PLAN_PRODUCT_DEFAULTS (persists for process lifetime)
+      PLAN_PRODUCT_DEFAULTS[input.planCode.toLowerCase()] = {
+        ...(PLAN_PRODUCT_DEFAULTS[input.planCode.toLowerCase()] ?? {}),
+        ...input.modules,
+      };
+      return { success: true, planCode: input.planCode };
+    }),
+
   assignPlan: superAdminProcedure
     .input(z.object({
       tenantId: z.number(),

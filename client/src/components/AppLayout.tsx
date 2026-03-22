@@ -18,6 +18,7 @@ import {
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine, ClipboardList,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
+import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"; // Sprint 68: suspicious login activity badge tooltip
 import { ShortcutCheatSheet } from "./ShortcutCheatSheet";
 import { ProfileSettingsModal } from "@/components/ProfileSettingsModal";
@@ -419,6 +420,16 @@ function AppLayoutInner({ children }: { children: ReactNode }) {
   const { helpOpen, openHelp, openHelpWithSection, closeHelp } = useHelp();
   const [profileOpen, setProfileOpen] = useState(false);
   const searchStr = useSearch();
+  const { pendingQuery, setPendingQuery } = useCopilotQuery();
+
+  // Navigate to /copilot-search when a query is submitted from the header search bar
+  useEffect(() => {
+    if (pendingQuery) {
+      const encoded = encodeURIComponent(pendingQuery.query);
+      navigate(`/copilot-search?q=${encoded}`);
+      setPendingQuery(null);
+    }
+  }, [pendingQuery]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Deep-link: if ?section= is present in the URL on mount, auto-open the help panel
   useEffect(() => {
