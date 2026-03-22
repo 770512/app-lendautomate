@@ -826,7 +826,7 @@ const tenantsRouter = router({
       const tenantId = ctx.user.tenantId!;
       const s = await getTenantSettings(tenantId);
       const ms = (s?.settings as Record<string, unknown> | null)?.suggestionDebounceMs;
-      return { ms: typeof ms === "number" ? ms : 300 };
+      return { debounceMs: typeof ms === "number" ? ms : 300 };
     }),
 
   checkLoanEligibility: protectedProcedure

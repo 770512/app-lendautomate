@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight, Webhook, GitBranch, History } from "lucide-react"
+import { Plus, Zap, Trash2, ArrowRight, CheckCircle2, Bell, UserPlus, FileText, ChevronRight, Webhook, GitBranch, History, Loader2 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -163,7 +163,7 @@ export default function WorkflowBuilder() {
   // Deal ID suggestions: query deals that have a non-null value for the selected condition field
   // Supports fieldValueFilter (debounced partial match) and offset (pagination)
   // Results are sorted by updatedAt DESC so the most recently touched deals appear first
-  const { data: dealSuggestionsData } = trpc.agent.suggestDealsForField.useQuery(
+  const { data: dealSuggestionsData, isFetching: isFetchingSuggestions } = trpc.agent.suggestDealsForField.useQuery(
     { field: form.conditionField, fieldValueFilter: debouncedSuggestionFilter || undefined, limit: PAGE_SIZE, offset: suggestionOffset },
     { enabled: !!form.conditionField, keepPreviousData: true }
   );
@@ -572,7 +572,11 @@ export default function WorkflowBuilder() {
                     {/* Deal ID suggestion chips — quick-pick deals with a non-null value for the selected field */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-muted-foreground font-medium">
+                        <p className="text-xs text-muted-foreground font-medium flex items-center gap-1.5">
+                          {/* Loading spinner — shown while debounced query is in-flight */}
+                          {isFetchingSuggestions && (
+                            <Loader2 className="w-3 h-3 animate-spin text-muted-foreground suggestion-chips-spinner" />
+                          )}
                           Suggested deals with a <code className="bg-muted px-0.5 rounded">{form.conditionField}</code> value
                           {dealSuggestionsTotal > 0 && <span className="ml-1 opacity-60">({dealSuggestionsTotal} total)</span>}:
                         </p>

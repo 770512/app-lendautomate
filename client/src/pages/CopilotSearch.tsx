@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useDebounce } from "@/hooks/useDebounce";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -68,7 +69,7 @@ type GroupedResults = {
 export default function CopilotSearch() {
   const [, navigate] = useLocation();
   const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
+  // debouncedQuery is now derived via useDebounce hook below (tenant-configurable delay)
   const [contextType, setContextType] = useState<ContextType>("loan");
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
@@ -81,11 +82,13 @@ export default function CopilotSearch() {
   // Accordion open groups state
   const [openGroups, setOpenGroups] = useState<string[]>([]);
 
-  // Debounce query
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedQuery(query.trim()), 400);
-    return () => clearTimeout(t);
-  }, [query]);
+  // Tenant-configurable debounce delay — reads from tenant settings (default 300 ms)
+  // This is the same knob as the WorkflowBuilder suggestion filter debounce (Sprint polish)
+  const { data: debounceData } = trpc.getSuggestionDebounceMs.useQuery();
+  const copilotDebounceMs = debounceData?.debounceMs ?? 300;
+
+  // Debounce query using tenant-configured delay
+  const debouncedQuery = useDebounce(query.trim(), copilotDebounceMs);
 
   // Reset selection when results change
   useEffect(() => {
@@ -206,7 +209,7 @@ export default function CopilotSearch() {
 
   const clearQuery = useCallback(() => {
     setQuery("");
-    setDebouncedQuery("");
+    // debouncedQuery is derived from query via useDebounce — clearing query is sufficient
   }, []);
 
   const handleNavigate = (result: { contextType: string; contextId: number }) => {

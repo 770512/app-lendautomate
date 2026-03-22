@@ -4033,3 +4033,6 @@
 - [ ] Debounce historyDealId input in WorkflowBuilder (300ms via useDebounce)
 - [ ] Add clear-filter × button to suggestion filter input
 - [ ] Add suggestionDebounceMs tenant preference (schema + router + settings UI)
+- [ ] TenantConfig: "Reset to default" link next to debounce input (sets value back to 300)
+- [ ] WorkflowBuilder: loading spinner on suggestion chips while isFetching
+- [ ] Copilot Search: debounce search input using getSuggestionDebounceMs tenant setting

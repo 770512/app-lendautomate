@@ -1777,7 +1777,21 @@ export default function TenantConfig() {
               <CardContent>
                 <div className="flex items-center gap-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="suggestionDebounceMs">Filter debounce delay (ms)</Label>
+                    <div className="flex items-center gap-2">
+                      <Label htmlFor="suggestionDebounceMs">Filter debounce delay (ms)</Label>
+                      {/* Reset to default link — Sprint polish */}
+                      <button
+                        type="button"
+                        className="text-xs text-blue-500 hover:text-blue-700 underline underline-offset-2 leading-none reset-debounce-default"
+                        onClick={() => {
+                          const input = document.getElementById("suggestionDebounceMs") as HTMLInputElement | null;
+                          if (input) { input.value = "300"; }
+                          updateSettings.mutate({ tenantId, suggestionDebounceMs: 300 } as any);
+                        }}
+                      >
+                        Reset to default
+                      </button>
+                    </div>
                     <Input
                       id="suggestionDebounceMs"
                       type="number"
