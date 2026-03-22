@@ -4028,3 +4028,8 @@
 - [x] Debounce filter input: 300ms useDebounce hook on suggestionFilter before sending to query
 - [x] Sort suggestions by updatedAt DESC (most recently updated deal first)
 - [x] Clear localStorage on rule deletion: removeItem(branch-preview-deal:${rule.name}) in deleteRule.onSuccess
+
+## Debounce / Clear-filter / Tenant debounce setting
+- [ ] Debounce historyDealId input in WorkflowBuilder (300ms via useDebounce)
+- [ ] Add clear-filter × button to suggestion filter input
+- [ ] Add suggestionDebounceMs tenant preference (schema + router + settings UI)

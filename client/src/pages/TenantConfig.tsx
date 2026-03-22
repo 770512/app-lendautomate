@@ -1762,7 +1762,43 @@ export default function TenantConfig() {
                 </div>
               </CardContent>
             </Card>
-            {/* ── Loan Eligibility Rules ─────────────────────────────────── */}
+            {/* ── Workflow Builder: Suggestion Debounce ────────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Settings className="w-4 h-4 text-violet-500" />
+                  Workflow Builder — Suggestion Debounce
+                </CardTitle>
+                <CardDescription>
+                  Controls how long the system waits after you stop typing in the deal-ID suggestion filter before querying the server.
+                  Lower values feel snappier on fast connections; higher values reduce server load on large pipelines.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="suggestionDebounceMs">Filter debounce delay (ms)</Label>
+                    <Input
+                      id="suggestionDebounceMs"
+                      type="number"
+                      min={100}
+                      max={2000}
+                      step={50}
+                      placeholder="300"
+                      className="w-32"
+                      defaultValue={((settings as any)?.settings as Record<string, unknown> | null)?.suggestionDebounceMs as number ?? 300}
+                      onBlur={(e) => {
+                        const v = Math.min(2000, Math.max(100, parseInt(e.target.value) || 300));
+                        e.target.value = String(v);
+                        updateSettings.mutate({ tenantId, suggestionDebounceMs: v } as any);
+                      }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground pt-5">Range: 100–2000 ms. Default: 300 ms. Changes take effect immediately after saving.</p>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Loan Eligibility Rules ───────────────────────────────────────────── */}
             <Card className="border shadow-sm">
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>

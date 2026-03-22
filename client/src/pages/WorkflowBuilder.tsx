@@ -79,6 +79,8 @@ export default function WorkflowBuilder() {
   const [selectedDealRunId, setSelectedDealRunId] = useState<number | null>(null);
   // Sprint 415: Deal Execution History — dealId input for filtering runs by contextDealId
   const [historyDealId, setHistoryDealId] = useState<string>("");
+  // Debounce historyDealId so the listRunsByDeal query only fires after 300ms of typing silence
+  const debouncedHistoryDealId = useDebounce(historyDealId, 300);
   // Sprint 493: preview-deal-id state — deal ID for dry-run branch outcome preview
   // Persisted in localStorage keyed by rule name so the chip stays pre-selected on reopen
   const lsKey = `branch-preview-deal:${form.name || "__new__"}`;
@@ -104,14 +106,17 @@ export default function WorkflowBuilder() {
   const [previewResult, setPreviewResult] = useState<{ result: boolean; actual: string; field: string; operator: string; value: string } | null>(null);
   // Suggestion filter: partial-match text to narrow chips
   const [suggestionFilter, setSuggestionFilter] = useState<string>("");
-  // Debounced filter — 300ms delay so the server query fires only after the user stops typing
-  const debouncedSuggestionFilter = useDebounce(suggestionFilter, 300);
+  // Tenant-configured debounce delay (default 300ms, range 100-2000ms)
+  const { data: debounceData } = trpc.getSuggestionDebounceMs.useQuery();
+  const suggestionDebounceMs = debounceData?.ms ?? 300;
+  // Debounced filter — fires only after the tenant-configured delay of silence
+  const debouncedSuggestionFilter = useDebounce(suggestionFilter, suggestionDebounceMs);
   // Suggestion pagination: how many chips to show (increments of 8)
   const PAGE_SIZE = 8;
   const [suggestionOffset, setSuggestionOffset] = useState<number>(0);
   const { data: dealRuns = [] } = trpc.agent.listRunsByDeal.useQuery(
-    { contextDealId: Number(historyDealId) },
-    { enabled: !!historyDealId && !isNaN(Number(historyDealId)) }
+    { contextDealId: Number(debouncedHistoryDealId) },
+    { enabled: !!debouncedHistoryDealId && !isNaN(Number(debouncedHistoryDealId)) }
   );
 
   // ── Data ───────────────────────────────────────────────────────────────────
@@ -572,12 +577,25 @@ export default function WorkflowBuilder() {
                           {dealSuggestionsTotal > 0 && <span className="ml-1 opacity-60">({dealSuggestionsTotal} total)</span>}:
                         </p>
                         {/* Field-value filter input — narrows chips by partial match on the field value */}
-                        <Input
-                          placeholder={`Filter by ${form.conditionField}…`}
-                          value={suggestionFilter}
-                          onChange={(e) => { setSuggestionFilter(e.target.value); setSuggestionOffset(0); }}
-                          className="h-6 text-xs w-40 shrink-0"
-                        />
+                        <div className="relative shrink-0">
+                          <Input
+                            placeholder={`Filter by ${form.conditionField}…`}
+                            value={suggestionFilter}
+                            onChange={(e) => { setSuggestionFilter(e.target.value); setSuggestionOffset(0); }}
+                            className="h-6 text-xs w-40 pr-5"
+                          />
+                          {/* Clear filter × button — resets filter and pagination in one click */}
+                          {suggestionFilter && (
+                            <button
+                              type="button"
+                              aria-label="Clear filter"
+                              onClick={() => { setSuggestionFilter(""); setSuggestionOffset(0); }}
+                              className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs leading-none"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </div>
                       </div>
                       {dealSuggestions.length > 0 ? (
                         <>

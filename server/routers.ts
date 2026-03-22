@@ -766,9 +766,11 @@ const tenantsRouter = router({
       intakeFormBrandColor: z.string().max(20).optional().nullable(),
       // Sprint 95: diff highlight threshold
       intakeDiffThreshold: z.coerce.number().int().min(0).optional(),
+      // Suggestion debounce: ms delay before the suggestDealsForField query fires (100-2000, default 300)
+      suggestionDebounceMs: z.number().int().min(100).max(2000).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, ...rest } = input;
+      const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
       const data: Partial<import("../drizzle/schema").InsertTenantSettings> = {
         ...rest,
         ...(input.borrowerPortalEnabled !== undefined ? { borrowerPortalEnabled: input.borrowerPortalEnabled } : {}),
@@ -810,10 +812,21 @@ const tenantsRouter = router({
         ...(input.intakeFormBrandColor !== undefined ? { intakeFormBrandColor: input.intakeFormBrandColor } : {}),
         // Sprint 95
         ...(input.intakeDiffThreshold !== undefined ? { intakeDiffThreshold: input.intakeDiffThreshold } : {}),
+        // Suggestion debounce: stored in the settings JSON column
+        ...(suggestionDebounceMs !== undefined ? { settings: { ...((await getTenantSettings(tenantId))?.settings ?? {}), suggestionDebounceMs } } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });
       return { success: true };
+    }),
+
+  // getSuggestionDebounceMs: returns the tenant's configured debounce delay (default 300ms)
+  getSuggestionDebounceMs: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId!;
+      const s = await getTenantSettings(tenantId);
+      const ms = (s?.settings as Record<string, unknown> | null)?.suggestionDebounceMs;
+      return { ms: typeof ms === "number" ? ms : 300 };
     }),
 
   checkLoanEligibility: protectedProcedure

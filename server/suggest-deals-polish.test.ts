@@ -50,9 +50,10 @@ describe("Block A — Debounce: 300ms filter debounce", () => {
     expect(win).toMatch(/hooks\/useDebounce/);
   });
 
-  it("A6: WorkflowBuilder creates debouncedSuggestionFilter with 300ms delay", () => {
+  it("A6: WorkflowBuilder creates debouncedSuggestionFilter using the tenant-configured delay", () => {
     const win = section(WORKFLOW_BUILDER, "debouncedSuggestionFilter", 200);
-    expect(win).toMatch(/useDebounce\(suggestionFilter,\s*300\)/);
+    // Now uses the tenant-driven suggestionDebounceMs variable (from getSuggestionDebounceMs query)
+    expect(win).toMatch(/useDebounce\(suggestionFilter,\s*suggestionDebounceMs\)/);
   });
 
   it("A7: WorkflowBuilder passes debouncedSuggestionFilter (not raw suggestionFilter) to the query", () => {

@@ -107,9 +107,10 @@ describe("Block B — Field-value filter: partial match on field value", () => {
     expect(win).toMatch(/useState.*""/);
   });
 
-  it("B5: WorkflowBuilder passes fieldValueFilter to the query", () => {
+  it("B5: WorkflowBuilder passes fieldValueFilter to the query (using debounced value)", () => {
     const win = section(WORKFLOW_BUILDER, "suggestDealsForField.useQuery", 400);
-    expect(win).toMatch(/fieldValueFilter.*suggestionFilter/);
+    // Uses the debounced value to avoid unnecessary server round-trips while typing
+    expect(win).toMatch(/fieldValueFilter.*debouncedSuggestionFilter/);
   });
 
   it("B6: WorkflowBuilder renders a filter Input with placeholder referencing the conditionField", () => {

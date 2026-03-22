@@ -29,7 +29,7 @@ describe("suggestDealsForField — router procedure exists", () => {
   });
 
   it("A2: suggestDealsForField is a query (not mutation)", () => {
-    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 600);
+    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 900);
     expect(win).toMatch(/\.query\(/);
   });
 
@@ -42,12 +42,12 @@ describe("suggestDealsForField — router procedure exists", () => {
 // ─── Router: input schema ────────────────────────────────────────────────────
 describe("suggestDealsForField — input schema", () => {
   it("B1: accepts a 'field' string input", () => {
-    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 400);
+    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 700);
     expect(win).toMatch(/field.*z\.string|z\.string.*field/);
   });
 
   it("B2: accepts an optional 'limit' number input", () => {
-    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 500);
+    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 750);
     expect(win).toMatch(/limit.*z\.number|z\.number.*limit/);
   });
 });
@@ -59,9 +59,10 @@ describe("suggestDealsForField — allowlist enforcement", () => {
     expect(win).toMatch(/ALLOWED_FIELDS|allowedFields|allowList/i);
   });
 
-  it("C2: returns empty array for unknown fields (not throw)", () => {
+  it("C2: returns empty result for unknown fields (not throw)", () => {
     const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 1500);
-    expect(win).toMatch(/return \[\]/);
+    // Now returns { items: [], total: 0 } instead of bare []
+    expect(win).toMatch(/return \{ items: \[\]|items: \[\]/);
   });
 
   it("C3: allowlist includes common deal fields (stage, loanAmount)", () => {
@@ -74,8 +75,8 @@ describe("suggestDealsForField — allowlist enforcement", () => {
 // ─── Router: query logic ─────────────────────────────────────────────────────
 describe("suggestDealsForField — query logic", () => {
   it("D1: queries the deals table", () => {
-    // .from(deals) is ~2195 chars after suggestDealsForField
-    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 2400);
+    // .from(deals) is ~2777 chars after suggestDealsForField
+    const win = section(AGENT_ROUTER, "suggestDealsForField", 0, 3000);
     expect(win).toMatch(/from\(deals\)|\.from\(deals/);
   });
 
