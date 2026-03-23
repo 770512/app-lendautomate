@@ -29,6 +29,7 @@ import { sendPushNotification } from "../_core/webPush";
 import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory, investorStatementHistory, bulkStatementJobs } from "../../drizzle/schema";
 import { generateInvestorStatementPdf } from "../investorStatement.pdf";
 import { loanTranches, trancheInvestors, tranchePayments, trancheCapitalCalls, trancheCapitalCallResponses } from "../../drizzle/schema";
+import { buildCapitalCallResponseEmailNotice } from "../services/capitalCallResponseEmailService";
 import { buildInvestorAllocationSummary, buildTranchePositionCard, filterPaymentsByInvestor, buildMonthlyInterestSchedule, calculateBlendedRateAcrossTranches } from "../services/tranchePortalService";
 import { getDefaultPreferences, validatePreferences, mergePreferences, deserializePreferences, serializePreferences } from "../services/tranchePreferencesService";
 
@@ -2026,6 +2027,35 @@ export const investorPortalRouter = router({
           decision: input.decision, amountCommitted: String(input.amountCommitted),
           respondedAt: Date.now(), notes: input.notes ?? null,
         });
+      }
+      // ── Send confirmation email to the investor ────────────────────────────
+      try {
+        // Fetch tranche label, loan number, and tenant name for the email
+        const [trancheRow] = await db.select({ trancheLabel: loanTranches.trancheLabel })
+          .from(loanTranches).where(eq(loanTranches.id, call.trancheId));
+        const [loanRow] = await db.select({ loanNumber: loans.loanNumber })
+          .from(loans).where(eq(loans.id, call.loanId));
+        const [tenantRow] = await db.select({ name: tenants.name })
+          .from(tenants).where(eq(tenants.id, call.tenantId));
+        const [investorRow] = await db.select({ name: investors.name, email: investors.email })
+          .from(investors).where(eq(investors.id, session.investorId));
+        if (investorRow?.email) {
+          const notice = buildCapitalCallResponseEmailNotice({
+            investorName: investorRow.name ?? "Investor",
+            investorEmail: investorRow.email,
+            trancheName: trancheRow?.trancheLabel ?? `Tranche #${call.trancheId}`,
+            loanNumber: loanRow?.loanNumber ?? `Loan #${call.loanId}`,
+            referenceCode: call.referenceCode,
+            responseType: input.decision,
+            committedAmount: input.decision === "declined" ? null : input.amountCommitted,
+            amountCalled: Number(call.amountCalled),
+            dueDate: call.dueDate ?? "",
+            tenantName: tenantRow?.name ?? "Lender",
+          });
+          void sendEmail({ to: notice.to, subject: notice.subject, html: notice.html });
+        }
+      } catch {
+        // Email failure must not block the response submission
       }
       return { success: true };
     }),

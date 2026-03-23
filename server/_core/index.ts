@@ -105,6 +105,17 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      onError({ error, path }) {
+        // DB connection resets (ECONNRESET) are transient — the pool auto-resets in db.ts.
+        // Log at warn level so they don't pollute error monitoring.
+        const msg = error.message ?? "";
+        const isConnReset = msg.includes("ECONNRESET") || msg.includes("PROTOCOL_CONNECTION_LOST") || msg.includes("ETIMEDOUT");
+        if (isConnReset) {
+          console.warn(`[tRPC] DB connection reset on '${path ?? "?"}' — pool will reconnect automatically.`);
+        } else if (error.code === "INTERNAL_SERVER_ERROR") {
+          console.error(`[tRPC] Internal error on '${path ?? "?"}':`, error.message);
+        }
+      },
     })
   );
   // development mode uses Vite, production mode uses static files

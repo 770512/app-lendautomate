@@ -54,6 +54,16 @@ export async function getDb() {
         keepAliveInitialDelay: 10000, // 10 s — ping idle connections before they time out
         connectTimeout: 30000,        // 30 s — allow for TiDB cold-start
       });
+      // Reset the pool on fatal connection errors (e.g. TiDB serverless ECONNRESET after
+      // sandbox hibernation) so the next getDb() call automatically creates a fresh pool.
+      _pool.on("error", (err: NodeJS.ErrnoException) => {
+        const fatalCodes = ["ECONNRESET", "PROTOCOL_CONNECTION_LOST", "ENOTFOUND", "ETIMEDOUT", "ECONNREFUSED"];
+        if (fatalCodes.includes(err.code ?? "")) {
+          console.warn(`[Database] Pool fatal error (${err.code}) — resetting pool so next request reconnects.`);
+          _db = null;
+          _pool = null;
+        }
+      });
       _db = drizzle(_pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);

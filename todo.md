@@ -4284,3 +4284,13 @@
 ### SSE Reconnect Indicator
 - [ ] Add sseStatus state (connected/reconnecting/error) to Collections.tsx
 - [ ] Show "Reconnecting..." badge in activity feed widget header
+
+## Tier 5 Phase 3 Follow-up Improvements
+- [ ] Feature S: Investor capital call response confirmation email (TDD service + wire into respondToTrancheCapitalCall)
+- [ ] Feature T: SLA threshold configuration UI (per-tenant DB column, tRPC get/update, Super Admin settings panel)
+- [ ] Feature U: Collections activity feed event-type filter chips (stage_change / ptp / pos_escalation)
+
+## Tier 5 Phase 3 Follow-up Improvements
+- [ ] Feature S: Investor capital call response confirmation email
+- [ ] Feature T: SLA threshold configuration UI (per-tenant, Super Admin settings)
+- [ ] Feature U: Collections activity feed event-type filter chips
