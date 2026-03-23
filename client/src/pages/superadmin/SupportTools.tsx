@@ -53,7 +53,18 @@ export default function SupportTools() {
     onError: (e) => toast.error(e.message),
   });
 
-  const entityTypes = ["deal", "loan", "lead", "fund", "investor", "user", "tenant", "payment", "document"];
+  const entityTypes: { value: string; label: string }[] = [
+    { value: "deal", label: "Deal" },
+    { value: "loan", label: "Loan" },
+    { value: "lead", label: "Lead" },
+    { value: "fund", label: "Fund" },
+    { value: "investor", label: "Investor" },
+    { value: "user", label: "User" },
+    { value: "tenant", label: "Tenant" },
+    { value: "payment", label: "Payment" },
+    { value: "document", label: "Document" },
+    { value: "platform_config", label: "Platform Config" }, // email/copilot settings changes
+  ];
 
   return (
     <SuperAdminLayout>
@@ -146,7 +157,7 @@ export default function SupportTools() {
                   <SelectContent className="bg-slate-900 border-slate-700">
                     <SelectItem value="all">All Types</SelectItem>
                     {entityTypes.map(t => (
-                      <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>
+                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>

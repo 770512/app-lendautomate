@@ -449,10 +449,16 @@ export default function SuperAdminDashboard() {
                     </div>
                     {/* Sparkline */}
                     {searchTrend && searchTrend.days && searchTrend.days.length === 0 && (
-                      <div className="flex items-center justify-center" style={{ height: 52 }}>
+                      <div className="flex flex-col items-center justify-center gap-1" style={{ height: 52 }}>
                         <p className="text-[11px] text-slate-500 italic">
                           No search activity in the last {trendDays} days
                         </p>
+                        <button
+                          onClick={() => navigate('/super-admin/copilot-audit')}
+                          className="text-[10px] text-violet-400 hover:text-violet-300 underline underline-offset-2"
+                        >
+                          View all searches →
+                        </button>
                       </div>
                     )}
                     {searchTrend && searchTrend.days && searchTrend.days.length > 0 && (

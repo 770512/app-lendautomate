@@ -4164,3 +4164,9 @@
 - [x] Sparkline empty-state: show friendly placeholder when days array is empty
 - [x] Platform Config audit log: write auditLog rows on saveCopilotConfig and saveEmailConfig
 - [x] Write tests, update todo, save checkpoint
+
+## Session 14 Enhancements
+- [x] Audit log filter: add platform_config entityType option to Super Admin Audit Log filter
+- [x] Digest send log status filter: All/Sent/Failed/Skipped filter in DigestSendHistoryPanel
+- [x] Sparkline empty-state CTA: add View all searches link to Copilot Audit Log
+- [x] Write tests, update todo, save checkpoint

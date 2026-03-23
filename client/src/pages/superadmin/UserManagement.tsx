@@ -235,6 +235,7 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   const [allItems, setAllItems] = useState<Array<{ id: number; sentAt: Date | string; status: string; errorMessage: string | null }>>([]);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "sent" | "failed" | "skipped">("all");
 
   const { data, isLoading, isFetching } = trpc.superAdmin.getDigestSendLog.useQuery(
     { userId, cursor, limit: 20 },
@@ -300,8 +301,16 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
     return <span className="text-slate-400">Skipped</span>;
   };
 
+  const filteredItems = statusFilter === "all"
+    ? allItems
+    : allItems.filter(row => {
+        if (statusFilter === "skipped") return row.status !== "sent" && row.status !== "failed";
+        return row.status === statusFilter;
+      });
+
   return (
     <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800">
+      {/* Header row: count + export */}
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-slate-500 flex items-center gap-1">
           <History className="w-3 h-3" />
@@ -322,8 +331,35 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
           {exportQuery.isFetching ? 'Exporting…' : 'Export CSV'}
         </Button>
       </div>
+      {/* Status filter pills */}
+      <div className="flex items-center gap-1 mb-2" onClick={e => e.stopPropagation()}>
+        {(["all", "sent", "failed", "skipped"] as const).map(s => (
+          <button
+            key={s}
+            onClick={() => setStatusFilter(s)}
+            className={`px-2 py-0.5 rounded text-[10px] font-medium border transition-colors ${
+              statusFilter === s
+                ? s === "all" ? "bg-slate-700 border-slate-600 text-white"
+                  : s === "sent" ? "bg-emerald-900/60 border-emerald-700 text-emerald-300"
+                  : s === "failed" ? "bg-red-900/60 border-red-700 text-red-300"
+                  : "bg-slate-800 border-slate-700 text-slate-300"
+                : "bg-transparent border-slate-800 text-slate-500 hover:text-slate-300 hover:border-slate-700"
+            }`}
+          >
+            {s === "all" ? "All" : s === "sent" ? "Sent" : s === "failed" ? "Failed" : "Skipped"}
+          </button>
+        ))}
+        {statusFilter !== "all" && (
+          <span className="text-[10px] text-slate-500 ml-1">
+            {filteredItems.length} shown
+          </span>
+        )}
+      </div>
       <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-        {allItems.map((row) => (
+        {filteredItems.length === 0 && statusFilter !== "all" && (
+          <p className="text-xs text-slate-500 italic py-2">No {statusFilter} attempts found.</p>
+        )}
+        {filteredItems.map((row) => (
           <div key={row.id} className="flex items-start gap-2 text-xs">
             {statusIcon(row.status)}
             <div className="flex-1 min-w-0">
