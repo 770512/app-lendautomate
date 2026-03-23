@@ -113,7 +113,7 @@ export async function sendMentorshipReminders(): Promise<{ sent: number; skipped
  * Start the cron job — runs every hour at :00.
  */
 export function startMentorshipReminderCron() {
-  cron.schedule("0 * * * *", async () => {
+  cron.schedule("9 * * * *", async () => {
     try {
       await sendMentorshipReminders();
     } catch (err) {

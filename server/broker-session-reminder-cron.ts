@@ -124,7 +124,7 @@ export async function sendBrokerSessionReminders(): Promise<{ sent: number; skip
  * Start the cron job — runs every hour at :00.
  */
 export function startBrokerSessionReminderCron() {
-  cron.schedule("0 * * * *", async () => {
+  cron.schedule("3 * * * *", async () => {
     try {
       await sendBrokerSessionReminders();
     } catch (err) {

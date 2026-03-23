@@ -1,0 +1,18 @@
+{
+  "query": "SHOW COLUMNS FROM tenant_settings LIKE 'settings';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW COLUMNS FROM tenant_settings LIKE 'settings';",
+  "rows": [
+    {
+      "Field": "settings",
+      "Type": "json",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nsettings\tjson\tYES\t\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1539
+}

@@ -233,7 +233,7 @@ export async function runBorrowerMaturityNotices(): Promise<void> {
  */
 export function startPendingDealsDigestCron(): void {
   // Run every hour Mon–Fri to check which tenants are due for their digest
-  cron.schedule("0 0 * * * 1-5", async () => {
+  cron.schedule("0 11 * * * 1-5", async () => {
     const hour = new Date().getHours();
     console.log(`[PendingDealsDigest] Hourly check at hour ${hour}`);
     try {

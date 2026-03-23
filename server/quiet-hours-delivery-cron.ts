@@ -102,7 +102,7 @@ export async function releaseExpiredSnoozes(): Promise<{ released: number }> {
 export function startQuietHoursDeliveryCron(): void {
   // 6-field cron: seconds minutes hours day-of-month month day-of-week
   // "0 0,15,30,45 * * * *" = at :00, :15, :30, :45 of every hour
-  cron.schedule("0 0,15,30,45 * * * *", async () => {
+  cron.schedule("0 1,16,31,46 * * * *", async () => {
     try {
       await releaseExpiredSnoozes();
     } catch (err: unknown) {

@@ -128,7 +128,7 @@ async function runIntakeFormExportCron(now: Date = new Date()): Promise<void> {
 // ── Cron entry point ──────────────────────────────────────────────────────────
 export function startIntakeFormExportCron(): void {
   // Run hourly: "0 0 * * * *" (seconds=0, minutes=0, every hour)
-  cron.schedule("0 0 * * * *", async () => {
+  cron.schedule("0 7 * * * *", async () => {
     console.log(`[IntakeFormExportCron] Starting run at ${new Date().toISOString()}`);
     try {
       await runIntakeFormExportCron();

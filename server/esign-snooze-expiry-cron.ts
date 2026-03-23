@@ -28,7 +28,7 @@ type ExpiredEnvelope = {
 
 export function startSnoozeExpiryCron() {
   // Run at the top of every hour
-  cron.schedule("0 * * * *", async () => {
+  cron.schedule("6 * * * *", async () => {
     try {
       const db = await getDb();
       if (!db) return;

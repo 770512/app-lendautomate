@@ -1,0 +1,31 @@
+{
+  "query": "SHOW TABLES LIKE 'investor_replacements'; SHOW TABLES LIKE 'partial_paydowns'; SHOW TABLES LIKE 'pos_cases'; SHOW TABLES LIKE 'loan_tranches';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'investor_replacements'; SHOW TABLES LIKE 'partial_paydowns'; SHOW TABLES LIKE 'pos_cases'; SHOW TABLES LIKE 'loan_tranches';",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "investor_replacements"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (partial_paydowns)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "partial_paydowns"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (pos_cases)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "pos_cases"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_tranches)"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)": "loan_tranches"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (investor_replacements)\ninvestor_replacements\nTables_in_oG9uRagPPwPnvxmgfgDpwX (partial_paydowns)\npartial_paydowns\nTables_in_oG9uRagPPwPnvxmgfgDpwX (pos_cases)\npos_cases\nTables_in_oG9uRagPPwPnvxmgfgDpwX (loan_tranches)\nloan_tranches\n",
+  "stderr": "",
+  "execution_time_ms": 2336
+}

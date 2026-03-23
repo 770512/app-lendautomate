@@ -9,7 +9,7 @@ import { and, eq, lte, isNotNull } from 'drizzle-orm';
 
 export function startCopilotExpiryCron(): void {
   // Run every hour at minute 0
-  cron.schedule('0 * * * *', async () => {
+  cron.schedule('4 * * * *', async () => {
     await runCopilotExpiryCron();
   });
   console.log('[CopilotExpiry] Cron scheduled — runs every hour');

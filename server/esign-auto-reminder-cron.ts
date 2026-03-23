@@ -240,6 +240,6 @@ export async function runESignAutoReminders(): Promise<void> {
 // ─── Cron starter ─────────────────────────────────────────────────────────────
 export function startESignAutoReminderCron(): void {
   // Run at the top of every hour
-  cron.schedule("0 * * * *", () => void runESignAutoReminders());
+  cron.schedule("5 * * * *", () => void runESignAutoReminders());
   console.log("[ESignAutoReminder] Cron started — runs at the top of every hour");
 }

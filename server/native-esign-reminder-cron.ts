@@ -242,7 +242,7 @@ export async function runNativeEsignReminders(nowOverride?: Date): Promise<{
 
 export function startNativeEsignReminderCron() {
   // Run every hour at :00 — the runner itself filters by tenant's configured hour
-  cron.schedule("0 * * * *", async () => {
+  cron.schedule("10 * * * *", async () => {
     console.log("[NativeEsignReminderCron] Hourly tick — checking eligible tenants...");
     try {
       await runNativeEsignReminders();

@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
 import {
   InsertUser,
   auditLog,
@@ -31,14 +32,33 @@ import {
 import { ENV } from "./_core/env";
 
 let _db: ReturnType<typeof drizzle> | null = null;
+let _pool: mysql.Pool | null = null;
 
+/**
+ * Returns a Drizzle ORM instance backed by a properly configured mysql2 connection pool.
+ * The pool uses:
+ *  - enableKeepAlive + keepAliveInitialDelay to prevent ECONNRESET on idle connections
+ *  - connectionLimit=20 to avoid exhausting TiDB serverless connection quota
+ *  - connectTimeout=30s to handle slow cold-starts
+ *  - waitForConnections=true so bursts (e.g. hourly crons) queue rather than error
+ */
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      _pool = mysql.createPool({
+        uri: process.env.DATABASE_URL,
+        connectionLimit: 20,
+        waitForConnections: true,
+        queueLimit: 0,
+        enableKeepAlive: true,
+        keepAliveInitialDelay: 10000, // 10 s — ping idle connections before they time out
+        connectTimeout: 30000,        // 30 s — allow for TiDB cold-start
+      });
+      _db = drizzle(_pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
+      _pool = null;
     }
   }
   return _db;

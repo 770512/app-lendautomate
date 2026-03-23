@@ -192,7 +192,7 @@ export async function sendWeeklyAuditLogExport(): Promise<void> {
  * Cron expression: 0 0 * * * *  (every hour on the hour)
  */
 export function startAuditLogExportCron(): void {
-  cron.schedule("0 0 * * * *", async () => {
+  cron.schedule("0 2 * * * *", async () => {
     console.log(`[AuditLogExportCron] Hourly check at ${new Date().toISOString()}`);
     try {
       await runAuditLogExportCheck();
