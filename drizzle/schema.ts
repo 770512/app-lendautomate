@@ -5397,3 +5397,24 @@ export type InsertTranchePayment = typeof tranchePayments.$inferInsert;
 
 // ─── Escalation columns added for Feature B ────────────────────────────────
 // NOTE: Applied via migration 0005 — see drizzle/0005_escalation_columns.sql
+
+// ── POS Audit Log ─────────────────────────────────────────────────────────────
+export const posAuditLog = mysqlTable("pos_audit_log", {
+  id:                bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  tenantId:          int("tenantId").notNull(),
+  caseId:            bigint("caseId", { mode: "number" }).notNull(),
+  action:            varchar("action", { length: 40 }).notNull(),
+  fromStage:         varchar("fromStage", { length: 60 }),
+  toStage:           varchar("toStage", { length: 60 }),
+  actorId:           int("actorId").notNull(),
+  actorName:         varchar("actorName", { length: 200 }),
+  actorRole:         varchar("actorRole", { length: 20 }).notNull().default("admin"),
+  documentGenerated: varchar("documentGenerated", { length: 100 }),
+  documentUrl:       text("documentUrl"),
+  notes:             text("notes"),
+  occurredAt:        bigint("occurredAt", { mode: "number" }).notNull(),
+  createdAt:         bigint("createdAt", { mode: "number" }).notNull(),
+}, (t) => ({
+  idxTenantCase:  index("idx_pal_tenantCase").on(t.tenantId, t.caseId),
+  idxOccurredAt:  index("idx_pal_occurredAt").on(t.occurredAt),
+}));

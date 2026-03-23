@@ -11,6 +11,12 @@ import {
   users,
 } from "../../drizzle/schema";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
+import {
+  runEscalationDryRun,
+  buildDryRunReport,
+  summarizeDryRun,
+  type DryRunCaseInput,
+} from "../services/escalationDryRunService";
 
 // ─── Strategies ───────────────────────────────────────────────────────────────
 
@@ -474,10 +480,89 @@ const ptpRouter = router({
   }),
 });
 
-// ─── Root collections router ──────────────────────────────────────────────────
+//// ─── Escalation Dry-Run ──────────────────────────────────────────────────────
+const escalationRouter = router({
+  preview: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
 
+      // Fetch all active collection cases with their strategy escalation config
+      const rows = await db
+        .select({
+          caseId: collectionCases.id,
+          loanId: collectionCases.loanId,
+          currentStage: collectionCases.currentStage,
+          currentDpd: collectionCases.currentDpd,
+          strategyId: collectionCases.strategyId,
+          lastEscalatedAt: collectionCases.lastEscalatedAt,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          strategyName: collectionStrategies.name,
+          posEscalationEnabled: collectionStrategies.posEscalationEnabled,
+          posEscalationDpdThreshold: collectionStrategies.posEscalationDpdThreshold,
+        })
+        .from(collectionCases)
+        .leftJoin(loans, eq(collectionCases.loanId, loans.id))
+        .leftJoin(collectionStrategies, eq(collectionCases.strategyId, collectionStrategies.id))
+        .where(
+          and(
+            eq(collectionCases.tenantId, tenantId),
+            sql`${collectionCases.status} NOT IN ('resolved', 'closed')`
+          )
+        );
+
+      // Check which loans already have an open POS case
+      const loanIds = rows.map(r => r.loanId).filter(Boolean) as number[];
+      let openPosLoanIds = new Set<number>();
+      if (loanIds.length > 0) {
+        try {
+          const { posCases } = await import("../../drizzle/schema");
+          const openCases = await db
+            .select({ loanId: posCases.loanId })
+            .from(posCases)
+            .where(
+              and(
+                eq(posCases.tenantId, tenantId),
+                sql`${posCases.stage} NOT IN ('redeemed', 'sold', 'dismissed')`,
+                inArray(posCases.loanId, loanIds)
+              )
+            );
+          openPosLoanIds = new Set(openCases.map(c => c.loanId));
+        } catch {
+          // posCases table may not exist in older schemas — safe to ignore
+        }
+      }
+
+      const dryRunInputs: DryRunCaseInput[] = rows.map(r => ({
+        caseId: r.caseId,
+        loanId: r.loanId ?? 0,
+        loanNumber: r.loanNumber ?? `LN-${r.loanId}`,
+        borrowerName: `${r.borrowerFirstName ?? ""} ${r.borrowerLastName ?? ""}`.trim() || "Unknown",
+        currentDpd: r.currentDpd ?? 0,
+        currentStage: r.currentStage ?? "unknown",
+        strategyId: r.strategyId ?? 0,
+        strategyName: r.strategyName ?? "Unknown Strategy",
+        posEscalationEnabled: r.posEscalationEnabled ?? false,
+        posEscalationDpdThreshold: r.posEscalationDpdThreshold ?? null,
+        lastEscalatedAt: r.lastEscalatedAt ? new Date(r.lastEscalatedAt) : null,
+        posAlreadyOpen: openPosLoanIds.has(r.loanId ?? 0),
+      }));
+
+      const results = runEscalationDryRun(dryRunInputs);
+      const report = buildDryRunReport(results);
+      const summary = summarizeDryRun(results);
+
+      return { report, summary };
+    }),
+});
+
+// ─── Root collections router ──────────────────────────────────────────────────
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
   ptp: ptpRouter,
+  escalation: escalationRouter,
 });

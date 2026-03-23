@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `pos_audit_log` (\n  `id` bigint NOT NULL AUTO_INCREMENT,\n  `tenantId` int NOT NULL,\n  `caseId` bigint NOT NULL,\n  `action` varchar(40) NOT NULL,\n  `fromStage` varchar(60) DEFAULT NULL,\n  `toStage` varchar(60) DEFAULT NULL,\n  `actorId` int NOT NULL,\n  `actorName` varchar(200) DEFAULT NULL,\n  `actorRole` varchar(20) NOT NULL DEFAULT 'admin',\n  `documentGenerated` varchar(100) DEFAULT NULL,\n  `documentUrl` text DEFAULT NULL,\n  `notes` text DEFAULT NULL,\n  `occurredAt` bigint NOT NULL,\n  `createdAt` bigint NOT NULL,\n  PRIMARY KEY (`id`),\n  KEY `idx_pal_tenantCase` (`tenantId`, `caseId`),\n  KEY `idx_pal_occurredAt` (`occurredAt`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE IF NOT EXISTS `pos_audit_log` (\n  `id` bigint NOT NULL AUTO_INCREMENT,\n  `tenantId` int NOT NULL,\n  `caseId` bigint NOT NULL,\n  `action` varchar(40) NOT NULL,\n  `fromStage` varchar(60) DEFAULT NULL,\n  `toStage` varchar(60) DEFAULT NULL,\n  `actorId` int NOT NULL,\n  `actorName` varchar(200) DEFAULT NULL,\n  `actorRole` varchar(20) NOT NULL DEFAULT 'admin',\n  `documentGenerated` varchar(100) DEFAULT NULL,\n  `documentUrl` text DEFAULT NULL,\n  `notes` text DEFAULT NULL,\n  `occurredAt` bigint NOT NULL,\n  `createdAt` bigint NOT NULL,\n  PRIMARY KEY (`id`),\n  KEY `idx_pal_tenantCase` (`tenantId`, `caseId`),\n  KEY `idx_pal_occurredAt` (`occurredAt`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1708
+}

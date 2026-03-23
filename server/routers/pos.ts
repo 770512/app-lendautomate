@@ -11,6 +11,7 @@ import {
   posCases,
   posMilestones,
   posDocuments,
+  posAuditLog,
   loans,
   tenants,
   docTemplates,
@@ -362,6 +363,28 @@ export const posRouter = router({
         }
       }
 
+      // ── Write audit entry for case creation ─────────────────────────────
+      try {
+        const now = Date.now();
+        await db.insert(posAuditLog).values({
+          tenantId,
+          caseId,
+          action: "case_created",
+          fromStage: null,
+          toStage: "notice_of_default",
+          actorId: ctx.user.id,
+          actorName: ctx.user.name ?? null,
+          actorRole: (ctx.user.role as string) ?? "admin",
+          documentGenerated: null,
+          documentUrl: null,
+          notes: input.notes ?? null,
+          occurredAt: now,
+          createdAt: now,
+        });
+      } catch (err) {
+        console.error(`[POS Audit] Failed to write case_created entry:`, err);
+      }
+
       return { id: caseId };
     }),
 
@@ -435,6 +458,28 @@ export const posRouter = router({
         await autoGeneratePosDocuments(db, posCase, input.targetStage, tenantId, ctx.user.id);
       } catch (err) {
         console.error(`[POS] Auto-doc generation failed for case ${posCase.id} → ${input.targetStage}:`, err);
+      }
+
+      // ── Write audit entry for stage advance ─────────────────────────────
+      try {
+        const now = Date.now();
+        await db.insert(posAuditLog).values({
+          tenantId,
+          caseId: input.id,
+          action: "stage_advance",
+          fromStage: posCase.stage ?? null,
+          toStage: input.targetStage,
+          actorId: ctx.user.id,
+          actorName: ctx.user.name ?? null,
+          actorRole: (ctx.user.role as string) ?? "admin",
+          documentGenerated: null,
+          documentUrl: null,
+          notes: input.notes ?? null,
+          occurredAt: now,
+          createdAt: now,
+        });
+      } catch (err) {
+        console.error(`[POS Audit] Failed to write stage_advance entry:`, err);
       }
 
       return { success: true, stage: input.targetStage };
@@ -543,4 +588,52 @@ export const posRouter = router({
 
     return { total, active, sold, redeemed, totalRecovered };
   }),
+
+  // ── List audit log for a POS case ───────────────────────────────────────
+  listAuditLog: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int().positive(),
+      limit: z.number().min(1).max(200).default(100),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const rows = await db
+        .select()
+        .from(posAuditLog)
+        .where(and(eq(posAuditLog.caseId, input.caseId), eq(posAuditLog.tenantId, tenantId)))
+        .orderBy(desc(posAuditLog.occurredAt))
+        .limit(input.limit);
+      return rows;
+    }),
+
+  // ── Add a manual note to the audit log ───────────────────────────────────
+  addAuditNote: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int().positive(),
+      notes: z.string().min(1).max(2000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const now = Date.now();
+      const [result] = await db.insert(posAuditLog).values({
+        tenantId,
+        caseId: input.caseId,
+        action: "note_added",
+        fromStage: null,
+        toStage: null,
+        actorId: ctx.user.id,
+        actorName: ctx.user.name ?? null,
+        actorRole: (ctx.user.role as string) ?? "admin",
+        documentGenerated: null,
+        documentUrl: null,
+        notes: input.notes,
+        occurredAt: now,
+        createdAt: now,
+      });
+      return { id: (result as any).insertId };
+    }),
 });

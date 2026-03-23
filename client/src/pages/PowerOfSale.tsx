@@ -19,7 +19,7 @@ import {
 import {
   Gavel, Plus, ChevronRight, AlertTriangle, CheckCircle2,
   Clock, ArrowRight, DollarSign, Scale, FileText, Building2,
-  RefreshCw, ExternalLink,
+  RefreshCw, ExternalLink, History, MessageSquare, Send,
 } from "lucide-react";
 
 // ─── Stage Config ─────────────────────────────────────────────────────────────
@@ -417,6 +417,12 @@ function CaseDetailDialog({
   const { data, isLoading, refetch } = trpc.pos.get.useQuery({ id });
   const [showAdvance, setShowAdvance] = useState(false);
   const [showMilestone, setShowMilestone] = useState(false);
+  const [noteText, setNoteText] = useState("");
+  const { data: auditLog, refetch: refetchAudit } = trpc.pos.listAuditLog.useQuery({ caseId: id });
+  const addNote = trpc.pos.addAuditNote.useMutation({
+    onSuccess: () => { setNoteText(""); refetchAudit(); toast.success("Note added"); },
+    onError: (e) => toast.error(e.message),
+  });
   const regenerate = trpc.pos.regenerateDocument.useMutation({
     onSuccess: () => { toast.success("Document regenerated"); refetch(); },
     onError: (e) => toast.error(e.message),
@@ -535,6 +541,91 @@ function CaseDetailDialog({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground text-center py-3">No documents yet. Advance the stage to auto-generate.</p>
+            )}
+          </div>
+
+          {/* Audit Timeline */}
+          <div>
+            <p className="text-sm font-medium flex items-center gap-1.5 mb-2">
+              <History className="w-4 h-4 text-violet-600" />
+              Audit Timeline ({auditLog?.length ?? 0})
+            </p>
+            {/* Add note */}
+            <div className="flex gap-2 mb-3">
+              <input
+                className="flex-1 text-sm border rounded-md px-3 py-1.5 bg-background"
+                placeholder="Add a compliance note…"
+                value={noteText}
+                onChange={e => setNoteText(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter" && noteText.trim()) addNote.mutate({ caseId: id, notes: noteText.trim() }); }}
+              />
+              <Button
+                size="sm" variant="outline"
+                disabled={!noteText.trim() || addNote.isPending}
+                onClick={() => addNote.mutate({ caseId: id, notes: noteText.trim() })}
+                className="gap-1 text-xs"
+              >
+                <Send className="w-3 h-3" /> Add
+              </Button>
+            </div>
+            {auditLog && auditLog.length > 0 ? (
+              <div className="relative">
+                <div className="absolute left-3.5 top-0 bottom-0 w-px bg-border" />
+                <div className="space-y-3">
+                  {auditLog.map((entry, idx) => {
+                    const actionColors: Record<string, string> = {
+                      case_created: "bg-green-100 text-green-700",
+                      stage_advance: "bg-blue-100 text-blue-700",
+                      document_generated: "bg-purple-100 text-purple-700",
+                      note_added: "bg-gray-100 text-gray-700",
+                      case_closed: "bg-red-100 text-red-700",
+                      case_reopened: "bg-amber-100 text-amber-700",
+                    };
+                    const actionLabels: Record<string, string> = {
+                      case_created: "Case Created",
+                      stage_advance: "Stage Advanced",
+                      document_generated: "Document Generated",
+                      note_added: "Note Added",
+                      case_closed: "Case Closed",
+                      case_reopened: "Case Reopened",
+                    };
+                    return (
+                      <div key={idx} className="flex gap-3 pl-8 relative">
+                        <div className="absolute left-2 top-1.5 w-3 h-3 rounded-full border-2 border-background bg-border" />
+                        <div className="flex-1 bg-muted/30 rounded-lg p-2.5">
+                          <div className="flex items-start justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${actionColors[entry.action] ?? "bg-gray-100 text-gray-700"}`}>
+                                {actionLabels[entry.action] ?? entry.action}
+                              </span>
+                              {entry.fromStage && entry.toStage && (
+                                <span className="text-xs text-muted-foreground">
+                                  {entry.fromStage.replace(/_/g, " ")} → {entry.toStage.replace(/_/g, " ")}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-muted-foreground whitespace-nowrap">
+                              {new Date(entry.occurredAt).toLocaleString()}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            by <span className="font-medium">{entry.actorName ?? "System"}</span>
+                            {" "}<span className="capitalize opacity-60">({entry.actorRole})</span>
+                          </p>
+                          {entry.notes && (
+                            <p className="text-xs mt-1 text-foreground/80 flex items-start gap-1">
+                              <MessageSquare className="w-3 h-3 mt-0.5 shrink-0" />
+                              {entry.notes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-3">No audit entries yet.</p>
             )}
           </div>
 

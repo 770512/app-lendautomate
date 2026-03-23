@@ -21,6 +21,12 @@ import {
   summarizeTranches,
   type TrancheDef,
 } from "../services/trancheService";
+import {
+  buildInvestorReceipt,
+  groupPaymentsByInvestor,
+  type InvestorPaymentShare,
+} from "../services/trancheNotificationService";
+import { sendEmail } from "../_core/email";
 
 const PAYMENT_TYPE_VALUES = ["interest_only", "amortizing", "bullet"] as const;
 
@@ -280,6 +286,61 @@ export const tranchesRouter = router({
           notes: input.notes ?? null,
         });
         insertedIds.push((result as any).insertId);
+      }
+
+      // ── Dispatch waterfall email receipts to each investor ─────────────────────
+      try {
+        // Fetch investor details for all tranches in this loan
+        const investorRows = await db
+          .select()
+          .from(trancheInvestors)
+          .where(and(eq(trancheInvestors.loanId, input.loanId), eq(trancheInvestors.tenantId, tenantId)));
+
+        // Fetch loan details for loan number
+        const [loanRow] = await db.select().from(loans).where(eq(loans.id, input.loanId));
+        const loanNumber = (loanRow as any)?.loanNumber ?? `LN-${input.loanId}`;
+
+        // Build shares for each investor-tranche combination
+        const shares: InvestorPaymentShare[] = [];
+        for (let i = 0; i < tranches.length; i++) {
+          const tranche = tranches[i];
+          const dist = waterfall.distributions[i];
+          if (!dist || dist.amount === 0) continue;
+
+          const investors = investorRows.filter(inv => inv.trancheId === tranche.id);
+          const totalFunded = investors.reduce((s, inv) => s + parseFloat(String(inv.fundedAmount ?? "0")), 0);
+
+          for (const inv of investors) {
+            if (!inv.investorEmail) continue;
+            const funded = parseFloat(String(inv.fundedAmount ?? "0"));
+            const ratio = totalFunded > 0 ? funded / totalFunded : 0;
+            shares.push({
+              investorId: inv.investorId ?? inv.id,
+              investorName: inv.investorName ?? "Investor",
+              investorEmail: inv.investorEmail,
+              trancheId: tranche.id,
+              trancheName: tranche.trancheLabel,
+              loanId: input.loanId,
+              loanNumber,
+              fundedAmount: funded,
+              principalShare: 0, // interest_only tranche
+              interestShare: dist.amount * ratio,
+              totalShare: dist.amount * ratio,
+              paymentDate: input.paymentDate,
+              tenantName: ctx.user.tenantName ?? "Your Lender",
+            });
+          }
+        }
+
+        const groups = groupPaymentsByInvestor(shares);
+        for (const [, investorShares] of groups) {
+          for (const share of investorShares) {
+            const receipt = buildInvestorReceipt(share);
+            void sendEmail({ to: receipt.to, subject: receipt.subject, html: receipt.html });
+          }
+        }
+      } catch (err) {
+        console.error(`[Tranches] Failed to send payment notifications:`, err);
       }
 
       return { ids: insertedIds, waterfall };

@@ -24,7 +24,7 @@ import {
 import {
   AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
-  TrendingDown, Users, Calendar,
+  TrendingDown, Users, Calendar, Eye, ShieldAlert,
 } from "lucide-react"
 import { Switch } from '@/components/ui/switch';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -637,6 +637,10 @@ export default function Collections() {
     () => new Set(sharedData?.loanIds ?? []),
     [sharedData]
   );
+  const [showDryRun, setShowDryRun] = useState(false);
+  const { data: dryRunData, isLoading: dryRunLoading, refetch: refetchDryRun } =
+    trpc.collections.escalation.preview.useQuery(undefined, { enabled: showDryRun });
+
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -645,10 +649,99 @@ export default function Collections() {
           <h1 className="text-2xl font-bold">Collections</h1>
           <p className="text-muted-foreground text-sm">Manage delinquent loans, collection strategies, and promises to pay.</p>
         </div>
-        <Button onClick={() => setShowOpenCase(true)}>
-          <Plus className="w-4 h-4 mr-2" /> Open Case
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => { setShowDryRun(true); refetchDryRun(); }}>
+            <Eye className="w-4 h-4 mr-2" /> Preview Escalations
+          </Button>
+          <Button onClick={() => setShowOpenCase(true)}>
+            <Plus className="w-4 h-4 mr-2" /> Open Case
+          </Button>
+        </div>
       </div>
+
+      {/* Escalation Dry-Run Dialog */}
+      <Dialog open={showDryRun} onOpenChange={setShowDryRun}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-amber-500" />
+              Escalation Preview (Dry-Run)
+            </DialogTitle>
+          </DialogHeader>
+          {dryRunLoading ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">Evaluating active cases…</div>
+          ) : dryRunData ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-3">
+                <Card><CardContent className="pt-4 text-center">
+                  <div className="text-2xl font-bold text-red-600">{dryRunData.summary.escalationCount}</div>
+                  <div className="text-xs text-muted-foreground mt-1">Would Escalate to POS</div>
+                </CardContent></Card>
+                <Card><CardContent className="pt-4 text-center">
+                  <div className="text-2xl font-bold text-green-600">{dryRunData.summary.safeCount}</div>
+                  <div className="text-xs text-muted-foreground mt-1">Safe (Below Threshold)</div>
+                </CardContent></Card>
+                <Card><CardContent className="pt-4 text-center">
+                  <div className="text-2xl font-bold">{dryRunData.summary.averageDpd.toFixed(0)}</div>
+                  <div className="text-xs text-muted-foreground mt-1">Average DPD</div>
+                </CardContent></Card>
+              </div>
+              <div className="border rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Loan</TableHead>
+                      <TableHead>Borrower</TableHead>
+                      <TableHead className="text-right">DPD</TableHead>
+                      <TableHead>Strategy</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Reason</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {dryRunData.report.cases.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                          No active collection cases found.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      [...dryRunData.report.cases]
+                        .sort((a: any, b: any) => (b.wouldEscalate ? 1 : 0) - (a.wouldEscalate ? 1 : 0))
+                        .map((c: any) => (
+                          <TableRow key={c.caseId}>
+                            <TableCell className="font-mono text-xs">{c.loanNumber}</TableCell>
+                            <TableCell>{c.borrowerName}</TableCell>
+                            <TableCell className="text-right font-medium">
+                              <span className={c.currentDpd >= 90 ? "text-red-600" : c.currentDpd >= 60 ? "text-amber-600" : ""}>
+                                {c.currentDpd}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-xs">{c.strategyName}</TableCell>
+                            <TableCell>
+                              {c.wouldEscalate
+                                ? <Badge variant="destructive" className="text-xs">Would Escalate</Badge>
+                                : <Badge variant="secondary" className="text-xs">Safe</Badge>}
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground max-w-[200px] truncate" title={c.reason}>
+                              {c.reason}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Read-only preview. No POS cases will be opened until the daily collections cron runs with the escalation rule enabled.
+              </p>
+            </div>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDryRun(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
