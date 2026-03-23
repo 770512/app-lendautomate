@@ -1377,6 +1377,8 @@ import { documentAnnotationRouter } from "./routers/documentAnnotation";
 import { investorReplacementsRouter } from "./routers/investorReplacements";
 // Feature 5: Partial Paydown with Automated Distribution
 import { partialPaydownsRouter } from "./routers/partialPaydowns";
+// Feature 6: Power of Sale / Foreclosure Module
+import { posRouter } from "./routers/pos";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1442,6 +1444,7 @@ export const appRouter = router({
   nsf: nsfRouter,
   investorReplacements: investorReplacementsRouter,
   partialPaydowns: partialPaydownsRouter,
+  pos: posRouter,
   auditLog: auditLogRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,

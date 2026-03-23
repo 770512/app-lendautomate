@@ -5226,3 +5226,85 @@ export const partialPaydownDistributions = mysqlTable("partial_paydown_distribut
 ]);
 export type PartialPaydownDistribution = typeof partialPaydownDistributions.$inferSelect;
 export type InsertPartialPaydownDistribution = typeof partialPaydownDistributions.$inferInsert;
+
+// ─── Feature 6: Power of Sale / Foreclosure Module ───────────────────────────
+
+/**
+ * Tracks the full lifecycle of a Power of Sale or Foreclosure action on a loan.
+ * Supports both Canadian (Power of Sale) and US (Foreclosure) jurisdictions.
+ */
+export const posCases = mysqlTable("pos_cases", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  caseType: varchar("caseType", { length: 30 }).notNull().default("power_of_sale"), // power_of_sale | foreclosure | deed_in_lieu
+  stage: varchar("stage", { length: 50 }).notNull().default("notice_of_default"), // notice_of_default | demand_letter | legal_filing | court_proceedings | sale_scheduled | sold | redeemed | dismissed
+  jurisdiction: varchar("jurisdiction", { length: 10 }).notNull().default("CA"), // CA | US
+  province: varchar("province", { length: 50 }), // Ontario, BC, etc.
+  state: varchar("state", { length: 50 }), // US state
+  assignedLawyerName: varchar("assignedLawyerName", { length: 255 }),
+  assignedLawyerEmail: varchar("assignedLawyerEmail", { length: 320 }),
+  assignedLawyerPhone: varchar("assignedLawyerPhone", { length: 30 }),
+  lawFirm: varchar("lawFirm", { length: 255 }),
+  noticeOfDefaultDate: date("noticeOfDefaultDate"),
+  redemptionPeriodDays: int("redemptionPeriodDays").default(35), // Ontario default 35 days
+  redemptionDeadline: date("redemptionDeadline"),
+  saleDate: date("saleDate"),
+  salePrice: decimal("salePrice", { precision: 15, scale: 2 }),
+  estimatedRecovery: decimal("estimatedRecovery", { precision: 15, scale: 2 }),
+  totalOutstanding: decimal("totalOutstanding", { precision: 15, scale: 2 }),
+  legalCosts: decimal("legalCosts", { precision: 15, scale: 2 }).default("0.00"),
+  netRecovery: decimal("netRecovery", { precision: 15, scale: 2 }),
+  outcome: varchar("outcome", { length: 30 }), // sold | redeemed | dismissed | in_progress
+  notes: text("notes"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_pos_tenantId").on(t.tenantId),
+  index("idx_pos_loanId").on(t.loanId),
+  index("idx_pos_stage").on(t.stage),
+]);
+export type PosCase = typeof posCases.$inferSelect;
+export type InsertPosCase = typeof posCases.$inferInsert;
+
+/**
+ * Milestone / event log for a POS/Foreclosure case.
+ * Each stage transition or key event is recorded here.
+ */
+export const posMilestones = mysqlTable("pos_milestones", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  caseId: int("caseId").notNull().references(() => posCases.id),
+  milestone: varchar("milestone", { length: 100 }).notNull(), // e.g. "Notice of Default Issued", "Redemption Period Expired"
+  completedDate: date("completedDate").notNull(),
+  completedBy: int("completedBy").references(() => users.id),
+  notes: text("notes"),
+  documentUrl: text("documentUrl"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_posm_caseId").on(t.caseId),
+  index("idx_posm_tenantId").on(t.tenantId),
+]);
+export type PosMilestone = typeof posMilestones.$inferSelect;
+export type InsertPosMilestone = typeof posMilestones.$inferInsert;
+
+/**
+ * Documents attached to a POS/Foreclosure case.
+ */
+export const posDocuments = mysqlTable("pos_documents", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  caseId: int("caseId").notNull().references(() => posCases.id),
+  docType: varchar("docType", { length: 50 }).notNull(), // notice_of_default | demand_letter | court_filing | sale_notice | other
+  fileName: varchar("fileName", { length: 255 }).notNull(),
+  fileUrl: text("fileUrl").notNull(),
+  fileKey: varchar("fileKey", { length: 500 }),
+  uploadedBy: int("uploadedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_posd_caseId").on(t.caseId),
+  index("idx_posd_tenantId").on(t.tenantId),
+]);
+export type PosDocument = typeof posDocuments.$inferSelect;
+export type InsertPosDocument = typeof posDocuments.$inferInsert;

@@ -78,6 +78,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Loan Modifications", href: "/loans/modifications", icon: FileText, productKey: "loans" },
       { label: "Collections", href: "/collections", icon: Gavel, productKey: "collections" },
       { label: "Investor Replacements", href: "/investor-replacements", icon: ArrowRightLeft, productKey: "investors" },
+      { label: "Power of Sale", href: "/power-of-sale", icon: Gavel, productKey: "collections" },
       { label: "Documents", href: "/documents", icon: FolderOpen, productKey: "documents" },
     ],
   },

@@ -1,0 +1,707 @@
+import { useState, useMemo } from "react";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  Gavel, Plus, ChevronRight, AlertTriangle, CheckCircle2,
+  Clock, ArrowRight, DollarSign, Scale, FileText, Building2,
+} from "lucide-react";
+
+// ─── Stage Config ─────────────────────────────────────────────────────────────
+
+const STAGE_CONFIG: Record<string, { label: string; color: string }> = {
+  notice_of_default: { label: "Notice of Default", color: "bg-yellow-100 text-yellow-800" },
+  demand_letter: { label: "Demand Letter", color: "bg-orange-100 text-orange-800" },
+  legal_filing: { label: "Legal Filing", color: "bg-blue-100 text-blue-800" },
+  court_proceedings: { label: "Court Proceedings", color: "bg-purple-100 text-purple-800" },
+  sale_scheduled: { label: "Sale Scheduled", color: "bg-red-100 text-red-800" },
+  sold: { label: "Sold", color: "bg-gray-100 text-gray-700" },
+  redeemed: { label: "Redeemed", color: "bg-green-100 text-green-800" },
+  dismissed: { label: "Dismissed", color: "bg-gray-100 text-gray-600" },
+};
+
+const STAGE_PROGRESSION = [
+  "notice_of_default",
+  "demand_letter",
+  "legal_filing",
+  "court_proceedings",
+  "sale_scheduled",
+  "sold",
+];
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
+export default function PowerOfSalePage() {
+  const [showCreate, setShowCreate] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [stageFilter, setStageFilter] = useState<string>("all");
+
+  const { data: summary } = trpc.pos.summary.useQuery();
+  const { data: cases = [], isLoading, refetch } = trpc.pos.list.useQuery({
+    stage: stageFilter !== "all" ? (stageFilter as never) : undefined,
+  });
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <Gavel className="w-5 h-5 text-primary" />
+            Power of Sale / Foreclosure
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Manage enforcement actions across your loan portfolio
+          </p>
+        </div>
+        <Button onClick={() => setShowCreate(true)} className="gap-2">
+          <Plus className="w-4 h-4" /> Open Case
+        </Button>
+      </div>
+
+      {/* Summary Stats */}
+      {summary && (
+        <div className="grid grid-cols-5 gap-3">
+          <Card className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Total Cases</p>
+            <p className="text-2xl font-bold mt-0.5">{summary.total}</p>
+          </Card>
+          <Card className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Active</p>
+            <p className="text-2xl font-bold mt-0.5 text-orange-600">{summary.active}</p>
+          </Card>
+          <Card className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Sold</p>
+            <p className="text-2xl font-bold mt-0.5 text-gray-700">{summary.sold}</p>
+          </Card>
+          <Card className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Redeemed</p>
+            <p className="text-2xl font-bold mt-0.5 text-green-600">{summary.redeemed}</p>
+          </Card>
+          <Card className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Total Recovered</p>
+            <p className="text-lg font-bold mt-0.5 text-blue-600">
+              ${summary.totalRecovered.toLocaleString("en-US", { minimumFractionDigits: 0 })}
+            </p>
+          </Card>
+        </div>
+      )}
+
+      {/* Filter */}
+      <div className="flex items-center gap-3">
+        <Label className="text-sm">Filter by Stage:</Label>
+        <Select value={stageFilter} onValueChange={setStageFilter}>
+          <SelectTrigger className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Stages</SelectItem>
+            {Object.entries(STAGE_CONFIG).map(([key, cfg]) => (
+              <SelectItem key={key} value={key}>{cfg.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Cases Table */}
+      {isLoading && <p className="text-sm text-muted-foreground text-center py-8">Loading…</p>}
+      {!isLoading && cases.length === 0 && (
+        <div className="text-center py-12 border rounded-lg text-muted-foreground">
+          <Gavel className="w-10 h-10 mx-auto mb-3 opacity-30" />
+          <p className="font-medium">No enforcement cases found</p>
+          <p className="text-sm mt-1">Open a case when a borrower is in default and enforcement is required.</p>
+        </div>
+      )}
+
+      {cases.length > 0 && (
+        <div className="border rounded-lg overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Case ID</TableHead>
+                <TableHead>Loan ID</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Stage</TableHead>
+                <TableHead>Jurisdiction</TableHead>
+                <TableHead>Redemption Deadline</TableHead>
+                <TableHead>Outstanding</TableHead>
+                <TableHead>Law Firm</TableHead>
+                <TableHead></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {cases.map(c => (
+                <TableRow
+                  key={c.id}
+                  className="cursor-pointer hover:bg-muted/50"
+                  onClick={() => setSelectedId(c.id)}
+                >
+                  <TableCell className="font-mono text-xs">POS-{c.id.toString().padStart(4, "0")}</TableCell>
+                  <TableCell className="text-sm">#{c.loanId}</TableCell>
+                  <TableCell className="text-xs capitalize text-muted-foreground">
+                    {c.caseType.replace(/_/g, " ")}
+                  </TableCell>
+                  <TableCell>
+                    <Badge className={`text-xs ${STAGE_CONFIG[c.stage]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                      {STAGE_CONFIG[c.stage]?.label ?? c.stage}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {c.jurisdiction} {c.province ?? c.state ?? ""}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {c.redemptionDeadline ? (
+                      <span className={new Date(c.redemptionDeadline) < new Date() ? "text-red-600 font-medium" : ""}>
+                        {c.redemptionDeadline}
+                      </span>
+                    ) : "—"}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {c.totalOutstanding
+                      ? `$${parseFloat(String(c.totalOutstanding)).toLocaleString("en-US", { minimumFractionDigits: 0 })}`
+                      : "—"}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    {c.lawFirm ?? c.assignedLawyerName ?? "—"}
+                  </TableCell>
+                  <TableCell>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Dialogs */}
+      {showCreate && (
+        <CreateCaseDialog
+          onClose={() => setShowCreate(false)}
+          onSuccess={() => { setShowCreate(false); refetch(); }}
+        />
+      )}
+      {selectedId !== null && (
+        <CaseDetailDialog
+          id={selectedId}
+          onClose={() => setSelectedId(null)}
+          onUpdate={() => refetch()}
+        />
+      )}
+    </div>
+  );
+}
+
+// ─── Create Case Dialog ───────────────────────────────────────────────────────
+
+function CreateCaseDialog({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
+  const [form, setForm] = useState({
+    loanId: "",
+    caseType: "power_of_sale" as "power_of_sale" | "foreclosure" | "deed_in_lieu",
+    jurisdiction: "CA" as "CA" | "US",
+    province: "Ontario",
+    state: "",
+    noticeOfDefaultDate: new Date().toISOString().split("T")[0],
+    redemptionPeriodDays: "35",
+    assignedLawyerName: "",
+    assignedLawyerEmail: "",
+    lawFirm: "",
+    totalOutstanding: "",
+    estimatedRecovery: "",
+    notes: "",
+  });
+
+  const jurisdictionQuery = trpc.pos.getJurisdictionDefaults.useQuery(
+    { jurisdiction: form.jurisdiction, province: form.province || undefined },
+    { enabled: true }
+  );
+
+  // Auto-fill defaults when jurisdiction changes
+  const defaults = jurisdictionQuery.data;
+
+  const create = trpc.pos.create.useMutation({
+    onSuccess: () => { toast.success("POS/Foreclosure case opened"); onSuccess(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleSubmit = () => {
+    if (!form.loanId || isNaN(parseInt(form.loanId))) {
+      toast.error("Enter a valid Loan ID");
+      return;
+    }
+    create.mutate({
+      loanId: parseInt(form.loanId),
+      caseType: form.caseType,
+      jurisdiction: form.jurisdiction,
+      province: form.jurisdiction === "CA" ? form.province : undefined,
+      state: form.jurisdiction === "US" ? form.state : undefined,
+      noticeOfDefaultDate: form.noticeOfDefaultDate || undefined,
+      redemptionPeriodDays: parseInt(form.redemptionPeriodDays) || 35,
+      assignedLawyerName: form.assignedLawyerName || undefined,
+      assignedLawyerEmail: form.assignedLawyerEmail || undefined,
+      lawFirm: form.lawFirm || undefined,
+      totalOutstanding: form.totalOutstanding ? parseFloat(form.totalOutstanding) : undefined,
+      estimatedRecovery: form.estimatedRecovery ? parseFloat(form.estimatedRecovery) : undefined,
+      notes: form.notes || undefined,
+    });
+  };
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Gavel className="w-4 h-4" /> Open Enforcement Case
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label>Loan ID *</Label>
+              <Input
+                type="number"
+                placeholder="123"
+                value={form.loanId}
+                onChange={e => setForm(f => ({ ...f, loanId: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Case Type</Label>
+              <Select value={form.caseType} onValueChange={v => setForm(f => ({ ...f, caseType: v as never }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="power_of_sale">Power of Sale</SelectItem>
+                  <SelectItem value="foreclosure">Foreclosure</SelectItem>
+                  <SelectItem value="deed_in_lieu">Deed in Lieu</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Jurisdiction</Label>
+              <Select value={form.jurisdiction} onValueChange={v => setForm(f => ({ ...f, jurisdiction: v as never }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CA">Canada</SelectItem>
+                  <SelectItem value="US">United States</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {form.jurisdiction === "CA" ? (
+              <div className="space-y-1">
+                <Label>Province</Label>
+                <Select value={form.province} onValueChange={v => setForm(f => ({ ...f, province: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {["Ontario", "British Columbia", "Alberta", "Quebec", "Manitoba", "Saskatchewan", "Nova Scotia", "New Brunswick"].map(p => (
+                      <SelectItem key={p} value={p}>{p}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <Label>State</Label>
+                <Input
+                  placeholder="California"
+                  value={form.state}
+                  onChange={e => setForm(f => ({ ...f, state: e.target.value }))}
+                />
+              </div>
+            )}
+            <div className="space-y-1">
+              <Label>Notice of Default Date</Label>
+              <Input
+                type="date"
+                value={form.noticeOfDefaultDate}
+                onChange={e => setForm(f => ({ ...f, noticeOfDefaultDate: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Redemption Period (days)</Label>
+              <Input
+                type="number"
+                value={form.redemptionPeriodDays}
+                onChange={e => setForm(f => ({ ...f, redemptionPeriodDays: e.target.value }))}
+              />
+              {defaults && (
+                <p className="text-xs text-muted-foreground">
+                  Jurisdiction default: {defaults.redemptionPeriodDays} days
+                </p>
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label>Law Firm</Label>
+              <Input
+                placeholder="Smith & Associates"
+                value={form.lawFirm}
+                onChange={e => setForm(f => ({ ...f, lawFirm: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Assigned Lawyer</Label>
+              <Input
+                placeholder="John Smith"
+                value={form.assignedLawyerName}
+                onChange={e => setForm(f => ({ ...f, assignedLawyerName: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Total Outstanding ($)</Label>
+              <Input
+                type="number"
+                placeholder="450000"
+                value={form.totalOutstanding}
+                onChange={e => setForm(f => ({ ...f, totalOutstanding: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Estimated Recovery ($)</Label>
+              <Input
+                type="number"
+                placeholder="400000"
+                value={form.estimatedRecovery}
+                onChange={e => setForm(f => ({ ...f, estimatedRecovery: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label>Notes</Label>
+            <Textarea
+              placeholder="Reason for enforcement action…"
+              value={form.notes}
+              onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+              rows={2}
+            />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={create.isPending}>
+            {create.isPending ? "Opening…" : "Open Case"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Case Detail Dialog ───────────────────────────────────────────────────────
+
+function CaseDetailDialog({
+  id,
+  onClose,
+  onUpdate,
+}: {
+  id: number;
+  onClose: () => void;
+  onUpdate: () => void;
+}) {
+  const { data, isLoading, refetch } = trpc.pos.get.useQuery({ id });
+  const [showAdvance, setShowAdvance] = useState(false);
+  const [showMilestone, setShowMilestone] = useState(false);
+
+  if (isLoading || !data) return null;
+
+  const currentStageIdx = STAGE_PROGRESSION.indexOf(data.stage);
+  const isTerminal = ["sold", "redeemed", "dismissed"].includes(data.stage);
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Gavel className="w-4 h-4" />
+            POS-{data.id.toString().padStart(4, "0")} — Loan #{data.loanId}
+            <Badge className={`ml-2 text-xs ${STAGE_CONFIG[data.stage]?.color ?? "bg-gray-100 text-gray-700"}`}>
+              {STAGE_CONFIG[data.stage]?.label ?? data.stage}
+            </Badge>
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-5">
+          {/* Stage Progress */}
+          {!isTerminal && (
+            <div className="flex items-center gap-1 overflow-x-auto pb-1">
+              {STAGE_PROGRESSION.map((stage, idx) => (
+                <div key={stage} className="flex items-center gap-1 shrink-0">
+                  <div className={`px-2 py-1 rounded text-xs font-medium ${
+                    idx < currentStageIdx ? "bg-green-100 text-green-700" :
+                    idx === currentStageIdx ? "bg-primary text-primary-foreground" :
+                    "bg-muted text-muted-foreground"
+                  }`}>
+                    {STAGE_CONFIG[stage]?.label ?? stage}
+                  </div>
+                  {idx < STAGE_PROGRESSION.length - 1 && (
+                    <ArrowRight className="w-3 h-3 text-muted-foreground" />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Case Info */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-muted/50 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Type</p>
+              <p className="font-medium text-sm capitalize">{data.caseType.replace(/_/g, " ")}</p>
+            </div>
+            <div className="bg-muted/50 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Jurisdiction</p>
+              <p className="font-medium text-sm">{data.jurisdiction} — {data.province ?? data.state ?? "—"}</p>
+            </div>
+            <div className="bg-muted/50 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Redemption Deadline</p>
+              <p className={`font-medium text-sm ${data.redemptionDeadline && new Date(data.redemptionDeadline) < new Date() ? "text-red-600" : ""}`}>
+                {data.redemptionDeadline ?? "—"}
+              </p>
+            </div>
+            <div className="bg-muted/50 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Total Outstanding</p>
+              <p className="font-medium text-sm">
+                {data.totalOutstanding ? `$${parseFloat(String(data.totalOutstanding)).toLocaleString()}` : "—"}
+              </p>
+            </div>
+            <div className="bg-muted/50 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Net Recovery</p>
+              <p className="font-medium text-sm text-green-600">
+                {data.netRecovery ? `$${parseFloat(String(data.netRecovery)).toLocaleString()}` : "—"}
+              </p>
+            </div>
+            <div className="bg-muted/50 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Law Firm</p>
+              <p className="font-medium text-sm">{data.lawFirm ?? data.assignedLawyerName ?? "—"}</p>
+            </div>
+          </div>
+
+          {/* Milestones */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-medium">Milestones ({data.milestones?.length ?? 0})</p>
+              {!isTerminal && (
+                <Button size="sm" variant="outline" onClick={() => setShowMilestone(true)} className="gap-1 text-xs">
+                  <Plus className="w-3 h-3" /> Add Milestone
+                </Button>
+              )}
+            </div>
+            {data.milestones && data.milestones.length > 0 ? (
+              <div className="space-y-2">
+                {data.milestones.map(m => (
+                  <div key={m.id} className="flex items-start gap-3 p-2 bg-muted/30 rounded-lg">
+                    <CheckCircle2 className="w-4 h-4 text-green-600 mt-0.5 shrink-0" />
+                    <div>
+                      <p className="text-sm font-medium">{m.milestone}</p>
+                      <p className="text-xs text-muted-foreground">{m.completedDate}</p>
+                      {m.notes && <p className="text-xs text-muted-foreground mt-0.5">{m.notes}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-3">No milestones recorded yet.</p>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>Close</Button>
+          {!isTerminal && (
+            <Button onClick={() => setShowAdvance(true)} className="gap-2">
+              <ArrowRight className="w-4 h-4" /> Advance Stage
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+
+      {showAdvance && (
+        <AdvanceStageDialog
+          caseId={id}
+          currentStage={data.stage}
+          onClose={() => setShowAdvance(false)}
+          onSuccess={() => { setShowAdvance(false); refetch(); onUpdate(); }}
+        />
+      )}
+      {showMilestone && (
+        <AddMilestoneDialog
+          caseId={id}
+          onClose={() => setShowMilestone(false)}
+          onSuccess={() => { setShowMilestone(false); refetch(); }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+// ─── Advance Stage Dialog ─────────────────────────────────────────────────────
+
+function AdvanceStageDialog({
+  caseId,
+  currentStage,
+  onClose,
+  onSuccess,
+}: {
+  caseId: number;
+  currentStage: string;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const currentIdx = STAGE_PROGRESSION.indexOf(currentStage);
+  const nextStages = [
+    ...STAGE_PROGRESSION.slice(currentIdx + 1),
+    "redeemed",
+    "dismissed",
+  ];
+
+  const [targetStage, setTargetStage] = useState(nextStages[0] ?? "sold");
+  const [salePrice, setSalePrice] = useState("");
+  const [saleDate, setSaleDate] = useState(new Date().toISOString().split("T")[0]);
+  const [legalCosts, setLegalCosts] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const advance = trpc.pos.advanceStage.useMutation({
+    onSuccess: () => { toast.success("Stage advanced"); onSuccess(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Advance Stage</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Target Stage</Label>
+            <Select value={targetStage} onValueChange={setTargetStage}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {nextStages.map(s => (
+                  <SelectItem key={s} value={s}>{STAGE_CONFIG[s]?.label ?? s}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {targetStage === "sold" && (
+            <>
+              <div className="space-y-1">
+                <Label>Sale Price ($)</Label>
+                <Input type="number" placeholder="450000" value={salePrice} onChange={e => setSalePrice(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Sale Date</Label>
+                <Input type="date" value={saleDate} onChange={e => setSaleDate(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label>Legal Costs ($)</Label>
+                <Input type="number" placeholder="15000" value={legalCosts} onChange={e => setLegalCosts(e.target.value)} />
+              </div>
+            </>
+          )}
+
+          <div className="space-y-1">
+            <Label>Notes</Label>
+            <Textarea placeholder="Reason for stage advance…" value={notes} onChange={e => setNotes(e.target.value)} rows={2} />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => advance.mutate({
+              id: caseId,
+              targetStage: targetStage as never,
+              salePrice: salePrice ? parseFloat(salePrice) : undefined,
+              saleDate: saleDate || undefined,
+              legalCosts: legalCosts ? parseFloat(legalCosts) : undefined,
+              notes: notes || undefined,
+            })}
+            disabled={advance.isPending}
+          >
+            {advance.isPending ? "Advancing…" : "Advance"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── Add Milestone Dialog ─────────────────────────────────────────────────────
+
+function AddMilestoneDialog({
+  caseId,
+  onClose,
+  onSuccess,
+}: {
+  caseId: number;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [milestone, setMilestone] = useState("");
+  const [completedDate, setCompletedDate] = useState(new Date().toISOString().split("T")[0]);
+  const [notes, setNotes] = useState("");
+
+  const add = trpc.pos.addMilestone.useMutation({
+    onSuccess: () => { toast.success("Milestone added"); onSuccess(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add Milestone</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Milestone *</Label>
+            <Input
+              placeholder="e.g. Notice of Default Issued"
+              value={milestone}
+              onChange={e => setMilestone(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label>Completed Date</Label>
+            <Input type="date" value={completedDate} onChange={e => setCompletedDate(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label>Notes</Label>
+            <Textarea placeholder="Additional details…" value={notes} onChange={e => setNotes(e.target.value)} rows={2} />
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => {
+              if (!milestone.trim()) { toast.error("Enter a milestone name"); return; }
+              add.mutate({ caseId, milestone: milestone.trim(), completedDate, notes: notes || undefined });
+            }}
+            disabled={add.isPending}
+          >
+            {add.isPending ? "Adding…" : "Add Milestone"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
