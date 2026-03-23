@@ -11,8 +11,9 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, UserCog, Lock, Unlock } from "lucide-react";
+import { Search, UserCog, Lock, Unlock, CheckCircle2, XCircle, AlertTriangle, Clock, MinusCircle } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const roleColors: Record<string, string> = {
   super_admin: "bg-violet-900/50 text-violet-400 border-violet-700",
@@ -25,6 +26,120 @@ const statusColors: Record<string, string> = {
   inactive: "bg-slate-800 text-slate-400 border-slate-700",
   pending: "bg-amber-900/50 text-amber-400 border-amber-700",
 };
+
+/** Render a compact digest health indicator for a user row */
+function DigestHealthBadge({
+  digestEmailEnabled,
+  lastDigestSentAt,
+  digestSendStatus,
+}: {
+  digestEmailEnabled: boolean | null;
+  lastDigestSentAt: Date | null;
+  digestSendStatus: "sent" | "failed" | "skipped" | null;
+}) {
+  // Not a super_admin — digest emails don't apply
+  if (digestEmailEnabled === null && !digestSendStatus) {
+    return <span className="text-xs text-slate-600">—</span>;
+  }
+
+  // Unsubscribed
+  if (digestEmailEnabled === false) {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 text-xs text-slate-400 cursor-default">
+              <XCircle className="w-3.5 h-3.5 text-slate-500" />
+              Opted out
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-slate-800 border-slate-700 text-slate-200 text-xs">
+            User has unsubscribed from digest emails
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  // Never sent
+  if (!digestSendStatus) {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 text-xs text-slate-500 cursor-default">
+              <Clock className="w-3.5 h-3.5" />
+              Never sent
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-slate-800 border-slate-700 text-slate-200 text-xs">
+            No digest email has been sent yet
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  const ago = lastDigestSentAt
+    ? formatDistanceToNow(new Date(lastDigestSentAt), { addSuffix: true })
+    : null;
+
+  if (digestSendStatus === "sent") {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 text-xs text-emerald-400 cursor-default">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Delivered
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-slate-800 border-slate-700 text-slate-200 text-xs">
+            Last digest sent {ago ?? "recently"}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  if (digestSendStatus === "failed") {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 text-xs text-red-400 cursor-default">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Failed
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-slate-800 border-slate-700 text-slate-200 text-xs">
+            Last send attempt failed {ago ?? "recently"}. Check email provider config.
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  if (digestSendStatus === "skipped") {
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="flex items-center gap-1 text-xs text-slate-400 cursor-default">
+              <MinusCircle className="w-3.5 h-3.5" />
+              Skipped
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="left" className="bg-slate-800 border-slate-700 text-slate-200 text-xs">
+            Skipped {ago ?? "recently"} — user was unsubscribed at send time
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  return null;
+}
 
 export default function UserManagement() {
   
@@ -120,6 +235,7 @@ export default function UserManagement() {
                     <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Role</th>
                     <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Status</th>
                     <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Last Login</th>
+                    <th className="text-left text-xs text-slate-400 font-medium px-4 py-3">Digest Email</th>
                     <th className="text-right text-xs text-slate-400 font-medium px-5 py-3">Actions</th>
                   </tr>
                 </thead>
@@ -156,6 +272,13 @@ export default function UserManagement() {
                             ? formatDistanceToNow(new Date(row.lastSignedIn), { addSuffix: true })
                             : "Never"}
                         </span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <DigestHealthBadge
+                          digestEmailEnabled={row.digestEmailEnabled ?? null}
+                          lastDigestSentAt={row.lastDigestSentAt ?? null}
+                          digestSendStatus={row.digestSendStatus ?? null}
+                        />
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center justify-end gap-2">

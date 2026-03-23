@@ -254,6 +254,28 @@ export const helpAnalyticsRouter = router({
       return { token };
     }),
 
+  /** Get current user's digest email preference */
+  getDigestPreferences: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = getDb();
+      const [row] = await db
+        .select({ digestEmailEnabled: users.digestEmailEnabled })
+        .from(users)
+        .where(eq(users.id, ctx.user.id))
+        .limit(1);
+      return { digestEmailEnabled: row?.digestEmailEnabled ?? true };
+    }),
+
+  /** Re-subscribe current user to digest emails (requires login) */
+  resubscribeDigest: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const db = getDb();
+      await db.update(users)
+        .set({ digestEmailEnabled: true })
+        .where(eq(users.id, ctx.user.id));
+      return { success: true, message: 'You have been re-subscribed to weekly digest emails.' };
+    }),
+
   /** One-click unsubscribe via signed token (public — no login required) */
   unsubscribeDigest: publicProcedure
     .input(z.object({ token: z.string() }))

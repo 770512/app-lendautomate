@@ -173,6 +173,10 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
         // Respect unsubscribe preference
         if (admin.digestEmailEnabled === false) {
           console.log(`[TutorialRequestsDigest] Skipping ${admin.email} — unsubscribed from digest emails`);
+          // Record skipped status so super admin can see it in the user list
+          await db.update(users)
+            .set({ lastDigestSentAt: now, digestSendStatus: 'skipped' })
+            .where(eq(users.id, admin.id));
           continue;
         }
         try {
@@ -198,8 +202,18 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
             subject,
             html: personalHtml,
           });
+          // Record successful delivery
+          await db.update(users)
+            .set({ lastDigestSentAt: now, digestSendStatus: 'sent' })
+            .where(eq(users.id, admin.id));
           console.log(`[TutorialRequestsDigest] HTML email sent to ${admin.email}`);
         } catch (emailErr) {
+          // Record failed delivery so super admin can spot bounces
+          try {
+            await db.update(users)
+              .set({ lastDigestSentAt: now, digestSendStatus: 'failed' })
+              .where(eq(users.id, admin.id));
+          } catch { /* ignore tracking error to avoid masking original error */ }
           console.warn(`[TutorialRequestsDigest] Failed to send HTML email to ${admin.email}:`, emailErr);
         }
       }

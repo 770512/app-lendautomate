@@ -4107,3 +4107,15 @@
 - [ ] Sparkline drill-down to Zero-Result Alerts filtered by day
 - [ ] Digest unsubscribe signed URL in HTML email footer
 - [ ] Resend email configuration in Platform Config Email Settings
+
+## Session 9 Enhancements
+
+- [x] Phase 1: Add resubscribeDigest protected mutation to helpAnalytics router
+- [x] Phase 1: Add getDigestPreferences query to return digestEmailEnabled for current user
+- [x] Phase 1: Add "Email Digest" card to NotificationSettings page with re-subscribe toggle
+- [x] Phase 2: Add lastDigestSentAt and digestSendStatus columns to users table
+- [x] Phase 2: Update tutorial digest cron to set lastDigestSentAt and digestSendStatus after each send
+- [x] Phase 2: Update listAllUsers to return digestEmailEnabled, lastDigestSentAt, digestSendStatus
+- [x] Phase 2: Add Digest Email column with health indicator to SuperAdmin UserManagement table
+- [x] Phase 3: Enhance sparkline Tooltip to show absolute counts alongside zero-result rate
+- [x] Phase 4: Write tests for all three phases, save checkpoint

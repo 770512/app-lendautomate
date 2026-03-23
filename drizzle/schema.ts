@@ -103,6 +103,8 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
   drawEmailNotificationsEnabled: boolean("drawEmailNotificationsEnabled").default(true).notNull(),
   digestEmailEnabled: boolean("digestEmailEnabled").default(true).notNull(),
+  lastDigestSentAt: timestamp("lastDigestSentAt"),
+  digestSendStatus: mysqlEnum("digestSendStatus", ["sent", "failed", "skipped"]),
   onboardingRole: varchar("onboardingRole", { length: 50 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

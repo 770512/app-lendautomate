@@ -442,9 +442,17 @@ export default function SuperAdminDashboard() {
                               </linearGradient>
                             </defs>
                             <Tooltip
-                              contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, fontSize: 11 }}
-                              labelFormatter={(label) => label}
-                              formatter={(value: number) => [`${value}%`, 'Zero-result rate']}
+                              content={({ active, payload }) => {
+                                if (!active || !payload?.length) return null;
+                                const d = payload[0]?.payload as { date: string; rate: number; total: number; zeros: number };
+                                return (
+                                  <div style={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, fontSize: 11, padding: '7px 10px', color: '#e2e8f0', lineHeight: 1.6 }}>
+                                    <p style={{ fontWeight: 600, color: '#94a3b8', marginBottom: 2 }}>{d.date}</p>
+                                    <p style={{ color: '#f87171' }}>{d.rate}% zero-result rate</p>
+                                    <p style={{ color: '#94a3b8' }}>{d.zeros} of {d.total} search{d.total !== 1 ? 'es' : ''} returned no results</p>
+                                  </div>
+                                );
+                              }}
                             />
                             <Area
                               type="monotone"

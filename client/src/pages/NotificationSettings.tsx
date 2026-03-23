@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Bell, Mail, MessageSquare, Smartphone, Clock, AlertCircle } from "lucide-react"
+import { Bell, Mail, MessageSquare, Smartphone, Clock, AlertCircle, BookOpen, CheckCircle2, XCircle } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { trpc } from "@/lib/trpc";
@@ -21,9 +21,24 @@ export default function NotificationSettings() {
   const helpTemplate = useHelpTemplate('notifications');
   const [digestFrequency, setDigestFrequency] = useState<"daily" | "weekly" | "disabled">("disabled");
   const [isSaving, setIsSaving] = useState(false);
+  const utils = trpc.useUtils();
 
   // Fetch current preferences
   const { data: preferences, isLoading } = trpc.notificationCenter.getNotificationPreferences.useQuery();
+
+  // Fetch digest email preference
+  const { data: digestPrefs, isLoading: digestLoading } = trpc.helpAnalytics.getDigestPreferences.useQuery();
+
+  // Re-subscribe mutation
+  const resubMutation = trpc.helpAnalytics.resubscribeDigest.useMutation({
+    onSuccess: (data) => {
+      utils.helpAnalytics.getDigestPreferences.invalidate();
+      toast.success(data.message ?? "Re-subscribed to weekly digest emails.");
+    },
+    onError: (err) => {
+      toast.error(err.message ?? "Failed to re-subscribe. Please try again.");
+    },
+  });
 
   // Update preferences mutation
   const updatePrefsMutation = trpc.notificationCenter.updateNotificationPreferences.useMutation({
@@ -54,6 +69,8 @@ export default function NotificationSettings() {
     );
   }
 
+  const digestEnabled = digestPrefs?.digestEmailEnabled ?? true;
+
   return (
     <div className="space-y-6 max-w-4xl">
       {/* Header */}
@@ -63,6 +80,62 @@ export default function NotificationSettings() {
           Manage how and when you receive notifications from Lend Automate
         </p>
       </div>
+
+      {/* Weekly Tutorial Digest */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <BookOpen className="w-5 h-5" />
+            Weekly Tutorial Digest
+          </CardTitle>
+          <CardDescription>
+            A curated weekly email summarising the most-requested tutorial topics across the platform — sent every Monday at 9:00 AM.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {digestLoading ? (
+            <div className="h-16 bg-muted rounded-lg animate-pulse" />
+          ) : digestEnabled ? (
+            <div className="flex items-center justify-between p-4 border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30 rounded-lg">
+              <div className="flex items-center gap-3">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+                <div>
+                  <p className="font-medium text-emerald-900 dark:text-emerald-200">Subscribed</p>
+                  <p className="text-sm text-emerald-700 dark:text-emerald-400">
+                    You will receive the weekly tutorial digest every Monday morning.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium px-2 py-1 bg-emerald-100 dark:bg-emerald-900/50 rounded-full">
+                Active
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between p-4 border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/30 rounded-lg">
+              <div className="flex items-center gap-3">
+                <XCircle className="w-5 h-5 text-slate-400 flex-shrink-0" />
+                <div>
+                  <p className="font-medium text-slate-700 dark:text-slate-300">Unsubscribed</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    You have opted out of the weekly tutorial digest. Re-enable it below to start receiving it again.
+                  </p>
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => resubMutation.mutate()}
+                disabled={resubMutation.isPending}
+                className="ml-4 flex-shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {resubMutation.isPending ? "Re-subscribing…" : "Re-enable digest"}
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground mt-3">
+            To unsubscribe, click the "Unsubscribe" link at the bottom of any digest email you receive.
+          </p>
+        </CardContent>
+      </Card>
 
       {/* Notification Channels */}
       <Card>

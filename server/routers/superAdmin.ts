@@ -374,6 +374,9 @@ export const superAdminRouter = router({
         createdAt: users.createdAt,
         tenantId: users.tenantId,
         tenantName: tenants.name,
+        digestEmailEnabled: users.digestEmailEnabled,
+        lastDigestSentAt: users.lastDigestSentAt,
+        digestSendStatus: users.digestSendStatus,
       })
         .from(users)
         .leftJoin(tenants, eq(tenants.id, users.tenantId))
@@ -381,13 +384,10 @@ export const superAdminRouter = router({
         .orderBy(desc(users.createdAt))
         .limit(input.limit)
         .offset(offset);
-
       const [{ total }] = await db.select({ total: count() }).from(users)
         .where(conditions.length > 0 ? and(...conditions) : undefined);
-
       return { rows, total, page: input.page, limit: input.limit };
     }),
-
   updateUserRole: superAdminProcedure
     .input(z.object({
       userId: z.number(),
