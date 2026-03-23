@@ -687,6 +687,7 @@ export default function Collections() {
       <Tabs defaultValue="cases">
         <TabsList>
           <TabsTrigger value="cases">Cases ({cases.length})</TabsTrigger>
+          <TabsTrigger value="work-queue">Work Queue</TabsTrigger>
           <TabsTrigger value="strategies">Strategies</TabsTrigger>
         </TabsList>
 
@@ -762,6 +763,11 @@ export default function Collections() {
               </Table>
             </div>
           )}
+        </TabsContent>
+
+        {/* Work Queue Tab */}
+        <TabsContent value="work-queue" className="pt-4">
+          <CollectionsWorkQueue />
         </TabsContent>
 
         {/* Strategies Tab */}
@@ -850,6 +856,194 @@ export default function Collections() {
       {/* Floating Loan Copilot */}
       {selectedLoanId !== null && (
         <FloatingCopilot loanId={selectedLoanId} />
+      )}
+    </div>
+  );
+}
+
+// ─── Collections Work Queue Component ─────────────────────────────────────────
+
+function CollectionsWorkQueue() {
+  const [assignedFilter, setAssignedFilter] = useState<"all" | "mine">("all");
+  const { data: me } = trpc.auth.me.useQuery();
+  const utils = trpc.useUtils();
+
+  const { data: queue = [], isLoading } = trpc.collections.cases.list.useQuery(
+    assignedFilter === "mine" && me?.id
+      ? { assignedTo: me.id }
+      : undefined
+  );
+
+  // Sort by DPD descending (proxy for priority) and filter to active cases
+  const prioritized = useMemo(() => {
+    return [...queue]
+      .filter(c => ["open", "in_progress", "promise_to_pay"].includes(c.status))
+      .sort((a, b) => b.currentDpd - a.currentDpd);
+  }, [queue]);
+
+  const assignMutation = trpc.collections.cases.update.useMutation({
+    onSuccess: () => {
+      utils.collections.cases.list.invalidate();
+      toast.success("Case assigned");
+    },
+  });
+
+  const handleClaimCase = useCallback((caseId: number) => {
+    if (!me?.id) return;
+    assignMutation.mutate({ id: caseId, assignedTo: me.id });
+  }, [me?.id, assignMutation]);
+
+  const getPriorityBadge = (dpd: number) => {
+    if (dpd >= 60) return <Badge className="bg-red-100 text-red-800 text-xs">Critical</Badge>;
+    if (dpd >= 15) return <Badge className="bg-orange-100 text-orange-800 text-xs">High</Badge>;
+    if (dpd >= 1) return <Badge className="bg-yellow-100 text-yellow-800 text-xs">Medium</Badge>;
+    return <Badge className="bg-gray-100 text-gray-600 text-xs">Low</Badge>;
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold text-base">Agent Work Queue</h3>
+          <p className="text-sm text-muted-foreground">
+            Active collection cases sorted by days past due — highest priority first
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant={assignedFilter === "all" ? "default" : "outline"}
+            onClick={() => setAssignedFilter("all")}
+            className="text-xs h-7"
+          >
+            All Cases
+          </Button>
+          <Button
+            size="sm"
+            variant={assignedFilter === "mine" ? "default" : "outline"}
+            onClick={() => setAssignedFilter("mine")}
+            className="text-xs h-7"
+          >
+            My Cases
+          </Button>
+        </div>
+      </div>
+
+      {/* Stats row */}
+      <div className="grid grid-cols-4 gap-3">
+        {[
+          { label: "Total Active", value: prioritized.length, icon: <Users className="w-4 h-4" /> },
+          { label: "Critical (60+ DPD)", value: prioritized.filter(c => c.currentDpd >= 60).length, icon: <AlertTriangle className="w-4 h-4 text-red-500" /> },
+          { label: "High (15-59 DPD)", value: prioritized.filter(c => c.currentDpd >= 15 && c.currentDpd < 60).length, icon: <TrendingDown className="w-4 h-4 text-orange-500" /> },
+          { label: "With PTP", value: prioritized.filter(c => c.status === "promise_to_pay").length, icon: <Calendar className="w-4 h-4 text-purple-500" /> },
+        ].map(stat => (
+          <Card key={stat.label} className="p-3">
+            <div className="flex items-center gap-2 text-muted-foreground mb-1">
+              {stat.icon}
+              <span className="text-xs">{stat.label}</span>
+            </div>
+            <p className="text-xl font-bold">{stat.value}</p>
+          </Card>
+        ))}
+      </div>
+
+      {/* Queue table */}
+      {isLoading && <p className="text-sm text-muted-foreground py-8 text-center">Loading work queue…</p>}
+      {!isLoading && prioritized.length === 0 && (
+        <div className="text-center py-12 text-muted-foreground border rounded-lg">
+          <CheckCircle2 className="w-10 h-10 mx-auto mb-3 opacity-30" />
+          <p className="font-medium">Work queue is empty</p>
+          <p className="text-sm">No active collection cases to process.</p>
+        </div>
+      )}
+
+      {prioritized.length > 0 && (
+        <div className="border rounded-lg overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-24">Priority</TableHead>
+                <TableHead>Loan</TableHead>
+                <TableHead className="w-20">DPD</TableHead>
+                <TableHead>Stage</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Amount Owed</TableHead>
+                <TableHead>Assigned To</TableHead>
+                <TableHead className="w-28">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {prioritized.map((c, idx) => (
+                <TableRow key={c.id} className={idx === 0 ? "bg-red-50/30" : ""}>
+                  <TableCell>{getPriorityBadge(c.currentDpd)}</TableCell>
+                  <TableCell>
+                    <div className="font-mono text-xs text-muted-foreground">#{c.loanId}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {c.loanNumber ?? `Loan ${c.loanId}`}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <span className={`font-bold text-sm ${c.currentDpd >= 60 ? "text-red-600" : c.currentDpd >= 15 ? "text-orange-600" : "text-yellow-600"}`}>
+                      {c.currentDpd}d
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STAGE_COLORS[c.currentStage] ?? "bg-gray-100 text-gray-600"}`}>
+                      {c.currentStage?.replace(/_/g, " ")}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[c.status] ?? "bg-gray-100 text-gray-600"}`}>
+                      {c.status?.replace(/_/g, " ")}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <span className="font-medium text-sm">
+                      ${parseFloat(c.totalOwed ?? "0").toLocaleString("en-US", { minimumFractionDigits: 2 })}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    {c.assignedTo ? (
+                      <span className="text-xs text-muted-foreground">
+                        {c.assignedTo === me?.id ? "You" : `Agent #${c.assignedTo}`}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground italic">Unassigned</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex gap-1">
+                      {!c.assignedTo && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-6 text-xs px-2"
+                          onClick={() => handleClaimCase(c.id)}
+                          disabled={assignMutation.isPending}
+                        >
+                          Claim
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-6 text-xs px-2"
+                        onClick={() => {
+                          // Re-use the existing case detail dialog by setting selectedCaseId
+                          // This is handled by the parent component
+                          toast.info("Click the case row in the Cases tab to open details");
+                        }}
+                      >
+                        View
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </div>
   );

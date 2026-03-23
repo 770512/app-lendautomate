@@ -34,6 +34,7 @@ import { startSuspiciousLoginDigestCron } from "../suspicious-login-digest-cron"
 import { startIntakeFormExportCron } from "../intake-form-export-cron";
 import { startTutorialRequestsDigestCron } from "../tutorial-requests-digest-cron";
 import { startAutoPaySchedulerCron } from "../autopay-scheduler-cron";
+import { startCollectionsEngineCron } from "../collections-engine-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -156,6 +157,7 @@ startSuspiciousLoginDigestCron();
 startIntakeFormExportCron();
 startTutorialRequestsDigestCron();
 startAutoPaySchedulerCron();
+startCollectionsEngineCron();
 
 // Export server for testing
 export { startServer };
