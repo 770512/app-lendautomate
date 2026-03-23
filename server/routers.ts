@@ -1379,6 +1379,8 @@ import { investorReplacementsRouter } from "./routers/investorReplacements";
 import { partialPaydownsRouter } from "./routers/partialPaydowns";
 // Feature 6: Power of Sale / Foreclosure Module
 import { posRouter } from "./routers/pos";
+// Feature 7: A/B-Piece (Tranche) Loan Support
+import { tranchesRouter } from "./routers/tranches";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1445,6 +1447,7 @@ export const appRouter = router({
   investorReplacements: investorReplacementsRouter,
   partialPaydowns: partialPaydownsRouter,
   pos: posRouter,
+  tranches: tranchesRouter,
   auditLog: auditLogRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,

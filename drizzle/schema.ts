@@ -5308,3 +5308,83 @@ export const posDocuments = mysqlTable("pos_documents", {
 ]);
 export type PosDocument = typeof posDocuments.$inferSelect;
 export type InsertPosDocument = typeof posDocuments.$inferInsert;
+
+// ─── Feature 7: A/B-Piece (Tranche) Loan Support ─────────────────────────────
+
+/**
+ * Defines the tranche structure for a loan.
+ * A loan can have multiple tranches (A-piece, B-piece, C-piece, etc.)
+ * each with different priority, rate, and investor allocation.
+ */
+export const loanTranches = mysqlTable("loan_tranches", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  trancheLabel: varchar("trancheLabel", { length: 10 }).notNull(), // A, B, C, Mezzanine, etc.
+  priority: int("priority").notNull().default(1), // 1 = senior (A), 2 = mezzanine (B), 3 = junior (C)
+  principalAmount: decimal("principalAmount", { precision: 15, scale: 2 }).notNull(),
+  interestRate: decimal("interestRate", { precision: 7, scale: 4 }).notNull(), // annual %
+  paymentType: varchar("paymentType", { length: 20 }).notNull().default("interest_only"), // interest_only | amortizing | bullet
+  ltvCap: decimal("ltvCap", { precision: 7, scale: 4 }), // max LTV for this tranche
+  status: varchar("status", { length: 20 }).notNull().default("active"), // active | paid_off | defaulted
+  notes: text("notes"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_lt_tenantId").on(t.tenantId),
+  index("idx_lt_loanId").on(t.loanId),
+  index("idx_lt_priority").on(t.priority),
+]);
+export type LoanTranche = typeof loanTranches.$inferSelect;
+export type InsertLoanTranche = typeof loanTranches.$inferInsert;
+
+/**
+ * Investor allocations per tranche.
+ * Tracks which investor holds what amount in each tranche.
+ */
+export const trancheInvestors = mysqlTable("tranche_investors", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  trancheId: int("trancheId").notNull().references(() => loanTranches.id),
+  investorId: int("investorId").references(() => users.id),
+  investorName: varchar("investorName", { length: 255 }).notNull(),
+  investorEmail: varchar("investorEmail", { length: 320 }),
+  allocationAmount: decimal("allocationAmount", { precision: 15, scale: 2 }).notNull(),
+  allocationPct: decimal("allocationPct", { precision: 7, scale: 4 }).notNull(), // % of tranche
+  status: varchar("status", { length: 20 }).notNull().default("active"), // active | exited
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_ti_trancheId").on(t.trancheId),
+  index("idx_ti_tenantId").on(t.tenantId),
+  index("idx_ti_investorId").on(t.investorId),
+]);
+export type TrancheInvestor = typeof trancheInvestors.$inferSelect;
+export type InsertTrancheInvestor = typeof trancheInvestors.$inferInsert;
+
+/**
+ * Payment distribution records for each tranche payment event.
+ * Tracks how a payment was split across tranches (waterfall order).
+ */
+export const tranchePayments = mysqlTable("tranche_payments", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  trancheId: int("trancheId").notNull().references(() => loanTranches.id),
+  paymentDate: date("paymentDate").notNull(),
+  totalPaymentAmount: decimal("totalPaymentAmount", { precision: 15, scale: 2 }).notNull(),
+  trancheAmount: decimal("trancheAmount", { precision: 15, scale: 2 }).notNull(), // amount allocated to this tranche
+  interestPortion: decimal("interestPortion", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  principalPortion: decimal("principalPortion", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  paymentType: varchar("paymentType", { length: 30 }).default("regular"), // regular | partial_paydown | payoff
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_tp_loanId").on(t.loanId),
+  index("idx_tp_trancheId").on(t.trancheId),
+  index("idx_tp_tenantId").on(t.tenantId),
+  index("idx_tp_paymentDate").on(t.paymentDate),
+]);
+export type TranchePayment = typeof tranchePayments.$inferSelect;
+export type InsertTranchePayment = typeof tranchePayments.$inferInsert;

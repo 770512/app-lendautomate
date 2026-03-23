@@ -34,6 +34,7 @@ import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
 import { NsfTab } from "@/components/NsfTab";
 import PartialPaydownsPage from "@/pages/PartialPaydowns";
+import { TranchesPage } from "@/pages/Tranches";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 import { LoanModificationRequest } from "@/components/LoanModificationRequest";
 import { EscrowPanel } from "@/components/EscrowPanel";
@@ -991,6 +992,7 @@ export default function LoanDetail() {
           <TabsTrigger value="ach">ACH / Payments</TabsTrigger>
           <TabsTrigger value="nsf">NSF Events</TabsTrigger>
           <TabsTrigger value="paydowns">Partial Paydowns</TabsTrigger>
+          <TabsTrigger value="tranches">Tranches</TabsTrigger>
           <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
           <TabsTrigger value="tax">Tax Summary</TabsTrigger>
           <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
@@ -1315,6 +1317,9 @@ export default function LoanDetail() {
         </TabsContent>
         <TabsContent value="paydowns">
           <PartialPaydownsPage loanId={loanId} currentPrincipalBalance={loan?.principalBalance ? parseFloat(String(loan.principalBalance)) : undefined} />
+        </TabsContent>
+        <TabsContent value="tranches">
+          <TranchesPage loanId={loanId} />
         </TabsContent>
         <TabsContent value="borrower-portal">
           <BorrowerPortalTab loanId={loanId} />
