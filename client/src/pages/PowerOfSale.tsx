@@ -53,6 +53,11 @@ export default function PowerOfSalePage() {
   const [stageFilter, setStageFilter] = useState<string>("all");
 
   const { data: summary } = trpc.pos.summary.useQuery();
+  const [showSlaPreview, setShowSlaPreview] = useState(false);
+  const { data: slaPreview, isFetching: slaFetching, refetch: refetchSla } = trpc.pos.slaPreviewOverdue.useQuery(
+    undefined,
+    { enabled: showSlaPreview }
+  );
   const { data: cases = [], isLoading, refetch } = trpc.pos.list.useQuery({
     stage: stageFilter !== "all" ? (stageFilter as never) : undefined,
   });
@@ -102,6 +107,79 @@ export default function PowerOfSalePage() {
           </Card>
         </div>
       )}
+
+      {/* SLA Digest Preview Panel */}
+      <div className="border rounded-lg overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 bg-amber-50 border-b">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-amber-600" />
+            <span className="text-sm font-semibold text-amber-800">SLA Digest Dry-Run Preview</span>
+            {slaPreview && (
+              <Badge className="bg-amber-100 text-amber-800 text-xs">
+                {slaPreview.overdueCount} overdue
+              </Badge>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {showSlaPreview && (
+              <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => refetchSla()} disabled={slaFetching}>
+                <RefreshCw className={`w-3 h-3 mr-1 ${slaFetching ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+            )}
+            <Button size="sm" variant={showSlaPreview ? "default" : "outline"} className="h-7 text-xs" onClick={() => setShowSlaPreview(v => !v)}>
+              {showSlaPreview ? "Hide Preview" : "Run Dry-Run Preview"}
+            </Button>
+          </div>
+        </div>
+        {showSlaPreview && (
+          <div className="p-4">
+            {slaFetching && <p className="text-sm text-muted-foreground text-center py-4">Scanning cases…</p>}
+            {!slaFetching && slaPreview && (
+              <>
+                <p className="text-xs text-muted-foreground mb-3 italic">{slaPreview.previewNote}</p>
+                {slaPreview.overdueCount === 0 ? (
+                  <div className="flex items-center gap-2 text-green-700 bg-green-50 rounded-lg px-4 py-3">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span className="text-sm font-medium">No overdue cases — all cases are within SLA.</span>
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-xs">Case</TableHead>
+                        <TableHead className="text-xs">Borrower</TableHead>
+                        <TableHead className="text-xs">Stage</TableHead>
+                        <TableHead className="text-xs">Days in Stage</TableHead>
+                        <TableHead className="text-xs">SLA Limit</TableHead>
+                        <TableHead className="text-xs">Days Overdue</TableHead>
+                        <TableHead className="text-xs">Assigned To</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(slaPreview.cases as Array<{ id: number; loanNumber: string; borrowerName: string; stage: string; daysInStage: number; slaDays: number; daysOverdue: number; assignedToName: string | null }>).map(c => (
+                        <TableRow key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedId(c.id)}>
+                          <TableCell className="font-mono text-xs">{c.loanNumber || `POS-${c.id}`}</TableCell>
+                          <TableCell className="text-xs">{c.borrowerName || "—"}</TableCell>
+                          <TableCell>
+                            <Badge className={`text-xs ${STAGE_CONFIG[c.stage]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                              {STAGE_CONFIG[c.stage]?.label ?? c.stage}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs text-center">{c.daysInStage}d</TableCell>
+                          <TableCell className="text-xs text-center">{c.slaDays}d</TableCell>
+                          <TableCell><Badge className="bg-red-100 text-red-700 text-xs">+{c.daysOverdue}d</Badge></TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{c.assignedToName || "Unassigned"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Filter */}
       <div className="flex items-center gap-3">

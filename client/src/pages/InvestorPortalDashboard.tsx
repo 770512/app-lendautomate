@@ -210,6 +210,12 @@ export default function InvestorPortalDashboard() {
   const [ackCallId, setAckCallId] = useState<number | null>(null);
   const [ackAction, setAckAction] = useState<"confirm" | "decline">("confirm");
   const [ackNotes, setAckNotes] = useState("");
+  // ── Tranche Capital Calls state ─────────────────────────────────────────────
+  const [trancheRespondId, setTrancheRespondId] = useState<number | null>(null);
+  const [trancheRespondAmount, setTrancheRespondAmount] = useState<number>(0);
+  const [trancheDecision, setTrancheDecision] = useState<"accepted" | "declined" | "partial">("accepted");
+  const [trancheAmount, setTrancheAmount] = useState("");
+  const [trancheNotes, setTrancheNotes] = useState("");
   const [docType, setDocType] = useState<"government_id" | "accreditation" | "tax_id" | "void_cheque" | "bank_statement" | "other">("government_id");
 
   useEffect(() => {
@@ -476,6 +482,19 @@ export default function InvestorPortalDashboard() {
     onSuccess: (res) => {
       toast.success(res.action === "confirm" ? "Capital call confirmed" : "Capital call declined");
       setAckCallId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // ── Tranche Capital Calls query & mutation ────────────────────────────────────
+  const { data: trancheCallsData, refetch: refetchTrancheCalls } = trpc.investorPortal.listMyTrancheCapitalCalls.useQuery(
+    { token: token ?? "" },
+    { enabled: !!token && activeTab === "calls" }
+  );
+  const respondTrancheMutation = trpc.investorPortal.respondToTrancheCapitalCall.useMutation({
+    onSuccess: () => {
+      toast.success("Response submitted successfully");
+      setTrancheRespondId(null);
+      refetchTrancheCalls();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -1066,6 +1085,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* ── CAPITAL CALLS TAB ── */}
         {activeTab === "calls" && (
+          <div className="space-y-4">
           <Card className="bg-slate-800/60 border-slate-700">
             <CardHeader className="pb-3">
               <CardTitle className="text-white text-base">Capital Calls</CardTitle>
@@ -1113,8 +1133,88 @@ export default function InvestorPortalDashboard() {
               )}
             </CardContent>
           </Card>
-        )}
 
+          {/* ── Tranche Capital Calls section ── */}
+          {trancheCallsData && trancheCallsData.calls.length > 0 && (
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-white text-base">Tranche Capital Calls</CardTitle>
+                    <CardDescription className="text-slate-400">Direct funding requests for your tranche allocations</CardDescription>
+                  </div>
+                  {trancheCallsData.summary.pendingResponseCount > 0 && (
+                    <Badge className="bg-amber-500/20 text-amber-300 border-amber-500/30">
+                      {trancheCallsData.summary.pendingResponseCount} awaiting response
+                    </Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-3 gap-3 mb-4">
+                  <div className="bg-slate-700/40 rounded-lg p-3 text-center">
+                    <p className="text-slate-400 text-xs">Open Calls</p>
+                    <p className="text-white font-bold text-lg">{trancheCallsData.summary.openCallCount}</p>
+                  </div>
+                  <div className="bg-slate-700/40 rounded-lg p-3 text-center">
+                    <p className="text-slate-400 text-xs">Total Called</p>
+                    <p className="text-white font-bold text-lg">{fmt(trancheCallsData.summary.totalCalled)}</p>
+                  </div>
+                  <div className="bg-slate-700/40 rounded-lg p-3 text-center">
+                    <p className="text-slate-400 text-xs">My Committed</p>
+                    <p className="text-emerald-400 font-bold text-lg">{fmt(trancheCallsData.summary.totalCommitted)}</p>
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  {trancheCallsData.calls.map(call => (
+                    <div key={call.id} className="flex items-start justify-between gap-4 py-3 border-b border-slate-700/40 last:border-0">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-white text-sm font-medium font-mono">{call.referenceCode}</p>
+                          <Badge className={`text-[10px] px-1.5 py-0 ${call.status === 'pending' ? 'bg-amber-500/20 text-amber-300' : call.status === 'fully_funded' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-600 text-slate-300'}`}>
+                            {call.status.replace(/_/g, ' ')}
+                          </Badge>
+                          {call.isOverdue && <Badge className="text-[10px] px-1.5 py-0 bg-red-500/20 text-red-300">Overdue</Badge>}
+                        </div>
+                        <p className="text-slate-400 text-xs mt-0.5">
+                          Due {call.dueDate ? fmtDate(call.dueDate) : '—'}
+                          {call.notes ? ` • ${call.notes}` : ''}
+                        </p>
+                        {call.hasResponded && call.myResponse && (
+                          <p className="text-xs mt-1">
+                            <span className={`font-medium ${call.myResponse.decision === 'accepted' ? 'text-emerald-400' : call.myResponse.decision === 'declined' ? 'text-red-400' : 'text-amber-400'}`}>
+                              You responded: {call.myResponse.decision} — {fmt(call.myResponse.amountCommitted)}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-white font-semibold text-sm">{fmt(call.amountCalled)}</p>
+                        <p className="text-slate-500 text-xs">called</p>
+                      </div>
+                      {call.status === 'pending' && !call.hasResponded && (
+                        <button
+                          onClick={() => {
+                            setTrancheRespondId(call.id);
+                            setTrancheRespondAmount(call.amountCalled);
+                            setTrancheDecision('accepted');
+                            setTrancheAmount(String(call.amountCalled));
+                            setTrancheNotes('');
+                          }}
+                          className="shrink-0 px-2.5 py-1 rounded-lg text-xs font-medium text-white"
+                          style={{ background: accentColor }}
+                        >
+                          Respond
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+          </div>
+        )}
         {/* ── PREFERENCES TAB ── */}
         {activeTab === "prefs" && (
           <>
@@ -1975,6 +2075,81 @@ export default function InvestorPortalDashboard() {
                     }}
                   >
                     {ackCapitalCallMutation.isPending ? "Submitting…" : "Submit Response"}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* ── Tranche Capital Call Response Dialog ── */}
+        {trancheRespondId !== null && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <Card className="bg-slate-800 border-slate-700 w-full max-w-md">
+              <CardHeader>
+                <CardTitle className="text-white text-base">Respond to Tranche Capital Call</CardTitle>
+                <CardDescription className="text-slate-400">
+                  Amount called: <strong className="text-white">{fmt(trancheRespondAmount)}</strong>
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex gap-2">
+                  {(["accepted", "partial", "declined"] as const).map(d => (
+                    <button
+                      key={d}
+                      onClick={() => setTrancheDecision(d)}
+                      className={`flex-1 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                        trancheDecision === d
+                          ? d === "accepted" ? "bg-emerald-600 border-emerald-500 text-white"
+                          : d === "declined" ? "bg-red-600 border-red-500 text-white"
+                          : "bg-amber-600 border-amber-500 text-white"
+                          : "bg-slate-700 border-slate-600 text-slate-300"
+                      }`}
+                    >
+                      {d.charAt(0).toUpperCase() + d.slice(1)}
+                    </button>
+                  ))}
+                </div>
+                {trancheDecision === "partial" && (
+                  <div>
+                    <label className="text-slate-400 text-xs block mb-1">Amount you can commit ($)</label>
+                    <input
+                      type="number"
+                      value={trancheAmount}
+                      onChange={e => setTrancheAmount(e.target.value)}
+                      placeholder="Enter partial amount"
+                      className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm"
+                    />
+                  </div>
+                )}
+                <textarea
+                  value={trancheNotes}
+                  onChange={e => setTrancheNotes(e.target.value)}
+                  placeholder="Optional note for the fund manager…"
+                  rows={3}
+                  className="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm resize-none"
+                />
+                <div className="flex gap-3">
+                  <Button variant="outline" className="flex-1 border-slate-600 text-slate-300" onClick={() => setTrancheRespondId(null)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    className="flex-1 text-white"
+                    style={{ background: accentColor }}
+                    disabled={respondTrancheMutation.isPending}
+                    onClick={() => {
+                      if (!token) return;
+                      const amount = trancheDecision === "partial" ? parseFloat(trancheAmount) || 0 : trancheRespondAmount;
+                      respondTrancheMutation.mutate({
+                        token,
+                        capitalCallId: trancheRespondId,
+                        decision: trancheDecision,
+                        amountCommitted: amount,
+                        notes: trancheNotes || undefined,
+                      });
+                    }}
+                  >
+                    {respondTrancheMutation.isPending ? "Submitting…" : "Submit Response"}
                   </Button>
                 </div>
               </CardContent>

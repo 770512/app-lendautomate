@@ -4267,3 +4267,20 @@
 - [x] Add GET /api/collections/activity-stream SSE endpoint in server
 - [x] Wire SSE into Collections.tsx — replace refetchInterval with EventSource
 - [x] TDD tests for SSE event formatting
+
+## Tier 5 Phase 2 Follow-up Improvements
+
+### Investor Capital Calls Portal
+- [ ] TDD tests for investor capital calls portal service logic
+- [ ] Add investor-facing listMyCapitalCalls and respondToCapitalCall tRPC procedures
+- [ ] Build /capital-calls page showing open calls with response form
+- [ ] Register /capital-calls route in App.tsx
+
+### SLA Dry-Run Procedure
+- [ ] TDD tests for previewOverdue service logic
+- [ ] Add pos.sla.previewOverdue protected tRPC procedure
+- [ ] Add SLA Preview panel to POS dashboard
+
+### SSE Reconnect Indicator
+- [ ] Add sseStatus state (connected/reconnecting/error) to Collections.tsx
+- [ ] Show "Reconnecting..." badge in activity feed widget header

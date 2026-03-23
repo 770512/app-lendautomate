@@ -583,28 +583,32 @@ export default function Collections() {
     metadata?: Record<string, unknown> | null;
   }>>([]);
   const [feedFetching, setFeedFetching] = useState(false);
+  const [sseStatus, setSseStatus] = useState<'connected' | 'reconnecting' | 'idle'>('idle');
   const sseRef = useRef<EventSource | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const connectActivitySSE = useCallback(() => {
     if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
     setFeedFetching(true);
+    setSseStatus('connected');
     const es = new EventSource('/api/collections/activity-stream?limit=20', { withCredentials: true });
     sseRef.current = es;
     es.addEventListener('activity', (e) => {
       try { setActivityFeed(JSON.parse((e as MessageEvent).data)); } catch { /* ignore */ }
       setFeedFetching(false);
+      setSseStatus('connected');
     });
     es.addEventListener('timeout', () => {
       es.close(); sseRef.current = null;
+      setSseStatus('reconnecting');
       reconnectTimerRef.current = setTimeout(connectActivitySSE, 2_000);
     });
     es.addEventListener('error', () => {
       es.close(); sseRef.current = null; setFeedFetching(false);
+      setSseStatus('reconnecting');
       reconnectTimerRef.current = setTimeout(connectActivitySSE, 10_000);
     });
   }, []);
-
   useEffect(() => {
     connectActivitySSE();
     return () => {
@@ -869,6 +873,18 @@ export default function Collections() {
             <Activity className="w-4 h-4 text-blue-600" />
             Live Portfolio Activity
             <span className="text-xs font-normal text-muted-foreground">(last 20 events)</span>
+            {sseStatus === 'reconnecting' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 border border-amber-200">
+                <RefreshCw className="w-2.5 h-2.5 animate-spin" />
+                Reconnecting…
+              </span>
+            )}
+            {sseStatus === 'connected' && !feedFetching && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-green-50 text-green-700 border border-green-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
+                Live
+              </span>
+            )}
           </CardTitle>
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => refetchFeed()} disabled={feedFetching}>
             <RefreshCw className={`w-3.5 h-3.5 ${feedFetching ? 'animate-spin' : ''}`} />

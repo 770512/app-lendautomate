@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, not, inArray } from "drizzle-orm";
 import { router, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import {
@@ -776,7 +776,37 @@ export const posRouter = router({
     return sortCasesByOverdueSeverity(overdue);
   }),
 
-  // ── List team members for assignment dropdown ─────────────────────────────
+  // ── SLA dry-run: preview which cases would appear in tonight’s digest ──────────────
+  slaPreviewOverdue: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { scanOverduePOSCases, buildSlaDigest } = await import("../services/slaEscalationCronService");
+    const rawCases = await db
+      .select({
+        id: posCases.id,
+        stage: posCases.stage,
+        stageEnteredAt: posCases.stageEnteredAt,
+        slaConfigJson: posCases.slaConfigJson,
+        loanNumber: posCases.loanNumber,
+        borrowerName: posCases.borrowerName,
+        assignedToName: posCases.assignedToName,
+      })
+      .from(posCases)
+      .where(and(
+        eq(posCases.tenantId, tenantId),
+        not(inArray(posCases.stage, ["sold", "redeemed", "dismissed"]))
+      ));
+    const overdueCases = scanOverduePOSCases(rawCases);
+    const digest = buildSlaDigest(overdueCases);
+    return {
+      overdueCount: digest.overdueCount,
+      cases: digest.cases,
+      previewNote: `This is a dry-run preview — ${digest.overdueCount} case(s) would appear in tonight’s SLA digest notification.`,
+    };
+  }),
+
+  // ── List team members for assignment dropdown ─────────────────────────────────────
   listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

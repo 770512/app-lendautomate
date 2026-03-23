@@ -28,7 +28,7 @@ import crypto from "crypto";
 import { sendPushNotification } from "../_core/webPush";
 import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory, investorStatementHistory, bulkStatementJobs } from "../../drizzle/schema";
 import { generateInvestorStatementPdf } from "../investorStatement.pdf";
-import { loanTranches, trancheInvestors, tranchePayments } from "../../drizzle/schema";
+import { loanTranches, trancheInvestors, tranchePayments, trancheCapitalCalls, trancheCapitalCallResponses } from "../../drizzle/schema";
 import { buildInvestorAllocationSummary, buildTranchePositionCard, filterPaymentsByInvestor, buildMonthlyInterestSchedule, calculateBlendedRateAcrossTranches } from "../services/tranchePortalService";
 import { getDefaultPreferences, validatePreferences, mergePreferences, deserializePreferences, serializePreferences } from "../services/tranchePreferencesService";
 
@@ -1920,6 +1920,115 @@ export const investorPortalRouter = router({
       if (!job) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
       return job;
     }),
+
+  // ── Tranche Capital Calls: list open calls for the logged-in investor ────────
+  listMyTrancheCapitalCalls: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Find all tranche slots for this investor
+      const slots = await db
+        .select({ trancheId: trancheInvestors.trancheId })
+        .from(trancheInvestors)
+        .where(eq(trancheInvestors.investorId, session.investorId));
+      if (slots.length === 0) return { calls: [], summary: { openCallCount: 0, totalCalled: 0, totalCommitted: 0, pendingResponseCount: 0 } };
+      const trancheIds = slots.map(s => s.trancheId);
+      // Get all capital calls for those tranches
+      const calls = await db
+        .select()
+        .from(trancheCapitalCalls)
+        .where(inArray(trancheCapitalCalls.trancheId, trancheIds))
+        .orderBy(desc(trancheCapitalCalls.issuedAt));
+      if (calls.length === 0) return { calls: [], summary: { openCallCount: 0, totalCalled: 0, totalCommitted: 0, pendingResponseCount: 0 } };
+      // Get my responses
+      const callIds = calls.map(c => c.id);
+      const myResponses = await db
+        .select()
+        .from(trancheCapitalCallResponses)
+        .where(and(
+          inArray(trancheCapitalCallResponses.capitalCallId, callIds),
+          eq(trancheCapitalCallResponses.investorId, session.investorId)
+        ));
+      // Enrich each call
+      const enriched = calls.map(call => {
+        const myResponse = myResponses.find(r => r.capitalCallId === call.id) ?? null;
+        const isOverdue = call.dueDate != null && new Date(call.dueDate) < new Date() && call.status === "pending";
+        return {
+          ...call,
+          amountCalled: Number(call.amountCalled),
+          totalCommitted: Number(call.totalCommitted ?? 0),
+          shortfallRemaining: Number(call.shortfallRemaining ?? 0),
+          myResponse: myResponse ? {
+            id: myResponse.id,
+            decision: myResponse.decision,
+            amountCommitted: Number(myResponse.amountCommitted),
+            respondedAt: myResponse.respondedAt,
+            notes: myResponse.notes,
+          } : null,
+          isOverdue,
+          hasResponded: myResponse !== null,
+        };
+      });
+      const pending = enriched.filter(c => c.status === "pending");
+      const summary = {
+        openCallCount: pending.length,
+        totalCalled: pending.reduce((s, c) => s + c.amountCalled, 0),
+        totalCommitted: myResponses.filter(r => r.decision !== "declined").reduce((s, r) => s + Number(r.amountCommitted), 0),
+        pendingResponseCount: pending.filter(c => !c.hasResponded).length,
+      };
+      return { calls: enriched, summary };
+    }),
+
+  // ── Tranche Capital Calls: submit investor response ───────────────────────
+  respondToTrancheCapitalCall: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      capitalCallId: z.number().int().positive(),
+      decision: z.enum(["accepted", "declined", "partial"]),
+      amountCommitted: z.number().min(0),
+      notes: z.string().max(1000).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireInvestorSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      // Validate the call exists and belongs to a tranche this investor is in
+      const [call] = await db.select().from(trancheCapitalCalls).where(eq(trancheCapitalCalls.id, input.capitalCallId));
+      if (!call) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
+      if (call.status !== "pending") throw new TRPCError({ code: "BAD_REQUEST", message: "This capital call is no longer open for responses" });
+      // Verify investor is in this tranche
+      const [slot] = await db.select().from(trancheInvestors)
+        .where(and(eq(trancheInvestors.trancheId, call.trancheId), eq(trancheInvestors.investorId, session.investorId)));
+      if (!slot) throw new TRPCError({ code: "FORBIDDEN", message: "You are not an investor in this tranche" });
+      // Validate amount
+      const amountCalled = Number(call.amountCalled);
+      if (input.decision === "accepted" && input.amountCommitted !== amountCalled) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "For 'accepted', amountCommitted must equal amountCalled" });
+      }
+      if (input.decision === "declined" && input.amountCommitted !== 0) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "For 'declined', amountCommitted must be 0" });
+      }
+      if (input.decision === "partial" && (input.amountCommitted <= 0 || input.amountCommitted >= amountCalled)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "For 'partial', amountCommitted must be > 0 and < amountCalled" });
+      }
+      // Upsert response
+      const existing = await db.select().from(trancheCapitalCallResponses)
+        .where(and(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId), eq(trancheCapitalCallResponses.investorId, session.investorId)));
+      if (existing.length > 0) {
+        await db.update(trancheCapitalCallResponses)
+          .set({ decision: input.decision, amountCommitted: String(input.amountCommitted), respondedAt: Date.now(), notes: input.notes ?? null })
+          .where(eq(trancheCapitalCallResponses.id, existing[0]!.id));
+      } else {
+        await db.insert(trancheCapitalCallResponses).values({
+          tenantId: call.tenantId, capitalCallId: input.capitalCallId, investorId: session.investorId,
+          decision: input.decision, amountCommitted: String(input.amountCommitted),
+          respondedAt: Date.now(), notes: input.notes ?? null,
+        });
+      }
+      return { success: true };
+    }),
 });
 // ── Investor Lifecycle Notification Helper ─────────────────────────────────────
 /**
@@ -2183,34 +2292,5 @@ export const investorNotificationSoundRouter = router({
       return deserializePreferences(slot?.notificationPreferences ?? null);
     }),
 
-  // ── Update investor notification preferences ──────────────────────────────
-  updateNotificationPreferences: protectedProcedure
-    .input(z.object({
-      investorId: z.number().int(),
-      paymentReceipts: z.boolean().optional(),
-      emailFormat: z.enum(["html", "plain_text"]).optional(),
-      digestFrequency: z.enum(["immediate", "daily", "weekly", "off"]).optional(),
-      optedOut: z.boolean().optional(),
-    }))
-    .mutation(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
-      const slots = await db
-        .select({ id: trancheInvestors.id, notificationPreferences: trancheInvestors.notificationPreferences })
-        .from(trancheInvestors)
-        .where(eq(trancheInvestors.investorId, input.investorId));
-      if (slots.length === 0) throw new TRPCError({ code: "NOT_FOUND", message: "No tranche allocations found for this investor" });
-      const existing = deserializePreferences(slots[0].notificationPreferences ?? null);
-      const { investorId: _id, ...updates } = input;
-      const merged = mergePreferences(existing, updates as any);
-      const validation = validatePreferences(merged);
-      if (!validation.valid) throw new TRPCError({ code: "BAD_REQUEST", message: validation.errors.join("; ") });
-      const serialized = serializePreferences(merged);
-      for (const slot of slots) {
-        await db.update(trancheInvestors)
-          .set({ notificationPreferences: serialized })
-          .where(eq(trancheInvestors.id, slot.id));
-      }
-      return merged;
-    }),
+
 });
