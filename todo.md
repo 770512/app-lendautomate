@@ -4060,3 +4060,10 @@
 - [x] Backend: deletePlan, getPlanModuleDefaults, updatePlanModuleDefaults procedures added to superAdmin router
 - [x] Help sections added for 22 new pages: copilot-search, super-admin/subscriptions, doc-templates, policy-builder, prompt-library, email-analytics, reminder-analytics, fee-analytics, esign-queue, native-esign, admin/metrics, admin/audit-logs, notification-settings, notification-history, super-admin, super-admin/tenants, super-admin/users, super-admin/monitoring, super-admin/config, super-admin/support, super-admin/copilot-audit, super-admin/copilot-tags, super-admin/kyc-overrides
 - [x] Route matching added for /super-admin/tenants/:id and /native-esign/:id detail pages
+
+## Session: Three Enhancements (Mar 23 2026)
+- [x] Pricing Manager: live tenant impact count badge before saving module defaults
+- [x] Copilot Search: log search queries (logSearchQuery) and click events (logClickEvent) to DB
+- [x] Copilot Audit Log: Top Clicked Results + Top Search Queries analytics panels
+- [x] Help Panel: IS_PLACEHOLDER guard — VIDEO_COMING_SOON shows styled "coming soon" card
+- [x] DB migration: copilot_search_query_log + copilot_click_event tables

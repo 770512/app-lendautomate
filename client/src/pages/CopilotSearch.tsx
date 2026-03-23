@@ -111,6 +111,32 @@ export default function CopilotSearch() {
     { enabled: debouncedQuery.length >= 2 }
   );
 
+  // Analytics: log search queries and click-through events
+  const logSearchQueryMutation = trpc.copilot.logSearchQuery.useMutation();
+  const logClickEventMutation = trpc.copilot.logClickEvent.useMutation();
+  const [lastLoggedQuery, setLastLoggedQuery] = useState("");
+  useEffect(() => {
+    if (data && debouncedQuery.length >= 2 && debouncedQuery !== lastLoggedQuery) {
+      setLastLoggedQuery(debouncedQuery);
+      logSearchQueryMutation.mutate({ query: debouncedQuery, resultCount: data.results?.length ?? 0 });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, debouncedQuery]);
+
+  const handleResultClick = (result: ConversationResult) => {
+    const url = result.contextType === 'loan'
+      ? `/loans/${result.contextId}?openCopilot=1`
+      : `/deals/${result.contextId}?openCopilot=1`;
+    logClickEventMutation.mutate({
+      query: debouncedQuery,
+      resultType: result.contextType,
+      resultId: result.contextId,
+      resultTitle: result.title ?? `${result.contextType} #${result.contextId}`,
+      resultUrl: url,
+    });
+    navigate(url);
+  };
+
   // Use getAllTags so chips stay in sync with actual tags in use
   const { data: allTagsData } = trpc.copilot.getAllTags.useQuery(
     undefined,
@@ -798,7 +824,7 @@ export default function CopilotSearch() {
                                 variant="ghost"
                                 size="sm"
                                 className="shrink-0 h-7 px-2 text-xs text-violet-600 hover:text-violet-800 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-900/30"
-                                onClick={(e) => handleNavigateWithCopilot(e, r)}
+                                onClick={(e) => { e.stopPropagation(); handleResultClick(r); }}
                                 title={`Open in context — ${r.contextType} #${r.contextId} with Copilot open`}
                               >
                                 <ArrowUpRight className="w-3.5 h-3.5 mr-1" />

@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SuperAdminLayout } from '@/components/SuperAdminLayout';
 import { trpc } from '@/lib/trpc';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { FileDown, Search, ChevronLeft, ChevronRight, Download, X, Calendar } from 'lucide-react';
+import { FileDown, Search, ChevronLeft, ChevronRight, Download, X, Calendar, TrendingUp, BarChart2, MousePointerClick } from 'lucide-react';
 
 const PAGE_SIZE = 25;
 
@@ -296,6 +297,133 @@ export default function CopilotAuditLog() {
           </div>
         )}
       </div>
+
+      {/* ── Search Analytics Section ── */}
+      <div className="mt-8 px-6 pb-8">
+        <div className="flex items-center gap-2 mb-4">
+          <TrendingUp className="w-5 h-5 text-violet-400" />
+          <h2 className="text-lg font-semibold text-white">Search Analytics</h2>
+          <span className="text-xs text-slate-500 ml-1">(last 30 days)</span>
+        </div>
+        <Tabs defaultValue="top-clicked">
+          <TabsList className="bg-slate-800 border border-slate-700 mb-4">
+            <TabsTrigger value="top-clicked" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              <MousePointerClick className="w-3.5 h-3.5 mr-1.5 inline" /> Top Clicked Results
+            </TabsTrigger>
+            <TabsTrigger value="top-queries" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+              <BarChart2 className="w-3.5 h-3.5 mr-1.5 inline" /> Top Search Queries
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="top-clicked">
+            <TopClickedResultsPanel />
+          </TabsContent>
+          <TabsContent value="top-queries">
+            <TopSearchQueriesPanel />
+          </TabsContent>
+        </Tabs>
+      </div>
     </SuperAdminLayout>
+  );
+}
+
+function TopClickedResultsPanel() {
+  const { data, isLoading } = trpc.copilot.getTopClickedResults.useQuery({ days: 30, limit: 20 });
+  if (isLoading) return <div className="text-slate-400 text-sm py-4">Loading analytics...</div>;
+  const results = data?.results ?? [];
+  return (
+    <Card className="bg-slate-900 border-slate-800">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm text-slate-300">Most Clicked Search Results</CardTitle>
+          <span className="text-xs text-slate-500">{data?.totalClicks ?? 0} total clicks</span>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {results.length === 0 ? (
+          <div className="p-6 text-center text-slate-500 text-sm">
+            <MousePointerClick className="w-8 h-8 mx-auto mb-2 opacity-30" />
+            No click data yet. Results will appear after users start clicking search results.
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="border-slate-800">
+                <TableHead className="text-slate-400 text-xs">#</TableHead>
+                <TableHead className="text-slate-400 text-xs">Result</TableHead>
+                <TableHead className="text-slate-400 text-xs">Type</TableHead>
+                <TableHead className="text-slate-400 text-xs text-right">Clicks</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {results.map((r, i) => (
+                <TableRow key={`${r.resultType}-${r.resultId}`} className="border-slate-800 hover:bg-slate-800/50">
+                  <TableCell className="text-slate-500 text-xs w-8">{i + 1}</TableCell>
+                  <TableCell>
+                    <a href={r.resultUrl} className="text-violet-400 hover:text-violet-300 text-sm font-medium truncate block max-w-xs">
+                      {r.resultTitle}
+                    </a>
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 capitalize">{r.resultType}</span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <span className="text-sm font-semibold text-violet-400">{r.clickCount}</span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TopSearchQueriesPanel() {
+  const { data, isLoading } = trpc.copilot.getTopSearchQueries.useQuery({ days: 30, limit: 20 });
+  if (isLoading) return <div className="text-slate-400 text-sm py-4">Loading analytics...</div>;
+  const queries = data?.queries ?? [];
+  return (
+    <Card className="bg-slate-900 border-slate-800">
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm text-slate-300">Most Frequent Search Queries</CardTitle>
+          <span className="text-xs text-slate-500">{data?.totalSearches ?? 0} total searches</span>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        {queries.length === 0 ? (
+          <div className="p-6 text-center text-slate-500 text-sm">
+            <BarChart2 className="w-8 h-8 mx-auto mb-2 opacity-30" />
+            No search data yet. Queries will appear after users start using the AI search.
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="border-slate-800">
+                <TableHead className="text-slate-400 text-xs">#</TableHead>
+                <TableHead className="text-slate-400 text-xs">Query</TableHead>
+                <TableHead className="text-slate-400 text-xs text-right">Searches</TableHead>
+                <TableHead className="text-slate-400 text-xs text-right">Avg Results</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {queries.map((q, i) => (
+                <TableRow key={q.query} className="border-slate-800 hover:bg-slate-800/50">
+                  <TableCell className="text-slate-500 text-xs w-8">{i + 1}</TableCell>
+                  <TableCell className="text-sm text-slate-200 font-mono">{q.query}</TableCell>
+                  <TableCell className="text-right">
+                    <span className="text-sm font-semibold text-violet-400">{q.searchCount}</span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <span className="text-xs text-slate-400">{Math.round(Number(q.avgResultCount))}</span>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   );
 }

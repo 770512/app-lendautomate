@@ -498,6 +498,20 @@ export const superAdminRouter = router({
       return { success: true };
     }),
 
+  getTenantsOnPlan: superAdminProcedure
+    .input(z.object({ planId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const [result] = await db
+        .select({ count: count() })
+        .from(tenantSubscriptions)
+        .where(and(
+          eq(tenantSubscriptions.planId, input.planId),
+          sql`${tenantSubscriptions.status} NOT IN ('cancelled')`
+        ));
+      return { planId: input.planId, activeTenantCount: result?.count ?? 0 };
+    }),
+
   getPlanModuleDefaults: superAdminProcedure
     .input(z.object({ planCode: z.string() }))
     .query(({ input }) => {

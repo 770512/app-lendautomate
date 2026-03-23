@@ -4922,3 +4922,42 @@ export const documentAnnotation = mysqlTable("document_annotation", {
 ]);
 export type DocumentAnnotation = typeof documentAnnotation.$inferSelect;
 export type InsertDocumentAnnotation = typeof documentAnnotation.$inferInsert;
+
+// ─── Copilot Search Analytics (Click-through Tracking) ───────────────────────
+// Logs each search query submitted via the Copilot Search bar.
+export const copilotSearchQueryLog = mysqlTable("copilot_search_query_log", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  query: text("query").notNull(),
+  resultCount: int("resultCount").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_copilot_query_tenantId").on(t.tenantId),
+  index("idx_copilot_query_userId").on(t.userId),
+  index("idx_copilot_query_createdAt").on(t.createdAt),
+]);
+export type CopilotSearchQueryLog = typeof copilotSearchQueryLog.$inferSelect;
+export type InsertCopilotSearchQueryLog = typeof copilotSearchQueryLog.$inferInsert;
+
+// Logs each result click from the Copilot Search results page.
+export const copilotClickEvent = mysqlTable("copilot_click_event", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  userId: int("userId").notNull().references(() => users.id),
+  queryLogId: int("queryLogId").references(() => copilotSearchQueryLog.id),
+  query: varchar("query", { length: 500 }).notNull(),
+  resultType: varchar("resultType", { length: 50 }).notNull(),
+  resultId: int("resultId").notNull(),
+  resultTitle: varchar("resultTitle", { length: 255 }).notNull(),
+  resultUrl: varchar("resultUrl", { length: 500 }).notNull(),
+  clickedAt: timestamp("clickedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_copilot_click_tenantId").on(t.tenantId),
+  index("idx_copilot_click_userId").on(t.userId),
+  index("idx_copilot_click_query").on(t.query),
+  index("idx_copilot_click_resultType").on(t.resultType),
+  index("idx_copilot_click_clickedAt").on(t.clickedAt),
+]);
+export type CopilotClickEvent = typeof copilotClickEvent.$inferSelect;
+export type InsertCopilotClickEvent = typeof copilotClickEvent.$inferInsert;

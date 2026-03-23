@@ -9,8 +9,8 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, copilotConversations, copilotExportLogs, users } from '../../drizzle/schema';
-import { and, desc, eq, gte, lte, like, or, sql, inArray } from 'drizzle-orm';
+import { deals, loans, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent } from '../../drizzle/schema';
+import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
 
@@ -1562,5 +1562,133 @@ Help draft professional borrower communications when requested.`;
           )
         );
       return { pinnedCount: rows.length };
+    }),
+
+  // ─── Search Analytics ───────────────────────────────────────────────────────
+  // logSearchQuery: records a search query and result count for analytics
+  logSearchQuery: protectedProcedure
+    .input(z.object({
+      query: z.string().min(1),
+      resultCount: z.number().int().min(0).default(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) return { queryLogId: null };
+      const [result] = await db.insert(copilotSearchQueryLog).values({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        query: input.query,
+        resultCount: input.resultCount,
+      });
+      return { queryLogId: (result as any)?.insertId ?? null };
+    }),
+
+  // logClickEvent: records when a user clicks on a search result
+  logClickEvent: protectedProcedure
+    .input(z.object({
+      queryLogId: z.number().int().optional(),
+      query: z.string().min(1),
+      resultType: z.string().min(1),
+      resultId: z.number().int(),
+      resultTitle: z.string().min(1),
+      resultUrl: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) return { success: false };
+      await db.insert(copilotClickEvent).values({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        queryLogId: input.queryLogId ?? null,
+        query: input.query,
+        resultType: input.resultType,
+        resultId: input.resultId,
+        resultTitle: input.resultTitle,
+        resultUrl: input.resultUrl,
+      });
+      return { success: true };
+    }),
+
+  // getTopClickedResults: returns the top clicked search results for analytics
+  getTopClickedResults: protectedProcedure
+    .input(z.object({
+      days: z.number().int().min(1).max(365).default(30),
+      limit: z.number().int().min(1).max(100).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) return { results: [], totalClicks: 0 };
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const results = await db
+        .select({
+          resultType: copilotClickEvent.resultType,
+          resultId: copilotClickEvent.resultId,
+          resultTitle: copilotClickEvent.resultTitle,
+          resultUrl: copilotClickEvent.resultUrl,
+          clickCount: count(copilotClickEvent.id),
+        })
+        .from(copilotClickEvent)
+        .where(and(
+          eq(copilotClickEvent.tenantId, ctx.user.tenantId),
+          gte(copilotClickEvent.clickedAt, since)
+        ))
+        .groupBy(
+          copilotClickEvent.resultType,
+          copilotClickEvent.resultId,
+          copilotClickEvent.resultTitle,
+          copilotClickEvent.resultUrl
+        )
+        .orderBy(desc(count(copilotClickEvent.id)))
+        .limit(input.limit);
+
+      const [{ totalClicks }] = await db
+        .select({ totalClicks: count(copilotClickEvent.id) })
+        .from(copilotClickEvent)
+        .where(and(
+          eq(copilotClickEvent.tenantId, ctx.user.tenantId),
+          gte(copilotClickEvent.clickedAt, since)
+        ));
+
+      return { results, totalClicks: totalClicks ?? 0 };
+    }),
+
+  // getTopSearchQueries: returns the most frequent search queries
+  getTopSearchQueries: protectedProcedure
+    .input(z.object({
+      days: z.number().int().min(1).max(365).default(30),
+      limit: z.number().int().min(1).max(100).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (!ctx.user.tenantId) return { queries: [], totalSearches: 0 };
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const queries = await db
+        .select({
+          query: copilotSearchQueryLog.query,
+          searchCount: count(copilotSearchQueryLog.id),
+          avgResultCount: sql<number>`AVG(${copilotSearchQueryLog.resultCount})`,
+        })
+        .from(copilotSearchQueryLog)
+        .where(and(
+          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId),
+          gte(copilotSearchQueryLog.createdAt, since)
+        ))
+        .groupBy(copilotSearchQueryLog.query)
+        .orderBy(desc(count(copilotSearchQueryLog.id)))
+        .limit(input.limit);
+
+      const [{ totalSearches }] = await db
+        .select({ totalSearches: count(copilotSearchQueryLog.id) })
+        .from(copilotSearchQueryLog)
+        .where(and(
+          eq(copilotSearchQueryLog.tenantId, ctx.user.tenantId),
+          gte(copilotSearchQueryLog.createdAt, since)
+        ));
+
+      return { queries, totalSearches: totalSearches ?? 0 };
     }),
 });

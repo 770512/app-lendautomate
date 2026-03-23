@@ -100,9 +100,42 @@ function resolveThumbnail(video: VideoTutorial): string {
 
 // ─── Video Player Component ───────────────────────────────────────────────────
 
+const IS_PLACEHOLDER = (url: string) =>
+  url.includes('VIDEO_COMING_SOON') || url.includes('PLACEHOLDER');
+
 function VideoCard({ video }: { video: VideoTutorial }) {
   const [playing, setPlaying] = useState(false);
   const thumbnail = resolveThumbnail(video);
+
+  // Render a "coming soon" card for placeholder videos
+  if (IS_PLACEHOLDER(video.embedUrl)) {
+    return (
+      <div className="rounded-lg overflow-hidden border border-dashed border-muted-foreground/30 bg-muted/10 mt-3">
+        <div className="w-full aspect-video flex flex-col items-center justify-center gap-2 bg-muted/20">
+          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+            <Video className="w-5 h-5 text-muted-foreground/50" />
+          </div>
+          <p className="text-xs font-medium text-muted-foreground">Tutorial coming soon</p>
+          <p className="text-[10px] text-muted-foreground/60 text-center px-4">
+            Video walkthroughs are being recorded and will appear here automatically.
+          </p>
+        </div>
+        <div className="px-3 py-2">
+          <p className="text-xs font-medium text-foreground leading-tight">{video.title}</p>
+          {video.description && (
+            <p className="text-[11px] text-muted-foreground mt-0.5 leading-snug">{video.description}</p>
+          )}
+          <div className="flex items-center gap-1 mt-1.5">
+            <Badge variant="outline" className="text-[10px] h-4 px-1.5 gap-1 opacity-60">
+              <Clock className="w-2.5 h-2.5" />
+              {video.duration}
+            </Badge>
+            <span className="text-[10px] text-muted-foreground/50 italic">Coming soon</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-lg overflow-hidden border bg-muted/20 mt-3">

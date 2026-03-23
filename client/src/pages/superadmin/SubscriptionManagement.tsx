@@ -130,6 +130,10 @@ export default function SubscriptionManagement() {
     { planCode: moduleEditorCode ?? "" },
     { enabled: !!moduleEditorCode }
   );
+  const { data: tenantImpact } = trpc.superAdmin.getTenantsOnPlan.useQuery(
+    { planId: selectedPricingPlan ?? 0 },
+    { enabled: !!selectedPricingPlan }
+  );
   const deletePlanMutation = trpc.superAdmin.deletePlan.useMutation({
     onSuccess: () => { utils.superAdmin.listPlans.invalidate(); setDeletePlanId(null); setSelectedPricingPlan(null); toast.success("Plan deleted"); },
     onError: (e) => toast.error(e.message),
@@ -367,9 +371,17 @@ export default function SubscriptionManagement() {
                         <div className="flex items-center justify-between">
                           <CardTitle className="text-base text-white">Module Defaults for <span className="text-violet-400">{selectedPlan.code}</span></CardTitle>
                           {Object.keys(moduleEdits).length > 0 && (
-                            <Button size="sm" className="bg-violet-600 hover:bg-violet-700 h-7 px-3 text-xs" disabled={updateModulesMutation.isPending} onClick={() => updateModulesMutation.mutate({ planCode: selectedPlan.code, modules: moduleEdits })}>
-                              {updateModulesMutation.isPending ? "Saving…" : `Save ${Object.keys(moduleEdits).length} change${Object.keys(moduleEdits).length > 1 ? "s" : ""}`}
-                            </Button>
+                            <div className="flex items-center gap-2">
+                              {tenantImpact && tenantImpact.activeTenantCount > 0 && (
+                                <span className="text-xs text-amber-400 bg-amber-900/30 border border-amber-700/50 rounded px-2 py-1 flex items-center gap-1">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  {tenantImpact.activeTenantCount} tenant{tenantImpact.activeTenantCount !== 1 ? 's' : ''} affected
+                                </span>
+                              )}
+                              <Button size="sm" className="bg-violet-600 hover:bg-violet-700 h-7 px-3 text-xs" disabled={updateModulesMutation.isPending} onClick={() => updateModulesMutation.mutate({ planCode: selectedPlan.code, modules: moduleEdits })}>
+                                {updateModulesMutation.isPending ? "Saving…" : `Save ${Object.keys(moduleEdits).length} change${Object.keys(moduleEdits).length > 1 ? "s" : ""}`}
+                              </Button>
+                            </div>
                           )}
                         </div>
                         <p className="text-xs text-slate-500 mt-1">These defaults are applied when a tenant is assigned this plan. Individual tenants can still be overridden from the Tenant Detail page.</p>
