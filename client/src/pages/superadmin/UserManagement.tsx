@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
@@ -144,35 +144,112 @@ function DigestHealthBadge({
 /** Re-send digest to all users with failed status */
 function RetryFailedDigestsButton() {
   const utils = trpc.useUtils();
+  const [open, setOpen] = useState(false);
+  const { data: failedCount } = trpc.superAdmin.countFailedDigests.useQuery();
   const retryMutation = trpc.superAdmin.retryFailedDigests.useMutation({
     onSuccess: (result) => {
       utils.superAdmin.listAllUsers.invalidate();
+      utils.superAdmin.countFailedDigests.invalidate();
+      setOpen(false);
       if (result.retriedCount === 0) {
         toast.info('No users with failed digest status found.');
       } else {
         toast.success(result.message);
       }
     },
-    onError: (e) => toast.error(`Re-send failed: ${e.message}`),
+    onError: (e) => { toast.error(`Re-send failed: ${e.message}`); setOpen(false); },
   });
 
+  const count = failedCount?.count ?? 0;
+
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 gap-2"
-      onClick={() => retryMutation.mutate()}
-      disabled={retryMutation.isPending}
-    >
-      <RefreshCw className={`w-4 h-4 ${retryMutation.isPending ? 'animate-spin' : ''}`} />
-      {retryMutation.isPending ? 'Re-sending…' : 'Re-send to Failed Users'}
-    </Button>
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        className="border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 gap-2"
+        onClick={() => setOpen(true)}
+        disabled={retryMutation.isPending}
+      >
+        <RefreshCw className={`w-4 h-4 ${retryMutation.isPending ? 'animate-spin' : ''}`} />
+        Re-send to Failed Users
+        {count > 0 && (
+          <span className="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-red-900/60 text-red-400 border border-red-800">
+            {count}
+          </span>
+        )}
+      </Button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-amber-400" />
+              Confirm Bulk Re-send
+            </DialogTitle>
+            <DialogDescription className="text-slate-400 pt-1">
+              {count === 0 ? (
+                'No users currently have a failed digest status. Nothing will be sent.'
+              ) : (
+                <>
+                  This will immediately re-send the tutorial digest email to{' '}
+                  <span className="font-semibold text-white">{count} user{count !== 1 ? 's' : ''}</span>{' '}
+                  whose last send attempt failed.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {count > 0 && (
+            <div className="rounded-md border border-amber-800/50 bg-amber-950/30 px-4 py-3 text-sm text-amber-300">
+              <strong>Email quota notice:</strong> This action will consume{' '}
+              <strong>{count} email credit{count !== 1 ? 's' : ''}</strong> from your configured
+              provider. Ensure your provider has sufficient quota before proceeding.
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => setOpen(false)} className="text-slate-400">
+              Cancel
+            </Button>
+            <Button
+              onClick={() => retryMutation.mutate()}
+              disabled={retryMutation.isPending || count === 0}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {retryMutation.isPending ? (
+                <><RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Sending…</>
+              ) : (
+                `Re-send to ${count} User${count !== 1 ? 's' : ''}`
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
 /** Expandable digest send history panel for a single user */
 function DigestSendHistoryPanel({ userId }: { userId: number }) {
-  const { data, isLoading } = trpc.superAdmin.getDigestSendLog.useQuery({ userId });
+  const [cursor, setCursor] = useState<number | undefined>(undefined);
+  const [allItems, setAllItems] = useState<Array<{ id: number; sentAt: Date | string; status: string; errorMessage: string | null }>>([]);
+
+  const { data, isLoading, isFetching } = trpc.superAdmin.getDigestSendLog.useQuery(
+    { userId, cursor, limit: 20 },
+    {
+      onSuccess: (result) => {
+        if (cursor === undefined) {
+          // First page — replace
+          setAllItems(result.items);
+        } else {
+          // Subsequent pages — append
+          setAllItems(prev => [...prev, ...result.items]);
+        }
+      },
+    }
+  );
+
   const exportQuery = trpc.superAdmin.exportDigestSendLog.useQuery(
     { userId },
     { enabled: false }
@@ -191,13 +268,18 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
     URL.revokeObjectURL(url);
   };
 
-  if (isLoading) {
+  const handleLoadMore = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (data?.nextCursor) setCursor(data.nextCursor);
+  };
+
+  if (isLoading && allItems.length === 0) {
     return (
       <div className="px-5 py-3 text-xs text-slate-500 animate-pulse">Loading history…</div>
     );
   }
 
-  if (!data || data.length === 0) {
+  if (!isLoading && allItems.length === 0) {
     return (
       <div className="px-5 py-3 text-xs text-slate-500 italic">No send history recorded yet.</div>
     );
@@ -219,7 +301,7 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
     <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800">
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-slate-500 flex items-center gap-1">
-          <History className="w-3 h-3" /> Last {data.length} send attempt{data.length !== 1 ? "s" : ""}
+          <History className="w-3 h-3" /> {allItems.length} send attempt{allItems.length !== 1 ? "s" : ""} loaded
         </p>
         <Button
           size="sm"
@@ -233,7 +315,7 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
         </Button>
       </div>
       <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-        {data.map((row) => (
+        {allItems.map((row) => (
           <div key={row.id} className="flex items-start gap-2 text-xs">
             {statusIcon(row.status)}
             <div className="flex-1 min-w-0">
@@ -250,6 +332,15 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
             </div>
           </div>
         ))}
+        {data?.hasMore && (
+          <button
+            onClick={handleLoadMore}
+            disabled={isFetching}
+            className="w-full mt-2 text-xs text-violet-400 hover:text-violet-300 py-1 border border-slate-800 rounded hover:bg-slate-900 disabled:opacity-50"
+          >
+            {isFetching ? 'Loading…' : 'Load more'}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -760,15 +760,20 @@ function CopilotSettings() {
   const [confirmReset, setConfirmReset] = useState(false);
 
   const [threshold, setThreshold] = useState<number>(5);
+  const [rateThreshold, setRateThreshold] = useState<number>(20);
 
   useEffect(() => {
     if (data) {
       setThreshold(parseInt(data.zero_result_min_occurrences, 10) || 5);
+      setRateThreshold(parseInt(data.zero_result_rate_threshold, 10) || 20);
     }
   }, [data]);
 
   const handleSave = () => {
-    saveMutation.mutate({ zero_result_min_occurrences: threshold });
+    saveMutation.mutate({
+      zero_result_min_occurrences: threshold,
+      zero_result_rate_threshold: rateThreshold,
+    });
   };
 
   return (
@@ -803,6 +808,29 @@ function CopilotSettings() {
               disabled={isLoading}
             />
             <span className="text-slate-400 text-sm">occurrences</span>
+          </div>
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-slate-800">
+          <Label className="text-slate-300 text-sm font-medium">
+            Zero-Result Rate Alert Threshold (%)
+          </Label>
+          <p className="text-xs text-slate-500">
+            The amber reference line on the Super Admin Dashboard sparkline is drawn at this
+            percentage. When the daily zero-result rate crosses this value the line becomes
+            visible as a warning. Default is 20%.
+          </p>
+          <div className="flex items-center gap-3 mt-2">
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              value={rateThreshold}
+              onChange={(e) => setRateThreshold(parseInt(e.target.value, 10) || 1)}
+              className="w-24 bg-slate-800 border-slate-700 text-white"
+              disabled={isLoading}
+            />
+            <span className="text-slate-400 text-sm">% zero-result rate</span>
           </div>
         </div>
 

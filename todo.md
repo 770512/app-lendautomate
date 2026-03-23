@@ -4152,3 +4152,9 @@
 - [x] Phase 3: Read zero-result alert threshold from platformConfig in getSearchHealthSummary or new procedure
 - [x] Phase 3: Draw ReferenceLine at threshold on sparkline AreaChart in SuperAdminDashboard
 - [x] Phase 4: Write tests for all three phases, save checkpoint
+
+## Session 12 Enhancements
+- [x] Threshold config UI: add zero_result_rate_threshold number input to Copilot Settings in Platform Config
+- [x] Digest send log pagination: cursor-based Load More in getDigestSendLog + frontend DigestSendHistoryPanel
+- [x] Re-send confirmation dialog: count failed users, show dialog with quota warning before bulk send
+- [x] Write tests, update todo, save checkpoint

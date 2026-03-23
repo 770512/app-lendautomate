@@ -1440,15 +1440,18 @@ export const superAdminRouter = router({
     }
     return {
       zero_result_min_occurrences: config['zero_result_min_occurrences'] ?? '5',
+      zero_result_rate_threshold: config['zero_result_rate_threshold'] ?? '20',
     };
   }),
 
   saveCopilotConfig: superAdminProcedure
     .input(z.object({
       zero_result_min_occurrences: z.number().min(1).max(100),
+      zero_result_rate_threshold: z.number().min(1).max(100).optional(),
     }))
     .mutation(async ({ input }) => {
       const db = await requireDb();
+      // Upsert min-occurrences
       await db
         .insert(platformConfig)
         .values({
@@ -1463,6 +1466,23 @@ export const superAdminRouter = router({
         .onDuplicateKeyUpdate({
           set: { configValue: String(input.zero_result_min_occurrences) },
         });
+      // Upsert rate threshold if provided
+      if (input.zero_result_rate_threshold !== undefined) {
+        await db
+          .insert(platformConfig)
+          .values({
+            category: 'copilot',
+            configKey: 'zero_result_rate_threshold',
+            configValue: String(input.zero_result_rate_threshold),
+            valueType: 'number',
+            label: 'Zero-Result Rate Alert Threshold (%)',
+            description: 'The zero-result rate (%) at which the amber warning line is drawn on the sparkline chart in the Super Admin Dashboard.',
+            isSecret: false,
+          })
+          .onDuplicateKeyUpdate({
+            set: { configValue: String(input.zero_result_rate_threshold) },
+          });
+      }
       return { success: true };
     }),
 
@@ -1504,9 +1524,18 @@ export const superAdminRouter = router({
   // ─── Digest Send History ────────────────────────────────────────────────────
   /** Return the full digest send history for a specific user (newest first, max 50 rows). */
   getDigestSendLog: superAdminProcedure
-    .input(z.object({ userId: z.number() }))
+    .input(z.object({
+      userId: z.number(),
+      cursor: z.number().optional(), // last row id for cursor pagination
+      limit: z.number().min(1).max(100).default(20),
+    }))
     .query(async ({ input }) => {
       const db = await requireDb();
+      const { lt } = await import('drizzle-orm');
+      const conditions = [eq(digestSendLog.userId, input.userId)];
+      if (input.cursor !== undefined) {
+        conditions.push(lt(digestSendLog.id, input.cursor));
+      }
       const rows = await db
         .select({
           id: digestSendLog.id,
@@ -1515,10 +1544,13 @@ export const superAdminRouter = router({
           errorMessage: digestSendLog.errorMessage,
         })
         .from(digestSendLog)
-        .where(eq(digestSendLog.userId, input.userId))
+        .where(and(...conditions))
         .orderBy(desc(digestSendLog.sentAt))
-        .limit(50);
-      return rows;
+        .limit(input.limit + 1); // fetch one extra to detect hasMore
+      const hasMore = rows.length > input.limit;
+      const items = hasMore ? rows.slice(0, input.limit) : rows;
+      const nextCursor = hasMore ? items[items.length - 1]?.id : undefined;
+      return { items, hasMore, nextCursor };
     }),
 
   /** Export the full digest send history for a user as a CSV string (all rows, no limit). */
@@ -1556,6 +1588,16 @@ export const superAdminRouter = router({
       const filename = `digest-send-log-user-${input.userId}-${(userRow?.email ?? 'unknown').replace(/[^a-z0-9@._-]/gi, '_')}.csv`;
       return { csv, filename, totalRows: rows.length };
     }),
+
+  /** Count users whose last digest send attempt failed (used to populate confirmation dialog). */
+  countFailedDigests: superAdminProcedure.query(async () => {
+    const db = await requireDb();
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(users)
+      .where(and(eq(users.role, 'super_admin'), eq(users.digestSendStatus, 'failed')));
+    return { count: total };
+  }),
 
   /** Re-send the tutorial digest email only to super_admin users whose last send attempt failed. */
   retryFailedDigests: superAdminProcedure.mutation(async () => {
