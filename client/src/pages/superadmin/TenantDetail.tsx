@@ -250,9 +250,14 @@ export default function TenantDetail() {
   const { data, isLoading } = trpc.superAdmin.getTenant.useQuery({ id: tenantId });
   const { data: usage, isLoading: usageLoading } = trpc.superAdmin.getTenantUsage.useQuery({ tenantId });
   const [retentionDaysInput, setRetentionDaysInput] = useState<number | null>(null);
+  const [copilotThresholdInput, setCopilotThresholdInput] = useState<string>("");
   const updateRetentionMutation = trpc.superAdmin.updateTenantRetentionDays.useMutation({
     onSuccess: () => toast.success("Audit log retention updated"),
     onError: () => toast.error("Failed to update retention days"),
+  });
+  const updateCopilotThresholdMutation = trpc.superAdmin.updateTenantCopilotThreshold.useMutation({
+    onSuccess: () => toast.success("Copilot threshold override saved"),
+    onError: () => toast.error("Failed to update copilot threshold"),
   });
 
   if (isLoading) return <SuperAdminLayout><div className="p-8 text-center text-slate-400">Loading tenant details...</div></SuperAdminLayout>;
@@ -368,6 +373,43 @@ export default function TenantDetail() {
                       <span className="text-xs text-slate-200">{value}</span>
                     </div>
                   ))}
+                </CardContent>
+              </Card>
+              {/* Copilot Zero-Result Alert Threshold Override */}
+              <Card className="bg-slate-900 border-slate-800">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm text-slate-300 font-medium flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-slate-400" />
+                    Copilot Alert Threshold
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <p className="text-xs text-slate-500">Override the minimum zero-result occurrences before a query appears in Search Analytics alerts. Leave blank to use the global platform default.</p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      placeholder="Global default"
+                      className="w-28 bg-slate-800 border-slate-700 text-slate-200 text-xs h-8"
+                      value={copilotThresholdInput}
+                      onChange={(e) => setCopilotThresholdInput(e.target.value)}
+                    />
+                    <span className="text-xs text-slate-400">occurrences</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs ml-auto"
+                      disabled={updateCopilotThresholdMutation.isPending}
+                      onClick={() => {
+                        const val = copilotThresholdInput === "" ? null : parseInt(copilotThresholdInput);
+                        updateCopilotThresholdMutation.mutate({ tenantId, threshold: val });
+                      }}
+                    >
+                      {updateCopilotThresholdMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                      {copilotThresholdInput === "" ? "Clear Override" : "Save"}
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
               {/* Audit Log Retention Override */}

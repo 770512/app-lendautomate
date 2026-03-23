@@ -32,6 +32,7 @@ import { startCopilotShareRenewReminderCron } from "../copilot-share-renew-remin
 import { startAuditLogRetentionCron } from "../audit-log-retention-cron";
 import { startSuspiciousLoginDigestCron } from "../suspicious-login-digest-cron";
 import { startIntakeFormExportCron } from "../intake-form-export-cron";
+import { startTutorialRequestsDigestCron } from "../tutorial-requests-digest-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -146,6 +147,7 @@ startCopilotShareRenewReminderCron();
 startAuditLogRetentionCron();
 startSuspiciousLoginDigestCron();
 startIntakeFormExportCron();
+startTutorialRequestsDigestCron();
 
 // Export server for testing
 export { startServer };

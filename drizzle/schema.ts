@@ -379,6 +379,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   suspiciousIpThresholdLastName: int("suspiciousIpThresholdLastName").default(2).notNull(), // alert threshold for last_name channel (higher risk)
   // Suspicious Login Digest opt-out toggle (Sprint 62) — when false, daily digest emails are suppressed
   suspiciousLoginDigestEnabled: boolean("suspiciousLoginDigestEnabled").default(true).notNull(),
+  // Copilot Search Analytics — per-tenant zero-result alert threshold override (null = use global platform default)
+  copilotZeroResultThreshold: int("copilotZeroResultThreshold"),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

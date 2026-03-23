@@ -9,7 +9,7 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig } from '../../drizzle/schema';
+import { deals, loans, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig, tenantSettings } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
@@ -1700,13 +1700,34 @@ Help draft professional borrower communications when requested.`;
     }))
     .query(async ({ ctx, input }) => {
       const db = getDb();
-      // Read threshold from platformConfig
-      const [configRow] = await db
-        .select()
-        .from(platformConfig)
-        .where(and(eq(platformConfig.category, 'copilot'), eq(platformConfig.configKey, 'zero_result_min_occurrences')))
-        .limit(1);
-      const minOccurrences = configRow ? parseInt(configRow.configValue ?? '5', 10) : 5;
+      // Check per-tenant override first, then fall back to global platformConfig, then default 5
+      let minOccurrences = 5;
+      if (ctx.user?.tenantId) {
+        const [tenantRow] = await db
+          .select({ copilotZeroResultThreshold: tenantSettings.copilotZeroResultThreshold })
+          .from(tenantSettings)
+          .where(eq(tenantSettings.tenantId, ctx.user.tenantId))
+          .limit(1);
+        if (tenantRow?.copilotZeroResultThreshold != null) {
+          minOccurrences = tenantRow.copilotZeroResultThreshold;
+        } else {
+          // Fall back to global platform config
+          const [configRow] = await db
+            .select()
+            .from(platformConfig)
+            .where(and(eq(platformConfig.category, 'copilot'), eq(platformConfig.configKey, 'zero_result_min_occurrences')))
+            .limit(1);
+          minOccurrences = configRow ? parseInt(configRow.configValue ?? '5', 10) : 5;
+        }
+      } else {
+        // Super admin / no tenant context: use global platform config
+        const [configRow] = await db
+          .select()
+          .from(platformConfig)
+          .where(and(eq(platformConfig.category, 'copilot'), eq(platformConfig.configKey, 'zero_result_min_occurrences')))
+          .limit(1);
+        minOccurrences = configRow ? parseInt(configRow.configValue ?? '5', 10) : 5;
+      }
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
 
       const alerts = await db
@@ -1736,4 +1757,48 @@ Help draft professional borrower communications when requested.`;
         threshold: minOccurrences,
       };
     }),
+
+  // getSearchHealthSummary: compact 7-day summary for the Super Admin Dashboard widget
+  getSearchHealthSummary: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB unavailable' });
+
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+    // Total searches in last 7 days
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(copilotSearchQueryLog)
+      .where(gte(copilotSearchQueryLog.searchedAt, since));
+
+    // Zero-result searches in last 7 days
+    const [{ zeroCount }] = await db
+      .select({ zeroCount: count() })
+      .from(copilotSearchQueryLog)
+      .where(and(eq(copilotSearchQueryLog.resultCount, 0), gte(copilotSearchQueryLog.searchedAt, since)));
+
+    // Top knowledge gap (most frequent zero-result query)
+    const topGap = await db
+      .select({
+        queryText: copilotSearchQueryLog.queryText,
+        occurrences: sql<number>`COUNT(${copilotSearchQueryLog.id})`,
+      })
+      .from(copilotSearchQueryLog)
+      .where(and(eq(copilotSearchQueryLog.resultCount, 0), gte(copilotSearchQueryLog.searchedAt, since)))
+      .groupBy(copilotSearchQueryLog.queryText)
+      .orderBy(desc(sql`COUNT(${copilotSearchQueryLog.id})`))
+      .limit(1);
+
+    const totalNum = Number(total);
+    const zeroNum = Number(zeroCount);
+    const zeroResultRate = totalNum > 0 ? Math.round((zeroNum / totalNum) * 100) : 0;
+
+    return {
+      totalSearches: totalNum,
+      zeroResultCount: zeroNum,
+      zeroResultRate,
+      topGapQuery: topGap[0]?.queryText ?? null,
+      topGapOccurrences: topGap[0] ? Number(topGap[0].occurrences) : 0,
+    };
+  }),
 });

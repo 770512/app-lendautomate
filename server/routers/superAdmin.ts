@@ -1465,4 +1465,30 @@ export const superAdminRouter = router({
         });
       return { success: true };
     }),
+
+  // ─── Per-tenant copilot zero-result threshold override ─────────────────────
+  updateTenantCopilotThreshold: superAdminProcedure
+    .input(z.object({
+      tenantId: z.number().int().positive(),
+      threshold: z.number().int().min(1).max(100).nullable(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      const [existing] = await db
+        .select({ id: tenantSettings.id })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, input.tenantId));
+      if (existing) {
+        await db
+          .update(tenantSettings)
+          .set({ copilotZeroResultThreshold: input.threshold })
+          .where(eq(tenantSettings.tenantId, input.tenantId));
+      } else {
+        await db.insert(tenantSettings).values({
+          tenantId: input.tenantId,
+          copilotZeroResultThreshold: input.threshold,
+        });
+      }
+      return { success: true, tenantId: input.tenantId, threshold: input.threshold };
+    }),
 });

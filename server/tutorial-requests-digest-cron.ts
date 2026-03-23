@@ -1,0 +1,179 @@
+/**
+ * tutorial-requests-digest-cron.ts
+ *
+ * Weekly cron job that emails the Super Admin a summary of the top 5 most-requested
+ * tutorials from the past 7 days. Runs every Monday at 09:00 server time.
+ *
+ * Purpose: Nudge the platform owner to record the most in-demand tutorial videos
+ * based on actual user demand data from the tutorial_requests table.
+ */
+import cron from "node-cron";
+import { getDb } from "./db";
+import { tutorialRequests } from "../drizzle/schema";
+import { desc, gte, sql, count } from "drizzle-orm";
+import { notifyOwner } from "./_core/notification";
+
+// ── HTML email builder ─────────────────────────────────────────────────────────
+function buildDigestHtml(
+  topRequests: Array<{ videoTitle: string; pageRoute: string; requestCount: number; lastRequestedAt: string | null }>,
+  weekStart: Date,
+  weekEnd: Date,
+  totalThisWeek: number
+): string {
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+
+  const rows = topRequests
+    .map(
+      (r, i) => `
+      <tr style="background:${i % 2 === 0 ? "#f9fafb" : "#fff"}">
+        <td style="padding:8px 12px;font-weight:600;color:#1d4ed8">#${i + 1}</td>
+        <td style="padding:8px 12px">${escapeHtml(r.videoTitle || "Untitled Tutorial")}</td>
+        <td style="padding:8px 12px;color:#6b7280;font-size:12px">${escapeHtml(r.pageRoute || "—")}</td>
+        <td style="padding:8px 12px;text-align:right;font-weight:600">${r.requestCount}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `
+    <div style="font-family:sans-serif;max-width:600px;margin:0 auto;color:#1a1a1a">
+      <h2 style="color:#1d4ed8">📹 Tutorial Requests Weekly Digest</h2>
+      <p>
+        Here is the weekly summary of tutorial requests from your platform
+        for the period <strong>${fmt(weekStart)}</strong> – <strong>${fmt(weekEnd)}</strong>.
+      </p>
+      <table style="border-collapse:collapse;width:100%;margin:16px 0">
+        <tr style="background:#f3f4f6">
+          <td style="padding:8px 12px;font-weight:600">Total requests this week</td>
+          <td style="padding:8px 12px">${totalThisWeek}</td>
+        </tr>
+      </table>
+      ${
+        topRequests.length === 0
+          ? `<p style="color:#6b7280">No tutorial requests were logged this week.</p>`
+          : `
+      <h3 style="color:#374151;margin-top:24px">Top ${topRequests.length} Most-Requested Tutorials</h3>
+      <table style="border-collapse:collapse;width:100%;margin:16px 0;font-size:14px">
+        <thead>
+          <tr style="background:#1d4ed8;color:#fff">
+            <th style="padding:8px 12px;text-align:left">#</th>
+            <th style="padding:8px 12px;text-align:left">Tutorial</th>
+            <th style="padding:8px 12px;text-align:left">Page</th>
+            <th style="padding:8px 12px;text-align:right">Requests</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p style="margin-top:16px">
+        💡 <strong>Tip:</strong> Record a short Loom walkthrough for the #1 most-requested tutorial
+        and paste the embed URL into the Help Panel to instantly improve the experience for your users.
+      </p>`
+      }
+      <p style="color:#6b7280;font-size:12px;margin-top:32px">
+        This digest is sent automatically every Monday by LendAutomate.<br/>
+        To view the full tutorial requests report, visit
+        <em>Super Admin → Copilot Audit Log → Search Analytics → Tutorial Requests</em>.
+      </p>
+    </div>
+  `;
+}
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// ── Core job function ──────────────────────────────────────────────────────────
+export async function sendTutorialRequestsDigest(): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.error("[TutorialRequestsDigest] Database not available");
+    return;
+  }
+
+  const now = new Date();
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+  try {
+    // 1. Count total requests this week
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(tutorialRequests)
+      .where(gte(tutorialRequests.requestedAt, weekAgo));
+
+    // 2. Get top 5 most-requested tutorials this week
+    const topRequests = await db
+      .select({
+        videoTitle: tutorialRequests.videoTitle,
+        pageRoute: tutorialRequests.pageRoute,
+        requestCount: sql<number>`COUNT(${tutorialRequests.id})`,
+        lastRequestedAt: sql<string>`MAX(${tutorialRequests.requestedAt})`,
+      })
+      .from(tutorialRequests)
+      .where(gte(tutorialRequests.requestedAt, weekAgo))
+      .groupBy(tutorialRequests.videoTitle, tutorialRequests.pageRoute)
+      .orderBy(desc(sql`COUNT(${tutorialRequests.id})`))
+      .limit(5);
+
+    // 3. Build notification content
+    const subject = `[LendAutomate] Weekly Tutorial Requests Digest — ${now.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+    const htmlBody = buildDigestHtml(
+      topRequests.map((r) => ({
+        videoTitle: r.videoTitle ?? "Untitled Tutorial",
+        pageRoute: r.pageRoute ?? "—",
+        requestCount: Number(r.requestCount),
+        lastRequestedAt: r.lastRequestedAt,
+      })),
+      weekAgo,
+      now,
+      Number(total)
+    );
+
+    // 4. Send via owner notification (built-in Manus notification channel)
+    const topList = topRequests
+      .map((r, i) => `${i + 1}. "${r.videoTitle ?? "Untitled"}" (${r.pageRoute ?? "—"}) — ${r.requestCount} requests`)
+      .join("\n");
+
+    const notificationContent =
+      total === 0
+        ? "No tutorial requests were logged this week."
+        : `${total} tutorial requests logged this week.\n\nTop ${topRequests.length}:\n${topList}\n\n${htmlBody}`;
+
+    await notifyOwner({
+      title: subject,
+      content: notificationContent,
+    });
+
+    console.log(
+      `[TutorialRequestsDigest] Digest sent — ${total} total requests, ${topRequests.length} unique tutorials in top list`
+    );
+  } catch (err) {
+    console.error("[TutorialRequestsDigest] Unhandled error:", err);
+  }
+}
+
+// ── Cron registration ──────────────────────────────────────────────────────────
+/**
+ * Start the Tutorial Requests digest cron.
+ * Runs every Monday at 09:00 server time (one hour after the Copilot audit digest).
+ * Cron expression: 0 0 9 * * 1  (sec min hour dom month dow)
+ */
+export function startTutorialRequestsDigestCron(): void {
+  cron.schedule("0 0 9 * * 1", async () => {
+    console.log(
+      `[TutorialRequestsDigestCron] Starting scheduled run at ${new Date().toISOString()}`
+    );
+    try {
+      await sendTutorialRequestsDigest();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error("[TutorialRequestsDigestCron] Unhandled error:", message);
+    }
+  });
+  console.log(
+    "[TutorialRequestsDigestCron] Scheduled — runs every Monday at 09:00 to send weekly tutorial requests digest."
+  );
+}

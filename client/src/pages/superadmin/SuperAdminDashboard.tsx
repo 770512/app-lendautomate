@@ -2,7 +2,7 @@ import { SuperAdminLayout } from "@/components/SuperAdminLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Clock, GraduationCap, TrendingDown, SkipForward, BarChart3 } from "lucide-react";
+import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Clock, GraduationCap, TrendingDown, SkipForward, BarChart3, Search, Zap } from "lucide-react";
 import { getOnboardingDropOffStats } from "@/lib/onboardingAnalytics";
 import { useMemo } from "react";
 import { formatDistanceToNow } from "date-fns";
@@ -61,6 +61,7 @@ export default function SuperAdminDashboard() {
   const { data: stats, isLoading } = trpc.superAdmin.getDashboardStats.useQuery();
   const localOnboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
   const { data: serverDropOffData } = trpc.onboarding.getDropOffStats.useQuery();
+  const { data: searchHealth } = trpc.copilot.getSearchHealthSummary.useQuery();
 
   const serverChartData = useMemo(() => {
     if (serverDropOffData?.rows && serverDropOffData.rows.length > 0) {
@@ -377,6 +378,72 @@ export default function SuperAdminDashboard() {
                   </CardContent>
                 </Card>
               )}
+            </div>
+
+            {/* Search Health Widget */}
+            <div className="mb-8">
+              <div className="flex items-center gap-2 mb-4">
+                <Search className="w-4 h-4 text-violet-400" />
+                <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Search Health (Last 7 Days)</h2>
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Total Searches</p>
+                        <p className="text-3xl font-bold text-white mt-1">{searchHealth?.totalSearches ?? 0}</p>
+                        <p className="text-xs text-slate-500 mt-1">queries in last 7 days</p>
+                      </div>
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-violet-600">
+                        <Search className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Zero-Result Rate</p>
+                        <p className={`text-3xl font-bold mt-1 ${
+                          (searchHealth?.zeroResultRate ?? 0) >= 30 ? 'text-red-400' :
+                          (searchHealth?.zeroResultRate ?? 0) >= 15 ? 'text-amber-400' : 'text-emerald-400'
+                        }`}>{searchHealth?.zeroResultRate ?? 0}%</p>
+                        <p className="text-xs text-slate-500 mt-1">{searchHealth?.zeroResultCount ?? 0} queries returned nothing</p>
+                      </div>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        (searchHealth?.zeroResultRate ?? 0) >= 30 ? 'bg-red-700' :
+                        (searchHealth?.zeroResultRate ?? 0) >= 15 ? 'bg-amber-700' : 'bg-emerald-700'
+                      }`}>
+                        <AlertTriangle className="w-5 h-5 text-white" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card className="bg-slate-900 border-slate-800">
+                  <CardContent className="pt-5">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Top Knowledge Gap</p>
+                        {searchHealth?.topGapQuery ? (
+                          <>
+                            <p className="text-sm font-semibold text-white mt-1 truncate" title={searchHealth.topGapQuery}>
+                              &ldquo;{searchHealth.topGapQuery}&rdquo;
+                            </p>
+                            <p className="text-xs text-slate-500 mt-1">{searchHealth.topGapOccurrences}× zero results</p>
+                          </>
+                        ) : (
+                          <p className="text-sm text-emerald-400 mt-1">No gaps detected</p>
+                        )}
+                      </div>
+                      <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-slate-700 ml-3 flex-shrink-0">
+                        <Zap className="w-5 h-5 text-slate-300" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
             </div>
 
             {/* Recent Audit Log */}
