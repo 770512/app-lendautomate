@@ -5084,3 +5084,83 @@ export const nsfLetters = mysqlTable("nsf_letters", {
 ]);
 export type NsfLetter = typeof nsfLetters.$inferSelect;
 export type InsertNsfLetter = typeof nsfLetters.$inferInsert;
+
+// ─── Feature 4: Investor Replacement Mid-Deal ─────────────────────────────────
+
+/**
+ * Tracks a request to replace one investor in a syndication with another.
+ * Covers both direct syndication participants and fund investor subscriptions.
+ */
+export const investorReplacements = mysqlTable("investor_replacements", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+
+  // Source: either a syndication participant or a fund investor subscription
+  sourceType: mysqlEnum("sourceType", ["syndication_participant", "fund_subscription"]).notNull(),
+  syndicationParticipantId: int("syndicationParticipantId").references(() => syndicationParticipants.id),
+  investorSubscriptionId: int("investorSubscriptionId").references(() => investorSubscriptions.id),
+
+  // The exiting investor
+  exitingInvestorId: int("exitingInvestorId").references(() => investors.id),
+  exitingInvestorName: varchar("exitingInvestorName", { length: 300 }).notNull(),
+
+  // The incoming investor
+  incomingInvestorId: int("incomingInvestorId").references(() => investors.id),
+  incomingInvestorName: varchar("incomingInvestorName", { length: 300 }).notNull(),
+
+  // Transfer details
+  transferAmount: decimal("transferAmount", { precision: 15, scale: 2 }).notNull(),
+  transferPct: decimal("transferPct", { precision: 8, scale: 4 }),
+  effectiveDate: date("effectiveDate").notNull(),
+
+  // Workflow status
+  status: mysqlEnum("status", [
+    "pending_approval",
+    "approved",
+    "docs_sent",
+    "docs_signed",
+    "completed",
+    "rejected",
+    "cancelled",
+  ]).notNull().default("pending_approval"),
+
+  // Approval
+  approvedBy: int("approvedBy").references(() => users.id),
+  approvedAt: timestamp("approvedAt"),
+  rejectionReason: text("rejectionReason"),
+
+  // Document tracking
+  assignmentAgreementUrl: varchar("assignmentAgreementUrl", { length: 1000 }),
+  assignmentAgreementSignedAt: timestamp("assignmentAgreementSignedAt"),
+
+  notes: text("notes"),
+  requestedBy: int("requestedBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_inv_replacements_tenantId").on(t.tenantId),
+  index("idx_inv_replacements_status").on(t.status),
+  index("idx_inv_replacements_syndicationParticipantId").on(t.syndicationParticipantId),
+  index("idx_inv_replacements_investorSubscriptionId").on(t.investorSubscriptionId),
+]);
+export type InvestorReplacement = typeof investorReplacements.$inferSelect;
+export type InsertInvestorReplacement = typeof investorReplacements.$inferInsert;
+
+/**
+ * Audit trail for each status transition in an investor replacement workflow.
+ */
+export const investorReplacementAudit = mysqlTable("investor_replacement_audit", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  replacementId: int("replacementId").notNull().references(() => investorReplacements.id),
+  fromStatus: varchar("fromStatus", { length: 50 }),
+  toStatus: varchar("toStatus", { length: 50 }).notNull(),
+  performedBy: int("performedBy").references(() => users.id),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_inv_repl_audit_replacementId").on(t.replacementId),
+  index("idx_inv_repl_audit_tenantId").on(t.tenantId),
+]);
+export type InvestorReplacementAudit = typeof investorReplacementAudit.$inferSelect;
+export type InsertInvestorReplacementAudit = typeof investorReplacementAudit.$inferInsert;

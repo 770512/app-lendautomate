@@ -16,6 +16,7 @@ import {
   Briefcase, DollarSign, PieChart, UserCheck, Home, BarChart2, Zap,
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine, ClipboardList,
+  ArrowRightLeft,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
@@ -76,6 +77,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Payoff Requests", href: "/loans/payoff-requests", icon: FileText, productKey: "loans" },
       { label: "Loan Modifications", href: "/loans/modifications", icon: FileText, productKey: "loans" },
       { label: "Collections", href: "/collections", icon: Gavel, productKey: "collections" },
+      { label: "Investor Replacements", href: "/investor-replacements", icon: ArrowRightLeft, productKey: "investors" },
       { label: "Documents", href: "/documents", icon: FolderOpen, productKey: "documents" },
     ],
   },

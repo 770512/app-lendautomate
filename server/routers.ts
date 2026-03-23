@@ -1373,6 +1373,8 @@ import { agentRouter } from "./routers/agent";
 import { docIngestionRouter } from "./routers/docIngestion";
 // Sprint 511-515: documentAnnotation router
 import { documentAnnotationRouter } from "./routers/documentAnnotation";
+// Feature 4: Investor Replacement Mid-Deal
+import { investorReplacementsRouter } from "./routers/investorReplacements";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1436,6 +1438,7 @@ export const appRouter = router({
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
   nsf: nsfRouter,
+  investorReplacements: investorReplacementsRouter,
   auditLog: auditLogRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,
