@@ -1801,4 +1801,42 @@ Help draft professional borrower communications when requested.`;
       topGapOccurrences: topGap[0] ? Number(topGap[0].occurrences) : 0,
     };
   }),
+
+  // 7-day daily trend for the zero-result rate sparkline on the dashboard
+  getSearchHealthTrend: protectedProcedure.query(async () => {
+    const db = getDb();
+    const days: { date: string; rate: number; total: number; zeros: number }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const dayStart = new Date(now);
+      dayStart.setUTCDate(dayStart.getUTCDate() - i);
+      dayStart.setUTCHours(0, 0, 0, 0);
+      const dayEnd = new Date(dayStart);
+      dayEnd.setUTCHours(23, 59, 59, 999);
+      const [{ total }] = await db
+        .select({ total: count() })
+        .from(copilotSearchQueryLog)
+        .where(and(
+          gte(copilotSearchQueryLog.searchedAt, dayStart),
+          lte(copilotSearchQueryLog.searchedAt, dayEnd),
+        ));
+      const [{ zeros }] = await db
+        .select({ zeros: count() })
+        .from(copilotSearchQueryLog)
+        .where(and(
+          eq(copilotSearchQueryLog.resultCount, 0),
+          gte(copilotSearchQueryLog.searchedAt, dayStart),
+          lte(copilotSearchQueryLog.searchedAt, dayEnd),
+        ));
+      const totalNum = Number(total);
+      const zerosNum = Number(zeros);
+      days.push({
+        date: dayStart.toISOString().slice(0, 10),
+        total: totalNum,
+        zeros: zerosNum,
+        rate: totalNum > 0 ? Math.round((zerosNum / totalNum) * 100) : 0,
+      });
+    }
+    return days;
+  }),
 });

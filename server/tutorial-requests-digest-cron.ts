@@ -9,9 +9,10 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tutorialRequests } from "../drizzle/schema";
-import { desc, gte, sql, count } from "drizzle-orm";
+import { tutorialRequests, users } from "../drizzle/schema";
+import { desc, gte, sql, count, eq, or } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
+import { sendEmail } from "./_core/email";
 
 // ── HTML email builder ─────────────────────────────────────────────────────────
 function buildDigestHtml(
@@ -132,7 +133,7 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
       Number(total)
     );
 
-    // 4. Send via owner notification (built-in Manus notification channel)
+    // 4a. Send via owner notification (built-in Manus notification channel — always works)
     const topList = topRequests
       .map((r, i) => `${i + 1}. "${r.videoTitle ?? "Untitled"}" (${r.pageRoute ?? "—"}) — ${r.requestCount} requests`)
       .join("\n");
@@ -140,12 +141,36 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
     const notificationContent =
       total === 0
         ? "No tutorial requests were logged this week."
-        : `${total} tutorial requests logged this week.\n\nTop ${topRequests.length}:\n${topList}\n\n${htmlBody}`;
+        : `${total} tutorial requests logged this week.\n\nTop ${topRequests.length}:\n${topList}`;
 
     await notifyOwner({
       title: subject,
       content: notificationContent,
     });
+
+    // 4b. Also send styled HTML email via Resend to all super_admin users
+    try {
+      const superAdmins = await db
+        .select({ email: users.email, name: users.name })
+        .from(users)
+        .where(eq(users.role, "super_admin"));
+
+      for (const admin of superAdmins) {
+        if (!admin.email) continue;
+        try {
+          await sendEmail({
+            to: admin.email,
+            subject,
+            html: htmlBody,
+          });
+          console.log(`[TutorialRequestsDigest] HTML email sent to ${admin.email}`);
+        } catch (emailErr) {
+          console.warn(`[TutorialRequestsDigest] Failed to send HTML email to ${admin.email}:`, emailErr);
+        }
+      }
+    } catch (emailLookupErr) {
+      console.warn("[TutorialRequestsDigest] Could not look up super_admin emails:", emailLookupErr);
+    }
 
     console.log(
       `[TutorialRequestsDigest] Digest sent — ${total} total requests, ${topRequests.length} unique tutorials in top list`

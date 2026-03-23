@@ -4097,3 +4097,8 @@
 - [x] Per-tenant zero-result alert threshold override in Tenant Settings
 - [x] Weekly tutorial requests email digest cron job
 - [ ] Search Health widget on Super Admin Dashboard
+
+## Session 7: Sparkline, Bulk Reset, HTML Email Digest
+- [ ] 7-day sparkline on Zero-Result Rate card (Super Admin Dashboard)
+- [ ] Bulk-reset tenant thresholds to global default (Platform Config → Copilot Settings)
+- [ ] Styled HTML email for weekly tutorial digest (Resend)

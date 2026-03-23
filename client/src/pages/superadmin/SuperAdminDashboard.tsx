@@ -8,6 +8,7 @@ import { useMemo } from "react";
 import { formatDistanceToNow } from "date-fns";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
+  LineChart, Line, Area, AreaChart,
 } from "recharts";
 
 function StatCard({
@@ -62,6 +63,7 @@ export default function SuperAdminDashboard() {
   const localOnboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
   const { data: serverDropOffData } = trpc.onboarding.getDropOffStats.useQuery();
   const { data: searchHealth } = trpc.copilot.getSearchHealthSummary.useQuery();
+  const { data: searchTrend } = trpc.copilot.getSearchHealthTrend.useQuery();
 
   const serverChartData = useMemo(() => {
     if (serverDropOffData?.rows && serverDropOffData.rows.length > 0) {
@@ -403,7 +405,7 @@ export default function SuperAdminDashboard() {
                 </Card>
                 <Card className="bg-slate-900 border-slate-800">
                   <CardContent className="pt-5">
-                    <div className="flex items-start justify-between">
+                    <div className="flex items-start justify-between mb-3">
                       <div>
                         <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Zero-Result Rate</p>
                         <p className={`text-3xl font-bold mt-1 ${
@@ -419,6 +421,36 @@ export default function SuperAdminDashboard() {
                         <AlertTriangle className="w-5 h-5 text-white" />
                       </div>
                     </div>
+                    {/* 7-day sparkline */}
+                    {searchTrend && searchTrend.length > 0 && (
+                      <div style={{ height: 52 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <AreaChart data={searchTrend} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                            <defs>
+                              <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="5%" stopColor="#f87171" stopOpacity={0.35} />
+                                <stop offset="95%" stopColor="#f87171" stopOpacity={0} />
+                              </linearGradient>
+                            </defs>
+                            <Tooltip
+                              contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 6, fontSize: 11 }}
+                              labelFormatter={(label) => label}
+                              formatter={(value: number) => [`${value}%`, 'Zero-result rate']}
+                            />
+                            <Area
+                              type="monotone"
+                              dataKey="rate"
+                              stroke={(searchHealth?.zeroResultRate ?? 0) >= 30 ? '#f87171' : (searchHealth?.zeroResultRate ?? 0) >= 15 ? '#fbbf24' : '#34d399'}
+                              strokeWidth={2}
+                              fill="url(#sparkGrad)"
+                              dot={false}
+                              activeDot={{ r: 3 }}
+                            />
+                          </AreaChart>
+                        </ResponsiveContainer>
+                        <p className="text-[10px] text-slate-600 text-right mt-0.5">7-day trend</p>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
                 <Card className="bg-slate-900 border-slate-800">

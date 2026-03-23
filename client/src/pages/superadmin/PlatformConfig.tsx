@@ -753,6 +753,11 @@ function CopilotSettings() {
     onSuccess: () => toast.success('Copilot settings saved'),
     onError: (e) => toast.error(`Failed to save: ${e.message}`),
   });
+  const resetAllMutation = trpc.superAdmin.resetAllTenantCopilotThresholds.useMutation({
+    onSuccess: () => toast.success('All tenant thresholds reset to global default'),
+    onError: (e) => toast.error(`Reset failed: ${e.message}`),
+  });
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const [threshold, setThreshold] = useState<number>(5);
 
@@ -801,7 +806,7 @@ function CopilotSettings() {
           </div>
         </div>
 
-        <div className="pt-2">
+        <div className="pt-2 flex flex-wrap gap-3 items-center">
           <Button
             onClick={handleSave}
             disabled={saveMutation.isPending || isLoading}
@@ -813,6 +818,30 @@ function CopilotSettings() {
               'Save Settings'
             )}
           </Button>
+          {!confirmReset ? (
+            <Button
+              variant="outline"
+              onClick={() => setConfirmReset(true)}
+              className="border-slate-600 text-slate-300 hover:bg-slate-800"
+            >
+              Reset All Tenant Thresholds
+            </Button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-amber-400">Reset all tenant overrides to global default?</span>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => { resetAllMutation.mutate(); setConfirmReset(false); }}
+                disabled={resetAllMutation.isPending}
+              >
+                {resetAllMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Confirm'}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmReset(false)} className="text-slate-400">
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>

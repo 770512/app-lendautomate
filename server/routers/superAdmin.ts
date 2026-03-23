@@ -1491,4 +1491,13 @@ export const superAdminRouter = router({
       }
       return { success: true, tenantId: input.tenantId, threshold: input.threshold };
     }),
+
+  // Bulk-reset all tenant copilot thresholds to null (fall back to global default)
+  resetAllTenantCopilotThresholds: superAdminProcedure.mutation(async () => {
+    const db = await requireDb();
+    await db
+      .update(tenantSettings)
+      .set({ copilotZeroResultThreshold: null });
+    return { success: true };
+  }),
 });
