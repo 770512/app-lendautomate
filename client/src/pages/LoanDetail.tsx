@@ -32,6 +32,7 @@ import { HelpSection } from '@/components/HelpSection';;
 import ESignTab from "@/components/ESignTab";
 import { DrawsTab } from "@/components/DrawsTab";
 import { AchTab } from "@/components/AchTab";
+import { NsfTab } from "@/components/NsfTab";
 import BorrowerPortalTab from "@/components/BorrowerPortalTab";
 import { LoanModificationRequest } from "@/components/LoanModificationRequest";
 import { EscrowPanel } from "@/components/EscrowPanel";
@@ -987,6 +988,7 @@ export default function LoanDetail() {
           <TabsTrigger value="details">Loan Details</TabsTrigger>
           <TabsTrigger value="esign">E-Sign</TabsTrigger>
           <TabsTrigger value="ach">ACH / Payments</TabsTrigger>
+          <TabsTrigger value="nsf">NSF Events</TabsTrigger>
           <TabsTrigger value="borrower-portal">Borrower Portal</TabsTrigger>
           <TabsTrigger value="tax">Tax Summary</TabsTrigger>
           <TabsTrigger value="payoff-requests">Payoff Requests ({(payoffRequestsData ?? []).length})</TabsTrigger>
@@ -1305,6 +1307,9 @@ export default function LoanDetail() {
             borrowerName={`${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || undefined}
             borrowerEmail={loan.borrowerEmail ?? undefined}
           />
+        </TabsContent>
+        <TabsContent value="nsf">
+          <NsfTab loanId={loanId} />
         </TabsContent>
         <TabsContent value="borrower-portal">
           <BorrowerPortalTab loanId={loanId} />

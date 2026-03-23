@@ -25,6 +25,7 @@ import { llmMonitoringRouter } from "./routers/llmMonitoring";
 import { investorNotificationSoundRouter } from "./routers/investorPortal";
 import { lenderPushRouter } from "./routers/lenderPush";
 import { achRouter } from "./routers/ach";
+import { nsfRouter } from "./routers/nsf";
 import { kycRouter } from "./routers/kyc";
 import { plaidRouter } from "./routers/plaid";
 import { syndicationRouter } from "./routers/syndication";
@@ -1434,6 +1435,7 @@ export const appRouter = router({
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
   helpAnalytics: helpAnalyticsRouter,
+  nsf: nsfRouter,
   auditLog: auditLogRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,

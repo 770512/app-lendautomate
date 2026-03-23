@@ -5030,3 +5030,57 @@ export const digestSendLog = mysqlTable("digest_send_log", {
 ]);
 export type DigestSendLog = typeof digestSendLog.$inferSelect;
 export type InsertDigestSendLog = typeof digestSendLog.$inferInsert;
+
+// ── NSF Tracking ─────────────────────────────────────────────────────────────
+// Records every NSF event (returned payment) with full lifecycle tracking.
+export const nsfEvents = mysqlTable("nsf_events", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  achPaymentId: int("achPaymentId").references(() => achPayments.id),
+  paymentTransactionId: int("paymentTransactionId").references(() => paymentTransactions.id),
+  stripePaymentIntentId: varchar("stripePaymentIntentId", { length: 255 }),
+  amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+  failureReason: varchar("failureReason", { length: 255 }),
+  stripeFailureCode: varchar("stripeFailureCode", { length: 100 }),
+  status: mysqlEnum("status", ["pending", "fee_assessed", "re_presented", "resolved", "waived", "charged_off"]).default("pending").notNull(),
+  feeAmount: decimal("feeAmount", { precision: 10, scale: 2 }).default("0.00").notNull(),
+  feeWaived: boolean("feeWaived").default(false).notNull(),
+  feeWaivedBy: int("feeWaivedBy").references(() => users.id),
+  feeWaivedAt: timestamp("feeWaivedAt"),
+  feeWaivedReason: text("feeWaivedReason"),
+  representAttempt: int("representAttempt").default(0).notNull(),
+  rePresentAt: timestamp("rePresentAt"),
+  rePresentedAt: timestamp("rePresentedAt"),
+  resolvedAt: timestamp("resolvedAt"),
+  occurredAt: timestamp("occurredAt").defaultNow().notNull(),
+  notificationSentAt: timestamp("notificationSentAt"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_nsf_events_loanId").on(t.loanId),
+  index("idx_nsf_events_tenantId").on(t.tenantId),
+  index("idx_nsf_events_status").on(t.status),
+  index("idx_nsf_events_occurredAt").on(t.occurredAt),
+]);
+export type NsfEvent = typeof nsfEvents.$inferSelect;
+export type InsertNsfEvent = typeof nsfEvents.$inferInsert;
+
+// Stores generated NSF letter PDFs with metadata.
+export const nsfLetters = mysqlTable("nsf_letters", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  nsfEventId: int("nsfEventId").notNull().references(() => nsfEvents.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  letterType: mysqlEnum("letterType", ["initial_nsf", "re_presentation", "final_demand"]).notNull(),
+  s3Key: varchar("s3Key", { length: 500 }),
+  s3Url: varchar("s3Url", { length: 1000 }),
+  emailedTo: varchar("emailedTo", { length: 255 }),
+  emailedAt: timestamp("emailedAt"),
+  generatedAt: timestamp("generatedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_nsf_letters_nsfEventId").on(t.nsfEventId),
+  index("idx_nsf_letters_loanId").on(t.loanId),
+]);
+export type NsfLetter = typeof nsfLetters.$inferSelect;
+export type InsertNsfLetter = typeof nsfLetters.$inferInsert;

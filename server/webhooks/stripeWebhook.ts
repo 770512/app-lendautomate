@@ -17,7 +17,7 @@
 
 import type { Request, Response } from "express";
 import { getDb } from "../db";
-import { achPayments, loans, loanFees, paymentLedger, tenantSettings } from "../../drizzle/schema";
+import { achPayments, loans, loanFees, paymentLedger, tenantSettings, nsfEvents } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { getStripeClient, verifyStripeWebhook } from "../services/stripeAch";
 import { classifyStripeWebhookEvent, allocateAchPayment } from "../services/paymentEngine";
@@ -145,7 +145,9 @@ export async function handleStripeWebhook(req: Request, res: Response): Promise<
 
   // ── On NSF: assess fee + notify owner ──
   if (classification.isNsf) {
-    await handleNsfEvent(db, achPayment, settings);
+    const failureReason = classification.failureReason ?? undefined;
+    const stripeFailureCode = failureCode ?? undefined;
+    await handleNsfEvent(db, achPayment, settings, failureReason, stripeFailureCode);
   }
 
   res.status(200).json({ received: true, processed: classification.newStatus });
@@ -210,12 +212,14 @@ async function postPaymentToLedger(
 
 async function handleNsfEvent(
   db: Db,
-  achPayment: { id: number; loanId: number; tenantId: number; amount: string | null },
+  achPayment: { id: number; loanId: number; tenantId: number; amount: string | null; stripePaymentIntentId?: string | null },
   settings: {
     nsfFeeAmount: string | null;
     nsfMaxPerYear: number | null;
-    nsfAutoAssessFee: boolean;
-  }
+    nsfAutoAssessFee: boolean | null;
+  },
+  failureReason?: string,
+  stripeFailureCode?: string,
 ): Promise<void> {
   const [loan] = await db
     .select({ id: loans.id, nsfCountThisYear: loans.nsfCountThisYear, loanNumber: loans.loanNumber })
@@ -228,15 +232,35 @@ async function handleNsfEvent(
   const nsfFeeAmount = parseFloat(settings.nsfFeeAmount ?? "35");
   const nsfMaxPerYear = settings.nsfMaxPerYear ?? 3;
   const currentCount = loan.nsfCountThisYear ?? 0;
+  const feeApplied = (settings.nsfAutoAssessFee ?? true) && currentCount < nsfMaxPerYear;
+  const feeForEvent = feeApplied ? nsfFeeAmount : 0;
 
-  // Increment NSF count
+  // ── Write NSF event record ──
+  const [nsfEvent] = await db.insert(nsfEvents).values({
+    tenantId: achPayment.tenantId,
+    loanId: achPayment.loanId,
+    achPaymentId: achPayment.id,
+    stripePaymentIntentId: achPayment.stripePaymentIntentId ?? undefined,
+    amount: achPayment.amount ?? "0",
+    failureReason: failureReason ?? "Payment returned NSF",
+    stripeFailureCode: stripeFailureCode ?? undefined,
+    status: feeApplied ? "fee_assessed" : "pending",
+    feeAmount: String(feeForEvent),
+    feeWaived: false,
+    representAttempt: 0,
+    occurredAt: new Date(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  }).$returningId();
+
+  // Increment NSF count on loan
   await db
     .update(loans)
     .set({ nsfCountThisYear: currentCount + 1, updatedAt: new Date() })
     .where(eq(loans.id, loan.id));
 
   // Assess fee if auto-assess is on and annual cap not reached
-  if (settings.nsfAutoAssessFee && currentCount < nsfMaxPerYear) {
+  if (feeApplied && nsfEvent?.id) {
     await db.insert(loanFees).values({
       loanId: loan.id,
       tenantId: achPayment.tenantId,
