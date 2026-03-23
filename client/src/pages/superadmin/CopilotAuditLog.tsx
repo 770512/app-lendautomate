@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
+import { useSearch } from 'wouter';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SuperAdminLayout } from '@/components/SuperAdminLayout';
 import { trpc } from '@/lib/trpc';
@@ -311,7 +312,27 @@ const DATE_RANGE_OPTIONS = [
 ];
 
 function SearchAnalyticsSection() {
+  const search = useSearch();
+  const params = new URLSearchParams(search);
+  const urlTab = params.get('tab'); // 'zero-result' from sparkline drill-down
+  const urlDate = params.get('date'); // 'YYYY-MM-DD' from sparkline drill-down
+
   const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [activeTab, setActiveTab] = useState<string>(
+    urlTab === 'zero-result' ? 'zero-results' : 'top-clicked'
+  );
+  const [drillDate, setDrillDate] = useState<string | null>(urlDate ?? null);
+
+  // When URL params change (e.g. navigating from sparkline), update tab and drill date
+  useEffect(() => {
+    if (urlTab === 'zero-result') {
+      setActiveTab('zero-results');
+    }
+    if (urlDate) {
+      setDrillDate(urlDate);
+    }
+  }, [urlTab, urlDate]);
+
   const { data: alertsData } = trpc.copilot.getZeroResultAlerts.useQuery({ days });
   const alertCount = alertsData?.totalAlerts ?? 0;
   return (
@@ -344,7 +365,7 @@ function SearchAnalyticsSection() {
           ))}
         </div>
       </div>
-      <Tabs defaultValue="top-clicked">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="bg-slate-800 border border-slate-700 mb-4">
           <TabsTrigger value="top-clicked" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
             <MousePointerClick className="w-3.5 h-3.5 mr-1.5 inline" /> Top Clicked Results
@@ -371,7 +392,7 @@ function SearchAnalyticsSection() {
           <TopSearchQueriesPanel days={days} />
         </TabsContent>
         <TabsContent value="zero-results">
-          <ZeroResultAlertsPanel days={days} alerts={alertsData?.alerts ?? []} threshold={alertsData?.threshold} />
+          <ZeroResultAlertsPanel days={days} alerts={alertsData?.alerts ?? []} threshold={alertsData?.threshold} drillDate={drillDate} onClearDrillDate={() => setDrillDate(null)} />
         </TabsContent>
         <TabsContent value="tutorial-requests">
           <TutorialRequestsPanel days={days} />
@@ -487,12 +508,20 @@ function ZeroResultAlertsPanel({
   days,
   alerts,
   threshold,
+  drillDate,
+  onClearDrillDate,
 }: {
   days: number;
   alerts: { queryText: string; occurrences: number; lastSeen: string }[];
   threshold?: number;
+  drillDate?: string | null;
+  onClearDrillDate?: () => void;
 }) {
   const minOcc = threshold ?? 5;
+  // When a drillDate is set, filter alerts to those last seen on that date
+  const filteredAlerts = drillDate
+    ? alerts.filter((a) => a.lastSeen && a.lastSeen.startsWith(drillDate))
+    : alerts;
 
   const handleExportCsv = () => {
     if (!alerts.length) return;
@@ -512,6 +541,8 @@ function ZeroResultAlertsPanel({
     link.click();
     URL.revokeObjectURL(url);
   };
+
+  const displayAlerts = filteredAlerts;
 
   if (alerts.length === 0) {
     return (
@@ -534,18 +565,36 @@ function ZeroResultAlertsPanel({
         <CardTitle className="text-sm text-amber-400 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4" />
           Knowledge Gaps — queries with 0 results (≥{minOcc} times in {days} days)
+          {drillDate && (
+            <span className="ml-2 flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-violet-900/50 border border-violet-700 text-violet-300">
+              <Calendar className="w-3 h-3" />
+              Filtered: {drillDate}
+              <button
+                onClick={onClearDrillDate}
+                className="ml-1 hover:text-white"
+                title="Clear date filter"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
         </CardTitle>
         <Button
           size="sm"
           variant="outline"
           onClick={handleExportCsv}
-          disabled={alerts.length === 0}
+          disabled={displayAlerts.length === 0}
           className="border-slate-700 text-slate-300 hover:text-white h-7 text-xs"
         >
           <Download className="w-3 h-3 mr-1.5" />
           Export CSV
         </Button>
       </CardHeader>
+      {drillDate && displayAlerts.length === 0 && (
+        <div className="px-4 py-3 text-xs text-slate-400 border-b border-slate-800">
+          No zero-result queries found for {drillDate}. Showing all {alerts.length} alert{alerts.length !== 1 ? 's' : ''} instead.
+        </div>
+      )}
       <CardContent className="p-0">
         <Table>
           <TableHeader>
@@ -557,7 +606,7 @@ function ZeroResultAlertsPanel({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {alerts.map((a, i) => (
+            {(displayAlerts.length > 0 ? displayAlerts : alerts).map((a, i) => (
               <TableRow key={a.queryText} className="border-slate-800 hover:bg-slate-800/50">
                 <TableCell className="text-slate-500 text-xs">{i + 1}</TableCell>
                 <TableCell className="text-sm text-amber-300 font-mono">{a.queryText}</TableCell>

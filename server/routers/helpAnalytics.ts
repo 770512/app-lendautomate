@@ -1,8 +1,11 @@
-import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { router, protectedProcedure, adminProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from '../db';
-import { tutorialRequests } from '../../drizzle/schema';
+import { tutorialRequests, users } from '../../drizzle/schema';
 import { desc, count, eq, gte, sql } from 'drizzle-orm';
 import { z } from "zod";
+import { SignJWT, jwtVerify } from 'jose';
+import { ENV } from '../_core/env';
+
 import {
   trackHelpAnalytic,
   getHelpAnalyticsByTenant,
@@ -229,6 +232,48 @@ export const helpAnalyticsRouter = router({
         videoTitle: input.videoTitle,
       });
       return { success: true };
+    }),
+
+  // ─────────────────────────────────────────────
+  // DIGEST UNSUBSCRIBE
+  // ─────────────────────────────────────────────
+
+  /** Generate a signed unsubscribe token for a user (used by cron jobs) */
+  generateUnsubToken: protectedProcedure
+    .input(z.object({ userId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      // Only super_admins can generate tokens for others; users can generate for themselves
+      if (ctx.user.role !== 'super_admin' && ctx.user.id !== input.userId) {
+        throw new Error('Forbidden');
+      }
+      const secret = new TextEncoder().encode(ENV.cookieSecret);
+      const token = await new SignJWT({ userId: input.userId, purpose: 'digest-unsubscribe' })
+        .setProtectedHeader({ alg: 'HS256' })
+        .setExpirationTime('90d')
+        .sign(secret);
+      return { token };
+    }),
+
+  /** One-click unsubscribe via signed token (public — no login required) */
+  unsubscribeDigest: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const secret = new TextEncoder().encode(ENV.cookieSecret);
+      let payload: { userId?: number; purpose?: string };
+      try {
+        const result = await jwtVerify(input.token, secret);
+        payload = result.payload as { userId?: number; purpose?: string };
+      } catch {
+        throw new Error('Invalid or expired unsubscribe token');
+      }
+      if (payload.purpose !== 'digest-unsubscribe' || !payload.userId) {
+        throw new Error('Invalid token purpose');
+      }
+      const db = getDb();
+      await db.update(users)
+        .set({ digestEmailEnabled: false })
+        .where(eq(users.id, payload.userId));
+      return { success: true, message: 'You have been unsubscribed from digest emails.' };
     }),
 
   // Get top requested tutorials (super admin view)

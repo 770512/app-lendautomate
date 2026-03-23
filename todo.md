@@ -4102,3 +4102,8 @@
 - [ ] 7-day sparkline on Zero-Result Rate card (Super Admin Dashboard)
 - [ ] Bulk-reset tenant thresholds to global default (Platform Config → Copilot Settings)
 - [ ] Styled HTML email for weekly tutorial digest (Resend)
+
+## Session 8: Sparkline drill-down, unsubscribe link, Resend config
+- [ ] Sparkline drill-down to Zero-Result Alerts filtered by day
+- [ ] Digest unsubscribe signed URL in HTML email footer
+- [ ] Resend email configuration in Platform Config Email Settings

@@ -119,6 +119,8 @@ const HelpContentManagementCMS = lazy(() => import("@/pages/HelpContentManagemen
 const PromptLibrary = lazy(() => import("@/pages/PromptLibrary"));
 // Sprint 133: AckDisclosure — public disclosure acknowledgement page at /ack/:token
 const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
+// Unsubscribe — public one-click digest unsubscribe page at /unsubscribe?token=...
+const Unsubscribe = lazy(() => import("@/pages/Unsubscribe"));
 
 // Page-level loading fallback
 const PageSpinner = () => (
@@ -225,6 +227,8 @@ function Router() {
       <Route path="/apply/:slug" component={PublicIntakeForm} />
       {/* Sprint 133: /ack/:token — public disclosure acknowledgement, no auth required */}
       <Route path="/ack/:token" component={AckDisclosure} />
+      {/* Unsubscribe — public one-click digest unsubscribe, no auth required */}
+      <Route path="/unsubscribe" component={() => <Suspense fallback={<PageSpinner />}><Unsubscribe /></Suspense>} />
       <Route path="/intake-forms/:formId" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/intake-forms" component={() => <ProtectedRoute component={IntakeFormBuilder} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-messages" component={() => <ProtectedRoute component={BorrowerMessages} skeleton={<TableSkeleton />} />} />

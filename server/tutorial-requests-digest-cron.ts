@@ -10,16 +10,28 @@
 import cron from "node-cron";
 import { getDb } from "./db";
 import { tutorialRequests, users } from "../drizzle/schema";
-import { desc, gte, sql, count, eq, or } from "drizzle-orm";
+import { desc, gte, sql, count, eq } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
+import { SignJWT } from 'jose';
+import { ENV } from './_core/env';
+
+/** Generate a signed 90-day unsubscribe token for a user */
+async function makeUnsubToken(userId: number): Promise<string> {
+  const secret = new TextEncoder().encode(ENV.cookieSecret);
+  return new SignJWT({ userId, purpose: 'digest-unsubscribe' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setExpirationTime('90d')
+    .sign(secret);
+}
 
 // ── HTML email builder ─────────────────────────────────────────────────────────
 function buildDigestHtml(
   topRequests: Array<{ videoTitle: string; pageRoute: string; requestCount: number; lastRequestedAt: string | null }>,
   weekStart: Date,
   weekEnd: Date,
-  totalThisWeek: number
+  totalThisWeek: number,
+  unsubscribeUrl?: string
 ): string {
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
@@ -74,6 +86,7 @@ function buildDigestHtml(
         This digest is sent automatically every Monday by LendAutomate.<br/>
         To view the full tutorial requests report, visit
         <em>Super Admin → Copilot Audit Log → Search Analytics → Tutorial Requests</em>.
+        ${unsubscribeUrl ? `<br/><br/><a href="${unsubscribeUrl}" style="color:#9ca3af;font-size:11px">Unsubscribe from weekly digest emails</a>` : ''}
       </p>
     </div>
   `;
@@ -148,20 +161,42 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
       content: notificationContent,
     });
 
-    // 4b. Also send styled HTML email via Resend to all super_admin users
+    // 4b. Also send styled HTML email via Resend to all super_admin users who have not unsubscribed
     try {
       const superAdmins = await db
-        .select({ email: users.email, name: users.name })
+        .select({ id: users.id, email: users.email, name: users.name, digestEmailEnabled: users.digestEmailEnabled })
         .from(users)
         .where(eq(users.role, "super_admin"));
 
       for (const admin of superAdmins) {
         if (!admin.email) continue;
+        // Respect unsubscribe preference
+        if (admin.digestEmailEnabled === false) {
+          console.log(`[TutorialRequestsDigest] Skipping ${admin.email} — unsubscribed from digest emails`);
+          continue;
+        }
         try {
+          // Generate a personalised signed unsubscribe token for this recipient
+          const token = await makeUnsubToken(admin.id);
+          // Build the unsubscribe URL pointing to the public tRPC endpoint via a frontend page
+          const appUrl = ENV.forgeApiUrl.replace('/api', '').replace('api.', '') || 'https://app.lendautomate.com';
+          const unsubUrl = `${appUrl}/unsubscribe?token=${encodeURIComponent(token)}`;
+          const personalHtml = buildDigestHtml(
+            topRequests.map((r) => ({
+              videoTitle: r.videoTitle ?? 'Untitled Tutorial',
+              pageRoute: r.pageRoute ?? '—',
+              requestCount: Number(r.requestCount),
+              lastRequestedAt: r.lastRequestedAt,
+            })),
+            weekAgo,
+            now,
+            Number(total),
+            unsubUrl
+          );
           await sendEmail({
             to: admin.email,
             subject,
-            html: htmlBody,
+            html: personalHtml,
           });
           console.log(`[TutorialRequestsDigest] HTML email sent to ${admin.email}`);
         } catch (emailErr) {

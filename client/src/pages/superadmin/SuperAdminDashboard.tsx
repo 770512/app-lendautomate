@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Clock, GraduationCap, TrendingDown, SkipForward, BarChart3, Search, Zap } from "lucide-react";
 import { getOnboardingDropOffStats } from "@/lib/onboardingAnalytics";
-import { useMemo } from "react";
+import { useMemo, useCallback } from "react";
+import { useLocation } from "wouter";
 import { formatDistanceToNow } from "date-fns";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
@@ -59,11 +60,19 @@ function aggregateDropOff(
 }
 
 export default function SuperAdminDashboard() {
+  const [, navigate] = useLocation();
   const { data: stats, isLoading } = trpc.superAdmin.getDashboardStats.useQuery();
   const localOnboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
   const { data: serverDropOffData } = trpc.onboarding.getDropOffStats.useQuery();
   const { data: searchHealth } = trpc.copilot.getSearchHealthSummary.useQuery();
   const { data: searchTrend } = trpc.copilot.getSearchHealthTrend.useQuery();
+
+  const handleSparklineClick = useCallback((data: { activePayload?: Array<{ payload: { date: string } }> }) => {
+    const date = data?.activePayload?.[0]?.payload?.date;
+    if (date) {
+      navigate(`/super-admin/copilot-audit?tab=zero-result&date=${date}`);
+    }
+  }, [navigate]);
 
   const serverChartData = useMemo(() => {
     if (serverDropOffData?.rows && serverDropOffData.rows.length > 0) {
@@ -425,7 +434,7 @@ export default function SuperAdminDashboard() {
                     {searchTrend && searchTrend.length > 0 && (
                       <div style={{ height: 52 }}>
                         <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart data={searchTrend} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
+                          <AreaChart data={searchTrend} margin={{ top: 2, right: 0, left: 0, bottom: 0 }} onClick={handleSparklineClick} style={{ cursor: 'pointer' }}>
                             <defs>
                               <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="5%" stopColor="#f87171" stopOpacity={0.35} />
@@ -444,11 +453,11 @@ export default function SuperAdminDashboard() {
                               strokeWidth={2}
                               fill="url(#sparkGrad)"
                               dot={false}
-                              activeDot={{ r: 3 }}
+                              activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff', fill: '#f87171', style: { cursor: 'pointer' } }}
                             />
                           </AreaChart>
                         </ResponsiveContainer>
-                        <p className="text-[10px] text-slate-600 text-right mt-0.5">7-day trend</p>
+                        <p className="text-[10px] text-slate-500 text-right mt-0.5">7-day trend · click a point to drill down</p>
                       </div>
                     )}
                   </CardContent>
