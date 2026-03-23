@@ -1375,6 +1375,8 @@ import { docIngestionRouter } from "./routers/docIngestion";
 import { documentAnnotationRouter } from "./routers/documentAnnotation";
 // Feature 4: Investor Replacement Mid-Deal
 import { investorReplacementsRouter } from "./routers/investorReplacements";
+// Feature 5: Partial Paydown with Automated Distribution
+import { partialPaydownsRouter } from "./routers/partialPaydowns";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1439,6 +1441,7 @@ export const appRouter = router({
   helpAnalytics: helpAnalyticsRouter,
   nsf: nsfRouter,
   investorReplacements: investorReplacementsRouter,
+  partialPaydowns: partialPaydownsRouter,
   auditLog: auditLogRouter,
   promptLibrary: promptLibraryRouter,
   copilot: copilotRouter,

@@ -5164,3 +5164,65 @@ export const investorReplacementAudit = mysqlTable("investor_replacement_audit",
 ]);
 export type InvestorReplacementAudit = typeof investorReplacementAudit.$inferSelect;
 export type InsertInvestorReplacementAudit = typeof investorReplacementAudit.$inferInsert;
+
+// ─── Feature 5: Partial Paydown with Automated Distribution ──────────────────
+
+/**
+ * Records each partial paydown event on a loan.
+ * Distributions to syndication participants / fund investors are stored in
+ * partialPaydownDistributions.
+ */
+export const partialPaydowns = mysqlTable("partial_paydowns", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  paydownAmount: decimal("paydownAmount", { precision: 15, scale: 2 }).notNull(),
+  principalReduction: decimal("principalReduction", { precision: 15, scale: 2 }).notNull(),
+  interestApplied: decimal("interestApplied", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  feesApplied: decimal("feesApplied", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  newPrincipalBalance: decimal("newPrincipalBalance", { precision: 15, scale: 2 }).notNull(),
+  paydownDate: date("paydownDate").notNull(),
+  source: varchar("source", { length: 50 }).notNull().default("manual"),
+  status: varchar("status", { length: 30 }).notNull().default("pending"),
+  distributionMethod: varchar("distributionMethod", { length: 30 }).notNull().default("pro_rata"),
+  distributedAt: timestamp("distributedAt"),
+  notes: text("notes"),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_pp_tenantId").on(t.tenantId),
+  index("idx_pp_loanId").on(t.loanId),
+  index("idx_pp_status").on(t.status),
+  index("idx_pp_paydownDate").on(t.paydownDate),
+]);
+export type PartialPaydown = typeof partialPaydowns.$inferSelect;
+export type InsertPartialPaydown = typeof partialPaydowns.$inferInsert;
+
+/**
+ * Per-investor distribution line items for a partial paydown.
+ */
+export const partialPaydownDistributions = mysqlTable("partial_paydown_distributions", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  paydownId: int("paydownId").notNull().references(() => partialPaydowns.id),
+  investorName: varchar("investorName", { length: 255 }).notNull(),
+  investorId: int("investorId").references(() => users.id),
+  syndicationParticipantId: int("syndicationParticipantId").references(() => syndicationParticipants.id),
+  investorSubscriptionId: int("investorSubscriptionId").references(() => investorSubscriptions.id),
+  participationPct: decimal("participationPct", { precision: 8, scale: 4 }).notNull(),
+  distributionAmount: decimal("distributionAmount", { precision: 15, scale: 2 }).notNull(),
+  principalReturn: decimal("principalReturn", { precision: 15, scale: 2 }).notNull(),
+  interestReturn: decimal("interestReturn", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  newPositionBalance: decimal("newPositionBalance", { precision: 15, scale: 2 }).notNull(),
+  status: varchar("status", { length: 30 }).notNull().default("pending"),
+  paidAt: timestamp("paidAt"),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_ppd_paydownId").on(t.paydownId),
+  index("idx_ppd_tenantId").on(t.tenantId),
+  index("idx_ppd_investorId").on(t.investorId),
+]);
+export type PartialPaydownDistribution = typeof partialPaydownDistributions.$inferSelect;
+export type InsertPartialPaydownDistribution = typeof partialPaydownDistributions.$inferInsert;
