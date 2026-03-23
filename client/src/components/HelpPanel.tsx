@@ -62,6 +62,11 @@ export type VideoTutorial = {
   thumbnailUrl?: string;
   /** Short one-line description shown under the title */
   description?: string;
+  /**
+   * Optional URL for a "Request this tutorial" CTA shown on placeholder videos.
+   * Defaults to the Manus help page if omitted.
+   */
+  requestTutorialUrl?: string;
 };
 
 type HelpSection = {
@@ -119,6 +124,14 @@ function VideoCard({ video }: { video: VideoTutorial }) {
           <p className="text-[10px] text-muted-foreground/60 text-center px-4">
             Video walkthroughs are being recorded and will appear here automatically.
           </p>
+          <a
+            href={video.requestTutorialUrl ?? "https://help.manus.im"}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center gap-1 text-[10px] text-primary/70 hover:text-primary border border-primary/30 hover:border-primary/60 rounded px-2 py-1 transition-colors"
+          >
+            Request this tutorial
+          </a>
         </div>
         <div className="px-3 py-2">
           <p className="text-xs font-medium text-foreground leading-tight">{video.title}</p>

@@ -4961,3 +4961,20 @@ export const copilotClickEvent = mysqlTable("copilot_click_event", {
 ]);
 export type CopilotClickEvent = typeof copilotClickEvent.$inferSelect;
 export type InsertCopilotClickEvent = typeof copilotClickEvent.$inferInsert;
+
+// Records every change to plan module defaults made by a Super Admin.
+export const planModuleChangeLog = mysqlTable("plan_module_change_log", {
+  id: int("id").primaryKey().autoincrement(),
+  planId: int("planId").notNull().references(() => subscriptionPlans.id),
+  changedByUserId: int("changedByUserId").notNull().references(() => users.id),
+  moduleName: varchar("moduleName", { length: 100 }).notNull(),
+  fromValue: tinyint("fromValue").notNull(),
+  toValue: tinyint("toValue").notNull(),
+  changedAt: timestamp("changedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_plan_module_log_planId").on(t.planId),
+  index("idx_plan_module_log_changedAt").on(t.changedAt),
+  index("idx_plan_module_log_userId").on(t.changedByUserId),
+]);
+export type PlanModuleChangeLog = typeof planModuleChangeLog.$inferSelect;
+export type InsertPlanModuleChangeLog = typeof planModuleChangeLog.$inferInsert;

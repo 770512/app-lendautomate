@@ -299,35 +299,65 @@ export default function CopilotAuditLog() {
       </div>
 
       {/* ── Search Analytics Section ── */}
-      <div className="mt-8 px-6 pb-8">
-        <div className="flex items-center gap-2 mb-4">
-          <TrendingUp className="w-5 h-5 text-violet-400" />
-          <h2 className="text-lg font-semibold text-white">Search Analytics</h2>
-          <span className="text-xs text-slate-500 ml-1">(last 30 days)</span>
-        </div>
-        <Tabs defaultValue="top-clicked">
-          <TabsList className="bg-slate-800 border border-slate-700 mb-4">
-            <TabsTrigger value="top-clicked" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
-              <MousePointerClick className="w-3.5 h-3.5 mr-1.5 inline" /> Top Clicked Results
-            </TabsTrigger>
-            <TabsTrigger value="top-queries" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
-              <BarChart2 className="w-3.5 h-3.5 mr-1.5 inline" /> Top Search Queries
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="top-clicked">
-            <TopClickedResultsPanel />
-          </TabsContent>
-          <TabsContent value="top-queries">
-            <TopSearchQueriesPanel />
-          </TabsContent>
-        </Tabs>
-      </div>
+      <SearchAnalyticsSection />
     </SuperAdminLayout>
   );
 }
 
-function TopClickedResultsPanel() {
-  const { data, isLoading } = trpc.copilot.getTopClickedResults.useQuery({ days: 30, limit: 20 });
+const DATE_RANGE_OPTIONS = [
+  { label: 'Last 7 days', value: 7 },
+  { label: 'Last 30 days', value: 30 },
+  { label: 'Last 90 days', value: 90 },
+];
+
+function SearchAnalyticsSection() {
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  return (
+    <div className="mt-8 px-6 pb-8">
+      <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-violet-400" />
+          <h2 className="text-lg font-semibold text-white">Search Analytics</h2>
+        </div>
+        {/* Date-range selector */}
+        <div className="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg p-1">
+          {DATE_RANGE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              onClick={() => setDays(opt.value as 7 | 30 | 90)}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                days === opt.value
+                  ? 'bg-violet-600 text-white shadow'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Tabs defaultValue="top-clicked">
+        <TabsList className="bg-slate-800 border border-slate-700 mb-4">
+          <TabsTrigger value="top-clicked" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+            <MousePointerClick className="w-3.5 h-3.5 mr-1.5 inline" /> Top Clicked Results
+          </TabsTrigger>
+          <TabsTrigger value="top-queries" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+            <BarChart2 className="w-3.5 h-3.5 mr-1.5 inline" /> Top Search Queries
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="top-clicked">
+          <TopClickedResultsPanel days={days} />
+        </TabsContent>
+        <TabsContent value="top-queries">
+          <TopSearchQueriesPanel days={days} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function TopClickedResultsPanel({ days }: { days: number }) {
+  const { data, isLoading } = trpc.copilot.getTopClickedResults.useQuery({ days, limit: 20 });
   if (isLoading) return <div className="text-slate-400 text-sm py-4">Loading analytics...</div>;
   const results = data?.results ?? [];
   return (
@@ -379,8 +409,8 @@ function TopClickedResultsPanel() {
   );
 }
 
-function TopSearchQueriesPanel() {
-  const { data, isLoading } = trpc.copilot.getTopSearchQueries.useQuery({ days: 30, limit: 20 });
+function TopSearchQueriesPanel({ days }: { days: number }) {
+  const { data, isLoading } = trpc.copilot.getTopSearchQueries.useQuery({ days, limit: 20 });
   if (isLoading) return <div className="text-slate-400 text-sm py-4">Loading analytics...</div>;
   const queries = data?.queries ?? [];
   return (

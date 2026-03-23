@@ -6,7 +6,7 @@ import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
-  tenantSettings
+  tenantSettings, planModuleChangeLog
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -522,15 +522,76 @@ export const superAdminRouter = router({
   updatePlanModuleDefaults: superAdminProcedure
     .input(z.object({
       planCode: z.string(),
+      planId: z.number().optional(),
       modules: z.record(z.union([z.boolean(), z.number()])),
     }))
-    .mutation(({ input }) => {
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const prevDefaults = PLAN_PRODUCT_DEFAULTS[input.planCode.toLowerCase()] ?? {};
       // Update in-memory PLAN_PRODUCT_DEFAULTS (persists for process lifetime)
       PLAN_PRODUCT_DEFAULTS[input.planCode.toLowerCase()] = {
-        ...(PLAN_PRODUCT_DEFAULTS[input.planCode.toLowerCase()] ?? {}),
+        ...prevDefaults,
         ...input.modules,
       };
+      // Resolve planId from DB if not provided
+      let planId = input.planId;
+      if (!planId) {
+        const [plan] = await db.select({ id: subscriptionPlans.id })
+          .from(subscriptionPlans)
+          .where(eq(subscriptionPlans.code, input.planCode.toLowerCase()))
+          .limit(1);
+        planId = plan?.id;
+      }
+      // Write one change-log row per changed module
+      if (planId && ctx.user?.id) {
+        const changeRows = Object.entries(input.modules)
+          .filter(([key, newVal]) => prevDefaults[key] !== newVal)
+          .map(([moduleName, newVal]) => ({
+            planId: planId!,
+            changedByUserId: ctx.user!.id,
+            moduleName,
+            fromValue: prevDefaults[moduleName] ? 1 : 0,
+            toValue: newVal ? 1 : 0,
+          }));
+        if (changeRows.length > 0) {
+          await db.insert(planModuleChangeLog).values(changeRows);
+        }
+      }
       return { success: true, planCode: input.planCode };
+    }),
+  getPlanModuleChangeLog: superAdminProcedure
+    .input(z.object({
+      planCode: z.string(),
+      planId: z.number().optional(),
+      limit: z.number().min(1).max(100).default(50),
+    }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      let planId = input.planId;
+      if (!planId) {
+        const [plan] = await db.select({ id: subscriptionPlans.id })
+          .from(subscriptionPlans)
+          .where(eq(subscriptionPlans.code, input.planCode.toLowerCase()))
+          .limit(1);
+        planId = plan?.id;
+      }
+      if (!planId) return { entries: [] };
+      const entries = await db
+        .select({
+          id: planModuleChangeLog.id,
+          moduleName: planModuleChangeLog.moduleName,
+          fromValue: planModuleChangeLog.fromValue,
+          toValue: planModuleChangeLog.toValue,
+          changedAt: planModuleChangeLog.changedAt,
+          changedByName: users.name,
+          changedByEmail: users.email,
+        })
+        .from(planModuleChangeLog)
+        .leftJoin(users, eq(planModuleChangeLog.changedByUserId, users.id))
+        .where(eq(planModuleChangeLog.planId, planId))
+        .orderBy(desc(planModuleChangeLog.changedAt))
+        .limit(input.limit);
+      return { entries };
     }),
 
   assignPlan: superAdminProcedure

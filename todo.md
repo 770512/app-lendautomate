@@ -4067,3 +4067,13 @@
 - [x] Copilot Audit Log: Top Clicked Results + Top Search Queries analytics panels
 - [x] Help Panel: IS_PLACEHOLDER guard — VIDEO_COMING_SOON shows styled "coming soon" card
 - [x] DB migration: copilot_search_query_log + copilot_click_event tables
+
+## Session: Three More Enhancements (Mar 23 2026 - Round 2)
+- [ ] Search Analytics: Last 7 / 30 / 90 days date-range selector in Copilot Audit Log
+- [ ] Pricing Manager: plan_module_change_log audit table + record every module default change
+- [ ] Help Panel: replace VIDEO_COMING_SOON for Leads, Deals, Loans with real Loom embed URLs
+
+## Session: Three More Enhancements (Mar 23)
+- [x] Search Analytics: Last 7/30/90 days date-range selector in Copilot Audit Log
+- [x] Pricing Manager: plan_module_change_log DB table + change history viewer panel
+- [x] Help Panel: requestTutorialUrl field + "Request this tutorial" button on all placeholder videos

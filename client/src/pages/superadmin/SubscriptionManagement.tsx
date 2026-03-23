@@ -134,12 +134,16 @@ export default function SubscriptionManagement() {
     { planId: selectedPricingPlan ?? 0 },
     { enabled: !!selectedPricingPlan }
   );
+  const { data: changeLogData, refetch: refetchChangeLog } = trpc.superAdmin.getPlanModuleChangeLog.useQuery(
+    { planCode: moduleEditorCode ?? "", planId: selectedPricingPlan ?? undefined },
+    { enabled: !!moduleEditorCode }
+  );
   const deletePlanMutation = trpc.superAdmin.deletePlan.useMutation({
     onSuccess: () => { utils.superAdmin.listPlans.invalidate(); setDeletePlanId(null); setSelectedPricingPlan(null); toast.success("Plan deleted"); },
     onError: (e) => toast.error(e.message),
   });
   const updateModulesMutation = trpc.superAdmin.updatePlanModuleDefaults.useMutation({
-    onSuccess: (result) => { refetchModuleDefaults(); setModuleEdits({}); toast.success(`Module defaults updated for ${result.planCode}`); },
+    onSuccess: (result) => { refetchModuleDefaults(); refetchChangeLog(); setModuleEdits({}); toast.success(`Module defaults updated for ${result.planCode}`); },
     onError: (e) => toast.error(e.message),
   });
   const MODULE_KEYS = [
@@ -378,7 +382,7 @@ export default function SubscriptionManagement() {
                                   {tenantImpact.activeTenantCount} tenant{tenantImpact.activeTenantCount !== 1 ? 's' : ''} affected
                                 </span>
                               )}
-                              <Button size="sm" className="bg-violet-600 hover:bg-violet-700 h-7 px-3 text-xs" disabled={updateModulesMutation.isPending} onClick={() => updateModulesMutation.mutate({ planCode: selectedPlan.code, modules: moduleEdits })}>
+                              <Button size="sm" className="bg-violet-600 hover:bg-violet-700 h-7 px-3 text-xs" disabled={updateModulesMutation.isPending} onClick={() => updateModulesMutation.mutate({ planCode: selectedPlan.code, planId: selectedPlan.id, modules: moduleEdits })}>
                                 {updateModulesMutation.isPending ? "Saving…" : `Save ${Object.keys(moduleEdits).length} change${Object.keys(moduleEdits).length > 1 ? "s" : ""}`}
                               </Button>
                             </div>
@@ -404,6 +408,36 @@ export default function SubscriptionManagement() {
                         </div>
                       </CardContent>
                     </Card>
+                    {/* ── Change History ── */}
+                    {changeLogData && changeLogData.entries.length > 0 && (
+                      <Card className="bg-slate-900 border-slate-800 mt-4">
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm text-slate-300 flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-violet-400 inline-block"></span>
+                            Module Change History
+                            <span className="text-xs text-slate-500 font-normal ml-1">(last 50)</span>
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                          <div className="divide-y divide-slate-800">
+                            {changeLogData.entries.map((entry) => (
+                              <div key={entry.id} className="flex items-center justify-between px-4 py-2.5 hover:bg-slate-800/40">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <span className={`text-xs px-1.5 py-0.5 rounded font-mono font-semibold ${
+                                    entry.toValue ? "bg-emerald-900/40 text-emerald-400" : "bg-red-900/40 text-red-400"
+                                  }`}>{entry.toValue ? "ON" : "OFF"}</span>
+                                  <span className="text-sm text-slate-200 truncate">{entry.moduleName}</span>
+                                  <span className="text-xs text-slate-500 hidden sm:inline">by {entry.changedByName ?? entry.changedByEmail ?? "Unknown"}</span>
+                                </div>
+                                <span className="text-xs text-slate-500 shrink-0 ml-2">
+                                  {formatDistanceToNow(new Date(entry.changedAt), { addSuffix: true })}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
                   </div>
                 )}
               </div>
