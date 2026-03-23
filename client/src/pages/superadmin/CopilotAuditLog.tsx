@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { FileDown, Search, ChevronLeft, ChevronRight, Download, X, Calendar, TrendingUp, BarChart2, MousePointerClick, AlertTriangle } from 'lucide-react';
+import { FileDown, Search, ChevronLeft, ChevronRight, Download, X, Calendar, TrendingUp, BarChart2, MousePointerClick, AlertTriangle, BookOpen } from 'lucide-react';
 
 const PAGE_SIZE = 25;
 
@@ -312,7 +312,7 @@ const DATE_RANGE_OPTIONS = [
 
 function SearchAnalyticsSection() {
   const [days, setDays] = useState<7 | 30 | 90>(30);
-  const { data: alertsData } = trpc.copilot.getZeroResultAlerts.useQuery({ days, minOccurrences: 5 });
+  const { data: alertsData } = trpc.copilot.getZeroResultAlerts.useQuery({ days });
   const alertCount = alertsData?.totalAlerts ?? 0;
   return (
     <div className="mt-8 px-6 pb-8">
@@ -360,6 +360,9 @@ function SearchAnalyticsSection() {
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="tutorial-requests" className="data-[state=active]:bg-violet-600 data-[state=active]:text-white text-slate-400">
+            <BookOpen className="w-3.5 h-3.5 mr-1.5 inline" /> Tutorial Requests
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="top-clicked">
           <TopClickedResultsPanel days={days} />
@@ -368,7 +371,10 @@ function SearchAnalyticsSection() {
           <TopSearchQueriesPanel days={days} />
         </TabsContent>
         <TabsContent value="zero-results">
-          <ZeroResultAlertsPanel days={days} alerts={alertsData?.alerts ?? []} />
+          <ZeroResultAlertsPanel days={days} alerts={alertsData?.alerts ?? []} threshold={alertsData?.threshold} />
+        </TabsContent>
+        <TabsContent value="tutorial-requests">
+          <TutorialRequestsPanel days={days} />
         </TabsContent>
       </Tabs>
     </div>
@@ -480,10 +486,33 @@ function TopSearchQueriesPanel({ days }: { days: number }) {
 function ZeroResultAlertsPanel({
   days,
   alerts,
+  threshold,
 }: {
   days: number;
   alerts: { queryText: string; occurrences: number; lastSeen: string }[];
+  threshold?: number;
 }) {
+  const minOcc = threshold ?? 5;
+
+  const handleExportCsv = () => {
+    if (!alerts.length) return;
+    const headers = ['Rank', 'Query', 'Occurrences', 'Last Seen'];
+    const rows = alerts.map((a, i) => [
+      i + 1,
+      `"${a.queryText.replace(/"/g, '""')}"`,
+      a.occurrences,
+      a.lastSeen ? new Date(a.lastSeen).toLocaleDateString() : '',
+    ]);
+    const csv = [headers, ...rows].map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `zero-result-alerts-${Date.now()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   if (alerts.length === 0) {
     return (
       <Card className="bg-slate-900 border-slate-800">
@@ -493,7 +522,7 @@ function ZeroResultAlertsPanel({
           </div>
           <p className="text-sm font-medium text-slate-300">No knowledge gaps detected</p>
           <p className="text-xs text-slate-500 mt-1">
-            No search queries returned zero results 5+ times in the last {days} days.
+            No search queries returned zero results {minOcc}+ times in the last {days} days.
           </p>
         </CardContent>
       </Card>
@@ -501,11 +530,21 @@ function ZeroResultAlertsPanel({
   }
   return (
     <Card className="bg-slate-900 border-slate-800">
-      <CardHeader className="pb-2">
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
         <CardTitle className="text-sm text-amber-400 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4" />
-          Knowledge Gaps — queries with 0 results (≥5 times in {days} days)
+          Knowledge Gaps — queries with 0 results (≥{minOcc} times in {days} days)
         </CardTitle>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleExportCsv}
+          disabled={alerts.length === 0}
+          className="border-slate-700 text-slate-300 hover:text-white h-7 text-xs"
+        >
+          <Download className="w-3 h-3 mr-1.5" />
+          Export CSV
+        </Button>
       </CardHeader>
       <CardContent className="p-0">
         <Table>
@@ -532,6 +571,98 @@ function ZeroResultAlertsPanel({
             ))}
           </TableBody>
         </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Tutorial Requests Panel ──────────────────────────────────────────────────
+function TutorialRequestsPanel({ days }: { days: number }) {
+  const { data, isLoading } = trpc.helpAnalytics.getTopTutorialRequests.useQuery({ days, limit: 30 });
+
+  const handleExportCsv = () => {
+    const results = data?.results ?? [];
+    if (!results.length) return;
+    const headers = ['Rank', 'Page Route', 'Video Title', 'Requests', 'Last Requested'];
+    const rows = results.map((r, i) => [
+      i + 1,
+      r.pageRoute,
+      `"${r.videoTitle.replace(/"/g, '""')}"`,
+      r.requestCount,
+      r.lastRequestedAt ? new Date(r.lastRequestedAt).toLocaleDateString() : '',
+    ]);
+    const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tutorial-requests-${Date.now()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (isLoading) return <div className="text-slate-400 text-sm py-4">Loading tutorial requests...</div>;
+  const results = data?.results ?? [];
+
+  return (
+    <Card className="bg-slate-900 border-slate-800">
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <div>
+          <CardTitle className="text-sm text-violet-400 flex items-center gap-2">
+            <BookOpen className="w-4 h-4" />
+            Most Requested Tutorials
+          </CardTitle>
+          <p className="text-xs text-slate-500 mt-1">
+            {data?.totalRequests ?? 0} total requests in the last {days} days
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleExportCsv}
+          disabled={results.length === 0}
+          className="border-slate-700 text-slate-300 hover:text-white h-7 text-xs"
+        >
+          <Download className="w-3 h-3 mr-1.5" />
+          Export CSV
+        </Button>
+      </CardHeader>
+      <CardContent className="p-0">
+        {results.length === 0 ? (
+          <div className="p-6 text-center text-slate-500 text-sm">
+            <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-30" />
+            No tutorial requests yet. Requests will appear when users click &quot;Request this tutorial&quot; in the Help panel.
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="border-slate-800">
+                <TableHead className="text-slate-400 text-xs w-8">#</TableHead>
+                <TableHead className="text-slate-400 text-xs">Page</TableHead>
+                <TableHead className="text-slate-400 text-xs">Video Title</TableHead>
+                <TableHead className="text-slate-400 text-xs text-right">Requests</TableHead>
+                <TableHead className="text-slate-400 text-xs text-right">Last Requested</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {results.map((r, i) => (
+                <TableRow key={`${r.pageRoute}-${r.videoTitle}`} className="border-slate-800 hover:bg-slate-800/50">
+                  <TableCell className="text-slate-500 text-xs">{i + 1}</TableCell>
+                  <TableCell className="text-xs text-slate-400 font-mono">{r.pageRoute}</TableCell>
+                  <TableCell className="text-sm text-slate-200">{r.videoTitle}</TableCell>
+                  <TableCell className="text-right">
+                    <Badge variant="outline" className="border-violet-700 text-violet-300 text-xs">
+                      {r.requestCount}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right text-xs text-slate-400">
+                    {r.lastRequestedAt ? new Date(r.lastRequestedAt).toLocaleDateString() : '—'}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </CardContent>
     </Card>
   );

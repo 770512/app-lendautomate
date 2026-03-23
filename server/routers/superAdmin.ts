@@ -1426,4 +1426,43 @@ export const superAdminRouter = router({
         .onDuplicateKeyUpdate({ set: { auditLogRetentionDays: sql`VALUES(audit_log_retention_days)` } });
       return { success: true, restoredCount: input.snapshots.length };
     }),
+
+  // ─── Copilot Configuration ────────────────────────────────────────────────
+  getCopilotConfig: superAdminProcedure.query(async () => {
+    const db = await requireDb();
+    const rows = await db
+      .select()
+      .from(platformConfig)
+      .where(eq(platformConfig.category, 'copilot'));
+    const config: Record<string, string> = {};
+    for (const row of rows) {
+      config[row.configKey] = row.configValue ?? '';
+    }
+    return {
+      zero_result_min_occurrences: config['zero_result_min_occurrences'] ?? '5',
+    };
+  }),
+
+  saveCopilotConfig: superAdminProcedure
+    .input(z.object({
+      zero_result_min_occurrences: z.number().min(1).max(100),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await requireDb();
+      await db
+        .insert(platformConfig)
+        .values({
+          category: 'copilot',
+          configKey: 'zero_result_min_occurrences',
+          configValue: String(input.zero_result_min_occurrences),
+          valueType: 'number',
+          label: 'Zero-Result Alert Threshold',
+          description: 'Minimum number of zero-result occurrences before a query appears in the Zero-Result Alerts report.',
+          isSecret: false,
+        })
+        .onDuplicateKeyUpdate({
+          set: { configValue: String(input.zero_result_min_occurrences) },
+        });
+      return { success: true };
+    }),
 });

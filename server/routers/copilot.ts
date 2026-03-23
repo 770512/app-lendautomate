@@ -9,7 +9,7 @@ import { ENV } from '../_core/env';
 import { sendCopilotMessage, generateSuggestedPrompts, type DealContext, type CopilotMessage } from '../services/copilotService';
 import { invokeLLM } from '../_core/llm';
 import { getDb } from '../db';
-import { deals, loans, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent } from '../../drizzle/schema';
+import { deals, loans, copilotConversations, copilotExportLogs, users, copilotSearchQueryLog, copilotClickEvent, platformConfig } from '../../drizzle/schema';
 import { and, desc, eq, gte, lte, like, or, sql, inArray, count } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { requireModule } from '../_core/moduleGuard';
@@ -1692,14 +1692,21 @@ Help draft professional borrower communications when requested.`;
       return { queries, totalSearches: totalSearches ?? 0 };
     }),
 
-  // getZeroResultAlerts: returns queries that returned 0 results >= minOccurrences times in the last N days
+  // getZeroResultAlerts: returns queries that returned 0 results >= threshold times in the last N days
+  // Threshold is read from platformConfig (category=copilot, key=zero_result_min_occurrences), default 5
   getZeroResultAlerts: protectedProcedure
     .input(z.object({
       days: z.number().min(1).max(365).default(7),
-      minOccurrences: z.number().min(1).default(5),
     }))
     .query(async ({ ctx, input }) => {
       const db = getDb();
+      // Read threshold from platformConfig
+      const [configRow] = await db
+        .select()
+        .from(platformConfig)
+        .where(and(eq(platformConfig.category, 'copilot'), eq(platformConfig.configKey, 'zero_result_min_occurrences')))
+        .limit(1);
+      const minOccurrences = configRow ? parseInt(configRow.configValue ?? '5', 10) : 5;
       const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
 
       const alerts = await db
@@ -1716,7 +1723,7 @@ Help draft professional borrower communications when requested.`;
           )
         )
         .groupBy(copilotSearchQueryLog.queryText)
-        .having(sql`COUNT(${copilotSearchQueryLog.id}) >= ${input.minOccurrences}`)
+        .having(sql`COUNT(${copilotSearchQueryLog.id}) >= ${minOccurrences}`)
         .orderBy(desc(sql`COUNT(${copilotSearchQueryLog.id})`));
 
       return {
@@ -1726,6 +1733,7 @@ Help draft professional borrower communications when requested.`;
           lastSeen: a.lastSeen,
         })),
         totalAlerts: alerts.length,
+        threshold: minOccurrences,
       };
     }),
 });

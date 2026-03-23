@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -721,6 +721,10 @@ export default function PlatformConfig() {
               <ClipboardList className="h-4 w-4 mr-2" />
               Email Log
             </TabsTrigger>
+            <TabsTrigger value="copilot" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <Bot className="h-4 w-4 mr-2" />
+              Copilot Settings
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="email">
@@ -733,8 +737,84 @@ export default function PlatformConfig() {
           <TabsContent value="emaillog">
             <EmailLogTab />
           </TabsContent>
+          <TabsContent value="copilot">
+            <CopilotSettings />
+          </TabsContent>
         </Tabs>
       </div>
     </SuperAdminLayout>
+  );
+}
+
+// ─── Copilot Settings ─────────────────────────────────────────────────────────
+function CopilotSettings() {
+  const { data, isLoading } = trpc.superAdmin.getCopilotConfig.useQuery();
+  const saveMutation = trpc.superAdmin.saveCopilotConfig.useMutation({
+    onSuccess: () => toast.success('Copilot settings saved'),
+    onError: (e) => toast.error(`Failed to save: ${e.message}`),
+  });
+
+  const [threshold, setThreshold] = useState<number>(5);
+
+  useEffect(() => {
+    if (data) {
+      setThreshold(parseInt(data.zero_result_min_occurrences, 10) || 5);
+    }
+  }, [data]);
+
+  const handleSave = () => {
+    saveMutation.mutate({ zero_result_min_occurrences: threshold });
+  };
+
+  return (
+    <Card className="bg-slate-900 border-slate-800 max-w-xl">
+      <CardHeader>
+        <CardTitle className="text-white flex items-center gap-2">
+          <Bot className="w-5 h-5 text-violet-400" />
+          Copilot Configuration
+        </CardTitle>
+        <CardDescription className="text-slate-400">
+          Configure AI Copilot search analytics thresholds and behaviour.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <div className="space-y-2">
+          <Label className="text-slate-300 text-sm font-medium">
+            Zero-Result Alert Threshold
+          </Label>
+          <p className="text-xs text-slate-500">
+            A search query will appear in the Zero-Result Alerts report only if it returns 0 results
+            at least this many times within the selected date range. Increase for high-volume tenants
+            to reduce noise.
+          </p>
+          <div className="flex items-center gap-3 mt-2">
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              value={threshold}
+              onChange={(e) => setThreshold(parseInt(e.target.value, 10) || 1)}
+              className="w-24 bg-slate-800 border-slate-700 text-white"
+              disabled={isLoading}
+            />
+            <span className="text-slate-400 text-sm">occurrences</span>
+          </div>
+        </div>
+
+        <div className="pt-2">
+          <Button
+            onClick={handleSave}
+            disabled={saveMutation.isPending || isLoading}
+            className="bg-violet-600 hover:bg-violet-700 text-white"
+          >
+            {saveMutation.isPending ? (
+              <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...</>
+            ) : (
+              'Save Settings'
+            )}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
