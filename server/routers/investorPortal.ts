@@ -28,6 +28,8 @@ import crypto from "crypto";
 import { sendPushNotification } from "../_core/webPush";
 import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNavHistory, investorStatementHistory, bulkStatementJobs } from "../../drizzle/schema";
 import { generateInvestorStatementPdf } from "../investorStatement.pdf";
+import { loanTranches, trancheInvestors, tranchePayments } from "../../drizzle/schema";
+import { buildInvestorAllocationSummary, buildTranchePositionCard, filterPaymentsByInvestor, buildMonthlyInterestSchedule, calculateBlendedRateAcrossTranches } from "../services/tranchePortalService";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
 
@@ -2076,4 +2078,91 @@ export const investorNotificationSoundRouter = router({
       { id: "alert", name: "Alert", description: "Urgent alert sound" },
     ];
   }),
+
+  // ── Tranche Portal Procedures ───────────────────────────────────────────────
+
+  getMyTranchePositions: protectedProcedure
+    .input(z.object({ investorId: z.number().int() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const mySlots = await db
+        .select()
+        .from(trancheInvestors)
+        .where(eq(trancheInvestors.investorId, input.investorId));
+
+      if (mySlots.length === 0) return { positions: [], blendedRate: 0 };
+
+      const trancheIds = [...new Set(mySlots.map((s) => s.trancheId))];
+
+      const trancheRows = await db
+        .select()
+        .from(loanTranches)
+        .where(inArray(loanTranches.id, trancheIds));
+
+      const allPayments = await db
+        .select()
+        .from(tranchePayments)
+        .where(
+          and(
+            inArray(tranchePayments.trancheId, trancheIds),
+            eq(tranchePayments.investorId, input.investorId),
+          )
+        )
+        .orderBy(desc(tranchePayments.paymentDate));
+
+      const trancheMap = new Map(trancheRows.map((t) => [t.id, t]));
+
+      const positions = mySlots.map((slot) => {
+        const tranche = trancheMap.get(slot.trancheId);
+        if (!tranche) return null;
+        const payments = filterPaymentsByInvestor(allPayments, input.investorId);
+        return buildTranchePositionCard(slot, tranche, payments);
+      }).filter((p): p is NonNullable<typeof p> => p !== null);
+
+      const blendedRate = calculateBlendedRateAcrossTranches(
+        positions.map((p) => ({ fundedAmount: p.fundedAmount, effectiveRate: p.effectiveRate }))
+      );
+
+      return { positions, blendedRate };
+    }),
+
+  getTrancheInterestSchedule: protectedProcedure
+    .input(z.object({
+      investorId: z.number().int(),
+      trancheInvestorId: z.number().int(),
+      months: z.number().int().min(1).max(360).default(12),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [slot] = await db
+        .select()
+        .from(trancheInvestors)
+        .where(
+          and(
+            eq(trancheInvestors.id, input.trancheInvestorId),
+            eq(trancheInvestors.investorId, input.investorId),
+          )
+        );
+      if (!slot) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const [tranche] = await db
+        .select()
+        .from(loanTranches)
+        .where(eq(loanTranches.id, slot.trancheId));
+      if (!tranche) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const summary = buildInvestorAllocationSummary(slot, tranche);
+      const schedule = buildMonthlyInterestSchedule({
+        fundedAmount: summary.fundedAmount,
+        annualRatePct: summary.effectiveRate,
+        startDate: new Date(),
+        months: input.months,
+      });
+
+      return { summary, schedule };
+    }),
 });

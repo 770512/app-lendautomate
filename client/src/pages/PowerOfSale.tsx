@@ -19,6 +19,7 @@ import {
 import {
   Gavel, Plus, ChevronRight, AlertTriangle, CheckCircle2,
   Clock, ArrowRight, DollarSign, Scale, FileText, Building2,
+  RefreshCw, ExternalLink,
 } from "lucide-react";
 
 // ─── Stage Config ─────────────────────────────────────────────────────────────
@@ -416,6 +417,10 @@ function CaseDetailDialog({
   const { data, isLoading, refetch } = trpc.pos.get.useQuery({ id });
   const [showAdvance, setShowAdvance] = useState(false);
   const [showMilestone, setShowMilestone] = useState(false);
+  const regenerate = trpc.pos.regenerateDocument.useMutation({
+    onSuccess: () => { toast.success("Document regenerated"); refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   if (isLoading || !data) return null;
 
@@ -488,6 +493,49 @@ function CaseDetailDialog({
               <p className="text-xs text-muted-foreground">Law Firm</p>
               <p className="font-medium text-sm">{data.lawFirm ?? data.assignedLawyerName ?? "—"}</p>
             </div>
+          </div>
+
+          {/* Auto-Generated Documents */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-medium flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-blue-600" />
+                Documents ({data.documents?.length ?? 0})
+              </p>
+              <Button
+                size="sm" variant="outline"
+                onClick={() => regenerate.mutate({ caseId: id, docType: "demand_letter" })}
+                disabled={regenerate.isPending}
+                className="gap-1 text-xs"
+              >
+                <RefreshCw className={`w-3 h-3 ${regenerate.isPending ? "animate-spin" : ""}`} />
+                Regenerate
+              </Button>
+            </div>
+            {data.documents && data.documents.length > 0 ? (
+              <div className="space-y-1.5">
+                {data.documents.map(doc => (
+                  <div key={doc.id} className="flex items-center justify-between p-2 bg-muted/30 rounded-lg">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-blue-500 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{doc.fileName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {doc.docType?.replace(/_/g, " ")} · {new Date(doc.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                    <a href={doc.fileUrl} target="_blank" rel="noopener noreferrer">
+                      <Button size="sm" variant="ghost" className="gap-1 text-xs h-7">
+                        <ExternalLink className="w-3 h-3" /> View
+                      </Button>
+                    </a>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-3">No documents yet. Advance the stage to auto-generate.</p>
+            )}
           </div>
 
           {/* Milestones */}

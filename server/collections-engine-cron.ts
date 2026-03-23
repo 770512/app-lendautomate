@@ -8,7 +8,8 @@
  *  4. Update DPD and escalate stages on existing open cases
  *  5. Auto-close cases where DPD dropped to 0
  *  6. Mark broken promises-to-pay (past due and still pending)
- *  7. Send owner notification with daily summary
+ *  7. POS escalation — auto-open POS cases for qualifying collection cases
+ *  8. Send owner notification with daily summary
  */
 
 import cron from "node-cron";
@@ -19,9 +20,9 @@ import {
   collectionStrategies,
   collectionActivities,
   promiseToPay,
-  tenantSettings,
+  posCases,
 } from "../drizzle/schema";
-import { eq, and, inArray, lte, isNull, not, isNotNull } from "drizzle-orm";
+import { eq, and, inArray, isNotNull, not } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import {
   calculateDpd,
@@ -33,6 +34,11 @@ import {
   formatCollectionActivity,
   type CollectionStage,
 } from "./services/collectionsService";
+import {
+  evaluateEscalationRule,
+  buildPosEscalationPayload,
+  isEscalationDue,
+} from "./services/collectionsEscalationService";
 
 // ── Cron schedule: daily at 7:00 AM ──────────────────────────────────────────
 
@@ -55,12 +61,13 @@ export async function runCollectionsEngine(): Promise<{
   casesUpdated: number;
   casesClosed: number;
   promisesBroken: number;
+  posEscalated: number;
   errors: number;
 }> {
   const db = await getDb();
   if (!db) {
     console.error("[CollectionsCron] Database unavailable");
-    return { casesOpened: 0, casesUpdated: 0, casesClosed: 0, promisesBroken: 0, errors: 1 };
+    return { casesOpened: 0, casesUpdated: 0, casesClosed: 0, promisesBroken: 0, posEscalated: 0, errors: 1 };
   }
 
   const today = new Date();
@@ -68,6 +75,7 @@ export async function runCollectionsEngine(): Promise<{
   let casesUpdated = 0;
   let casesClosed = 0;
   let promisesBroken = 0;
+  let posEscalated = 0;
   let errors = 0;
 
   // ── Step 1: Get all active loans with a next payment date ──
@@ -281,8 +289,125 @@ export async function runCollectionsEngine(): Promise<{
     }
   }
 
-  // ── Step 7: Notify owner with summary ──
-  if (casesOpened > 0 || casesClosed > 0 || promisesBroken > 0) {
+  // ── Step 7: POS Escalation — auto-open POS cases for qualifying collection cases ──
+  const openCollectionCases = await db
+    .select({
+      id: collectionCases.id,
+      loanId: collectionCases.loanId,
+      tenantId: collectionCases.tenantId,
+      currentDpd: collectionCases.currentDpd,
+      currentStage: collectionCases.currentStage,
+      status: collectionCases.status,
+      totalOwed: collectionCases.totalOwed,
+      notes: collectionCases.notes,
+      lastEscalatedAt: collectionCases.lastEscalatedAt,
+      strategyId: collectionCases.strategyId,
+    })
+    .from(collectionCases)
+    .where(and(
+      inArray(collectionCases.status, ["open", "in_progress", "promise_to_pay", "legal"]),
+      isNotNull(collectionCases.strategyId),
+    ));
+
+  // Load strategies that have POS escalation enabled
+  const escalationStrategies = await db
+    .select({
+      id: collectionStrategies.id,
+      posEscalationEnabled: collectionStrategies.posEscalationEnabled,
+      posEscalationDpd: collectionStrategies.posEscalationDpd,
+      requireNoActivePtp: collectionStrategies.requireNoActivePtp,
+      requireLegalStage: collectionStrategies.requireLegalStage,
+    })
+    .from(collectionStrategies)
+    .where(eq(collectionStrategies.posEscalationEnabled, true));
+
+  const escalationStrategyMap = new Map(escalationStrategies.map(s => [s.id, s]));
+
+  // Load existing POS case loanIds to avoid duplicates
+  const existingPosLoanIds = new Set(
+    (await db.select({ loanId: posCases.loanId }).from(posCases)
+      .where(not(inArray(posCases.stage, ["sold", "redeemed", "dismissed"])))
+    ).map(r => r.loanId)
+  );
+
+  // Load active PTPs for PTP guard
+  const activePtpCaseIds = new Set(
+    (await db.select({ caseId: promiseToPay.caseId }).from(promiseToPay)
+      .where(eq(promiseToPay.status, "pending"))
+    ).map(r => r.caseId)
+  );
+
+  for (const cc of openCollectionCases) {
+    try {
+      if (!cc.strategyId) continue;
+      const strategy = escalationStrategyMap.get(cc.strategyId);
+      if (!strategy) continue;
+      if (!isEscalationDue(cc.lastEscalatedAt ? new Date(cc.lastEscalatedAt) : null)) continue;
+
+      const evalResult = evaluateEscalationRule(
+        {
+          posEscalationEnabled: strategy.posEscalationEnabled ?? false,
+          posEscalationDpd: strategy.posEscalationDpd ?? null,
+          requireNoActivePtp: strategy.requireNoActivePtp ?? false,
+          requireLegalStage: strategy.requireLegalStage ?? false,
+        },
+        {
+          currentDpd: cc.currentDpd,
+          hasActivePtp: activePtpCaseIds.has(cc.id),
+          currentStage: cc.currentStage,
+          existingPosCase: existingPosLoanIds.has(cc.loanId),
+        },
+      );
+
+      if (!evalResult.shouldEscalate) continue;
+
+      // Build and insert the POS case
+      const payload = buildPosEscalationPayload({
+        id: cc.id,
+        loanId: cc.loanId,
+        tenantId: cc.tenantId,
+        currentDpd: cc.currentDpd,
+        totalOwed: cc.totalOwed,
+        notes: cc.notes,
+      });
+
+      await db.insert(posCases).values({
+        tenantId: cc.tenantId,
+        loanId: payload.loanId,
+        caseType: payload.caseType,
+        jurisdiction: payload.jurisdiction,
+        stage: "notice_of_default",
+        noticeOfDefaultDate: payload.noticeOfDefaultDate,
+        redemptionPeriodDays: payload.redemptionPeriodDays,
+        totalOutstanding: payload.totalOutstanding ? String(payload.totalOutstanding) : null,
+        notes: payload.notes,
+        createdAt: today,
+        updatedAt: today,
+      });
+
+      // Mark collection case as escalated
+      await db.update(collectionCases)
+        .set({ lastEscalatedAt: today, updatedAt: today })
+        .where(eq(collectionCases.id, cc.id));
+
+      await db.insert(collectionActivities).values({
+        tenantId: cc.tenantId,
+        caseId: cc.id,
+        activityType: "note",
+        description: `Auto-escalated to Power of Sale. ${evalResult.reason}`,
+        createdAt: today,
+      });
+
+      existingPosLoanIds.add(cc.loanId); // prevent duplicate in same run
+      posEscalated++;
+    } catch (err) {
+      console.error(`[CollectionsCron] Error escalating case ${cc.id} to POS:`, err);
+      errors++;
+    }
+  }
+
+  // ── Step 8: Notify owner with summary ──
+  if (casesOpened > 0 || casesClosed > 0 || promisesBroken > 0 || posEscalated > 0) {
     await notifyOwner({
       title: "Daily Collections Engine Summary",
       content: [
@@ -290,11 +415,12 @@ export async function runCollectionsEngine(): Promise<{
         `Cases updated: ${casesUpdated}`,
         `Cases auto-resolved: ${casesClosed}`,
         `Promises broken: ${promisesBroken}`,
+        posEscalated > 0 ? `POS escalations: ${posEscalated}` : null,
         errors > 0 ? `Errors: ${errors}` : null,
       ].filter(Boolean).join(" | "),
     });
   }
 
-  console.log(`[CollectionsCron] Done — opened:${casesOpened} updated:${casesUpdated} closed:${casesClosed} ptpBroken:${promisesBroken} errors:${errors}`);
-  return { casesOpened, casesUpdated, casesClosed, promisesBroken, errors };
+  console.log(`[CollectionsCron] Done — opened:${casesOpened} updated:${casesUpdated} closed:${casesClosed} ptpBroken:${promisesBroken} posEscalated:${posEscalated} errors:${errors}`);
+  return { casesOpened, casesUpdated, casesClosed, promisesBroken, posEscalated, errors };
 }

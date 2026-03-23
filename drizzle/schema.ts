@@ -1818,6 +1818,11 @@ export const collectionStrategies = mysqlTable("collection_strategies", {
   // Auto-actions
   autoSendReminder: boolean("autoSendReminder").notNull().default(false),
   autoSuspendPortalAccess: boolean("autoSuspendPortalAccess").notNull().default(false),
+  // POS Escalation rule (Feature B)
+  posEscalationEnabled: boolean("posEscalationEnabled").notNull().default(false),
+  posEscalationDpd: int("posEscalationDpd").default(90),
+  requireNoActivePtp: boolean("requireNoActivePtp").notNull().default(false),
+  requireLegalStage: boolean("requireLegalStage").notNull().default(false),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -1845,6 +1850,7 @@ export const collectionCases = mysqlTable("collection_cases", {
   notes: text("notes"),
   openedAt: timestamp("openedAt").defaultNow().notNull(),
   resolvedAt: timestamp("resolvedAt"),
+  lastEscalatedAt: timestamp("lastEscalatedAt"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
   index("idx_coll_cases_tenantId").on(t.tenantId),
@@ -5388,3 +5394,6 @@ export const tranchePayments = mysqlTable("tranche_payments", {
 ]);
 export type TranchePayment = typeof tranchePayments.$inferSelect;
 export type InsertTranchePayment = typeof tranchePayments.$inferInsert;
+
+// ─── Escalation columns added for Feature B ────────────────────────────────
+// NOTE: Applied via migration 0005 — see drizzle/0005_escalation_columns.sql

@@ -119,7 +119,7 @@ export default function InvestorPortalDashboard() {
   const helpTemplate = useHelpTemplate('investors');
   const [, navigate] = useLocation();
   const [token] = useState<string | null>(() => getStoredToken());
-  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs" | "statement" | "notifications">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "funds" | "distributions" | "calls" | "tax" | "documents" | "prefs" | "statement" | "notifications" | "tranches">("overview");
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [stmtFromDate, setStmtFromDate] = useState(() => `${new Date().getFullYear()}-01-01`);
   const [stmtToDate, setStmtToDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -229,6 +229,11 @@ export default function InvestorPortalDashboard() {
     onSuccess: () => { toast.success("Document uploaded successfully"); refetchDocs(); },
     onError: (e) => toast.error(e.message),
   });
+  const { data: tranchePositions, isLoading: trancheLoading } = trpc.investorPortal.getMyTranchePositions.useQuery(
+    { investorId: me?.id ?? 0 },
+    { enabled: !!token && !!me?.id && activeTab === "tranches" }
+  );
+
   const { data: notifPrefs, refetch: refetchPrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
     { token: token ?? "" },
     { enabled: !!token && activeTab === "prefs" }
@@ -667,7 +672,7 @@ export default function InvestorPortalDashboard() {
         )}
         {/* Tab bar */}
         <div className="flex gap-1 mt-5 border-b border-slate-800">
-          {(["overview", "funds", "distributions", "calls", "tax", "documents", "notifications", "prefs", "statement"] as const).map(tab => (
+          {(["overview", "funds", "distributions", "calls", "tax", "documents", "tranches", "notifications", "prefs", "statement"] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
@@ -678,7 +683,7 @@ export default function InvestorPortalDashboard() {
               }`}
               style={activeTab === tab ? { borderColor: accentColor, color: "white" } : {}}
             >
-              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab === "statement" ? "Statement" : tab === "notifications" ? "Notifications" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+              {tab === "calls" ? "Capital Calls" : tab === "tax" ? "Tax Docs" : tab === "documents" ? "My Docs" : tab === "prefs" ? "Preferences" : tab === "statement" ? "Statement" : tab === "notifications" ? "Notifications" : tab === "tranches" ? "My Tranches" : tab.charAt(0).toUpperCase() + tab.slice(1)}
               {tab === "calls" && pendingCalls.length > 0 && (
                 <span className="ml-1.5 inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold bg-amber-500 text-white">
                   {pendingCalls.length}
@@ -1757,6 +1762,76 @@ export default function InvestorPortalDashboard() {
           </Card>
           </>
         )}
+        {/* ── TRANCHES TAB ── */}
+        {activeTab === "tranches" && (
+          <>
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-white text-base">My Tranche Positions</CardTitle>
+                <CardDescription className="text-slate-400">
+                  Your A/B-piece and mezzanine allocations across all loans
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {trancheLoading ? (
+                  <div className="flex items-center justify-center py-8">
+                    <span className="text-slate-400 text-sm">Loading positions…</span>
+                  </div>
+                ) : !tranchePositions || tranchePositions.positions.length === 0 ? (
+                  <div className="text-center py-10">
+                    <PieChart className="h-10 w-10 text-slate-600 mx-auto mb-3" />
+                    <p className="text-slate-400 text-sm">No tranche positions found.</p>
+                    <p className="text-slate-500 text-xs mt-1">Contact your fund manager to be added to a tranche.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {/* Blended rate banner */}
+                    <div className="rounded-lg px-4 py-3 flex items-center justify-between" style={{ background: `${accentColor}22`, border: `1px solid ${accentColor}44` }}>
+                      <div>
+                        <p className="text-xs text-slate-400">Blended Rate Across All Positions</p>
+                        <p className="text-2xl font-bold text-white">{tranchePositions.blendedRate.toFixed(2)}%</p>
+                      </div>
+                      <TrendingUp className="h-8 w-8" style={{ color: accentColor }} />
+                    </div>
+                    {/* Position cards */}
+                    {tranchePositions.positions.map((pos: any, idx: number) => (
+                      <div key={idx} className="bg-slate-700/40 rounded-lg p-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-white font-semibold text-sm">{pos.trancheName}</p>
+                            <p className="text-slate-400 text-xs mt-0.5 capitalize">{pos.trancheType.replace(/_/g, " ")} &bull; Priority {pos.priority}</p>
+                          </div>
+                          <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: `${accentColor}22`, color: accentColor }}>
+                            {pos.effectiveRate.toFixed(2)}% p.a.
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-3">
+                          <div>
+                            <p className="text-slate-500 text-xs">Funded Amount</p>
+                            <p className="text-white text-sm font-medium">{fmt(pos.fundedAmount)}</p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs">Monthly Interest</p>
+                            <p className="text-emerald-400 text-sm font-medium">{fmt((pos.fundedAmount * pos.effectiveRate) / 100 / 12, 2)}</p>
+                          </div>
+                          <div>
+                            <p className="text-slate-500 text-xs">Total Received</p>
+                            <p className="text-white text-sm font-medium">{fmt(pos.totalInterestReceived, 2)}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-700">
+                          <span>{pos.paymentCount} payment{pos.paymentCount !== 1 ? "s" : ""} received</span>
+                          <span>Last: {pos.lastPaymentDate ? fmtDate(pos.lastPaymentDate) : "—"}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </>
+        )}
+
         {/* ── CAPITAL CALL RESPOND MODAL (inline) ── */}
         {ackCallId !== null && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">

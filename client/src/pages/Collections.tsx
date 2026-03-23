@@ -26,6 +26,7 @@ import {
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
   TrendingDown, Users, Calendar,
 } from "lucide-react"
+import { Switch } from '@/components/ui/switch';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { usePrefetchOnHover } from '@/hooks/usePrefetchOnHover';
 import { HelpSection } from '@/components/HelpSection';
@@ -354,11 +355,18 @@ const StrategiesPanel = memo(function StrategiesPanel() {
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [triggerDpd, setTriggerDpd] = useState("1");
+  const [posEscalationEnabled, setPosEscalationEnabled] = useState(false);
+  const [posEscalationDpd, setPosEscalationDpd] = useState("90");
+  const [requireNoActivePtp, setRequireNoActivePtp] = useState(false);
+  const [requireLegalStage, setRequireLegalStage] = useState(false);
 
   const create = trpc.collections.strategies.create.useMutation({
     onSuccess: () => {
       toast.success("Strategy created");
-      setName(""); setDesc(""); setTriggerDpd("1"); setShowForm(false);
+      setName(""); setDesc(""); setTriggerDpd("1");
+      setPosEscalationEnabled(false); setPosEscalationDpd("90");
+      setRequireNoActivePtp(false); setRequireLegalStage(false);
+      setShowForm(false);
       utils.collections.strategies.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -396,10 +404,41 @@ const StrategiesPanel = memo(function StrategiesPanel() {
             </div>
           </div>
           <Textarea rows={2} placeholder="Description (optional)" value={desc} onChange={(e) => setDesc(e.target.value)} />
+          {/* POS Escalation Rule */}
+          <div className="border rounded-lg p-3 space-y-2 bg-orange-50/50 border-orange-200">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-semibold text-orange-800">Auto-escalate to Power of Sale</Label>
+              <Switch checked={posEscalationEnabled} onCheckedChange={setPosEscalationEnabled} />
+            </div>
+            {posEscalationEnabled && (
+              <div className="space-y-2 pt-1">
+                <div>
+                  <Label className="text-xs">Escalate when DPD exceeds</Label>
+                  <Input type="number" min={1} value={posEscalationDpd} onChange={(e) => setPosEscalationDpd(e.target.value)} className="h-8" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch checked={requireNoActivePtp} onCheckedChange={setRequireNoActivePtp} />
+                  <Label className="text-xs">Only if no active PTP</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch checked={requireLegalStage} onCheckedChange={setRequireLegalStage} />
+                  <Label className="text-xs">Only if at Legal Referral stage</Label>
+                </div>
+              </div>
+            )}
+          </div>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
             <Button size="sm" disabled={!name || create.isPending}
-              onClick={() => create.mutate({ name, description: desc || undefined, triggerDpd: parseInt(triggerDpd) })}>
+              onClick={() => create.mutate({
+                name,
+                description: desc || undefined,
+                triggerDpd: parseInt(triggerDpd),
+                posEscalationEnabled,
+                posEscalationDpd: parseInt(posEscalationDpd),
+                requireNoActivePtp,
+                requireLegalStage,
+              })}>
               {create.isPending ? "Creating…" : "Create"}
             </Button>
           </div>
@@ -422,6 +461,11 @@ const StrategiesPanel = memo(function StrategiesPanel() {
               <p className="text-xs text-muted-foreground">
                 Triggers at {s.triggerDpd} DPD · Formal notice {s.formalNoticeDpd} DPD · Legal {s.legalReferralDpd} DPD
               </p>
+              {s.posEscalationEnabled && (
+                <p className="text-xs text-orange-700 mt-0.5">
+                  ⚠️ Auto-POS at {s.posEscalationDpd} DPD{s.requireNoActivePtp ? " · No active PTP" : ""}{s.requireLegalStage ? " · Legal stage required" : ""}
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <Badge className={s.isActive ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}>

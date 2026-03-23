@@ -37,6 +37,11 @@ const strategiesRouter = router({
       chargeOffDpd: z.number().int().min(0).default(120),
       autoSendReminder: z.boolean().default(false),
       autoSuspendPortalAccess: z.boolean().default(false),
+      // POS escalation rule
+      posEscalationEnabled: z.boolean().default(false),
+      posEscalationDpd: z.number().int().min(1).default(90),
+      requireNoActivePtp: z.boolean().default(false),
+      requireLegalStage: z.boolean().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -63,6 +68,11 @@ const strategiesRouter = router({
       autoSendReminder: z.boolean().optional(),
       autoSuspendPortalAccess: z.boolean().optional(),
       isActive: z.boolean().optional(),
+      // POS escalation rule
+      posEscalationEnabled: z.boolean().optional(),
+      posEscalationDpd: z.number().int().min(1).optional(),
+      requireNoActivePtp: z.boolean().optional(),
+      requireLegalStage: z.boolean().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
