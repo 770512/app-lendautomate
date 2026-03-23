@@ -1,4 +1,7 @@
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { getDb } from '../db';
+import { tutorialRequests } from '../../drizzle/schema';
+import { desc, count, eq, gte, sql } from 'drizzle-orm';
 import { z } from "zod";
 import {
   trackHelpAnalytic,
@@ -206,5 +209,57 @@ export const helpAnalyticsRouter = router({
     .mutation(async ({ ctx, input }) => {
       await toggleHelpContentActive(input.id, input.isActive);
       return { success: true };
+    }),
+
+  // ─────────────────────────────────────────────
+  // TUTORIAL REQUEST TRACKING
+  // ─────────────────────────────────────────────
+  // Log a tutorial request click from the Help Panel
+  logTutorialRequest: protectedProcedure
+    .input(z.object({
+      pageRoute: z.string().max(255),
+      videoTitle: z.string().max(255),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      await db.insert(tutorialRequests).values({
+        userId: ctx.user.id,
+        tenantId: ctx.user.tenantId ?? null,
+        pageRoute: input.pageRoute,
+        videoTitle: input.videoTitle,
+      });
+      return { success: true };
+    }),
+
+  // Get top requested tutorials (super admin view)
+  getTopTutorialRequests: adminProcedure
+    .input(z.object({
+      days: z.number().min(1).max(365).default(30),
+      limit: z.number().min(1).max(100).default(20),
+    }))
+    .query(async ({ input }) => {
+      const db = getDb();
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+      const results = await db
+        .select({
+          pageRoute: tutorialRequests.pageRoute,
+          videoTitle: tutorialRequests.videoTitle,
+          requestCount: count(tutorialRequests.id),
+          lastRequestedAt: sql<string>`MAX(${tutorialRequests.requestedAt})`,
+        })
+        .from(tutorialRequests)
+        .where(gte(tutorialRequests.requestedAt, since))
+        .groupBy(tutorialRequests.pageRoute, tutorialRequests.videoTitle)
+        .orderBy(desc(count(tutorialRequests.id)))
+        .limit(input.limit);
+      return {
+        results: results.map(r => ({
+          pageRoute: r.pageRoute,
+          videoTitle: r.videoTitle,
+          requestCount: Number(r.requestCount),
+          lastRequestedAt: r.lastRequestedAt,
+        })),
+        totalRequests: results.reduce((s, r) => s + Number(r.requestCount), 0),
+      };
     }),
 });

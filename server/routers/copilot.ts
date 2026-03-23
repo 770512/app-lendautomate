@@ -1691,4 +1691,41 @@ Help draft professional borrower communications when requested.`;
 
       return { queries, totalSearches: totalSearches ?? 0 };
     }),
+
+  // getZeroResultAlerts: returns queries that returned 0 results >= minOccurrences times in the last N days
+  getZeroResultAlerts: protectedProcedure
+    .input(z.object({
+      days: z.number().min(1).max(365).default(7),
+      minOccurrences: z.number().min(1).default(5),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = getDb();
+      const since = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+
+      const alerts = await db
+        .select({
+          queryText: copilotSearchQueryLog.queryText,
+          occurrences: count(copilotSearchQueryLog.id),
+          lastSeen: sql<string>`MAX(${copilotSearchQueryLog.searchedAt})`,
+        })
+        .from(copilotSearchQueryLog)
+        .where(
+          and(
+            eq(copilotSearchQueryLog.resultCount, 0),
+            gte(copilotSearchQueryLog.searchedAt, since)
+          )
+        )
+        .groupBy(copilotSearchQueryLog.queryText)
+        .having(sql`COUNT(${copilotSearchQueryLog.id}) >= ${input.minOccurrences}`)
+        .orderBy(desc(sql`COUNT(${copilotSearchQueryLog.id})`));
+
+      return {
+        alerts: alerts.map(a => ({
+          queryText: a.queryText,
+          occurrences: Number(a.occurrences),
+          lastSeen: a.lastSeen,
+        })),
+        totalAlerts: alerts.length,
+      };
+    }),
 });

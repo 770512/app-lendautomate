@@ -39,6 +39,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ADDITIONAL_HELP_SECTIONS } from "./HelpPanel_Additional";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -110,7 +111,10 @@ const IS_PLACEHOLDER = (url: string) =>
 
 function VideoCard({ video }: { video: VideoTutorial }) {
   const [playing, setPlaying] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [location] = useLocation();
   const thumbnail = resolveThumbnail(video);
+  const logTutorialRequest = trpc.helpAnalytics.logTutorialRequest.useMutation();
 
   // Render a "coming soon" card for placeholder videos
   if (IS_PLACEHOLDER(video.embedUrl)) {
@@ -124,14 +128,25 @@ function VideoCard({ video }: { video: VideoTutorial }) {
           <p className="text-[10px] text-muted-foreground/60 text-center px-4">
             Video walkthroughs are being recorded and will appear here automatically.
           </p>
-          <a
-            href={video.requestTutorialUrl ?? "https://help.manus.im"}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex items-center gap-1 text-[10px] text-primary/70 hover:text-primary border border-primary/30 hover:border-primary/60 rounded px-2 py-1 transition-colors"
-          >
-            Request this tutorial
-          </a>
+          {requested ? (
+            <span className="mt-2 inline-flex items-center gap-1 text-[10px] text-emerald-500 border border-emerald-500/30 rounded px-2 py-1">
+              ✓ Request logged — thank you!
+            </span>
+          ) : (
+            <button
+              onClick={async () => {
+                await logTutorialRequest.mutateAsync({
+                  pageRoute: location,
+                  videoTitle: video.title,
+                });
+                setRequested(true);
+              }}
+              disabled={logTutorialRequest.isPending}
+              className="mt-2 inline-flex items-center gap-1 text-[10px] text-primary/70 hover:text-primary border border-primary/30 hover:border-primary/60 rounded px-2 py-1 transition-colors disabled:opacity-50"
+            >
+              {logTutorialRequest.isPending ? 'Logging…' : 'Request this tutorial'}
+            </button>
+          )}
         </div>
         <div className="px-3 py-2">
           <p className="text-xs font-medium text-foreground leading-tight">{video.title}</p>

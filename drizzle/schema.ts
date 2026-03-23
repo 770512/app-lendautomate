@@ -4978,3 +4978,20 @@ export const planModuleChangeLog = mysqlTable("plan_module_change_log", {
 ]);
 export type PlanModuleChangeLog = typeof planModuleChangeLog.$inferSelect;
 export type InsertPlanModuleChangeLog = typeof planModuleChangeLog.$inferInsert;
+
+// Records every "Request this tutorial" click from the Help Panel.
+export const tutorialRequests = mysqlTable("tutorial_requests", {
+  id: int("id").primaryKey().autoincrement(),
+  userId: int("userId").references(() => users.id),
+  tenantId: int("tenantId"),
+  pageRoute: varchar("pageRoute", { length: 255 }).notNull(),
+  videoTitle: varchar("videoTitle", { length: 255 }).notNull(),
+  requestedAt: timestamp("requestedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_tutorial_req_userId").on(t.userId),
+  index("idx_tutorial_req_tenantId").on(t.tenantId),
+  index("idx_tutorial_req_pageRoute").on(t.pageRoute),
+  index("idx_tutorial_req_requestedAt").on(t.requestedAt),
+]);
+export type TutorialRequest = typeof tutorialRequests.$inferSelect;
+export type InsertTutorialRequest = typeof tutorialRequests.$inferInsert;

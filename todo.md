@@ -4077,3 +4077,8 @@
 - [x] Search Analytics: Last 7/30/90 days date-range selector in Copilot Audit Log
 - [x] Pricing Manager: plan_module_change_log DB table + change history viewer panel
 - [x] Help Panel: requestTutorialUrl field + "Request this tutorial" button on all placeholder videos
+
+## Session: Three More Enhancements (Mar 23 - Session 4)
+- [x] Pricing Manager: Export CSV button for Module Change History panel
+- [x] Search Analytics: zero-result query alerts with warning badge in Copilot Audit Log
+- [x] Tutorial requests: DB table, backend procedure, click tracking in HelpPanel

@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE `tutorial_requests` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`userId` int,\n\t`tenantId` int,\n\t`pageRoute` varchar(255) NOT NULL,\n\t`videoTitle` varchar(255) NOT NULL,\n\t`requestedAt` timestamp NOT NULL DEFAULT (now()),\n\tCONSTRAINT `tutorial_requests_id` PRIMARY KEY(`id`)\n);\nALTER TABLE `tutorial_requests` ADD CONSTRAINT `tutorial_requests_userId_users_id_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;\nCREATE INDEX `idx_tutorial_req_userId` ON `tutorial_requests` (`userId`);\nCREATE INDEX `idx_tutorial_req_tenantId` ON `tutorial_requests` (`tenantId`);\nCREATE INDEX `idx_tutorial_req_pageRoute` ON `tutorial_requests` (`pageRoute`);\nCREATE INDEX `idx_tutorial_req_requestedAt` ON `tutorial_requests` (`requestedAt`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE `tutorial_requests` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`userId` int,\n\t`tenantId` int,\n\t`pageRoute` varchar(255) NOT NULL,\n\t`videoTitle` varchar(255) NOT NULL,\n\t`requestedAt` timestamp NOT NULL DEFAULT (now()),\n\tCONSTRAINT `tutorial_requests_id` PRIMARY KEY(`id`)\n);\nALTER TABLE `tutorial_requests` ADD CONSTRAINT `tutorial_requests_userId_users_id_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;\nCREATE INDEX `idx_tutorial_req_userId` ON `tutorial_requests` (`userId`);\nCREATE INDEX `idx_tutorial_req_tenantId` ON `tutorial_requests` (`tenantId`);\nCREATE INDEX `idx_tutorial_req_pageRoute` ON `tutorial_requests` (`pageRoute`);\nCREATE INDEX `idx_tutorial_req_requestedAt` ON `tutorial_requests` (`requestedAt`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3876
+}

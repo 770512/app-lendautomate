@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square, Trash2, Settings2, AlertTriangle } from "lucide-react";
+import { Plus, Pencil, DollarSign, Users, FileText, HardDrive, Check, RefreshCw, Building2, Calendar, CheckSquare, Square, Trash2, Settings2, AlertTriangle, Download } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 
 const subStatusColors: Record<string, string> = {
@@ -412,10 +412,42 @@ export default function SubscriptionManagement() {
                     {changeLogData && changeLogData.entries.length > 0 && (
                       <Card className="bg-slate-900 border-slate-800 mt-4">
                         <CardHeader className="pb-2">
-                          <CardTitle className="text-sm text-slate-300 flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-violet-400 inline-block"></span>
-                            Module Change History
-                            <span className="text-xs text-slate-500 font-normal ml-1">(last 50)</span>
+                          <CardTitle className="text-sm text-slate-300 flex items-center justify-between w-full">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2 h-2 rounded-full bg-violet-400 inline-block"></span>
+                              Module Change History
+                              <span className="text-xs text-slate-500 font-normal">(last 50)</span>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-6 px-2 text-xs text-slate-400 hover:text-white gap-1"
+                              onClick={() => {
+                                if (!changeLogData?.entries?.length) return;
+                                const rows = [
+                                  ["Timestamp", "Plan", "Module", "From", "To", "Changed By"].join(","),
+                                  ...changeLogData.entries.map(e =>
+                                    [
+                                      new Date(e.changedAt).toISOString(),
+                                      e.planCode ?? "",
+                                      e.moduleName,
+                                      e.fromValue ? "ON" : "OFF",
+                                      e.toValue ? "ON" : "OFF",
+                                      (e.changedByName ?? e.changedByEmail ?? "Unknown").replace(/,/g, " "),
+                                    ].join(",")
+                                  ),
+                                ].join("\n");
+                                const blob = new Blob([rows], { type: "text/csv" });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement("a");
+                                a.href = url;
+                                a.download = `module-change-history-${new Date().toISOString().slice(0, 10)}.csv`;
+                                a.click();
+                                URL.revokeObjectURL(url);
+                              }}
+                            >
+                              <Download className="w-3 h-3" /> Export CSV
+                            </Button>
                           </CardTitle>
                         </CardHeader>
                         <CardContent className="p-0">
