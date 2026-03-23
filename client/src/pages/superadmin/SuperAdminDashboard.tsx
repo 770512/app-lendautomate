@@ -448,6 +448,13 @@ export default function SuperAdminDashboard() {
                       ))}
                     </div>
                     {/* Sparkline */}
+                    {searchTrend && searchTrend.days && searchTrend.days.length === 0 && (
+                      <div className="flex items-center justify-center" style={{ height: 52 }}>
+                        <p className="text-[11px] text-slate-500 italic">
+                          No search activity in the last {trendDays} days
+                        </p>
+                      </div>
+                    )}
                     {searchTrend && searchTrend.days && searchTrend.days.length > 0 && (
                       <div style={{ height: 52 }}>
                         <ResponsiveContainer width="100%" height="100%">

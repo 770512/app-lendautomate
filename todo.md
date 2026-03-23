@@ -4158,3 +4158,9 @@
 - [x] Digest send log pagination: cursor-based Load More in getDigestSendLog + frontend DigestSendHistoryPanel
 - [x] Re-send confirmation dialog: count failed users, show dialog with quota warning before bulk send
 - [x] Write tests, update todo, save checkpoint
+
+## Session 13 Enhancements
+- [x] Digest send log totalCount: add totalCount to getDigestSendLog response, update panel header to show "X of Y attempts loaded"
+- [x] Sparkline empty-state: show friendly placeholder when days array is empty
+- [x] Platform Config audit log: write auditLog rows on saveCopilotConfig and saveEmailConfig
+- [x] Write tests, update todo, save checkpoint

@@ -234,11 +234,14 @@ function RetryFailedDigestsButton() {
 function DigestSendHistoryPanel({ userId }: { userId: number }) {
   const [cursor, setCursor] = useState<number | undefined>(undefined);
   const [allItems, setAllItems] = useState<Array<{ id: number; sentAt: Date | string; status: string; errorMessage: string | null }>>([]);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
 
   const { data, isLoading, isFetching } = trpc.superAdmin.getDigestSendLog.useQuery(
     { userId, cursor, limit: 20 },
     {
       onSuccess: (result) => {
+        // Always update totalCount from the latest response (it's the same across pages)
+        setTotalCount(result.totalCount);
         if (cursor === undefined) {
           // First page — replace
           setAllItems(result.items);
@@ -301,7 +304,12 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
     <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800">
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs text-slate-500 flex items-center gap-1">
-          <History className="w-3 h-3" /> {allItems.length} send attempt{allItems.length !== 1 ? "s" : ""} loaded
+          <History className="w-3 h-3" />
+          {totalCount !== null && totalCount !== allItems.length ? (
+            <>{allItems.length} of {totalCount} attempt{totalCount !== 1 ? 's' : ''} loaded</>
+          ) : (
+            <>{allItems.length} send attempt{allItems.length !== 1 ? 's' : ''} loaded</>
+          )}
         </p>
         <Button
           size="sm"

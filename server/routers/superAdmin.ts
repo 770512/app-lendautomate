@@ -1182,12 +1182,25 @@ export const superAdminRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
+      const changedKeys: string[] = [];
       for (const update of input.updates) {
         // Skip masked values (user didn't change them)
         if (update.configValue === "••••••••") continue;
         await db.update(platformConfig)
           .set({ configValue: update.configValue, updatedBy: ctx.user.id, updatedAt: new Date() })
           .where(eq(platformConfig.configKey, update.configKey));
+        changedKeys.push(update.configKey);
+      }
+      if (changedKeys.length > 0) {
+        await db.insert(auditLog).values({
+          tenantId: null,
+          userId: ctx.user.id,
+          action: 'update',
+          entityType: 'platform_config',
+          entityId: 'email_settings',
+          metadata: { changedKeys } as Record<string, unknown>,
+          createdAt: new Date(),
+        });
       }
       return { success: true, updated: input.updates.length };
     }),
@@ -1449,8 +1462,9 @@ export const superAdminRouter = router({
       zero_result_min_occurrences: z.number().min(1).max(100),
       zero_result_rate_threshold: z.number().min(1).max(100).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
+      const changedKeys: string[] = [];
       // Upsert min-occurrences
       await db
         .insert(platformConfig)
@@ -1466,6 +1480,7 @@ export const superAdminRouter = router({
         .onDuplicateKeyUpdate({
           set: { configValue: String(input.zero_result_min_occurrences) },
         });
+      changedKeys.push('zero_result_min_occurrences');
       // Upsert rate threshold if provided
       if (input.zero_result_rate_threshold !== undefined) {
         await db
@@ -1482,7 +1497,24 @@ export const superAdminRouter = router({
           .onDuplicateKeyUpdate({
             set: { configValue: String(input.zero_result_rate_threshold) },
           });
+        changedKeys.push('zero_result_rate_threshold');
       }
+      // Write audit log entry
+      await db.insert(auditLog).values({
+        tenantId: null,
+        userId: ctx.user.id,
+        action: 'update',
+        entityType: 'platform_config',
+        entityId: 'copilot_settings',
+        metadata: {
+          changedKeys,
+          zero_result_min_occurrences: input.zero_result_min_occurrences,
+          ...(input.zero_result_rate_threshold !== undefined
+            ? { zero_result_rate_threshold: input.zero_result_rate_threshold }
+            : {}),
+        } as Record<string, unknown>,
+        createdAt: new Date(),
+      });
       return { success: true };
     }),
 
@@ -1532,25 +1564,33 @@ export const superAdminRouter = router({
     .query(async ({ input }) => {
       const db = await requireDb();
       const { lt } = await import('drizzle-orm');
-      const conditions = [eq(digestSendLog.userId, input.userId)];
-      if (input.cursor !== undefined) {
-        conditions.push(lt(digestSendLog.id, input.cursor));
-      }
-      const rows = await db
-        .select({
-          id: digestSendLog.id,
-          sentAt: digestSendLog.sentAt,
-          status: digestSendLog.status,
-          errorMessage: digestSendLog.errorMessage,
-        })
-        .from(digestSendLog)
-        .where(and(...conditions))
-        .orderBy(desc(digestSendLog.sentAt))
-        .limit(input.limit + 1); // fetch one extra to detect hasMore
+      // Run paginated rows and total count in parallel
+      const [totalResult, rows] = await Promise.all([
+        db
+          .select({ total: count() })
+          .from(digestSendLog)
+          .where(eq(digestSendLog.userId, input.userId))
+          .then(([r]) => r?.total ?? 0),
+        db
+          .select({
+            id: digestSendLog.id,
+            sentAt: digestSendLog.sentAt,
+            status: digestSendLog.status,
+            errorMessage: digestSendLog.errorMessage,
+          })
+          .from(digestSendLog)
+          .where(
+            input.cursor !== undefined
+              ? and(eq(digestSendLog.userId, input.userId), lt(digestSendLog.id, input.cursor))
+              : eq(digestSendLog.userId, input.userId)
+          )
+          .orderBy(desc(digestSendLog.sentAt))
+          .limit(input.limit + 1), // fetch one extra to detect hasMore
+      ]);
       const hasMore = rows.length > input.limit;
       const items = hasMore ? rows.slice(0, input.limit) : rows;
       const nextCursor = hasMore ? items[items.length - 1]?.id : undefined;
-      return { items, hasMore, nextCursor };
+      return { items, hasMore, nextCursor, totalCount: totalResult };
     }),
 
   /** Export the full digest send history for a user as a CSV string (all rows, no limit). */
