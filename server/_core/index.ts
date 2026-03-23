@@ -35,6 +35,7 @@ import { startIntakeFormExportCron } from "../intake-form-export-cron";
 import { startTutorialRequestsDigestCron } from "../tutorial-requests-digest-cron";
 import { startAutoPaySchedulerCron } from "../autopay-scheduler-cron";
 import { startCollectionsEngineCron } from "../collections-engine-cron";
+import { startEscalationWeeklyReportCron } from "../escalation-weekly-report-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -158,6 +159,7 @@ startIntakeFormExportCron();
 startTutorialRequestsDigestCron();
 startAutoPaySchedulerCron();
 startCollectionsEngineCron();
+startEscalationWeeklyReportCron();
 
 // Export server for testing
 export { startServer };

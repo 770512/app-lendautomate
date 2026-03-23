@@ -30,6 +30,7 @@ import { investorPushSubscriptions, investorFundNotificationPrefs, funds, fundNa
 import { generateInvestorStatementPdf } from "../investorStatement.pdf";
 import { loanTranches, trancheInvestors, tranchePayments } from "../../drizzle/schema";
 import { buildInvestorAllocationSummary, buildTranchePositionCard, filterPaymentsByInvestor, buildMonthlyInterestSchedule, calculateBlendedRateAcrossTranches } from "../services/tranchePortalService";
+import { getDefaultPreferences, validatePreferences, mergePreferences, deserializePreferences, serializePreferences } from "../services/tranchePreferencesService";
 
 // ─── Session guard (mirrors requireBorrowerSession) ───────────────────────────
 
@@ -2164,5 +2165,52 @@ export const investorNotificationSoundRouter = router({
       });
 
       return { summary, schedule };
+    }),
+
+  // ── Get investor notification preferences ─────────────────────────────────
+  getNotificationPreferences: protectedProcedure
+    .input(z.object({
+      investorId: z.number().int(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [slot] = await db
+        .select({ notificationPreferences: trancheInvestors.notificationPreferences })
+        .from(trancheInvestors)
+        .where(eq(trancheInvestors.investorId, input.investorId))
+        .limit(1);
+      return deserializePreferences(slot?.notificationPreferences ?? null);
+    }),
+
+  // ── Update investor notification preferences ──────────────────────────────
+  updateNotificationPreferences: protectedProcedure
+    .input(z.object({
+      investorId: z.number().int(),
+      paymentReceipts: z.boolean().optional(),
+      emailFormat: z.enum(["html", "plain_text"]).optional(),
+      digestFrequency: z.enum(["immediate", "daily", "weekly", "off"]).optional(),
+      optedOut: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const slots = await db
+        .select({ id: trancheInvestors.id, notificationPreferences: trancheInvestors.notificationPreferences })
+        .from(trancheInvestors)
+        .where(eq(trancheInvestors.investorId, input.investorId));
+      if (slots.length === 0) throw new TRPCError({ code: "NOT_FOUND", message: "No tranche allocations found for this investor" });
+      const existing = deserializePreferences(slots[0].notificationPreferences ?? null);
+      const { investorId: _id, ...updates } = input;
+      const merged = mergePreferences(existing, updates as any);
+      const validation = validatePreferences(merged);
+      if (!validation.valid) throw new TRPCError({ code: "BAD_REQUEST", message: validation.errors.join("; ") });
+      const serialized = serializePreferences(merged);
+      for (const slot of slots) {
+        await db.update(trancheInvestors)
+          .set({ notificationPreferences: serialized })
+          .where(eq(trancheInvestors.id, slot.id));
+      }
+      return merged;
     }),
 });

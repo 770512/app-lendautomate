@@ -5359,6 +5359,7 @@ export const trancheInvestors = mysqlTable("tranche_investors", {
   allocationAmount: decimal("allocationAmount", { precision: 15, scale: 2 }).notNull(),
   allocationPct: decimal("allocationPct", { precision: 7, scale: 4 }).notNull(), // % of tranche
   status: varchar("status", { length: 20 }).notNull().default("active"), // active | exited
+  notificationPreferences: text("notification_preferences"), // JSON-serialized TrancheNotificationPreferences
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [

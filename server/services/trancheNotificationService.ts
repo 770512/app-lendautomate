@@ -3,6 +3,7 @@
  * waterfall email notifications. No DB calls — all DB interaction is
  * handled in the tRPC router.
  */
+import { shouldSendEmail, deserializePreferences } from "./tranchePreferencesService";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -175,4 +176,20 @@ export function groupPaymentsByInvestor(
     map.set(share.investorId, existing);
   }
   return map;
+}
+
+/**
+ * Filters a list of investor shares to only those who should receive a payment receipt email,
+ * based on their serialized notification preferences.
+ * Pass a map of investorId -> serialized preferences JSON (or null for defaults).
+ */
+export function filterInvestorsByPreference(
+  shares: InvestorPaymentShare[],
+  preferencesMap: Map<number, string | null>,
+): InvestorPaymentShare[] {
+  return shares.filter((share) => {
+    const raw = preferencesMap.get(share.investorId) ?? null;
+    const prefs = deserializePreferences(raw);
+    return shouldSendEmail(prefs, "payment_receipt");
+  });
 }

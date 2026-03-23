@@ -28,6 +28,7 @@ import {
   buildPosMergeContext,
   buildPosFileKey,
 } from "../services/posDocService";
+import { buildAuditCsv, buildCsvFilename, type AuditCsvEntry } from "../services/posAuditCsvService";
 import { renderTemplate } from "./docTemplates";
 import { storagePut } from "../storage";
 import PDFDocument from "pdfkit";
@@ -635,5 +636,37 @@ export const posRouter = router({
         createdAt: now,
       });
       return { id: (result as any).insertId };
+    }),
+
+  // ── Export audit log as CSV ───────────────────────────────────────────────
+  exportAuditCsv: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int().positive(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const rows = await db
+        .select()
+        .from(posAuditLog)
+        .where(and(eq(posAuditLog.caseId, input.caseId), eq(posAuditLog.tenantId, tenantId)))
+        .orderBy(desc(posAuditLog.occurredAt));
+      const entries: AuditCsvEntry[] = rows.map((r) => ({
+        id: r.id,
+        caseId: r.caseId,
+        action: r.action,
+        actorName: r.actorName ?? "System",
+        actorRole: r.actorRole ?? "system",
+        fromStage: r.fromStage ?? null,
+        toStage: r.toStage ?? null,
+        docType: r.documentGenerated ?? null,
+        noteText: r.notes ?? null,
+        metadata: null,
+        createdAt: new Date(r.occurredAt),
+      }));
+      const csv = buildAuditCsv(entries);
+      const filename = buildCsvFilename(input.caseId);
+      return { csv, filename };
     }),
 });

@@ -233,6 +233,14 @@ export default function InvestorPortalDashboard() {
     { investorId: me?.id ?? 0 },
     { enabled: !!token && !!me?.id && activeTab === "tranches" }
   );
+  const { data: trancheNotifPrefs, refetch: refetchTranchePrefs } = trpc.investorPortal.getNotificationPreferences.useQuery(
+    { investorId: me?.id ?? 0 },
+    { enabled: !!token && !!me?.id && activeTab === "tranches" }
+  );
+  const updateTrancheNotifPrefsMutation = trpc.investorPortal.updateNotificationPreferences.useMutation({
+    onSuccess: () => { toast.success("Notification preferences saved"); refetchTranchePrefs(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: notifPrefs, refetch: refetchPrefs } = trpc.investorPortal.getNotificationPrefs.useQuery(
     { token: token ?? "" },
@@ -1829,9 +1837,90 @@ export default function InvestorPortalDashboard() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Tranche Notification Preferences */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-white text-base flex items-center gap-2">
+                  <Bell className="h-4 w-4" style={{ color: accentColor }} />
+                  Payment Receipt Preferences
+                </CardTitle>
+                <CardDescription className="text-slate-400">
+                  Control how and when you receive payment receipt emails for your tranche allocations
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {!trancheNotifPrefs ? (
+                  <p className="text-slate-500 text-sm">Loading preferences…</p>
+                ) : (
+                  <>
+                    {/* Opt-out toggle */}
+                    <div className="flex items-center justify-between py-2 border-b border-slate-700">
+                      <div>
+                        <p className="text-white text-sm font-medium">Payment Receipt Emails</p>
+                        <p className="text-slate-400 text-xs mt-0.5">Receive an email each time a tranche payment is recorded</p>
+                      </div>
+                      <button
+                        onClick={() => updateTrancheNotifPrefsMutation.mutate({ investorId: me?.id ?? 0, paymentReceipts: !trancheNotifPrefs.paymentReceipts })}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                          trancheNotifPrefs.paymentReceipts ? "bg-emerald-600" : "bg-slate-600"
+                        }`}
+                      >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          trancheNotifPrefs.paymentReceipts ? "translate-x-6" : "translate-x-1"
+                        }`} />
+                      </button>
+                    </div>
+                    {/* Email format */}
+                    <div className="flex items-center justify-between py-2 border-b border-slate-700">
+                      <div>
+                        <p className="text-white text-sm font-medium">Email Format</p>
+                        <p className="text-slate-400 text-xs mt-0.5">HTML includes charts and branding; plain text is simpler</p>
+                      </div>
+                      <div className="flex gap-2">
+                        {(["html", "plain_text"] as const).map(fmt => (
+                          <button
+                            key={fmt}
+                            onClick={() => updateTrancheNotifPrefsMutation.mutate({ investorId: me?.id ?? 0, emailFormat: fmt })}
+                            className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                              trancheNotifPrefs.emailFormat === fmt
+                                ? "border-teal-500 text-teal-300 bg-teal-900/30"
+                                : "border-slate-600 text-slate-400 bg-slate-700/40"
+                            }`}
+                          >
+                            {fmt === "html" ? "HTML" : "Plain Text"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {/* Digest frequency */}
+                    <div className="flex items-center justify-between py-2">
+                      <div>
+                        <p className="text-white text-sm font-medium">Delivery Frequency</p>
+                        <p className="text-slate-400 text-xs mt-0.5">How often to batch and send payment notifications</p>
+                      </div>
+                      <div className="flex gap-2 flex-wrap justify-end">
+                        {(["immediate", "daily", "weekly", "off"] as const).map(freq => (
+                          <button
+                            key={freq}
+                            onClick={() => updateTrancheNotifPrefsMutation.mutate({ investorId: me?.id ?? 0, digestFrequency: freq })}
+                            className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors capitalize ${
+                              trancheNotifPrefs.digestFrequency === freq
+                                ? "border-teal-500 text-teal-300 bg-teal-900/30"
+                                : "border-slate-600 text-slate-400 bg-slate-700/40"
+                            }`}
+                          >
+                            {freq}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </>
         )}
-
         {/* ── CAPITAL CALL RESPOND MODAL (inline) ── */}
         {ackCallId !== null && (
           <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">

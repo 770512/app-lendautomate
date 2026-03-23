@@ -19,7 +19,7 @@ import {
 import {
   Gavel, Plus, ChevronRight, AlertTriangle, CheckCircle2,
   Clock, ArrowRight, DollarSign, Scale, FileText, Building2,
-  RefreshCw, ExternalLink, History, MessageSquare, Send,
+  RefreshCw, ExternalLink, History, MessageSquare, Send, Download,
 } from "lucide-react";
 
 // ─── Stage Config ─────────────────────────────────────────────────────────────
@@ -546,10 +546,30 @@ function CaseDetailDialog({
 
           {/* Audit Timeline */}
           <div>
-            <p className="text-sm font-medium flex items-center gap-1.5 mb-2">
-              <History className="w-4 h-4 text-violet-600" />
-              Audit Timeline ({auditLog?.length ?? 0})
-            </p>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-medium flex items-center gap-1.5">
+                <History className="w-4 h-4 text-violet-600" />
+                Audit Timeline ({auditLog?.length ?? 0})
+              </p>
+              <Button
+                size="sm" variant="outline"
+                className="gap-1 text-xs h-7"
+                onClick={() => {
+                  trpc.pos.exportAuditCsv.query({ caseId: id }).then(({ csv, filename }) => {
+                    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = filename;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    toast.success("Audit log exported");
+                  }).catch(() => toast.error("Export failed"));
+                }}
+              >
+                <Download className="w-3 h-3" /> Download CSV
+              </Button>
+            </div>
             {/* Add note */}
             <div className="flex gap-2 mb-3">
               <input
