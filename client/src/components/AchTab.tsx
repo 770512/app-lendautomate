@@ -7,9 +7,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
 import {
   CreditCard, Plus, Play, Ban, CheckCircle2, XCircle, Clock,
-  AlertCircle, RefreshCw, DollarSign, TrendingUp, Activity
+  AlertCircle, RefreshCw, DollarSign, TrendingUp, Activity, Zap
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -312,8 +313,69 @@ export function AchTab({ loanId, monthlyPayment, borrowerName, borrowerEmail }: 
 
   const activeMandates = mandates.filter(m => m.status === "active" || m.status === "verified");
 
+  const { data: autoPayStatus } = trpc.ach.getLoanAutoPayStatus.useQuery({ loanId });
+  const [autoPayMandateId, setAutoPayMandateId] = useState<number | null>(null);
+  const toggleAutoPay = trpc.ach.toggleAutoPay.useMutation({
+    onSuccess: (res) => {
+      utils.ach.getLoanAutoPayStatus.invalidate({ loanId });
+      toast.success(res.autoPayEnabled ? "AutoPay enabled" : "AutoPay disabled");
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
   return (
     <div className="space-y-6">
+      {/* AutoPay Section */}
+      <div className="border rounded-lg p-4 bg-violet-50 border-violet-200">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Zap className="w-4 h-4 text-violet-600" />
+            <div>
+              <p className="text-sm font-semibold text-violet-900">AutoPay</p>
+              <p className="text-xs text-violet-600">
+                {autoPayStatus?.autoPayEnabled
+                  ? "Active — payments collected automatically on due date"
+                  : "Automatically collect payments on due date via ACH"}
+              </p>
+            </div>
+          </div>
+          <Switch
+            checked={autoPayStatus?.autoPayEnabled ?? false}
+            onCheckedChange={(enabled) => {
+              if (enabled && activeMandates.length === 0) {
+                toast.error("Link and verify a bank account first");
+                return;
+              }
+              const mandateToUse = enabled
+                ? (autoPayMandateId ?? activeMandates[0]?.id)
+                : undefined;
+              toggleAutoPay.mutate({ loanId, enabled, mandateId: mandateToUse });
+            }}
+            disabled={toggleAutoPay.isPending}
+          />
+        </div>
+        {autoPayStatus?.autoPayEnabled && activeMandates.length > 1 && (
+          <div className="mt-3 pt-3 border-t border-violet-200">
+            <label className="text-xs text-violet-700 font-medium block mb-1">AutoPay Bank Account</label>
+            <select
+              className="text-sm border border-violet-300 rounded px-2 py-1 bg-white text-violet-900 w-full max-w-xs"
+              value={autoPayStatus?.autoPayMandateId ?? activeMandates[0]?.id ?? ""}
+              onChange={(e) => {
+                const id = parseInt(e.target.value);
+                setAutoPayMandateId(id);
+                toggleAutoPay.mutate({ loanId, enabled: true, mandateId: id });
+              }}
+            >
+              {activeMandates.map(m => (
+                <option key={m.id} value={m.id}>
+                  {m.bankName} •••• {m.accountLast4} ({m.accountType})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
       {/* Stats row */}
       {stats && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

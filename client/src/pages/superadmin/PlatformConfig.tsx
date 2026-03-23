@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, Settings, Mail, CheckCircle, AlertCircle, Send, Loader2, ClipboardList, Search, RefreshCw, Globe, Bot, CreditCard } from "lucide-react";
 
 const categoryColors: Record<string, string> = {
   email: "bg-blue-900/50 text-blue-400 border-blue-700",
@@ -725,6 +725,10 @@ export default function PlatformConfig() {
               <Bot className="h-4 w-4 mr-2" />
               Copilot Settings
             </TabsTrigger>
+            <TabsTrigger value="payment" className="data-[state=active]:bg-slate-700 text-slate-300 data-[state=active]:text-white">
+              <CreditCard className="h-4 w-4 mr-2" />
+              Payment Settings
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="email">
@@ -739,6 +743,9 @@ export default function PlatformConfig() {
           </TabsContent>
           <TabsContent value="copilot">
             <CopilotSettings />
+          </TabsContent>
+          <TabsContent value="payment">
+            <PaymentSettings />
           </TabsContent>
         </Tabs>
       </div>
@@ -873,5 +880,216 @@ function CopilotSettings() {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+// ─── Payment Settings Panel ───────────────────────────────────────────────────
+function PaymentSettings() {
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.superAdmin.getPaymentSettings.useQuery();
+  const saveMutation = trpc.superAdmin.savePaymentSettings.useMutation({
+    onSuccess: () => {
+      utils.superAdmin.getPaymentSettings.invalidate();
+      toast.success("Payment settings saved");
+    },
+    onError: (e) => toast.error(`Failed to save: ${e.message}`),
+  });
+
+  const [stripeSecretKey, setStripeSecretKey] = useState("");
+  const [stripePublishableKey, setStripePublishableKey] = useState("");
+  const [stripeWebhookSecret, setStripeWebhookSecret] = useState("");
+  const [nsfFeeAmount, setNsfFeeAmount] = useState("35.00");
+  const [nsfMaxPerYear, setNsfMaxPerYear] = useState(3);
+  const [nsfAutoAssessFee, setNsfAutoAssessFee] = useState(true);
+  const [nsfAutoSendLetter, setNsfAutoSendLetter] = useState(true);
+  const [autoPayEnabled, setAutoPayEnabled] = useState(false);
+
+  useEffect(() => {
+    if (data) {
+      setStripePublishableKey(data.stripePublishableKey ?? "");
+      setNsfFeeAmount(data.nsfFeeAmount ?? "35.00");
+      setNsfMaxPerYear(data.nsfMaxPerYear ?? 3);
+      setNsfAutoAssessFee(data.nsfAutoAssessFee ?? true);
+      setNsfAutoSendLetter(data.nsfAutoSendLetter ?? true);
+      setAutoPayEnabled(data.autoPayEnabled ?? false);
+    }
+  }, [data]);
+
+  const handleSave = () => {
+    const payload: Parameters<typeof saveMutation.mutate>[0] = {
+      stripePublishableKey,
+      nsfFeeAmount,
+      nsfMaxPerYear,
+      nsfAutoAssessFee,
+      nsfAutoSendLetter,
+      autoPayEnabled,
+    };
+    if (stripeSecretKey) payload.stripeSecretKey = stripeSecretKey;
+    if (stripeWebhookSecret) payload.stripeWebhookSecret = stripeWebhookSecret;
+    saveMutation.mutate(payload);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-40">
+        <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Stripe Configuration */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <CreditCard className="h-5 w-5 text-violet-400" />
+            Stripe ACH Configuration
+          </CardTitle>
+          <CardDescription className="text-slate-400">
+            Connect Stripe to enable ACH/EFT payment collection, AutoPay, and NSF processing.
+            Get your keys at{" "}
+            <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noreferrer" className="text-violet-400 hover:underline">
+              dashboard.stripe.com → API Keys
+            </a>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Status badges */}
+          <div className="flex gap-3">
+            <Badge className={data?.stripeConfigured ? "bg-emerald-900/50 text-emerald-400 border-emerald-700" : "bg-slate-800 text-slate-400 border-slate-700"}>
+              {data?.stripeConfigured ? <CheckCircle className="h-3 w-3 mr-1" /> : <AlertCircle className="h-3 w-3 mr-1" />}
+              Secret Key {data?.stripeConfigured ? "Configured" : "Not Set"}
+            </Badge>
+            <Badge className={data?.stripeWebhookConfigured ? "bg-emerald-900/50 text-emerald-400 border-emerald-700" : "bg-slate-800 text-slate-400 border-slate-700"}>
+              {data?.stripeWebhookConfigured ? <CheckCircle className="h-3 w-3 mr-1" /> : <AlertCircle className="h-3 w-3 mr-1" />}
+              Webhook Secret {data?.stripeWebhookConfigured ? "Configured" : "Not Set"}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4">
+            <div className="space-y-2">
+              <Label className="text-slate-300">Secret Key (write-only)</Label>
+              <Input
+                type="password"
+                value={stripeSecretKey}
+                onChange={(e) => setStripeSecretKey(e.target.value)}
+                placeholder={data?.stripeConfigured ? "sk_live_•••••••• (already set — leave blank to keep)" : "sk_live_xxxxxxxxxxxx"}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-slate-300">Publishable Key</Label>
+              <Input
+                value={stripePublishableKey}
+                onChange={(e) => setStripePublishableKey(e.target.value)}
+                placeholder="pk_live_xxxxxxxxxxxx"
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-slate-300">Webhook Signing Secret (write-only)</Label>
+              <Input
+                type="password"
+                value={stripeWebhookSecret}
+                onChange={(e) => setStripeWebhookSecret(e.target.value)}
+                placeholder={data?.stripeWebhookConfigured ? "whsec_•••••••• (already set — leave blank to keep)" : "whsec_xxxxxxxxxxxx"}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+              <p className="text-xs text-slate-500">
+                Register webhook endpoint: <code className="text-violet-400 text-xs">/api/webhooks/stripe</code> in your Stripe dashboard.
+                Events to enable: <code className="text-xs text-slate-400">payment_intent.succeeded, payment_intent.payment_failed, charge.dispute.created</code>
+              </p>
+            </div>
+          </div>
+
+          {/* AutoPay global toggle */}
+          <div className="flex items-center justify-between pt-2 border-t border-slate-800">
+            <div>
+              <p className="text-sm font-medium text-slate-300">Enable AutoPay Platform-Wide</p>
+              <p className="text-xs text-slate-500">Allow tenants to enable AutoPay on individual loans. Requires Stripe to be configured.</p>
+            </div>
+            <Switch
+              checked={autoPayEnabled}
+              onCheckedChange={setAutoPayEnabled}
+              disabled={!data?.stripeConfigured}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* NSF Configuration */}
+      <Card className="bg-slate-900 border-slate-800">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <AlertCircle className="h-5 w-5 text-amber-400" />
+            NSF / Returned Payment Settings
+          </CardTitle>
+          <CardDescription className="text-slate-400">
+            Configure how the platform handles returned ACH payments (Non-Sufficient Funds).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label className="text-slate-300">NSF Fee Amount ($)</Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={nsfFeeAmount}
+                onChange={(e) => setNsfFeeAmount(e.target.value)}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+              <p className="text-xs text-slate-500">Fee assessed to borrower per returned payment.</p>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-slate-300">Max NSF Fees Per Year</Label>
+              <Input
+                type="number"
+                min="0"
+                max="99"
+                value={nsfMaxPerYear}
+                onChange={(e) => setNsfMaxPerYear(parseInt(e.target.value) || 0)}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+              <p className="text-xs text-slate-500">Annual cap per borrower (0 = unlimited).</p>
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-300">Auto-Assess NSF Fee</p>
+                <p className="text-xs text-slate-500">Automatically add the NSF fee to the loan when a payment is returned.</p>
+              </div>
+              <Switch checked={nsfAutoAssessFee} onCheckedChange={setNsfAutoAssessFee} />
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-300">Auto-Send NSF Letter</p>
+                <p className="text-xs text-slate-500">Automatically email the borrower an NSF notice when a payment is returned.</p>
+              </div>
+              <Switch checked={nsfAutoSendLetter} onCheckedChange={setNsfAutoSendLetter} />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Save button */}
+      <div className="flex justify-end">
+        <Button
+          onClick={handleSave}
+          disabled={saveMutation.isPending}
+          className="bg-violet-600 hover:bg-violet-700 text-white"
+        >
+          {saveMutation.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Saving...</>
+          ) : (
+            "Save Payment Settings"
+          )}
+        </Button>
+      </div>
+    </div>
   );
 }

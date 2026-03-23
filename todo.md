@@ -1167,8 +1167,8 @@
 - [x] Feature 3: Donut chart in DrawsTab Construction Budget header card
 ## Construction Draw Sprint 6
 - [x] Feature 1: @mention autocomplete in CommentsPanel (detect @, show user dropdown, insert name)
-- [ ] Feature 1: Backend mention parsing in addComment — extract @names, look up users, send email notification
-- [ ] Feature 1: draws.getMentionableUsers tRPC procedure (returns id, name for tenant team)
+- [x] Feature 1: Backend mention parsing in addComment — extract @names, look up users, send email notification
+- [x] Feature 1: draws.getMentionableUsers tRPC procedure (returns id, name for tenant team)
 - [ ] Feature 2: Include comments in Export with History CSV (fetch comments per draw, add Comments column)
 - [ ] Feature 2: draws.disbursementReportWithHistory updated to include comments per draw
 - [ ] Feature 3: draws.disbursementTrend tRPC procedure (monthly cumulative disbursements per loan)
@@ -4170,3 +4170,52 @@
 - [x] Digest send log status filter: All/Sent/Failed/Skipped filter in DigestSendHistoryPanel
 - [x] Sparkline empty-state CTA: add View all searches link to Copilot Audit Log
 - [x] Write tests, update todo, save checkpoint
+
+## Tier 1 Feature Development (TDD — SDLC Best Practices)
+
+### Feature 1: Payment Processing Engine
+- [x] F1.1: Stripe ACH integration - replace simulated helpers with real Stripe SDK
+- [x] F1.2: Stripe webhook handler - payment_intent.succeeded / failed / updated
+- [x] F1.3: Recurring payment scheduler cron (daily 6AM, autoPayEnabled loans)
+- [x] F1.4: Payment posting engine - interest accrual, allocation, double-entry ledger
+- [x] F1.5: AutoPay enrollment UI on Loan Detail
+- [x] F1.6: Manual payment recording UI (check, wire, cash)
+- [x] F1.7: Payment history and ledger tab on Loan Detail
+- [x] F1.8: Schema migrations for payment engine columns
+
+### Feature 2: NSF Tracking Module
+- [ ] F2.1: NSF event handler (reverse ledger, assess fee, notify)
+- [ ] F2.2: NSF letter generation (doc template + PDF + email)
+- [ ] F2.3: NSF management UI (list, re-present, waive fee)
+- [ ] F2.4: Schema migrations for NSF columns
+
+### Feature 3: Collections Automation
+- [ ] F3.1: Collections engine cron (DPD detection, case auto-open, sequence advancement)
+- [ ] F3.2: Agent work queue UI (My Queue + All Cases + case detail drawer)
+- [ ] F3.3: Promise-to-pay tracking UI + breach detection cron
+- [ ] F3.4: Automated communication templates (soft reminder, formal demand, legal referral)
+- [ ] F3.5: Schema migrations for collection_cases columns
+
+### Feature 4: Investor Replacement Mid-Deal
+- [ ] F4.1: investor_replacements table + schema migration
+- [ ] F4.2: Replacement calculation engine + settlement statement PDF
+- [ ] F4.3: Replacement workflow UI (3-step wizard on Loan Detail)
+- [ ] F4.4: Post-replacement distribution routing update
+
+### Feature 5: Partial Paydown
+- [ ] F5.1: Partial paydown engine (amortization recalc, investor distribution)
+- [ ] F5.2: collateral_discharges table + schema migration
+- [ ] F5.3: Partial paydown UI on Loan Detail
+
+### Feature 6: Power of Sale / Foreclosure
+- [ ] F6.1: foreclosure_proceedings + foreclosure_timeline tables + migration
+- [ ] F6.2: Foreclosure workflow engine (initiate, updateStatus, recordSaleResult)
+- [ ] F6.3: Foreclosure management page
+- [ ] F6.4: Jurisdiction templates in Tenant Config
+
+### Feature 7: A/B-Piece Tranche Loans
+- [ ] F7.1: loan_tranches + tranche_investors tables + migration
+- [ ] F7.2: Waterfall distribution engine (priority-ordered, accruing interest)
+- [ ] F7.3: Tranche structure step in Deal Create wizard
+- [ ] F7.4: Tranche management tab on Loan Detail
+- [ ] F7.5: Investor portal tranche data isolation

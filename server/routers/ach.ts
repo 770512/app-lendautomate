@@ -289,4 +289,52 @@ export const achRouter = router({
         .where(and(eq(achPayments.id, input.paymentId), eq(achPayments.tenantId, tenantId)));
       return { success: true };
     }),
+
+  // Get AutoPay status for a loan
+  getLoanAutoPayStatus: protectedProcedure
+    .input(z.object({ loanId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [loan] = await db
+        .select({ autoPayEnabled: loans.autoPayEnabled, autoPayMandateId: loans.autoPayMandateId })
+        .from(loans)
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      return {
+        autoPayEnabled: loan.autoPayEnabled ?? false,
+        autoPayMandateId: loan.autoPayMandateId ?? null,
+      };
+    }),
+
+  // Toggle AutoPay on/off for a loan — requires an active/verified mandate
+  toggleAutoPay: protectedProcedure
+    .input(z.object({
+      loanId: z.number(),
+      enabled: z.boolean(),
+      mandateId: z.number().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [loan] = await db
+        .select({ id: loans.id })
+        .from(loans)
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
+      if (input.enabled && !input.mandateId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "A verified ACH mandate must be selected to enable AutoPay" });
+      }
+      await db.update(loans)
+        .set({
+          autoPayEnabled: input.enabled,
+          autoPayMandateId: input.enabled ? (input.mandateId ?? null) : null,
+        })
+        .where(and(eq(loans.id, input.loanId), eq(loans.tenantId, tenantId)));
+      return { success: true, autoPayEnabled: input.enabled };
+    }),
 });

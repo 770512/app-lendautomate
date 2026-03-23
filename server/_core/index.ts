@@ -33,6 +33,7 @@ import { startAuditLogRetentionCron } from "../audit-log-retention-cron";
 import { startSuspiciousLoginDigestCron } from "../suspicious-login-digest-cron";
 import { startIntakeFormExportCron } from "../intake-form-export-cron";
 import { startTutorialRequestsDigestCron } from "../tutorial-requests-digest-cron";
+import { startAutoPaySchedulerCron } from "../autopay-scheduler-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -80,6 +81,12 @@ async function startServer() {
   registerOAuthRoutes(app);
   // Commission statement download endpoint
   registerCommissionStatementRoute(app);
+  // Stripe webhook — must be registered BEFORE json body parser with raw body capture
+  app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), async (req, res) => {
+    const { handleStripeWebhook } = await import("../webhooks/stripeWebhook");
+    (req as typeof req & { rawBody: Buffer }).rawBody = req.body as Buffer;
+    await handleStripeWebhook(req, res);
+  });
   // Webhook endpoints for email service integrations
   app.use("/api/webhooks", webhookRouter);
   // SSE: bulk statement job progress (replaces 2-second client polling)
@@ -148,6 +155,7 @@ startAuditLogRetentionCron();
 startSuspiciousLoginDigestCron();
 startIntakeFormExportCron();
 startTutorialRequestsDigestCron();
+startAutoPaySchedulerCron();
 
 // Export server for testing
 export { startServer };

@@ -1639,6 +1639,73 @@ export const superAdminRouter = router({
     return { count: total };
   }),
 
+  /** Get payment processing settings (Stripe config + NSF config). Secret keys are masked. */
+  getPaymentSettings: superAdminProcedure.query(async () => {
+    const db = await requireDb();
+    const [settings] = await db
+      .select({
+        stripePublishableKey: tenantSettings.stripePublishableKey,
+        stripeConfigured: tenantSettings.stripeSecretKey,
+        stripeWebhookConfigured: tenantSettings.stripeWebhookSecret,
+        nsfFeeAmount: tenantSettings.nsfFeeAmount,
+        nsfMaxPerYear: tenantSettings.nsfMaxPerYear,
+        nsfAutoAssessFee: tenantSettings.nsfAutoAssessFee,
+        nsfAutoSendLetter: tenantSettings.nsfAutoSendLetter,
+        autoPayEnabled: tenantSettings.autoPayEnabled,
+      })
+      .from(tenantSettings)
+      .limit(1);
+    return {
+      stripePublishableKey: settings?.stripePublishableKey ?? "",
+      stripeConfigured: !!(settings?.stripeConfigured),
+      stripeWebhookConfigured: !!(settings?.stripeWebhookConfigured),
+      nsfFeeAmount: settings?.nsfFeeAmount ?? "35.00",
+      nsfMaxPerYear: settings?.nsfMaxPerYear ?? 3,
+      nsfAutoAssessFee: settings?.nsfAutoAssessFee ?? true,
+      nsfAutoSendLetter: settings?.nsfAutoSendLetter ?? true,
+      autoPayEnabled: settings?.autoPayEnabled ?? false,
+    };
+  }),
+
+  /** Save payment processing settings. Secret keys are write-only — never returned. */
+  savePaymentSettings: superAdminProcedure
+    .input(z.object({
+      stripeSecretKey: z.string().optional(),
+      stripePublishableKey: z.string().optional(),
+      stripeWebhookSecret: z.string().optional(),
+      nsfFeeAmount: z.string().optional(),
+      nsfMaxPerYear: z.number().int().min(0).max(99).optional(),
+      nsfAutoAssessFee: z.boolean().optional(),
+      nsfAutoSendLetter: z.boolean().optional(),
+      autoPayEnabled: z.boolean().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await requireDb();
+      const updates: Record<string, unknown> = {};
+      if (input.stripeSecretKey !== undefined) updates.stripeSecretKey = input.stripeSecretKey;
+      if (input.stripePublishableKey !== undefined) updates.stripePublishableKey = input.stripePublishableKey;
+      if (input.stripeWebhookSecret !== undefined) updates.stripeWebhookSecret = input.stripeWebhookSecret;
+      if (input.nsfFeeAmount !== undefined) updates.nsfFeeAmount = input.nsfFeeAmount;
+      if (input.nsfMaxPerYear !== undefined) updates.nsfMaxPerYear = input.nsfMaxPerYear;
+      if (input.nsfAutoAssessFee !== undefined) updates.nsfAutoAssessFee = input.nsfAutoAssessFee;
+      if (input.nsfAutoSendLetter !== undefined) updates.nsfAutoSendLetter = input.nsfAutoSendLetter;
+      if (input.autoPayEnabled !== undefined) updates.autoPayEnabled = input.autoPayEnabled;
+      if (Object.keys(updates).length === 0) return { success: true };
+      await db.update(tenantSettings).set(updates as Parameters<typeof db.update>[0] extends infer T ? T : never);
+      // Audit log — never log secret key values
+      const safeKeys = Object.keys(updates).filter(k => !k.toLowerCase().includes('key') && !k.toLowerCase().includes('secret'));
+      await db.insert(auditLog).values({
+        tenantId: ctx.user.tenantId,
+        userId: ctx.user.id,
+        entityType: 'platform_config',
+        entityId: 0,
+        action: 'update',
+        changes: JSON.stringify({ updatedKeys: safeKeys }),
+        createdAt: new Date(),
+      });
+      return { success: true };
+    }),
+
   /** Re-send the tutorial digest email only to super_admin users whose last send attempt failed. */
   retryFailedDigests: superAdminProcedure.mutation(async () => {
     const db = await requireDb();

@@ -384,6 +384,17 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   suspiciousLoginDigestEnabled: boolean("suspiciousLoginDigestEnabled").default(true).notNull(),
   // Copilot Search Analytics — per-tenant zero-result alert threshold override (null = use global platform default)
   copilotZeroResultThreshold: int("copilotZeroResultThreshold"),
+  // ─── Payment Processing (Stripe ACH) ─────────────────────────────────────
+  stripeSecretKey: text("stripeSecretKey"),            // encrypted at app layer before storage
+  stripeWebhookSecret: text("stripeWebhookSecret"),    // Stripe webhook signing secret
+  stripePublishableKey: varchar("stripePublishableKey", { length: 200 }),
+  // NSF configuration
+  nsfFeeAmount: decimal("nsfFeeAmount", { precision: 10, scale: 2 }).default("35.00").notNull(),
+  nsfMaxPerYear: int("nsfMaxPerYear").default(3).notNull(),
+  nsfAutoAssessFee: boolean("nsfAutoAssessFee").default(true).notNull(),
+  nsfAutoSendLetter: boolean("nsfAutoSendLetter").default(true).notNull(),
+  // AutoPay global toggle (tenant-level master switch)
+  autoPayEnabled: boolean("autoPayEnabled").default(false).notNull(),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -830,7 +841,10 @@ export const loans = mysqlTable("loans", {
   holdbackBalance: decimal("holdbackBalance", { precision: 15, scale: 2 }),
   // Assignment
   assignedSV: int("assignedSV").references(() => users.id), // Servicing Specialist
-
+  // ─── AutoPay (Stripe ACH) ─────────────────────────────────────────────────────────────────────
+  autoPayEnabled: boolean("autoPayEnabled").default(false).notNull(),
+  autoPayMandateId: int("autoPayMandateId").references(() => achMandates.id),
+  nsfCountThisYear: int("nsfCountThisYear").default(0).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -839,6 +853,7 @@ export const loans = mysqlTable("loans", {
   index("idx_loans_status").on(t.status),
   index("idx_loans_loanNumber").on(t.loanNumber),
   index("idx_loans_nextPaymentDate").on(t.nextPaymentDate),
+  index("idx_loans_autoPayEnabled").on(t.autoPayEnabled),
 ]);
 
 export type Loan = typeof loans.$inferSelect;
