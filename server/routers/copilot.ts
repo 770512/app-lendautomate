@@ -1802,12 +1802,15 @@ Help draft professional borrower communications when requested.`;
     };
   }),
 
-  // 7-day daily trend for the zero-result rate sparkline on the dashboard
-  getSearchHealthTrend: protectedProcedure.query(async () => {
+  // Daily trend for the zero-result rate sparkline on the dashboard (configurable window: 7/14/30 days)
+  getSearchHealthTrend: protectedProcedure
+    .input(z.object({ days: z.number().int().min(1).max(90).optional().default(7) }).optional())
+    .query(async ({ input }) => {
     const db = getDb();
+    const windowDays = input?.days ?? 7;
     const days: { date: string; rate: number; total: number; zeros: number }[] = [];
     const now = new Date();
-    for (let i = 6; i >= 0; i--) {
+    for (let i = windowDays - 1; i >= 0; i--) {
       const dayStart = new Date(now);
       dayStart.setUTCDate(dayStart.getUTCDate() - i);
       dayStart.setUTCHours(0, 0, 0, 0);

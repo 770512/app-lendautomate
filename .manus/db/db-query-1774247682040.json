@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE `digest_send_log` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`userId` int NOT NULL,\n\t`sentAt` timestamp NOT NULL DEFAULT (now()),\n\t`status` enum('sent','failed','skipped') NOT NULL,\n\t`errorMessage` text,\n\tCONSTRAINT `digest_send_log_id` PRIMARY KEY(`id`)\n);\nALTER TABLE `digest_send_log` ADD CONSTRAINT `digest_send_log_userId_users_id_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;\nCREATE INDEX `idx_digest_send_log_userId` ON `digest_send_log` (`userId`);\nCREATE INDEX `idx_digest_send_log_sentAt` ON `digest_send_log` (`sentAt`);\nCREATE INDEX `idx_digest_send_log_status` ON `digest_send_log` (`status`);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE `digest_send_log` (\n\t`id` int AUTO_INCREMENT NOT NULL,\n\t`userId` int NOT NULL,\n\t`sentAt` timestamp NOT NULL DEFAULT (now()),\n\t`status` enum('sent','failed','skipped') NOT NULL,\n\t`errorMessage` text,\n\tCONSTRAINT `digest_send_log_id` PRIMARY KEY(`id`)\n);\nALTER TABLE `digest_send_log` ADD CONSTRAINT `digest_send_log_userId_users_id_fk` FOREIGN KEY (`userId`) REFERENCES `users`(`id`) ON DELETE no action ON UPDATE no action;\nCREATE INDEX `idx_digest_send_log_userId` ON `digest_send_log` (`userId`);\nCREATE INDEX `idx_digest_send_log_sentAt` ON `digest_send_log` (`sentAt`);\nCREATE INDEX `idx_digest_send_log_status` ON `digest_send_log` (`status`);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3860
+}

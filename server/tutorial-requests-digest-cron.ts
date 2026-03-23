@@ -9,7 +9,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { tutorialRequests, users } from "../drizzle/schema";
+import { tutorialRequests, users, digestSendLog } from "../drizzle/schema";
 import { desc, gte, sql, count, eq } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
@@ -177,6 +177,8 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
           await db.update(users)
             .set({ lastDigestSentAt: now, digestSendStatus: 'skipped' })
             .where(eq(users.id, admin.id));
+          // Append to full send history log
+          await db.insert(digestSendLog).values({ userId: admin.id, sentAt: now, status: 'skipped' });
           continue;
         }
         try {
@@ -206,6 +208,8 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
           await db.update(users)
             .set({ lastDigestSentAt: now, digestSendStatus: 'sent' })
             .where(eq(users.id, admin.id));
+          // Append to full send history log
+          await db.insert(digestSendLog).values({ userId: admin.id, sentAt: now, status: 'sent' });
           console.log(`[TutorialRequestsDigest] HTML email sent to ${admin.email}`);
         } catch (emailErr) {
           // Record failed delivery so super admin can spot bounces
@@ -214,7 +218,21 @@ export async function sendTutorialRequestsDigest(): Promise<void> {
               .set({ lastDigestSentAt: now, digestSendStatus: 'failed' })
               .where(eq(users.id, admin.id));
           } catch { /* ignore tracking error to avoid masking original error */ }
+          const errMsg = emailErr instanceof Error ? emailErr.message : String(emailErr);
+          // Append to full send history log with error message
+          try {
+            await db.insert(digestSendLog).values({ userId: admin.id, sentAt: now, status: 'failed', errorMessage: errMsg });
+          } catch { /* ignore log insert error */ }
           console.warn(`[TutorialRequestsDigest] Failed to send HTML email to ${admin.email}:`, emailErr);
+          // Immediately alert the platform owner so they know the email channel is broken
+          try {
+            await notifyOwner({
+              title: `[LendAutomate] Digest email delivery failed for ${admin.email}`,
+              content: `The weekly tutorial requests digest could not be delivered to ${admin.name ?? admin.email} (user #${admin.id}).\n\nError: ${errMsg}\n\nCheck Super Admin → User Management → Digest Email column for delivery status, and verify the email provider configuration in Platform Config → Email Settings.`,
+            });
+          } catch (notifyErr) {
+            console.warn('[TutorialRequestsDigest] notifyOwner also failed:', notifyErr);
+          }
         }
       }
     } catch (emailLookupErr) {

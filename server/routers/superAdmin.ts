@@ -6,7 +6,7 @@ import {
   tenants, users, subscriptionPlans, tenantSubscriptions,
   platformConfig, systemJobsLog, impersonationSessions, auditLog, tenantInvites,
   loans, deals, funds, investors, leads, paymentTransactions, tenantProducts, emailLog,
-  tenantSettings, planModuleChangeLog
+  tenantSettings, planModuleChangeLog, digestSendLog
 } from "../../drizzle/schema";
 import { randomBytes } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -1500,4 +1500,24 @@ export const superAdminRouter = router({
       .set({ copilotZeroResultThreshold: null });
     return { success: true };
   }),
+
+  // ─── Digest Send History ────────────────────────────────────────────────────
+  /** Return the full digest send history for a specific user (newest first, max 50 rows). */
+  getDigestSendLog: superAdminProcedure
+    .input(z.object({ userId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const rows = await db
+        .select({
+          id: digestSendLog.id,
+          sentAt: digestSendLog.sentAt,
+          status: digestSendLog.status,
+          errorMessage: digestSendLog.errorMessage,
+        })
+        .from(digestSendLog)
+        .where(eq(digestSendLog.userId, input.userId))
+        .orderBy(desc(digestSendLog.sentAt))
+        .limit(50);
+      return rows;
+    }),
 });

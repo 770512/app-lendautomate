@@ -11,8 +11,11 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, UserCog, Lock, Unlock, CheckCircle2, XCircle, AlertTriangle, Clock, MinusCircle } from "lucide-react";
-import { formatDistanceToNow } from "date-fns";
+import {
+  Search, UserCog, Lock, Unlock, CheckCircle2, XCircle, AlertTriangle, Clock,
+  MinusCircle, ChevronDown, ChevronRight, History,
+} from "lucide-react";
+import { formatDistanceToNow, format } from "date-fns";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const roleColors: Record<string, string> = {
@@ -37,12 +40,10 @@ function DigestHealthBadge({
   lastDigestSentAt: Date | null;
   digestSendStatus: "sent" | "failed" | "skipped" | null;
 }) {
-  // Not a super_admin — digest emails don't apply
   if (digestEmailEnabled === null && !digestSendStatus) {
     return <span className="text-xs text-slate-600">—</span>;
   }
 
-  // Unsubscribed
   if (digestEmailEnabled === false) {
     return (
       <TooltipProvider>
@@ -61,7 +62,6 @@ function DigestHealthBadge({
     );
   }
 
-  // Never sent
   if (!digestSendStatus) {
     return (
       <TooltipProvider>
@@ -141,14 +141,70 @@ function DigestHealthBadge({
   return null;
 }
 
+/** Expandable digest send history panel for a single user */
+function DigestSendHistoryPanel({ userId }: { userId: number }) {
+  const { data, isLoading } = trpc.superAdmin.getDigestSendLog.useQuery({ userId });
+
+  if (isLoading) {
+    return (
+      <div className="px-5 py-3 text-xs text-slate-500 animate-pulse">Loading history…</div>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return (
+      <div className="px-5 py-3 text-xs text-slate-500 italic">No send history recorded yet.</div>
+    );
+  }
+
+  const statusIcon = (status: string) => {
+    if (status === "sent") return <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />;
+    if (status === "failed") return <AlertTriangle className="w-3 h-3 text-red-400 shrink-0" />;
+    return <MinusCircle className="w-3 h-3 text-slate-500 shrink-0" />;
+  };
+
+  const statusLabel = (status: string) => {
+    if (status === "sent") return <span className="text-emerald-400">Delivered</span>;
+    if (status === "failed") return <span className="text-red-400">Failed</span>;
+    return <span className="text-slate-400">Skipped</span>;
+  };
+
+  return (
+    <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800">
+      <p className="text-xs text-slate-500 mb-2 flex items-center gap-1">
+        <History className="w-3 h-3" /> Last {data.length} send attempt{data.length !== 1 ? "s" : ""}
+      </p>
+      <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+        {data.map((row) => (
+          <div key={row.id} className="flex items-start gap-2 text-xs">
+            {statusIcon(row.status)}
+            <div className="flex-1 min-w-0">
+              <span className="text-slate-300 font-medium">
+                {format(new Date(row.sentAt), "MMM d, yyyy HH:mm")}
+              </span>
+              <span className="mx-1.5 text-slate-600">·</span>
+              {statusLabel(row.status)}
+              {row.errorMessage && (
+                <p className="text-red-400/80 mt-0.5 truncate" title={row.errorMessage}>
+                  {row.errorMessage}
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function UserManagement() {
-  
   const utils = trpc.useUtils();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [editUser, setEditUser] = useState<{ id: number; name: string; role: string; status: string } | null>(null);
+  const [expandedUserId, setExpandedUserId] = useState<number | null>(null);
 
   const { data, isLoading } = trpc.superAdmin.listAllUsers.useQuery({
     search: search || undefined,
@@ -174,6 +230,10 @@ export default function UserManagement() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  const toggleExpand = (userId: number) => {
+    setExpandedUserId(prev => prev === userId ? null : userId);
+  };
 
   return (
     <SuperAdminLayout>
@@ -241,77 +301,95 @@ export default function UserManagement() {
                 </thead>
                 <tbody>
                   {data?.rows.map((row) => (
-                    <tr key={row.id} className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-indigo-600/30 flex items-center justify-center text-xs font-bold text-indigo-300">
-                            {row.name?.charAt(0)?.toUpperCase() ?? "?"}
+                    <>
+                      <tr
+                        key={row.id}
+                        className="border-b border-slate-800/50 hover:bg-slate-800/30 transition-colors cursor-pointer"
+                        onClick={() => toggleExpand(row.id)}
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <div className="w-6 h-6 flex items-center justify-center text-slate-500 shrink-0">
+                              {expandedUserId === row.id
+                                ? <ChevronDown className="w-3.5 h-3.5" />
+                                : <ChevronRight className="w-3.5 h-3.5" />}
+                            </div>
+                            <div className="w-8 h-8 rounded-full bg-indigo-600/30 flex items-center justify-center text-xs font-bold text-indigo-300">
+                              {row.name?.charAt(0)?.toUpperCase() ?? "?"}
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-white">{row.name ?? "—"}</p>
+                              <p className="text-xs text-slate-500">{row.email ?? "—"}</p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-sm font-medium text-white">{row.name ?? "—"}</p>
-                            <p className="text-xs text-slate-500">{row.email ?? "—"}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className="text-sm text-slate-300">{row.tenantName ?? `Tenant ${row.tenantId}`}</span>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge className={`text-xs ${roleColors[row.role ?? "user"] ?? ""}`}>
-                          {row.role ?? "user"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge className={`text-xs ${statusColors[row.status ?? "active"] ?? ""}`}>
-                          {row.status ?? "active"}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className="text-xs text-slate-400">
-                          {row.lastSignedIn
-                            ? formatDistanceToNow(new Date(row.lastSignedIn), { addSuffix: true })
-                            : "Never"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <DigestHealthBadge
-                          digestEmailEnabled={row.digestEmailEnabled ?? null}
-                          lastDigestSentAt={row.lastDigestSentAt ?? null}
-                          digestSendStatus={row.digestSendStatus ?? null}
-                        />
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-slate-400 hover:text-white h-7 px-2"
-                            onClick={() => setEditUser({ id: row.id, name: row.name ?? "", role: row.role ?? "user", status: row.status ?? "active" })}
-                          >
-                            <UserCog className="w-3.5 h-3.5 mr-1" /> Edit Role
-                          </Button>
-                          {row.status === "active" ? (
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className="text-sm text-slate-300">{row.tenantName ?? `Tenant ${row.tenantId}`}</span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <Badge className={`text-xs ${roleColors[row.role ?? "user"] ?? ""}`}>
+                            {row.role ?? "user"}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <Badge className={`text-xs ${statusColors[row.status ?? "active"] ?? ""}`}>
+                            {row.status ?? "active"}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className="text-xs text-slate-400">
+                            {row.lastSignedIn
+                              ? formatDistanceToNow(new Date(row.lastSignedIn), { addSuffix: true })
+                              : "Never"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <DigestHealthBadge
+                            digestEmailEnabled={row.digestEmailEnabled ?? null}
+                            lastDigestSentAt={row.lastDigestSentAt ?? null}
+                            digestSendStatus={row.digestSendStatus ?? null}
+                          />
+                        </td>
+                        <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-2">
                             <Button
                               size="sm"
                               variant="ghost"
-                              className="text-amber-400 hover:text-amber-300 h-7 px-2"
-                              onClick={() => updateStatusMutation.mutate({ userId: row.id, status: "inactive" })}
+                              className="text-slate-400 hover:text-white h-7 px-2"
+                              onClick={() => setEditUser({ id: row.id, name: row.name ?? "", role: row.role ?? "user", status: row.status ?? "active" })}
                             >
-                              <Lock className="w-3.5 h-3.5 mr-1" /> Deactivate
+                              <UserCog className="w-3.5 h-3.5 mr-1" /> Edit Role
                             </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="text-emerald-400 hover:text-emerald-300 h-7 px-2"
-                              onClick={() => updateStatusMutation.mutate({ userId: row.id, status: "active" })}
-                            >
-                              <Unlock className="w-3.5 h-3.5 mr-1" /> Activate
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                            {row.status === "active" ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-amber-400 hover:text-amber-300 h-7 px-2"
+                                onClick={() => updateStatusMutation.mutate({ userId: row.id, status: "inactive" })}
+                              >
+                                <Lock className="w-3.5 h-3.5 mr-1" /> Deactivate
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-emerald-400 hover:text-emerald-300 h-7 px-2"
+                                onClick={() => updateStatusMutation.mutate({ userId: row.id, status: "active" })}
+                              >
+                                <Unlock className="w-3.5 h-3.5 mr-1" /> Activate
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {expandedUserId === row.id && (
+                        <tr key={`${row.id}-history`} className="border-b border-slate-800/50">
+                          <td colSpan={7} className="p-0">
+                            <DigestSendHistoryPanel userId={row.id} />
+                          </td>
+                        </tr>
+                      )}
+                    </>
                   ))}
                 </tbody>
               </table>

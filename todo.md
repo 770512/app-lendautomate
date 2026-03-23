@@ -4119,3 +4119,27 @@
 - [x] Phase 2: Add Digest Email column with health indicator to SuperAdmin UserManagement table
 - [x] Phase 3: Enhance sparkline Tooltip to show absolute counts alongside zero-result rate
 - [x] Phase 4: Write tests for all three phases, save checkpoint
+
+## Session 10 Enhancements
+- [x] Trigger notifyOwner alert when digestSendStatus is set to failed in tutorial digest cron
+- [x] Create digest_send_log table (userId, sentAt, status, errorMessage) in schema
+- [x] Apply migration for digest_send_log table
+- [x] Update tutorial digest cron to insert a row into digest_send_log on every send attempt
+- [x] Add getDigestSendLog tRPC procedure in superAdmin router
+- [x] Add Digest Send History panel to SuperAdmin User Management (expandable per-user log)
+- [x] Add days state (7/14/30) to SuperAdminDashboard sparkline card
+- [x] Update getSearchHealthTrend procedure to accept a days parameter
+- [x] Wire date range toggle buttons above the sparkline chart
+- [x] Write tests for all three phases, save checkpoint
+
+## Session 10 Enhancements
+- [x] Trigger notifyOwner alert when digestSendStatus is set to failed in tutorial digest cron
+- [x] Create digest_send_log table (userId, sentAt, status, errorMessage) in schema
+- [x] Apply migration for digest_send_log table
+- [x] Update tutorial digest cron to insert a row into digest_send_log on every send attempt
+- [x] Add getDigestSendLog tRPC procedure in superAdmin router
+- [x] Add Digest Send History panel to SuperAdmin User Management (expandable per-user log)
+- [x] Add days state (7/14/30) to SuperAdminDashboard sparkline card
+- [x] Update getSearchHealthTrend procedure to accept a days parameter
+- [x] Wire date range toggle buttons above the sparkline chart
+- [x] Write tests for all three phases, save checkpoint

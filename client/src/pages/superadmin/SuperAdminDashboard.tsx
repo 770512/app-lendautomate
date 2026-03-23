@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Building2, Users, CreditCard, Activity, AlertTriangle, CheckCircle2, Clock, GraduationCap, TrendingDown, SkipForward, BarChart3, Search, Zap } from "lucide-react";
 import { getOnboardingDropOffStats } from "@/lib/onboardingAnalytics";
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useState } from "react";
 import { useLocation } from "wouter";
 import { formatDistanceToNow } from "date-fns";
 import {
@@ -65,7 +65,8 @@ export default function SuperAdminDashboard() {
   const localOnboardingStats = useMemo(() => getOnboardingDropOffStats(), []);
   const { data: serverDropOffData } = trpc.onboarding.getDropOffStats.useQuery();
   const { data: searchHealth } = trpc.copilot.getSearchHealthSummary.useQuery();
-  const { data: searchTrend } = trpc.copilot.getSearchHealthTrend.useQuery();
+  const [trendDays, setTrendDays] = useState<7 | 14 | 30>(7);
+  const { data: searchTrend } = trpc.copilot.getSearchHealthTrend.useQuery({ days: trendDays });
 
   const handleSparklineClick = useCallback((data: { activePayload?: Array<{ payload: { date: string } }> }) => {
     const date = data?.activePayload?.[0]?.payload?.date;
@@ -430,7 +431,23 @@ export default function SuperAdminDashboard() {
                         <AlertTriangle className="w-5 h-5 text-white" />
                       </div>
                     </div>
-                    {/* 7-day sparkline */}
+                    {/* Sparkline range selector */}
+                    <div className="flex items-center gap-1 mb-2">
+                      {([7, 14, 30] as const).map((d) => (
+                        <button
+                          key={d}
+                          onClick={() => setTrendDays(d)}
+                          className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
+                            trendDays === d
+                              ? 'bg-slate-600 text-white'
+                              : 'text-slate-500 hover:text-slate-300'
+                          }`}
+                        >
+                          {d}d
+                        </button>
+                      ))}
+                    </div>
+                    {/* Sparkline */}
                     {searchTrend && searchTrend.length > 0 && (
                       <div style={{ height: 52 }}>
                         <ResponsiveContainer width="100%" height="100%">
@@ -465,7 +482,7 @@ export default function SuperAdminDashboard() {
                             />
                           </AreaChart>
                         </ResponsiveContainer>
-                        <p className="text-[10px] text-slate-500 text-right mt-0.5">7-day trend · click a point to drill down</p>
+                        <p className="text-[10px] text-slate-500 text-right mt-0.5">{trendDays}-day trend · click a point to drill down</p>
                       </div>
                     )}
                   </CardContent>

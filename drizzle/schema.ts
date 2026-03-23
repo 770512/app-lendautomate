@@ -5000,3 +5000,18 @@ export const tutorialRequests = mysqlTable("tutorial_requests", {
 ]);
 export type TutorialRequest = typeof tutorialRequests.$inferSelect;
 export type InsertTutorialRequest = typeof tutorialRequests.$inferInsert;
+
+// Tracks every digest email send attempt per user for full delivery history.
+export const digestSendLog = mysqlTable("digest_send_log", {
+  id: int("id").primaryKey().autoincrement(),
+  userId: int("userId").notNull().references(() => users.id),
+  sentAt: timestamp("sentAt").defaultNow().notNull(),
+  status: mysqlEnum("status", ["sent", "failed", "skipped"]).notNull(),
+  errorMessage: text("errorMessage"),
+}, (t) => [
+  index("idx_digest_send_log_userId").on(t.userId),
+  index("idx_digest_send_log_sentAt").on(t.sentAt),
+  index("idx_digest_send_log_status").on(t.status),
+]);
+export type DigestSendLog = typeof digestSendLog.$inferSelect;
+export type InsertDigestSendLog = typeof digestSendLog.$inferInsert;
