@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useTransition, memo } from 'react';
+import { useState, useMemo, useCallback, useTransition, memo, useEffect, useRef } from 'react';
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import {
@@ -576,11 +576,47 @@ export default function Collections() {
   const [, startTransition] = useTransition();
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
-  const { data: activityFeed = [], refetch: refetchFeed, isFetching: feedFetching } =
-    trpc.collections.activity.getRecent.useQuery({ limit: 20 }, {
-      refetchInterval: 30_000,
-      staleTime: 20_000,
+  // ── Activity Feed via SSE (replaces 30-second tRPC poll) ─────────────────
+  const [activityFeed, setActivityFeed] = useState<Array<{
+    id: string; eventType: string; caseId: number; loanNumber: string;
+    borrowerName?: string; label: string; occurredAt: string;
+    metadata?: Record<string, unknown> | null;
+  }>>([]);
+  const [feedFetching, setFeedFetching] = useState(false);
+  const sseRef = useRef<EventSource | null>(null);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const connectActivitySSE = useCallback(() => {
+    if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+    setFeedFetching(true);
+    const es = new EventSource('/api/collections/activity-stream?limit=20', { withCredentials: true });
+    sseRef.current = es;
+    es.addEventListener('activity', (e) => {
+      try { setActivityFeed(JSON.parse((e as MessageEvent).data)); } catch { /* ignore */ }
+      setFeedFetching(false);
     });
+    es.addEventListener('timeout', () => {
+      es.close(); sseRef.current = null;
+      reconnectTimerRef.current = setTimeout(connectActivitySSE, 2_000);
+    });
+    es.addEventListener('error', () => {
+      es.close(); sseRef.current = null; setFeedFetching(false);
+      reconnectTimerRef.current = setTimeout(connectActivitySSE, 10_000);
+    });
+  }, []);
+
+  useEffect(() => {
+    connectActivitySSE();
+    return () => {
+      if (sseRef.current) { sseRef.current.close(); sseRef.current = null; }
+      if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    };
+  }, [connectActivitySSE]);
+
+  const refetchFeed = useCallback(() => {
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    connectActivitySSE();
+  }, [connectActivitySSE]);
   const { data: cases = [], isLoading } = trpc.collections.cases.list.useQuery(
     statusFilter !== "all" ? { status: statusFilter as never } : undefined
   );

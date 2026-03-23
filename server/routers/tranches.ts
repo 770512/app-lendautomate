@@ -34,6 +34,9 @@ import {
   computeCapitalCallSummary,
   validateCapitalCallResponse,
 } from "../services/capitalCallService";
+import {
+  buildCapitalCallNotices,
+} from "../services/capitalCallEmailService";
 
 const PAYMENT_TYPE_VALUES = ["interest_only", "amortizing", "bullet"] as const;
 
@@ -433,7 +436,47 @@ export const tranchesRouter = router({
         issuedBy: ctx.user.id, issuedAt: Date.now(),
         notes: input.notes ?? null,
       });
-      return { id: (result as any).insertId, referenceCode };
+      const callId = (result as any).insertId;
+
+      // ── Dispatch capital call notices to tranche investors ──────────────────
+      try {
+        const investors = await db
+          .select()
+          .from(trancheInvestors)
+          .where(
+            and(
+              eq(trancheInvestors.trancheId, input.trancheId),
+              eq(trancheInvestors.tenantId, tenantId)
+            )
+          );
+        const [loanRow] = await db
+          .select()
+          .from(loans)
+          .where(eq(loans.id, input.loanId));
+        const loanNumber = (loanRow as any)?.loanNumber ?? `LN-${input.loanId}`;
+        const [trancheRow] = await db
+          .select()
+          .from(loanTranches)
+          .where(eq(loanTranches.id, input.trancheId));
+        const trancheName = trancheRow?.trancheLabel ?? `Tranche #${input.trancheId}`;
+        const notices = buildCapitalCallNotices(investors, {
+          trancheName,
+          loanNumber,
+          referenceCode,
+          amountCalled: input.amountCalled,
+          dueDate: input.dueDate,
+          notes: input.notes ?? null,
+          tenantName: (ctx.user as any).tenantName ?? "Your Lender",
+        });
+        for (const notice of notices) {
+          void sendEmail({ to: notice.to, subject: notice.subject, html: notice.html });
+        }
+        console.log(`[CapitalCall] Dispatched ${notices.length} investor notice(s) for call ${referenceCode}`);
+      } catch (err) {
+        console.error(`[CapitalCall] Failed to send investor notices:`, err);
+      }
+
+      return { id: callId, referenceCode };
     }),
 
   // ── Capital Calls: get responses ──────────────────────────────────────────

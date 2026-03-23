@@ -4250,3 +4250,20 @@
 
 ### Regression
 - [x] Full regression: 549/549 tests GREEN across 19 test files
+
+## Tier 5 Follow-up Improvements
+
+### Capital Call Email Notifications
+- [x] Build capitalCallEmailService with buildCapitalCallNotice() helper
+- [x] Wire sendEmail into tranches.createCapitalCall — notify each tranche investor
+- [x] TDD tests for email notice builder
+
+### SLA Escalation Cron
+- [x] Build slaEscalationCronService with scanOverduePOSCases() pure logic
+- [x] Register nightly cron job in server/crons/ that calls notifyOwner with digest
+- [x] TDD tests for SLA scan logic
+
+### SSE Activity Feed
+- [x] Add GET /api/collections/activity-stream SSE endpoint in server
+- [x] Wire SSE into Collections.tsx — replace refetchInterval with EventSource
+- [x] TDD tests for SSE event formatting

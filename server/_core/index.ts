@@ -36,6 +36,7 @@ import { startTutorialRequestsDigestCron } from "../tutorial-requests-digest-cro
 import { startAutoPaySchedulerCron } from "../autopay-scheduler-cron";
 import { startCollectionsEngineCron } from "../collections-engine-cron";
 import { startEscalationWeeklyReportCron } from "../escalation-weekly-report-cron";
+import { startSlaEscalationCron } from "../sla-escalation-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -49,6 +50,7 @@ import webhookRouter from "../webhooks";
 import { initializeWebSocket } from "../notificationWebSocket";
 import { registerBulkStatementSSE } from "../bulk-statement-sse";
 import { registerAuditLogExportSSE } from "../audit-log-export-sse";
+import { registerCollectionsActivitySSE } from "../collections-activity-sse";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -95,6 +97,8 @@ async function startServer() {
   registerBulkStatementSSE(app);
   // SSE: audit log CSV export progress
   registerAuditLogExportSSE(app);
+  // SSE: collections activity feed (real-time portfolio pulse)
+  registerCollectionsActivitySSE(app);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -160,6 +164,7 @@ startTutorialRequestsDigestCron();
 startAutoPaySchedulerCron();
 startCollectionsEngineCron();
 startEscalationWeeklyReportCron();
+startSlaEscalationCron();
 
 // Export server for testing
 export { startServer };
