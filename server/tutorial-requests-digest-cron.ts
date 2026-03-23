@@ -269,3 +269,88 @@ export function startTutorialRequestsDigestCron(): void {
     "[TutorialRequestsDigestCron] Scheduled — runs every Monday at 09:00 to send weekly tutorial requests digest."
   );
 }
+
+/**
+ * sendTutorialRequestsDigestToUsers
+ *
+ * Targeted variant of sendTutorialRequestsDigest that sends the digest only to a
+ * specific list of user IDs (used by the retryFailedDigests Super Admin action).
+ * Builds the same content as the weekly cron but filters recipients to the given IDs.
+ */
+export async function sendTutorialRequestsDigestToUsers(userIds: number[]): Promise<void> {
+  if (userIds.length === 0) return;
+  const db = await getDb();
+  if (!db) {
+    console.error("[TutorialRequestsDigest:retry] Database not available");
+    return;
+  }
+  const now = new Date();
+  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+  try {
+    const [{ total }] = await db
+      .select({ total: count() })
+      .from(tutorialRequests)
+      .where(gte(tutorialRequests.requestedAt, weekAgo));
+
+    const topRequests = await db
+      .select({
+        videoTitle: tutorialRequests.videoTitle,
+        pageRoute: tutorialRequests.pageRoute,
+        requestCount: sql<number>`COUNT(${tutorialRequests.id})`,
+        lastRequestedAt: sql<string>`MAX(${tutorialRequests.requestedAt})`,
+      })
+      .from(tutorialRequests)
+      .where(gte(tutorialRequests.requestedAt, weekAgo))
+      .groupBy(tutorialRequests.videoTitle, tutorialRequests.pageRoute)
+      .orderBy(desc(sql`COUNT(${tutorialRequests.id})`))
+      .limit(5);
+
+    const subject = `[LendAutomate] Weekly Tutorial Requests Digest — ${now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
+
+    // Fetch only the targeted users
+    const { inArray: drizzleInArray } = await import("drizzle-orm");
+    const targetUsers = await db
+      .select({ id: users.id, email: users.email, name: users.name, digestEmailEnabled: users.digestEmailEnabled })
+      .from(users)
+      .where(drizzleInArray(users.id, userIds));
+
+    for (const admin of targetUsers) {
+      if (!admin.email) continue;
+      if (admin.digestEmailEnabled === false) {
+        await db.update(users).set({ lastDigestSentAt: now, digestSendStatus: 'skipped' }).where(eq(users.id, admin.id));
+        await db.insert(digestSendLog).values({ userId: admin.id, sentAt: now, status: 'skipped' });
+        continue;
+      }
+      try {
+        const token = await makeUnsubToken(admin.id);
+        const appUrl = ENV.forgeApiUrl.replace('/api', '').replace('api.', '') || 'https://app.lendautomate.com';
+        const unsubUrl = `${appUrl}/unsubscribe?token=${encodeURIComponent(token)}`;
+        const html = buildDigestHtml(
+          topRequests.map((r) => ({
+            videoTitle: r.videoTitle ?? 'Untitled Tutorial',
+            pageRoute: r.pageRoute ?? '—',
+            requestCount: Number(r.requestCount),
+            lastRequestedAt: r.lastRequestedAt,
+          })),
+          weekAgo,
+          now,
+          Number(total),
+          unsubUrl
+        );
+        await sendEmail({ to: admin.email, subject, html });
+        await db.update(users).set({ lastDigestSentAt: now, digestSendStatus: 'sent' }).where(eq(users.id, admin.id));
+        await db.insert(digestSendLog).values({ userId: admin.id, sentAt: now, status: 'sent' });
+        console.log(`[TutorialRequestsDigest:retry] Sent to ${admin.email}`);
+      } catch (emailErr) {
+        const errMsg = emailErr instanceof Error ? emailErr.message : String(emailErr);
+        try { await db.update(users).set({ lastDigestSentAt: now, digestSendStatus: 'failed' }).where(eq(users.id, admin.id)); } catch { /* ignore */ }
+        try { await db.insert(digestSendLog).values({ userId: admin.id, sentAt: now, status: 'failed', errorMessage: errMsg }); } catch { /* ignore */ }
+        console.warn(`[TutorialRequestsDigest:retry] Failed to send to ${admin.email}:`, emailErr);
+      }
+    }
+    console.log(`[TutorialRequestsDigest:retry] Done — targeted ${userIds.length} user(s).`);
+  } catch (err) {
+    console.error("[TutorialRequestsDigest:retry] Unhandled error:", err);
+  }
+}

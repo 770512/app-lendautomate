@@ -1520,4 +1520,59 @@ export const superAdminRouter = router({
         .limit(50);
       return rows;
     }),
+
+  /** Export the full digest send history for a user as a CSV string (all rows, no limit). */
+  exportDigestSendLog: superAdminProcedure
+    .input(z.object({ userId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const [userRow] = await db
+        .select({ id: users.id, name: users.name, email: users.email })
+        .from(users)
+        .where(eq(users.id, input.userId))
+        .limit(1);
+      const rows = await db
+        .select({
+          id: digestSendLog.id,
+          sentAt: digestSendLog.sentAt,
+          status: digestSendLog.status,
+          errorMessage: digestSendLog.errorMessage,
+        })
+        .from(digestSendLog)
+        .where(eq(digestSendLog.userId, input.userId))
+        .orderBy(desc(digestSendLog.sentAt));
+      const escape = (v: string | null | undefined) =>
+        v == null ? '' : `"${String(v).replace(/"/g, '""')}"`;
+      const header = 'ID,Sent At (UTC),Status,Error Message';
+      const lines = rows.map((r) =>
+        [
+          r.id,
+          r.sentAt instanceof Date ? r.sentAt.toISOString() : String(r.sentAt),
+          escape(r.status),
+          escape(r.errorMessage),
+        ].join(',')
+      );
+      const csv = [header, ...lines].join('\n');
+      const filename = `digest-send-log-user-${input.userId}-${(userRow?.email ?? 'unknown').replace(/[^a-z0-9@._-]/gi, '_')}.csv`;
+      return { csv, filename, totalRows: rows.length };
+    }),
+
+  /** Re-send the tutorial digest email only to super_admin users whose last send attempt failed. */
+  retryFailedDigests: superAdminProcedure.mutation(async () => {
+    const db = await requireDb();
+    const failedAdmins = await db
+      .select({ id: users.id, email: users.email, name: users.name })
+      .from(users)
+      .where(and(eq(users.role, 'super_admin'), eq(users.digestSendStatus, 'failed')));
+    if (failedAdmins.length === 0) {
+      return { retriedCount: 0, message: 'No users with failed digest status found.' };
+    }
+    // Dynamically import to avoid circular dependency at module load time
+    const { sendTutorialRequestsDigestToUsers } = await import('../tutorial-requests-digest-cron');
+    await sendTutorialRequestsDigestToUsers(failedAdmins.map((u) => u.id));
+    return {
+      retriedCount: failedAdmins.length,
+      message: `Re-sent digest to ${failedAdmins.length} user${failedAdmins.length !== 1 ? 's' : ''} with failed status.`,
+    };
+  }),
 });

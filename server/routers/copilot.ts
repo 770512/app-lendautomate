@@ -1840,6 +1840,23 @@ Help draft professional borrower communications when requested.`;
         rate: totalNum > 0 ? Math.round((zerosNum / totalNum) * 100) : 0,
       });
     }
-    return days;
+    // Fetch the global zero-result rate alert threshold from platformConfig (default 20%)
+    // Used by the Super Admin Dashboard sparkline to draw a ReferenceLine.
+    let alertThresholdPercent = 20;
+    try {
+      const thresholdRows = await db
+        .select({ configValue: platformConfig.configValue })
+        .from(platformConfig)
+        .where(and(
+          eq(platformConfig.category, 'copilot'),
+          eq(platformConfig.configKey, 'zero_result_rate_threshold')
+        ))
+        .limit(1);
+      if (thresholdRows.length > 0 && thresholdRows[0].configValue) {
+        const parsed = Number(thresholdRows[0].configValue);
+        if (!isNaN(parsed) && parsed > 0 && parsed <= 100) alertThresholdPercent = parsed;
+      }
+    } catch { /* use default if config lookup fails */ }
+    return { days, alertThresholdPercent };
   }),
 });

@@ -4143,3 +4143,12 @@
 - [x] Update getSearchHealthTrend procedure to accept a days parameter
 - [x] Wire date range toggle buttons above the sparkline chart
 - [x] Write tests for all three phases, save checkpoint
+
+## Session 11 Enhancements
+- [x] Phase 1: Add exportDigestSendLog tRPC procedure (returns CSV string) in superAdmin router
+- [x] Phase 1: Add Export CSV button to DigestSendHistoryPanel in UserManagement.tsx
+- [x] Phase 2: Add retryFailedDigests tRPC mutation in superAdmin router
+- [x] Phase 2: Add Re-send digest to failed users button in User Management header
+- [x] Phase 3: Read zero-result alert threshold from platformConfig in getSearchHealthSummary or new procedure
+- [x] Phase 3: Draw ReferenceLine at threshold on sparkline AreaChart in SuperAdminDashboard
+- [x] Phase 4: Write tests for all three phases, save checkpoint

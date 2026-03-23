@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import {
   Search, UserCog, Lock, Unlock, CheckCircle2, XCircle, AlertTriangle, Clock,
-  MinusCircle, ChevronDown, ChevronRight, History,
+  MinusCircle, ChevronDown, ChevronRight, History, Download, RefreshCw,
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -141,9 +141,55 @@ function DigestHealthBadge({
   return null;
 }
 
+/** Re-send digest to all users with failed status */
+function RetryFailedDigestsButton() {
+  const utils = trpc.useUtils();
+  const retryMutation = trpc.superAdmin.retryFailedDigests.useMutation({
+    onSuccess: (result) => {
+      utils.superAdmin.listAllUsers.invalidate();
+      if (result.retriedCount === 0) {
+        toast.info('No users with failed digest status found.');
+      } else {
+        toast.success(result.message);
+      }
+    },
+    onError: (e) => toast.error(`Re-send failed: ${e.message}`),
+  });
+
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      className="border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 gap-2"
+      onClick={() => retryMutation.mutate()}
+      disabled={retryMutation.isPending}
+    >
+      <RefreshCw className={`w-4 h-4 ${retryMutation.isPending ? 'animate-spin' : ''}`} />
+      {retryMutation.isPending ? 'Re-sending…' : 'Re-send to Failed Users'}
+    </Button>
+  );
+}
+
 /** Expandable digest send history panel for a single user */
 function DigestSendHistoryPanel({ userId }: { userId: number }) {
   const { data, isLoading } = trpc.superAdmin.getDigestSendLog.useQuery({ userId });
+  const exportQuery = trpc.superAdmin.exportDigestSendLog.useQuery(
+    { userId },
+    { enabled: false }
+  );
+
+  const handleExportCsv = async () => {
+    const result = await exportQuery.refetch();
+    if (!result.data) return;
+    const { csv, filename } = result.data;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   if (isLoading) {
     return (
@@ -171,9 +217,21 @@ function DigestSendHistoryPanel({ userId }: { userId: number }) {
 
   return (
     <div className="px-5 py-3 bg-slate-950/60 border-t border-slate-800">
-      <p className="text-xs text-slate-500 mb-2 flex items-center gap-1">
-        <History className="w-3 h-3" /> Last {data.length} send attempt{data.length !== 1 ? "s" : ""}
-      </p>
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-xs text-slate-500 flex items-center gap-1">
+          <History className="w-3 h-3" /> Last {data.length} send attempt{data.length !== 1 ? "s" : ""}
+        </p>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 px-2 text-xs text-slate-400 hover:text-white hover:bg-slate-800"
+          onClick={(e) => { e.stopPropagation(); handleExportCsv(); }}
+          disabled={exportQuery.isFetching}
+        >
+          <Download className="w-3 h-3 mr-1" />
+          {exportQuery.isFetching ? 'Exporting…' : 'Export CSV'}
+        </Button>
+      </div>
       <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
         {data.map((row) => (
           <div key={row.id} className="flex items-start gap-2 text-xs">
@@ -238,11 +296,14 @@ export default function UserManagement() {
   return (
     <SuperAdminLayout>
       <div className="p-8">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-white">User Management</h1>
-          <p className="text-slate-400 text-sm mt-1">
-            {data?.total ?? 0} users across all tenants
-          </p>
+        <div className="mb-8 flex items-start justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-white">User Management</h1>
+            <p className="text-slate-400 text-sm mt-1">
+              {data?.total ?? 0} users across all tenants
+            </p>
+          </div>
+          <RetryFailedDigestsButton />
         </div>
 
         {/* Filters */}

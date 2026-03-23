@@ -9,7 +9,7 @@ import { useLocation } from "wouter";
 import { formatDistanceToNow } from "date-fns";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-  LineChart, Line, Area, AreaChart,
+  LineChart, Line, Area, AreaChart, ReferenceLine,
 } from "recharts";
 
 function StatCard({
@@ -448,10 +448,10 @@ export default function SuperAdminDashboard() {
                       ))}
                     </div>
                     {/* Sparkline */}
-                    {searchTrend && searchTrend.length > 0 && (
+                    {searchTrend && searchTrend.days && searchTrend.days.length > 0 && (
                       <div style={{ height: 52 }}>
                         <ResponsiveContainer width="100%" height="100%">
-                          <AreaChart data={searchTrend} margin={{ top: 2, right: 0, left: 0, bottom: 0 }} onClick={handleSparklineClick} style={{ cursor: 'pointer' }}>
+                          <AreaChart data={searchTrend.days} margin={{ top: 2, right: 0, left: 0, bottom: 0 }} onClick={handleSparklineClick} style={{ cursor: 'pointer' }}>
                             <defs>
                               <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
                                 <stop offset="5%" stopColor="#f87171" stopOpacity={0.35} />
@@ -480,9 +480,22 @@ export default function SuperAdminDashboard() {
                               dot={false}
                               activeDot={{ r: 4, strokeWidth: 2, stroke: '#fff', fill: '#f87171', style: { cursor: 'pointer' } }}
                             />
+                            {/* Alert threshold reference line */}
+                            <ReferenceLine
+                              y={searchTrend.alertThresholdPercent}
+                              stroke="#f59e0b"
+                              strokeDasharray="3 3"
+                              strokeWidth={1.5}
+                              label={{
+                                value: `${searchTrend.alertThresholdPercent}%`,
+                                position: 'insideTopRight',
+                                fill: '#f59e0b',
+                                fontSize: 9,
+                              }}
+                            />
                           </AreaChart>
                         </ResponsiveContainer>
-                        <p className="text-[10px] text-slate-500 text-right mt-0.5">{trendDays}-day trend · click a point to drill down</p>
+                        <p className="text-[10px] text-slate-500 text-right mt-0.5">{trendDays}-day trend · click a point to drill down · amber line = {searchTrend.alertThresholdPercent}% threshold</p>
                       </div>
                     )}
                   </CardContent>
