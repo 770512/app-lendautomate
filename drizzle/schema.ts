@@ -5263,6 +5263,9 @@ export const posCases = mysqlTable("pos_cases", {
   netRecovery: decimal("netRecovery", { precision: 15, scale: 2 }),
   outcome: varchar("outcome", { length: 30 }), // sold | redeemed | dismissed | in_progress
   notes: text("notes"),
+  assignedTo: int("assignedTo").references(() => users.id),
+  stageEnteredAt: bigint("stageEnteredAt", { mode: "number" }), // epoch ms when current stage was entered
+  slaConfigJson: text("slaConfigJson"), // JSON: per-stage SLA day overrides
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -5270,6 +5273,7 @@ export const posCases = mysqlTable("pos_cases", {
   index("idx_pos_tenantId").on(t.tenantId),
   index("idx_pos_loanId").on(t.loanId),
   index("idx_pos_stage").on(t.stage),
+  index("idx_pos_assignedTo").on(t.assignedTo),
 ]);
 export type PosCase = typeof posCases.$inferSelect;
 export type InsertPosCase = typeof posCases.$inferInsert;
@@ -5419,3 +5423,43 @@ export const posAuditLog = mysqlTable("pos_audit_log", {
   idxTenantCase:  index("idx_pal_tenantCase").on(t.tenantId, t.caseId),
   idxOccurredAt:  index("idx_pal_occurredAt").on(t.occurredAt),
 }));
+
+// ─── Tranche Capital Calls (Feature K) ────────────────────────────────────────
+export const trancheCapitalCalls = mysqlTable("tranche_capital_calls", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  trancheId: int("trancheId").notNull().references(() => loanTranches.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  referenceCode: varchar("referenceCode", { length: 50 }).notNull().unique(),
+  amountCalled: decimal("amountCalled", { precision: 15, scale: 2 }).notNull(),
+  status: varchar("status", { length: 30 }).notNull().default("pending"),
+  dueDate: date("dueDate").notNull(),
+  issuedBy: int("issuedBy").references(() => users.id),
+  issuedAt: bigint("issuedAt", { mode: "number" }).notNull(),
+  totalCommitted: decimal("totalCommitted", { precision: 15, scale: 2 }).default("0.00"),
+  shortfallRemaining: decimal("shortfallRemaining", { precision: 15, scale: 2 }),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_tcc_tenantId").on(t.tenantId),
+  index("idx_tcc_trancheId").on(t.trancheId),
+  index("idx_tcc_status").on(t.status),
+]);
+export type TrancheCapitalCall = typeof trancheCapitalCalls.$inferSelect;
+
+export const trancheCapitalCallResponses = mysqlTable("tranche_capital_call_responses", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  capitalCallId: int("capitalCallId").notNull().references(() => trancheCapitalCalls.id),
+  investorId: int("investorId").notNull().references(() => trancheInvestors.id),
+  decision: varchar("decision", { length: 20 }).notNull(),
+  amountCommitted: decimal("amountCommitted", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  respondedAt: bigint("respondedAt", { mode: "number" }),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_tccr_capitalCallId").on(t.capitalCallId),
+  index("idx_tccr_investorId").on(t.investorId),
+]);
+export type TrancheCapitalCallResponse = typeof trancheCapitalCallResponses.$inferSelect;

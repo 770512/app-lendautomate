@@ -9,8 +9,13 @@ import {
   collectionActivities,
   loans,
   users,
+  posCases,
 } from "../../drizzle/schema";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
+import {
+  buildActivityFeed,
+  type RawCollectionsEvent,
+} from "../services/collectionsActivityService";
 import {
   runEscalationDryRun,
   buildDryRunReport,
@@ -559,10 +564,135 @@ const escalationRouter = router({
     }),
 });
 
+// ─── Activity Feed Router ─────────────────────────────────────────────────────
+const activityRouter = router({
+  getRecent: protectedProcedure
+    .input(z.object({ limit: z.number().min(1).max(100).default(20) }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // 1. Stage changes from collection_activities
+      const stageChanges = await db
+        .select({
+          id: collectionActivities.id,
+          caseId: collectionActivities.caseId,
+          activityType: collectionActivities.activityType,
+          description: collectionActivities.description,
+          createdAt: collectionActivities.createdAt,
+          loanId: collectionCases.loanId,
+        })
+        .from(collectionActivities)
+        .innerJoin(collectionCases, eq(collectionActivities.caseId, collectionCases.id))
+        .where(
+          and(
+            eq(collectionActivities.tenantId, tenantId),
+            eq(collectionActivities.activityType, "stage_change")
+          )
+        )
+        .orderBy(desc(collectionActivities.createdAt))
+        .limit(input.limit);
+
+      // 2. PTPs (created, broken, kept)
+      const ptps = await db
+        .select()
+        .from(promiseToPay)
+        .where(eq(promiseToPay.tenantId, tenantId))
+        .orderBy(desc(promiseToPay.updatedAt))
+        .limit(input.limit);
+
+      // 3. POS escalations
+      const posEscalations = await db
+        .select({
+          id: posCases.id,
+          loanId: posCases.loanId,
+          createdAt: posCases.createdAt,
+        })
+        .from(posCases)
+        .where(eq(posCases.tenantId, tenantId))
+        .orderBy(desc(posCases.createdAt))
+        .limit(input.limit);
+
+      // 4. Fetch loan info for all involved loanIds
+      const allLoanIds = [
+        ...stageChanges.map(r => r.loanId),
+        ...ptps.map(r => r.loanId),
+        ...posEscalations.map(r => r.loanId),
+      ].filter((v, i, a) => v != null && a.indexOf(v) === i) as number[];
+
+      const loanRows = allLoanIds.length > 0
+        ? await db
+            .select({ id: loans.id, loanNumber: loans.loanNumber, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName })
+            .from(loans)
+            .where(and(eq(loans.tenantId, tenantId), inArray(loans.id, allLoanIds)))
+        : [];
+
+      const loanMap = new Map(loanRows.map(l => [l.id, l]));
+
+      // 5. Build raw events
+      const rawEvents: RawCollectionsEvent[] = [];
+
+      for (const sc of stageChanges) {
+        const loan = loanMap.get(sc.loanId);
+        rawEvents.push({
+          id: sc.id,
+          caseId: sc.caseId,
+          eventType: "stage_change",
+          loanNumber: loan?.loanNumber ?? `LN-${sc.loanId}`,
+          borrowerName: loan ? `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() : "",
+          fromStage: null,
+          toStage: null,
+          ptpAmount: null,
+          occurredAt: new Date(sc.createdAt),
+          metadata: null,
+        });
+      }
+
+      for (const ptp of ptps) {
+        const loan = loanMap.get(ptp.loanId);
+        let eventType = "ptp_created";
+        if (ptp.status === "broken") eventType = "ptp_broken";
+        else if (ptp.status === "kept") eventType = "ptp_kept";
+        rawEvents.push({
+          id: ptp.id + 100000,
+          caseId: ptp.caseId,
+          eventType,
+          loanNumber: loan?.loanNumber ?? `LN-${ptp.loanId}`,
+          borrowerName: loan ? `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() : "",
+          fromStage: null,
+          toStage: null,
+          ptpAmount: Number(ptp.promisedAmount),
+          occurredAt: new Date(ptp.updatedAt),
+          metadata: null,
+        });
+      }
+
+      for (const pos of posEscalations) {
+        const loan = loanMap.get(pos.loanId);
+        rawEvents.push({
+          id: pos.id + 200000,
+          caseId: 0,
+          eventType: "pos_escalation",
+          loanNumber: loan?.loanNumber ?? `LN-${pos.loanId}`,
+          borrowerName: loan ? `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() : "",
+          fromStage: null,
+          toStage: null,
+          ptpAmount: null,
+          occurredAt: new Date(pos.createdAt),
+          metadata: null,
+        });
+      }
+
+      return buildActivityFeed(rawEvents, input.limit);
+    }),
+});
+
 // ─── Root collections router ──────────────────────────────────────────────────
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
   ptp: ptpRouter,
   escalation: escalationRouter,
+  activity: activityRouter,
 });

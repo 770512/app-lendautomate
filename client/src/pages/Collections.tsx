@@ -25,6 +25,7 @@ import {
   AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
   TrendingDown, Users, Calendar, Eye, ShieldAlert,
+  Activity, ArrowRight, RefreshCw,
 } from "lucide-react"
 import { Switch } from '@/components/ui/switch';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -575,6 +576,11 @@ export default function Collections() {
   const [, startTransition] = useTransition();
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
+  const { data: activityFeed = [], refetch: refetchFeed, isFetching: feedFetching } =
+    trpc.collections.activity.getRecent.useQuery({ limit: 20 }, {
+      refetchInterval: 30_000,
+      staleTime: 20_000,
+    });
   const { data: cases = [], isLoading } = trpc.collections.cases.list.useQuery(
     statusFilter !== "all" ? { status: statusFilter as never } : undefined
   );
@@ -819,6 +825,57 @@ export default function Collections() {
           </CardContent>
         </Card>
       )}
+
+      {/* Activity Feed Widget */}
+      <Card className="border-slate-200">
+        <CardHeader className="pb-2 pt-4 flex flex-row items-center justify-between">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Activity className="w-4 h-4 text-blue-600" />
+            Live Portfolio Activity
+            <span className="text-xs font-normal text-muted-foreground">(last 20 events)</span>
+          </CardTitle>
+          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => refetchFeed()} disabled={feedFetching}>
+            <RefreshCw className={`w-3.5 h-3.5 ${feedFetching ? 'animate-spin' : ''}`} />
+          </Button>
+        </CardHeader>
+        <CardContent className="pb-4">
+          {activityFeed.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">No recent activity across the portfolio.</p>
+          ) : (
+            <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+              {activityFeed.map((item) => {
+                const eventColors: Record<string, string> = {
+                  stage_change: "text-blue-600 bg-blue-50",
+                  ptp_created: "text-purple-600 bg-purple-50",
+                  ptp_broken: "text-red-600 bg-red-50",
+                  ptp_kept: "text-green-600 bg-green-50",
+                  pos_escalation: "text-orange-600 bg-orange-50",
+                  unknown: "text-gray-500 bg-gray-50",
+                };
+                const colorClass = eventColors[item.eventType] ?? eventColors.unknown;
+                return (
+                  <div key={item.id} className="flex items-start gap-2.5 py-1.5 border-b last:border-0">
+                    <span className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs ${colorClass}`}>
+                      {item.eventType === 'stage_change' && <ArrowRight className="w-3 h-3" />}
+                      {item.eventType === 'ptp_created' && <Calendar className="w-3 h-3" />}
+                      {item.eventType === 'ptp_broken' && <XCircle className="w-3 h-3" />}
+                      {item.eventType === 'ptp_kept' && <CheckCircle2 className="w-3 h-3" />}
+                      {item.eventType === 'pos_escalation' && <ShieldAlert className="w-3 h-3" />}
+                      {item.eventType === 'unknown' && <Activity className="w-3 h-3" />}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs leading-snug">{item.label}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {new Date(item.occurredAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Main Tabs */}
       <Tabs defaultValue="cases">

@@ -20,6 +20,7 @@ import {
   Gavel, Plus, ChevronRight, AlertTriangle, CheckCircle2,
   Clock, ArrowRight, DollarSign, Scale, FileText, Building2,
   RefreshCw, ExternalLink, History, MessageSquare, Send, Download,
+  UserCheck, Timer, ShieldAlert,
 } from "lucide-react";
 
 // ─── Stage Config ─────────────────────────────────────────────────────────────
@@ -419,12 +420,22 @@ function CaseDetailDialog({
   const [showMilestone, setShowMilestone] = useState(false);
   const [noteText, setNoteText] = useState("");
   const { data: auditLog, refetch: refetchAudit } = trpc.pos.listAuditLog.useQuery({ caseId: id });
+  const { data: slaStatus } = trpc.pos.getSlaStatus.useQuery({ caseId: id });
+  const { data: teamMembers } = trpc.pos.listTeamMembers.useQuery();
+  const [selectedAssignee, setSelectedAssignee] = useState("");
   const addNote = trpc.pos.addAuditNote.useMutation({
     onSuccess: () => { setNoteText(""); refetchAudit(); toast.success("Note added"); },
     onError: (e) => toast.error(e.message),
   });
   const regenerate = trpc.pos.regenerateDocument.useMutation({
     onSuccess: () => { toast.success("Document regenerated"); refetch(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const assignCase = trpc.pos.assignCase.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.isReassignment ? "Case reassigned" : "Case assigned");
+      refetch(); refetchAudit(); onUpdate();
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -499,6 +510,68 @@ function CaseDetailDialog({
               <p className="text-xs text-muted-foreground">Law Firm</p>
               <p className="font-medium text-sm">{data.lawFirm ?? data.assignedLawyerName ?? "—"}</p>
             </div>
+          </div>
+
+          {/* Assignment & SLA */}
+          <div className="border rounded-lg p-4 space-y-3">
+            <p className="text-sm font-semibold flex items-center gap-1.5">
+              <UserCheck className="w-4 h-4 text-indigo-600" />
+              Assignment & SLA
+              {slaStatus?.status === "overdue" && (
+                <Badge className="ml-2 bg-red-100 text-red-700 text-xs">
+                  <ShieldAlert className="w-3 h-3 mr-1" />
+                  Overdue by {slaStatus.daysOverdue}d
+                </Badge>
+              )}
+              {slaStatus?.status === "warning" && (
+                <Badge className="ml-2 bg-yellow-100 text-yellow-700 text-xs">
+                  <Timer className="w-3 h-3 mr-1" />
+                  {slaStatus.daysRemaining}d remaining
+                </Badge>
+              )}
+              {slaStatus?.status === "ok" && (
+                <Badge className="ml-2 bg-green-100 text-green-700 text-xs">
+                  On track
+                </Badge>
+              )}
+            </p>
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <p className="text-xs text-muted-foreground mb-1">Assigned to</p>
+                <Select
+                  value={selectedAssignee || (data.assignedTo ? String(data.assignedTo) : "")}
+                  onValueChange={setSelectedAssignee}
+                >
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue placeholder="Unassigned" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(teamMembers ?? []).map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.name ?? m.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                size="sm"
+                className="mt-5"
+                disabled={!selectedAssignee || assignCase.isPending}
+                onClick={() => {
+                  if (selectedAssignee) {
+                    assignCase.mutate({ caseId: data.id, assigneeId: parseInt(selectedAssignee) });
+                  }
+                }}
+              >
+                {assignCase.isPending ? "Saving…" : "Assign"}
+              </Button>
+            </div>
+            {slaStatus && (
+              <p className="text-xs text-muted-foreground">
+                Stage SLA: {slaStatus.slaLimitDays}d limit — {slaStatus.daysInStage}d elapsed
+              </p>
+            )}
           </div>
 
           {/* Auto-Generated Documents */}

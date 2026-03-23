@@ -4219,3 +4219,34 @@
 - [ ] F7.3: Tranche structure step in Deal Create wizard
 - [ ] F7.4: Tranche management tab on Loan Detail
 - [ ] F7.5: Investor portal tranche data isolation
+
+## Tier 5 Sprint — POS Assignment, Capital Calls, Activity Feed
+
+### Feature J: POS Case Assignment & SLA Tracking
+- [x] FJ.1: Add assignedTo column to pos_cases table (DB migration + schema)
+- [x] FJ.2: posAssignmentSlaService — pure business logic (assign, SLA detection, overdue badge)
+- [x] FJ.3: pos.assignCase tRPC procedure (admin-only)
+- [x] FJ.4: pos.getSlaSummary tRPC procedure (overdue count, per-stage breakdown)
+- [x] FJ.5: Case Detail dialog — Assign To dropdown for admin users
+- [x] FJ.6: Overdue SLA badge on POS case rows (configurable threshold, default 14 days)
+- [x] FJ.7: 25 TDD tests — all GREEN (tier5-fj-pos-assignment-sla.test.ts)
+
+### Feature K: Tranche Capital Call Automation
+- [x] FK.1: tranche_capital_calls + tranche_capital_call_responses tables (DB migration + schema)
+- [x] FK.2: capitalCallService — pure business logic (trigger detection, notice generation, response tracking)
+- [x] FK.3: tranches.detectCapitalCallOpportunities tRPC procedure
+- [x] FK.4: tranches.createCapitalCall tRPC procedure (issues notice, notifies investors)
+- [x] FK.5: tranches.listCapitalCalls tRPC procedure
+- [x] FK.6: tranches.getCapitalCallResponses tRPC procedure
+- [x] FK.7: tranches.recordCapitalCallResponse tRPC procedure (accepted/declined/partial)
+- [x] FK.8: Tranches.tsx — Capital Calls section (issue call dialog, response tracking, status badges)
+- [x] FK.9: 24 TDD tests — all GREEN (tier5-fk-capital-calls.test.ts)
+
+### Feature L: Collections Activity Feed
+- [x] FL.1: collectionsActivityService — pure business logic (classifyEventType, formatActivityLabel, buildActivityFeed)
+- [x] FL.2: collections.activity.getRecent tRPC procedure (aggregates stage changes, PTPs, POS escalations)
+- [x] FL.3: Collections.tsx — Live Portfolio Activity widget (last 20 events, color-coded icons, 30s auto-refresh)
+- [x] FL.4: 28 TDD tests — all GREEN (tier5-fl-activity-feed.test.ts)
+
+### Regression
+- [x] Full regression: 549/549 tests GREEN across 19 test files

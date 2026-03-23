@@ -10,6 +10,8 @@ import {
   loanTranches,
   trancheInvestors,
   tranchePayments,
+  trancheCapitalCalls,
+  trancheCapitalCallResponses,
   loans,
 } from "../../drizzle/schema";
 import {
@@ -27,6 +29,11 @@ import {
   type InvestorPaymentShare,
 } from "../services/trancheNotificationService";
 import { sendEmail } from "../_core/email";
+import {
+  detectCapitalCallTrigger,
+  computeCapitalCallSummary,
+  validateCapitalCallResponse,
+} from "../services/capitalCallService";
 
 const PAYMENT_TYPE_VALUES = ["interest_only", "amortizing", "bullet"] as const;
 
@@ -294,7 +301,7 @@ export const tranchesRouter = router({
         const investorRows = await db
           .select()
           .from(trancheInvestors)
-          .where(and(eq(trancheInvestors.loanId, input.loanId), eq(trancheInvestors.tenantId, tenantId)));
+          .where(eq(trancheInvestors.tenantId, tenantId));
 
         // Fetch loan details for loan number
         const [loanRow] = await db.select().from(loans).where(eq(loans.id, input.loanId));
@@ -308,11 +315,11 @@ export const tranchesRouter = router({
           if (!dist || dist.amount === 0) continue;
 
           const investors = investorRows.filter(inv => inv.trancheId === tranche.id);
-          const totalFunded = investors.reduce((s, inv) => s + parseFloat(String(inv.fundedAmount ?? "0")), 0);
+          const totalFunded = investors.reduce((s, inv) => s + parseFloat(String(inv.allocationAmount ?? "0")), 0);
 
           for (const inv of investors) {
             if (!inv.investorEmail) continue;
-            const funded = parseFloat(String(inv.fundedAmount ?? "0"));
+            const funded = parseFloat(String(inv.allocationAmount ?? "0"));
             const ratio = totalFunded > 0 ? funded / totalFunded : 0;
             shares.push({
               investorId: inv.investorId ?? inv.id,
@@ -327,7 +334,7 @@ export const tranchesRouter = router({
               interestShare: dist.amount * ratio,
               totalShare: dist.amount * ratio,
               paymentDate: input.paymentDate,
-              tenantName: ctx.user.tenantName ?? "Your Lender",
+              tenantName: (ctx.user as any).tenantName ?? "Your Lender",
             });
           }
         }
@@ -344,6 +351,145 @@ export const tranchesRouter = router({
       }
 
       return { ids: insertedIds, waterfall };
+    }),
+
+  // ── Capital Calls: detect under-funded tranches ──────────────────────────
+  detectCapitalCalls: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive().optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const conditions: any[] = [eq(loanTranches.tenantId, tenantId)];
+      if (input.loanId) conditions.push(eq(loanTranches.loanId, input.loanId));
+      const tranches = await db.select().from(loanTranches).where(and(...conditions));
+      // Fetch funded amounts from tranche_investors for each tranche
+      const investorRows = tranches.length > 0
+        ? await db.select().from(trancheInvestors).where(eq(trancheInvestors.tenantId, tenantId))
+        : [];
+      return tranches
+        .map(t => {
+          const investors = investorRows.filter(i => i.trancheId === t.id);
+          const funded = investors.reduce((s, i) => s + Number(i.allocationAmount ?? 0), 0);
+          const committed = Number(t.principalAmount);
+          return {
+            tranche: t,
+            funded,
+            committed,
+            trigger: detectCapitalCallTrigger({
+              trancheId: t.id, loanId: t.loanId, tenantId,
+              committedAmount: committed,
+              fundedAmount: funded,
+              investorCount: investors.length,
+            }),
+          };
+        })
+        .filter(r => r.trigger.shouldTrigger)
+        .map(r => ({
+          trancheId: r.tranche.id, loanId: r.tranche.loanId,
+          trancheName: r.tranche.trancheLabel,
+          shortfall: r.trigger.shortfall,
+          committed: r.committed,
+          funded: r.funded,
+        }));
+    }),
+
+  // ── Capital Calls: list for a tranche / loan ──────────────────────────────
+  listCapitalCalls: protectedProcedure
+    .input(z.object({
+      trancheId: z.number().int().positive().optional(),
+      loanId: z.number().int().positive().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const conditions: any[] = [eq(trancheCapitalCalls.tenantId, tenantId)];
+      if (input.trancheId) conditions.push(eq(trancheCapitalCalls.trancheId, input.trancheId));
+      if (input.loanId) conditions.push(eq(trancheCapitalCalls.loanId, input.loanId));
+      return db.select().from(trancheCapitalCalls).where(and(...conditions)).orderBy(desc(trancheCapitalCalls.issuedAt));
+    }),
+
+  // ── Capital Calls: create ─────────────────────────────────────────────────
+  createCapitalCall: protectedProcedure
+    .input(z.object({
+      trancheId: z.number().int().positive(),
+      loanId: z.number().int().positive(),
+      amountCalled: z.number().positive(),
+      dueDate: z.string(),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const ts = Date.now().toString(36).toUpperCase();
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const referenceCode = `CC-${input.trancheId}-${ts}-${rand}`;
+      const [result] = await db.insert(trancheCapitalCalls).values({
+        tenantId, trancheId: input.trancheId, loanId: input.loanId,
+        referenceCode, amountCalled: String(input.amountCalled),
+        status: "pending", dueDate: input.dueDate,
+        issuedBy: ctx.user.id, issuedAt: Date.now(),
+        notes: input.notes ?? null,
+      });
+      return { id: (result as any).insertId, referenceCode };
+    }),
+
+  // ── Capital Calls: get responses ──────────────────────────────────────────
+  getCapitalCallResponses: protectedProcedure
+    .input(z.object({ capitalCallId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      return db.select().from(trancheCapitalCallResponses)
+        .where(and(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId), eq(trancheCapitalCallResponses.tenantId, tenantId)))
+        .orderBy(asc(trancheCapitalCallResponses.createdAt));
+    }),
+
+  // ── Capital Calls: record investor response ───────────────────────────────
+  recordCapitalCallResponse: protectedProcedure
+    .input(z.object({
+      capitalCallId: z.number().int().positive(),
+      investorId: z.number().int().positive(),
+      decision: z.enum(["accepted", "declined", "partial"]),
+      amountCommitted: z.number().min(0),
+      notes: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [callRow] = await db.select().from(trancheCapitalCalls)
+        .where(and(eq(trancheCapitalCalls.id, input.capitalCallId), eq(trancheCapitalCalls.tenantId, tenantId)));
+      if (!callRow) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
+      const validation = validateCapitalCallResponse({
+        decision: input.decision, amountCommitted: input.amountCommitted,
+        calledAmount: Number(callRow.amountCalled),
+      });
+      if (!validation.valid) throw new TRPCError({ code: "BAD_REQUEST", message: validation.errors.join("; ") });
+      const existing = await db.select().from(trancheCapitalCallResponses)
+        .where(and(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId), eq(trancheCapitalCallResponses.investorId, input.investorId)));
+      if (existing.length > 0) {
+        await db.update(trancheCapitalCallResponses)
+          .set({ decision: input.decision, amountCommitted: String(input.amountCommitted), respondedAt: Date.now(), notes: input.notes ?? null })
+          .where(eq(trancheCapitalCallResponses.id, existing[0]!.id));
+      } else {
+        await db.insert(trancheCapitalCallResponses).values({
+          tenantId, capitalCallId: input.capitalCallId, investorId: input.investorId,
+          decision: input.decision, amountCommitted: String(input.amountCommitted),
+          respondedAt: Date.now(), notes: input.notes ?? null,
+        });
+      }
+      const allResponses = await db.select().from(trancheCapitalCallResponses)
+        .where(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId));
+      const summary = computeCapitalCallSummary(Number(callRow.amountCalled),
+        allResponses.map(r => ({ investorId: r.investorId, decision: r.decision as any, amountCommitted: Number(r.amountCommitted) })));
+      await db.update(trancheCapitalCalls)
+        .set({ status: summary.status === "unfunded" ? "pending" : summary.status, totalCommitted: String(summary.totalCommitted), shortfallRemaining: String(summary.shortfallRemaining) })
+        .where(eq(trancheCapitalCalls.id, input.capitalCallId));
+      return { success: true, summary };
     }),
 
   // ── List payment history for a loan ───────────────────────────────────────

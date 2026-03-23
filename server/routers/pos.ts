@@ -24,6 +24,13 @@ import {
   type PosStage,
 } from "../services/posService";
 import {
+  validateAssignment,
+  computeSlaStatus,
+  sortCasesByOverdueSeverity,
+  getSlaConfig,
+  type OverdueCaseSummary,
+} from "../services/posAssignmentSlaService";
+import {
   getDocTypesForStage,
   buildPosMergeContext,
   buildPosFileKey,
@@ -669,4 +676,116 @@ export const posRouter = router({
       const filename = buildCsvFilename(input.caseId);
       return { csv, filename };
     }),
+
+  // ── Assign a case to a team member ────────────────────────────────────────
+  assignCase: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int().positive(),
+      assigneeId: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [posCase] = await db
+        .select()
+        .from(posCases)
+        .where(and(eq(posCases.id, input.caseId), eq(posCases.tenantId, tenantId)));
+      if (!posCase) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const validation = validateAssignment({
+        caseId: input.caseId,
+        assigneeId: input.assigneeId,
+        tenantId,
+        currentAssigneeId: posCase.assignedTo ?? undefined,
+      });
+      if (!validation.valid) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: validation.errors.join(", ") });
+      }
+
+      await db.update(posCases)
+        .set({ assignedTo: input.assigneeId, updatedAt: new Date() })
+        .where(eq(posCases.id, input.caseId));
+
+      // Write audit entry
+      const now = Date.now();
+      const action = validation.isReassignment ? "reassigned" : "assigned";
+      await db.insert(posAuditLog).values({
+        tenantId,
+        caseId: input.caseId,
+        action,
+        fromStage: null,
+        toStage: null,
+        actorId: ctx.user.id,
+        actorName: ctx.user.name ?? null,
+        actorRole: (ctx.user.role as string) ?? "admin",
+        documentGenerated: null,
+        documentUrl: null,
+        notes: `Case ${action} to user ID ${input.assigneeId}`,
+        occurredAt: now,
+        createdAt: now,
+      });
+
+      return { success: true, isReassignment: validation.isReassignment };
+    }),
+
+  // ── Get SLA status for a case ─────────────────────────────────────────────
+  getSlaStatus: protectedProcedure
+    .input(z.object({ caseId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      const [posCase] = await db
+        .select()
+        .from(posCases)
+        .where(and(eq(posCases.id, input.caseId), eq(posCases.tenantId, tenantId)));
+      if (!posCase) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const overrides = posCase.slaConfigJson ? JSON.parse(posCase.slaConfigJson) : {};
+      const slaConfig = getSlaConfig(overrides);
+      const stageEnteredAt = posCase.stageEnteredAt ?? (posCase.createdAt?.getTime() ?? Date.now());
+      const status = computeSlaStatus({ stage: posCase.stage, stageEnteredAt, slaConfig });
+      return { ...status, stage: posCase.stage, assignedTo: posCase.assignedTo };
+    }),
+
+  // ── List overdue cases (sorted by severity) ───────────────────────────────
+  listOverdueCases: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+    const cases = await db
+      .select()
+      .from(posCases)
+      .where(eq(posCases.tenantId, tenantId));
+
+    const overdue: OverdueCaseSummary[] = [];
+    for (const c of cases) {
+      const overrides = c.slaConfigJson ? JSON.parse(c.slaConfigJson) : {};
+      const slaConfig = getSlaConfig(overrides);
+      const stageEnteredAt = c.stageEnteredAt ?? (c.createdAt?.getTime() ?? Date.now());
+      const status = computeSlaStatus({ stage: c.stage, stageEnteredAt, slaConfig });
+      if (status.status === "overdue") {
+        overdue.push({ id: c.id, daysOverdue: status.daysOverdue });
+      }
+    }
+
+    return sortCasesByOverdueSeverity(overdue);
+  }),
+
+  // ── List team members for assignment dropdown ─────────────────────────────
+  listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { users } = await import("../../drizzle/schema");
+    const members = await db
+      .select({ id: users.id, name: users.name, email: users.email, role: users.role })
+      .from(users)
+      .where(eq(users.tenantId, tenantId));
+    return members;
+  }),
 });
