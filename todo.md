@@ -4287,10 +4287,16 @@
 
 ## Tier 5 Phase 3 Follow-up Improvements
 - [ ] Feature S: Investor capital call response confirmation email (TDD service + wire into respondToTrancheCapitalCall)
-- [ ] Feature T: SLA threshold configuration UI (per-tenant DB column, tRPC get/update, Super Admin settings panel)
+- [x] Feature T: SLA threshold configuration UI (per-tenant DB column, tRPC get/update, Super Admin settings panel)
 - [ ] Feature U: Collections activity feed event-type filter chips (stage_change / ptp / pos_escalation)
 
 ## Tier 5 Phase 3 Follow-up Improvements
 - [ ] Feature S: Investor capital call response confirmation email
-- [ ] Feature T: SLA threshold configuration UI (per-tenant, Super Admin settings)
+- [x] Feature T: SLA threshold configuration UI (per-tenant, Super Admin settings)
 - [ ] Feature U: Collections activity feed event-type filter chips
+
+## Tier 5 Phase 4 Follow-up Improvements
+
+- [x] Feature T: SLA threshold configuration UI — persist per-stage limits to tenant_settings, use in cron
+- [x] Feature U: Activity feed filter chips — Stage Changes / PTPs / Escalations filter on Collections widget
+- [x] Feature V: Capital call in-app notification — notifyOwner when investor submits a response

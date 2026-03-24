@@ -2057,6 +2057,22 @@ export const investorPortalRouter = router({
       } catch {
         // Email failure must not block the response submission
       }
+      // ── Notify the lending team (owner) of the investor response ──────────
+      try {
+        const [investorInfo] = await db.select({ name: investors.name })
+          .from(investors).where(eq(investors.id, session.investorId));
+        const investorLabel = investorInfo?.name ?? `Investor #${session.investorId}`;
+        const decisionLabel = input.decision === 'accepted' ? 'Accepted' : input.decision === 'declined' ? 'Declined' : 'Partial';
+        const amountLine = input.decision !== 'declined'
+          ? ` (committed $${input.amountCommitted.toLocaleString()})`
+          : '';
+        void notifyOwner({
+          title: `Capital Call Response — ${decisionLabel}`,
+          content: `${investorLabel} has responded to capital call ${call.referenceCode}: ${decisionLabel}${amountLine}.${input.notes ? ` Notes: ${input.notes}` : ''}`,
+        });
+      } catch {
+        // Owner notification failure must not block the response
+      }
       return { success: true };
     }),
 });

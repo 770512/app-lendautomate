@@ -8,7 +8,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { posCases, loans, users, tenants } from "../drizzle/schema";
+import { posCases, loans, users, tenants, tenantSettings } from "../drizzle/schema";
 import { eq, and, notInArray, isNotNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
@@ -60,6 +60,22 @@ async function runSlaEscalationCron(): Promise<void> {
           )
         );
 
+      // Load per-tenant SLA config overrides from tenant_settings.settings.posSlaConfig
+      let tenantSlaOverrides: Record<string, number> = {};
+      try {
+        const tsRows = await db
+          .select({ settings: tenantSettings.settings })
+          .from(tenantSettings)
+          .where(eq(tenantSettings.tenantId, tenant.id))
+          .limit(1);
+        const stored = (tsRows[0]?.settings as Record<string, unknown> | null)?.posSlaConfig;
+        if (stored && typeof stored === "object") {
+          tenantSlaOverrides = stored as Record<string, number>;
+        }
+      } catch {
+        // Non-fatal: fall back to defaults
+      }
+
       const mapped: RawPosCase[] = rawCases.map(r => ({
         id: r.id,
         stage: r.stage,
@@ -70,7 +86,13 @@ async function runSlaEscalationCron(): Promise<void> {
         assignedToName: null, // not joined — would need another join
       }));
 
-      const overdueCases = scanOverduePOSCases(mapped);
+      // Merge per-case slaConfigJson with tenant-level overrides (per-case takes precedence)
+      const mappedWithTenantConfig: RawPosCase[] = mapped.map(c => {
+        const perCase = c.slaConfigJson ? JSON.parse(c.slaConfigJson) : {};
+        const merged = { ...tenantSlaOverrides, ...perCase };
+        return { ...c, slaConfigJson: Object.keys(merged).length > 0 ? JSON.stringify(merged) : null };
+      });
+      const overdueCases = scanOverduePOSCases(mappedWithTenantConfig);
       const digest = buildSlaDigest(overdueCases, tenant.name ?? "Your Lender");
 
       console.log(formatDigestSummary(digest, tenant.id));

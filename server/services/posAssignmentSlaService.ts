@@ -12,7 +12,7 @@ const WARNING_THRESHOLD_DAYS = 3;
 const TERMINAL_STAGES = new Set(["sold", "redeemed", "dismissed"]);
 
 // ── Default SLA per stage (days) ──────────────────────────────────────────────
-const DEFAULT_SLA_CONFIG: Record<string, number> = {
+export const DEFAULT_SLA_CONFIG: Record<string, number> = {
   notice_of_default: 21,
   demand_letter: 14,
   legal_filing: 30,

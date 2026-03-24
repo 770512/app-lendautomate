@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
@@ -54,6 +54,14 @@ export default function PowerOfSalePage() {
 
   const { data: summary } = trpc.pos.summary.useQuery();
   const [showSlaPreview, setShowSlaPreview] = useState(false);
+  const [showSlaConfig, setShowSlaConfig] = useState(false);
+  const [slaConfigDraft, setSlaConfigDraft] = useState<Record<string, number>>({});
+  const { data: slaConfigData, refetch: refetchSlaConfig } = trpc.pos.getSlaConfig.useQuery();
+  const updateSlaConfigMut = trpc.pos.updateSlaConfig.useMutation({
+    onSuccess: () => { toast.success("SLA thresholds saved"); void refetchSlaConfig(); },
+    onError: (e) => toast.error(e.message),
+  });
+  useEffect(() => { if (slaConfigData) setSlaConfigDraft(slaConfigData); }, [slaConfigData]);
   const { data: slaPreview, isFetching: slaFetching, refetch: refetchSla } = trpc.pos.slaPreviewOverdue.useQuery(
     undefined,
     { enabled: showSlaPreview }
@@ -107,6 +115,51 @@ export default function PowerOfSalePage() {
           </Card>
         </div>
       )}
+
+      {/* SLA Threshold Configuration Panel */}
+      <div className="border rounded-lg overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3 bg-blue-50 border-b">
+          <div className="flex items-center gap-2">
+            <Timer className="w-4 h-4 text-blue-600" />
+            <span className="text-sm font-semibold text-blue-800">SLA Threshold Configuration</span>
+            <Badge className="bg-blue-100 text-blue-800 text-xs">Per-Tenant</Badge>
+          </div>
+          <Button size="sm" variant={showSlaConfig ? "default" : "outline"} className="h-7 text-xs" onClick={() => setShowSlaConfig(v => !v)}>
+            {showSlaConfig ? "Hide Settings" : "Configure Thresholds"}
+          </Button>
+        </div>
+        {showSlaConfig && (
+          <div className="p-4 space-y-4">
+            <p className="text-xs text-muted-foreground">Set the maximum number of days a case can remain in each stage before it is flagged as overdue in the nightly SLA digest. Changes apply to all cases in your tenant.</p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {Object.entries(slaConfigDraft).map(([stage, days]) => (
+                <div key={stage} className="space-y-1">
+                  <Label className="text-xs font-medium capitalize">{stage.replace(/_/g, " ")}</Label>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={days}
+                      onChange={e => setSlaConfigDraft(d => ({ ...d, [stage]: Math.max(1, Math.min(365, parseInt(e.target.value) || 1)) }))}
+                      className="h-8 text-sm w-20"
+                    />
+                    <span className="text-xs text-muted-foreground">days</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-center gap-2 pt-2">
+              <Button size="sm" onClick={() => updateSlaConfigMut.mutate(slaConfigDraft)} disabled={updateSlaConfigMut.isPending}>
+                {updateSlaConfigMut.isPending ? "Saving…" : "Save Thresholds"}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => { if (slaConfigData) setSlaConfigDraft(slaConfigData); }}>
+                Reset to Saved
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* SLA Digest Preview Panel */}
       <div className="border rounded-lg overflow-hidden">

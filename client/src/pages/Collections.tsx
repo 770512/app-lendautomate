@@ -584,6 +584,7 @@ export default function Collections() {
   }>>([]);
   const [feedFetching, setFeedFetching] = useState(false);
   const [sseStatus, setSseStatus] = useState<'connected' | 'reconnecting' | 'idle'>('idle');
+  const [activityFilter, setActivityFilter] = useState<string>('all');
   const sseRef = useRef<EventSource | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -891,11 +892,36 @@ export default function Collections() {
           </Button>
         </CardHeader>
         <CardContent className="pb-4">
-          {activityFeed.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-4">No recent activity across the portfolio.</p>
+          {/* Event-type filter chips */}
+          <div className="flex flex-wrap gap-1.5 mb-3">
+            {([
+              { key: 'all', label: 'All' },
+              { key: 'stage_change', label: 'Stage Changes' },
+              { key: 'ptp_created', label: 'PTPs Created' },
+              { key: 'ptp_broken', label: 'PTPs Broken' },
+              { key: 'ptp_kept', label: 'PTPs Kept' },
+              { key: 'pos_escalation', label: 'Escalations' },
+            ] as const).map(chip => (
+              <button
+                key={chip.key}
+                onClick={() => setActivityFilter(chip.key)}
+                className={`px-2.5 py-0.5 rounded-full text-xs font-medium border transition-colors ${
+                  activityFilter === chip.key
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-muted text-muted-foreground border-border hover:border-primary/50'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+          {activityFeed.filter(item => activityFilter === 'all' || item.eventType === activityFilter).length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-4">
+              {activityFilter === 'all' ? 'No recent activity across the portfolio.' : `No recent ${activityFilter.replace(/_/g, ' ')} events.`}
+            </p>
           ) : (
             <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
-              {activityFeed.map((item) => {
+              {activityFeed.filter(item => activityFilter === 'all' || item.eventType === activityFilter).map((item) => {
                 const eventColors: Record<string, string> = {
                   stage_change: "text-blue-600 bg-blue-50",
                   ptp_created: "text-purple-600 bg-purple-50",

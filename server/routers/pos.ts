@@ -15,6 +15,7 @@ import {
   loans,
   tenants,
   docTemplates,
+  tenantSettings,
 } from "../../drizzle/schema";
 import {
   validateStageTransition,
@@ -805,6 +806,47 @@ export const posRouter = router({
       previewNote: `This is a dry-run preview — ${digest.overdueCount} case(s) would appear in tonight’s SLA digest notification.`,
     };
   }),
+
+  // ── SLA config: get per-tenant stage thresholds ─────────────────────────────────
+  getSlaConfig: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { DEFAULT_SLA_CONFIG } = await import("../services/posAssignmentSlaService");
+    const rows = await db
+      .select({ settings: tenantSettings.settings })
+      .from(tenantSettings)
+      .where(eq(tenantSettings.tenantId, tenantId))
+      .limit(1);
+    const stored = (rows[0]?.settings as Record<string, unknown> | null)?.posSlaConfig as Record<string, number> | undefined;
+    return { ...DEFAULT_SLA_CONFIG, ...(stored ?? {}) };
+  }),
+
+  // ── SLA config: persist per-tenant stage thresholds ──────────────────────────────
+  updateSlaConfig: protectedProcedure
+    .input(z.record(z.string(), z.number().int().min(1).max(365)))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const existing = await db
+        .select({ id: tenantSettings.id, settings: tenantSettings.settings })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, tenantId))
+        .limit(1);
+      if (existing.length > 0) {
+        const current = (existing[0].settings as Record<string, unknown>) ?? {};
+        await db
+          .update(tenantSettings)
+          .set({ settings: { ...current, posSlaConfig: input } })
+          .where(eq(tenantSettings.id, existing[0].id));
+      } else {
+        await db
+          .insert(tenantSettings)
+          .values({ tenantId, settings: { posSlaConfig: input } });
+      }
+      return { success: true, config: input };
+    }),
 
   // ── List team members for assignment dropdown ─────────────────────────────────────
   listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
