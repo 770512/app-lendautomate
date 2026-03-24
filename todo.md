@@ -4300,3 +4300,9 @@
 - [x] Feature T: SLA threshold configuration UI — persist per-stage limits to tenant_settings, use in cron
 - [x] Feature U: Activity feed filter chips — Stage Changes / PTPs / Escalations filter on Collections widget
 - [x] Feature V: Capital call in-app notification — notifyOwner when investor submits a response
+
+## Tier 5 Phase 4 Follow-up Improvements
+
+- [ ] Feature W: Capital call status roll-up badge in Tranches UI
+- [x] Feature X: SLA breach email to assigned officer from nightly cron
+- [x] Feature Y: Activity feed event count badges on filter chips

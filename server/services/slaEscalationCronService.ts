@@ -135,7 +135,70 @@ export function buildSlaDigest(
   };
 }
 
-// ── formatDigestSummary ───────────────────────────────────────────────────────
+//// ── buildOfficerSlaEmail ─────────────────────────────────────────────────────
+
+export interface OfficerSlaEmailResult {
+  subject: string;
+  html: string;
+}
+
+/**
+ * Builds a personalised SLA breach email for a specific assigned officer,
+ * listing only the cases assigned to them.
+ */
+export function buildOfficerSlaEmail(
+  officerName: string,
+  cases: OverdueSlaCase[],
+  tenantName: string
+): OfficerSlaEmailResult {
+  const count = cases.length;
+  const subject = `Action Required: ${count} SLA breach${count !== 1 ? "es" : ""} in your POS cases — ${tenantName}`;
+
+  const rows = cases
+    .map(
+      c => `
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">${c.loanNumber}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">${c.borrowerName}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;">${c.stage.replace(/_/g, " ")}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;color:#b45309;font-weight:600;">${c.daysOverdue}d overdue</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #f0f0f0;color:#6b7280;">SLA: ${c.slaDays}d</td>
+        </tr>`
+    )
+    .join("");
+
+  const html = `
+    <div style="font-family:system-ui,sans-serif;max-width:640px;margin:0 auto;">
+      <div style="background:#1e3a5f;padding:24px 32px;border-radius:8px 8px 0 0;">
+        <h2 style="color:#fff;margin:0;font-size:20px;">SLA Breach Alert</h2>
+        <p style="color:#93c5fd;margin:4px 0 0;font-size:14px;">${tenantName}</p>
+      </div>
+      <div style="background:#fff;padding:24px 32px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;">
+        <p style="margin:0 0 16px;color:#374151;">Hi ${officerName},</p>
+        <p style="margin:0 0 20px;color:#374151;">
+          You have <strong>${count} POS case${count !== 1 ? "s" : ""}</strong> that ${count !== 1 ? "have" : "has"} exceeded the SLA threshold.
+          Please review and take action as soon as possible.
+        </p>
+        <table style="width:100%;border-collapse:collapse;font-size:14px;">
+          <thead>
+            <tr style="background:#f8fafc;">
+              <th style="padding:8px 12px;text-align:left;color:#6b7280;font-weight:600;">Loan #</th>
+              <th style="padding:8px 12px;text-align:left;color:#6b7280;font-weight:600;">Borrower</th>
+              <th style="padding:8px 12px;text-align:left;color:#6b7280;font-weight:600;">Stage</th>
+              <th style="padding:8px 12px;text-align:left;color:#6b7280;font-weight:600;">Overdue</th>
+              <th style="padding:8px 12px;text-align:left;color:#6b7280;font-weight:600;">Limit</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <p style="margin:24px 0 0;color:#9ca3af;font-size:12px;">This is an automated SLA escalation notification from ${tenantName}.</p>
+      </div>
+    </div>`;
+
+  return { subject, html };
+}
+
+// ── formatDigestSummary ─────────────────────────────────────────────────────
 
 /**
  * Returns a short one-line summary suitable for cron logs.

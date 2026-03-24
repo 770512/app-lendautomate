@@ -15,6 +15,7 @@ import { sendEmail } from "./_core/email";
 import {
   scanOverduePOSCases,
   buildSlaDigest,
+  buildOfficerSlaEmail,
   formatDigestSummary,
   type RawPosCase,
 } from "./services/slaEscalationCronService";
@@ -41,17 +42,23 @@ async function runSlaEscalationCron(): Promise<void> {
   for (const tenant of activeTenants) {
     try {
       // Load all non-terminal POS cases for this tenant with stageEnteredAt set
+      // alias users as officers to avoid name collision
+      const officerAlias = users;
       const rawCases = await db
         .select({
           id: posCases.id,
           stage: posCases.stage,
           stageEnteredAt: posCases.stageEnteredAt,
           slaConfigJson: posCases.slaConfigJson,
+          assignedToId: posCases.assignedTo,
           loanNumber: loans.loanNumber,
           borrowerName: loans.borrowerName,
+          officerName: officerAlias.name,
+          officerEmail: officerAlias.email,
         })
         .from(posCases)
         .leftJoin(loans, eq(posCases.loanId, loans.id))
+        .leftJoin(officerAlias, eq(posCases.assignedTo, officerAlias.id))
         .where(
           and(
             eq(posCases.tenantId, tenant.id),
@@ -76,14 +83,17 @@ async function runSlaEscalationCron(): Promise<void> {
         // Non-fatal: fall back to defaults
       }
 
-      const mapped: RawPosCase[] = rawCases.map(r => ({
+      const mapped: (RawPosCase & { assignedToId: number | null; officerName: string | null; officerEmail: string | null })[] = rawCases.map(r => ({
         id: r.id,
         stage: r.stage,
         stageEnteredAt: r.stageEnteredAt ?? null,
         slaConfigJson: r.slaConfigJson ?? null,
-        loanNumber: (r as any).loanNumber ?? null,
-        borrowerName: (r as any).borrowerName ?? null,
-        assignedToName: null, // not joined — would need another join
+        loanNumber: r.loanNumber ?? null,
+        borrowerName: r.borrowerName ?? null,
+        assignedToName: r.officerName ?? null,
+        assignedToId: r.assignedToId ?? null,
+        officerName: r.officerName ?? null,
+        officerEmail: r.officerEmail ?? null,
       }));
 
       // Merge per-case slaConfigJson with tenant-level overrides (per-case takes precedence)
@@ -107,7 +117,7 @@ async function runSlaEscalationCron(): Promise<void> {
         content: digest.notifyOwnerContent,
       });
 
-      // Email all admin users of this tenant
+      // Email all admin users of this tenant (full digest)
       try {
         const admins = await db
           .select({ email: users.email, name: users.name })
@@ -129,6 +139,35 @@ async function runSlaEscalationCron(): Promise<void> {
         }
       } catch (emailErr) {
         console.error(`[SlaEscalationCron] Failed to email admins for tenant ${tenant.id}:`, emailErr);
+      }
+
+      // Email each assigned officer their personalised breach list
+      try {
+        // Build a map: officerId → { name, email, cases[] }
+        const officerMap = new Map<number, { name: string; email: string; cases: typeof overdueCases }>();
+        for (const rawCase of mapped) {
+          if (!rawCase.assignedToId || !rawCase.officerEmail) continue;
+          const key = rawCase.assignedToId;
+          if (!officerMap.has(key)) {
+            officerMap.set(key, { name: rawCase.officerName ?? "Officer", email: rawCase.officerEmail, cases: [] });
+          }
+          // Find the matching overdue case (same id)
+          const overdueCase = overdueCases.find(oc => oc.id === rawCase.id);
+          if (overdueCase) officerMap.get(key)!.cases.push(overdueCase);
+        }
+
+        for (const [, officer] of officerMap) {
+          if (officer.cases.length === 0) continue;
+          const officerEmail = buildOfficerSlaEmail(officer.name, officer.cases, tenant.name ?? "Your Lender");
+          void sendEmail({
+            to: officer.email,
+            subject: officerEmail.subject,
+            html: officerEmail.html,
+          });
+          console.log(`[SlaEscalationCron] Sent officer SLA email to ${officer.email} (${officer.cases.length} case(s))`);
+        }
+      } catch (officerEmailErr) {
+        console.error(`[SlaEscalationCron] Failed to send officer emails for tenant ${tenant.id}:`, officerEmailErr);
       }
     } catch (err) {
       console.error(`[SlaEscalationCron] Error for tenant ${tenant.id}:`, err);

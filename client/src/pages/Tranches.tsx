@@ -32,10 +32,17 @@ const PRIORITY_COLORS: Record<number, string> = {
 };
 
 const CALL_STATUS_BADGE: Record<string, string> = {
-  pending: "bg-yellow-100 text-yellow-800",
-  partially_funded: "bg-blue-100 text-blue-800",
-  fully_funded: "bg-green-100 text-green-800",
-  cancelled: "bg-gray-100 text-gray-600",
+  pending: "bg-amber-100 text-amber-800 border border-amber-200",
+  partially_funded: "bg-blue-100 text-blue-800 border border-blue-200",
+  fully_funded: "bg-green-100 text-green-800 border border-green-200",
+  cancelled: "bg-gray-100 text-gray-600 border border-gray-200",
+};
+
+const CALL_STATUS_LABEL: Record<string, string> = {
+  pending: "Pending",
+  partially_funded: "Partially Funded",
+  fully_funded: "Fully Funded",
+  cancelled: "Cancelled",
 };
 
 export function TranchesPage({ loanId }: TranchesPageProps) {
@@ -302,8 +309,8 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
                         Due: {new Date(call.dueDate).toLocaleDateString()} · Issued: {new Date(call.issuedAt).toLocaleDateString()}
                       </div>
                     </div>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${CALL_STATUS_BADGE[call.status] ?? "bg-gray-100 text-gray-600"}`}>
-                      {call.status.replace("_", " ")}
+                    <span className={`text-xs px-2 py-1 rounded-full font-semibold ${CALL_STATUS_BADGE[call.status] ?? "bg-gray-100 text-gray-600 border border-gray-200"}`}>
+                      {CALL_STATUS_LABEL[call.status] ?? call.status.replace(/_/g, " ")}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-3 text-sm mb-3">
@@ -322,6 +329,28 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
                       </div>
                     </div>
                   </div>
+                  {/* ── Funding Progress Bar ──────────────────────────────── */}
+                  {(() => {
+                    const called = Number(call.amountCalled);
+                    const committed = Number(call.totalCommitted ?? 0);
+                    const pct = called > 0 ? Math.min(100, Math.round((committed / called) * 100)) : 0;
+                    return (
+                      <div className="mb-3">
+                        <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                          <span>Funding Progress</span>
+                          <span className={pct >= 100 ? "text-green-600 font-semibold" : pct > 0 ? "text-blue-600 font-semibold" : "text-amber-600 font-semibold"}>{pct}%</span>
+                        </div>
+                        <div className="w-full bg-gray-100 rounded-full h-2">
+                          <div
+                            className={`h-2 rounded-full transition-all duration-500 ${
+                              pct >= 100 ? "bg-green-500" : pct > 0 ? "bg-blue-500" : "bg-amber-400"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })()}
                   <Button
                     variant="outline"
                     size="sm"

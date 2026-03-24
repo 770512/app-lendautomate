@@ -892,29 +892,50 @@ export default function Collections() {
           </Button>
         </CardHeader>
         <CardContent className="pb-4">
-          {/* Event-type filter chips */}
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {([
-              { key: 'all', label: 'All' },
-              { key: 'stage_change', label: 'Stage Changes' },
-              { key: 'ptp_created', label: 'PTPs Created' },
-              { key: 'ptp_broken', label: 'PTPs Broken' },
-              { key: 'ptp_kept', label: 'PTPs Kept' },
-              { key: 'pos_escalation', label: 'Escalations' },
-            ] as const).map(chip => (
-              <button
-                key={chip.key}
-                onClick={() => setActivityFilter(chip.key)}
-                className={`px-2.5 py-0.5 rounded-full text-xs font-medium border transition-colors ${
-                  activityFilter === chip.key
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-muted text-muted-foreground border-border hover:border-primary/50'
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
+          {/* Event-type filter chips with count badges */}
+          {(() => {
+            const countMap: Record<string, number> = { all: activityFeed.length };
+            for (const item of activityFeed) {
+              countMap[item.eventType] = (countMap[item.eventType] ?? 0) + 1;
+            }
+            return (
+              <div className="flex flex-wrap gap-1.5 mb-3">
+                {([
+                  { key: 'all', label: 'All' },
+                  { key: 'stage_change', label: 'Stage Changes' },
+                  { key: 'ptp_created', label: 'PTPs Created' },
+                  { key: 'ptp_broken', label: 'PTPs Broken' },
+                  { key: 'ptp_kept', label: 'PTPs Kept' },
+                  { key: 'pos_escalation', label: 'Escalations' },
+                ] as const).map(chip => {
+                  const count = countMap[chip.key] ?? 0;
+                  const isActive = activityFilter === chip.key;
+                  return (
+                    <button
+                      key={chip.key}
+                      onClick={() => setActivityFilter(chip.key)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border transition-colors ${
+                        isActive
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-muted text-muted-foreground border-border hover:border-primary/50'
+                      }`}
+                    >
+                      {chip.label}
+                      {count > 0 && (
+                        <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-bold ${
+                          isActive
+                            ? 'bg-primary-foreground/20 text-primary-foreground'
+                            : 'bg-foreground/10 text-foreground/70'
+                        }`}>
+                          {count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
           {activityFeed.filter(item => activityFilter === 'all' || item.eventType === activityFilter).length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">
               {activityFilter === 'all' ? 'No recent activity across the portfolio.' : `No recent ${activityFilter.replace(/_/g, ' ')} events.`}
