@@ -4312,3 +4312,9 @@
 - [ ] Feature Z: Capital call email deep-link — add portal URL with call ID to investor notice and confirmation emails
 - [ ] Feature AA: SLA settings colour coding — colour-code each stage row by live breach count
 - [x] Feature AB: Activity feed CSV export — Export CSV button on Collections activity feed widget
+
+## Tier 5 Phase 6 Features
+
+- [x] Feature AC: Capital call bulk reminder — "Send Reminder" button re-sends notice email to non-responding investors; lastRemindedAt timestamp per investor row
+- [x] Feature AD: POS case notes — free-text notes panel in CaseDetailDialog for internal officer observations
+- [x] Feature AE: Collections dashboard KPI cards — summary stat cards (total active cases, outstanding balance, overdue PTP, escalated to POS)

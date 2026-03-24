@@ -12,10 +12,12 @@ import {
   posMilestones,
   posDocuments,
   posAuditLog,
+  posCaseNotes,
   loans,
   tenants,
   docTemplates,
   tenantSettings,
+  users,
 } from "../../drizzle/schema";
 import {
   validateStageTransition,
@@ -848,12 +850,83 @@ export const posRouter = router({
       return { success: true, config: input };
     }),
 
-  // ── List team members for assignment dropdown ─────────────────────────────────────
+  // ── POS Case Notes: list ─────────────────────────────────────────────────────
+  listNotes: protectedProcedure
+    .input(z.object({ caseId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      // Verify case belongs to tenant
+      const [posCase] = await db.select({ id: posCases.id })
+        .from(posCases)
+        .where(and(eq(posCases.id, input.caseId), eq(posCases.tenantId, tenantId)));
+      if (!posCase) throw new TRPCError({ code: "NOT_FOUND", message: "Case not found" });
+
+      const notes = await db
+        .select({
+          id: posCaseNotes.id,
+          content: posCaseNotes.content,
+          createdAt: posCaseNotes.createdAt,
+          createdBy: posCaseNotes.createdBy,
+          authorName: users.name,
+        })
+        .from(posCaseNotes)
+        .leftJoin(users, eq(posCaseNotes.createdBy, users.id))
+        .where(and(eq(posCaseNotes.caseId, input.caseId), eq(posCaseNotes.tenantId, tenantId)))
+        .orderBy(desc(posCaseNotes.createdAt));
+      return notes;
+    }),
+
+  // ── POS Case Notes: add ──────────────────────────────────────────────────────
+  addNote: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int().positive(),
+      content: z.string().min(1).max(2000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      // Verify case belongs to tenant
+      const [posCase] = await db.select({ id: posCases.id })
+        .from(posCases)
+        .where(and(eq(posCases.id, input.caseId), eq(posCases.tenantId, tenantId)));
+      if (!posCase) throw new TRPCError({ code: "NOT_FOUND", message: "Case not found" });
+
+      const [result] = await db.insert(posCaseNotes).values({
+        tenantId,
+        caseId: input.caseId,
+        content: input.content.trim(),
+        createdBy: ctx.user.id,
+      });
+      return { id: (result as any).insertId, success: true };
+    }),
+
+  // ── POS Case Notes: delete ───────────────────────────────────────────────────
+  deleteNote: protectedProcedure
+    .input(z.object({ noteId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [note] = await db.select({ id: posCaseNotes.id, createdBy: posCaseNotes.createdBy })
+        .from(posCaseNotes)
+        .where(and(eq(posCaseNotes.id, input.noteId), eq(posCaseNotes.tenantId, tenantId)));
+      if (!note) throw new TRPCError({ code: "NOT_FOUND", message: "Note not found" });
+      // Only the author or an admin can delete
+      if (note.createdBy !== ctx.user.id && ctx.user.role !== "admin") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "Only the author or an admin can delete this note" });
+      }
+      await db.delete(posCaseNotes).where(eq(posCaseNotes.id, input.noteId));
+      return { success: true };
+    }),
+
+  // ── List team members for assignment dropdown ──────────────────────────────────────────────────────
   listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
     const tenantId = ctx.user.tenantId ?? ctx.user.id;
-    const { users } = await import("../../drizzle/schema");
     const members = await db
       .select({ id: users.id, name: users.name, email: users.email, role: users.role })
       .from(users)

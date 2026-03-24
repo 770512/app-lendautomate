@@ -576,6 +576,7 @@ export default function Collections() {
   const [, startTransition] = useTransition();
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
+  const { data: kpi } = trpc.collections.kpi.summary.useQuery();
   // ── Activity Feed via SSE (replaces 30-second tRPC poll) ─────────────────
   const [activityFeed, setActivityFeed] = useState<Array<{
     id: string; eventType: string; caseId: number; loanNumber: string;
@@ -789,6 +790,64 @@ export default function Collections() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* KPI Cards — Feature AE */}
+      {kpi && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <Card className="border-blue-200 bg-blue-50/40">
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-blue-700">{kpi.totalActiveCases}</p>
+                  <p className="text-xs text-muted-foreground">Active Cases</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-orange-200 bg-orange-50/40">
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
+                  <DollarSign className="w-4 h-4 text-orange-600" />
+                </div>
+                <div>
+                  <p className="text-lg font-bold text-orange-700">{fmt(kpi.totalOutstandingBalance)}</p>
+                  <p className="text-xs text-muted-foreground">Outstanding Balance</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className={`border-red-200 ${kpi.casesOverdueForPtp > 0 ? "bg-red-50/60" : "bg-muted/20"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${kpi.casesOverdueForPtp > 0 ? "bg-red-100" : "bg-muted"}`}>
+                  <Clock className={`w-4 h-4 ${kpi.casesOverdueForPtp > 0 ? "text-red-600" : "text-muted-foreground"}`} />
+                </div>
+                <div>
+                  <p className={`text-2xl font-bold ${kpi.casesOverdueForPtp > 0 ? "text-red-700" : "text-foreground"}`}>{kpi.casesOverdueForPtp}</p>
+                  <p className="text-xs text-muted-foreground">Overdue for PTP</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className={`border-purple-200 ${kpi.casesEscalatedToPos > 0 ? "bg-purple-50/60" : "bg-muted/20"}`}>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center gap-3">
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${kpi.casesEscalatedToPos > 0 ? "bg-purple-100" : "bg-muted"}`}>
+                  <ArrowRight className={`w-4 h-4 ${kpi.casesEscalatedToPos > 0 ? "text-purple-600" : "text-muted-foreground"}`} />
+                </div>
+                <div>
+                  <p className={`text-2xl font-bold ${kpi.casesEscalatedToPos > 0 ? "text-purple-700" : "text-foreground"}`}>{kpi.casesEscalatedToPos}</p>
+                  <p className="text-xs text-muted-foreground">Escalated to POS</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Layers, Plus, TrendingUp, Users, PhoneCall, AlertTriangle, CheckCircle2, XCircle, Clock } from "lucide-react";
+import { Layers, Plus, TrendingUp, Users, PhoneCall, AlertTriangle, CheckCircle2, XCircle, Clock, Bell } from "lucide-react";
 
 interface TranchesPageProps {
   loanId: number;
@@ -93,6 +93,14 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
       toast.success(`Capital call issued — Ref: ${data.referenceCode}`);
       setShowCapitalCallDialog(false);
       setCapitalCallForm({ trancheId: "", amountCalled: "", dueDate: "", notes: "" });
+      refetchCalls();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const sendBulkReminder = trpc.tranches.sendBulkReminder.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Reminder sent to ${data.sent} investor${data.sent !== 1 ? "s" : ""}${data.skipped > 0 ? ` (${data.skipped} already responded)` : ""}`);
       refetchCalls();
     },
     onError: (err) => toast.error(err.message),
@@ -352,16 +360,39 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
                       </div>
                     );
                   })()}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedCallId(call.id);
-                      setShowResponseDialog(true);
-                    }}
-                  >
-                    Record Investor Response
-                  </Button>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSelectedCallId(call.id);
+                        setShowResponseDialog(true);
+                      }}
+                    >
+                      Record Investor Response
+                    </Button>
+                    {call.status === "pending" || call.status === "partially_funded" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={sendBulkReminder.isPending}
+                        onClick={() =>
+                          sendBulkReminder.mutate({
+                            capitalCallId: call.id,
+                            origin: window.location.origin,
+                          })
+                        }
+                      >
+                        <Bell className="w-3.5 h-3.5 mr-1" />
+                        Send Reminder
+                      </Button>
+                    ) : null}
+                    {call.lastRemindedAt ? (
+                      <span className="text-xs text-muted-foreground">
+                        Last reminded: {new Date(call.lastRemindedAt).toLocaleString()}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>

@@ -22,6 +22,9 @@ import {
   summarizeDryRun,
   type DryRunCaseInput,
 } from "../services/escalationDryRunService";
+import {
+  computeCollectionsKpi,
+} from "../services/collectionsKpiService";
 
 // ─── Strategies ───────────────────────────────────────────────────────────────
 
@@ -689,10 +692,62 @@ const activityRouter = router({
 });
 
 // ─── Root collections router ──────────────────────────────────────────────────
+const kpiRouter = router({
+  summary: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+    // Fetch all collection cases for this tenant
+    const cases = await db
+      .select({
+        id: collectionCases.id,
+        status: collectionCases.status,
+        loanId: collectionCases.loanId,
+        totalOwed: collectionCases.totalOwed,
+      })
+      .from(collectionCases)
+      .where(eq(collectionCases.tenantId, tenantId));
+
+    // Fetch PTPs
+    const ptps = await db
+      .select({
+        caseId: promiseToPay.caseId,
+        status: promiseToPay.status,
+        updatedAt: promiseToPay.updatedAt,
+      })
+      .from(promiseToPay)
+      .where(eq(promiseToPay.tenantId, tenantId));
+
+    // Fetch POS loan IDs (loans that have an active POS case)
+    const posRows = await db
+      .select({ loanId: posCases.loanId })
+      .from(posCases)
+      .where(and(eq(posCases.tenantId, tenantId)));
+    const posLoanIds = new Set(posRows.map(r => r.loanId));
+
+    return computeCollectionsKpi({
+      cases: cases.map(c => ({
+        id: c.id,
+        status: c.status as any,
+        loanId: c.loanId,
+        totalOwed: Number(c.totalOwed ?? 0),
+      })),
+      ptps: ptps.map(p => ({
+        caseId: p.caseId,
+        status: p.status as any,
+        updatedAt: p.updatedAt instanceof Date ? p.updatedAt.getTime() : Number(p.updatedAt ?? 0),
+      })),
+      posLoanIds,
+    });
+  }),
+});
+
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
   ptp: ptpRouter,
   escalation: escalationRouter,
   activity: activityRouter,
+  kpi: kpiRouter,
 });

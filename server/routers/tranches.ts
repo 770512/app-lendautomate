@@ -37,6 +37,9 @@ import {
 import {
   buildCapitalCallNotices,
 } from "../services/capitalCallEmailService";
+import {
+  buildBulkReminderNotices,
+} from "../services/capitalCallBulkReminderService";
 
 const PAYMENT_TYPE_VALUES = ["interest_only", "amortizing", "bullet"] as const;
 
@@ -540,6 +543,69 @@ export const tranchesRouter = router({
         .set({ status: summary.status === "unfunded" ? "pending" : summary.status, totalCommitted: String(summary.totalCommitted), shortfallRemaining: String(summary.shortfallRemaining) })
         .where(eq(trancheCapitalCalls.id, input.capitalCallId));
       return { success: true, summary };
+    }),
+
+  // ── Capital Calls: send bulk reminder to non-responding investors ──────────
+  sendBulkReminder: protectedProcedure
+    .input(z.object({
+      capitalCallId: z.number().int().positive(),
+      /** Frontend origin for deep-link CTA in reminder emails */
+      origin: z.string().url().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // Fetch the capital call
+      const [call] = await db.select().from(trancheCapitalCalls)
+        .where(and(eq(trancheCapitalCalls.id, input.capitalCallId), eq(trancheCapitalCalls.tenantId, tenantId)));
+      if (!call) throw new TRPCError({ code: "NOT_FOUND", message: "Capital call not found" });
+
+      // Fetch all investors in the tranche
+      const investors = await db.select().from(trancheInvestors)
+        .where(and(eq(trancheInvestors.trancheId, call.trancheId), eq(trancheInvestors.tenantId, tenantId)));
+
+      // Fetch who has already responded
+      const responses = await db.select({ investorId: trancheCapitalCallResponses.investorId })
+        .from(trancheCapitalCallResponses)
+        .where(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId));
+      const respondedIds = new Set(responses.map(r => r.investorId));
+
+      // Fetch supporting data for email
+      const [loanRow] = await db.select().from(loans).where(eq(loans.id, call.loanId));
+      const [trancheRow] = await db.select().from(loanTranches).where(eq(loanTranches.id, call.trancheId));
+
+      const notices = buildBulkReminderNotices({
+        investors: investors.map(i => ({
+          id: i.id,
+          investorName: i.investorName,
+          investorEmail: i.investorEmail ?? null,
+        })),
+        respondedInvestorIds: respondedIds,
+        shared: {
+          trancheName: trancheRow?.trancheLabel ?? `Tranche #${call.trancheId}`,
+          loanNumber: (loanRow as any)?.loanNumber ?? `LN-${call.loanId}`,
+          referenceCode: call.referenceCode,
+          amountCalled: Number(call.amountCalled),
+          dueDate: call.dueDate ?? "",
+          notes: call.notes ?? null,
+          tenantName: (ctx.user as any).tenantName ?? "Your Lender",
+        },
+        portalBaseUrl: input.origin ?? null,
+        callId: input.capitalCallId,
+      });
+
+      for (const notice of notices) {
+        void sendEmail({ to: notice.to, subject: notice.subject, html: notice.html });
+      }
+
+      // Record the reminder timestamp on the call
+      await db.update(trancheCapitalCalls)
+        .set({ lastRemindedAt: Date.now() })
+        .where(eq(trancheCapitalCalls.id, input.capitalCallId));
+
+      return { sent: notices.length, skipped: investors.length - notices.length };
     }),
 
   // ── List payment history for a loan ───────────────────────────────────────

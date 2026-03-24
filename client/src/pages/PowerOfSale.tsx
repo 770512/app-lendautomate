@@ -20,7 +20,7 @@ import {
   Gavel, Plus, ChevronRight, AlertTriangle, CheckCircle2,
   Clock, ArrowRight, DollarSign, Scale, FileText, Building2,
   RefreshCw, ExternalLink, History, MessageSquare, Send, Download,
-  UserCheck, Timer, ShieldAlert,
+  UserCheck, Timer, ShieldAlert, StickyNote, Trash2,
 } from "lucide-react";
 
 // ─── Stage Config ─────────────────────────────────────────────────────────────
@@ -584,10 +584,20 @@ function CaseDetailDialog({
   const [showAdvance, setShowAdvance] = useState(false);
   const [showMilestone, setShowMilestone] = useState(false);
   const [noteText, setNoteText] = useState("");
+  const [officerNoteText, setOfficerNoteText] = useState("");
   const { data: auditLog, refetch: refetchAudit } = trpc.pos.listAuditLog.useQuery({ caseId: id });
+  const { data: officerNotes, refetch: refetchOfficerNotes } = trpc.pos.listNotes.useQuery({ caseId: id });
   const { data: slaStatus } = trpc.pos.getSlaStatus.useQuery({ caseId: id });
   const { data: teamMembers } = trpc.pos.listTeamMembers.useQuery();
   const [selectedAssignee, setSelectedAssignee] = useState("");
+  const addOfficerNote = trpc.pos.addNote.useMutation({
+    onSuccess: () => { setOfficerNoteText(""); refetchOfficerNotes(); toast.success("Note saved"); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteOfficerNote = trpc.pos.deleteNote.useMutation({
+    onSuccess: () => { refetchOfficerNotes(); toast.success("Note deleted"); },
+    onError: (e) => toast.error(e.message),
+  });
   const addNote = trpc.pos.addAuditNote.useMutation({
     onSuccess: () => { setNoteText(""); refetchAudit(); toast.success("Note added"); },
     onError: (e) => toast.error(e.message),
@@ -884,6 +894,57 @@ function CaseDetailDialog({
               </div>
             ) : (
               <p className="text-sm text-muted-foreground text-center py-3">No audit entries yet.</p>
+            )}
+          </div>
+
+          {/* Officer Notes */}
+          <div className="border rounded-lg p-4">
+            <p className="text-sm font-semibold flex items-center gap-1.5 mb-3">
+              <StickyNote className="w-4 h-4 text-amber-600" />
+              Officer Notes ({officerNotes?.length ?? 0})
+            </p>
+            <div className="flex gap-2 mb-3">
+              <Textarea
+                className="flex-1 text-sm min-h-[60px] resize-none"
+                placeholder="Log an internal observation (max 2000 chars)…"
+                value={officerNoteText}
+                maxLength={2000}
+                onChange={e => setOfficerNoteText(e.target.value)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="self-end gap-1 text-xs"
+                disabled={!officerNoteText.trim() || addOfficerNote.isPending}
+                onClick={() => addOfficerNote.mutate({ caseId: id, content: officerNoteText.trim() })}
+              >
+                <Send className="w-3 h-3" /> Save
+              </Button>
+            </div>
+            {officerNotes && officerNotes.length > 0 ? (
+              <div className="space-y-2">
+                {officerNotes.map(note => (
+                  <div key={note.id} className="bg-amber-50 border border-amber-100 rounded-lg p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm text-foreground/90 flex-1">{note.content}</p>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="w-6 h-6 shrink-0 text-muted-foreground hover:text-red-600"
+                        onClick={() => deleteOfficerNote.mutate({ noteId: note.id })}
+                        disabled={deleteOfficerNote.isPending}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {note.authorName ?? "Unknown"} · {new Date(note.createdAt).toLocaleString()}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground text-center py-3">No officer notes yet. Add one above.</p>
             )}
           </div>
 

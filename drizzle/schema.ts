@@ -5319,6 +5319,24 @@ export const posDocuments = mysqlTable("pos_documents", {
 export type PosDocument = typeof posDocuments.$inferSelect;
 export type InsertPosDocument = typeof posDocuments.$inferInsert;
 
+/**
+ * Officer notes for a POS/Foreclosure case.
+ * Free-text internal observations logged by assigned officers.
+ */
+export const posCaseNotes = mysqlTable("pos_case_notes", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  caseId: int("caseId").notNull().references(() => posCases.id),
+  content: text("content").notNull(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_posn_caseId").on(t.caseId),
+  index("idx_posn_tenantId").on(t.tenantId),
+]);
+export type PosCaseNote = typeof posCaseNotes.$inferSelect;
+export type InsertPosCaseNote = typeof posCaseNotes.$inferInsert;
+
 // ─── Feature 7: A/B-Piece (Tranche) Loan Support ─────────────────────────────
 
 /**
@@ -5439,6 +5457,7 @@ export const trancheCapitalCalls = mysqlTable("tranche_capital_calls", {
   totalCommitted: decimal("totalCommitted", { precision: 15, scale: 2 }).default("0.00"),
   shortfallRemaining: decimal("shortfallRemaining", { precision: 15, scale: 2 }),
   notes: text("notes"),
+  lastRemindedAt: bigint("lastRemindedAt", { mode: "number" }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
