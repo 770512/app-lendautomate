@@ -25,7 +25,7 @@ import {
   AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
   TrendingDown, Users, Calendar, Eye, ShieldAlert,
-  Activity, ArrowRight, RefreshCw, Download,
+  Activity, ArrowRight, RefreshCw, Download, BarChart2,
 } from "lucide-react"
 import { Switch } from '@/components/ui/switch';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -577,6 +577,7 @@ export default function Collections() {
 
   const { data: summary } = trpc.collections.cases.summary.useQuery();
   const { data: kpi } = trpc.collections.kpi.summary.useQuery();
+  const { data: workload } = trpc.collections.workload.assignees.useQuery();
   // ── Activity Feed via SSE (replaces 30-second tRPC poll) ─────────────────
   const [activityFeed, setActivityFeed] = useState<Array<{
     id: string; eventType: string; caseId: number; loanNumber: string;
@@ -904,6 +905,50 @@ export default function Collections() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Assignee Workload Widget — Feature AH */}
+      {workload && workload.rows.length > 0 && (
+        <Card className="border-slate-200">
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-slate-600" />
+              Assignee Workload
+              <span className="text-xs font-normal text-muted-foreground ml-1">
+                {workload.totalCases} active case{workload.totalCases !== 1 ? "s" : ""} across {workload.rows.length} assignee{workload.rows.length !== 1 ? "s" : ""}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <div className="space-y-2">
+              {(() => {
+                const maxCount = Math.max(...workload.rows.map(r => r.caseCount), 1);
+                return workload.rows.map(row => (
+                  <div key={row.assigneeId ?? "unassigned"} className="flex items-center gap-3">
+                    <div className="w-28 shrink-0 text-xs text-right truncate text-muted-foreground" title={row.assigneeName}>
+                      {row.assigneeName}
+                    </div>
+                    <div className="flex-1 h-5 bg-muted/40 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          row.assigneeId === null
+                            ? "bg-slate-400"
+                            : row.caseCount >= maxCount
+                            ? "bg-red-400"
+                            : row.caseCount >= maxCount * 0.6
+                            ? "bg-amber-400"
+                            : "bg-blue-400"
+                        }`}
+                        style={{ width: `${(row.caseCount / maxCount) * 100}%` }}
+                      />
+                    </div>
+                    <div className="w-8 shrink-0 text-xs font-semibold text-right">{row.caseCount}</div>
+                  </div>
+                ));
+              })()}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Upcoming PTPs widget */}
       {upcomingPtps.length > 0 && (

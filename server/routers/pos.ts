@@ -923,6 +923,28 @@ export const posRouter = router({
     }),
 
   // ── List team members for assignment dropdown ──────────────────────────────────────────────────────
+  // ── Stage Duration Heatmap ──────────────────────────────────────────────────
+  stageDurationHeatmap: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { computeStageDurationHeatmap, identifyBottleneckStage } = await import("../services/posStageDurationHeatmapService");
+    const cases = await db
+      .select({
+        id: posCases.id,
+        stage: posCases.stage,
+        stageEnteredAt: posCases.stageEnteredAt,
+      })
+      .from(posCases)
+      .where(and(
+        eq(posCases.tenantId, tenantId),
+        not(inArray(posCases.stage, ["sold", "redeemed", "dismissed"]))
+      ));
+    const rows = computeStageDurationHeatmap(cases);
+    const bottleneck = identifyBottleneckStage(rows);
+    return { rows, bottleneck };
+  }),
+
   listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

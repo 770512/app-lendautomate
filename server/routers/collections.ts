@@ -743,6 +743,31 @@ const kpiRouter = router({
   }),
 });
 
+const workloadRouter = router({
+  assignees: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { computeAssigneeWorkload } = await import("../services/collectionsWorkloadService");
+    const cases = await db
+      .select({
+        id: collectionCases.id,
+        assignedTo: collectionCases.assignedTo,
+        assigneeName: users.name,
+        status: collectionCases.status,
+      })
+      .from(collectionCases)
+      .leftJoin(users, eq(collectionCases.assignedTo, users.id))
+      .where(eq(collectionCases.tenantId, tenantId));
+    return computeAssigneeWorkload(cases.map(c => ({
+      id: c.id,
+      assignedTo: c.assignedTo ?? null,
+      assigneeName: c.assigneeName ?? null,
+      status: c.status,
+    })));
+  }),
+});
+
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
@@ -750,4 +775,5 @@ export const collectionsRouter = router({
   escalation: escalationRouter,
   activity: activityRouter,
   kpi: kpiRouter,
+  workload: workloadRouter,
 });

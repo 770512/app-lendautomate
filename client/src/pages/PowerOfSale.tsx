@@ -69,6 +69,7 @@ export default function PowerOfSalePage() {
   const { data: cases = [], isLoading, refetch } = trpc.pos.list.useQuery({
     stage: stageFilter !== "all" ? (stageFilter as never) : undefined,
   });
+  const { data: heatmapData } = trpc.pos.stageDurationHeatmap.useQuery();
 
   return (
     <div className="space-y-5">
@@ -267,6 +268,72 @@ export default function PowerOfSalePage() {
           </div>
         )}
       </div>
+
+      {/* Stage Duration Heatmap */}
+      {heatmapData && heatmapData.rows.some(r => r.caseCount > 0) && (
+        <div className="border rounded-lg overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 bg-purple-50 border-b">
+            <div className="flex items-center gap-2">
+              <Timer className="w-4 h-4 text-purple-600" />
+              <span className="text-sm font-semibold text-purple-800">Stage Duration Heatmap</span>
+              <Badge className="bg-purple-100 text-purple-800 text-xs">Active Cases Only</Badge>
+            </div>
+            {heatmapData.bottleneck && (
+              <div className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">
+                <AlertTriangle className="w-3 h-3" />
+                Bottleneck: <span className="font-semibold">{STAGE_CONFIG[heatmapData.bottleneck]?.label ?? heatmapData.bottleneck}</span>
+              </div>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b bg-muted/30">
+                  <th className="text-left px-4 py-2 font-medium text-muted-foreground">Stage</th>
+                  <th className="text-center px-3 py-2 font-medium text-muted-foreground">Cases</th>
+                  <th className="text-center px-3 py-2 font-medium text-muted-foreground">Avg Days</th>
+                  <th className="text-center px-3 py-2 font-medium text-muted-foreground">Min</th>
+                  <th className="text-center px-3 py-2 font-medium text-muted-foreground">Max</th>
+                  <th className="px-4 py-2 font-medium text-muted-foreground">Heat</th>
+                </tr>
+              </thead>
+              <tbody>
+                {heatmapData.rows.map(row => {
+                  const heatColors = ["", "bg-green-50 text-green-700", "bg-amber-50 text-amber-700", "bg-red-50 text-red-700"];
+                  const heatLabels = ["", "Low", "Medium", "High"];
+                  const isBottleneck = row.stage === heatmapData.bottleneck;
+                  return (
+                    <tr key={row.stage} className={`border-b last:border-0 ${isBottleneck ? "bg-amber-50/60" : "hover:bg-muted/20"}`}>
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-2">
+                          <Badge className={`text-xs ${STAGE_CONFIG[row.stage]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                            {STAGE_CONFIG[row.stage]?.label ?? row.stage}
+                          </Badge>
+                          {isBottleneck && <AlertTriangle className="w-3 h-3 text-amber-500" />}
+                        </div>
+                      </td>
+                      <td className="text-center px-3 py-2 font-semibold">{row.caseCount}</td>
+                      <td className="text-center px-3 py-2 font-semibold">{row.avgDays > 0 ? `${row.avgDays}d` : "—"}</td>
+                      <td className="text-center px-3 py-2 text-muted-foreground">{row.minDays > 0 ? `${row.minDays}d` : "—"}</td>
+                      <td className="text-center px-3 py-2 text-muted-foreground">{row.maxDays > 0 ? `${row.maxDays}d` : "—"}</td>
+                      <td className="px-4 py-2">
+                        {row.heatLevel > 0 ? (
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${heatColors[row.heatLevel]}`}>
+                            {heatLabels[row.heatLevel]}
+                          </span>
+                        ) : <span className="text-muted-foreground">—</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 py-2 bg-muted/20 text-xs text-muted-foreground">
+            Heat levels: <span className="text-green-700 font-medium">Low</span> ≤7d &nbsp;·&nbsp; <span className="text-amber-700 font-medium">Medium</span> 8–21d &nbsp;·&nbsp; <span className="text-red-700 font-medium">High</span> &gt;21d
+          </div>
+        </div>
+      )}
 
       {/* Filter */}
       <div className="flex items-center gap-3">

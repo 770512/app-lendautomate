@@ -28,6 +28,11 @@ import {
   groupPaymentsByInvestor,
   type InvestorPaymentShare,
 } from "../services/trancheNotificationService";
+import {
+  buildBulkCapitalCallRecords,
+  validateBulkCallInput,
+  summarizeBulkCallResult,
+} from "../services/bulkCapitalCallService";
 import { sendEmail } from "../_core/email";
 import {
   detectCapitalCallTrigger,
@@ -606,6 +611,105 @@ export const tranchesRouter = router({
         .where(eq(trancheCapitalCalls.id, input.capitalCallId));
 
       return { sent: notices.length, skipped: investors.length - notices.length };
+    }),
+
+  // ── Bulk Capital Call Issuance ─────────────────────────────────────────────
+  bulkIssueCapitalCalls: protectedProcedure
+    .input(z.object({
+      loanId: z.number().int().positive(),
+      amountCalled: z.number().positive(),
+      dueDate: z.string().min(1),
+      notes: z.string().optional(),
+      origin: z.string().url().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+
+      // Fetch all tranches for this loan
+      const tranches = await db
+        .select({
+          id: loanTranches.id,
+          trancheLabel: loanTranches.trancheLabel,
+          status: loanTranches.status,
+          loanId: loanTranches.loanId,
+          tenantId: loanTranches.tenantId,
+        })
+        .from(loanTranches)
+        .where(and(eq(loanTranches.loanId, input.loanId), eq(loanTranches.tenantId, tenantId)));
+
+      const validation = validateBulkCallInput(tranches, {
+        loanId: input.loanId,
+        tenantId,
+        issuedBy: ctx.user.id,
+        amountCalled: input.amountCalled,
+        dueDate: input.dueDate,
+        notes: input.notes,
+      });
+      if (!validation.valid) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: validation.error });
+      }
+
+      const records = buildBulkCapitalCallRecords(tranches, {
+        loanId: input.loanId,
+        tenantId,
+        issuedBy: ctx.user.id,
+        amountCalled: input.amountCalled,
+        dueDate: input.dueDate,
+        notes: input.notes,
+      });
+
+      // Insert all records
+      const insertedIds: number[] = [];
+      for (const record of records) {
+        const [result] = await db.insert(trancheCapitalCalls).values({
+          tenantId: record.tenantId,
+          trancheId: record.trancheId,
+          loanId: record.loanId,
+          referenceCode: record.referenceCode,
+          amountCalled: record.amountCalled,
+          status: record.status,
+          dueDate: record.dueDate,
+          issuedBy: record.issuedBy,
+          issuedAt: record.issuedAt,
+          notes: record.notes ?? null,
+        });
+        const callId = (result as any).insertId;
+        insertedIds.push(callId);
+
+        // Dispatch investor notices for this tranche
+        try {
+          const investors = await db
+            .select()
+            .from(trancheInvestors)
+            .where(and(eq(trancheInvestors.trancheId, record.trancheId), eq(trancheInvestors.tenantId, tenantId)));
+          const [loanRow] = await db.select().from(loans).where(eq(loans.id, input.loanId));
+          const loanNumber = (loanRow as any)?.loanNumber ?? `LN-${input.loanId}`;
+          const notices = buildCapitalCallNotices(
+            investors,
+            {
+              trancheName: record.trancheLabel,
+              loanNumber,
+              referenceCode: record.referenceCode,
+              amountCalled: input.amountCalled,
+              dueDate: input.dueDate,
+              notes: input.notes ?? null,
+              tenantName: (ctx.user as any).tenantName ?? "Your Lender",
+            },
+            input.origin ?? null,
+            callId ?? null
+          );
+          for (const notice of notices) {
+            void sendEmail({ to: notice.to, subject: notice.subject, html: notice.html });
+          }
+        } catch (err) {
+          console.error(`[BulkCapitalCall] Failed to send notices for tranche ${record.trancheId}:`, err);
+        }
+      }
+
+      const summary = summarizeBulkCallResult(records, tranches.length);
+      return { ...summary, callIds: insertedIds };
     }),
 
   // ── List payment history for a loan ───────────────────────────────────────

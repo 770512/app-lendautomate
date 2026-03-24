@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Layers, Plus, TrendingUp, Users, PhoneCall, AlertTriangle, CheckCircle2, XCircle, Clock, Bell } from "lucide-react";
+import { Layers, Plus, TrendingUp, Users, PhoneCall, AlertTriangle, CheckCircle2, XCircle, Clock, Bell, Zap } from "lucide-react";
 
 interface TranchesPageProps {
   loanId: number;
@@ -52,6 +52,8 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
 
   // Capital Call state
   const [showCapitalCallDialog, setShowCapitalCallDialog] = useState(false);
+  const [showBulkCallDialog, setShowBulkCallDialog] = useState(false);
+  const [bulkCallForm, setBulkCallForm] = useState({ amountCalled: "", dueDate: "", notes: "" });
   const [selectedCallId, setSelectedCallId] = useState<number | null>(null);
   const [showResponseDialog, setShowResponseDialog] = useState(false);
   const [capitalCallForm, setCapitalCallForm] = useState({
@@ -93,6 +95,16 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
       toast.success(`Capital call issued — Ref: ${data.referenceCode}`);
       setShowCapitalCallDialog(false);
       setCapitalCallForm({ trancheId: "", amountCalled: "", dueDate: "", notes: "" });
+      refetchCalls();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const bulkIssueCapitalCalls = trpc.tranches.bulkIssueCapitalCalls.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Capital calls issued for ${data.created} tranche${data.created !== 1 ? "s" : ""}${data.skipped > 0 ? ` (${data.skipped} skipped — not active)` : ""}`);
+      setShowBulkCallDialog(false);
+      setBulkCallForm({ amountCalled: "", dueDate: "", notes: "" });
       refetchCalls();
     },
     onError: (err) => toast.error(err.message),
@@ -183,6 +195,10 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
         <div className="flex gap-2">
           {hasTranches && (
             <>
+              <Button variant="outline" size="sm" onClick={() => setShowBulkCallDialog(true)}>
+                <Zap className="w-4 h-4 mr-1" />
+                Issue Call to All Tranches
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setShowCapitalCallDialog(true)}>
                 <PhoneCall className="w-4 h-4 mr-1" />
                 Issue Capital Call
@@ -545,6 +561,74 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowWaterfallDialog(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Issue Capital Call Dialog */}
+      <Dialog open={showBulkCallDialog} onOpenChange={setShowBulkCallDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="w-4 h-4 text-amber-500" />
+              Issue Call to All Active Tranches
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              This will create a capital call for every <strong>active</strong> tranche on this loan with the same amount and due date.
+              {tranches && (
+                <span className="block mt-1 font-medium text-foreground">
+                  {tranches.filter(t => t.status === "active").length} active tranche{tranches.filter(t => t.status === "active").length !== 1 ? "s" : ""} will receive a call.
+                </span>
+              )}
+            </p>
+            <div>
+              <Label>Amount Called ($) *</Label>
+              <Input
+                type="number"
+                value={bulkCallForm.amountCalled}
+                onChange={e => setBulkCallForm(f => ({ ...f, amountCalled: e.target.value }))}
+                placeholder="e.g. 100000"
+              />
+            </div>
+            <div>
+              <Label>Due Date *</Label>
+              <Input
+                type="date"
+                value={bulkCallForm.dueDate}
+                onChange={e => setBulkCallForm(f => ({ ...f, dueDate: e.target.value }))}
+              />
+            </div>
+            <div>
+              <Label>Notes</Label>
+              <Input
+                value={bulkCallForm.notes}
+                onChange={e => setBulkCallForm(f => ({ ...f, notes: e.target.value }))}
+                placeholder="Optional notes for all calls..."
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBulkCallDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => {
+                if (!bulkCallForm.amountCalled || !bulkCallForm.dueDate) {
+                  toast.error("Please fill in amount and due date");
+                  return;
+                }
+                bulkIssueCapitalCalls.mutate({
+                  loanId,
+                  amountCalled: parseFloat(bulkCallForm.amountCalled),
+                  dueDate: bulkCallForm.dueDate,
+                  notes: bulkCallForm.notes || undefined,
+                  origin: window.location.origin,
+                });
+              }}
+              disabled={bulkIssueCapitalCalls.isPending}
+            >
+              {bulkIssueCapitalCalls.isPending ? "Issuing..." : "Issue to All Active Tranches"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
