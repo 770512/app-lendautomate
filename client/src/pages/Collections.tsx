@@ -993,6 +993,15 @@ export default function Collections() {
                       />
                     </div>
                     <div className="w-8 shrink-0 text-xs font-semibold text-right">{row.caseCount}</div>
+                    {row.loanIds && row.loanIds.length > 0 && (
+                      <button
+                        className="shrink-0 text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2 whitespace-nowrap"
+                        title={`Pre-select ${row.caseCount} case${row.caseCount !== 1 ? 's' : ''} assigned to ${row.assigneeName} for bulk tagging`}
+                        onClick={() => setSelectedRows(new Set(row.loanIds))}
+                      >
+                        Tag all
+                      </button>
+                    )}
                   </div>
                 ));
               })()}

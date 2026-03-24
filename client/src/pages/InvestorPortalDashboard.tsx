@@ -2155,6 +2155,7 @@ export default function InvestorPortalDashboard() {
                         decision: trancheDecision,
                         amountCommitted: amount,
                         notes: trancheNotes || undefined,
+                        origin: window.location.origin,
                       });
                     }}
                   >

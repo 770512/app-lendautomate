@@ -755,6 +755,7 @@ const workloadRouter = router({
         assignedTo: collectionCases.assignedTo,
         assigneeName: users.name,
         status: collectionCases.status,
+        loanId: collectionCases.loanId,
       })
       .from(collectionCases)
       .leftJoin(users, eq(collectionCases.assignedTo, users.id))
@@ -764,6 +765,7 @@ const workloadRouter = router({
       assignedTo: c.assignedTo ?? null,
       assigneeName: c.assigneeName ?? null,
       status: c.status,
+      loanId: c.loanId ?? null,
     })));
   }),
 });

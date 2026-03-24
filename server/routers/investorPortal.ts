@@ -1990,6 +1990,8 @@ export const investorPortalRouter = router({
       decision: z.enum(["accepted", "declined", "partial"]),
       amountCommitted: z.number().min(0),
       notes: z.string().max(1000).optional(),
+      /** Optional: frontend origin for deep-link CTA in confirmation email */
+      origin: z.string().url().optional(),
     }))
     .mutation(async ({ input }) => {
       const session = await requireInvestorSession(input.token);
@@ -2040,6 +2042,9 @@ export const investorPortalRouter = router({
         const [investorRow] = await db.select({ name: investors.name, email: investors.email })
           .from(investors).where(eq(investors.id, session.investorId));
         if (investorRow?.email) {
+          const portalUrl = input.origin
+            ? `${input.origin}/investor/capital-calls?callId=${input.capitalCallId}`
+            : null;
           const notice = buildCapitalCallResponseEmailNotice({
             investorName: investorRow.name ?? "Investor",
             investorEmail: investorRow.email,
@@ -2051,6 +2056,7 @@ export const investorPortalRouter = router({
             amountCalled: Number(call.amountCalled),
             dueDate: call.dueDate ?? "",
             tenantName: tenantRow?.name ?? "Lender",
+            portalUrl,
           });
           void sendEmail({ to: notice.to, subject: notice.subject, html: notice.html });
         }

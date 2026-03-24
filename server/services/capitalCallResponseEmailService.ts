@@ -19,6 +19,8 @@ export interface CapitalCallResponseEmailInput {
   amountCalled: number;
   dueDate: string;
   tenantName: string;
+  /** Optional deep-link to the investor portal for this specific capital call */
+  portalUrl?: string | null;
 }
 
 export interface CapitalCallResponseEmailNotice {
@@ -138,6 +140,14 @@ export function buildCapitalCallResponseHtml(input: CapitalCallResponseEmailInpu
             </td>
           </tr>
           ${committedRow}
+          ${input.portalUrl ? `
+          <!-- View Capital Call CTA -->
+          <tr>
+            <td style="padding:8px 32px 20px;text-align:center;">
+              <a href="${input.portalUrl}" style="display:inline-block;background:#1e3a5f;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:6px;font-size:14px;font-weight:600;">View your capital call</a>
+              <p style="margin:8px 0 0;font-size:12px;color:#888;text-align:center;">Or log in to your investor portal and navigate to Capital Calls.</p>
+            </td>
+          </tr>` : ""}
           <!-- Footer Note -->
           <tr>
             <td style="padding:20px 32px 28px;">

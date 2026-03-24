@@ -4333,3 +4333,8 @@
 - [x] Feature AL: Capital call lead-time setting in Tenant Settings UI — two new cards in SLA section: "Capital Call Deadline Reminder Lead-Time" (1–30 days) and "Collections Overdue PTP Alert Threshold" (1–100 cases)
 - [x] Feature AM: POS case bulk close — multi-select checkbox column + "Close Selected" bulk action with outcome picker (sold/redeemed/dismissed) on POS case list
 - [x] Feature AN: Collections overdue PTP escalation alert — red alert banner on Collections page header when overdue PTP count ≥ configurable threshold (default 3, configurable in Tenant Settings)
+
+## Tier 5 Phase 10 Features
+- [x] Feature AO: Capital call deep-link email button — "View your capital call" CTA in investor confirmation email deep-links to /investor/capital-calls?callId=X; origin passed from frontend on submit
+- [x] Feature AP: POS SLA colour coding — already implemented; stage rows in SLA Threshold panel use green/amber/red backgrounds based on live breach counts (verified by 14 tests)
+- [x] Feature AQ: Collections bulk tag from workload widget — "Tag all cases" underline button on each assignee row pre-selects that assignee's loanIds in the bulk-tag toolbar; workload query now returns loanIds per row
