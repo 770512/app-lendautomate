@@ -1037,4 +1037,37 @@ export const posRouter = router({
       .where(eq(users.tenantId, tenantId));
     return members;
   }),
+
+  // ── Feature AM: Bulk Close POS Cases ──────────────────────────────────────
+  bulkClose: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number().int().positive()).min(1).max(50),
+      outcome: z.enum(["sold", "redeemed", "dismissed"]),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { filterEligiblePosCloseCases, buildPosClosePayload, computeBulkClosePosResult } = await import("../services/posBulkCloseService");
+
+      const rawCases = await db
+        .select({ id: posCases.id, stage: posCases.stage, outcome: posCases.outcome })
+        .from(posCases)
+        .where(and(eq(posCases.tenantId, tenantId), inArray(posCases.id, input.caseIds)));
+
+      const eligible = filterEligiblePosCloseCases(rawCases, input.caseIds);
+      const payload = buildPosClosePayload(input.outcome);
+      const closedIds: number[] = [];
+      const skippedIds = input.caseIds.filter(id => !eligible.find(c => c.id === id));
+
+      for (const c of eligible) {
+        await db
+          .update(posCases)
+          .set({ outcome: payload.outcome, stage: payload.stage, updatedAt: new Date() })
+          .where(and(eq(posCases.id, c.id), eq(posCases.tenantId, tenantId)));
+        closedIds.push(c.id);
+      }
+
+      return computeBulkClosePosResult({ requestedIds: input.caseIds, closedIds, skippedIds, outcome: input.outcome });
+    }),
 });

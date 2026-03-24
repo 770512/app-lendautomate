@@ -4328,3 +4328,8 @@
 - [x] Feature AI: Capital call response deadline reminder — nightly cron emails investors who have not responded within configurable lead-time days of the due date; lead-time setting in Tenant Settings
 - [x] Feature AJ: POS case export CSV — "Export CSV" button on POS case list respecting current stage filter
 - [x] Feature AK: Collections bulk reassign — multi-select checkbox column + "Reassign selected" bulk action on Collections case table
+
+## Tier 5 Phase 9 Features
+- [x] Feature AL: Capital call lead-time setting in Tenant Settings UI — two new cards in SLA section: "Capital Call Deadline Reminder Lead-Time" (1–30 days) and "Collections Overdue PTP Alert Threshold" (1–100 cases)
+- [x] Feature AM: POS case bulk close — multi-select checkbox column + "Close Selected" bulk action with outcome picker (sold/redeemed/dismissed) on POS case list
+- [x] Feature AN: Collections overdue PTP escalation alert — red alert banner on Collections page header when overdue PTP count ≥ configurable threshold (default 3, configurable in Tenant Settings)

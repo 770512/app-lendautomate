@@ -769,6 +769,10 @@ const tenantsRouter = router({
       intakeDiffThreshold: z.coerce.number().int().min(0).optional(),
       // Suggestion debounce: ms delay before the suggestDealsForField query fires (100-2000, default 300)
       suggestionDebounceMs: z.number().int().min(100).max(2000).optional(),
+      // Feature AL: Capital call deadline reminder lead-time (days before due date)
+      capitalCallDeadlineReminderDays: z.number().int().min(1).max(30).optional(),
+      // Feature AN: Collections overdue PTP escalation alert threshold
+      ptpOverdueAlertThreshold: z.number().int().min(1).max(100).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;
@@ -815,6 +819,10 @@ const tenantsRouter = router({
         ...(input.intakeDiffThreshold !== undefined ? { intakeDiffThreshold: input.intakeDiffThreshold } : {}),
         // Suggestion debounce: stored in the settings JSON column
         ...(suggestionDebounceMs !== undefined ? { settings: { ...((await getTenantSettings(tenantId))?.settings ?? {}), suggestionDebounceMs } } : {}),
+        // Feature AL: Capital call deadline reminder lead-time
+        ...(input.capitalCallDeadlineReminderDays !== undefined ? { capitalCallDeadlineReminderDays: input.capitalCallDeadlineReminderDays } : {}),
+        // Feature AN: Collections overdue PTP escalation alert threshold
+        ...(input.ptpOverdueAlertThreshold !== undefined ? { ptpOverdueAlertThreshold: input.ptpOverdueAlertThreshold } : {}),
       };
       await upsertTenantSettings(tenantId, data);
       await logAudit({ tenantId, userId: ctx.user.id, userEmail: ctx.user.email, entityType: "tenant_settings", entityId: String(tenantId), action: "updated", after: data });

@@ -395,6 +395,10 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   nsfAutoSendLetter: boolean("nsfAutoSendLetter").default(true).notNull(),
   // AutoPay global toggle (tenant-level master switch)
   autoPayEnabled: boolean("autoPayEnabled").default(false).notNull(),
+  // Feature AL: Capital call deadline reminder lead-time (days before due date, default 2)
+  capitalCallDeadlineReminderDays: int("capitalCallDeadlineReminderDays").default(2).notNull(),
+  // Feature AN: Collections overdue PTP escalation alert threshold (default 3)
+  ptpOverdueAlertThreshold: int("ptpOverdueAlertThreshold").default(3).notNull(),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),

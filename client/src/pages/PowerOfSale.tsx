@@ -71,6 +71,32 @@ export default function PowerOfSalePage() {
   });
   const { data: heatmapData } = trpc.pos.stageDurationHeatmap.useQuery();
 
+  // Feature AM: Bulk Close
+  const [selectedCaseIds, setSelectedCaseIds] = useState<Set<number>>(new Set());
+  const [showBulkCloseDialog, setShowBulkCloseDialog] = useState(false);
+  const [bulkCloseOutcome, setBulkCloseOutcome] = useState<"sold" | "redeemed" | "dismissed">("sold");
+  const bulkCloseMut = trpc.pos.bulkClose.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.message);
+      setSelectedCaseIds(new Set());
+      setShowBulkCloseDialog(false);
+      void refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const toggleCaseSelect = (id: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedCaseIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const toggleAllCases = () => {
+    if (selectedCaseIds.size === cases.length) setSelectedCaseIds(new Set());
+    else setSelectedCaseIds(new Set(cases.map(c => c.id)));
+  };
+
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -335,6 +361,19 @@ export default function PowerOfSalePage() {
         </div>
       )}
 
+      {/* Feature AM: Bulk Close Toolbar */}
+      {selectedCaseIds.size > 0 && (
+        <div className="flex items-center gap-3 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg">
+          <span className="text-sm font-medium text-blue-800">{selectedCaseIds.size} case{selectedCaseIds.size !== 1 ? "s" : ""} selected</span>
+          <Button size="sm" variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-100" onClick={() => setShowBulkCloseDialog(true)}>
+            Close Selected
+          </Button>
+          <Button size="sm" variant="ghost" className="text-blue-600" onClick={() => setSelectedCaseIds(new Set())}>
+            Clear
+          </Button>
+        </div>
+      )}
+
       {/* Filter + Export */}
       <div className="flex items-center gap-3 flex-wrap">
         <Label className="text-sm">Filter by Stage:</Label>
@@ -387,6 +426,15 @@ export default function PowerOfSalePage() {
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-8">
+                  <input
+                    type="checkbox"
+                    className="rounded border-gray-300"
+                    checked={selectedCaseIds.size === cases.length && cases.length > 0}
+                    onChange={toggleAllCases}
+                    title="Select all"
+                  />
+                </TableHead>
                 <TableHead>Case ID</TableHead>
                 <TableHead>Loan ID</TableHead>
                 <TableHead>Type</TableHead>
@@ -405,6 +453,15 @@ export default function PowerOfSalePage() {
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => setSelectedId(c.id)}
                 >
+                  <TableCell onClick={e => e.stopPropagation()} className="w-8">
+                    <input
+                      type="checkbox"
+                      className="rounded border-gray-300"
+                      checked={selectedCaseIds.has(c.id)}
+                      onChange={() => {}}
+                      onClick={e => toggleCaseSelect(c.id, e)}
+                    />
+                  </TableCell>
                   <TableCell className="font-mono text-xs">POS-{c.id.toString().padStart(4, "0")}</TableCell>
                   <TableCell className="text-sm">#{c.loanId}</TableCell>
                   <TableCell className="text-xs capitalize text-muted-foreground">
@@ -456,6 +513,42 @@ export default function PowerOfSalePage() {
           onClose={() => setSelectedId(null)}
           onUpdate={() => refetch()}
         />
+      )}
+
+      {/* Feature AM: Bulk Close Dialog */}
+      {showBulkCloseDialog && (
+        <Dialog open onOpenChange={open => !open && setShowBulkCloseDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Close {selectedCaseIds.size} Case{selectedCaseIds.size !== 1 ? "s" : ""}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">Select the outcome for all selected cases. Already-closed cases will be skipped automatically.</p>
+              <div className="space-y-1.5">
+                <Label>Outcome</Label>
+                <Select value={bulkCloseOutcome} onValueChange={v => setBulkCloseOutcome(v as typeof bulkCloseOutcome)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sold">Sold</SelectItem>
+                    <SelectItem value="redeemed">Redeemed</SelectItem>
+                    <SelectItem value="dismissed">Dismissed</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkCloseDialog(false)}>Cancel</Button>
+              <Button
+                onClick={() => bulkCloseMut.mutate({ caseIds: Array.from(selectedCaseIds), outcome: bulkCloseOutcome })}
+                disabled={bulkCloseMut.isPending}
+              >
+                {bulkCloseMut.isPending ? "Closing…" : "Confirm Close"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

@@ -508,7 +508,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3" });
   const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
@@ -560,6 +560,8 @@ export default function TenantConfig() {
       slaFormInitialised.current = true;
       setSlaForm({
         overdueThresholdDays: settings.overdueThresholdDays != null ? String(settings.overdueThresholdDays) : "1",
+        capitalCallLeadTimeDays: (settings as any).capitalCallDeadlineReminderDays != null ? String((settings as any).capitalCallDeadlineReminderDays) : "2",
+        ptpOverdueAlertThreshold: (settings as any).ptpOverdueAlertThreshold != null ? String((settings as any).ptpOverdueAlertThreshold) : "3",
         maturityAlertDays: settings.maturityAlertDays != null ? String(settings.maturityAlertDays) : "30",
         modificationExpiryDays: settings.modificationExpiryDays != null ? String(settings.modificationExpiryDays) : "30",
         modExpiryRateChange: (settings as any).modExpiryRateChange != null ? String((settings as any).modExpiryRateChange) : "30",
@@ -706,6 +708,8 @@ export default function TenantConfig() {
     updateSettings.mutate({
       tenantId,
       overdueThresholdDays: slaForm.overdueThresholdDays !== "" ? Number(slaForm.overdueThresholdDays) : undefined,
+      capitalCallDeadlineReminderDays: slaForm.capitalCallLeadTimeDays !== "" ? Number(slaForm.capitalCallLeadTimeDays) : undefined,
+      ptpOverdueAlertThreshold: slaForm.ptpOverdueAlertThreshold !== "" ? Number(slaForm.ptpOverdueAlertThreshold) : undefined,
     });
   };
   const saveModificationExpirySettings = () => {
@@ -2232,6 +2236,58 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save SLA Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Capital Call Deadline Reminder Lead-Time ─────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-500" />
+                  Capital Call Deadline Reminder Lead-Time
+                </CardTitle>
+                <CardDescription>How many days before a capital call due date the nightly reminder email is sent to non-responding investors (1–30 days, default 2).</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>Lead-Time (days before due date)</Label>
+                  <p className="text-xs text-muted-foreground">Investors who have not responded will receive a reminder email this many days before the capital call due date. Set to 1 for same-day-before reminders, or up to 30 for early notice.</p>
+                  <Input
+                    type="number" min={1} max={30} step={1} placeholder="e.g. 2" className="max-w-[160px]"
+                    value={slaForm.capitalCallLeadTimeDays}
+                    onChange={e => setSlaForm(f => ({ ...f, capitalCallLeadTimeDays: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Collections Overdue PTP Alert Threshold ──────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-500" />
+                  Collections Overdue PTP Alert Threshold
+                </CardTitle>
+                <CardDescription>Show an alert banner on the Collections page when the number of overdue promise-to-pay cases reaches this threshold (1–100, default 3).</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>Alert Threshold (cases)</Label>
+                  <p className="text-xs text-muted-foreground">When the overdue PTP count on the Collections dashboard equals or exceeds this value, a prominent alert banner is shown to prompt the manager to act. Default is 3.</p>
+                  <Input
+                    type="number" min={1} max={100} step={1} placeholder="e.g. 3" className="max-w-[160px]"
+                    value={slaForm.ptpOverdueAlertThreshold}
+                    onChange={e => setSlaForm(f => ({ ...f, ptpOverdueAlertThreshold: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
                   </Button>
                 </div>
               </CardContent>

@@ -28,6 +28,7 @@ import {
   Activity, ArrowRight, RefreshCw, Download, BarChart2,
 } from "lucide-react"
 import { Switch } from '@/components/ui/switch';
+import { useLocalAuth } from '@/contexts/AuthContext';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { usePrefetchOnHover } from '@/hooks/usePrefetchOnHover';
 import { HelpSection } from '@/components/HelpSection';
@@ -580,6 +581,11 @@ export default function Collections() {
   const { data: summary } = trpc.collections.cases.summary.useQuery();
   const { data: kpi } = trpc.collections.kpi.summary.useQuery();
   const { data: workload } = trpc.collections.workload.assignees.useQuery();
+  // Feature AN: PTP overdue alert threshold from tenant settings
+  const { localUser } = useLocalAuth();
+  const collectionsTenantId = localUser?.tenantId ?? 1;
+  const { data: tenantSettings } = trpc.tenants.getSettings.useQuery({ tenantId: collectionsTenantId });
+  const ptpAlertThreshold = (tenantSettings as any)?.ptpOverdueAlertThreshold ?? 3;
   // ── Activity Feed via SSE (replaces 30-second tRPC poll) ─────────────────
   const [activityFeed, setActivityFeed] = useState<Array<{
     id: string; eventType: string; caseId: number; loanNumber: string;
@@ -821,6 +827,21 @@ export default function Collections() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Feature AN: Overdue PTP Escalation Alert Banner */}
+      {kpi && (kpi.casesOverdueForPtp ?? 0) >= ptpAlertThreshold && (kpi.casesOverdueForPtp ?? 0) > 0 && (
+        <div className="flex items-start gap-3 px-4 py-3 bg-red-50 border border-red-200 rounded-lg">
+          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-semibold text-red-800">
+              {kpi.casesOverdueForPtp} overdue PTP {kpi.casesOverdueForPtp === 1 ? "case" : "cases"} — action required
+            </p>
+            <p className="text-xs text-red-700 mt-0.5">
+              The overdue promise-to-pay count has reached the alert threshold ({ptpAlertThreshold}). Review and escalate to prevent further delinquency.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* KPI Cards — Feature AE */}
       {kpi && (
