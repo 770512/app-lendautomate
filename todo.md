@@ -4338,3 +4338,8 @@
 - [x] Feature AO: Capital call deep-link email button — "View your capital call" CTA in investor confirmation email deep-links to /investor/capital-calls?callId=X; origin passed from frontend on submit
 - [x] Feature AP: POS SLA colour coding — already implemented; stage rows in SLA Threshold panel use green/amber/red backgrounds based on live breach counts (verified by 14 tests)
 - [x] Feature AQ: Collections bulk tag from workload widget — "Tag all cases" underline button on each assignee row pre-selects that assignee's loanIds in the bulk-tag toolbar; workload query now returns loanIds per row
+
+## Tier 5 Phase 11 Features
+- [x] Feature AR: Capital call notice deep-link — verified existing implementation; "View & Respond" CTA in notice email uses callId + portalBaseUrl (14 tests GREEN)
+- [x] Feature AS: POS case bulk reassign — "Reassign Selected" button in bulk action toolbar; officer picker dialog; audit entries logged per case
+- [x] Feature AT: Collections PTP calendar export — "Export to Calendar" button on Upcoming PTPs widget; client-side .ics generation; imports into Outlook/Google Calendar

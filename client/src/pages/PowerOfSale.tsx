@@ -84,6 +84,21 @@ export default function PowerOfSalePage() {
     },
     onError: (e) => toast.error(e.message),
   });
+  // Feature AS: Bulk Reassign
+  const [showBulkReassignDialog, setShowBulkReassignDialog] = useState(false);
+  const [bulkReassignUserId, setBulkReassignUserId] = useState("");
+  const { data: teamMembers = [] } = trpc.pos.listTeamMembers.useQuery();
+  const bulkReassignMut = trpc.pos.bulkReassign.useMutation({
+    onSuccess: (res: any) => {
+      toast.success(res.message);
+      setSelectedCaseIds(new Set());
+      setShowBulkReassignDialog(false);
+      setBulkReassignUserId("");
+      void refetch();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   const toggleCaseSelect = (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
     setSelectedCaseIds(prev => {
@@ -368,6 +383,9 @@ export default function PowerOfSalePage() {
           <Button size="sm" variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-100" onClick={() => setShowBulkCloseDialog(true)}>
             Close Selected
           </Button>
+          <Button size="sm" variant="outline" className="border-indigo-300 text-indigo-700 hover:bg-indigo-50" onClick={() => setShowBulkReassignDialog(true)}>
+            Reassign Selected
+          </Button>
           <Button size="sm" variant="ghost" className="text-blue-600" onClick={() => setSelectedCaseIds(new Set())}>
             Clear
           </Button>
@@ -513,6 +531,42 @@ export default function PowerOfSalePage() {
           onClose={() => setSelectedId(null)}
           onUpdate={() => refetch()}
         />
+      )}
+
+      {/* Feature AS: Bulk Reassign Dialog */}
+      {showBulkReassignDialog && (
+        <Dialog open onOpenChange={open => !open && setShowBulkReassignDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Reassign {selectedCaseIds.size} Case{selectedCaseIds.size !== 1 ? "s" : ""}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">Select the officer to reassign all selected cases to.</p>
+              <div className="space-y-1.5">
+                <Label>Assign To</Label>
+                <Select value={bulkReassignUserId} onValueChange={setBulkReassignUserId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select officer…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(teamMembers as any[]).map((m: any) => (
+                      <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkReassignDialog(false)}>Cancel</Button>
+              <Button
+                onClick={() => bulkReassignMut.mutate({ caseIds: Array.from(selectedCaseIds), assignToUserId: Number(bulkReassignUserId) })}
+                disabled={bulkReassignMut.isPending || !bulkReassignUserId}
+              >
+                {bulkReassignMut.isPending ? "Reassigning…" : "Confirm Reassign"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Feature AM: Bulk Close Dialog */}

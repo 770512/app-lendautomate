@@ -848,6 +848,39 @@ const bulkReassignRouter = router({
     }),
 });
 
+const calendarRouter = router({
+  exportPtp: protectedProcedure
+    .input(z.object({
+      filter: z.enum(["all", "pending", "kept", "broken"]).default("all"),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { buildPtpCalendarEvent, buildIcsCalendar, filterPtpRecords } = await import("../services/ptpCalendarExportService");
+      const rows = await db
+        .select({
+          id: promiseToPay.id,
+          caseId: promiseToPay.caseId,
+          loanId: promiseToPay.loanId,
+          promisedDate: promiseToPay.promisedDate,
+          promisedAmount: promiseToPay.promisedAmount,
+          status: promiseToPay.status,
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+        })
+        .from(promiseToPay)
+        .leftJoin(loans, eq(promiseToPay.loanId, loans.id))
+        .where(eq(promiseToPay.tenantId, tenantId))
+        .orderBy(promiseToPay.promisedDate);
+      const filtered = filterPtpRecords(rows as any[], input.filter);
+      const events = filtered.map(buildPtpCalendarEvent);
+      const icsContent = buildIcsCalendar(events);
+      return { icsContent, count: filtered.length };
+    }),
+});
+
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
@@ -857,4 +890,5 @@ export const collectionsRouter = router({
   kpi: kpiRouter,
   workload: workloadRouter,
   bulk: bulkReassignRouter,
+  calendar: calendarRouter,
 });

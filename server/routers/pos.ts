@@ -1070,4 +1070,54 @@ export const posRouter = router({
 
       return computeBulkClosePosResult({ requestedIds: input.caseIds, closedIds, skippedIds, outcome: input.outcome });
     }),
+
+  // ── Feature AS: Bulk Reassign POS Cases ───────────────────────────────────
+  bulkReassign: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number().int().positive()).min(1).max(100),
+      assignToUserId: z.number().int().positive(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const actorId = ctx.user.id;
+      const { validatePosBulkReassignInput, buildPosBulkReassignAuditEntries, computePosBulkReassignResult } = await import("../services/posBulkReassignService");
+      const validation = validatePosBulkReassignInput(input);
+      if (!validation.valid) throw new TRPCError({ code: "BAD_REQUEST", message: validation.error });
+      // Fetch assignee name
+      const [assignee] = await db
+        .select({ name: users.name })
+        .from(users)
+        .where(and(eq(users.id, input.assignToUserId), eq(users.tenantId, tenantId)))
+        .limit(1);
+      if (!assignee) throw new TRPCError({ code: "NOT_FOUND", message: "Assignee not found." });
+      // Update all cases
+      await db
+        .update(posCases)
+        .set({ assignedTo: input.assignToUserId, updatedAt: new Date() })
+        .where(and(eq(posCases.tenantId, tenantId), inArray(posCases.id, input.caseIds)));
+      // Write audit entries
+      const auditEntries = buildPosBulkReassignAuditEntries({
+        caseIds: input.caseIds,
+        assignToUserId: input.assignToUserId,
+        assigneeName: assignee.name ?? "Unknown",
+        tenantId,
+        actorId,
+      });
+      const now = Date.now();
+      for (const entry of auditEntries) {
+        await db.insert(posAuditLog).values({
+          tenantId: entry.tenantId,
+          caseId: entry.caseId,
+          action: "reassigned",
+          actorId: entry.actorId,
+          actorRole: ctx.user.role ?? "admin",
+          notes: entry.note,
+          occurredAt: now,
+          createdAt: now,
+        });
+      }
+      return computePosBulkReassignResult({ caseIds: input.caseIds, assigneeName: assignee.name ?? "Unknown" });
+    }),
 });

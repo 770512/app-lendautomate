@@ -24,7 +24,7 @@ import {
 import {
   AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
-  TrendingDown, Users, Calendar, Eye, ShieldAlert,
+  TrendingDown, Users, Calendar, CalendarDays, Eye, ShieldAlert,
   Activity, ArrowRight, RefreshCw, Download, BarChart2,
 } from "lucide-react"
 import { Switch } from '@/components/ui/switch';
@@ -1013,10 +1013,51 @@ export default function Collections() {
       {/* Upcoming PTPs widget */}
       {upcomingPtps.length > 0 && (
         <Card className="border-purple-200 bg-purple-50/50">
-          <CardHeader className="pb-2 pt-4">
+          <CardHeader className="pb-2 pt-4 flex flex-row items-center justify-between">
             <CardTitle className="text-sm flex items-center gap-2 text-purple-800">
               <Calendar className="w-4 h-4" /> Promises Due in Next 7 Days ({upcomingPtps.length})
             </CardTitle>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs gap-1 text-purple-700 hover:text-purple-900"
+              onClick={() => {
+                // Build a minimal ICS from the upcoming PTPs (client-side, no filter needed)
+                const lines: string[] = [
+                  "BEGIN:VCALENDAR",
+                  "VERSION:2.0",
+                  "PRODID:-//LendAutomate//PTP Calendar//EN",
+                  "CALSCALE:GREGORIAN",
+                  "METHOD:PUBLISH",
+                ];
+                upcomingPtps.forEach((ptp: any) => {
+                  const dateStr = String(ptp.promisedDate ?? "").replace(/-/g, "").slice(0, 8);
+                  const borrower = [ptp.borrowerFirstName, ptp.borrowerLastName].filter(Boolean).join(" ") || "Unknown";
+                  const amount = ptp.promisedAmount ? `$${parseFloat(ptp.promisedAmount).toFixed(2)}` : "N/A";
+                  lines.push(
+                    "BEGIN:VEVENT",
+                    `UID:ptp-${ptp.id}@lendautomate.com`,
+                    `DTSTART;VALUE=DATE:${dateStr}`,
+                    `DTEND;VALUE=DATE:${dateStr}`,
+                    `SUMMARY:PTP: ${ptp.loanNumber ?? ""} \u2014 ${borrower}`,
+                    `DESCRIPTION:Promised Amount: ${amount}\\nStatus: ${ptp.status}`,
+                    "END:VEVENT",
+                  );
+                });
+                lines.push("END:VCALENDAR");
+                const blob = new Blob([lines.join("\r\n")], { type: "text/calendar" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `ptp-calendar-${new Date().toISOString().slice(0,10)}.ics`;
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success(`Exported ${upcomingPtps.length} PTP event${upcomingPtps.length !== 1 ? "s" : ""} to calendar`);
+              }}
+            >
+              <CalendarDays className="w-3 h-3" />
+              Export to Calendar
+            </Button>
           </CardHeader>
           <CardContent className="pb-4">
             <div className="flex flex-wrap gap-2">
