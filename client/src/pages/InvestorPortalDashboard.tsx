@@ -548,6 +548,15 @@ export default function InvestorPortalDashboard() {
     if (tabParam && tabMap[tabParam]) {
       setActiveTab(tabMap[tabParam]);
     }
+    // Handle ?callId= deep-link from capital call notice emails
+    const callIdParam = params.get("callId");
+    if (callIdParam) {
+      const parsed = parseInt(callIdParam, 10);
+      if (!isNaN(parsed)) {
+        setActiveTab("calls");
+        setTrancheRespondId(parsed);
+      }
+    }
     // Listen for postMessage from service worker (when app is already open)
     const handleSwMessage = (event: MessageEvent) => {
       if (event.data?.type === "PUSH_DEEP_LINK" && event.data?.tab) {

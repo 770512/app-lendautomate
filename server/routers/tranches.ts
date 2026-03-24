@@ -421,6 +421,8 @@ export const tranchesRouter = router({
       amountCalled: z.number().positive(),
       dueDate: z.string(),
       notes: z.string().optional(),
+      /** Frontend origin (window.location.origin) used to build the investor portal deep-link */
+      origin: z.string().url().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -459,15 +461,20 @@ export const tranchesRouter = router({
           .from(loanTranches)
           .where(eq(loanTranches.id, input.trancheId));
         const trancheName = trancheRow?.trancheLabel ?? `Tranche #${input.trancheId}`;
-        const notices = buildCapitalCallNotices(investors, {
-          trancheName,
-          loanNumber,
-          referenceCode,
-          amountCalled: input.amountCalled,
-          dueDate: input.dueDate,
-          notes: input.notes ?? null,
-          tenantName: (ctx.user as any).tenantName ?? "Your Lender",
-        });
+        const notices = buildCapitalCallNotices(
+          investors,
+          {
+            trancheName,
+            loanNumber,
+            referenceCode,
+            amountCalled: input.amountCalled,
+            dueDate: input.dueDate,
+            notes: input.notes ?? null,
+            tenantName: (ctx.user as any).tenantName ?? "Your Lender",
+          },
+          input.origin ?? null,
+          callId ?? null
+        );
         for (const notice of notices) {
           void sendEmail({ to: notice.to, subject: notice.subject, html: notice.html });
         }

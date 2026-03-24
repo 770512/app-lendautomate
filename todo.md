@@ -4306,3 +4306,9 @@
 - [ ] Feature W: Capital call status roll-up badge in Tranches UI
 - [x] Feature X: SLA breach email to assigned officer from nightly cron
 - [x] Feature Y: Activity feed event count badges on filter chips
+
+## Tier 5 Phase 5 Follow-up Improvements
+
+- [ ] Feature Z: Capital call email deep-link — add portal URL with call ID to investor notice and confirmation emails
+- [ ] Feature AA: SLA settings colour coding — colour-code each stage row by live breach count
+- [x] Feature AB: Activity feed CSV export — Export CSV button on Collections activity feed widget

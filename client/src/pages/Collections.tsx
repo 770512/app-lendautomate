@@ -25,7 +25,7 @@ import {
   AlertTriangle, Phone, Mail, FileText, Gavel, DollarSign,
   Plus, ChevronRight, Clock, CheckCircle2, XCircle, Settings,
   TrendingDown, Users, Calendar, Eye, ShieldAlert,
-  Activity, ArrowRight, RefreshCw,
+  Activity, ArrowRight, RefreshCw, Download,
 } from "lucide-react"
 import { Switch } from '@/components/ui/switch';
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -887,9 +887,42 @@ export default function Collections() {
               </span>
             )}
           </CardTitle>
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => refetchFeed()} disabled={feedFetching}>
-            <RefreshCw className={`w-3.5 h-3.5 ${feedFetching ? 'animate-spin' : ''}`} />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs gap-1"
+              onClick={() => {
+                const filtered = activityFeed.filter(item => activityFilter === 'all' || item.eventType === activityFilter);
+                if (filtered.length === 0) return;
+                const headers = ['Timestamp', 'Event Type', 'Case ID', 'Borrower', 'Description'];
+                const rows = filtered.map(item => [
+                  new Date(item.timestamp).toLocaleString(),
+                  item.eventType.replace(/_/g, ' '),
+                  item.caseId ?? '',
+                  item.borrowerName ?? '',
+                  item.description ?? '',
+                ]);
+                const csv = [headers, ...rows]
+                  .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
+                  .join('\n');
+                const blob = new Blob([csv], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `activity-feed-${activityFilter}-${new Date().toISOString().slice(0,10)}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
+              }}
+              title="Export filtered events as CSV"
+            >
+              <Download className="w-3 h-3" />
+              CSV
+            </Button>
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => refetchFeed()} disabled={feedFetching}>
+              <RefreshCw className={`w-3.5 h-3.5 ${feedFetching ? 'animate-spin' : ''}`} />
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="pb-4">
           {/* Event-type filter chips with count badges */}

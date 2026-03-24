@@ -131,24 +131,58 @@ export default function PowerOfSalePage() {
         {showSlaConfig && (
           <div className="p-4 space-y-4">
             <p className="text-xs text-muted-foreground">Set the maximum number of days a case can remain in each stage before it is flagged as overdue in the nightly SLA digest. Changes apply to all cases in your tenant.</p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              {Object.entries(slaConfigDraft).map(([stage, days]) => (
-                <div key={stage} className="space-y-1">
-                  <Label className="text-xs font-medium capitalize">{stage.replace(/_/g, " ")}</Label>
-                  <div className="flex items-center gap-1">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={days}
-                      onChange={e => setSlaConfigDraft(d => ({ ...d, [stage]: Math.max(1, Math.min(365, parseInt(e.target.value) || 1)) }))}
-                      className="h-8 text-sm w-20"
-                    />
-                    <span className="text-xs text-muted-foreground">days</span>
-                  </div>
+            {(() => {
+              // Compute per-stage overdue counts from the SLA preview data
+              const stageOverdue: Record<string, number> = {};
+              if (slaPreview?.cases) {
+                for (const c of slaPreview.cases as Array<{ stage: string; daysOverdue: number }>) {
+                  stageOverdue[c.stage] = (stageOverdue[c.stage] ?? 0) + 1;
+                }
+              }
+              return (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {Object.entries(slaConfigDraft).map(([stage, days]) => {
+                    const overdueCount = stageOverdue[stage] ?? 0;
+                    const rowColor =
+                      overdueCount === 0
+                        ? "bg-green-50 border-green-200"
+                        : overdueCount <= 2
+                        ? "bg-amber-50 border-amber-200"
+                        : "bg-red-50 border-red-200";
+                    const labelColor =
+                      overdueCount === 0
+                        ? "text-green-700"
+                        : overdueCount <= 2
+                        ? "text-amber-700"
+                        : "text-red-700";
+                    const badge =
+                      overdueCount === 0 ? null : (
+                        <span className={`ml-1 text-[10px] font-semibold px-1 py-0.5 rounded ${overdueCount <= 2 ? "bg-amber-200 text-amber-800" : "bg-red-200 text-red-800"}`}>
+                          {overdueCount} overdue
+                        </span>
+                      );
+                    return (
+                      <div key={stage} className={`space-y-1 border rounded p-2 ${rowColor}`}>
+                        <Label className={`text-xs font-medium capitalize flex items-center flex-wrap gap-1 ${labelColor}`}>
+                          {stage.replace(/_/g, " ")}{badge}
+                        </Label>
+                        <div className="flex items-center gap-1">
+                          <Input
+                            type="number"
+                            min={1}
+                            max={365}
+                            value={days}
+                            onChange={e => setSlaConfigDraft(d => ({ ...d, [stage]: Math.max(1, Math.min(365, parseInt(e.target.value) || 1)) }))}
+                            className="h-8 text-sm w-20"
+                          />
+                          <span className="text-xs text-muted-foreground">days</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+              );
+            })()}
             <div className="flex items-center gap-2 pt-2">
               <Button size="sm" onClick={() => updateSlaConfigMut.mutate(slaConfigDraft)} disabled={updateSlaConfigMut.isPending}>
                 {updateSlaConfigMut.isPending ? "Saving…" : "Save Thresholds"}

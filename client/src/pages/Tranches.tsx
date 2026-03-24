@@ -141,6 +141,7 @@ export function TranchesPage({ loanId }: TranchesPageProps) {
       amountCalled: parseFloat(capitalCallForm.amountCalled),
       dueDate: capitalCallForm.dueDate,
       notes: capitalCallForm.notes || undefined,
+      origin: window.location.origin,
     });
   };
 

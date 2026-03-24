@@ -13,6 +13,8 @@ export interface CapitalCallNoticeInput {
   dueDate: string;
   notes?: string | null;
   tenantName: string;
+  /** Optional deep-link to the investor portal capital calls tab for this specific call */
+  portalUrl?: string | null;
 }
 
 export interface CapitalCallEmailNotice {
@@ -103,10 +105,13 @@ function buildCapitalCallHtml(input: CapitalCallNoticeInput): string {
           <!-- CTA -->
           <tr>
             <td style="padding:8px 32px 24px;">
-              <p style="margin:0;font-size:13px;color:#666;">
-                Please contact your account manager to confirm your response (accepted / declined / partial commitment).
-                Quote reference code <strong style="font-family:monospace;">${input.referenceCode}</strong> in all correspondence.
-              </p>
+              ${input.portalUrl
+                ? `<div style="text-align:center;margin-bottom:16px;">
+                    <a href="${input.portalUrl}" style="display:inline-block;background:#1e3a5f;color:#ffffff;text-decoration:none;padding:12px 28px;border-radius:6px;font-size:14px;font-weight:600;">View &amp; Respond to Capital Call</a>
+                  </div>
+                  <p style="margin:0;font-size:12px;color:#888;text-align:center;">Or log in to your investor portal and navigate to Capital Calls.</p>`
+                : `<p style="margin:0;font-size:13px;color:#666;">Please contact your account manager to confirm your response (accepted / declined / partial commitment). Quote reference code <strong style="font-family:monospace;">${input.referenceCode}</strong> in all correspondence.</p>`
+              }
             </td>
           </tr>
           <!-- Footer -->
@@ -142,15 +147,24 @@ export function buildCapitalCallNotice(input: CapitalCallNoticeInput): CapitalCa
  */
 export function buildCapitalCallNotices(
   investors: Array<{ investorName: string; investorEmail: string | null; investorId?: number | null }>,
-  shared: Omit<CapitalCallNoticeInput, "investorName" | "investorEmail">
+  shared: Omit<CapitalCallNoticeInput, "investorName" | "investorEmail">,
+  /** Optional: base URL for the investor portal so each notice gets a deep-link CTA */
+  portalBaseUrl?: string | null,
+  /** Optional: the capital call ID to append to the portal URL */
+  callId?: number | null
 ): CapitalCallEmailNotice[] {
   return investors
     .filter((inv): inv is typeof inv & { investorEmail: string } => !!inv.investorEmail)
-    .map(inv =>
-      buildCapitalCallNotice({
+    .map(inv => {
+      const portalUrl =
+        portalBaseUrl && callId
+          ? `${portalBaseUrl}/investor/capital-calls?callId=${callId}`
+          : null;
+      return buildCapitalCallNotice({
         ...shared,
         investorName: inv.investorName,
         investorEmail: inv.investorEmail,
-      })
-    );
+        portalUrl,
+      });
+    });
 }
