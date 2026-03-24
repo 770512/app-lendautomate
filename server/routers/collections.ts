@@ -881,6 +881,34 @@ const calendarRouter = router({
     }),
 });
 
+const bulkCloseRouter = router({
+  close: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number()).min(1).max(200),
+      resolution: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { computeBulkCollectionsClose } = await import("../services/collectionsBulkCloseService");
+      const cases = await db
+        .select({ id: collectionCases.id, status: collectionCases.status, loanId: collectionCases.loanId })
+        .from(collectionCases)
+        .where(and(eq(collectionCases.tenantId, tenantId), inArray(collectionCases.id, input.caseIds)));
+      const result = computeBulkCollectionsClose(cases as any[], input);
+      if (result.closed.length > 0) {
+        await db
+          .update(collectionCases)
+          .set({ status: "closed", updatedAt: new Date() } as any)
+          .where(and(
+            eq(collectionCases.tenantId, tenantId),
+            inArray(collectionCases.id, result.closed.map((c: any) => c.id)),
+          ));
+      }
+      return result;
+    }),
+});
+
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
@@ -891,4 +919,5 @@ export const collectionsRouter = router({
   workload: workloadRouter,
   bulk: bulkReassignRouter,
   calendar: calendarRouter,
+  bulkClose: bulkCloseRouter,
 });

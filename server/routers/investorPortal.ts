@@ -2079,6 +2079,54 @@ export const investorPortalRouter = router({
       } catch {
         // Owner notification failure must not block the response
       }
+      // ── Feature AW: send admin summary email when ALL investors have responded ─
+      try {
+        const { checkAllInvestorsResponded, buildCapitalCallSummaryEmail } = await import("../services/capitalCallResponseSummaryEmailService");
+        // Fetch all investors in this tranche
+        const trancheInvestorRows = await db
+          .select({ id: trancheInvestors.investorId })
+          .from(trancheInvestors)
+          .where(eq(trancheInvestors.trancheId, call.trancheId));
+        const allResponsesNow = await db.select().from(trancheCapitalCallResponses)
+          .where(eq(trancheCapitalCallResponses.capitalCallId, input.capitalCallId));
+        const invList = trancheInvestorRows.map(r => ({ id: r.id, investorName: `Investor #${r.id}` }));
+        const respList = allResponsesNow.map(r => ({ investorId: r.investorId, decision: r.decision as string, amountCommitted: r.amountCommitted ?? '0' }));
+        if (checkAllInvestorsResponded(invList, respList)) {
+          // Fetch admin email and tenant name
+          const [tenantRow] = await db.select({ name: tenants.name })
+            .from(tenants).where(eq(tenants.id, call.tenantId));
+          // Fetch investor names for the summary
+          const investorIds = trancheInvestorRows.map(r => r.id);
+          const investorDetails = investorIds.length > 0
+            ? await db.select({ id: investors.id, name: investors.name, email: investors.email })
+                .from(investors).where(inArray(investors.id, investorIds))
+            : [];
+          const namedInvList = investorDetails.map(inv => ({ id: inv.id, investorName: inv.name ?? `Investor #${inv.id}` }));
+          // Use first admin user email as admin contact
+          const [adminUser] = await db.select({ email: users.email })
+            .from(users)
+            .where(and(eq(users.tenantId, call.tenantId), eq(users.role, 'admin')))
+            .limit(1);
+          const adminEmail = adminUser?.email ?? null;
+          if (adminEmail) {
+            const [loanRow] = await db.select({ loanNumber: loans.loanNumber })
+              .from(loans).where(eq(loans.id, call.loanId));
+            const summaryEmail = buildCapitalCallSummaryEmail({
+              callId: input.capitalCallId,
+              referenceCode: call.referenceCode,
+              amountCalled: Number(call.amountCalled),
+              dueDate: call.dueDate ?? '',
+              investors: namedInvList,
+              responses: respList,
+              adminEmail,
+              tenantName: tenantRow?.name ?? 'Lender',
+            });
+            void sendEmail({ to: summaryEmail.to, subject: summaryEmail.subject, html: summaryEmail.html });
+          }
+        }
+      } catch {
+        // Summary email failure must not block the response
+      }
       return { success: true };
     }),
 });

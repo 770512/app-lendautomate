@@ -84,6 +84,19 @@ export default function PowerOfSalePage() {
     },
     onError: (e) => toast.error(e.message),
   });
+  // Feature AU: Bulk Stage Advance
+  const [showBulkAdvanceDialog, setShowBulkAdvanceDialog] = useState(false);
+  const [bulkAdvanceStage, setBulkAdvanceStage] = useState<string>("demand_letter");
+  const bulkAdvanceMut = trpc.pos.bulkStageAdvance.useMutation({
+    onSuccess: (res: any) => {
+      toast.success(res.message ?? `${res.advanced?.length ?? 0} case(s) advanced`);
+      setSelectedCaseIds(new Set());
+      setShowBulkAdvanceDialog(false);
+      void refetch();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   // Feature AS: Bulk Reassign
   const [showBulkReassignDialog, setShowBulkReassignDialog] = useState(false);
   const [bulkReassignUserId, setBulkReassignUserId] = useState("");
@@ -383,6 +396,9 @@ export default function PowerOfSalePage() {
           <Button size="sm" variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-100" onClick={() => setShowBulkCloseDialog(true)}>
             Close Selected
           </Button>
+          <Button size="sm" variant="outline" className="border-green-300 text-green-700 hover:bg-green-50" onClick={() => setShowBulkAdvanceDialog(true)}>
+            Advance Stage
+          </Button>
           <Button size="sm" variant="outline" className="border-indigo-300 text-indigo-700 hover:bg-indigo-50" onClick={() => setShowBulkReassignDialog(true)}>
             Reassign Selected
           </Button>
@@ -531,6 +547,42 @@ export default function PowerOfSalePage() {
           onClose={() => setSelectedId(null)}
           onUpdate={() => refetch()}
         />
+      )}
+
+      {/* Feature AU: Bulk Stage Advance Dialog */}
+      {showBulkAdvanceDialog && (
+        <Dialog open onOpenChange={open => !open && setShowBulkAdvanceDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Advance Stage for {selectedCaseIds.size} Case{selectedCaseIds.size !== 1 ? "s" : ""}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-2">
+              <p className="text-sm text-muted-foreground">Select the target stage. Cases already at or past this stage will be skipped.</p>
+              <div className="space-y-1.5">
+                <Label>Target Stage</Label>
+                <Select value={bulkAdvanceStage} onValueChange={setBulkAdvanceStage}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STAGE_CONFIG).map(([key, cfg]) => (
+                      <SelectItem key={key} value={key}>{cfg.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkAdvanceDialog(false)}>Cancel</Button>
+              <Button
+                onClick={() => bulkAdvanceMut.mutate({ caseIds: Array.from(selectedCaseIds), targetStage: bulkAdvanceStage as any })}
+                disabled={bulkAdvanceMut.isPending}
+              >
+                {bulkAdvanceMut.isPending ? "Advancing…" : "Confirm Advance"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Feature AS: Bulk Reassign Dialog */}

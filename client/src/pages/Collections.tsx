@@ -676,6 +676,26 @@ export default function Collections() {
     bulkReassignMutation.mutate({ caseIds, assignToUserId: Number(bulkReassignUserId) });
   }, [bulkReassignUserId, selectedRows, cases, bulkReassignMutation]);
 
+  // ── Feature AV: Bulk Close mutation ────────────────────────────────────────
+  const [showBulkCloseDialog, setShowBulkCloseDialog] = useState(false);
+  const [bulkCloseResolution, setBulkCloseResolution] = useState<string>("resolved");
+  const bulkCloseMutation = trpc.collections.bulkClose.close.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(data.message ?? `${data.closed?.length ?? 0} case(s) closed`);
+      setSelectedRows(new Set());
+      setShowBulkCloseDialog(false);
+      trpc.useUtils().collections.cases.list.invalidate();
+    },
+    onError: (e) => toast.error(`Bulk close failed: ${e.message}`),
+  });
+  const handleBulkClose = useCallback(() => {
+    const caseIds = cases
+      .filter((c) => selectedRows.has(c.loanId))
+      .map((c) => c.id);
+    if (caseIds.length === 0) { toast.error('No cases selected'); return; }
+    bulkCloseMutation.mutate({ caseIds, resolution: bulkCloseResolution });
+  }, [bulkCloseResolution, selectedRows, cases, bulkCloseMutation]);
+
   // ── Bulk tag mutation ────────────────────────────────────────────────────────
   const bulkTagMutation = trpc.copilot.bulkTagLoans.useMutation({
     onSuccess: (data) => {
@@ -1234,6 +1254,9 @@ export default function Collections() {
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowBulkReassignDialog(true)}>
                 <Users className="w-3 h-3" /> Reassign Selected
               </Button>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs border-red-300 text-red-700 hover:bg-red-50" onClick={() => setShowBulkCloseDialog(true)}>
+                Close Selected
+              </Button>
               <Button size="sm" variant="ghost" className="h-7 text-xs text-blue-600" onClick={() => setSelectedRows(new Set())}>
                 Clear
               </Button>
@@ -1414,6 +1437,44 @@ export default function Collections() {
                 disabled={!bulkReassignUserId || bulkReassignMutation.isPending}
               >
                 {bulkReassignMutation.isPending ? 'Reassigning…' : 'Reassign'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Feature AV: Bulk Close Dialog */}
+      {showBulkCloseDialog && (
+        <Dialog open onOpenChange={() => setShowBulkCloseDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle>Close {selectedRows.size} Case{selectedRows.size !== 1 ? 's' : ''}</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <p className="text-sm text-muted-foreground">
+                Select a resolution for the {selectedRows.size} selected case{selectedRows.size !== 1 ? 's' : ''}. Already-closed or resolved cases will be skipped.
+              </p>
+              <Select value={bulkCloseResolution} onValueChange={setBulkCloseResolution}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="resolved">Resolved</SelectItem>
+                  <SelectItem value="charge_off">Charge Off</SelectItem>
+                  <SelectItem value="legal">Legal Referral</SelectItem>
+                  <SelectItem value="paid_off">Paid Off</SelectItem>
+                  <SelectItem value="other">Other</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkCloseDialog(false)}>Cancel</Button>
+              <Button
+                variant="destructive"
+                onClick={handleBulkClose}
+                disabled={bulkCloseMutation.isPending}
+              >
+                {bulkCloseMutation.isPending ? 'Closing…' : 'Confirm Close'}
               </Button>
             </DialogFooter>
           </DialogContent>

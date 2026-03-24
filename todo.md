@@ -4343,3 +4343,8 @@
 - [x] Feature AR: Capital call notice deep-link — verified existing implementation; "View & Respond" CTA in notice email uses callId + portalBaseUrl (14 tests GREEN)
 - [x] Feature AS: POS case bulk reassign — "Reassign Selected" button in bulk action toolbar; officer picker dialog; audit entries logged per case
 - [x] Feature AT: Collections PTP calendar export — "Export to Calendar" button on Upcoming PTPs widget; client-side .ics generation; imports into Outlook/Google Calendar
+
+## Tier 5 Phase 12 Features
+- [ ] Feature AU: POS case bulk stage advance — "Advance Stage" bulk action on POS case list to move multiple cases through the same stage transition simultaneously
+- [ ] Feature AV: Collections bulk close — "Close Selected" bulk action on Collections case table for resolving multiple accounts simultaneously
+- [ ] Feature AW: Capital call response summary email to admin — auto-send summary email to tenant admin when all investors have responded to a capital call

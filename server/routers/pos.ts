@@ -1120,4 +1120,39 @@ export const posRouter = router({
       }
       return computePosBulkReassignResult({ caseIds: input.caseIds, assigneeName: assignee.name ?? "Unknown" });
     }),
+
+  bulkStageAdvance: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number()).min(1).max(100),
+      targetStage: z.enum(POS_STAGE_VALUES),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = getDb();
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const actorId = ctx.user.id;
+      const { computeBulkStageAdvance } = await import("../services/posBulkStageAdvanceService");
+      const cases = await db
+        .select({ id: posCases.id, stage: posCases.stage })
+        .from(posCases)
+        .where(and(eq(posCases.tenantId, tenantId), inArray(posCases.id, input.caseIds)));
+      const result = computeBulkStageAdvance(cases, input);
+      const now = Date.now();
+      for (const adv of result.advanced) {
+        await db
+          .update(posCases)
+          .set({ stage: adv.targetStage as any, updatedAt: new Date() })
+          .where(and(eq(posCases.id, adv.id), eq(posCases.tenantId, tenantId)));
+        await db.insert(posAuditLog).values({
+          tenantId,
+          caseId: adv.id,
+          action: "stage_advanced",
+          actorId,
+          actorRole: ctx.user.role ?? "admin",
+          notes: `Bulk stage advance: ${adv.previousStage} \u2192 ${adv.targetStage}`,
+          occurredAt: now,
+          createdAt: now,
+        });
+      }
+      return result;
+    }),
 });
