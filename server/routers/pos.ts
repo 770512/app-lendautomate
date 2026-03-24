@@ -492,6 +492,45 @@ export const posRouter = router({
       } catch (err) {
         console.error(`[POS Audit] Failed to write stage_advance entry:`, err);
       }
+      // ── Feature AS: SLA breach email to assigned officer on stage advance ──────────
+      try {
+        const overrides = posCase.slaConfigJson ? JSON.parse(posCase.slaConfigJson) : {};
+        const slaConfig = getSlaConfig(overrides);
+        const oldEnteredAt = posCase.stageEnteredAt ? new Date(posCase.stageEnteredAt) : new Date();
+        const oldStatus = computeSlaStatus({ stage: posCase.stage as any, stageEnteredAt: oldEnteredAt, slaConfig });
+        if (oldStatus.status === "overdue" && posCase.assignedTo) {
+          const [officerRow] = await db
+            .select({ name: users.name, email: users.email })
+            .from(users)
+            .where(eq(users.id, posCase.assignedTo));
+          if (officerRow?.email) {
+            const [tenantRow] = await db
+              .select({ name: tenants.name })
+              .from(tenants)
+              .where(eq(tenants.id, tenantId));
+            const { buildOfficerSlaEmail } = await import("../services/slaEscalationCronService");
+            const { sendEmail } = await import("../_core/email");
+            const overdueCase = {
+              id: posCase.id,
+              stage: posCase.stage ?? input.targetStage,
+              daysInStage: oldStatus.daysInStage,
+              daysOverdue: oldStatus.daysOverdue,
+              slaDays: oldStatus.slaDays,
+              loanNumber: posCase.loanNumber ?? `CASE-${posCase.id}`,
+              borrowerName: posCase.borrowerName ?? "Unknown Borrower",
+              assignedToName: officerRow.name ?? null,
+            };
+            const emailContent = buildOfficerSlaEmail(
+              officerRow.name ?? "Officer",
+              [overdueCase],
+              tenantRow?.name ?? "Lender"
+            );
+            void sendEmail({ to: officerRow.email, subject: emailContent.subject, html: emailContent.html });
+          }
+        }
+      } catch (err) {
+        console.error(`[POS AS] SLA breach email failed for case ${posCase.id}:`, err);
+      }
 
       return { success: true, stage: input.targetStage };
     }),

@@ -34,7 +34,7 @@ import { usePrefetchOnHover } from '@/hooks/usePrefetchOnHover';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Users as TeamIcon, Tag, X } from 'lucide-react';
+import { Users as TeamIcon, Tag, X, Sparkles } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -696,7 +696,40 @@ export default function Collections() {
     bulkCloseMutation.mutate({ caseIds, resolution: bulkCloseResolution });
   }, [bulkCloseResolution, selectedRows, cases, bulkCloseMutation]);
 
-  // ── Bulk tag mutation ────────────────────────────────────────────────────────
+  // ── Feature AT: Workload Rebalance Suggestion ───────────────────────────────
+  const [showRebalanceDialog, setShowRebalanceDialog] = useState(false);
+  const [rebalanceSuggestion, setRebalanceSuggestion] = useState<any>(null);
+  const suggestRebalanceMutation = trpc.collections.workload.suggestRebalance.useMutation({
+    onSuccess: (data) => {
+      if (data.alreadyBalanced) {
+        toast.success('Workload is already balanced — no reassignment needed.');
+      } else {
+        setRebalanceSuggestion(data.suggestion);
+        setShowRebalanceDialog(true);
+      }
+    },
+    onError: (e) => toast.error(`Rebalance suggestion failed: ${e.message}`),
+  });
+  const applyRebalanceMutation = trpc.collections.bulkReassign.reassign.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(data.message ?? 'Cases reassigned successfully');
+      setShowRebalanceDialog(false);
+      setRebalanceSuggestion(null);
+      trpc.useUtils().collections.cases.list.invalidate();
+      trpc.useUtils().collections.workload.assignees.invalidate();
+    },
+    onError: (e) => toast.error(`Reassignment failed: ${e.message}`),
+  });
+  const handleApplyRebalance = useCallback(() => {
+    if (!rebalanceSuggestion) return;
+    const caseIds = cases
+      .filter((c) => rebalanceSuggestion.suggestedLoanIds.includes(c.loanId))
+      .map((c) => c.id);
+    if (caseIds.length === 0) { toast.error('No matching cases found'); return; }
+    applyRebalanceMutation.mutate({ caseIds, assignToUserId: rebalanceSuggestion.toAssigneeId });
+  }, [rebalanceSuggestion, cases, applyRebalanceMutation]);
+
+  // ── Bulk tag mutation ────────────────────────────────────────────
   const bulkTagMutation = trpc.copilot.bulkTagLoans.useMutation({
     onSuccess: (data) => {
       toast.success(`Tagged ${data.total} loan${data.total !== 1 ? 's' : ''} (${data.updated} updated, ${data.created} new)`);
@@ -981,13 +1014,29 @@ export default function Collections() {
       {workload && workload.rows.length > 0 && (
         <Card className="border-slate-200">
           <CardHeader className="pb-2 pt-4">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <BarChart2 className="w-4 h-4 text-slate-600" />
-              Assignee Workload
-              <span className="text-xs font-normal text-muted-foreground ml-1">
-                {workload.totalCases} active case{workload.totalCases !== 1 ? "s" : ""} across {workload.rows.length} assignee{workload.rows.length !== 1 ? "s" : ""}
-              </span>
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <BarChart2 className="w-4 h-4 text-slate-600" />
+                Assignee Workload
+                <span className="text-xs font-normal text-muted-foreground ml-1">
+                  {workload.totalCases} active case{workload.totalCases !== 1 ? "s" : ""} across {workload.rows.length} assignee{workload.rows.length !== 1 ? "s" : ""}
+                </span>
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs gap-1 border-amber-300 text-amber-700 hover:bg-amber-50"
+                disabled={suggestRebalanceMutation.isPending}
+                onClick={() => suggestRebalanceMutation.mutate()}
+                title="Ask AI to suggest a workload rebalance"
+              >
+                {suggestRebalanceMutation.isPending ? (
+                  <><span className="animate-spin inline-block w-3 h-3 border border-amber-500 border-t-transparent rounded-full" /> Analysing…</>
+                ) : (
+                  <><Sparkles className="w-3 h-3" /> Suggest rebalance</>
+                )}
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="pb-4">
             <div className="space-y-2">
@@ -1475,6 +1524,50 @@ export default function Collections() {
                 disabled={bulkCloseMutation.isPending}
               >
                 {bulkCloseMutation.isPending ? 'Closing…' : 'Confirm Close'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Feature AT: Rebalance Confirmation Dialog */}
+      {showRebalanceDialog && rebalanceSuggestion && (
+        <Dialog open onOpenChange={() => setShowRebalanceDialog(false)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-amber-500" />
+                AI Rebalance Suggestion
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <p className="text-sm text-muted-foreground">{rebalanceSuggestion.rationale}</p>
+              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">From</span>
+                  <span className="font-medium">{rebalanceSuggestion.fromAssigneeName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">To</span>
+                  <span className="font-medium">{rebalanceSuggestion.toAssigneeName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Cases to move</span>
+                  <span className="font-semibold text-amber-700">{rebalanceSuggestion.suggestedLoanIds.length}</span>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Loan IDs: {rebalanceSuggestion.suggestedLoanIds.slice(0, 8).join(', ')}{rebalanceSuggestion.suggestedLoanIds.length > 8 ? ` +${rebalanceSuggestion.suggestedLoanIds.length - 8} more` : ''}
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowRebalanceDialog(false)}>Dismiss</Button>
+              <Button
+                onClick={handleApplyRebalance}
+                disabled={applyRebalanceMutation.isPending}
+                className="bg-amber-600 hover:bg-amber-700 text-white"
+              >
+                {applyRebalanceMutation.isPending ? 'Applying…' : 'Apply Rebalance'}
               </Button>
             </DialogFooter>
           </DialogContent>

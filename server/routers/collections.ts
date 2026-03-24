@@ -768,6 +768,51 @@ const workloadRouter = router({
       loanId: c.loanId ?? null,
     })));
   }),
+
+  // ── Feature AT: LLM-based workload rebalance suggestion ───────────────────────
+  suggestRebalance: protectedProcedure.mutation(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { computeAssigneeWorkload } = await import("../services/collectionsWorkloadService");
+    const { generateRebalanceSuggestion } = await import("../services/collectionsRebalanceService");
+    const { invokeLLM } = await import("../_core/llm");
+    const cases = await db
+      .select({
+        id: collectionCases.id,
+        assignedTo: collectionCases.assignedTo,
+        assigneeName: users.name,
+        status: collectionCases.status,
+        loanId: collectionCases.loanId,
+      })
+      .from(collectionCases)
+      .leftJoin(users, eq(collectionCases.assignedTo, users.id))
+      .where(eq(collectionCases.tenantId, tenantId));
+    const workload = computeAssigneeWorkload(cases.map(c => ({
+      id: c.id,
+      assignedTo: c.assignedTo ?? null,
+      assigneeName: c.assigneeName ?? null,
+      status: c.status,
+      loanId: c.loanId ?? null,
+    })));
+    const officers = workload.rows
+      .filter(r => r.assigneeId !== null)
+      .map(r => ({
+        assigneeId: r.assigneeId as number,
+        assigneeName: r.assigneeName,
+        caseCount: r.caseCount,
+        loanIds: r.loanIds,
+      }));
+    return generateRebalanceSuggestion(officers, async (prompt) => {
+      const llmResponse = await invokeLLM({
+        messages: [
+          { role: "system", content: "You are a collections manager assistant. Respond only with valid JSON." },
+          { role: "user", content: prompt },
+        ],
+      });
+      return llmResponse?.choices?.[0]?.message?.content ?? "{}";
+    });
+  }),
 });
 
 const bulkReassignRouter = router({

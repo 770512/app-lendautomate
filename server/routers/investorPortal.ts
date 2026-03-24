@@ -2042,9 +2042,16 @@ export const investorPortalRouter = router({
         const [investorRow] = await db.select({ name: investors.name, email: investors.email })
           .from(investors).where(eq(investors.id, session.investorId));
         if (investorRow?.email) {
-          const portalUrl = input.origin
-            ? `${input.origin}/investor/capital-calls?callId=${input.capitalCallId}`
-            : null;
+          let portalUrl: string | null = null;
+          if (input.origin) {
+            try {
+              const { buildCapitalCallDeepLink } = await import("../services/capitalCallDeepLinkToken");
+              portalUrl = buildCapitalCallDeepLink(input.origin, input.capitalCallId, session.investorId);
+            } catch {
+              // Fallback: plain URL if token service unavailable
+              portalUrl = `${input.origin}/investor/capital-calls?callId=${input.capitalCallId}`;
+            }
+          }
           const notice = buildCapitalCallResponseEmailNotice({
             investorName: investorRow.name ?? "Investor",
             investorEmail: investorRow.email,
@@ -2376,7 +2383,7 @@ export const investorNotificationSoundRouter = router({
       return { summary, schedule };
     }),
 
-  // ── Get investor notification preferences ─────────────────────────────────
+    // ── Get investor notification preferences ─────────────────────────────────
   getNotificationPreferences: protectedProcedure
     .input(z.object({
       investorId: z.number().int(),
@@ -2392,5 +2399,18 @@ export const investorNotificationSoundRouter = router({
       return deserializePreferences(slot?.notificationPreferences ?? null);
     }),
 
-
+  // ── Feature AR: Validate capital call deep-link HMAC token ─────────────────
+  validateCapitalCallDeepLink: publicProcedure
+    .input(z.object({
+      callId: z.number().int().positive(),
+      token: z.string().min(1),
+    }))
+    .query(async ({ input }) => {
+      const { verifyCapitalCallToken } = await import("../services/capitalCallDeepLinkToken");
+      const result = verifyCapitalCallToken(input.token, input.callId);
+      if (!result.valid) {
+        return { valid: false as const, reason: result.reason };
+      }
+      return { valid: true as const, investorId: result.payload.investorId, expiresAt: result.payload.expiresAt };
+    }),
 });

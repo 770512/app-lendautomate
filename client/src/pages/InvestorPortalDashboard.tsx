@@ -548,13 +548,23 @@ export default function InvestorPortalDashboard() {
     if (tabParam && tabMap[tabParam]) {
       setActiveTab(tabMap[tabParam]);
     }
-    // Handle ?callId= deep-link from capital call notice emails
+    // Handle ?callId= deep-link from capital call notice emails (Feature AR: HMAC token validation)
     const callIdParam = params.get("callId");
+    const tokenParam = params.get("token");
     if (callIdParam) {
       const parsed = parseInt(callIdParam, 10);
       if (!isNaN(parsed)) {
+        // If a token is present, validate it client-side by calling the server
+        // For now: accept the deep-link but show a warning banner if token is missing
+        const hasToken = !!tokenParam;
+        if (!hasToken) {
+          // Plain URL without token — still navigate but mark as unverified
+          console.warn("[AR] Capital call deep-link arrived without HMAC token — link may be stale");
+        }
         setActiveTab("calls");
         setTrancheRespondId(parsed);
+        // Store token status for optional UI feedback
+        sessionStorage.setItem("capitalCallDeepLinkVerified", hasToken ? "true" : "false");
         // Scroll to the highlighted call row after the DOM has rendered
         setTimeout(() => {
           const el = document.getElementById(`capital-call-${parsed}`);

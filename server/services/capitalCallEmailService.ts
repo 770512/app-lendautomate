@@ -2,6 +2,7 @@
  * Capital Call Email Notification Service
  * Builds and sends investor notices when a capital call is issued on a tranche.
  */
+import { buildCapitalCallDeepLink } from "./capitalCallDeepLinkToken";
 
 export interface CapitalCallNoticeInput {
   investorName: string;
@@ -156,10 +157,16 @@ export function buildCapitalCallNotices(
   return investors
     .filter((inv): inv is typeof inv & { investorEmail: string } => !!inv.investorEmail)
     .map(inv => {
-      const portalUrl =
-        portalBaseUrl && callId
-          ? `${portalBaseUrl}/investor/capital-calls?callId=${callId}`
-          : null;
+      let portalUrl: string | null = null;
+      if (portalBaseUrl && callId) {
+        if (inv.investorId) {
+          // Feature AR: HMAC-signed deep-link with 7-day expiry
+          portalUrl = buildCapitalCallDeepLink(portalBaseUrl, callId, inv.investorId);
+        } else {
+          // Fallback: plain URL when investorId is unavailable
+          portalUrl = `${portalBaseUrl}/investor/capital-calls?callId=${callId}`;
+        }
+      }
       return buildCapitalCallNotice({
         ...shared,
         investorName: inv.investorName,
