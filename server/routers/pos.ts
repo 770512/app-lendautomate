@@ -945,6 +945,88 @@ export const posRouter = router({
     return { rows, bottleneck };
   }),
 
+  // ── Export Cases CSV (Feature AJ) ─────────────────────────────────────────────────────────────────────────────
+  exportCasesCsv: protectedProcedure
+    .input(z.object({ stageFilter: z.string().optional() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { buildPosCaseCsv, getPosCsvFilename } = await import("../services/posCaseExportService");
+
+      const conditions: ReturnType<typeof eq>[] = [eq(posCases.tenantId, tenantId) as ReturnType<typeof eq>];
+      if (input.stageFilter) {
+        conditions.push(eq(posCases.stage, input.stageFilter) as ReturnType<typeof eq>);
+      }
+
+      const rawCases = await db
+        .select({
+          id: posCases.id,
+          stage: posCases.stage,
+          stageEnteredAt: posCases.stageEnteredAt,
+          status: posCases.status,
+          loanId: posCases.loanId,
+          assignedTo: posCases.assignedTo,
+        })
+        .from(posCases)
+        .where(and(...conditions))
+        .orderBy(desc(posCases.createdAt));
+
+      const STAGE_LABELS: Record<string, string> = {
+        demand_letter: "Demand Letter",
+        notice_of_default: "Notice of Default",
+        legal_filing: "Legal Filing",
+        court_proceedings: "Court Proceedings",
+        sale_scheduled: "Sale Scheduled",
+        sold: "Sold",
+        redeemed: "Redeemed",
+        dismissed: "Dismissed",
+      };
+
+      // Batch-load loans and officers
+      const loanIds = [...new Set(rawCases.map(c => c.loanId))];
+      const officerIds = [...new Set(rawCases.map(c => c.assignedTo).filter(Boolean) as number[])];
+
+      const loanMap = new Map<number, { loanNumber: string | null; borrowerName: string | null; propertyAddress: string | null; outstandingBalance: string | null }>();
+      if (loanIds.length > 0) {
+        const loanRows = await db
+          .select({ id: loans.id, loanNumber: loans.loanNumber, borrowerName: loans.borrowerName, propertyAddress: loans.propertyAddress, outstandingBalance: loans.outstandingBalance })
+          .from(loans)
+          .where(inArray(loans.id, loanIds));
+        loanRows.forEach(l => loanMap.set(l.id, l));
+      }
+
+      const officerMap = new Map<number, string>();
+      if (officerIds.length > 0) {
+        const officerRows = await db
+          .select({ id: users.id, name: users.name })
+          .from(users)
+          .where(inArray(users.id, officerIds));
+        officerRows.forEach(o => officerMap.set(o.id, o.name ?? ""));
+      }
+
+      const caseRows = rawCases.map(c => {
+        const loan = loanMap.get(c.loanId);
+        return {
+          id: c.id,
+          loanNumber: loan?.loanNumber ?? null,
+          borrowerName: loan?.borrowerName ?? null,
+          stage: c.stage,
+          stageLabel: STAGE_LABELS[c.stage] ?? c.stage,
+          assignedToName: c.assignedTo ? (officerMap.get(c.assignedTo) ?? null) : null,
+          propertyAddress: loan?.propertyAddress ?? null,
+          outstandingBalance: loan?.outstandingBalance ? Number(loan.outstandingBalance) : null,
+          stageEnteredAt: c.stageEnteredAt ? Number(c.stageEnteredAt) : null,
+          createdAt: Date.now(),
+          status: c.status ?? "active",
+        };
+      });
+
+      const csv = buildPosCaseCsv(caseRows);
+      const filename = getPosCsvFilename(input.stageFilter);
+      return { csv, filename };
+    }),
+
   listTeamMembers: protectedProcedure.query(async ({ ctx }) => {
     const db = await getDb();
     if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });

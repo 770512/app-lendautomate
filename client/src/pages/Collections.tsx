@@ -572,6 +572,8 @@ export default function Collections() {
   const [showBulkTagDialog, setShowBulkTagDialog] = useState(false);
   const [bulkTagInput, setBulkTagInput] = useState('');
   const [bulkTags, setBulkTags] = useState<string[]>([]);
+  const [showBulkReassignDialog, setShowBulkReassignDialog] = useState(false);
+  const [bulkReassignUserId, setBulkReassignUserId] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [, startTransition] = useTransition();
 
@@ -639,6 +641,34 @@ export default function Collections() {
     { enabled: showBulkTagDialog, staleTime: 60_000 }
   );
   const popularTags = (popularTagsData?.tags ?? []).map((t) => t.tag);
+
+  // ── Team members for reassign dropdown ─────────────────────────────────────
+  const { data: teamMembers = [] } = trpc.pos.listTeamMembers.useQuery(
+    undefined,
+    { enabled: showBulkReassignDialog, staleTime: 60_000 }
+  );
+
+  // ── Bulk reassign mutation ───────────────────────────────────────────────────
+  const bulkReassignMutation = trpc.collections.bulk.reassign.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      setSelectedRows(new Set());
+      setBulkReassignUserId("");
+      setShowBulkReassignDialog(false);
+      trpc.useUtils().collections.cases.list.invalidate();
+    },
+    onError: (e) => toast.error(`Bulk reassign failed: ${e.message}`),
+  });
+
+  const handleBulkReassign = useCallback(() => {
+    if (!bulkReassignUserId) { toast.error('Select an assignee'); return; }
+    // selectedRows tracks loanId; we need case IDs — get them from the cases list
+    const caseIds = cases
+      .filter((c) => selectedRows.has(c.loanId))
+      .map((c) => c.id);
+    if (caseIds.length === 0) { toast.error('No cases selected'); return; }
+    bulkReassignMutation.mutate({ caseIds, assignToUserId: Number(bulkReassignUserId) });
+  }, [bulkReassignUserId, selectedRows, cases, bulkReassignMutation]);
 
   // ── Bulk tag mutation ────────────────────────────────────────────────────────
   const bulkTagMutation = trpc.copilot.bulkTagLoans.useMutation({
@@ -1130,6 +1160,9 @@ export default function Collections() {
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowBulkTagDialog(true)}>
                 <Tag className="w-3 h-3" /> Tag Selected
               </Button>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowBulkReassignDialog(true)}>
+                <Users className="w-3 h-3" /> Reassign Selected
+              </Button>
               <Button size="sm" variant="ghost" className="h-7 text-xs text-blue-600" onClick={() => setSelectedRows(new Set())}>
                 Clear
               </Button>
@@ -1271,6 +1304,45 @@ export default function Collections() {
               <Button variant="outline" onClick={() => setShowBulkTagDialog(false)}>Cancel</Button>
               <Button onClick={handleBulkTagApply} disabled={bulkTags.length === 0 || bulkTagMutation.isPending}>
                 {bulkTagMutation.isPending ? 'Applying…' : 'Apply Tags'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Bulk Reassign Dialog */}
+      {showBulkReassignDialog && (
+        <Dialog open onOpenChange={() => setShowBulkReassignDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Users className="w-4 h-4" /> Reassign {selectedRows.size} Case{selectedRows.size !== 1 ? 's' : ''}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <p className="text-sm text-muted-foreground">
+                Select a team member to reassign the {selectedRows.size} selected case{selectedRows.size !== 1 ? 's' : ''} to.
+              </p>
+              <Select value={bulkReassignUserId} onValueChange={setBulkReassignUserId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select assignee…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {teamMembers.map((m) => (
+                    <SelectItem key={m.id} value={String(m.id)}>
+                      {m.name ?? m.email ?? `User #${m.id}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkReassignDialog(false)}>Cancel</Button>
+              <Button
+                onClick={handleBulkReassign}
+                disabled={!bulkReassignUserId || bulkReassignMutation.isPending}
+              >
+                {bulkReassignMutation.isPending ? 'Reassigning…' : 'Reassign'}
               </Button>
             </DialogFooter>
           </DialogContent>

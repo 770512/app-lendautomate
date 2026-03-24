@@ -4323,3 +4323,8 @@
 - [x] Feature AF: Bulk capital call issuance — "Issue Call to All Tranches" button creates a capital call for every active tranche in one action with shared due date/amount
 - [x] Feature AG: POS stage duration heatmap — visual heatmap table showing avg/min/max days per stage with heat level (Low/Medium/High) and bottleneck detection
 - [x] Feature AH: Collections assignee workload widget — horizontal bar chart showing open cases per team member with colour-coded bars (blue/amber/red by load)
+
+## Tier 5 Phase 8 Features
+- [x] Feature AI: Capital call response deadline reminder — nightly cron emails investors who have not responded within configurable lead-time days of the due date; lead-time setting in Tenant Settings
+- [x] Feature AJ: POS case export CSV — "Export CSV" button on POS case list respecting current stage filter
+- [x] Feature AK: Collections bulk reassign — multi-select checkbox column + "Reassign selected" bulk action on Collections case table

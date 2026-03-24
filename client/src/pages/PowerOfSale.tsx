@@ -335,8 +335,8 @@ export default function PowerOfSalePage() {
         </div>
       )}
 
-      {/* Filter */}
-      <div className="flex items-center gap-3">
+      {/* Filter + Export */}
+      <div className="flex items-center gap-3 flex-wrap">
         <Label className="text-sm">Filter by Stage:</Label>
         <Select value={stageFilter} onValueChange={setStageFilter}>
           <SelectTrigger className="w-48">
@@ -349,6 +349,27 @@ export default function PowerOfSalePage() {
             ))}
           </SelectContent>
         </Select>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto flex items-center gap-1.5"
+          onClick={() => {
+            const stageParam = stageFilter !== "all" ? stageFilter : undefined;
+            trpc.pos.exportCasesCsv.query({ stageFilter: stageParam }).then(({ csv, filename }) => {
+              const blob = new Blob([csv], { type: "text/csv" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = filename;
+              a.click();
+              URL.revokeObjectURL(url);
+              toast.success("CSV exported");
+            }).catch(() => toast.error("Export failed"));
+          }}
+        >
+          <Download className="w-3.5 h-3.5" />
+          Export CSV
+        </Button>
       </div>
 
       {/* Cases Table */}

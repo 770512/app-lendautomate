@@ -37,6 +37,7 @@ import { startAutoPaySchedulerCron } from "../autopay-scheduler-cron";
 import { startCollectionsEngineCron } from "../collections-engine-cron";
 import { startEscalationWeeklyReportCron } from "../escalation-weekly-report-cron";
 import { startSlaEscalationCron } from "../sla-escalation-cron";
+import { startCapitalCallDeadlineReminderCron } from "../capital-call-deadline-reminder-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -176,6 +177,7 @@ startAutoPaySchedulerCron();
 startCollectionsEngineCron();
 startEscalationWeeklyReportCron();
 startSlaEscalationCron();
+startCapitalCallDeadlineReminderCron();
 
 // Export server for testing
 export { startServer };

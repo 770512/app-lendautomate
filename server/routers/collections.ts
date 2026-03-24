@@ -768,6 +768,84 @@ const workloadRouter = router({
   }),
 });
 
+const bulkReassignRouter = router({
+  reassign: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number().int().positive()).min(1).max(100),
+      assignToUserId: z.number().int().positive(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { validateBulkReassignInput, buildBulkReassignAuditEntries, computeBulkReassignResult } = await import("../services/collectionsBulkReassignService");
+
+      const validation = validateBulkReassignInput(input);
+      if (!validation.valid) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: validation.error });
+      }
+
+      // Verify the target user belongs to this tenant
+      const [assignee] = await db
+        .select({ id: users.id, name: users.name })
+        .from(users)
+        .where(and(eq(users.id, input.assignToUserId), eq(users.tenantId, tenantId)))
+        .limit(1);
+      if (!assignee) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Assignee not found in this tenant" });
+      }
+
+      // Load the cases (only open ones belonging to this tenant)
+      const existingCases = await db
+        .select({ id: collectionCases.id, tenantId: collectionCases.tenantId, assignedTo: collectionCases.assignedTo, status: collectionCases.status })
+        .from(collectionCases)
+        .where(and(
+          eq(collectionCases.tenantId, tenantId),
+          inArray(collectionCases.id, input.caseIds),
+        ));
+
+      const openCases = existingCases.filter(c => c.status !== "closed" && c.status !== "resolved");
+      const updatedIds: number[] = [];
+      const skippedIds = input.caseIds.filter(id => !openCases.find(c => c.id === id));
+
+      if (openCases.length > 0) {
+        await db
+          .update(collectionCases)
+          .set({ assignedTo: input.assignToUserId })
+          .where(and(
+            eq(collectionCases.tenantId, tenantId),
+            inArray(collectionCases.id, openCases.map(c => c.id)),
+          ));
+        updatedIds.push(...openCases.map(c => c.id));
+      }
+
+      // Build audit entries (fire-and-forget)
+      const auditEntries = buildBulkReassignAuditEntries(
+        openCases.map(c => ({ id: c.id, tenantId: c.tenantId, assignedTo: c.assignedTo ?? null, status: c.status })),
+        input.assignToUserId,
+        ctx.user.id,
+      );
+      void Promise.allSettled(
+        auditEntries.map(entry =>
+          db.insert(collectionActivities).values({
+            tenantId,
+            caseId: entry.entityId,
+            activityType: "reassigned",
+            description: `Bulk reassigned to user ${input.assignToUserId}`,
+            performedBy: ctx.user.id,
+          }).catch(() => {})
+        )
+      );
+
+      return computeBulkReassignResult({
+        requestedIds: input.caseIds,
+        updatedIds,
+        skippedIds,
+        newAssigneeName: assignee.name ?? "Unknown",
+      });
+    }),
+});
+
 export const collectionsRouter = router({
   strategies: strategiesRouter,
   cases: casesRouter,
@@ -776,4 +854,5 @@ export const collectionsRouter = router({
   activity: activityRouter,
   kpi: kpiRouter,
   workload: workloadRouter,
+  bulk: bulkReassignRouter,
 });
