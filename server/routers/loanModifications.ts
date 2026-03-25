@@ -14,7 +14,7 @@ import { z } from "zod/v4";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
 import { loanModifications, modificationHistory, loans, tenants, tenantSettings } from "../../drizzle/schema";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
@@ -794,5 +794,40 @@ export const loanModificationsRouter = router({
         .orderBy(desc(modificationHistory.changedAt));
 
       return rows;
+    }),
+
+  /**
+   * Return a map of modificationId → extensionCount for a batch of IDs.
+   * Used by the list view to show a "N extensions" chip on each row.
+   */
+  getExtensionCounts: protectedProcedure
+    .input(z.object({ ids: z.array(z.string()).min(1).max(200) }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+
+      const rows = await db
+        .select({
+          modificationId: modificationHistory.modificationId,
+          count: sql<number>`COUNT(*)`,
+        })
+        .from(modificationHistory)
+        .where(
+          and(
+            eq(modificationHistory.tenantId, tenantId),
+            inArray(modificationHistory.modificationId, input.ids),
+            eq(modificationHistory.fieldName, 'expiresAt'),
+          )
+        )
+        .groupBy(modificationHistory.modificationId);
+
+      // Return as a plain object map: { [modificationId]: count }
+      const result: Record<string, number> = {};
+      for (const row of rows) {
+        if (row.modificationId) result[row.modificationId] = Number(row.count);
+      }
+      return result;
     }),
 });

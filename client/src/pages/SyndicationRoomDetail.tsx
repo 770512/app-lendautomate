@@ -275,6 +275,7 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
 function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
   const [showInvite, setShowInvite] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const utils = trpc.useUtils();
 
   const resetReminderMutation = trpc.syndication.resetReminderTimer.useMutation({
@@ -334,7 +335,7 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
               variant="outline"
               className="text-amber-700 border-amber-300 hover:bg-amber-50"
               disabled={resetReminderMutation.isPending}
-              onClick={() => resetReminderMutation.mutate({ participantIds: Array.from(selectedIds) })}
+              onClick={() => setShowResetConfirm(true)}
             >
               <Clock className="w-3.5 h-3.5 mr-1" />
               Reset Reminder ({selectedIds.size})
@@ -423,6 +424,50 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
       )}
 
       <InviteDialog open={showInvite} roomId={room.id} onClose={() => setShowInvite(false)} />
+
+      {/* Reset Reminder Confirmation Dialog */}
+      <Dialog open={showResetConfirm} onOpenChange={setShowResetConfirm}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reset Reminder Timer</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              The following {selectedIds.size} participant{selectedIds.size !== 1 ? 's' : ''} will receive a reminder email on the next daily cron run:
+            </p>
+            <ul className="space-y-1 max-h-48 overflow-y-auto">
+              {participants
+                .filter(p => selectedIds.has(p.id))
+                .map(p => (
+                  <li key={p.id} className="flex items-center gap-2 text-sm">
+                    <div className="w-6 h-6 rounded-full bg-amber-100 flex items-center justify-center text-xs font-semibold text-amber-800 shrink-0">
+                      {(p.displayName ?? '?')[0]?.toUpperCase()}
+                    </div>
+                    <span className="font-medium">{p.displayName}</span>
+                    {p.displayEmail && <span className="text-muted-foreground text-xs truncate">({p.displayEmail})</span>}
+                  </li>
+                ))}
+            </ul>
+            <p className="text-xs text-muted-foreground border-t pt-2">
+              Their 24-hour de-duplication window will be cleared immediately.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowResetConfirm(false)}>Cancel</Button>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              disabled={resetReminderMutation.isPending}
+              onClick={() => {
+                resetReminderMutation.mutate({ participantIds: Array.from(selectedIds) });
+                setShowResetConfirm(false);
+              }}
+            >
+              <Clock className="w-4 h-4 mr-1" />
+              Confirm Reset
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

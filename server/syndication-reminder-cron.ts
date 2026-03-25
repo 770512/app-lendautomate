@@ -227,6 +227,52 @@ export async function runSyndicationReminderCron(): Promise<void> {
     }
   }
 
+  // ─── Cron Run Summary Email ────────────────────────────────────────────────
+  // Collect summary stats and send a digest email to the owner
+  const summaryStats = {
+    totalRooms: rooms.length,
+    totalReminders: 0,
+    totalSkipped: 0,
+    criticalRooms: [] as Array<{ name: string; daysLeft: number }>,
+  };
+
+  // Re-scan rooms for summary (lightweight — just counts)
+  for (const room of rooms) {
+    const daysLeft = Math.ceil(
+      (new Date(room.closingDeadline!).getTime() - now.getTime()) / (24 * 60 * 60 * 1000)
+    );
+    const tenantReminderDays = reminderDaysByTenant.get(room.tenantId) ?? DEFAULT_REMINDER_DAYS;
+    if (daysLeft > tenantReminderDays) continue; // was skipped
+    if (daysLeft <= 2) {
+      summaryStats.criticalRooms.push({ name: room.roomName, daysLeft });
+    }
+  }
+
+  // Build summary email HTML
+  const criticalSection = summaryStats.criticalRooms.length > 0
+    ? `
+      <p style="color:#b91c1c;font-weight:600;margin-top:16px">&#9888; Rooms closing within 2 days:</p>
+      <ul style="margin:4px 0 0 0;padding-left:20px">
+        ${summaryStats.criticalRooms.map(r =>
+          `<li><strong>${r.name}</strong> — closes in <strong>${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'}</strong></li>`
+        ).join('')}
+      </ul>`
+    : '';
+
+  const runDate = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+  try {
+    await notifyOwner({
+      title: `Syndication Reminder Cron — Daily Digest (${runDate})`,
+      content:
+        `Processed ${rooms.length} room(s). ` +
+        (summaryStats.criticalRooms.length > 0
+          ? `${summaryStats.criticalRooms.length} room(s) closing within 2 days: ` +
+            summaryStats.criticalRooms.map(r => `"${r.name}" (${r.daysLeft}d)`).join(', ') + '.'
+          : 'No rooms closing within 2 days.'),
+    });
+  } catch { /* non-fatal */ }
+
   console.log(`[SyndicationReminderCron] Completed run: processed ${rooms.length} room(s).`);
 }
 

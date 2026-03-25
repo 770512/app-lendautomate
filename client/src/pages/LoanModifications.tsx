@@ -810,6 +810,13 @@ export default function LoanModifications() {
     status: filterStatus !== "all" ? filterStatus : undefined,
   });
 
+  // Fetch extension counts for all visible modifications
+  const modIds = (modifications as ModRecord[]).map((m: ModRecord) => String(m.id));
+  const { data: extensionCountMap = {} } = trpc.loanModifications.getExtensionCounts.useQuery(
+    { ids: modIds },
+    { enabled: modIds.length > 0 }
+  );
+
   const pendingCount = modifications.filter((m: ModRecord) => m.status === "pending_approval").length;
   const pendingMods = modifications.filter((m: ModRecord) => m.status === "pending_approval");
   const allPendingSelected = pendingMods.length > 0 && pendingMods.every((m: ModRecord) => selectedIds.has(m.id as unknown as number));
@@ -1053,6 +1060,19 @@ export default function LoanModifications() {
                             }`}>
                               <Timer className="h-3 w-3" />
                               {countdown}
+                            </span>
+                          );
+                        })()}
+                        {(() => {
+                          const extCount = extensionCountMap[String(mod.id)] ?? 0;
+                          if (extCount === 0) return null;
+                          return (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                              <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                                <path d="M8 3v5l3 3" strokeLinecap="round" strokeLinejoin="round"/>
+                                <circle cx="8" cy="8" r="6"/>
+                              </svg>
+                              {extCount} ext{extCount !== 1 ? 's' : ''}
                             </span>
                           );
                         })()}
