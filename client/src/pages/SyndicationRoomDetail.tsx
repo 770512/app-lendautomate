@@ -276,6 +276,7 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
   const [showInvite, setShowInvite] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
   const utils = trpc.useUtils();
 
   const resetReminderMutation = trpc.syndication.resetReminderTimer.useMutation({
@@ -324,10 +325,47 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
     displayAmount: p.commitmentAmount != null ? (Number(p.commitmentAmount) / 100).toFixed(2) : null,
   }));
 
+  const STATUS_FILTERS = [
+    { key: "all", label: "All" },
+    { key: "invited", label: "Invited" },
+    { key: "reviewing", label: "Reviewing" },
+    { key: "committed", label: "Committed" },
+    { key: "declined", label: "Declined" },
+  ];
+
+  const filteredParticipants = statusFilter === "all"
+    ? participants
+    : participants.filter(p => p.status === statusFilter);
+
   return (
     <div className="space-y-4">
+      {/* Status filter chip bar */}
+      <div className="flex flex-wrap gap-1.5">
+        {STATUS_FILTERS.map(f => {
+          const count = f.key === "all" ? participants.length : participants.filter(p => p.status === f.key).length;
+          return (
+            <button
+              key={f.key}
+              onClick={() => setStatusFilter(f.key)}
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                statusFilter === f.key
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
+              }`}
+            >
+              {f.label}
+              <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] ${
+                statusFilter === f.key ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted"
+              }`}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{participants.length} participant{participants.length !== 1 ? "s" : ""}</p>
+        <p className="text-sm text-muted-foreground">
+          {filteredParticipants.length}{statusFilter !== "all" ? ` ${statusFilter}` : ""} participant{filteredParticipants.length !== 1 ? "s" : ""}
+          {statusFilter !== "all" && ` (${participants.length} total)`}
+        </p>
         <div className="flex items-center gap-2">
           {selectedIds.size > 0 && (
             <Button
@@ -348,15 +386,24 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
         </div>
       </div>
 
-      {participants.length === 0 ? (
+      {filteredParticipants.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground">
           <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p className="font-medium">No participants yet</p>
-          <p className="text-sm mt-1">Invite co-lenders to join this syndication room.</p>
+          {participants.length === 0 ? (
+            <>
+              <p className="font-medium">No participants yet</p>
+              <p className="text-sm mt-1">Invite co-lenders to join this syndication room.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">No {statusFilter} participants</p>
+              <button className="text-sm mt-1 text-primary hover:underline" onClick={() => setStatusFilter("all")}>Show all participants</button>
+            </>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
-          {participants.map((p) => (
+          {filteredParticipants.map((p) => (
             <Card key={p.id} className={selectedIds.has(p.id) ? "ring-2 ring-amber-400" : ""}>
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-start justify-between gap-3">

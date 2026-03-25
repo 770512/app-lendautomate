@@ -380,10 +380,12 @@ function ModificationDetailDrawer({
   mod,
   onClose,
   onUpdated,
+  openToHistory = false,
 }: {
   mod: ModRecord | null;
   onClose: () => void;
   onUpdated: () => void;
+  openToHistory?: boolean;
 }) {
   const utils = trpc.useUtils();
   const [rejectReason, setRejectReason] = useState("");
@@ -392,6 +394,19 @@ function ModificationDetailDrawer({
   const [showCustomExtension, setShowCustomExtension] = useState(false);
   const [extensionNotes, setExtensionNotes] = useState("");
   const [showExtensionHistory, setShowExtensionHistory] = useState(false);
+
+  // Auto-open extension history when openToHistory is true
+  useEffect(() => {
+    if (openToHistory && mod) {
+      setShowExtensionHistory(true);
+      // Scroll to extension history section after a short delay for the drawer to render
+      setTimeout(() => {
+        document.getElementById('extension-history-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 300);
+    } else if (!mod) {
+      setShowExtensionHistory(false);
+    }
+  }, [openToHistory, mod?.id]);
 
   // Fetch extension history for this modification (only when drawer is open)
   const { data: extensionHistory = [] } = trpc.loanModifications.getModificationExtensionHistory.useQuery(
@@ -803,6 +818,7 @@ export default function LoanModifications() {
   const [filterStatus, setFilterStatus] = useState<ModStatus | "all">("all");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedMod, setSelectedMod] = useState<ModRecord | null>(null);
+  const [openToHistory, setOpenToHistory] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const { data: modifications = [], isLoading, refetch } = trpc.loanModifications.listModifications.useQuery({
@@ -1067,13 +1083,22 @@ export default function LoanModifications() {
                           const extCount = extensionCountMap[String(mod.id)] ?? 0;
                           if (extCount === 0) return null;
                           return (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                            <button
+                              type="button"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+                              title="View extension history"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedMod(mod);
+                                setOpenToHistory(true);
+                              }}
+                            >
                               <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
                                 <path d="M8 3v5l3 3" strokeLinecap="round" strokeLinejoin="round"/>
                                 <circle cx="8" cy="8" r="6"/>
                               </svg>
                               {extCount} ext{extCount !== 1 ? 's' : ''}
-                            </span>
+                            </button>
                           );
                         })()}
                       </div>
@@ -1112,8 +1137,9 @@ export default function LoanModifications() {
       {/* Detail drawer */}
       <ModificationDetailDrawer
         mod={selectedMod}
-        onClose={() => setSelectedMod(null)}
+        onClose={() => { setSelectedMod(null); setOpenToHistory(false); }}
         onUpdated={() => refetch()}
+        openToHistory={openToHistory}
       />
 
       {/* Bulk Extend Expiry Dialog */}
