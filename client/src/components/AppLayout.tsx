@@ -17,6 +17,7 @@ import {
   AlertTriangle, ChevronDown, CalendarClock, FileText, HelpCircle, Plug, Gavel, Brain, GitBranch,
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine, ClipboardList,
   ArrowRightLeft,
+  Banknote,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
@@ -79,6 +80,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Collections", href: "/collections", icon: Gavel, productKey: "collections" },
       { label: "Investor Replacements", href: "/investor-replacements", icon: ArrowRightLeft, productKey: "investors" },
       { label: "Power of Sale", href: "/power-of-sale", icon: Gavel, productKey: "collections" },
+      { label: "Note Sales", href: "/note-sales", icon: Banknote, productKey: "collections" },
       { label: "Documents", href: "/documents", icon: FolderOpen, productKey: "documents" },
     ],
   },

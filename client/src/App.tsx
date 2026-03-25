@@ -79,6 +79,7 @@ const TaxForms = lazy(() => import("@/pages/TaxForms"));
 const Collections = lazy(() => import("@/pages/Collections"));
 const InvestorReplacements = lazy(() => import("@/pages/InvestorReplacements"));
 const PowerOfSale = lazy(() => import("@/pages/PowerOfSale"));
+const NoteSales = lazy(() => import("@/pages/NoteSales"));
 const CreditDecisioning = lazy(() => import("@/pages/CreditDecisioning"));
 const PolicyBuilder = lazy(() => import("@/pages/PolicyBuilder"));
 const SuperAdminDashboard = lazy(() => import("@/pages/superadmin/SuperAdminDashboard"));
@@ -260,6 +261,7 @@ function Router() {
       <Route path="/collections" component={() => <ProtectedRoute component={Collections} skeleton={<TableSkeleton />} />} />
       <Route path="/investor-replacements" component={() => <ProtectedRoute component={InvestorReplacements} skeleton={<TableSkeleton />} />} />
       <Route path="/power-of-sale" component={() => <ProtectedRoute component={PowerOfSale} skeleton={<TableSkeleton />} />} />
+      <Route path="/note-sales" component={() => <ProtectedRoute component={NoteSales} skeleton={<TableSkeleton />} />} />
       <Route path="/credit-decisioning" component={() => <ProtectedRoute component={CreditDecisioning} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/policy-builder" component={() => <ProtectedRoute component={PolicyBuilder} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/prompt-library" component={() => <ProtectedRoute component={PromptLibrary} skeleton={<TableSkeleton />} />} />

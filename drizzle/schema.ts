@@ -5607,3 +5607,46 @@ export const aiDecisionLog = mysqlTable("ai_decision_log", {
 ]);
 export type AiDecisionLog = typeof aiDecisionLog.$inferSelect;
 export type InsertAiDecisionLog = typeof aiDecisionLog.$inferInsert;
+
+// ─── Priority 3b: Note Sale Workflow ─────────────────────────────────────────
+export const noteSales = mysqlTable("note_sales", {
+  id: int("id").primaryKey().autoincrement(),
+  tenantId: int("tenant_id").notNull(),
+  referenceNumber: varchar("reference_number", { length: 64 }).notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("draft"),
+  // status: draft | due_diligence | loi_signed | purchase_agreement | closed | cancelled
+  buyerName: varchar("buyer_name", { length: 255 }),
+  buyerEmail: varchar("buyer_email", { length: 255 }),
+  buyerPhone: varchar("buyer_phone", { length: 64 }),
+  askingPrice: decimal("asking_price", { precision: 15, scale: 2 }),
+  agreedPrice: decimal("agreed_price", { precision: 15, scale: 2 }),
+  closingDate: date("closing_date"),
+  loiSignedAt: timestamp("loi_signed_at"),
+  purchaseAgreementSignedAt: timestamp("purchase_agreement_signed_at"),
+  closedAt: timestamp("closed_at"),
+  notes: text("notes"),
+  createdByUserId: int("created_by_user_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_ns_tenantId").on(t.tenantId),
+  index("idx_ns_status").on(t.status),
+  index("idx_ns_referenceNumber").on(t.referenceNumber),
+]);
+export type NoteSale = typeof noteSales.$inferSelect;
+export type InsertNoteSale = typeof noteSales.$inferInsert;
+
+export const noteSaleLoans = mysqlTable("note_sale_loans", {
+  id: int("id").primaryKey().autoincrement(),
+  noteSaleId: int("note_sale_id").notNull(),
+  loanId: int("loan_id").notNull(),
+  tenantId: int("tenant_id").notNull(),
+  currentUpb: decimal("current_upb", { precision: 15, scale: 2 }),
+  allocatedPrice: decimal("allocated_price", { precision: 15, scale: 2 }),
+  addedAt: timestamp("added_at").defaultNow().notNull(),
+}, (t) => [
+  index("idx_nsl_noteSaleId").on(t.noteSaleId),
+  index("idx_nsl_loanId").on(t.loanId),
+]);
+export type NoteSaleLoan = typeof noteSaleLoans.$inferSelect;
+export type InsertNoteSaleLoan = typeof noteSaleLoans.$inferInsert;

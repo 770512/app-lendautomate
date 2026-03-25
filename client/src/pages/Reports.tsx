@@ -1005,6 +1005,10 @@ export default function Reports() {
             <BarChart2 className="w-3.5 h-3.5" />
             Construction Draws
           </TabsTrigger>
+          <TabsTrigger value="loan_tape" className="gap-1.5">
+            <Download className="w-3.5 h-3.5" />
+            Loan Tape
+          </TabsTrigger>
         </TabsList>
 
         {/* ── Period Comparison Tab ─────────────────────────────────────────── */}
@@ -2158,6 +2162,10 @@ export default function Reports() {
         <TabsContent value="construction_draws" className="space-y-6 mt-4">
           <ConstructionDrawsReportTab />
         </TabsContent>
+        {/* ── Loan Tape Export Tab ─────────────────────────────────────────── */}
+        <TabsContent value="loan_tape" className="space-y-6 mt-4">
+          <LoanTapeExportTab />
+        </TabsContent>
       </Tabs>
       {/* ── Create Schedule Dialogg ─────────────────────────────────────────── */}
       <Dialog open={showScheduleDialog} onOpenChange={setShowScheduleDialog}>
@@ -2391,6 +2399,199 @@ export default function Reports() {
           </div>
         </SheetContent>
       </Sheet>
+    </div>
+  );
+}
+
+// ── Loan Tape Export Tab ──────────────────────────────────────────────────────
+function LoanTapeExportTab() {
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const [minPrincipal, setMinPrincipal] = useState("");
+  const [maxPrincipal, setMaxPrincipal] = useState("");
+  const [fundedAfter, setFundedAfter] = useState("");
+  const [fundedBefore, setFundedBefore] = useState("");
+  const [maturingBefore, setMaturingBefore] = useState("");
+  const [format, setFormat] = useState<"csv" | "json">("csv");
+  const [enabled, setEnabled] = useState(false);
+
+  const { data: summary, isLoading: summaryLoading } = trpc.loans.getLoanTapeSummary.useQuery();
+
+  const { data: tape, isFetching } = trpc.loans.generateLoanTape.useQuery(
+    {
+      statuses: statuses.length ? statuses : undefined,
+      minPrincipal: minPrincipal ? parseFloat(minPrincipal) : undefined,
+      maxPrincipal: maxPrincipal ? parseFloat(maxPrincipal) : undefined,
+      fundedAfter: fundedAfter || undefined,
+      fundedBefore: fundedBefore || undefined,
+      maturingBefore: maturingBefore || undefined,
+      format,
+    },
+    { enabled }
+  );
+
+  function handleGenerate() {
+    setEnabled(true);
+  }
+
+  function handleDownload() {
+    if (!tape) return;
+    if (tape.format === "csv" && tape.csv) {
+      const blob = new Blob([tape.csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `loan-tape-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else if (tape.format === "json" && tape.rows) {
+      const blob = new Blob([JSON.stringify(tape.rows, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `loan-tape-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    toast.success(`Loan tape downloaded (${tape.count} loans)`);
+  }
+
+  const STATUS_OPTIONS = ["active", "delinquent", "default", "paid_off", "foreclosure", "in_workout"];
+
+  return (
+    <div className="space-y-6">
+      {/* Summary KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground font-medium">Total Loans</p>
+            {summaryLoading ? <Skeleton className="h-7 w-16 mt-1" /> : <p className="text-2xl font-bold text-indigo-500 mt-1">{summary?.totalCount ?? 0}</p>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground font-medium">Total UPB</p>
+            {summaryLoading ? <Skeleton className="h-7 w-24 mt-1" /> : <p className="text-2xl font-bold text-emerald-500 mt-1">{fmt(summary?.totalUpb ?? 0)}</p>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground font-medium">Avg LTV</p>
+            {summaryLoading ? <Skeleton className="h-7 w-16 mt-1" /> : <p className="text-2xl font-bold text-amber-500 mt-1">{pct(summary?.avgLtv ?? 0)}</p>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3">
+            <p className="text-xs text-muted-foreground font-medium">Avg Rate</p>
+            {summaryLoading ? <Skeleton className="h-7 w-16 mt-1" /> : <p className="text-2xl font-bold text-purple-500 mt-1">{pct(summary?.avgRate ?? 0)}</p>}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filter panel */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm font-semibold">Export Filters</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <Label className="text-xs mb-1 block">Loan Statuses</Label>
+              <div className="flex flex-wrap gap-1.5">
+                {STATUS_OPTIONS.map(s => (
+                  <Badge
+                    key={s}
+                    variant={statuses.includes(s) ? "default" : "outline"}
+                    className="cursor-pointer text-xs capitalize"
+                    onClick={() => setStatuses(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s])}
+                  >
+                    {s.replace(/_/g, " ")}
+                  </Badge>
+                ))}
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-1">Leave blank for all statuses</p>
+            </div>
+            <div className="space-y-2">
+              <div>
+                <Label className="text-xs mb-1 block">Min Principal ($)</Label>
+                <Input type="number" placeholder="0" value={minPrincipal} onChange={e => setMinPrincipal(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <div>
+                <Label className="text-xs mb-1 block">Max Principal ($)</Label>
+                <Input type="number" placeholder="No limit" value={maxPrincipal} onChange={e => setMaxPrincipal(e.target.value)} className="h-8 text-xs" />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div>
+                <Label className="text-xs mb-1 block">Funded After</Label>
+                <Input type="date" value={fundedAfter} onChange={e => setFundedAfter(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <div>
+                <Label className="text-xs mb-1 block">Funded Before</Label>
+                <Input type="date" value={fundedBefore} onChange={e => setFundedBefore(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <div>
+                <Label className="text-xs mb-1 block">Maturing Before</Label>
+                <Input type="date" value={maturingBefore} onChange={e => setMaturingBefore(e.target.value)} className="h-8 text-xs" />
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-4 pt-2">
+            <div>
+              <Label className="text-xs mb-1 block">Format</Label>
+              <Select value={format} onValueChange={v => setFormat(v as "csv" | "json")}>
+                <SelectTrigger className="h-8 w-28 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="csv">CSV</SelectItem>
+                  <SelectItem value="json">JSON</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex gap-2 mt-4">
+              <Button size="sm" onClick={() => { setEnabled(false); setTimeout(handleGenerate, 50); }} disabled={isFetching} className="gap-1.5">
+                {isFetching ? <><Activity className="w-3.5 h-3.5 animate-spin" /> Generating…</> : <><BarChart2 className="w-3.5 h-3.5" /> Generate</>}
+              </Button>
+              {tape && (
+                <Button size="sm" variant="outline" onClick={handleDownload} className="gap-1.5">
+                  <Download className="w-3.5 h-3.5" /> Download ({tape.count} loans)
+                </Button>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Preview table */}
+      {tape && tape.format === "json" && tape.rows && tape.rows.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm font-semibold">Preview — first 10 rows</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="text-xs w-full border-collapse">
+                <thead>
+                  <tr>
+                    {Object.keys(tape.rows[0]).slice(0, 12).map(k => (
+                      <th key={k} className="text-left px-2 py-1.5 border-b border-border font-medium text-muted-foreground whitespace-nowrap">{k}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tape.rows.slice(0, 10).map((row, i) => (
+                    <tr key={i} className="border-b border-border/50 hover:bg-muted/30">
+                      {Object.values(row).slice(0, 12).map((v, j) => (
+                        <td key={j} className="px-2 py-1.5 whitespace-nowrap">{String(v ?? "")}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

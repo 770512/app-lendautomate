@@ -1389,6 +1389,8 @@ import { partialPaydownsRouter } from "./routers/partialPaydowns";
 import { posRouter } from "./routers/pos";
 // Feature 7: A/B-Piece (Tranche) Loan Support
 import { tranchesRouter } from "./routers/tranches";
+// Priority 3b: Note Sale Workflow
+import { noteSalesRouter } from "./routers/noteSales";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1482,6 +1484,50 @@ export const appRouter = router({
           currentStage: loan.status,
           recoveryStrategy: null,
         };
+      }),
+    generateLoanTape: protectedProcedure
+      .input(z.object({
+        statuses: z.array(z.string()).optional(),
+        productTypes: z.array(z.string()).optional(),
+        minPrincipal: z.number().optional(),
+        maxPrincipal: z.number().optional(),
+        fundedAfter: z.string().optional(),
+        fundedBefore: z.string().optional(),
+        maturingBefore: z.string().optional(),
+        format: z.enum(["csv", "json"]).default("csv"),
+      }))
+      .query(async ({ ctx, input }) => {
+        const tenantId = ctx.user.tenantId;
+        if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+        const { buildLoanTapeRow, rowsToCsv, applyLoanTapeFilters, buildLoanTapeSummary } = await import('./services/loanTapeService');
+        const allLoans = await db.select().from(loans).where(eq(loans.tenantId, tenantId));
+        const filtered = applyLoanTapeFilters(allLoans, {
+          statuses: input.statuses,
+          productTypes: input.productTypes,
+          minPrincipal: input.minPrincipal,
+          maxPrincipal: input.maxPrincipal,
+          fundedAfter: input.fundedAfter,
+          fundedBefore: input.fundedBefore,
+          maturingBefore: input.maturingBefore,
+        });
+        const rows = filtered.map(buildLoanTapeRow);
+        const summary = buildLoanTapeSummary(filtered);
+        if (input.format === 'csv') {
+          return { format: 'csv' as const, csv: rowsToCsv(rows), summary, count: filtered.length };
+        }
+        return { format: 'json' as const, rows, summary, count: filtered.length };
+      }),
+    getLoanTapeSummary: protectedProcedure
+      .query(async ({ ctx }) => {
+        const tenantId = ctx.user.tenantId;
+        if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+        const { buildLoanTapeSummary } = await import('./services/loanTapeService');
+        const allLoans = await db.select().from(loans).where(eq(loans.tenantId, tenantId));
+        return buildLoanTapeSummary(allLoans);
       }),
   }),
   onboarding: router({
@@ -1838,6 +1884,7 @@ export const appRouter = router({
       return rows[0];
     }),
   }),
+  noteSales: noteSalesRouter,
 });
 
 export type AppRouter = typeof appRouter;
