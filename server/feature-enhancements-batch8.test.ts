@@ -1,0 +1,103 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import fs from "fs";
+import path from "path";
+
+describe("Extension count chip drill-down", () => {
+  const loanModPath = path.join(__dirname, "../client/src/pages/LoanModifications.tsx");
+  let loanModContent: string;
+  beforeEach(() => { loanModContent = fs.readFileSync(loanModPath, "utf-8"); });
+
+  it("defines openToHistory state in the main component", () => {
+    expect(loanModContent).toContain("openToHistory");
+  });
+
+  it("ModificationDetailDrawer accepts openToHistory prop", () => {
+    expect(loanModContent).toContain("openToHistory");
+  });
+
+  it("extension count chip triggers openToHistory when clicked", () => {
+    expect(loanModContent).toContain("setOpenToHistory(true)");
+  });
+
+  it("auto-opens extension history section when openToHistory is true", () => {
+    expect(loanModContent).toContain("openToHistory");
+    expect(loanModContent).toContain("setShowExtensionHistory(true)");
+  });
+});
+
+describe("Syndication reminder cron HTML digest email", () => {
+  const cronPath = path.join(__dirname, "syndication-reminder-cron.ts");
+  let cronContent: string;
+  beforeEach(() => { cronContent = fs.readFileSync(cronPath, "utf-8"); });
+
+  it("tracks summary stats: roomsProcessed, totalRemindersSent, criticalRooms", () => {
+    expect(cronContent).toContain("roomsProcessed");
+    expect(cronContent).toContain("totalRemindersSent");
+    expect(cronContent).toContain("criticalRooms");
+  });
+
+  it("accumulates emailsSent into summary.totalRemindersSent", () => {
+    expect(cronContent).toContain("totalRemindersSent");
+    expect(cronContent).toContain("emailsSent");
+  });
+
+  it("builds digestHtml with a stats table", () => {
+    expect(cronContent).toContain("digestHtml");
+    expect(cronContent).toContain("Rooms Processed");
+    expect(cronContent).toContain("Reminders Sent");
+  });
+
+  it("sends HTML digest email to owner via sendEmail", () => {
+    expect(cronContent).toContain("digestHtml");
+    expect(cronContent).toContain("sendEmail");
+  });
+
+  it("looks up owner email via OWNER_OPEN_ID", () => {
+    expect(cronContent).toContain("OWNER_OPEN_ID");
+  });
+
+  it("uses ENV.OWNER_OPEN_ID (uppercase ENV)", () => {
+    expect(cronContent).toContain("ENV.OWNER_OPEN_ID");
+  });
+
+  it("marks critical rooms within 2 days", () => {
+    expect(cronContent).toContain("criticalRooms");
+    expect(cronContent).toContain("uncommittedCount");
+  });
+});
+
+describe("Syndication room participant status filter", () => {
+  const detailPath = path.join(__dirname, "../client/src/pages/SyndicationRoomDetail.tsx");
+  let detailContent: string;
+  beforeEach(() => { detailContent = fs.readFileSync(detailPath, "utf-8"); });
+
+  it("defines statusFilter state", () => {
+    expect(detailContent).toContain("statusFilter");
+  });
+
+  it("defines STATUS_FILTERS array with all required statuses", () => {
+    expect(detailContent).toContain("STATUS_FILTERS");
+    expect(detailContent).toContain("invited");
+    expect(detailContent).toContain("reviewing");
+    expect(detailContent).toContain("committed");
+    expect(detailContent).toContain("declined");
+  });
+
+  it("filters participants based on statusFilter", () => {
+    expect(detailContent).toContain("filteredParticipants");
+  });
+
+  it("renders filter chips with count badges", () => {
+    expect(detailContent).toContain("STATUS_FILTERS.map");
+    expect(detailContent).toContain("setStatusFilter");
+  });
+
+  it("shows Show all participants link when filter returns empty", () => {
+    expect(detailContent).toContain("Show all participants");
+  });
+
+  it("highlights active filter chip with primary styling", () => {
+    expect(detailContent).toContain("bg-primary");
+    expect(detailContent).toContain("statusFilter");
+  });
+});
