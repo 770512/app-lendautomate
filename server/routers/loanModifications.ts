@@ -216,6 +216,8 @@ export const loanModificationsRouter = router({
         effectiveDate: z.string(), // ISO date string - required
         forbearanceEndDate: z.string().optional(),
         reason: z.string().optional(),
+        expiresInDays: z.number().int().min(1).max(365).optional(), // days until auto-reject
+        expiresAt: z.string().optional(), // explicit ISO date string override
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -235,6 +237,15 @@ export const loanModificationsRouter = router({
         .limit(1);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
 
+      // Compute expiresAt: explicit date > expiresInDays > default 30 days
+      let expiresAt: Date;
+      if (input.expiresAt) {
+        expiresAt = new Date(input.expiresAt);
+      } else {
+        const days = input.expiresInDays ?? 30;
+        expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+      }
+
       const newId = randomUUID();
       await db.insert(loanModifications).values({
         id: newId,
@@ -249,6 +260,7 @@ export const loanModificationsRouter = router({
         forbearanceEndDate: input.forbearanceEndDate ? new Date(input.forbearanceEndDate) : null,
         reason: input.reason ?? null,
         requestedBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
+        expiresAt,
       });
 
       const [created] = await db
@@ -408,20 +420,21 @@ export const loanModificationsRouter = router({
         switch (loanField) {
           case "interestRate": {
             // Strip % sign if present, then parse as decimal
+            // DB stores as decimal(6,4) e.g. 0.0900 for 9%
             const rateStr = (mod.newValue ?? "0").replace(/%$/, "").trim();
             const rateNum = parseFloat(rateStr);
             const rateDecimal = isNaN(rateNum) ? 0 : rateNum;
-            await db.update(loans).set({ interestRate: String(rateDecimal) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ interestRate: rateDecimal }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           }
           case "termMonths":
             await db.update(loans).set({ termMonths: safeNum }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           case "currentPrincipal":
-            await db.update(loans).set({ currentPrincipal: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ currentPrincipal: safeNum }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           case "originalPrincipal":
-            await db.update(loans).set({ originalPrincipal: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ originalPrincipal: safeNum }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           case "maturityDate":
             await db.update(loans).set({ maturityDate: new Date(mod.newValue ?? "") }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));

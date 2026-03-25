@@ -292,10 +292,26 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
     onError: (err) => toast.error(err.message || "Failed to update participant"),
   });
 
-  const participants = (room.participants as Array<{
-    id: number; participantEmail: string; participantName: string | null;
-    status: string; participationPct: string | null; commitmentAmount: string | null; notes: string | null;
+  // Map server fields to display-friendly names
+  const rawParticipants = (room.participants as Array<{
+    id: number;
+    lenderEmail?: string | null; participantEmail?: string | null;
+    lenderName?: string | null; participantName?: string | null;
+    status: string;
+    participationPct?: number | string | null; // basis points from server
+    commitmentAmount?: number | string | null; // cents from server
+    notes?: string | null;
   }>) ?? [];
+
+  const participants = rawParticipants.map(p => ({
+    ...p,
+    displayName: p.lenderName ?? p.participantName ?? p.lenderEmail ?? p.participantEmail ?? "Unknown",
+    displayEmail: p.lenderEmail ?? p.participantEmail ?? "",
+    // participationPct from server is in basis points (e.g. 2500 = 25%)
+    displayPct: p.participationPct != null ? (Number(p.participationPct) / 100).toFixed(2) : null,
+    // commitmentAmount from server is in cents
+    displayAmount: p.commitmentAmount != null ? (Number(p.commitmentAmount) / 100).toFixed(2) : null,
+  }));
 
   return (
     <div className="space-y-4">
@@ -322,13 +338,13 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       {PART_STATUS_ICONS[p.status] ?? <Clock className="w-3.5 h-3.5 text-muted-foreground" />}
-                      <span className="font-medium text-sm">{p.participantName ?? p.participantEmail}</span>
+                      <span className="font-medium text-sm">{p.displayName}</span>
                       <Badge variant="outline" className="text-xs">{p.status}</Badge>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-1">{p.participantEmail}</p>
+                    <p className="text-xs text-muted-foreground mt-1">{p.displayEmail}</p>
                     <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-                      {p.participationPct && <span><Percent className="w-3 h-3 inline mr-0.5" />{p.participationPct}%</span>}
-                      {p.commitmentAmount && <span><DollarSign className="w-3 h-3 inline mr-0.5" />{fmt(p.commitmentAmount)}</span>}
+                      {p.displayPct && <span><Percent className="w-3 h-3 inline mr-0.5" />{p.displayPct}%</span>}
+                      {p.displayAmount && <span><DollarSign className="w-3 h-3 inline mr-0.5" />${parseFloat(p.displayAmount).toLocaleString()}</span>}
                     </div>
                     {p.notes && <p className="text-xs text-muted-foreground mt-1 italic">{p.notes}</p>}
                   </div>

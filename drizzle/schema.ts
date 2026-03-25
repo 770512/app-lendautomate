@@ -4075,7 +4075,7 @@ export type InsertLoanModification = typeof loanModifications.$inferInsert;
 export const modificationHistory = mysqlTable("modification_history", {
   id: int("id").autoincrement().primaryKey(),
   loanId: int("loanId").notNull(),
-  modificationId: int("modificationId").notNull(),
+  modificationId: varchar("modificationId", { length: 36 }).notNull(),
   tenantId: int("tenantId").notNull(),
   fieldName: varchar("fieldName", { length: 100 }).notNull(),
   oldValue: text("oldValue").notNull(),

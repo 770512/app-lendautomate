@@ -41,7 +41,7 @@ export async function runModificationExpiryCron(): Promise<void> {
     .from(loanModifications)
     .where(
       and(
-        eq(loanModifications.status, "pending"),
+        eq(loanModifications.status, "pending_approval"),
         lte(loanModifications.expiresAt, now),
       )
     );
@@ -67,9 +67,9 @@ export async function runModificationExpiryCron(): Promise<void> {
 
       // Write history entry
       await db.insert(modificationHistory).values({
-        loanId: mod.loanId,
+        loanId: parseInt(mod.loanId, 10),
         modificationId: mod.id,
-        tenantId: mod.tenantId,
+        tenantId: parseInt(mod.tenantId, 10),
         fieldName: mod.fieldName,
         oldValue: mod.oldValue,
         newValue: mod.newValue,
@@ -82,7 +82,7 @@ export async function runModificationExpiryCron(): Promise<void> {
       const [loan] = await db
         .select()
         .from(loans)
-        .where(eq(loans.id, mod.loanId))
+        .where(eq(loans.id, parseInt(mod.loanId, 10)))
         .limit(1);
 
       // Fetch tenant name

@@ -4503,3 +4503,10 @@
 - [ ] Re-subscribe toggle in Cost Rates card (clear costReportEmailOptOut)
 - [ ] Skip reason field in bulk skip toolbar action
 - [ ] Send test winner email button in Declare Winner dialog
+
+## New Features (Mar 25, 2026)
+
+- [ ] Intake Form: owner notification (in-app + email) on new submission
+- [ ] Syndication Room: test and fix investor invite flow (add participant, track amounts)
+- [ ] Loan Modification: add expiresAt field to request form
+- [ ] Loan Modification: auto-reject cron for expired pending modifications

@@ -11,8 +11,8 @@
 import { z } from "zod";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules, deals } from "../../drizzle/schema";
-import { eq, and, ne, asc, isNull, count } from "drizzle-orm";
+import { leadIntakeForms, leadIntakeFormFields, leads, leadActivities, intakeFormSubmissions, tenantSettings, intakeFormExportSchedules, deals, users } from "../../drizzle/schema";
+import { eq, and, ne, asc, isNull, count, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "crypto";
 import { notifyOwner } from "../_core/notification";
@@ -417,6 +417,38 @@ export const intakeFormsRouter = router({
         title: `New intake form submission: ${form.title}`,
         content: `A new lead (${fullName}) submitted the form "${form.title}".`,
          }).catch(() => false);
+
+      // Admin email notification — send email to all admin/super_admin users for this tenant
+      try {
+        const db2 = await getDb();
+        const adminUsers = await db2
+          .select({ id: users.id, name: users.name, email: users.email })
+          .from(users)
+          .where(and(eq(users.tenantId, form.tenantId), or(eq(users.role, "admin"), eq(users.role, "super_admin"))));
+        const submissionDetails = Object.entries(input.answers)
+          .map(([k, v]) => `<tr><td style="padding:4px 8px;border:1px solid #ddd;font-weight:600">${k}</td><td style="padding:4px 8px;border:1px solid #ddd">${v}</td></tr>`)
+          .join("");
+        for (const admin of adminUsers) {
+          if (!admin.email) continue;
+          await sendEmail({
+            to: admin.email,
+            subject: `[LendAutomate] New Intake Form Submission: ${form.title}`,
+            html: `<div style="font-family:sans-serif;max-width:600px;margin:0 auto">
+              <h2 style="color:#1a56db">New Lead Submission</h2>
+              <p>A new lead has submitted the form <strong>${form.title}</strong>.</p>
+              <table style="border-collapse:collapse;width:100%">
+                <tr><td style="padding:4px 8px;border:1px solid #ddd;font-weight:600">Name</td><td style="padding:4px 8px;border:1px solid #ddd">${fullName}</td></tr>
+                ${email ? `<tr><td style="padding:4px 8px;border:1px solid #ddd;font-weight:600">Email</td><td style="padding:4px 8px;border:1px solid #ddd">${email}</td></tr>` : ""}
+                ${phone ? `<tr><td style="padding:4px 8px;border:1px solid #ddd;font-weight:600">Phone</td><td style="padding:4px 8px;border:1px solid #ddd">${phone}</td></tr>` : ""}
+                ${submissionDetails}
+              </table>
+              <p style="margin-top:16px"><a href="/leads" style="background:#1a56db;color:#fff;padding:8px 16px;border-radius:4px;text-decoration:none">View Lead in LendAutomate</a></p>
+            </div>`,
+          }).catch(() => null);
+        }
+      } catch (err) {
+        console.error("[IntakeForms] Failed to send admin notification emails:", err);
+      }
 
       return { success: true, leadId, dealId, notified: !!notified };
     }),

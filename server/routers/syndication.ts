@@ -147,21 +147,38 @@ export const syndicationRouter = router({
 
   // ── 2. Get full syndication room for a deal ─────────────────────────────────
   getRoom: protectedProcedure
-    .input(z.object({ dealId: z.number().int().positive() }))
+    .input(z.object({
+      roomId: z.number().int().positive().optional(),
+      dealId: z.number().int().positive().optional(),
+    }))
     .query(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
-      const rooms = await db
-        .select()
-        .from(dealSyndications)
-        .where(and(
-          eq(dealSyndications.dealId, input.dealId),
-          eq(dealSyndications.tenantId, tenantId),
-        ))
-        .orderBy(desc(dealSyndications.createdAt))
-        .limit(1);
+      if (!input.roomId && !input.dealId) throw new TRPCError({ code: "BAD_REQUEST", message: "roomId or dealId required" });
+
+      let rooms;
+      if (input.roomId) {
+        rooms = await db
+          .select()
+          .from(dealSyndications)
+          .where(and(
+            eq(dealSyndications.id, input.roomId),
+            eq(dealSyndications.tenantId, tenantId),
+          ))
+          .limit(1);
+      } else {
+        rooms = await db
+          .select()
+          .from(dealSyndications)
+          .where(and(
+            eq(dealSyndications.dealId, input.dealId!),
+            eq(dealSyndications.tenantId, tenantId),
+          ))
+          .orderBy(desc(dealSyndications.createdAt))
+          .limit(1);
+      }
 
       if (rooms.length === 0) return null;
       const room = rooms[0];
@@ -185,6 +202,23 @@ export const syndicationRouter = router({
         .orderBy(desc(syndicationActivity.createdAt))
         .limit(50);
 
+      // Fetch documents for this room
+      const documents = await db
+        .select({
+          id: syndicationDocuments.id,
+          fileName: syndicationDocuments.fileName,
+          fileUrl: syndicationDocuments.fileUrl,
+          uploadedBy: syndicationDocuments.uploadedByUserId,
+          fileSize: syndicationDocuments.fileSize,
+          createdAt: syndicationDocuments.createdAt,
+        })
+        .from(syndicationDocuments)
+        .where(and(
+          eq(syndicationDocuments.syndicationId, room.id),
+          eq(syndicationDocuments.tenantId, tenantId),
+        ))
+        .orderBy(desc(syndicationDocuments.createdAt));
+
       // Compute live syndicatedAmount from committed/funded participants
       const syndicatedAmount = participants
         .filter((p) => ["committed", "funded"].includes(p.status))
@@ -200,6 +234,7 @@ export const syndicationRouter = router({
         fundedAmount,
         participants,
         activity,
+        documents,
         stats: {
           totalParticipants: participants.length,
           invited: participants.filter(p => p.status === "invited").length,
@@ -218,26 +253,43 @@ export const syndicationRouter = router({
   // ── 3. Invite a co-lender ───────────────────────────────────────────────────
   inviteParticipant: protectedProcedure
     .input(z.object({
-      syndicationId: z.number().int().positive(),
-      lenderName: z.string().min(2).max(300),
+      syndicationId: z.number().int().positive().optional(),
+      roomId: z.number().int().positive().optional(), // alias for syndicationId
+      lenderName: z.string().min(2).max(300).optional(),
       lenderEmail: z.string().email().optional().or(z.literal("")),
       lenderPhone: z.string().max(50).optional(),
       lenderType: z.enum(["individual", "fund", "bank", "family_office", "other"]).default("individual"),
-      participationPct: z.number().int().min(1).max(10000), // basis points
-      commitmentAmount: z.number().int().positive(), // cents
+      participationPct: z.number().min(0).max(10000).optional(), // basis points or percentage
+      commitmentAmount: z.number().min(0).optional(), // cents or dollars
       notes: z.string().max(1000).optional(),
+      // Frontend field aliases
+      participantName: z.string().min(1).max(300).optional(),
+      participantEmail: z.string().email().optional().or(z.literal("")),
     }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
 
+      // Resolve aliases
+      const resolvedSyndicationId = input.syndicationId ?? input.roomId;
+      if (!resolvedSyndicationId) throw new TRPCError({ code: "BAD_REQUEST", message: "syndicationId or roomId required" });
+      const resolvedLenderName = input.lenderName ?? input.participantName;
+      if (!resolvedLenderName || resolvedLenderName.length < 2) throw new TRPCError({ code: "BAD_REQUEST", message: "lenderName is required (min 2 chars)" });
+      const resolvedLenderEmail = input.lenderEmail || input.participantEmail || null;
+      // participationPct: if > 100 treat as basis points, else as percentage → convert to basis points
+      const rawPct = input.participationPct ?? 0;
+      const participationPctBp = rawPct > 100 ? Math.round(rawPct) : Math.round(rawPct * 100);
+      // commitmentAmount: if > 10000 treat as cents, else as dollars → convert to cents
+      const rawAmt = input.commitmentAmount ?? 0;
+      const commitmentAmountCents = rawAmt > 10000 ? Math.round(rawAmt) : Math.round(rawAmt * 100);
+
       // Verify room belongs to this tenant
       const rooms = await db
         .select()
         .from(dealSyndications)
         .where(and(
-          eq(dealSyndications.id, input.syndicationId),
+          eq(dealSyndications.id, resolvedSyndicationId),
           eq(dealSyndications.tenantId, tenantId),
         ))
         .limit(1);
@@ -250,17 +302,17 @@ export const syndicationRouter = router({
       const room = rooms[0];
 
       // Fetch existing participants before inserting the new one (for notification)
-      const existingParticipants = await getParticipantEmails(db, input.syndicationId, tenantId);
+      const existingParticipants = await getParticipantEmails(db, resolvedSyndicationId, tenantId);
 
       const [result] = await db.insert(syndicationParticipants).values({
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId: tenantId,
-        lenderName: input.lenderName,
-        lenderEmail: input.lenderEmail || null,
+        lenderName: resolvedLenderName,
+        lenderEmail: resolvedLenderEmail || null,
         lenderPhone: input.lenderPhone || null,
         lenderType: input.lenderType,
-        participationPct: input.participationPct,
-        commitmentAmount: input.commitmentAmount,
+        participationPct: participationPctBp,
+        commitmentAmount: commitmentAmountCents,
         fundedAmount: 0,
         status: "invited",
         notes: input.notes || null,
@@ -270,18 +322,18 @@ export const syndicationRouter = router({
       const participantId = (result as any).insertId;
 
       await logActivity(db, {
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId: tenantId,
         participantId,
         userId: ctx.user.id,
         activityType: "participant_invited",
-        description: `${input.lenderName} invited to participate — ${(input.participationPct / 100).toFixed(2)}% (${fmtUsd(input.commitmentAmount)}).`,
-        metadata: { lenderName: input.lenderName, participationPct: input.participationPct, commitmentAmount: input.commitmentAmount },
+        description: `${resolvedLenderName} invited to participate — ${(participationPctBp / 100).toFixed(2)}% (${fmtUsd(commitmentAmountCents)}).`,
+        metadata: { lenderName: resolvedLenderName, participationPct: participationPctBp, commitmentAmount: commitmentAmountCents },
       });
 
       // ── Email: notify existing participants that a new co-lender joined ──────
       if (existingParticipants.length > 0) {
-        const pctDisplay = (input.participationPct / 100).toFixed(2);
+        const pctDisplay = (participationPctBp / 100).toFixed(2);
         for (const ep of existingParticipants) {
           try {
             await sendEmail({
@@ -293,9 +345,9 @@ export const syndicationRouter = router({
                   <p>Dear ${ep.lenderName},</p>
                   <p>A new participant has been invited to the syndication room <strong>${room.roomName}</strong>:</p>
                   <table style="border-collapse:collapse;width:100%;margin:12px 0">
-                    <tr><td style="padding:6px;font-weight:bold">Name</td><td style="padding:6px">${input.lenderName}</td></tr>
+                    <tr><td style="padding:6px;font-weight:bold">Name</td><td style="padding:6px">${resolvedLenderName}</td></tr>
                     <tr><td style="padding:6px;font-weight:bold">Participation</td><td style="padding:6px">${pctDisplay}%</td></tr>
-                    <tr><td style="padding:6px;font-weight:bold">Commitment</td><td style="padding:6px">${fmtUsd(input.commitmentAmount)}</td></tr>
+                    <tr><td style="padding:6px;font-weight:bold">Commitment</td><td style="padding:6px">${fmtUsd(commitmentAmountCents)}</td></tr>
                   </table>
                   <p>Log in to the platform to view the updated capital stack.</p>
                 </div>
@@ -647,12 +699,14 @@ export const syndicationRouter = router({
       };
     }),
 
-  // ── 10. Post a message to the workspace chat ──────────────────────────────
+  //  // ── 10. Post a message to the workspace chat ──────────────────────────
   postMessage: protectedProcedure
     .input(
       z.object({
-        syndicationId: z.number().int(),
-        body: z.string().min(1).max(5000),
+        syndicationId: z.number().int().optional(),
+        roomId: z.number().int().optional(), // alias for syndicationId
+        body: z.string().min(1).max(5000).optional(),
+        content: z.string().min(1).max(5000).optional(), // alias for body
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -660,12 +714,17 @@ export const syndicationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
+      const resolvedSyndicationId = input.syndicationId ?? input.roomId;
+      if (!resolvedSyndicationId) throw new TRPCError({ code: "BAD_REQUEST", message: "syndicationId or roomId required" });
+      const resolvedBody = input.body ?? input.content;
+      if (!resolvedBody) throw new TRPCError({ code: "BAD_REQUEST", message: "body or content required" });
+
       const [result] = await db.insert(syndicationMessages).values({
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId,
         senderUserId: ctx.user.id,
         senderName: ctx.user.name ?? "Team Member",
-        body: input.body,
+        body: resolvedBody,
         isSystem: false,
       });
 
@@ -676,7 +735,8 @@ export const syndicationRouter = router({
   getMessages: protectedProcedure
     .input(
       z.object({
-        syndicationId: z.number().int(),
+        syndicationId: z.number().int().optional(),
+        roomId: z.number().int().optional(), // alias for syndicationId
         page: z.number().int().min(1).default(1),
         pageSize: z.number().int().min(1).max(100).default(50),
       })
@@ -685,33 +745,43 @@ export const syndicationRouter = router({
       const db = await getDb();
       if (!db) return { messages: [], total: 0 };
 
+      const resolvedSyndicationId = input.syndicationId ?? input.roomId ?? 0;
       const offset = (input.page - 1) * input.pageSize;
 
       const [messages, countRows] = await Promise.all([
         db
           .select()
           .from(syndicationMessages)
-          .where(eq(syndicationMessages.syndicationId, input.syndicationId))
+          .where(eq(syndicationMessages.syndicationId, resolvedSyndicationId))
           .orderBy(desc(syndicationMessages.createdAt))
           .limit(input.pageSize)
           .offset(offset),
         db
           .select({ count: sql<number>`count(*)` })
           .from(syndicationMessages)
-          .where(eq(syndicationMessages.syndicationId, input.syndicationId)),
+          .where(eq(syndicationMessages.syndicationId, resolvedSyndicationId)),
       ]);
 
-      return { messages: messages.reverse(), total: countRows[0]?.count ?? 0 };
+      // Map body to content for frontend compatibility
+      const mappedMessages = messages.map(m => ({
+        ...m,
+        content: m.body,
+        senderName: m.senderName,
+      }));
+
+      return { messages: mappedMessages.reverse(), total: countRows[0]?.count ?? 0 };
     }),
 
   // ── 12. Upload / record a document ────────────────────────────────────────
   uploadDocument: protectedProcedure
     .input(
       z.object({
-        syndicationId: z.number().int(),
+        syndicationId: z.number().int().optional(),
+        roomId: z.number().int().optional(), // alias for syndicationId
         fileName: z.string().min(1).max(255),
-        fileUrl: z.string().url(),
-        fileKey: z.string().min(1).max(500),
+        fileUrl: z.string().url().optional(),
+        fileKey: z.string().min(1).max(500).optional(),
+        fileData: z.string().optional(), // base64 encoded file data from frontend
         fileSize: z.number().int().optional(),
         mimeType: z.string().max(100).optional(),
         docType: z.enum(["agreement", "term_sheet", "due_diligence", "appraisal", "financial", "other"]).default("other"),
@@ -723,20 +793,34 @@ export const syndicationRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
+      const resolvedSyndicationId = input.syndicationId ?? input.roomId;
+      if (!resolvedSyndicationId) throw new TRPCError({ code: "BAD_REQUEST", message: "syndicationId or roomId required" });
+
+      // Handle base64 file upload from frontend
+      let fileUrl = input.fileUrl ?? "";
+      let fileKey = input.fileKey ?? "";
+      if (input.fileData && !input.fileUrl) {
+        const buf = Buffer.from(input.fileData, "base64");
+        const ext = input.fileName.split(".").pop() ?? "bin";
+        fileKey = `syndication-docs/${tenantId}/${resolvedSyndicationId}/${Date.now()}-${input.fileName}`;
+        const { url } = await storagePut(fileKey, buf, input.mimeType ?? "application/octet-stream");
+        fileUrl = url;
+      }
+
       // Fetch room name for email subject
       const [roomRow] = await db
         .select({ roomName: dealSyndications.roomName })
         .from(dealSyndications)
-        .where(and(eq(dealSyndications.id, input.syndicationId), eq(dealSyndications.tenantId, tenantId)))
+        .where(and(eq(dealSyndications.id, resolvedSyndicationId), eq(dealSyndications.tenantId, tenantId)))
         .limit(1);
 
       const [result] = await db.insert(syndicationDocuments).values({
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId,
         uploadedByUserId: ctx.user.id,
         fileName: input.fileName,
-        fileUrl: input.fileUrl,
-        fileKey: input.fileKey,
+        fileUrl,
+        fileKey,
         fileSize: input.fileSize ?? null,
         mimeType: input.mimeType ?? null,
         docType: input.docType,
@@ -744,7 +828,7 @@ export const syndicationRouter = router({
       });
 
       await logActivity(db, {
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId,
         userId: ctx.user.id,
         activityType: "document_shared",
@@ -753,7 +837,7 @@ export const syndicationRouter = router({
       });
 
       // ── Email: notify all participants of the new document ────────────────────
-      const participantEmails = await getParticipantEmails(db, input.syndicationId, tenantId);
+      const participantEmails = await getParticipantEmails(db, resolvedSyndicationId, tenantId);
       if (participantEmails.length > 0 && roomRow) {
         for (const ep of participantEmails) {
           try {
@@ -783,9 +867,9 @@ export const syndicationRouter = router({
       return { id: (result as { insertId: number }).insertId };
     }),
 
-  // ── 13. Delete a document ─────────────────────────────────────────────────
+  // ── 13. Delete a document ───────────────────────────────────────────────────
   deleteDocument: protectedProcedure
-    .input(z.object({ id: z.number().int(), syndicationId: z.number().int() }))
+    .input(z.object({ id: z.number().int(), syndicationId: z.number().int().optional(), roomId: z.number().int().optional() }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const db = await getDb();
@@ -805,11 +889,14 @@ export const syndicationRouter = router({
 
   // ── 14. Generate syndication agreement PDF ────────────────────────────────
   generateAgreement: protectedProcedure
-    .input(z.object({ syndicationId: z.number().int() }))
+    .input(z.object({ syndicationId: z.number().int().optional(), roomId: z.number().int().optional() }))
     .mutation(async ({ ctx, input }) => {
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const resolvedSyndicationId = input.syndicationId ?? input.roomId;
+      if (!resolvedSyndicationId) throw new TRPCError({ code: "BAD_REQUEST", message: "syndicationId or roomId required" });
 
       const [room] = await db
         .select({
@@ -824,7 +911,7 @@ export const syndicationRouter = router({
         })
         .from(dealSyndications)
         .leftJoin(deals, eq(deals.id, dealSyndications.dealId))
-        .where(and(eq(dealSyndications.id, input.syndicationId), eq(dealSyndications.tenantId, tenantId)))
+        .where(and(eq(dealSyndications.id, resolvedSyndicationId), eq(dealSyndications.tenantId, tenantId)))
         .limit(1);
 
       if (!room) throw new TRPCError({ code: "NOT_FOUND" });
@@ -832,7 +919,7 @@ export const syndicationRouter = router({
       const participants = await db
         .select()
         .from(syndicationParticipants)
-        .where(and(eq(syndicationParticipants.syndicationId, input.syndicationId), eq(syndicationParticipants.tenantId, tenantId)));
+        .where(and(eq(syndicationParticipants.syndicationId, resolvedSyndicationId), eq(syndicationParticipants.tenantId, tenantId)));
 
       const [tenantRow] = await db
         .select({ name: tenants.name })
@@ -923,11 +1010,11 @@ export const syndicationRouter = router({
       });
 
       const pdfBuffer = Buffer.concat(chunks);
-      const fileKey = `syndication-agreements/${tenantId}/${input.syndicationId}-agreement-${Date.now()}.pdf`;
+      const fileKey = `syndication-agreements/${tenantId}/${resolvedSyndicationId}-agreement-${Date.now()}.pdf`;
       const { url: pdfUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
 
       await db.insert(syndicationDocuments).values({
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId,
         uploadedByUserId: ctx.user.id,
         fileName: `Syndication Agreement - ${room.roomName}.pdf`,
@@ -939,7 +1026,7 @@ export const syndicationRouter = router({
       });
 
       await logActivity(db, {
-        syndicationId: input.syndicationId,
+        syndicationId: resolvedSyndicationId,
         tenantId,
         userId: ctx.user.id,
         activityType: "document_shared",
@@ -947,7 +1034,7 @@ export const syndicationRouter = router({
         metadata: { docType: "agreement", pdfUrl },
       });
 
-      return { pdfUrl };
+      return { url: pdfUrl, pdfUrl };
     }),
 
 });

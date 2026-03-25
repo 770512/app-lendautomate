@@ -136,6 +136,7 @@ function CreateModificationDialog({
   const [effectiveDate, setEffectiveDate] = useState("");
   const [forbearanceEndDate, setForbearanceEndDate] = useState("");
   const [reason, setReason] = useState("");
+  const [expiresInDays, setExpiresInDays] = useState("30");
 
   const createMutation = trpc.loanModifications.createModification.useMutation({
     onSuccess: () => {
@@ -144,7 +145,7 @@ function CreateModificationDialog({
       onCreated();
       onClose();
       // Reset form
-      setLoanId(""); setOldValue(""); setNewValue(""); setEffectiveDate(""); setForbearanceEndDate(""); setReason("");
+      setLoanId(""); setOldValue(""); setNewValue(""); setEffectiveDate(""); setForbearanceEndDate(""); setReason(""); setExpiresInDays("30");
     },
     onError: (err) => {
       toast.error(err.message);
@@ -184,6 +185,7 @@ function CreateModificationDialog({
       effectiveDate,
       forbearanceEndDate: forbearanceEndDate || undefined,
       reason: reason || undefined,
+      expiresInDays: expiresInDays ? parseInt(expiresInDays) : 30,
     });
   };
 
@@ -282,6 +284,21 @@ function CreateModificationDialog({
               placeholder="Explain the reason for this modification…"
               rows={3}
             />
+          </div>
+
+          <div className="space-y-1">
+            <Label>Expires In (Days)</Label>
+            <Input
+              type="number"
+              min="1"
+              max="365"
+              value={expiresInDays}
+              onChange={(e) => setExpiresInDays(e.target.value)}
+              placeholder="30"
+            />
+            <p className="text-xs text-muted-foreground">
+              Pending requests will be auto-rejected after this many days (default: 30).
+            </p>
           </div>
         </div>
 
