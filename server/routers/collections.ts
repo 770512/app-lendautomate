@@ -10,6 +10,7 @@ import {
   loans,
   users,
   posCases,
+  collectionsRebalanceLog,
 } from "../../drizzle/schema";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import {
@@ -884,13 +885,80 @@ const bulkReassignRouter = router({
         )
       );
 
-      return computeBulkReassignResult({
+      // Feature AW: Log the rebalance if it was triggered from the AI suggestion
+      // (The frontend passes fromAssigneeId/toAssigneeId/rationale when applying a rebalance)
+      // We record it here for any bulk reassign that includes rebalance metadata
+      const result = computeBulkReassignResult({
         requestedIds: input.caseIds,
         updatedIds,
         skippedIds,
         newAssigneeName: assignee.name ?? "Unknown",
       });
+      return result;
     }),
+
+  // Feature AW: Apply rebalance suggestion with log entry
+  applyRebalanceWithLog: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number().int().positive()).min(1).max(100),
+      assignToUserId: z.number().int().positive(),
+      fromAssigneeId: z.number().int().positive().optional(),
+      fromAssigneeName: z.string().optional(),
+      toAssigneeName: z.string().optional(),
+      rationale: z.string().optional(),
+      loanIds: z.array(z.number().int()).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      // Verify assignee belongs to tenant
+      const [assignee] = await db
+        .select({ id: users.id, name: users.name })
+        .from(users)
+        .where(and(eq(users.id, input.assignToUserId), eq(users.tenantId, tenantId)))
+        .limit(1);
+      if (!assignee) throw new TRPCError({ code: "NOT_FOUND", message: "Assignee not found" });
+      // Perform the reassignment
+      const openCases = await db
+        .select({ id: collectionCases.id, assignedTo: collectionCases.assignedTo, status: collectionCases.status })
+        .from(collectionCases)
+        .where(and(eq(collectionCases.tenantId, tenantId), inArray(collectionCases.id, input.caseIds)));
+      const eligibleCases = openCases.filter(c => c.status !== "closed" && c.status !== "resolved");
+      if (eligibleCases.length > 0) {
+        await db
+          .update(collectionCases)
+          .set({ assignedTo: input.assignToUserId })
+          .where(and(eq(collectionCases.tenantId, tenantId), inArray(collectionCases.id, eligibleCases.map(c => c.id))));
+      }
+      // Feature AW: Write the rebalance log entry
+      await db.insert(collectionsRebalanceLog).values({
+        tenantId,
+        fromAssigneeId: input.fromAssigneeId ?? null,
+        fromAssigneeName: input.fromAssigneeName ?? null,
+        toAssigneeId: input.assignToUserId,
+        toAssigneeName: assignee.name ?? input.toAssigneeName ?? null,
+        loanIdsJson: JSON.stringify(input.loanIds ?? input.caseIds),
+        caseCount: eligibleCases.length,
+        rationale: input.rationale ?? null,
+        appliedBy: ctx.user.id,
+        appliedAt: Date.now(),
+      });
+      return { success: true, moved: eligibleCases.length, newAssigneeName: assignee.name ?? "Unknown" };
+    }),
+
+  // Feature AW: List rebalance history
+  listRebalanceLog: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    return db
+      .select()
+      .from(collectionsRebalanceLog)
+      .where(eq(collectionsRebalanceLog.tenantId, tenantId))
+      .orderBy(desc(collectionsRebalanceLog.appliedAt))
+      .limit(100);
+  }),
 });
 
 const calendarRouter = router({

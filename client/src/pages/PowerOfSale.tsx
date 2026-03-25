@@ -62,6 +62,22 @@ export default function PowerOfSalePage() {
     onError: (e) => toast.error(e.message),
   });
   useEffect(() => { if (slaConfigData) setSlaConfigDraft(slaConfigData); }, [slaConfigData]);
+  // Feature AV: Escalation config
+  const { data: escalationConfig, refetch: refetchEscalation } = trpc.pos.getEscalationConfig.useQuery();
+  const [escalationDraft, setEscalationDraft] = useState({ branchManagerEmail: "", escalationMultiplier: 2.0, enabled: true });
+  useEffect(() => {
+    if (escalationConfig) {
+      setEscalationDraft({
+        branchManagerEmail: escalationConfig.branchManagerEmail ?? "",
+        escalationMultiplier: escalationConfig.escalationMultiplier,
+        enabled: escalationConfig.enabled,
+      });
+    }
+  }, [escalationConfig]);
+  const upsertEscalationMut = trpc.pos.upsertEscalationConfig.useMutation({
+    onSuccess: () => { toast.success("Escalation config saved"); void refetchEscalation(); },
+    onError: (e) => toast.error(e.message),
+  });
   const { data: slaPreview, isFetching: slaFetching, refetch: refetchSla } = trpc.pos.slaPreviewOverdue.useQuery(
     undefined,
     { enabled: showSlaPreview }
@@ -245,6 +261,66 @@ export default function PowerOfSalePage() {
               <Button size="sm" variant="outline" onClick={() => { if (slaConfigData) setSlaConfigDraft(slaConfigData); }}>
                 Reset to Saved
               </Button>
+            </div>
+            {/* Feature AV: Escalation Threshold Row */}
+            <div className="border-t pt-4 mt-2">
+              <div className="flex items-center gap-2 mb-3">
+                <span className="text-xs font-semibold text-red-700">Escalation Threshold (Branch Manager CC)</span>
+                <Badge className="bg-red-100 text-red-800 text-xs">Feature AV</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground mb-3">
+                When a case has been in a stage for longer than <strong>Primary SLA × Multiplier</strong> days, a CC email is sent to the branch manager. Default multiplier is 2×.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Branch Manager Email</Label>
+                  <Input
+                    type="email"
+                    placeholder="manager@lender.com"
+                    value={escalationDraft.branchManagerEmail}
+                    onChange={e => setEscalationDraft(d => ({ ...d, branchManagerEmail: e.target.value }))}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Escalation Multiplier</Label>
+                  <Input
+                    type="number"
+                    min={1.0}
+                    max={10.0}
+                    step={0.5}
+                    value={escalationDraft.escalationMultiplier}
+                    onChange={e => setEscalationDraft(d => ({ ...d, escalationMultiplier: parseFloat(e.target.value) || 2.0 }))}
+                    className="h-8 text-sm w-24"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Enabled</Label>
+                  <div className="flex items-center gap-2 h-8">
+                    <input
+                      type="checkbox"
+                      checked={escalationDraft.enabled}
+                      onChange={e => setEscalationDraft(d => ({ ...d, enabled: e.target.checked }))}
+                      className="w-4 h-4"
+                    />
+                    <span className="text-xs text-muted-foreground">Send escalation emails</span>
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 mt-3">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => upsertEscalationMut.mutate({
+                    branchManagerEmail: escalationDraft.branchManagerEmail || null,
+                    escalationMultiplier: escalationDraft.escalationMultiplier,
+                    enabled: escalationDraft.enabled,
+                  })}
+                  disabled={upsertEscalationMut.isPending}
+                >
+                  {upsertEscalationMut.isPending ? "Saving…" : "Save Escalation Config"}
+                </Button>
+              </div>
             </div>
           </div>
         )}

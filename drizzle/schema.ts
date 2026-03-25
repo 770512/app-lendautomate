@@ -5486,3 +5486,73 @@ export const trancheCapitalCallResponses = mysqlTable("tranche_capital_call_resp
   index("idx_tccr_investorId").on(t.investorId),
 ]);
 export type TrancheCapitalCallResponse = typeof trancheCapitalCallResponses.$inferSelect;
+
+// ─── Feature AU: Capital Call Revoked Tokens ──────────────────────────────────
+/**
+ * Records HMAC tokens that have been explicitly revoked (e.g. after an investor
+ * responds to a capital call).  The token fingerprint (first 16 chars of the
+ * base64url token) is stored so the validation service can reject replays
+ * without storing the full token value.
+ */
+export const capitalCallRevokedTokens = mysqlTable("capital_call_revoked_tokens", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  capitalCallId: int("capitalCallId").notNull().references(() => trancheCapitalCalls.id),
+  investorId: int("investorId").notNull().references(() => trancheInvestors.id),
+  tokenFingerprint: varchar("tokenFingerprint", { length: 64 }).notNull(), // first 32 chars of base64url token
+  revokedAt: bigint("revokedAt", { mode: "number" }).notNull(),
+  revokedReason: varchar("revokedReason", { length: 100 }).notNull().default("investor_responded"),
+}, (t) => [
+  index("idx_ccrt_tenantId").on(t.tenantId),
+  index("idx_ccrt_capitalCallId").on(t.capitalCallId),
+  index("idx_ccrt_tokenFingerprint").on(t.tokenFingerprint),
+  uniqueIndex("uq_ccrt_fingerprint").on(t.tokenFingerprint),
+]);
+export type CapitalCallRevokedToken = typeof capitalCallRevokedTokens.$inferSelect;
+
+// ─── Feature AV: POS SLA Escalation Config ───────────────────────────────────
+/**
+ * Per-tenant SLA escalation thresholds.  When a POS case has been in a stage
+ * for escalationMultiplier × the primary SLA days, a CC email is sent to the
+ * branch manager email configured here.
+ *
+ * Stored as a separate table (one row per tenant) to avoid bloating
+ * tenantSettings JSON with structured escalation data.
+ */
+export const posSlaEscalationConfig = mysqlTable("pos_sla_escalation_config", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id).unique(),
+  branchManagerEmail: varchar("branchManagerEmail", { length: 320 }),
+  escalationMultiplier: decimal("escalationMultiplier", { precision: 4, scale: 2 }).notNull().default("2.00"),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_psec_tenantId").on(t.tenantId),
+]);
+export type PosSlaEscalationConfig = typeof posSlaEscalationConfig.$inferSelect;
+
+// ─── Feature AW: Collections Rebalance History Log ───────────────────────────
+/**
+ * Records every AI-suggested rebalance that was applied by a user.
+ * Provides a full audit trail of who moved which cases, when, and why.
+ */
+export const collectionsRebalanceLog = mysqlTable("collections_rebalance_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  fromAssigneeId: int("fromAssigneeId").references(() => users.id),
+  fromAssigneeName: varchar("fromAssigneeName", { length: 255 }),
+  toAssigneeId: int("toAssigneeId").references(() => users.id),
+  toAssigneeName: varchar("toAssigneeName", { length: 255 }),
+  loanIdsJson: text("loanIdsJson").notNull(), // JSON array of loan IDs moved
+  caseCount: int("caseCount").notNull().default(0),
+  rationale: text("rationale"),
+  appliedBy: int("appliedBy").references(() => users.id),
+  appliedAt: bigint("appliedAt", { mode: "number" }).notNull(),
+}, (t) => [
+  index("idx_crl_tenantId").on(t.tenantId),
+  index("idx_crl_appliedAt").on(t.appliedAt),
+  index("idx_crl_fromAssigneeId").on(t.fromAssigneeId),
+  index("idx_crl_toAssigneeId").on(t.toAssigneeId),
+]);
+export type CollectionsRebalanceLog = typeof collectionsRebalanceLog.$inferSelect;

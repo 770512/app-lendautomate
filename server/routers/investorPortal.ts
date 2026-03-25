@@ -2134,6 +2134,24 @@ export const investorPortalRouter = router({
       } catch {
         // Summary email failure must not block the response
       }
+      // ── Feature AU: Revoke the deep-link token so the email link cannot be replayed ─
+      try {
+        const { revokeCapitalCallToken } = await import("../services/capitalCallTokenRevocationService");
+        // Use a canonical fingerprint keyed on (callId, investorId) so the
+        // validateCapitalCallDeepLink procedure can check revocation status
+        // without needing the original token value from the email.
+        const canonicalKey = `rev:${input.capitalCallId}:${session.investorId}`;
+        await revokeCapitalCallToken({
+          db,
+          tenantId: call.tenantId,
+          capitalCallId: input.capitalCallId,
+          investorId: session.investorId,
+          token: canonicalKey.padEnd(32, '0'),
+          reason: 'investor_responded',
+        });
+      } catch {
+        // Revocation failure must not block the response
+      }
       return { success: true };
     }),
 });
@@ -2410,6 +2428,21 @@ export const investorNotificationSoundRouter = router({
       const result = verifyCapitalCallToken(input.token, input.callId);
       if (!result.valid) {
         return { valid: false as const, reason: result.reason };
+      }
+      // Feature AU: Check if the token has been revoked (investor already responded)
+      try {
+        const db = await getDb();
+        if (db) {
+          const { isCapitalCallTokenRevoked } = await import("../services/capitalCallTokenRevocationService");
+          // Check canonical revocation record for this (callId, investorId) pair
+          const canonicalKey = `rev:${input.callId}:${result.payload.investorId}`;
+          const revoked = await isCapitalCallTokenRevoked({ db, token: canonicalKey.padEnd(32, '0') });
+          if (revoked) {
+            return { valid: false as const, reason: 'token_revoked' };
+          }
+        }
+      } catch {
+        // Revocation check failure is non-fatal — allow access
       }
       return { valid: true as const, investorId: result.payload.investorId, expiresAt: result.payload.expiresAt };
     }),

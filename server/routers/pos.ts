@@ -526,6 +526,34 @@ export const posRouter = router({
               tenantRow?.name ?? "Lender"
             );
             void sendEmail({ to: officerRow.email, subject: emailContent.subject, html: emailContent.html });
+            // ── Feature AV: CC branch manager if case has crossed the escalation threshold ─
+            try {
+              const { getEscalationConfig, computeEscalationStatus, buildEscalationEmail } = await import("../services/posSlaEscalationService");
+              const escalationCfg = await getEscalationConfig(db, tenantId);
+              if (escalationCfg.enabled && escalationCfg.branchManagerEmail) {
+                const escalationStatus = computeEscalationStatus({
+                  stageEnteredAt: posCase.stageEnteredAt ?? null,
+                  primarySlaDays: oldStatus.slaDays,
+                  escalationMultiplier: escalationCfg.escalationMultiplier,
+                });
+                if (escalationStatus.isEscalated) {
+                  const escalationEmail = buildEscalationEmail({
+                    branchManagerEmail: escalationCfg.branchManagerEmail,
+                    officerName: officerRow.name ?? "Officer",
+                    officerEmail: officerRow.email,
+                    loanNumber: posCase.loanNumber ?? `CASE-${posCase.id}`,
+                    stage: posCase.stage ?? input.targetStage,
+                    daysInStage: escalationStatus.daysInStage,
+                    escalationThresholdDays: escalationStatus.escalationThresholdDays,
+                    caseId: posCase.id,
+                    tenantName: tenantRow?.name ?? "Lender",
+                  });
+                  void sendEmail({ to: escalationEmail.to, subject: escalationEmail.subject, html: escalationEmail.html });
+                }
+              }
+            } catch (avErr) {
+              console.error(`[POS AV] Escalation CC email failed for case ${posCase.id}:`, avErr);
+            }
           }
         }
       } catch (err) {
@@ -887,6 +915,30 @@ export const posRouter = router({
           .values({ tenantId, settings: { posSlaConfig: input } });
       }
       return { success: true, config: input };
+    }),
+
+  // ── Feature AV: Get SLA Escalation Config ───────────────────────────────────────────────
+  getEscalationConfig: protectedProcedure.query(async ({ ctx }) => {
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+    const tenantId = ctx.user.tenantId ?? ctx.user.id;
+    const { getEscalationConfig } = await import("../services/posSlaEscalationService");
+    return getEscalationConfig(db, tenantId);
+  }),
+
+  // ── Feature AV: Upsert SLA Escalation Config ──────────────────────────────────────────
+  upsertEscalationConfig: protectedProcedure
+    .input(z.object({
+      branchManagerEmail: z.string().email().nullable().optional(),
+      escalationMultiplier: z.number().min(1.0).max(10.0).optional(),
+      enabled: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const { upsertEscalationConfig } = await import("../services/posSlaEscalationService");
+      return upsertEscalationConfig(db, tenantId, input);
     }),
 
   // ── POS Case Notes: list ─────────────────────────────────────────────────────

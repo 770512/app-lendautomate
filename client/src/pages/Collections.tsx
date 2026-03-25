@@ -34,7 +34,7 @@ import { usePrefetchOnHover } from '@/hooks/usePrefetchOnHover';
 import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Users as TeamIcon, Tag, X, Sparkles } from 'lucide-react';
+import { Users as TeamIcon, Tag, X, Sparkles, History } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -710,23 +710,32 @@ export default function Collections() {
     },
     onError: (e) => toast.error(`Rebalance suggestion failed: ${e.message}`),
   });
-  const applyRebalanceMutation = trpc.collections.bulkReassign.reassign.useMutation({
+  const applyRebalanceMutation = trpc.collections.bulkReassign.applyRebalanceWithLog.useMutation({
     onSuccess: (data: any) => {
-      toast.success(data.message ?? 'Cases reassigned successfully');
+      toast.success(`${data.moved ?? 0} case(s) reassigned to ${data.newAssigneeName}`);
       setShowRebalanceDialog(false);
       setRebalanceSuggestion(null);
       trpc.useUtils().collections.cases.list.invalidate();
       trpc.useUtils().collections.workload.assignees.invalidate();
+      trpc.useUtils().collections.bulkReassign.listRebalanceLog.invalidate();
     },
     onError: (e) => toast.error(`Reassignment failed: ${e.message}`),
   });
   const handleApplyRebalance = useCallback(() => {
     if (!rebalanceSuggestion) return;
-    const caseIds = cases
-      .filter((c) => rebalanceSuggestion.suggestedLoanIds.includes(c.loanId))
-      .map((c) => c.id);
+    const matchedCases = cases.filter((c) => rebalanceSuggestion.suggestedLoanIds.includes(c.loanId));
+    const caseIds = matchedCases.map((c) => c.id);
+    const loanIds = matchedCases.map((c) => c.loanId);
     if (caseIds.length === 0) { toast.error('No matching cases found'); return; }
-    applyRebalanceMutation.mutate({ caseIds, assignToUserId: rebalanceSuggestion.toAssigneeId });
+    applyRebalanceMutation.mutate({
+      caseIds,
+      assignToUserId: rebalanceSuggestion.toAssigneeId,
+      fromAssigneeId: rebalanceSuggestion.fromAssigneeId,
+      fromAssigneeName: rebalanceSuggestion.fromAssigneeName,
+      toAssigneeName: rebalanceSuggestion.toAssigneeName,
+      rationale: rebalanceSuggestion.rationale,
+      loanIds,
+    });
   }, [rebalanceSuggestion, cases, applyRebalanceMutation]);
 
   // ── Bulk tag mutation ────────────────────────────────────────────
@@ -1078,6 +1087,9 @@ export default function Collections() {
           </CardContent>
         </Card>
       )}
+
+      {/* Feature AW: Rebalance History Panel */}
+      <RebalanceHistoryPanel />
 
       {/* Upcoming PTPs widget */}
       {upcomingPtps.length > 0 && (
@@ -1773,5 +1785,77 @@ function CollectionsWorkQueue() {
         </div>
       )}
     </div>
+  );
+}
+
+// ─── Feature AW: Rebalance History Panel ─────────────────────────────────────
+
+function RebalanceHistoryPanel() {
+  const [expanded, setExpanded] = useState(false);
+  const { data: logs = [], isLoading } = trpc.collections.bulkReassign.listRebalanceLog.useQuery(
+    undefined,
+    { enabled: expanded }
+  );
+
+  return (
+    <Card className="border-slate-200">
+      <CardHeader className="pb-2 pt-4">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <History className="w-4 h-4 text-slate-500" />
+            Rebalance History
+            <Badge variant="outline" className="text-xs font-normal">Feature AW</Badge>
+          </CardTitle>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs"
+            onClick={() => setExpanded(v => !v)}
+          >
+            {expanded ? "Hide" : "Show"}
+          </Button>
+        </div>
+      </CardHeader>
+      {expanded && (
+        <CardContent className="pb-4">
+          {isLoading ? (
+            <p className="text-xs text-muted-foreground">Loading…</p>
+          ) : logs.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No rebalances applied yet. Use the "Suggest rebalance" button above to get started.</p>
+          ) : (
+            <div className="space-y-2">
+              {logs.map((log: any) => (
+                <div key={log.id} className="rounded border border-slate-100 bg-slate-50 px-3 py-2 text-xs space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-slate-700">
+                      {log.fromAssigneeName ?? "Unknown"} → {log.toAssigneeName ?? "Unknown"}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {log.appliedAt ? new Date(Number(log.appliedAt)).toLocaleString() : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-muted-foreground">
+                    <span>{log.caseCount} case{log.caseCount !== 1 ? "s" : ""} moved</span>
+                    {log.loanIdsJson && (
+                      <span>
+                        Loan IDs: {(() => {
+                          try {
+                            const ids: number[] = JSON.parse(log.loanIdsJson);
+                            return ids.slice(0, 5).join(", ") + (ids.length > 5 ? ` +${ids.length - 5} more` : "");
+                          } catch { return log.loanIdsJson; }
+                        })()}
+                      </span>
+                    )}
+                  </div>
+                  {log.rationale && (
+                    <p className="text-muted-foreground italic">{log.rationale}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      )}
+    </Card>
   );
 }
