@@ -1,0 +1,207 @@
+/**
+ * Syndication Closing Deadline Reminder Cron
+ *
+ * Runs daily at 08:00.
+ * For each open syndication room whose `closingDeadline` is within 5 days,
+ * sends a reminder email to all participants who have not yet committed
+ * (status = "invited" | "reviewing"), prompting them to confirm or decline.
+ *
+ * Also notifies the platform owner so the deal team can follow up.
+ */
+import cron from "node-cron";
+import { getDb } from "./db";
+import {
+  dealSyndications,
+  syndicationParticipants,
+} from "../drizzle/schema";
+import { eq, and, lte, gte, inArray } from "drizzle-orm";
+import { sendEmail } from "./_core/email";
+import { notifyOwner } from "./_core/notification";
+
+const REMINDER_DAYS = 5; // send reminder when deadline is within this many days
+
+// ─── Core logic (exported for testing) ───────────────────────────────────────
+
+export async function runSyndicationReminderCron(): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[SyndicationReminderCron] Database unavailable — skipping run.");
+    return;
+  }
+
+  const now = new Date();
+  const cutoff = new Date(now.getTime() + REMINDER_DAYS * 24 * 60 * 60 * 1000);
+
+  // Find open rooms whose closingDeadline is between now and cutoff
+  const rooms = await db
+    .select()
+    .from(dealSyndications)
+    .where(
+      and(
+        inArray(dealSyndications.status, ["open", "soft_closed"]),
+        gte(dealSyndications.closingDeadline, now),
+        lte(dealSyndications.closingDeadline, cutoff),
+      )
+    );
+
+  if (rooms.length === 0) {
+    console.log(`[SyndicationReminderCron] No rooms with imminent deadlines at ${now.toISOString()}.`);
+    return;
+  }
+
+  console.log(`[SyndicationReminderCron] Found ${rooms.length} room(s) with deadline within ${REMINDER_DAYS} days.`);
+
+  for (const room of rooms) {
+    try {
+      const daysLeft = Math.ceil(
+        (new Date(room.closingDeadline!).getTime() - now.getTime()) / (24 * 60 * 60 * 1000)
+      );
+
+      // Fetch uncommitted participants (invited or reviewing)
+      const uncommitted = await db
+        .select()
+        .from(syndicationParticipants)
+        .where(
+          and(
+            eq(syndicationParticipants.syndicationId, room.id),
+            inArray(syndicationParticipants.status, ["invited", "reviewing"]),
+          )
+        );
+
+      if (uncommitted.length === 0) {
+        console.log(`[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — all participants committed, skipping.`);
+        continue;
+      }
+
+      const deadlineStr = new Date(room.closingDeadline!).toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      });
+
+      const totalLoanDisplay = (room.totalLoanAmount / 100).toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+      });
+
+      const targetDisplay = (room.targetSyndicatedAmount / 100).toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+      });
+
+      let emailsSent = 0;
+
+      for (const participant of uncommitted) {
+        if (!participant.lenderEmail) continue;
+
+        const pctDisplay = participant.participationPct
+          ? `${(participant.participationPct / 100).toFixed(2)}%`
+          : "TBD";
+        const commitDisplay = participant.commitmentAmount
+          ? (participant.commitmentAmount / 100).toLocaleString("en-US", {
+              style: "currency",
+              currency: "USD",
+            })
+          : "TBD";
+
+        try {
+          await sendEmail({
+            to: participant.lenderEmail,
+            subject: `Action Required: Syndication Closing in ${daysLeft} Day${daysLeft === 1 ? "" : "s"} — ${room.roomName}`,
+            html: `
+              <div style="font-family:sans-serif;max-width:580px;margin:0 auto;color:#1a1a1a">
+                <div style="background:#0f4c81;padding:24px 32px;border-radius:8px 8px 0 0">
+                  <h1 style="color:#fff;margin:0;font-size:20px">&#9200; Syndication Closing Reminder</h1>
+                </div>
+                <div style="background:#f9fafb;padding:24px 32px;border-radius:0 0 8px 8px;border:1px solid #e5e7eb">
+                  <p style="margin-top:0">Dear <strong>${participant.lenderName}</strong>,</p>
+                  <p>
+                    This is a reminder that the syndication room <strong>${room.roomName}</strong> is closing in
+                    <strong style="color:#b45309">${daysLeft} day${daysLeft === 1 ? "" : "s"}</strong> on
+                    <strong>${deadlineStr}</strong>.
+                  </p>
+                  <p>Your participation status is currently <strong>${participant.status}</strong>. Please confirm or decline your commitment before the deadline.</p>
+
+                  <table style="border-collapse:collapse;width:100%;margin:16px 0;background:#fff;border:1px solid #e5e7eb;border-radius:6px">
+                    <tr style="background:#f3f4f6">
+                      <td style="padding:10px 14px;font-weight:600;width:45%">Room</td>
+                      <td style="padding:10px 14px">${room.roomName}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:10px 14px;font-weight:600">Closing Deadline</td>
+                      <td style="padding:10px 14px;color:#b45309;font-weight:600">${deadlineStr}</td>
+                    </tr>
+                    <tr style="background:#f3f4f6">
+                      <td style="padding:10px 14px;font-weight:600">Total Loan Amount</td>
+                      <td style="padding:10px 14px">${totalLoanDisplay}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:10px 14px;font-weight:600">Target Syndicated</td>
+                      <td style="padding:10px 14px">${targetDisplay}</td>
+                    </tr>
+                    <tr style="background:#f3f4f6">
+                      <td style="padding:10px 14px;font-weight:600">Your Participation</td>
+                      <td style="padding:10px 14px">${pctDisplay}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:10px 14px;font-weight:600">Your Commitment</td>
+                      <td style="padding:10px 14px">${commitDisplay}</td>
+                    </tr>
+                  </table>
+
+                  <p>
+                    Please log in to the platform to confirm your commitment or notify the deal team of your decision.
+                    Uncommitted participations may be reallocated after the closing deadline.
+                  </p>
+                  <p style="color:#6b7280;font-size:13px;margin-bottom:0">
+                    If you have already committed or have questions, please contact the deal team directly.
+                  </p>
+                </div>
+              </div>
+            `,
+          });
+          emailsSent++;
+        } catch (emailErr) {
+          console.error(
+            `[SyndicationReminderCron] Failed to email ${participant.lenderEmail} for room #${room.id}:`,
+            emailErr
+          );
+        }
+      }
+
+      // Notify the platform owner
+      try {
+        await notifyOwner({
+          title: `Syndication Deadline Reminder Sent — ${room.roomName}`,
+          content: `Room "${room.roomName}" closes in ${daysLeft} day${daysLeft === 1 ? "" : "s"} (${deadlineStr}). Sent reminders to ${emailsSent} uncommitted participant${emailsSent === 1 ? "" : "s"}.`,
+        });
+      } catch { /* non-fatal */ }
+
+      console.log(
+        `[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — sent ${emailsSent} reminder(s) to uncommitted participants.`
+      );
+    } catch (err) {
+      console.error(`[SyndicationReminderCron] Failed to process room #${room.id}:`, err);
+    }
+  }
+
+  console.log(`[SyndicationReminderCron] Completed run: processed ${rooms.length} room(s).`);
+}
+
+// ─── Scheduler ───────────────────────────────────────────────────────────────
+
+/**
+ * Start the syndication closing deadline reminder cron.
+ * Runs daily at 08:00 server time.
+ */
+export function startSyndicationReminderCron(): void {
+  cron.schedule("0 0 8 * * *", async () => {
+    console.log(`[SyndicationReminderCron] Starting scheduled run at ${new Date().toISOString()}`);
+    try {
+      await runSyndicationReminderCron();
+    } catch (err) {
+      console.error("[SyndicationReminderCron] Unhandled error during scheduled run:", (err as Error)?.message);
+    }
+  });
+  console.log("[SyndicationReminderCron] Scheduled — runs daily at 08:00.");
+}

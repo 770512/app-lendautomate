@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare } from "lucide-react";
+import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare, AlertTriangle, Timer } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 
@@ -113,6 +113,65 @@ function isExpiringSoon(expiresAt: Date | null, status: string): boolean {
   if (status !== "pending_approval" || !expiresAt) return false;
   const msLeft = new Date(expiresAt).getTime() - Date.now();
   return msLeft > 0 && msLeft < 3 * 24 * 60 * 60 * 1000; // within 3 days
+}
+
+/** Returns a human-readable countdown string for the expiry date. */
+function getExpiryCountdown(expiresAt: Date | null, status: string): string | null {
+  if (status !== "pending_approval" || !expiresAt) return null;
+  const msLeft = new Date(expiresAt).getTime() - Date.now();
+  if (msLeft <= 0) return "Expired";
+  const days = Math.floor(msLeft / (24 * 60 * 60 * 1000));
+  const hours = Math.floor((msLeft % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
+  if (days > 0) return `${days}d ${hours}h remaining`;
+  const mins = Math.floor((msLeft % (60 * 60 * 1000)) / (60 * 1000));
+  return `${hours}h ${mins}m remaining`;
+}
+
+/** Live countdown component that ticks every minute. */
+function ExpiryCountdown({ expiresAt, status }: { expiresAt: Date | null; status: string }) {
+  const [countdown, setCountdown] = useState(() => getExpiryCountdown(expiresAt, status));
+
+  useEffect(() => {
+    if (status !== "pending_approval" || !expiresAt) return;
+    const tick = () => setCountdown(getExpiryCountdown(expiresAt, status));
+    const id = setInterval(tick, 60_000);
+    return () => clearInterval(id);
+  }, [expiresAt, status]);
+
+  if (!countdown) return null;
+
+  const msLeft = expiresAt ? new Date(expiresAt).getTime() - Date.now() : -1;
+  const isUrgent = msLeft > 0 && msLeft < 24 * 60 * 60 * 1000; // < 1 day
+  const isExpired = msLeft <= 0;
+
+  return (
+    <div
+      className={`flex items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium border ${
+        isExpired
+          ? "bg-red-50 border-red-200 text-red-700"
+          : isUrgent
+          ? "bg-orange-50 border-orange-200 text-orange-700"
+          : "bg-amber-50 border-amber-200 text-amber-700"
+      }`}
+    >
+      {isExpired ? (
+        <AlertTriangle className="h-4 w-4 shrink-0" />
+      ) : (
+        <Timer className="h-4 w-4 shrink-0" />
+      )}
+      <div>
+        <span className="font-semibold">
+          {isExpired ? "Auto-rejection overdue" : "Auto-rejection countdown"}
+        </span>
+        <span className="ml-2 font-normal">{countdown}</span>
+        {expiresAt && (
+          <span className="ml-2 text-xs opacity-70">
+            (expires {new Date(expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })})
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 // ─── Create Modification Dialog ───────────────────────────────────────────────
 
@@ -394,6 +453,9 @@ function ModificationDetailDrawer({
             </span>
           </div>
 
+          {/* Expiry countdown — only shown for pending_approval with expiresAt */}
+          <ExpiryCountdown expiresAt={mod.expiresAt} status={status} />
+
           {/* Modification details */}
           <div className="rounded-lg border p-4 space-y-3">
             <h3 className="text-sm font-semibold">Modification Details</h3>
@@ -625,6 +687,19 @@ export default function LoanModifications() {
     onError: (err) => toast.error(`Bulk approve failed: ${err.message}`),
   });
 
+  const [showExtendDialog, setShowExtendDialog] = useState(false);
+  const [extensionDays, setExtensionDays] = useState(30);
+
+  const bulkExtendMutation = trpc.loanModifications.bulkExtendExpiry.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Expiry extended: ${result.extended} updated, ${result.skipped} skipped`);
+      setSelectedIds(new Set());
+      setShowExtendDialog(false);
+      refetch();
+    },
+    onError: (err) => toast.error(`Extend expiry failed: ${err.message}`),
+  });
+
   function handleExportCsv() {
     const rows = modifications as ModRecord[];
     if (rows.length === 0) { toast.error("No modifications to export"); return; }
@@ -677,15 +752,25 @@ export default function LoanModifications() {
             Export CSV
           </Button>
           {selectedIds.size > 0 && (
-            <Button
-              variant="outline"
-              className="border-amber-400 text-amber-700 hover:bg-amber-50"
-              onClick={() => bulkApproveMutation.mutate({ ids: Array.from(selectedIds) as string[] })}
-              disabled={bulkApproveMutation.isPending}
-            >
-              <CheckSquare className="h-4 w-4 mr-2" />
-              {bulkApproveMutation.isPending ? "Approving…" : `Bulk Approve (${selectedIds.size})`}
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                className="border-amber-400 text-amber-700 hover:bg-amber-50"
+                onClick={() => bulkApproveMutation.mutate({ ids: Array.from(selectedIds) as string[] })}
+                disabled={bulkApproveMutation.isPending}
+              >
+                <CheckSquare className="h-4 w-4 mr-2" />
+                {bulkApproveMutation.isPending ? "Approving…" : `Bulk Approve (${selectedIds.size})`}
+              </Button>
+              <Button
+                variant="outline"
+                className="border-orange-400 text-orange-700 hover:bg-orange-50"
+                onClick={() => setShowExtendDialog(true)}
+              >
+                <Timer className="h-4 w-4 mr-2" />
+                Extend Expiry ({selectedIds.size})
+              </Button>
+            </>
           )}
           <Button onClick={() => setShowCreate(true)}>
             <Plus className="h-4 w-4 mr-2" />
@@ -857,6 +942,51 @@ export default function LoanModifications() {
         onClose={() => setSelectedMod(null)}
         onUpdated={() => refetch()}
       />
+
+      {/* Bulk Extend Expiry Dialog */}
+      <Dialog open={showExtendDialog} onOpenChange={(o) => !o && setShowExtendDialog(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Timer className="h-5 w-5 text-orange-600" />
+              Extend Expiry for {selectedIds.size} Modification{selectedIds.size !== 1 ? "s" : ""}
+            </DialogTitle>
+            <DialogDescription>
+              Push the auto-rejection deadline forward for all selected{" "}
+              <strong>pending approval</strong> modifications. Modifications with other statuses will be skipped.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="extensionDays">Extension (days)</Label>
+              <Input
+                id="extensionDays"
+                type="number"
+                min={1}
+                max={365}
+                value={extensionDays}
+                onChange={(e) => setExtensionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 30)))}
+              />
+              <p className="text-xs text-muted-foreground">
+                Days will be added to the current expiry date (or from today if no expiry is set).
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowExtendDialog(false)}>
+              Cancel
+            </Button>
+            <Button
+              className="bg-orange-600 hover:bg-orange-700 text-white"
+              onClick={() => bulkExtendMutation.mutate({ ids: Array.from(selectedIds) as string[], extensionDays })}
+              disabled={bulkExtendMutation.isPending}
+            >
+              <Timer className="h-4 w-4 mr-2" />
+              {bulkExtendMutation.isPending ? "Extending…" : `Extend by ${extensionDays} Day${extensionDays !== 1 ? "s" : ""}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

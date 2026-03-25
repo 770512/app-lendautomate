@@ -662,4 +662,65 @@ export const loanModificationsRouter = router({
 
       return { applied, skipped };
     }),
+
+  /**
+   * Bulk extend the expiresAt date for multiple pending_approval modifications.
+   * Adds `extensionDays` (default 30) to the current expiresAt (or from now if null).
+   */
+  bulkExtendExpiry: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.string()).min(1).max(100),
+      extensionDays: z.number().int().min(1).max(365).default(30),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+      const tenantIdStr = String(tenantId);
+      const extenderName = ctx.user.name ?? ctx.user.email ?? 'Unknown';
+      const now = new Date();
+      let extended = 0;
+      let skipped = 0;
+
+      const mods = await db
+        .select()
+        .from(loanModifications)
+        .where(and(
+          eq(loanModifications.tenantId, tenantIdStr),
+          inArray(loanModifications.id, input.ids),
+        ));
+
+      for (const mod of mods) {
+        if (mod.status !== 'pending_approval') { skipped++; continue; }
+        try {
+          // Extend from current expiresAt if set, otherwise from now
+          const baseDate = mod.expiresAt ? new Date(mod.expiresAt) : now;
+          const newExpiresAt = new Date(baseDate.getTime() + input.extensionDays * 24 * 60 * 60 * 1000);
+
+          await db.update(loanModifications)
+            .set({ expiresAt: newExpiresAt })
+            .where(eq(loanModifications.id, mod.id));
+
+          // Record history entry for audit trail
+          await db.insert(modificationHistory).values({
+            loanId: parseInt(mod.loanId, 10),
+            modificationId: mod.id,
+            tenantId,
+            fieldName: 'expiresAt',
+            oldValue: mod.expiresAt ? new Date(mod.expiresAt).toISOString() : null,
+            newValue: newExpiresAt.toISOString(),
+            changedBy: extenderName,
+            changedAt: now,
+            notes: `Expiry extended by ${input.extensionDays} day(s) via bulk action.`,
+          });
+
+          extended++;
+        } catch {
+          skipped++;
+        }
+      }
+
+      return { extended, skipped };
+    }),
 });
