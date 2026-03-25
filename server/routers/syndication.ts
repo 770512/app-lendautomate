@@ -331,6 +331,47 @@ export const syndicationRouter = router({
         metadata: { lenderName: resolvedLenderName, participationPct: participationPctBp, commitmentAmount: commitmentAmountCents },
       });
 
+      // ── Email: notify the newly invited investor of their invitation ─────────
+      if (resolvedLenderEmail) {
+        const pctDisplay = (participationPctBp / 100).toFixed(2);
+        try {
+          await sendEmail({
+            to: resolvedLenderEmail,
+            subject: `You've been invited to participate in ${room.roomName}`,
+            html: `
+              <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#1a1a1a">
+                <div style="background:#0f4c81;padding:24px 32px;border-radius:8px 8px 0 0">
+                  <h1 style="color:#fff;margin:0;font-size:22px">Syndication Invitation</h1>
+                </div>
+                <div style="background:#f9fafb;padding:24px 32px;border-radius:0 0 8px 8px;border:1px solid #e5e7eb">
+                  <p style="margin-top:0">Dear <strong>${resolvedLenderName}</strong>,</p>
+                  <p>You have been invited to participate as a co-lender in the following syndication room:</p>
+                  <table style="border-collapse:collapse;width:100%;margin:16px 0;background:#fff;border:1px solid #e5e7eb;border-radius:6px">
+                    <tr style="background:#f3f4f6">
+                      <td style="padding:10px 14px;font-weight:600;width:40%">Room</td>
+                      <td style="padding:10px 14px">${room.roomName}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:10px 14px;font-weight:600">Your Participation</td>
+                      <td style="padding:10px 14px">${pctDisplay}%</td>
+                    </tr>
+                    <tr style="background:#f3f4f6">
+                      <td style="padding:10px 14px;font-weight:600">Commitment Amount</td>
+                      <td style="padding:10px 14px">${fmtUsd(commitmentAmountCents)}</td>
+                    </tr>
+                    ${room.targetSyndicatedAmount ? `<tr><td style="padding:10px 14px;font-weight:600">Target Raise</td><td style="padding:10px 14px">${fmtUsd(room.targetSyndicatedAmount)}</td></tr>` : ""}
+                  </table>
+                  <p>Please log in to the platform to review the deal details, documents, and communicate with the syndication team.</p>
+                  <p style="color:#6b7280;font-size:13px;margin-bottom:0">If you have questions, please contact the deal team directly.</p>
+                </div>
+              </div>
+            `,
+          });
+        } catch (emailErr) {
+          console.error(`[Syndication] Failed to send invitation email to ${resolvedLenderEmail}:`, emailErr);
+        }
+      }
+
       // ── Email: notify existing participants that a new co-lender joined ──────
       if (existingParticipants.length > 0) {
         const pctDisplay = (participationPctBp / 100).toFixed(2);

@@ -237,12 +237,31 @@ export const loanModificationsRouter = router({
         .limit(1);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
 
-      // Compute expiresAt: explicit date > expiresInDays > default 30 days
+      // Compute expiresAt: explicit date > expiresInDays > tenant setting > global default 30 days
       let expiresAt: Date;
       if (input.expiresAt) {
         expiresAt = new Date(input.expiresAt);
+      } else if (input.expiresInDays != null) {
+        expiresAt = new Date(Date.now() + input.expiresInDays * 24 * 60 * 60 * 1000);
       } else {
-        const days = input.expiresInDays ?? 30;
+        // Fall back to per-type tenant setting, then global tenant setting, then 30 days
+        const [tSettings] = await db
+          .select({
+            modificationExpiryDays: tenantSettings.modificationExpiryDays,
+            modExpiryRateChange: tenantSettings.modExpiryRateChange,
+            modExpiryTermExtension: tenantSettings.modExpiryTermExtension,
+            modExpiryForbearance: tenantSettings.modExpiryForbearance,
+          })
+          .from(tenantSettings)
+          .where(eq(tenantSettings.tenantId, tenantId))
+          .limit(1);
+
+        const perTypeMap: Record<string, number | null> = {
+          rate_change: tSettings?.modExpiryRateChange ?? null,
+          term_extension: tSettings?.modExpiryTermExtension ?? null,
+          forbearance: tSettings?.modExpiryForbearance ?? null,
+        };
+        const days = perTypeMap[input.modType] ?? tSettings?.modificationExpiryDays ?? 30;
         expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
       }
 
