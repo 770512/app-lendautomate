@@ -1214,5 +1214,142 @@ export const collectionsAgentRouter = router({
 
       return { success: true, count: caseRows.length, skipUntil: skipUntil.getTime() };
     }),
+
+  /**
+   * resubscribeCostReport — clear the costReportEmailOptOut flag so the tenant
+   * admin starts receiving the monthly cost report email again.
+   */
+  resubscribeCostReport: protectedProcedure
+    .mutation(async ({ ctx }) => {
+      const { updateTenantSettings } = await import("../db");
+      await updateTenantSettings(ctx.user.tenantId, {
+        costReportEmailOptOut: false,
+      });
+      return { success: true };
+    }),
+
+  /**
+   * bulkSkipCasesWithReason — set agentSkipUntil + optional reason on multiple
+   * cases at once. Extends bulkSkipCases with a reason field for the audit trail.
+   */
+  bulkSkipCasesWithReason: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number().int().positive()).min(1).max(500),
+      hours: z.number().int().min(1).max(720).default(24),
+      reason: z.string().max(255).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = getDb();
+      const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
+      const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
+      const caseRows = await db
+        .select({ id: collectionCases.id, loanId: collectionCases.loanId })
+        .from(collectionCases)
+        .where(and(
+          inArray(collectionCases.id, input.caseIds),
+          eq(collectionCases.tenantId, tenantId)
+        ));
+      await db.update(collectionCases)
+        .set({ agentSkipUntil: skipUntil, agentSkipReason: input.reason ?? null, updatedAt: new Date() })
+        .where(and(
+          inArray(collectionCases.id, input.caseIds),
+          eq(collectionCases.tenantId, tenantId)
+        ));
+      if (caseRows.length > 0) {
+        await db.insert(collectionsAgentLog).values(
+          caseRows.map((c: any) => ({
+            tenantId,
+            caseId: c.id,
+            loanId: c.loanId,
+            action: "skip_override",
+            outcome: "success" as const,
+            detail: `Bulk skip SET by ${actorName} for ${input.hours}h until ${skipUntil.toISOString()}${input.reason ? `. Reason: ${input.reason}` : ""}.`,
+            triggeredBy: "manual" as const,
+            executedAt: new Date(),
+          }))
+        );
+      }
+      return { success: true, count: caseRows.length, skipUntil: skipUntil.getTime() };
+    }),
+
+  /**
+   * sendTestWinnerEmail — fire a preview A/B winner email to the current user's
+   * email address without committing any split changes.
+   */
+  sendTestWinnerEmail: protectedProcedure
+    .input(z.object({
+      playbookAId: z.number().int().positive(),
+      playbookBId: z.number().int().positive(),
+      sinceTs: z.number().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = getDb();
+      const since = input.sinceTs
+        ? new Date(input.sinceTs)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const [pbA, pbB] = await Promise.all([
+        db.select().from(collectionsAgentPlaybooks).where(and(eq(collectionsAgentPlaybooks.id, input.playbookAId), eq(collectionsAgentPlaybooks.tenantId, tenantId))).limit(1),
+        db.select().from(collectionsAgentPlaybooks).where(and(eq(collectionsAgentPlaybooks.id, input.playbookBId), eq(collectionsAgentPlaybooks.tenantId, tenantId))).limit(1),
+      ]);
+      if (!pbA[0] || !pbB[0]) throw new TRPCError({ code: "NOT_FOUND", message: "One or both playbooks not found" });
+      const fetchRuns = async (playbookId: number) =>
+        db.select().from(collectionsAgentRunSummary).where(and(
+          eq(collectionsAgentRunSummary.tenantId, tenantId),
+          eq(collectionsAgentRunSummary.playbookId, playbookId),
+          gte(collectionsAgentRunSummary.startedAt, since)
+        ));
+      const [runsA, runsB] = await Promise.all([fetchRuns(input.playbookAId), fetchRuns(input.playbookBId)]);
+      const calcRate = (runs: any[]) => {
+        const c = runs.reduce((s: number, r: any) => s + (r.casesEvaluated ?? 0), 0);
+        const a = runs.reduce((s: number, r: any) => s + (r.actionsSuccess ?? 0), 0);
+        return c > 0 ? (a / c) * 100 : 0;
+      };
+      const rateA = calcRate(runsA);
+      const rateB = calcRate(runsB);
+      const [winner, loser] = rateA >= rateB ? [pbA[0], pbB[0]] : [pbB[0], pbA[0]];
+      const winnerRate = (rateA >= rateB ? rateA : rateB).toFixed(1);
+      const loserRate = (rateA >= rateB ? rateB : rateA).toFixed(1);
+      const diff = (parseFloat(winnerRate) - parseFloat(loserRate)).toFixed(1);
+      const sinceLabel = since.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+      const totalRuns = runsA.length + runsB.length;
+      const html = `<!DOCTYPE html><html><body style="margin:0;padding:0;background:#f9fafb;font-family:Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px;">
+  <table width="600" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:8px;overflow:hidden;">
+    <tr><td style="background:#7c3aed;padding:24px 32px;">
+      <p style="margin:0;color:#fff;font-size:20px;font-weight:700;">[TEST PREVIEW] A/B Winner Declared</p>
+      <p style="margin:4px 0 0;color:#ddd6fe;font-size:13px;">This is a test preview — no changes have been made.</p>
+    </td></tr>
+    <tr><td style="padding:24px 32px;">
+      <table width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td width="48%" style="background:#f0fdf4;border-radius:6px;padding:16px;vertical-align:top;">
+          <p style="margin:0;color:#16a34a;font-size:12px;font-weight:600;text-transform:uppercase;">Winner</p>
+          <p style="margin:4px 0 0;color:#111827;font-size:20px;font-weight:700;">${winner.name}</p>
+          <p style="margin:4px 0 0;color:#6b7280;font-size:14px;">${winnerRate}% recovery rate</p>
+        </td>
+        <td width="4%"></td>
+        <td width="48%" style="background:#fef2f2;border-radius:6px;padding:16px;vertical-align:top;">
+          <p style="margin:0;color:#dc2626;font-size:12px;font-weight:600;text-transform:uppercase;">Runner-up</p>
+          <p style="margin:4px 0 0;color:#111827;font-size:20px;font-weight:700;">${loser.name}</p>
+          <p style="margin:4px 0 0;color:#6b7280;font-size:14px;">${loserRate}% recovery rate</p>
+        </td>
+      </tr></table>
+    </td></tr>
+    <tr><td style="padding:0 32px 24px;">
+      <p style="margin:0;color:#6b7280;font-size:13px;">Improvement: +${diff}% · Analysis since ${sinceLabel} · ${totalRuns} run(s).</p>
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>`;
+      const recipientEmail = (ctx.user as any).email;
+      if (!recipientEmail) throw new TRPCError({ code: "BAD_REQUEST", message: "No email address on your account" });
+      await sendEmail({
+        to: recipientEmail,
+        subject: `[TEST] A/B Winner Preview: ${winner.name} vs ${loser.name}`,
+        html,
+      });
+      return { success: true, sentTo: recipientEmail };
+    }),
 });
 

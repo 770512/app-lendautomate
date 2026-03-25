@@ -895,6 +895,18 @@ export default function Collections() {
   }, [bulkCloseResolution, selectedRows, cases, bulkCloseMutation]);
 
   // ── Bulk Skip for Agent ───────────────────────────────────────────────────────────────
+  const [showBulkSkipDialog, setShowBulkSkipDialog] = useState(false);
+  const [bulkSkipReason, setBulkSkipReason] = useState("");
+  const bulkSkipWithReasonMutation = trpc.collectionsAgent.bulkSkipCasesWithReason.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`${data.count} case(s) will be skipped by the agent for 24 hours`);
+      setSelectedRows(new Set());
+      setShowBulkSkipDialog(false);
+      setBulkSkipReason("");
+    },
+    onError: (e) => toast.error(`Bulk skip failed: ${e.message}`),
+  });
+  // Legacy direct mutation (kept for compatibility)
   const bulkSkipMutation = trpc.collectionsAgent.bulkSkipCases.useMutation({
     onSuccess: (data: any) => {
       toast.success(`${data.count} case(s) will be skipped by the agent for 24 hours`);
@@ -907,8 +919,15 @@ export default function Collections() {
       .filter((c) => selectedRows.has(c.loanId))
       .map((c) => c.id);
     if (caseIds.length === 0) { toast.error('No cases selected'); return; }
-    bulkSkipMutation.mutate({ caseIds, hours: 24 });
-  }, [selectedRows, cases, bulkSkipMutation]);
+    setShowBulkSkipDialog(true);
+  }, [selectedRows, cases]);
+  const confirmBulkSkipWithReason = useCallback(() => {
+    const caseIds = cases
+      .filter((c) => selectedRows.has(c.loanId))
+      .map((c) => c.id);
+    if (caseIds.length === 0) { toast.error('No cases selected'); return; }
+    bulkSkipWithReasonMutation.mutate({ caseIds, hours: 24, reason: bulkSkipReason || undefined });
+  }, [selectedRows, cases, bulkSkipReason, bulkSkipWithReasonMutation]);
 
   // ── Feature AT: Workload Rebalance Suggestion ───────────────────────────────
   const [showRebalanceDialog, setShowRebalanceDialog] = useState(false);
@@ -1759,6 +1778,47 @@ export default function Collections() {
                 disabled={bulkCloseMutation.isPending}
               >
                 {bulkCloseMutation.isPending ? 'Closing…' : 'Confirm Close'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Bulk Skip for Agent with Reason Dialog */}
+      {showBulkSkipDialog && (
+        <Dialog open onOpenChange={() => setShowBulkSkipDialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Bot className="w-4 h-4 text-orange-500" />
+                Skip {selectedRows.size} Case{selectedRows.size !== 1 ? 's' : ''} for Agent (24h)
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-3 py-2">
+              <p className="text-sm text-muted-foreground">
+                The nightly agent will skip these {selectedRows.size} case{selectedRows.size !== 1 ? 's' : ''} for the next 24 hours. Add an optional reason for the audit trail.
+              </p>
+              <div>
+                <Label className="text-xs mb-1 block">Reason (optional)</Label>
+                <Textarea
+                  value={bulkSkipReason}
+                  onChange={e => setBulkSkipReason(e.target.value)}
+                  placeholder="e.g. Verbal PTP received — calling back Friday"
+                  className="text-sm min-h-[70px]"
+                  maxLength={255}
+                />
+                <p className="text-xs text-muted-foreground mt-1">{bulkSkipReason.length}/255</p>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowBulkSkipDialog(false)}>Cancel</Button>
+              <Button
+                className="gap-1.5 bg-orange-600 hover:bg-orange-700"
+                onClick={confirmBulkSkipWithReason}
+                disabled={bulkSkipWithReasonMutation.isPending}
+              >
+                {bulkSkipWithReasonMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Bot className="w-3 h-3" />}
+                Confirm Skip
               </Button>
             </DialogFooter>
           </DialogContent>

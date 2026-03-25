@@ -4498,3 +4498,8 @@
 - [x] Signed unsubscribe token for cost report email (costReportEmailOptOut flag)
 - [x] Skip override reason field in case drawer audit trail
 - [x] A/B winner declaration email notification via Resend
+
+## Collections Agent Enhancements — Batch 7
+- [ ] Re-subscribe toggle in Cost Rates card (clear costReportEmailOptOut)
+- [ ] Skip reason field in bulk skip toolbar action
+- [ ] Send test winner email button in Declare Winner dialog

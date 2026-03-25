@@ -661,6 +661,10 @@ function PlaybooksPanel() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const sendTestWinnerEmailMutation = trpc.collectionsAgent.sendTestWinnerEmail.useMutation({
+    onSuccess: () => toast.success("Test winner email sent to your address"),
+    onError: (e) => toast.error(`Failed: ${e.message}`),
+  });
 
   return (
     <div className="space-y-4">
@@ -793,8 +797,17 @@ function PlaybooksPanel() {
               <div className="flex justify-center py-3"><Loader2 className="w-4 h-4 animate-spin" /></div>
             )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeclareWinner(false)}>Cancel</Button>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            <Button variant="outline" onClick={() => setShowDeclareWinner(false)} className="sm:mr-auto">Cancel</Button>
+            <Button
+              variant="outline"
+              disabled={!abPlaybookA || !abPlaybookB || abPlaybookA === abPlaybookB || sendTestWinnerEmailMutation.isPending}
+              onClick={() => sendTestWinnerEmailMutation.mutate({ playbookAId: parseInt(abPlaybookA), playbookBId: parseInt(abPlaybookB) })}
+              className="gap-1.5 text-blue-700 border-blue-300 hover:bg-blue-50"
+            >
+              {sendTestWinnerEmailMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
+              Send Test Email
+            </Button>
             <Button
               disabled={!abPlaybookA || !abPlaybookB || abPlaybookA === abPlaybookB || declareWinnerMutation.isPending}
               title={abComparisonQuery.data && !abComparisonQuery.data.statisticallyReady ? "Warning: not yet statistically ready — proceed with caution" : undefined}
@@ -1059,6 +1072,10 @@ function RunStatsDashboard() {
     },
     onError: (err) => toast.error(err.message),
   });
+  const resubscribeMutation = trpc.collectionsAgent.resubscribeCostReport.useMutation({
+    onSuccess: () => toast.success("Monthly cost report emails re-enabled"),
+    onError: (e) => toast.error(`Failed: ${e.message}`),
+  });
   if (statsLoading) return <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   const s = stats ?? { totalRuns: 0, lastRunAt: null, totalSuccess: 0, totalFailed: 0, totalSkippedCooldown: 0, totalSkippedOverride: 0, totalSms: 0, totalEmails: 0, estimatedCostUsd: 0, smsRateCents: 0.75, emailRateCents: 0.10 };
 
@@ -1154,13 +1171,26 @@ function RunStatsDashboard() {
             <CardTitle className="text-sm font-medium flex items-center gap-2">
               <DollarSign className="w-4 h-4 text-purple-500" /> Agent Cost Rates
             </CardTitle>
-            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => {
-              setSmsRate(String((s as any).smsRateCents ?? 0.75));
-              setEmailRate(String((s as any).emailRateCents ?? 0.10));
-              setEditRates(true);
-            }}>
-              <Edit className="w-3 h-3" /> Configure
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 text-xs gap-1 text-green-700 hover:bg-green-50"
+                disabled={resubscribeMutation.isPending}
+                title="Re-enable monthly cost report emails if you previously unsubscribed"
+                onClick={() => resubscribeMutation.mutate()}
+              >
+                {resubscribeMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Mail className="w-3 h-3" />}
+                Re-subscribe
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => {
+                setSmsRate(String((s as any).smsRateCents ?? 0.75));
+                setEmailRate(String((s as any).emailRateCents ?? 0.10));
+                setEditRates(true);
+              }}>
+                <Edit className="w-3 h-3" /> Configure
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
