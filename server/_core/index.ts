@@ -54,6 +54,7 @@ import { initializeWebSocket } from "../notificationWebSocket";
 import { registerBulkStatementSSE } from "../bulk-statement-sse";
 import { registerAuditLogExportSSE } from "../audit-log-export-sse";
 import { registerCollectionsActivitySSE } from "../collections-activity-sse";
+import { registerAgentCostReportUnsubscribeRoute } from "../collections-agent-unsubscribe";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -102,6 +103,8 @@ async function startServer() {
   registerAuditLogExportSSE(app);
   // SSE: collections activity feed (real-time portfolio pulse)
   registerCollectionsActivitySSE(app);
+  // Agent cost report unsubscribe endpoint (one-click opt-out from monthly email)
+  registerAgentCostReportUnsubscribeRoute(app);
   // tRPC API
   app.use(
     "/api/trpc",

@@ -4493,3 +4493,8 @@
 - [x] Monthly cost report email cron using Resend integration
 - [x] A/B minCasesForDecision threshold with Statistically Ready badge
 - [ ] Skip override audit trail logged to collections_agent_log
+
+## Collections Agent Enhancements - Batch 4
+- [x] Signed unsubscribe token for cost report email (costReportEmailOptOut flag)
+- [x] Skip override reason field in case drawer audit trail
+- [x] A/B winner declaration email notification via Resend

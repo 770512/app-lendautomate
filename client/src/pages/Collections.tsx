@@ -362,10 +362,12 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
 
 function SkipCaseControl({ caseId, skipUntil }: { caseId: number; skipUntil: number | null }) {
   const [hours, setHours] = useState("24");
+  const [reason, setReason] = useState("");
   const utils = trpc.useUtils();
   const skipMutation = trpc.collectionsAgent.skipCase.useMutation({
     onSuccess: () => {
       toast.success("Case excluded from next agent run");
+      setReason("");
       utils.collections.cases.get.invalidate({ id: caseId });
     },
     onError: (e) => toast.error(e.message),
@@ -422,11 +424,33 @@ function SkipCaseControl({ caseId, skipUntil }: { caseId: number; skipUntil: num
           <Button
             size="sm"
             className="h-7 text-xs bg-orange-600 hover:bg-orange-700"
-            onClick={() => skipMutation.mutate({ caseId, hours: parseInt(hours) })}
+            onClick={() => {
+              const skipUntilDate = new Date(Date.now() + parseInt(hours) * 3600 * 1000);
+              skipMutation.mutate({
+                caseId,
+                skipUntil: skipUntilDate.toISOString(),
+                reason: reason.trim() || undefined,
+              });
+            }}
             disabled={skipMutation.isPending}
           >
             Skip for {hours}h
           </Button>
+        </div>
+      )}
+      {!isSkipped && (
+        <div className="space-y-1">
+          <Textarea
+            rows={2}
+            placeholder="Reason (optional) — e.g. Verbal PTP received, calling back Friday"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className="text-xs resize-none"
+            maxLength={255}
+          />
+          {reason.length > 0 && (
+            <p className="text-xs text-muted-foreground">{255 - reason.length} chars remaining</p>
+          )}
         </div>
       )}
     </div>

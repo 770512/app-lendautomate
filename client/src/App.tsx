@@ -124,6 +124,8 @@ const PromptLibrary = lazy(() => import("@/pages/PromptLibrary"));
 const AckDisclosure = lazy(() => import("@/pages/AckDisclosure"));
 // Unsubscribe — public one-click digest unsubscribe page at /unsubscribe?token=...
 const Unsubscribe = lazy(() => import("@/pages/Unsubscribe"));
+// AgentCostReportUnsubscribed — one-click opt-out confirmation for monthly agent cost report email
+const AgentCostReportUnsubscribed = lazy(() => import("@/pages/AgentCostReportUnsubscribed"));
 
 // Page-level loading fallback
 const PageSpinner = () => (
@@ -306,6 +308,7 @@ function Router() {
       <Route path="/copilot-search" component={() => <ProtectedRoute component={CopilotSearch} skeleton={<TableSkeleton />} />} />
       <Route path="/copilot/renew" component={() => <Suspense fallback={<PageSpinner />}><CopilotRenewPage /></Suspense>} />
       <Route path="/super-admin" component={() => <ProtectedRoute component={SuperAdminDashboard} skeleton={<CardGridSkeleton />} />} />
+      <Route path="/agent-cost-report-unsubscribed" component={AgentCostReportUnsubscribed} />
       <Route path="/invite/accept" component={InviteAccept} />
       <Route path="/set-password" component={SetPassword} />
       <Route path="/setup" component={() => <ProtectedRoute component={OnboardingChecklist} skeleton={<FormSkeleton />} />} />

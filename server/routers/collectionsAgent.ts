@@ -16,6 +16,7 @@ import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
+import { sendEmail } from "../_core/email";
 import {
   collectionsAgentPlaybooks,
   collectionsAgentLog,
@@ -1035,18 +1036,87 @@ export const collectionsAgentRouter = router({
       await db.update(collectionsAgentPlaybooks)
         .set({ splitPercent: 0, updatedAt: new Date() })
         .where(eq(collectionsAgentPlaybooks.id, loserId));
+
+      // ── A/B winner email notification ────────────────────────────────────────
+      const winnerName = winnerId === input.playbookAId ? pbA.name : pbB.name;
+      const loserName = loserId === input.playbookAId ? pbA.name : pbB.name;
+      const winnerRate = (Math.max(rateA, rateB) * 100).toFixed(1);
+      const loserRate = (Math.min(rateA, rateB) * 100).toFixed(1);
+      const totalRuns = runsA.length + runsB.length;
+      const sinceLabel = since.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+      try {
+        const adminUsers = await db
+          .select({ email: users.email, name: users.name })
+          .from(users)
+          .where(and(
+            eq(users.tenantId, tenantId),
+            sql`${users.role} IN ('admin', 'super_admin')`
+          ));
+        const html = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><title>A/B Winner Declared</title></head>
+<body style="margin:0;padding:0;background:#f3f4f6;font-family:'Segoe UI',Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:32px 0;">
+  <tr><td align="center">
+    <table width="600" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.1);">
+      <tr><td style="background:#1e3a5f;padding:28px 32px;">
+        <h1 style="margin:0;color:#fff;font-size:22px;font-weight:700;">🏆 A/B Test Winner Declared</h1>
+        <p style="margin:4px 0 0;color:#93c5fd;font-size:14px;">Collections Agent Playbook Test</p>
+      </td></tr>
+      <tr><td style="padding:24px 32px 0;">
+        <p style="margin:0;color:#374151;font-size:15px;">A winner has been declared for your A/B playbook test.</p>
+      </td></tr>
+      <tr><td style="padding:20px 32px 0;">
+        <table width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            <td width="48%" style="background:#f0fdf4;border-radius:6px;padding:16px;vertical-align:top;">
+              <p style="margin:0;color:#16a34a;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;">🏆 Winner</p>
+              <p style="margin:4px 0 0;color:#111827;font-size:20px;font-weight:700;">${winnerName}</p>
+              <p style="margin:4px 0 0;color:#6b7280;font-size:14px;">${winnerRate}% recovery rate</p>
+              <p style="margin:4px 0 0;color:#16a34a;font-size:13px;font-weight:600;">Now set to 100% split</p>
+            </td>
+            <td width="4%"></td>
+            <td width="48%" style="background:#fef2f2;border-radius:6px;padding:16px;vertical-align:top;">
+              <p style="margin:0;color:#dc2626;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;">Runner-up</p>
+              <p style="margin:4px 0 0;color:#111827;font-size:20px;font-weight:700;">${loserName}</p>
+              <p style="margin:4px 0 0;color:#6b7280;font-size:14px;">${loserRate}% recovery rate</p>
+              <p style="margin:4px 0 0;color:#dc2626;font-size:13px;font-weight:600;">Set to 0% split</p>
+            </td>
+          </tr>
+        </table>
+      </td></tr>
+      <tr><td style="padding:20px 32px;">
+        <p style="margin:0;color:#6b7280;font-size:13px;">Analysis period: since ${sinceLabel} · ${totalRuns} total run(s) analyzed.</p>
+        <p style="margin:8px 0 0;color:#6b7280;font-size:13px;">The winning playbook will now receive 100% of new case assignments. You can adjust the split at any time in the AI Agent → Playbooks tab.</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body></html>`;
+        for (const admin of adminUsers) {
+          if (!admin.email) continue;
+          await sendEmail({
+            to: admin.email,
+            subject: `[LendAutomate] A/B Winner Declared: ${winnerName}`,
+            html,
+          });
+        }
+      } catch (emailErr) {
+        // Non-fatal — log but don't block the mutation response
+        console.error("[collectionsAgent] Failed to send A/B winner email:", emailErr);
+      }
+      // ── End A/B winner email ─────────────────────────────────────────────────
+
       return {
         winnerId,
         loserId,
         rateA,
         rateB,
-        winnerName: winnerId === input.playbookAId ? pbA.name : pbB.name,
-        loserName: loserId === input.playbookAId ? pbA.name : pbB.name,
+        winnerName,
+        loserName,
         runsAnalyzed: runsA.length + runsB.length,
         sinceTs: since.getTime(),
       };
     }),
-
   /**
    * getAbComparison — preview the A/B comparison stats without declaring a winner.
    */

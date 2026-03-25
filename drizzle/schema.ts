@@ -402,6 +402,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   // Agent Cost Rates (per-unit, stored as fractional cents for precision)
   agentSmsRateCents: decimal("agentSmsRateCents", { precision: 10, scale: 4 }).default("0.7500").notNull(), // default $0.0075/SMS
   agentEmailRateCents: decimal("agentEmailRateCents", { precision: 10, scale: 4 }).default("0.1000").notNull(), // default $0.001/email
+  costReportEmailOptOut: boolean("costReportEmailOptOut").default(false).notNull(),
+  costReportUnsubscribeToken: varchar("costReportUnsubscribeToken", { length: 128 }),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
