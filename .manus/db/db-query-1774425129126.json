@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE `collections_agent_run_summary` ADD `estimatedCostCents` decimal(12,4);\nALTER TABLE `collections_agent_run_summary` ADD `smsRateCentsSnapshot` decimal(10,4);\nALTER TABLE `collections_agent_run_summary` ADD `emailRateCentsSnapshot` decimal(10,4);\nALTER TABLE `tenant_settings` ADD `agentSmsRateCents` decimal(10,4) DEFAULT '0.7500' NOT NULL;\nALTER TABLE `tenant_settings` ADD `agentEmailRateCents` decimal(10,4) DEFAULT '0.1000' NOT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute ALTER TABLE `collections_agent_run_summary` ADD `estimatedCostCents` decimal(12,4);\nALTER TABLE `collections_agent_run_summary` ADD `smsRateCentsSnapshot` decimal(10,4);\nALTER TABLE `collections_agent_run_summary` ADD `emailRateCentsSnapshot` decimal(10,4);\nALTER TABLE `tenant_settings` ADD `agentSmsRateCents` decimal(10,4) DEFAULT '0.7500' NOT NULL;\nALTER TABLE `tenant_settings` ADD `agentEmailRateCents` decimal(10,4) DEFAULT '0.1000' NOT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 4711
+}

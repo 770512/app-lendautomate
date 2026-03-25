@@ -611,10 +611,12 @@ function RunAgentNowPanel() {
 function PlaybooksPanel() {
   const [showCreate, setShowCreate] = useState(false);
   const [editTarget, setEditTarget] = useState<any>(null);
+  const [showDeclareWinner, setShowDeclareWinner] = useState(false);
+  const [abPlaybookA, setAbPlaybookA] = useState<string>("");
+  const [abPlaybookB, setAbPlaybookB] = useState<string>("");
+  const [abComparison, setAbComparison] = useState<any>(null);
   const utils = trpc.useUtils();
-
   const { data: playbooks = [], isLoading } = trpc.collectionsAgent.listPlaybooks.useQuery();
-
   const deleteMutation = trpc.collectionsAgent.deletePlaybook.useMutation({
     onSuccess: () => {
       utils.collectionsAgent.listPlaybooks.invalidate();
@@ -622,9 +624,22 @@ function PlaybooksPanel() {
     },
     onError: (err) => toast.error(err.message),
   });
-
   const toggleMutation = trpc.collectionsAgent.updatePlaybook.useMutation({
     onSuccess: () => utils.collectionsAgent.listPlaybooks.invalidate(),
+    onError: (err) => toast.error(err.message),
+  });
+  const abComparisonQuery = trpc.collectionsAgent.getAbComparison.useQuery(
+    { playbookAId: parseInt(abPlaybookA), playbookBId: parseInt(abPlaybookB) },
+    { enabled: !!(abPlaybookA && abPlaybookB && abPlaybookA !== abPlaybookB) }
+  );
+  const declareWinnerMutation = trpc.collectionsAgent.declareAbWinner.useMutation({
+    onSuccess: (result) => {
+      utils.collectionsAgent.listPlaybooks.invalidate();
+      toast.success(`Winner declared: ${result.winnerName} (${(result.rateA >= result.rateB ? result.rateA : result.rateB * 100).toFixed(1)}% recovery rate)`);
+      setShowDeclareWinner(false);
+      setAbPlaybookA("");
+      setAbPlaybookB("");
+    },
     onError: (err) => toast.error(err.message),
   });
 
@@ -637,10 +652,121 @@ function PlaybooksPanel() {
             Define step-by-step rules the nightly agent executes for open collection cases.
           </p>
         </div>
-        <Button size="sm" className="gap-1.5" onClick={() => setShowCreate(true)}>
-          <Plus className="w-4 h-4" /> New Playbook
-        </Button>
+        <div className="flex items-center gap-2">
+          {(playbooks as any[]).filter((p: any) => p.isActive).length >= 2 && (
+            <Button size="sm" variant="outline" className="gap-1.5 text-purple-700 border-purple-300 hover:bg-purple-50" onClick={() => setShowDeclareWinner(true)}>
+              <TrendingUp className="w-4 h-4" /> Declare A/B Winner
+            </Button>
+          )}
+          <Button size="sm" className="gap-1.5" onClick={() => setShowCreate(true)}>
+            <Plus className="w-4 h-4" /> New Playbook
+          </Button>
+        </div>
       </div>
+
+      {/* Declare A/B Winner Dialog */}
+      <Dialog open={showDeclareWinner} onOpenChange={setShowDeclareWinner}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-purple-600" />
+              Declare A/B Winner
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Compare recovery rates between two active playbooks over the last 30 days.
+              The winner will be set to 100% split; the loser to 0%.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs mb-1 block">Playbook A</Label>
+                <Select value={abPlaybookA} onValueChange={setAbPlaybookA}>
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue placeholder="Select…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(playbooks as any[]).filter((p: any) => p.isActive).map((p: any) => (
+                      <SelectItem key={p.id} value={String(p.id)} disabled={String(p.id) === abPlaybookB}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-xs mb-1 block">Playbook B</Label>
+                <Select value={abPlaybookB} onValueChange={setAbPlaybookB}>
+                  <SelectTrigger className="h-8 text-sm">
+                    <SelectValue placeholder="Select…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(playbooks as any[]).filter((p: any) => p.isActive).map((p: any) => (
+                      <SelectItem key={p.id} value={String(p.id)} disabled={String(p.id) === abPlaybookA}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {abComparisonQuery.data && (
+              <div className="rounded-lg border border-border/60 overflow-hidden">
+                <div className="grid grid-cols-2 divide-x divide-border/60">
+                  {[abComparisonQuery.data.playbookA, abComparisonQuery.data.playbookB].map((pb: any, i: number) => (
+                    <div key={i} className="p-3">
+                      <div className="font-medium text-sm truncate">{pb.name}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">{pb.splitPercent}% split</div>
+                      <div className="mt-2 space-y-1">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">Recovery rate</span>
+                          <span className="font-semibold text-green-700">{(pb.recoveryRate * 100).toFixed(1)}%</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">Cases evaluated</span>
+                          <span>{pb.casesEvaluated}</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">Actions succeeded</span>
+                          <span>{pb.actionsSuccess}</span>
+                        </div>
+                        <div className="flex justify-between text-xs">
+                          <span className="text-muted-foreground">Runs analyzed</span>
+                          <span>{pb.runs}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {abComparisonQuery.data.playbookA.recoveryRate !== abComparisonQuery.data.playbookB.recoveryRate && (
+                  <div className="px-3 py-2 bg-purple-50 border-t border-border/60 text-xs text-purple-800">
+                    <span className="font-semibold">
+                      {abComparisonQuery.data.playbookA.recoveryRate >= abComparisonQuery.data.playbookB.recoveryRate
+                        ? abComparisonQuery.data.playbookA.name
+                        : abComparisonQuery.data.playbookB.name}
+                    </span>{" "}
+                    is leading with a higher recovery rate.
+                  </div>
+                )}
+              </div>
+            )}
+            {abComparisonQuery.isLoading && abPlaybookA && abPlaybookB && (
+              <div className="flex justify-center py-3"><Loader2 className="w-4 h-4 animate-spin" /></div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeclareWinner(false)}>Cancel</Button>
+            <Button
+              disabled={!abPlaybookA || !abPlaybookB || abPlaybookA === abPlaybookB || declareWinnerMutation.isPending}
+              onClick={() => declareWinnerMutation.mutate({ playbookAId: parseInt(abPlaybookA), playbookBId: parseInt(abPlaybookB) })}
+              className="gap-1.5 bg-purple-600 hover:bg-purple-700"
+            >
+              {declareWinnerMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <TrendingUp className="w-4 h-4" />}
+              Declare Winner
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {isLoading && <p className="text-sm text-muted-foreground py-6 text-center">Loading playbooks…</p>}
 
@@ -878,12 +1004,22 @@ function AgentLogPanel() {
 // ── Run Stats Dashboard ───────────────────────────────────────────────────────
 
 function RunStatsDashboard() {
+  const utils = trpc.useUtils();
   const { data: stats, isLoading: statsLoading } = trpc.collectionsAgent.getRunStats30d.useQuery();
   const { data: history, isLoading: histLoading } = trpc.collectionsAgent.getRunHistory.useQuery({ page: 1, pageSize: 5 });
-
+  const [editRates, setEditRates] = useState(false);
+  const [smsRate, setSmsRate] = useState("");
+  const [emailRate, setEmailRate] = useState("");
+  const updateRatesMutation = trpc.collectionsAgent.updateAgentCostRates.useMutation({
+    onSuccess: () => {
+      utils.collectionsAgent.getRunStats30d.invalidate();
+      toast.success("Cost rates updated");
+      setEditRates(false);
+    },
+    onError: (err) => toast.error(err.message),
+  });
   if (statsLoading) return <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin" /></div>;
-
-  const s = stats ?? { totalRuns: 0, lastRunAt: null, totalSuccess: 0, totalFailed: 0, totalSkippedCooldown: 0, totalSkippedOverride: 0, totalSms: 0, totalEmails: 0, estimatedCostUsd: 0 };
+  const s = stats ?? { totalRuns: 0, lastRunAt: null, totalSuccess: 0, totalFailed: 0, totalSkippedCooldown: 0, totalSkippedOverride: 0, totalSms: 0, totalEmails: 0, estimatedCostUsd: 0, smsRateCents: 0.75, emailRateCents: 0.10 };
 
   return (
     <div className="space-y-5">
@@ -969,11 +1105,92 @@ function RunStatsDashboard() {
           ))}
         </CardContent>
       </Card>
+
+      {/* Cost Rate Configuration */}
+      <Card className="border border-border/60">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-medium flex items-center gap-2">
+              <DollarSign className="w-4 h-4 text-purple-500" /> Agent Cost Rates
+            </CardTitle>
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => {
+              setSmsRate(String((s as any).smsRateCents ?? 0.75));
+              setEmailRate(String((s as any).emailRateCents ?? 0.10));
+              setEditRates(true);
+            }}>
+              <Edit className="w-3 h-3" /> Configure
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {!editRates ? (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <div className="text-xs text-muted-foreground">SMS rate</div>
+                <div className="font-semibold">${((s as any).smsRateCents / 100 ?? 0.0075).toFixed(4)}/msg</div>
+                <div className="text-xs text-muted-foreground">{(s as any).smsRateCents ?? 0.75}¢ per SMS</div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground">Email rate</div>
+                <div className="font-semibold">${((s as any).emailRateCents / 100 ?? 0.001).toFixed(4)}/msg</div>
+                <div className="text-xs text-muted-foreground">{(s as any).emailRateCents ?? 0.10}¢ per email</div>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs mb-1 block">SMS Rate (cents/msg)</Label>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    max="100"
+                    value={smsRate}
+                    onChange={e => setSmsRate(e.target.value)}
+                    className="h-8 text-sm"
+                    placeholder="0.7500"
+                  />
+                  <div className="text-xs text-muted-foreground mt-0.5">${(parseFloat(smsRate || "0") / 100).toFixed(4)}/SMS</div>
+                </div>
+                <div>
+                  <Label className="text-xs mb-1 block">Email Rate (cents/msg)</Label>
+                  <Input
+                    type="number"
+                    step="0.0001"
+                    min="0"
+                    max="100"
+                    value={emailRate}
+                    onChange={e => setEmailRate(e.target.value)}
+                    className="h-8 text-sm"
+                    placeholder="0.1000"
+                  />
+                  <div className="text-xs text-muted-foreground mt-0.5">${(parseFloat(emailRate || "0") / 100).toFixed(4)}/email</div>
+                </div>
+              </div>
+              <div className="flex gap-2 justify-end">
+                <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setEditRates(false)}>Cancel</Button>
+                <Button
+                  size="sm"
+                  className="h-7 text-xs gap-1"
+                  disabled={updateRatesMutation.isPending}
+                  onClick={() => updateRatesMutation.mutate({
+                    smsRateCents: parseFloat(smsRate),
+                    emailRateCents: parseFloat(emailRate),
+                  })}
+                >
+                  {updateRatesMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                  Save Rates
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
-
-// ── Main Export ───────────────────────────────────────────────────────────────
+// ── Main Export ────────────────────────────────────────────────────────────────
 
 export function CollectionsAgentTab() {
   return (

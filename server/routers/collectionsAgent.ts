@@ -23,7 +23,8 @@ import {
   collectionCases,
   loans,
 } from "../../drizzle/schema";
-import { eq, and, desc, gte, lte, inArray, sql } from "drizzle-orm";
+import { eq, and, desc, gte, lte, inArray, sql, between } from "drizzle-orm";
+import { getTenantSettings } from "../db";
 import {
   validatePlaybook,
   validateSplitPercents,
@@ -584,11 +585,12 @@ export const collectionsAgentRouter = router({
       totalEmails += r.emailsSent ?? 0;
     }
 
-    // Cost estimation (USD)
-    const SMS_COST_PER_MSG = 0.0079;
-    const EMAIL_COST_PER_MSG = 0.001;
-    const estimatedCostUsd = totalSms * SMS_COST_PER_MSG + totalEmails * EMAIL_COST_PER_MSG;
-
+    // Cost estimation using tenant-configurable rates
+    const settings = await getTenantSettings(tenantId);
+    const smsRateCents = parseFloat(String(settings?.agentSmsRateCents ?? "0.7500"));
+    const emailRateCents = parseFloat(String(settings?.agentEmailRateCents ?? "0.1000"));
+    const estimatedCostCents = totalSms * smsRateCents + totalEmails * emailRateCents;
+    const estimatedCostUsd = estimatedCostCents / 100;
     return {
       totalRuns,
       lastRunAt,
@@ -598,7 +600,9 @@ export const collectionsAgentRouter = router({
       totalSkippedOverride,
       totalSms,
       totalEmails,
-      estimatedCostUsd: Math.round(estimatedCostUsd * 100) / 100,
+      estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
+      smsRateCents,
+      emailRateCents,
     };
   }),
 
@@ -828,7 +832,12 @@ export const collectionsAgentRouter = router({
 
       // Write run summary
       const completedAt = new Date();
-      const stats = computeRunStats(pipelineResult, outcomes);
+       const stats = computeRunStats(pipelineResult, outcomes);
+      // Fetch cost rates from tenant settings
+      const settings = await getTenantSettings(tenantId);
+      const smsRate = parseFloat(String(settings?.agentSmsRateCents ?? "0.7500"));
+      const emailRate = parseFloat(String(settings?.agentEmailRateCents ?? "0.1000"));
+      const estimatedCostCents = (stats.smsSent * smsRate) + (stats.emailsSent * emailRate);
       await db.insert(collectionsAgentRunSummary).values({
         tenantId,
         triggeredBy: "manual_bulk",
@@ -842,10 +851,12 @@ export const collectionsAgentRouter = router({
         smsSent: stats.smsSent,
         emailsSent: stats.emailsSent,
         durationMs: completedAt.getTime() - startedAt.getTime(),
+        estimatedCostCents: estimatedCostCents.toFixed(4),
+        smsRateCentsSnapshot: smsRate.toFixed(4),
+        emailRateCentsSnapshot: emailRate.toFixed(4),
         startedAt,
         completedAt,
       });
-
       return {
         dryRun: false,
         totalCases: cases.length,
@@ -854,7 +865,222 @@ export const collectionsAgentRouter = router({
         skippedBreakdown,
         successCount: stats.actionsSuccess,
         failCount: stats.actionsFailed,
+        estimatedCostCents,
         preview: [],
       };
     }),
+
+  /**
+   * getRunStats30dWithCost — 30-day aggregated stats including cost estimation.
+   * Returns KPI totals and per-run cost breakdown.
+   */
+  getRunStats30dWithCost: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    const db = getDb();
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const rows = await db
+      .select()
+      .from(collectionsAgentRunSummary)
+      .where(and(
+        eq(collectionsAgentRunSummary.tenantId, tenantId),
+        gte(collectionsAgentRunSummary.startedAt, since)
+      ))
+      .orderBy(desc(collectionsAgentRunSummary.startedAt))
+      .limit(200);
+    const settings = await getTenantSettings(tenantId);
+    const smsRate = parseFloat(String(settings?.agentSmsRateCents ?? "0.7500"));
+    const emailRate = parseFloat(String(settings?.agentEmailRateCents ?? "0.1000"));
+    const totalSmsSent = rows.reduce((s, r) => s + (r.smsSent ?? 0), 0);
+    const totalEmailsSent = rows.reduce((s, r) => s + (r.emailsSent ?? 0), 0);
+    const totalCostCents = rows.reduce((s, r) => s + parseFloat(String(r.estimatedCostCents ?? 0)), 0);
+    const totalActionsSuccess = rows.reduce((s, r) => s + (r.actionsSuccess ?? 0), 0);
+    const totalCasesEvaluated = rows.reduce((s, r) => s + (r.casesEvaluated ?? 0), 0);
+    return {
+      totalRuns: rows.length,
+      totalCasesEvaluated,
+      totalActionsSuccess,
+      totalSmsSent,
+      totalEmailsSent,
+      totalCostCents,
+      totalCostDollars: totalCostCents / 100,
+      smsRateCents: smsRate,
+      emailRateCents: emailRate,
+      recentRuns: rows.slice(0, 10).map(r => ({
+        id: r.id,
+        triggeredBy: r.triggeredBy,
+        casesEvaluated: r.casesEvaluated,
+        actionsSuccess: r.actionsSuccess,
+        smsSent: r.smsSent,
+        emailsSent: r.emailsSent,
+        estimatedCostCents: parseFloat(String(r.estimatedCostCents ?? 0)),
+        estimatedCostDollars: parseFloat(String(r.estimatedCostCents ?? 0)) / 100,
+        durationMs: r.durationMs,
+        startedAt: r.startedAt,
+        completedAt: r.completedAt,
+      })),
+    };
+  }),
+
+  /**
+   * getAgentCostRates — fetch current cost rates from tenant settings.
+   */
+  getAgentCostRates: protectedProcedure.query(async ({ ctx }) => {
+    const settings = await getTenantSettings(ctx.user.tenantId);
+    return {
+      smsRateCents: parseFloat(String(settings?.agentSmsRateCents ?? "0.7500")),
+      emailRateCents: parseFloat(String(settings?.agentEmailRateCents ?? "0.1000")),
+    };
+  }),
+
+  /**
+   * updateAgentCostRates — update SMS/email cost rates in tenant settings.
+   */
+  updateAgentCostRates: protectedProcedure
+    .input(z.object({
+      smsRateCents: z.number().min(0).max(100),
+      emailRateCents: z.number().min(0).max(100),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const { updateTenantSettings } = await import("../db");
+      await updateTenantSettings(ctx.user.tenantId, {
+        agentSmsRateCents: input.smsRateCents.toFixed(4),
+        agentEmailRateCents: input.emailRateCents.toFixed(4),
+      });
+      return { success: true };
+    }),
+
+  /**
+   * declareAbWinner — compare recovery rates between two active playbooks
+   * over a date range and set the winner to 100% split, loser to 0%.
+   *
+   * Recovery rate = (actionsSuccess / casesEvaluated) per playbook.
+   */
+  declareAbWinner: protectedProcedure
+    .input(z.object({
+      playbookAId: z.number().int().positive(),
+      playbookBId: z.number().int().positive(),
+      sinceTs: z.number().optional(), // Unix ms, defaults to 30 days ago
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = getDb();
+      const since = input.sinceTs
+        ? new Date(input.sinceTs)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      // Fetch run summaries for both playbooks
+      const runsA = await db
+        .select()
+        .from(collectionsAgentRunSummary)
+        .where(and(
+          eq(collectionsAgentRunSummary.tenantId, tenantId),
+          eq(collectionsAgentRunSummary.playbookId, input.playbookAId),
+          gte(collectionsAgentRunSummary.startedAt, since)
+        ));
+      const runsB = await db
+        .select()
+        .from(collectionsAgentRunSummary)
+        .where(and(
+          eq(collectionsAgentRunSummary.tenantId, tenantId),
+          eq(collectionsAgentRunSummary.playbookId, input.playbookBId),
+          gte(collectionsAgentRunSummary.startedAt, since)
+        ));
+      const calcRate = (runs: typeof runsA) => {
+        const totalCases = runs.reduce((s, r) => s + (r.casesEvaluated ?? 0), 0);
+        const totalSuccess = runs.reduce((s, r) => s + (r.actionsSuccess ?? 0), 0);
+        return totalCases > 0 ? totalSuccess / totalCases : 0;
+      };
+      const rateA = calcRate(runsA);
+      const rateB = calcRate(runsB);
+      const winnerId = rateA >= rateB ? input.playbookAId : input.playbookBId;
+      const loserId = winnerId === input.playbookAId ? input.playbookBId : input.playbookAId;
+      // Verify both playbooks belong to this tenant
+      const [pbA] = await db.select().from(collectionsAgentPlaybooks)
+        .where(and(eq(collectionsAgentPlaybooks.id, input.playbookAId), eq(collectionsAgentPlaybooks.tenantId, tenantId))).limit(1);
+      const [pbB] = await db.select().from(collectionsAgentPlaybooks)
+        .where(and(eq(collectionsAgentPlaybooks.id, input.playbookBId), eq(collectionsAgentPlaybooks.tenantId, tenantId))).limit(1);
+      if (!pbA || !pbB) throw new TRPCError({ code: "NOT_FOUND", message: "One or both playbooks not found" });
+      // Set winner to 100%, loser to 0%
+      await db.update(collectionsAgentPlaybooks)
+        .set({ splitPercent: 100, updatedAt: new Date() })
+        .where(eq(collectionsAgentPlaybooks.id, winnerId));
+      await db.update(collectionsAgentPlaybooks)
+        .set({ splitPercent: 0, updatedAt: new Date() })
+        .where(eq(collectionsAgentPlaybooks.id, loserId));
+      return {
+        winnerId,
+        loserId,
+        rateA,
+        rateB,
+        winnerName: winnerId === input.playbookAId ? pbA.name : pbB.name,
+        loserName: loserId === input.playbookAId ? pbA.name : pbB.name,
+        runsAnalyzed: runsA.length + runsB.length,
+        sinceTs: since.getTime(),
+      };
+    }),
+
+  /**
+   * getAbComparison — preview the A/B comparison stats without declaring a winner.
+   */
+  getAbComparison: protectedProcedure
+    .input(z.object({
+      playbookAId: z.number().int().positive(),
+      playbookBId: z.number().int().positive(),
+      sinceTs: z.number().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = getDb();
+      const since = input.sinceTs
+        ? new Date(input.sinceTs)
+        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const fetchRuns = async (playbookId: number) => {
+        return db.select().from(collectionsAgentRunSummary).where(and(
+          eq(collectionsAgentRunSummary.tenantId, tenantId),
+          eq(collectionsAgentRunSummary.playbookId, playbookId),
+          gte(collectionsAgentRunSummary.startedAt, since)
+        ));
+      };
+      const [runsA, runsB, pbA, pbB] = await Promise.all([
+        fetchRuns(input.playbookAId),
+        fetchRuns(input.playbookBId),
+        db.select().from(collectionsAgentPlaybooks).where(and(eq(collectionsAgentPlaybooks.id, input.playbookAId), eq(collectionsAgentPlaybooks.tenantId, tenantId))).limit(1),
+        db.select().from(collectionsAgentPlaybooks).where(and(eq(collectionsAgentPlaybooks.id, input.playbookBId), eq(collectionsAgentPlaybooks.tenantId, tenantId))).limit(1),
+      ]);
+      const calcStats = (runs: typeof runsA) => ({
+        runs: runs.length,
+        casesEvaluated: runs.reduce((s, r) => s + (r.casesEvaluated ?? 0), 0),
+        actionsSuccess: runs.reduce((s, r) => s + (r.actionsSuccess ?? 0), 0),
+        smsSent: runs.reduce((s, r) => s + (r.smsSent ?? 0), 0),
+        emailsSent: runs.reduce((s, r) => s + (r.emailsSent ?? 0), 0),
+        recoveryRate: (() => { const c = runs.reduce((s, r) => s + (r.casesEvaluated ?? 0), 0); const a = runs.reduce((s, r) => s + (r.actionsSuccess ?? 0), 0); return c > 0 ? a / c : 0; })(),
+      });
+      return {
+        playbookA: { id: input.playbookAId, name: pbA[0]?.name ?? "Unknown", splitPercent: pbA[0]?.splitPercent ?? 0, ...calcStats(runsA) },
+        playbookB: { id: input.playbookBId, name: pbB[0]?.name ?? "Unknown", splitPercent: pbB[0]?.splitPercent ?? 0, ...calcStats(runsB) },
+        sinceTs: since.getTime(),
+      };
+    }),
+
+  /**
+   * bulkSkipCases — set agentSkipUntil on multiple cases at once.
+   * Used by the Collections list bulk action.
+   */
+  bulkSkipCases: protectedProcedure
+    .input(z.object({
+      caseIds: z.array(z.number().int().positive()).min(1).max(500),
+      hours: z.number().int().min(1).max(720).default(24),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      const db = getDb();
+      const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
+      await db.update(collectionCases)
+        .set({ agentSkipUntil: skipUntil, updatedAt: new Date() })
+        .where(and(
+          inArray(collectionCases.id, input.caseIds),
+          eq(collectionCases.tenantId, tenantId)
+        ));
+      return { success: true, count: input.caseIds.length, skipUntil: skipUntil.getTime() };
+    }),
 });
+

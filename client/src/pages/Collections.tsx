@@ -864,6 +864,22 @@ export default function Collections() {
     bulkCloseMutation.mutate({ caseIds, resolution: bulkCloseResolution });
   }, [bulkCloseResolution, selectedRows, cases, bulkCloseMutation]);
 
+  // ── Bulk Skip for Agent ───────────────────────────────────────────────────────────────
+  const bulkSkipMutation = trpc.collectionsAgent.bulkSkipCases.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`${data.count} case(s) will be skipped by the agent for 24 hours`);
+      setSelectedRows(new Set());
+    },
+    onError: (e) => toast.error(`Bulk skip failed: ${e.message}`),
+  });
+  const handleBulkSkipAgent = useCallback(() => {
+    const caseIds = cases
+      .filter((c) => selectedRows.has(c.loanId))
+      .map((c) => c.id);
+    if (caseIds.length === 0) { toast.error('No cases selected'); return; }
+    bulkSkipMutation.mutate({ caseIds, hours: 24 });
+  }, [selectedRows, cases, bulkSkipMutation]);
+
   // ── Feature AT: Workload Rebalance Suggestion ───────────────────────────────
   const [showRebalanceDialog, setShowRebalanceDialog] = useState(false);
   const [rebalanceSuggestion, setRebalanceSuggestion] = useState<any>(null);
@@ -1483,6 +1499,10 @@ export default function Collections() {
               </Button>
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowBulkReassignDialog(true)}>
                 <Users className="w-3 h-3" /> Reassign Selected
+              </Button>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs border-orange-300 text-orange-700 hover:bg-orange-50" onClick={handleBulkSkipAgent} disabled={bulkSkipMutation.isPending}>
+                {bulkSkipMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Bot className="w-3 h-3" />}
+                Skip for Agent (24h)
               </Button>
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs border-red-300 text-red-700 hover:bg-red-50" onClick={() => setShowBulkCloseDialog(true)}>
                 Close Selected

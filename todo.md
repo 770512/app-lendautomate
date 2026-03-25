@@ -4483,3 +4483,8 @@
 - [x] Skip Case override (agentSkipUntil column on collectionCases)
 - [ ] Playbook A/B testing (splitPercent field, random assignment)
 - [ ] Agent run history dashboard (last-run stats, cost estimation)
+
+## Collections Agent Enhancement Batch 3
+- [ ] Cost estimation: smsRateCents/emailRateCents in tenant settings, cost fields on run summary
+- [ ] A/B winner declaration: compare recovery rates, set winner to 100% split
+- [ ] Bulk skip case action: multi-select checkboxes on Collections list, "Skip for Agent (24h)" bulk action

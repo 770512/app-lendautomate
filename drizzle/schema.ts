@@ -399,6 +399,9 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   capitalCallDeadlineReminderDays: int("capitalCallDeadlineReminderDays").default(2).notNull(),
   // Feature AN: Collections overdue PTP escalation alert threshold (default 3)
   ptpOverdueAlertThreshold: int("ptpOverdueAlertThreshold").default(3).notNull(),
+  // Agent Cost Rates (per-unit, stored as fractional cents for precision)
+  agentSmsRateCents: decimal("agentSmsRateCents", { precision: 10, scale: 4 }).default("0.7500").notNull(), // default $0.0075/SMS
+  agentEmailRateCents: decimal("agentEmailRateCents", { precision: 10, scale: 4 }).default("0.1000").notNull(), // default $0.001/email
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -5757,6 +5760,12 @@ export const collectionsAgentRunSummary = mysqlTable("collections_agent_run_summ
   emailsSent: int("emailsSent").notNull().default(0),
   /** Run duration in milliseconds */
   durationMs: int("durationMs"),
+  /** Estimated cost in fractional cents (smsSent * smsRate + emailsSent * emailRate) */
+  estimatedCostCents: decimal("estimatedCostCents", { precision: 12, scale: 4 }),
+  /** SMS rate used for this run (snapshot from tenant settings at run time) */
+  smsRateCentsSnapshot: decimal("smsRateCentsSnapshot", { precision: 10, scale: 4 }),
+  /** Email rate used for this run (snapshot from tenant settings at run time) */
+  emailRateCentsSnapshot: decimal("emailRateCentsSnapshot", { precision: 10, scale: 4 }),
   startedAt: timestamp("startedAt").defaultNow().notNull(),
   completedAt: timestamp("completedAt"),
 }, (t) => [
