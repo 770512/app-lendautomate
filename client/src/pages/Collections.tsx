@@ -348,12 +348,88 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
             </div>
           </TabsContent>
           {/* Agent Actions Timeline */}
-          <TabsContent value="agent" className="pt-3">
+          <TabsContent value="agent" className="pt-3 space-y-4">
+            <SkipCaseControl caseId={caseId} skipUntil={(data as any).agentSkipUntil ?? null} />
             <AgentCaseTimeline caseId={caseId} />
           </TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ── Skip Case Control ───────────────────────────────────────────────
+
+function SkipCaseControl({ caseId, skipUntil }: { caseId: number; skipUntil: number | null }) {
+  const [hours, setHours] = useState("24");
+  const utils = trpc.useUtils();
+  const skipMutation = trpc.collectionsAgent.skipCase.useMutation({
+    onSuccess: () => {
+      toast.success("Case excluded from next agent run");
+      utils.collections.cases.get.invalidate({ id: caseId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const clearMutation = trpc.collectionsAgent.clearSkip.useMutation({
+    onSuccess: () => {
+      toast.success("Skip override cleared");
+      utils.collections.cases.get.invalidate({ id: caseId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const isSkipped = skipUntil && skipUntil > Date.now();
+
+  return (
+    <div className="border rounded-lg p-3 space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-orange-500" />
+          <span className="text-sm font-medium">Agent Skip Override</span>
+          {isSkipped && (
+            <Badge className="bg-orange-100 text-orange-800 text-xs">
+              Skipped until {new Date(skipUntil!).toLocaleString()}
+            </Badge>
+          )}
+        </div>
+        {isSkipped && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs"
+            onClick={() => clearMutation.mutate({ caseId })}
+            disabled={clearMutation.isPending}
+          >
+            Clear Skip
+          </Button>
+        )}
+      </div>
+      {!isSkipped && (
+        <div className="flex items-center gap-2">
+          <p className="text-xs text-muted-foreground flex-1">
+            Exclude this case from the next agent run(s). Useful when a collector is already in active outreach.
+          </p>
+          <Select value={hours} onValueChange={setHours}>
+            <SelectTrigger className="w-28 h-7 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {["12","24","48","72","168"].map(h => (
+                <SelectItem key={h} value={h}>{h}h</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            size="sm"
+            className="h-7 text-xs bg-orange-600 hover:bg-orange-700"
+            onClick={() => skipMutation.mutate({ caseId, hours: parseInt(hours) })}
+            disabled={skipMutation.isPending}
+          >
+            Skip for {hours}h
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

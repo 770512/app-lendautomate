@@ -2,11 +2,14 @@
  * collectionsAgent.ts — Priority 5: Agentic Collections Agent Router
  *
  * tRPC procedures for:
- *  - Playbook CRUD (list, get, create, update, delete)
+ *  - Playbook CRUD (list, get, create, update, delete) with splitPercent A/B support
  *  - Agent log viewer (paginated, filterable)
  *  - Manual trigger (run agent for a specific case)
  *  - runAgentNow: dry-run or live execution across all open cases
  *  - getAgentLogForCase: mini-timeline for a specific case
+ *  - skipCase / clearSkip: collector override to exclude a case from agent runs
+ *  - getRunHistory: paginated run summary for the dashboard
+ *  - getRunStats30d: 30-day aggregated stats for the dashboard card
  */
 
 import { z } from "zod";
@@ -16,17 +19,28 @@ import { getDb } from "../db";
 import {
   collectionsAgentPlaybooks,
   collectionsAgentLog,
+  collectionsAgentRunSummary,
   collectionCases,
   loans,
 } from "../../drizzle/schema";
-import { eq, and, desc, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, desc, gte, lte, inArray, sql } from "drizzle-orm";
 import {
   validatePlaybook,
+  validateSplitPercents,
   buildDefaultPlaybookSteps,
   selectNextActionsWithCooldown,
   selectNextAction,
+  runAgentPipeline,
+  computeRunStats,
+  isCaseSkipped,
 } from "../services/collectionsAgentService";
-import type { PlaybookStep, CollectionCaseSnapshot, AgentPlaybook, PriorExecution } from "../services/collectionsAgentService";
+import type {
+  PlaybookStep,
+  CollectionCaseSnapshot,
+  AgentPlaybook,
+  PriorExecution,
+  AgentAction,
+} from "../services/collectionsAgentService";
 
 // ── Zod schemas ───────────────────────────────────────────────────────────────
 
@@ -54,6 +68,8 @@ async function loadOpenCasesForTenant(db: any, tenantId: number): Promise<Collec
       status: collectionCases.status,
       currentStage: collectionCases.currentStage,
       totalOwed: collectionCases.totalOwed,
+      agentSkipUntil: collectionCases.agentSkipUntil,
+      agentSkipReason: collectionCases.agentSkipReason,
       borrowerFirstName: loans.borrowerFirstName,
       borrowerLastName: loans.borrowerLastName,
       loanNumber: loans.loanNumber,
@@ -76,6 +92,8 @@ async function loadOpenCasesForTenant(db: any, tenantId: number): Promise<Collec
     currentDpd: r.currentDpd,
     status: r.status,
     currentStage: r.currentStage,
+    agentSkipUntil: r.agentSkipUntil ? new Date(r.agentSkipUntil) : null,
+    agentSkipReason: r.agentSkipReason ?? null,
     borrowerName: r.borrowerFirstName && r.borrowerLastName
       ? `${r.borrowerFirstName} ${r.borrowerLastName}`
       : (r.borrowerFirstName ?? null),
@@ -107,6 +125,27 @@ async function loadRecentExecutions(db: any, tenantId: number, caseIds: number[]
     caseId: r.caseId,
     stepIndex: r.stepIndex ?? 0,
     executedAt: new Date(r.executedAt),
+  }));
+}
+
+async function loadActivePlaybooks(db: any, tenantId: number): Promise<AgentPlaybook[]> {
+  const rows = await db
+    .select()
+    .from(collectionsAgentPlaybooks)
+    .where(
+      and(
+        eq(collectionsAgentPlaybooks.tenantId, tenantId),
+        eq(collectionsAgentPlaybooks.isActive, true)
+      )
+    );
+  return rows.map((r: any) => ({
+    id: r.id,
+    tenantId: r.tenantId,
+    name: r.name,
+    isActive: r.isActive,
+    cooldownHours: r.cooldownHours ?? 24,
+    splitPercent: r.splitPercent ?? 100,
+    steps: (r.steps as PlaybookStep[]) ?? [],
   }));
 }
 
@@ -154,6 +193,7 @@ export const collectionsAgentRouter = router({
       description: z.string().optional(),
       isActive: z.boolean().default(true),
       cooldownHours: z.number().int().min(1).max(168).default(24),
+      splitPercent: z.number().int().min(0).max(100).default(100),
       steps: z.array(playbookStepSchema).min(1),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -173,6 +213,7 @@ export const collectionsAgentRouter = router({
         description: input.description ?? null,
         isActive: input.isActive,
         cooldownHours: input.cooldownHours,
+        splitPercent: input.splitPercent,
         steps: input.steps,
         createdBy: ctx.user.id,
         createdAt: new Date(),
@@ -188,6 +229,7 @@ export const collectionsAgentRouter = router({
       description: z.string().optional().nullable(),
       isActive: z.boolean().optional(),
       cooldownHours: z.number().int().min(1).max(168).optional(),
+      splitPercent: z.number().int().min(0).max(100).optional(),
       steps: z.array(playbookStepSchema).min(1).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -220,6 +262,7 @@ export const collectionsAgentRouter = router({
       if (input.description !== undefined) updateFields.description = input.description;
       if (input.isActive !== undefined) updateFields.isActive = input.isActive;
       if (input.cooldownHours !== undefined) updateFields.cooldownHours = input.cooldownHours;
+      if (input.splitPercent !== undefined) updateFields.splitPercent = input.splitPercent;
       if (input.steps !== undefined) updateFields.steps = input.steps;
 
       await db
@@ -258,6 +301,88 @@ export const collectionsAgentRouter = router({
   getDefaultSteps: protectedProcedure.query(() => {
     return buildDefaultPlaybookSteps();
   }),
+
+  // ── Skip Case override ─────────────────────────────────────────────────────
+
+  /**
+   * Set agentSkipUntil on a case so the agent ignores it until that date.
+   * Typically used when a collector is already in active negotiation.
+   */
+  skipCase: protectedProcedure
+    .input(z.object({
+      caseId: z.number().int(),
+      skipUntil: z.string().datetime({ message: "skipUntil must be a valid ISO datetime" }),
+      reason: z.string().max(255).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [existing] = await db
+        .select({ id: collectionCases.id })
+        .from(collectionCases)
+        .where(
+          and(
+            eq(collectionCases.id, input.caseId),
+            eq(collectionCases.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Case not found" });
+
+      const skipUntilDate = new Date(input.skipUntil);
+      if (skipUntilDate <= new Date()) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "skipUntil must be in the future" });
+      }
+
+      await db
+        .update(collectionCases)
+        .set({
+          agentSkipUntil: skipUntilDate,
+          agentSkipReason: input.reason ?? null,
+          updatedAt: new Date(),
+        })
+        .where(eq(collectionCases.id, input.caseId));
+
+      return { success: true, skipUntil: skipUntilDate };
+    }),
+
+  /**
+   * Clear the agentSkipUntil override on a case so the agent resumes processing it.
+   */
+  clearSkip: protectedProcedure
+    .input(z.object({ caseId: z.number().int() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const [existing] = await db
+        .select({ id: collectionCases.id })
+        .from(collectionCases)
+        .where(
+          and(
+            eq(collectionCases.id, input.caseId),
+            eq(collectionCases.tenantId, tenantId)
+          )
+        )
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Case not found" });
+
+      await db
+        .update(collectionCases)
+        .set({
+          agentSkipUntil: null,
+          agentSkipReason: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(collectionCases.id, input.caseId));
+
+      return { success: true };
+    }),
 
   // ── Agent Log Viewer ───────────────────────────────────────────────────────
 
@@ -357,6 +482,126 @@ export const collectionsAgentRouter = router({
       return rows;
     }),
 
+  // ── Run History Dashboard ──────────────────────────────────────────────────
+
+  /**
+   * getRunHistory — paginated list of agent run summaries.
+   */
+  getRunHistory: protectedProcedure
+    .input(z.object({
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(50).default(10),
+    }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const offset = (input.page - 1) * input.pageSize;
+      const rows = await db
+        .select({
+          id: collectionsAgentRunSummary.id,
+          triggeredBy: collectionsAgentRunSummary.triggeredBy,
+          playbookId: collectionsAgentRunSummary.playbookId,
+          casesEvaluated: collectionsAgentRunSummary.casesEvaluated,
+          casesSkippedCooldown: collectionsAgentRunSummary.casesSkippedCooldown,
+          casesSkippedOverride: collectionsAgentRunSummary.casesSkippedOverride,
+          casesSkippedNoDpd: collectionsAgentRunSummary.casesSkippedNoDpd,
+          actionsSuccess: collectionsAgentRunSummary.actionsSuccess,
+          actionsFailed: collectionsAgentRunSummary.actionsFailed,
+          smsSent: collectionsAgentRunSummary.smsSent,
+          emailsSent: collectionsAgentRunSummary.emailsSent,
+          durationMs: collectionsAgentRunSummary.durationMs,
+          startedAt: collectionsAgentRunSummary.startedAt,
+          completedAt: collectionsAgentRunSummary.completedAt,
+          playbookName: collectionsAgentPlaybooks.name,
+        })
+        .from(collectionsAgentRunSummary)
+        .leftJoin(
+          collectionsAgentPlaybooks,
+          eq(collectionsAgentRunSummary.playbookId, collectionsAgentPlaybooks.id)
+        )
+        .where(eq(collectionsAgentRunSummary.tenantId, tenantId))
+        .orderBy(desc(collectionsAgentRunSummary.startedAt))
+        .limit(input.pageSize)
+        .offset(offset);
+
+      return { rows, page: input.page, pageSize: input.pageSize };
+    }),
+
+  /**
+   * getRunStats30d — aggregated stats for the last 30 days.
+   * Used by the dashboard summary card.
+   *
+   * Cost estimation:
+   *   - SMS: $0.0079 per message (Twilio standard)
+   *   - Email: $0.001 per message (Resend standard)
+   */
+  getRunStats30d: protectedProcedure.query(async ({ ctx }) => {
+    const tenantId = ctx.user.tenantId;
+    if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+    const rows = await db
+      .select({
+        actionsSuccess: collectionsAgentRunSummary.actionsSuccess,
+        actionsFailed: collectionsAgentRunSummary.actionsFailed,
+        casesSkippedCooldown: collectionsAgentRunSummary.casesSkippedCooldown,
+        casesSkippedOverride: collectionsAgentRunSummary.casesSkippedOverride,
+        smsSent: collectionsAgentRunSummary.smsSent,
+        emailsSent: collectionsAgentRunSummary.emailsSent,
+        startedAt: collectionsAgentRunSummary.startedAt,
+      })
+      .from(collectionsAgentRunSummary)
+      .where(
+        and(
+          eq(collectionsAgentRunSummary.tenantId, tenantId),
+          gte(collectionsAgentRunSummary.startedAt, cutoff)
+        )
+      )
+      .orderBy(desc(collectionsAgentRunSummary.startedAt));
+
+    const totalRuns = rows.length;
+    const lastRunAt = rows[0]?.startedAt ?? null;
+
+    let totalSuccess = 0;
+    let totalFailed = 0;
+    let totalSkippedCooldown = 0;
+    let totalSkippedOverride = 0;
+    let totalSms = 0;
+    let totalEmails = 0;
+
+    for (const r of rows) {
+      totalSuccess += r.actionsSuccess ?? 0;
+      totalFailed += r.actionsFailed ?? 0;
+      totalSkippedCooldown += r.casesSkippedCooldown ?? 0;
+      totalSkippedOverride += r.casesSkippedOverride ?? 0;
+      totalSms += r.smsSent ?? 0;
+      totalEmails += r.emailsSent ?? 0;
+    }
+
+    // Cost estimation (USD)
+    const SMS_COST_PER_MSG = 0.0079;
+    const EMAIL_COST_PER_MSG = 0.001;
+    const estimatedCostUsd = totalSms * SMS_COST_PER_MSG + totalEmails * EMAIL_COST_PER_MSG;
+
+    return {
+      totalRuns,
+      lastRunAt,
+      totalSuccess,
+      totalFailed,
+      totalSkippedCooldown,
+      totalSkippedOverride,
+      totalSms,
+      totalEmails,
+      estimatedCostUsd: Math.round(estimatedCostUsd * 100) / 100,
+    };
+  }),
+
   // ── Manual trigger ─────────────────────────────────────────────────────────
 
   triggerAgentForCase: protectedProcedure
@@ -376,6 +621,8 @@ export const collectionsAgentRouter = router({
           status: collectionCases.status,
           currentStage: collectionCases.currentStage,
           totalOwed: collectionCases.totalOwed,
+          agentSkipUntil: collectionCases.agentSkipUntil,
+          agentSkipReason: collectionCases.agentSkipReason,
           borrowerFirstName: loans.borrowerFirstName,
           borrowerLastName: loans.borrowerLastName,
           loanNumber: loans.loanNumber,
@@ -414,6 +661,8 @@ export const collectionsAgentRouter = router({
         currentDpd: caseRow.currentDpd,
         status: caseRow.status,
         currentStage: caseRow.currentStage,
+        agentSkipUntil: caseRow.agentSkipUntil ? new Date(caseRow.agentSkipUntil) : null,
+        agentSkipReason: caseRow.agentSkipReason ?? null,
         borrowerName: caseRow.borrowerFirstName && caseRow.borrowerLastName
           ? `${caseRow.borrowerFirstName} ${caseRow.borrowerLastName}`
           : (caseRow.borrowerFirstName ?? null),
@@ -423,12 +672,21 @@ export const collectionsAgentRouter = router({
         totalOwed: caseRow.totalOwed ? parseFloat(String(caseRow.totalOwed)) : undefined,
       };
 
+      // Check skip override
+      if (isCaseSkipped(snapshot)) {
+        return {
+          outcome: "skipped" as const,
+          detail: `Case is skipped until ${snapshot.agentSkipUntil?.toISOString()}. Reason: ${snapshot.agentSkipReason ?? "none"}`,
+        };
+      }
+
       const agentPlaybook: AgentPlaybook = {
         id: playbookRow.id,
         tenantId: playbookRow.tenantId,
         name: playbookRow.name,
         isActive: playbookRow.isActive,
         cooldownHours: playbookRow.cooldownHours ?? 24,
+        splitPercent: playbookRow.splitPercent ?? 100,
         steps: (playbookRow.steps as any[]) ?? [],
       };
 
@@ -460,12 +718,12 @@ export const collectionsAgentRouter = router({
 
   /**
    * runAgentNow — bulk dry-run or live execution across all open cases.
+   * Uses the full pipeline: skip override + A/B playbook assignment + cooldown.
    * dryRun=true returns a preview of what actions WOULD be taken without executing.
-   * dryRun=false executes and logs all actions.
+   * dryRun=false executes and logs all actions, then writes a run summary.
    */
   runAgentNow: protectedProcedure
     .input(z.object({
-      playbookId: z.number().int(),
       dryRun: z.boolean().default(true),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -474,45 +732,50 @@ export const collectionsAgentRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
-      // Load playbook
-      const [playbookRow] = await db
-        .select()
-        .from(collectionsAgentPlaybooks)
-        .where(
-          and(
-            eq(collectionsAgentPlaybooks.id, input.playbookId),
-            eq(collectionsAgentPlaybooks.tenantId, tenantId)
-          )
-        )
-        .limit(1);
-      if (!playbookRow) throw new TRPCError({ code: "NOT_FOUND", message: "Playbook not found" });
+      const startedAt = new Date();
 
-      const agentPlaybook: AgentPlaybook = {
-        id: playbookRow.id,
-        tenantId: playbookRow.tenantId,
-        name: playbookRow.name,
-        isActive: playbookRow.isActive,
-        cooldownHours: playbookRow.cooldownHours ?? 24,
-        steps: (playbookRow.steps as any[]) ?? [],
-      };
+      // Load all active playbooks (A/B aware)
+      const playbooks = await loadActivePlaybooks(db, tenantId);
+      if (playbooks.length === 0) {
+        return {
+          dryRun: input.dryRun,
+          totalCases: 0,
+          actionsPlanned: 0,
+          actionsSkipped: 0,
+          skippedBreakdown: { cooldown: 0, override: 0, noDpd: 0 },
+          preview: [],
+        };
+      }
 
-      // Load all open cases
+      // Load all open cases (includes agentSkipUntil)
       const cases = await loadOpenCasesForTenant(db, tenantId);
       if (cases.length === 0) {
-        return { dryRun: input.dryRun, totalCases: 0, actionsPlanned: 0, actionsSkipped: 0, preview: [] };
+        return {
+          dryRun: input.dryRun,
+          totalCases: 0,
+          actionsPlanned: 0,
+          actionsSkipped: 0,
+          skippedBreakdown: { cooldown: 0, override: 0, noDpd: 0 },
+          preview: [],
+        };
       }
 
       // Load prior executions for cooldown check
       const caseIds = cases.map(c => c.id);
       const priorExecutions = await loadRecentExecutions(db, tenantId, caseIds);
 
-      // Compute candidate actions with cooldown filtering
+      // Run full pipeline
       const now = new Date();
-      const actions = selectNextActionsWithCooldown(cases, agentPlaybook, priorExecutions, now);
-      const skippedCount = cases.length - actions.length;
+      const pipelineResult = runAgentPipeline(cases, playbooks, priorExecutions, now);
+      const { actions, skipped } = pipelineResult;
+
+      const skippedBreakdown = {
+        cooldown: skipped.filter(s => s.reason === "cooldown").length,
+        override: skipped.filter(s => s.reason === "override").length,
+        noDpd: skipped.filter(s => s.reason === "no_dpd_match" || s.reason === "inactive_status").length,
+      };
 
       if (input.dryRun) {
-        // Return preview without executing
         const preview = actions.map(a => ({
           caseId: a.caseId,
           loanId: a.loanId,
@@ -529,7 +792,8 @@ export const collectionsAgentRouter = router({
           dryRun: true,
           totalCases: cases.length,
           actionsPlanned: actions.length,
-          actionsSkipped: skippedCount,
+          actionsSkipped: skipped.length,
+          skippedBreakdown,
           preview,
         };
       }
@@ -537,14 +801,13 @@ export const collectionsAgentRouter = router({
       // Live execution
       const { executeAgentAction } = await import("../collections-agent-cron");
       const caseMap = new Map(cases.map(c => [c.id, c]));
-      let successCount = 0;
-      let failCount = 0;
+      const outcomes: Array<{ action: AgentAction; outcome: "success" | "failed" }> = [];
 
       for (const action of actions) {
         const snapshot = caseMap.get(action.caseId)!;
         const { outcome, detail } = await executeAgentAction(action, snapshot);
-        if (outcome === "success") successCount++;
-        else failCount++;
+        const finalOutcome = outcome === "success" ? "success" : "failed";
+        outcomes.push({ action, outcome: finalOutcome });
 
         await db.insert(collectionsAgentLog).values({
           tenantId,
@@ -563,13 +826,34 @@ export const collectionsAgentRouter = router({
         });
       }
 
+      // Write run summary
+      const completedAt = new Date();
+      const stats = computeRunStats(pipelineResult, outcomes);
+      await db.insert(collectionsAgentRunSummary).values({
+        tenantId,
+        triggeredBy: "manual_bulk",
+        triggeredByUserId: ctx.user.id,
+        casesEvaluated: stats.casesEvaluated,
+        casesSkippedCooldown: stats.casesSkippedCooldown,
+        casesSkippedOverride: stats.casesSkippedOverride,
+        casesSkippedNoDpd: stats.casesSkippedNoDpd,
+        actionsSuccess: stats.actionsSuccess,
+        actionsFailed: stats.actionsFailed,
+        smsSent: stats.smsSent,
+        emailsSent: stats.emailsSent,
+        durationMs: completedAt.getTime() - startedAt.getTime(),
+        startedAt,
+        completedAt,
+      });
+
       return {
         dryRun: false,
         totalCases: cases.length,
         actionsPlanned: actions.length,
-        actionsSkipped: skippedCount,
-        successCount,
-        failCount,
+        actionsSkipped: skipped.length,
+        skippedBreakdown,
+        successCount: stats.actionsSuccess,
+        failCount: stats.actionsFailed,
         preview: [],
       };
     }),

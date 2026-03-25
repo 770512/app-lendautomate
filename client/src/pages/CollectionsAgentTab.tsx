@@ -35,8 +35,10 @@ import {
   Bot, Plus, Trash2, Edit, Play, CheckCircle2, XCircle,
   SkipForward, ListChecks, Clock, ChevronLeft, ChevronRight,
   Zap, Eye, Loader2, AlertTriangle, MessageSquare, Mail,
-  ArrowRight, Shield, Timer,
+  ArrowRight, Shield, Timer, TrendingUp, Activity, DollarSign,
+  BarChart3, CalendarClock,
 } from "lucide-react";
+import { Slider } from "@/components/ui/slider";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -243,6 +245,7 @@ function PlaybookFormDialog({
   const [description, setDescription] = useState(initial?.description ?? "");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
   const [cooldownHours, setCooldownHours] = useState(initial?.cooldownHours ?? 24);
+  const [splitPercent, setSplitPercent] = useState((initial as any)?.splitPercent ?? 100);
   const [steps, setSteps] = useState<PlaybookStep[]>(initial?.steps ?? []);
 
   const { data: defaultSteps } = trpc.collectionsAgent.getDefaultSteps.useQuery();
@@ -284,9 +287,9 @@ function PlaybookFormDialog({
     if (!name.trim()) { toast.error("Playbook name is required"); return; }
     if (steps.length === 0) { toast.error("At least one step is required"); return; }
     if (isEdit && initial?.id) {
-      updateMutation.mutate({ id: initial.id, name, description: description || null, isActive, cooldownHours, steps });
+      updateMutation.mutate({ id: initial.id, name, description: description || null, isActive, cooldownHours, splitPercent, steps });
     } else {
-      createMutation.mutate({ name, description: description || undefined, isActive, cooldownHours, steps });
+      createMutation.mutate({ name, description: description || undefined, isActive, cooldownHours, splitPercent, steps });
     }
   }
 
@@ -326,12 +329,31 @@ function PlaybookFormDialog({
                 onChange={e => setCooldownHours(parseInt(e.target.value) || 24)}
                 className="h-8 text-sm mt-1"
               />
-              <p className="text-xs text-muted-foreground mt-1">
+               <p className="text-xs text-muted-foreground mt-1">
                 Min hours before re-running the same step for the same case. Default: 24h.
               </p>
             </div>
           </div>
-
+          {/* A/B Split */}
+          <div className="border rounded-lg p-3 space-y-2 bg-muted/20">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-purple-500" />
+              <Label className="text-sm font-medium">A/B Split Percentage</Label>
+              <Badge variant="outline" className="text-xs">{splitPercent}%</Badge>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              When multiple playbooks are active, cases are assigned proportionally. E.g. 60% / 40% split between two playbooks.
+            </p>
+            <Slider
+              value={[splitPercent]}
+              onValueChange={([v]) => setSplitPercent(v)}
+              min={0} max={100} step={5}
+              className="w-full"
+            />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <span>0%</span><span>50%</span><span>100%</span>
+            </div>
+          </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label className="text-sm font-semibold">Steps ({steps.length})</Label>
@@ -374,33 +396,28 @@ function PlaybookFormDialog({
 // ── Run Agent Now Panel ───────────────────────────────────────────────────────
 
 function RunAgentNowPanel() {
-  const [selectedPlaybookId, setSelectedPlaybookId] = useState<number | null>(null);
   const [dryRunResult, setDryRunResult] = useState<any>(null);
   const [liveResult, setLiveResult] = useState<any>(null);
   const [showConfirm, setShowConfirm] = useState(false);
-
-  const { data: playbooks = [] } = trpc.collectionsAgent.listPlaybooks.useQuery();
-  const activePlaybooks = playbooks.filter((p: any) => p.isActive);
-
+  const utils = trpc.useUtils();
   const runMutation = trpc.collectionsAgent.runAgentNow.useMutation({
     onError: (err) => toast.error(err.message),
   });
-
   async function handleDryRun() {
-    if (!selectedPlaybookId) { toast.error("Select a playbook first"); return; }
-    const result = await runMutation.mutateAsync({ playbookId: selectedPlaybookId, dryRun: true });
+    const result = await runMutation.mutateAsync({ dryRun: true });
     setDryRunResult(result);
     setLiveResult(null);
   }
-
   async function handleLiveRun() {
-    if (!selectedPlaybookId) return;
     setShowConfirm(false);
-    const result = await runMutation.mutateAsync({ playbookId: selectedPlaybookId, dryRun: false });
+    const result = await runMutation.mutateAsync({ dryRun: false });
     setLiveResult(result);
     setDryRunResult(null);
-    if (result.successCount > 0) {
-      toast.success(`Agent executed ${result.successCount} action(s) successfully`);
+    utils.collectionsAgent.listAgentLog.invalidate();
+    utils.collectionsAgent.getRunStats30d.invalidate();
+    utils.collectionsAgent.getRunHistory.invalidate();
+    if ((result as any).successCount > 0) {
+      toast.success(`Agent executed ${(result as any).successCount} action(s) successfully`);
     }
   }
 
@@ -415,48 +432,26 @@ function RunAgentNowPanel() {
         </p>
       </div>
 
-      {/* Playbook selector */}
+       {/* Controls */}
       <Card>
-        <CardContent className="pt-4 space-y-4">
-          <div>
-            <Label className="text-sm">Select Playbook</Label>
-            <Select
-              value={selectedPlaybookId ? String(selectedPlaybookId) : ""}
-              onValueChange={val => { setSelectedPlaybookId(Number(val)); setDryRunResult(null); setLiveResult(null); }}
-            >
-              <SelectTrigger className="mt-1">
-                <SelectValue placeholder="Choose an active playbook…" />
-              </SelectTrigger>
-              <SelectContent>
-                {activePlaybooks.map((pb: any) => (
-                  <SelectItem key={pb.id} value={String(pb.id)}>
-                    {pb.name}
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      ({(pb.steps as PlaybookStep[])?.length ?? 0} steps · {pb.cooldownHours ?? 24}h cooldown)
-                    </span>
-                  </SelectItem>
-                ))}
-                {activePlaybooks.length === 0 && (
-                  <SelectItem value="__none__" disabled>No active playbooks</SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-
+        <CardContent className="pt-4 space-y-3">
+          <p className="text-sm text-muted-foreground">
+            The agent uses all active playbooks with A/B split assignment, skip overrides, and cooldown deduplication.
+          </p>
           <div className="flex gap-3">
             <Button
               variant="outline"
               className="gap-2"
               onClick={handleDryRun}
-              disabled={!selectedPlaybookId || runMutation.isPending}
+              disabled={runMutation.isPending}
             >
-              {runMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+              {runMutation.isPending && !dryRunResult ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
               Dry Run Preview
             </Button>
             <Button
               className="gap-2"
               onClick={() => setShowConfirm(true)}
-              disabled={!selectedPlaybookId || runMutation.isPending}
+              disabled={runMutation.isPending}
             >
               <Play className="w-4 h-4" />
               Execute Now
@@ -486,9 +481,16 @@ function RunAgentNowPanel() {
               </div>
               <div className="border rounded p-2 border-yellow-200 bg-yellow-50">
                 <div className="text-lg font-bold text-yellow-700">{dryRunResult.actionsSkipped}</div>
-                <div className="text-xs text-muted-foreground">On Cooldown / No Step</div>
+                <div className="text-xs text-muted-foreground">Skipped</div>
               </div>
             </div>
+            {dryRunResult.skippedBreakdown && (
+              <div className="flex gap-4 text-xs text-muted-foreground">
+                <span>Cooldown: {dryRunResult.skippedBreakdown.cooldown}</span>
+                <span>Override: {dryRunResult.skippedBreakdown.override}</span>
+                <span>No DPD match: {dryRunResult.skippedBreakdown.noDpd}</span>
+              </div>
+            )}
 
             {previewRows.length > 0 && (
               <div className="border rounded-lg overflow-hidden">
@@ -669,6 +671,10 @@ function PlaybooksPanel() {
                       <Timer className="w-3 h-3" />
                       {pb.cooldownHours ?? 24}h cooldown
                     </Badge>
+                    <Badge variant="outline" className="text-xs gap-1 text-purple-700 border-purple-300">
+                      <BarChart3 className="w-3 h-3" />
+                      {pb.splitPercent ?? 100}% split
+                    </Badge>
                   </div>
                   {pb.description && (
                     <p className="text-xs text-muted-foreground mt-0.5 truncate">{pb.description}</p>
@@ -738,7 +744,8 @@ function PlaybooksPanel() {
             name: editTarget.name,
             description: editTarget.description,
             isActive: editTarget.isActive,
-            cooldownHours: editTarget.cooldownHours ?? 24,
+                  cooldownHours: editTarget.cooldownHours ?? 24,
+            splitPercent: editTarget.splitPercent ?? 100,
             steps: (editTarget.steps as PlaybookStep[]) ?? [],
           }}
         />
@@ -868,6 +875,104 @@ function AgentLogPanel() {
   );
 }
 
+// ── Run Stats Dashboard ───────────────────────────────────────────────────────
+
+function RunStatsDashboard() {
+  const { data: stats, isLoading: statsLoading } = trpc.collectionsAgent.getRunStats30d.useQuery();
+  const { data: history, isLoading: histLoading } = trpc.collectionsAgent.getRunHistory.useQuery({ page: 1, pageSize: 5 });
+
+  if (statsLoading) return <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+
+  const s = stats ?? { totalRuns: 0, lastRunAt: null, totalSuccess: 0, totalFailed: 0, totalSkippedCooldown: 0, totalSkippedOverride: 0, totalSms: 0, totalEmails: 0, estimatedCostUsd: 0 };
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Card className="border border-border/60">
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs text-muted-foreground">Total Runs (30d)</span>
+              <Activity className="w-4 h-4 text-blue-500" />
+            </div>
+            <div className="text-2xl font-bold">{s.totalRuns}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">
+              {s.lastRunAt ? `Last: ${new Date(s.lastRunAt).toLocaleDateString()}` : "No runs yet"}
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="border border-border/60">
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs text-muted-foreground">Actions Executed</span>
+              <CheckCircle2 className="w-4 h-4 text-green-500" />
+            </div>
+            <div className="text-2xl font-bold">{s.totalSuccess}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">{s.totalFailed} failed</div>
+          </CardContent>
+        </Card>
+        <Card className="border border-border/60">
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs text-muted-foreground">Skipped (Cooldown)</span>
+              <SkipForward className="w-4 h-4 text-yellow-500" />
+            </div>
+            <div className="text-2xl font-bold">{s.totalSkippedCooldown}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">{s.totalSkippedOverride} collector override</div>
+          </CardContent>
+        </Card>
+        <Card className="border border-border/60">
+          <CardContent className="pt-4 pb-3">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs text-muted-foreground">Est. Cost (30d)</span>
+              <DollarSign className="w-4 h-4 text-purple-500" />
+            </div>
+            <div className="text-2xl font-bold">${s.estimatedCostUsd.toFixed(2)}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">{s.totalSms} SMS · {s.totalEmails} emails</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="border border-border/60">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-medium flex items-center gap-2">
+            <CalendarClock className="w-4 h-4" /> Recent Runs
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {histLoading && <div className="flex justify-center py-4"><Loader2 className="w-4 h-4 animate-spin" /></div>}
+          {!histLoading && !history?.rows?.length && (
+            <div className="text-center py-6 text-muted-foreground text-sm">
+              No runs yet. Use "Run Now" to execute the agent.
+            </div>
+          )}
+          {(history?.rows ?? []).map((run: any) => (
+            <div key={run.id} className="flex items-center justify-between py-2.5 border-b border-border/40 last:border-0">
+              <div className="flex items-center gap-3">
+                <div className={`w-2 h-2 rounded-full ${run.actionsFailed > 0 ? "bg-red-500" : "bg-green-500"}`} />
+                <div>
+                  <div className="text-sm font-medium">
+                    {run.playbookName ?? "Unknown Playbook"}
+                    <span className="ml-2 text-xs text-muted-foreground capitalize">({run.triggeredBy})</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {new Date(run.startedAt).toLocaleString()}
+                    {run.durationMs ? ` · ${(run.durationMs / 1000).toFixed(1)}s` : ""}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-3 text-xs">
+                <span className="text-green-600">{run.actionsSuccess} ok</span>
+                {run.actionsFailed > 0 && <span className="text-red-600">{run.actionsFailed} failed</span>}
+                <span className="text-muted-foreground">{run.casesEvaluated} cases</span>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 // ── Main Export ───────────────────────────────────────────────────────────────
 
 export function CollectionsAgentTab() {
@@ -882,8 +987,11 @@ export function CollectionsAgentTab() {
           </p>
         </div>
       </div>
-      <Tabs defaultValue="playbooks">
+      <Tabs defaultValue="dashboard">
         <TabsList>
+          <TabsTrigger value="dashboard" className="gap-1.5">
+            <TrendingUp className="w-3.5 h-3.5" /> Dashboard
+          </TabsTrigger>
           <TabsTrigger value="playbooks" className="gap-1.5">
             <Zap className="w-3.5 h-3.5" /> Playbooks
           </TabsTrigger>
@@ -894,6 +1002,9 @@ export function CollectionsAgentTab() {
             <ListChecks className="w-3.5 h-3.5" /> Activity Log
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="dashboard" className="pt-4">
+          <RunStatsDashboard />
+        </TabsContent>
         <TabsContent value="playbooks" className="pt-4">
           <PlaybooksPanel />
         </TabsContent>

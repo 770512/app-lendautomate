@@ -1861,6 +1861,10 @@ export const collectionCases = mysqlTable("collection_cases", {
   totalOwed: decimal("totalOwed", { precision: 15, scale: 2 }).notNull().default("0.00"),
   totalCollected: decimal("totalCollected", { precision: 15, scale: 2 }).notNull().default("0.00"),
   notes: text("notes"),
+  /** When set, the collections agent will skip this case until this timestamp */
+  agentSkipUntil: timestamp("agentSkipUntil"),
+  /** Optional reason the collector provided when skipping the case */
+  agentSkipReason: varchar("agentSkipReason", { length: 255 }),
   openedAt: timestamp("openedAt").defaultNow().notNull(),
   resolvedAt: timestamp("resolvedAt"),
   lastEscalatedAt: timestamp("lastEscalatedAt"),
@@ -5677,6 +5681,12 @@ export const collectionsAgentPlaybooks = mysqlTable("collections_agent_playbooks
   }>>(),
   /** Minimum hours between re-running the same step for the same case (deduplication window) */
   cooldownHours: int("cooldownHours").default(24).notNull(),
+  /**
+   * A/B testing split percentage (0-100). When two playbooks are both isActive,
+   * the agent assigns each case proportionally by splitPercent.
+   * E.g. playbook A = 60, playbook B = 40 -> 60% of cases go to A.
+   */
+  splitPercent: int("splitPercent").default(100).notNull(),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -5716,3 +5726,43 @@ export const collectionsAgentLog = mysqlTable("collections_agent_log", {
 ]);
 export type CollectionsAgentLogEntry = typeof collectionsAgentLog.$inferSelect;
 export type InsertCollectionsAgentLogEntry = typeof collectionsAgentLog.$inferInsert;
+
+// ── Collections Agent Run Summary ─────────────────────────────────────────────
+
+/**
+ * One row per agent execution run (nightly cron or manual trigger).
+ * Aggregated stats for the run history dashboard.
+ */
+export const collectionsAgentRunSummary = mysqlTable("collections_agent_run_summary", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  triggeredBy: mysqlEnum("triggeredBy", ["cron", "manual", "manual_bulk"]).notNull().default("cron"),
+  triggeredByUserId: int("triggeredByUserId").references(() => users.id),
+  playbookId: int("playbookId").references(() => collectionsAgentPlaybooks.id),
+  /** Total cases evaluated in this run */
+  casesEvaluated: int("casesEvaluated").notNull().default(0),
+  /** Cases skipped due to cooldown */
+  casesSkippedCooldown: int("casesSkippedCooldown").notNull().default(0),
+  /** Cases skipped due to agentSkipUntil override */
+  casesSkippedOverride: int("casesSkippedOverride").notNull().default(0),
+  /** Cases skipped because no step triggered at current DPD */
+  casesSkippedNoDpd: int("casesSkippedNoDpd").notNull().default(0),
+  /** Actions successfully executed */
+  actionsSuccess: int("actionsSuccess").notNull().default(0),
+  /** Actions that failed */
+  actionsFailed: int("actionsFailed").notNull().default(0),
+  /** SMS messages sent (for cost estimation) */
+  smsSent: int("smsSent").notNull().default(0),
+  /** Emails sent (for cost estimation) */
+  emailsSent: int("emailsSent").notNull().default(0),
+  /** Run duration in milliseconds */
+  durationMs: int("durationMs"),
+  startedAt: timestamp("startedAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+}, (t) => [
+  index("idx_cars_tenantId").on(t.tenantId),
+  index("idx_cars_startedAt").on(t.startedAt),
+  index("idx_cars_triggeredBy").on(t.triggeredBy),
+]);
+export type CollectionsAgentRunSummary = typeof collectionsAgentRunSummary.$inferSelect;
+export type InsertCollectionsAgentRunSummary = typeof collectionsAgentRunSummary.$inferInsert;

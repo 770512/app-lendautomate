@@ -4478,3 +4478,8 @@
 - [ ] Frontend: Cooldown hours config field in playbook editor
 - [ ] Frontend: Agent actions mini-timeline in CaseDetailDialog (new "Agent" tab in case drawer)
 - [ ] Tests: TDD for cooldown/deduplication logic in collectionsAgentService
+
+## Collections Agent Enhancement Round 2
+- [x] Skip Case override (agentSkipUntil column on collectionCases)
+- [ ] Playbook A/B testing (splitPercent field, random assignment)
+- [ ] Agent run history dashboard (last-run stats, cost estimation)

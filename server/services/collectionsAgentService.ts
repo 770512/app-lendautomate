@@ -37,6 +37,11 @@ export interface AgentPlaybook {
   isActive: boolean;
   /** Minimum hours between re-running the same step for the same case */
   cooldownHours: number;
+  /**
+   * A/B testing split percentage (0-100). When two playbooks are both isActive,
+   * the agent assigns each case proportionally by splitPercent.
+   */
+  splitPercent: number;
   steps: PlaybookStep[];
 }
 
@@ -52,6 +57,10 @@ export interface CollectionCaseSnapshot {
   borrowerName?: string | null;
   loanNumber?: string | null;
   totalOwed?: number;
+  /** When set, the agent skips this case until this timestamp */
+  agentSkipUntil?: Date | null;
+  /** Reason the collector provided when setting the skip */
+  agentSkipReason?: string | null;
 }
 
 export interface AgentAction {
@@ -86,6 +95,26 @@ export interface PriorExecution {
   executedAt: Date;
 }
 
+/** Reason a case was skipped by the agent */
+export type SkipReason = "cooldown" | "override" | "no_dpd_match" | "inactive_status";
+
+export interface SkippedCase {
+  caseId: number;
+  reason: SkipReason;
+}
+
+/** Summary of a single agent run for the run history dashboard */
+export interface AgentRunStats {
+  casesEvaluated: number;
+  casesSkippedCooldown: number;
+  casesSkippedOverride: number;
+  casesSkippedNoDpd: number;
+  actionsSuccess: number;
+  actionsFailed: number;
+  smsSent: number;
+  emailsSent: number;
+}
+
 // ── Merge tag renderer ────────────────────────────────────────────────────────
 
 /**
@@ -108,6 +137,23 @@ export function renderTemplate(
     .replace(/\{\{amount_due\}\}/g, context.amountDue != null ? `$${context.amountDue.toFixed(2)}` : "N/A")
     .replace(/\{\{days_past_due\}\}/g, String(context.daysPastDue ?? 0))
     .replace(/\{\{company_name\}\}/g, context.companyName ?? "LendAutomate");
+}
+
+// ── Skip Case override ────────────────────────────────────────────────────────
+
+/**
+ * Check whether a case has an active agent skip override.
+ * Returns true (skip) if agentSkipUntil is set and is in the future.
+ *
+ * @param caseSnapshot  The collection case
+ * @param now           Reference "now" timestamp (injectable for testing)
+ */
+export function isCaseSkipped(
+  caseSnapshot: CollectionCaseSnapshot,
+  now: Date = new Date()
+): boolean {
+  if (!caseSnapshot.agentSkipUntil) return false;
+  return caseSnapshot.agentSkipUntil > now;
 }
 
 // ── Cooldown / deduplication ──────────────────────────────────────────────────
@@ -153,6 +199,61 @@ export function filterByCooldown(
   return actions.filter(
     (a) => !isStepOnCooldown(a.caseId, a.stepIndex, cooldownHours, priorExecutions, now)
   );
+}
+
+// ── A/B Playbook assignment ───────────────────────────────────────────────────
+
+/**
+ * Assign a case to one of the active playbooks using weighted random selection
+ * based on each playbook's splitPercent.
+ *
+ * Rules:
+ * - If only one playbook is active, it always wins.
+ * - splitPercent values are normalised to sum to 100 before selection.
+ * - A deterministic seed (caseId) can be used for reproducible assignment.
+ *
+ * @param caseId    The case ID (used as seed for deterministic assignment)
+ * @param playbooks Active playbooks with splitPercent values
+ * @param random    Optional random value in [0, 1) for testing (default: Math.random())
+ */
+export function assignPlaybook(
+  caseId: number,
+  playbooks: AgentPlaybook[],
+  random?: number
+): AgentPlaybook | null {
+  const active = playbooks.filter((p) => p.isActive);
+  if (active.length === 0) return null;
+  if (active.length === 1) return active[0];
+
+  const totalWeight = active.reduce((sum, p) => sum + Math.max(0, p.splitPercent), 0);
+  if (totalWeight === 0) return active[0]; // fallback: first active
+
+  // Use caseId-seeded pseudo-random if no explicit random provided
+  const r = random ?? ((caseId * 2654435761) % 2147483648) / 2147483648;
+  const threshold = r * totalWeight;
+
+  let cumulative = 0;
+  for (const p of active) {
+    cumulative += Math.max(0, p.splitPercent);
+    if (threshold < cumulative) return p;
+  }
+  return active[active.length - 1];
+}
+
+/**
+ * Assign playbooks to a batch of cases.
+ * Returns a Map<caseId, AgentPlaybook>.
+ */
+export function assignPlaybooksToCases(
+  cases: CollectionCaseSnapshot[],
+  playbooks: AgentPlaybook[]
+): Map<number, AgentPlaybook> {
+  const assignments = new Map<number, AgentPlaybook>();
+  for (const c of cases) {
+    const pb = assignPlaybook(c.id, playbooks);
+    if (pb) assignments.set(c.id, pb);
+  }
+  return assignments;
 }
 
 // ── Step selection ────────────────────────────────────────────────────────────
@@ -276,6 +377,114 @@ export function selectNextActionsWithCooldown(
   return filterByCooldown(candidates, playbook.cooldownHours, priorExecutions, now);
 }
 
+// ── Full pipeline with skip + A/B + cooldown ──────────────────────────────────
+
+export interface PipelineResult {
+  actions: AgentAction[];
+  skipped: SkippedCase[];
+}
+
+/**
+ * Full multi-playbook pipeline:
+ * 1. Filter out inactive-status cases
+ * 2. Filter out cases with active agentSkipUntil override
+ * 3. Assign each remaining case to a playbook via A/B split
+ * 4. Select the triggered step for each case
+ * 5. Apply cooldown deduplication
+ *
+ * Returns both the planned actions and the list of skipped cases with reasons.
+ */
+export function runAgentPipeline(
+  cases: CollectionCaseSnapshot[],
+  playbooks: AgentPlaybook[],
+  priorExecutions: PriorExecution[],
+  now: Date = new Date()
+): PipelineResult {
+  const actions: AgentAction[] = [];
+  const skipped: SkippedCase[] = [];
+
+  const inactiveStatuses = ["closed", "resolved", "charge_off"];
+
+  for (const c of cases) {
+    // 1. Skip inactive statuses
+    if (inactiveStatuses.includes(c.status)) {
+      skipped.push({ caseId: c.id, reason: "inactive_status" });
+      continue;
+    }
+
+    // 2. Skip if collector has set an override
+    if (isCaseSkipped(c, now)) {
+      skipped.push({ caseId: c.id, reason: "override" });
+      continue;
+    }
+
+    // 3. Assign playbook via A/B split
+    const playbook = assignPlaybook(c.id, playbooks);
+    if (!playbook) {
+      skipped.push({ caseId: c.id, reason: "no_dpd_match" });
+      continue;
+    }
+
+    // 4. Select triggered step
+    const action = selectNextAction(c, playbook);
+    if (!action) {
+      skipped.push({ caseId: c.id, reason: "no_dpd_match" });
+      continue;
+    }
+
+    // 5. Cooldown check
+    if (isStepOnCooldown(c.id, action.stepIndex, playbook.cooldownHours, priorExecutions, now)) {
+      skipped.push({ caseId: c.id, reason: "cooldown" });
+      continue;
+    }
+
+    actions.push(action);
+  }
+
+  return { actions, skipped };
+}
+
+/**
+ * Compute run statistics from a pipeline result and action outcomes.
+ */
+export function computeRunStats(
+  result: PipelineResult,
+  outcomes: Array<{ action: AgentAction; outcome: "success" | "failed" }>
+): AgentRunStats {
+  const casesEvaluated = result.actions.length + result.skipped.length;
+  const casesSkippedCooldown = result.skipped.filter((s) => s.reason === "cooldown").length;
+  const casesSkippedOverride = result.skipped.filter((s) => s.reason === "override").length;
+  const casesSkippedNoDpd = result.skipped.filter(
+    (s) => s.reason === "no_dpd_match" || s.reason === "inactive_status"
+  ).length;
+
+  let actionsSuccess = 0;
+  let actionsFailed = 0;
+  let smsSent = 0;
+  let emailsSent = 0;
+
+  for (const { action, outcome } of outcomes) {
+    if (outcome === "success") {
+      actionsSuccess++;
+      if (action.action === "send_sms") smsSent++;
+      if (action.action === "send_email") emailsSent++;
+    } else {
+      actionsFailed++;
+    }
+  }
+
+  return {
+    casesEvaluated,
+    casesSkippedCooldown,
+    casesSkippedOverride,
+    casesSkippedNoDpd,
+    actionsSuccess,
+    actionsFailed,
+    smsSent,
+    emailsSent,
+  };
+}
+
 // ── Action validation ─────────────────────────────────────────────────────────
 
 /**
@@ -338,6 +547,20 @@ export function validatePlaybook(steps: PlaybookStep[]): string[] {
     }
   }
   return errors;
+}
+
+/**
+ * Validate that a set of active playbooks have splitPercent values that sum to 100.
+ * Returns a list of validation errors (empty = valid).
+ */
+export function validateSplitPercents(playbooks: AgentPlaybook[]): string[] {
+  const active = playbooks.filter((p) => p.isActive);
+  if (active.length <= 1) return []; // no validation needed for single playbook
+  const total = active.reduce((sum, p) => sum + p.splitPercent, 0);
+  if (total !== 100) {
+    return [`Active playbook splitPercent values must sum to 100 (currently ${total})`];
+  }
+  return [];
 }
 
 // ── Default playbook factory ──────────────────────────────────────────────────
