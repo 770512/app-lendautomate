@@ -58,12 +58,12 @@ const createDealSchema = z.object({
   constructionBudget: z.string().optional(),
   numberOfDraws: z.number().int().optional(),
   rehabBudget: z.string().optional(),
-  creditScore: z.number().int().min(300).max(850).optional(),
+  creditScore: z.coerce.number().int().min(300).max(850).optional(),
   targetCloseDate: z.string().optional(),
   seedDefaults: z.boolean().optional().default(true), // auto-seed conditions and documents
-  assignedLO: z.number().int().positive().optional(),
-  assignedUW: z.number().int().positive().optional(),
-  assignedBroker: z.number().int().positive().optional(),
+  assignedLO: z.coerce.number().int().positive().optional(),
+  assignedUW: z.coerce.number().int().positive().optional(),
+  assignedBroker: z.coerce.number().int().positive().optional(),
 });
 
 const updateDealSchema = z.object({
@@ -352,19 +352,22 @@ export const dealsRouter = router({
 
       // Sprint 105: auto-advance stage application → review on first open
       if (!result.deal.firstOpenedAt && result.deal.stage === "application") {
-        const db = getDb();
+        const db = await getDb();
         const { deals: dealsTable, leadActivities } = await import("../../drizzle/schema");
         await db.update(dealsTable)
           .set({ firstOpenedAt: new Date(), stage: "review" })
           .where(and(eq(dealsTable.id, input.id), eq(dealsTable.tenantId, tenantId)));
-        await db.insert(leadActivities).values({
-          leadId: result.deal.leadId ?? 0,
-          tenantId,
-          userId: (ctx.user as any).id,
-          eventType: "stage_change",
-          description: "Deal stage auto-advanced from application to review on first open",
-          createdAt: new Date(),
-        });
+        // Only insert lead activity if the deal has a valid leadId
+        if (result.deal.leadId && result.deal.leadId > 0) {
+          await db.insert(leadActivities).values({
+            leadId: result.deal.leadId,
+            tenantId,
+            userId: (ctx.user as any).id,
+            eventType: "stage_change",
+            description: "Deal stage auto-advanced from application to review on first open",
+            createdAt: new Date(),
+          });
+        }
         result.deal.firstOpenedAt = new Date();
         result.deal.stage = "review";
       }
@@ -448,7 +451,7 @@ export const dealsRouter = router({
       if (KYC_GATED_STAGES.includes(input.stage)) {
         if (input.kycOverride) {
           // Admin-only bypass: requires justification and writes audit + timeline entries
-          if ((ctx.user as any).role !== "admin") {
+          if (!(["admin", "super_admin"].includes((ctx.user as any).role))) {
             throw new TRPCError({ code: "FORBIDDEN", message: "Only admins can override the KYC gate." });
           }
           if (!input.kycOverrideJustification || input.kycOverrideJustification.trim().length < 10) {
@@ -504,13 +507,45 @@ export const dealsRouter = router({
         updateData.approvalDate = new Date();
       } else if (input.stage === "funded") {
         updateData.fundedDate = new Date();
-        // ── Auto-create broker commission on funding ──────────────────────
+        // ── Auto-create loan record on funding ────────────────────────────
         (async () => {
           try {
             const db2 = await getDb();
             if (!db2) return;
-            const { dealBrokerAssignments, brokerCommissions } = await import("../../drizzle/schema");
+            const { loans: loansTable, dealBrokerAssignments, brokerCommissions } = await import("../../drizzle/schema");
             const { and: _and, eq: _eq } = await import("drizzle-orm");
+            // Check if loan already exists for this deal
+            const [existingLoan] = await db2.select({ id: loansTable.id }).from(loansTable).where(_and(_eq(loansTable.dealId, input.id), _eq(loansTable.tenantId, tenantId))).limit(1);
+            if (!existingLoan) {
+              const fundedDate = new Date();
+              const termMonths = deal.termMonths ?? 12;
+              const firstPaymentDate = new Date(fundedDate);
+              firstPaymentDate.setMonth(firstPaymentDate.getMonth() + 1);
+              const maturityDate = new Date(fundedDate);
+              maturityDate.setMonth(maturityDate.getMonth() + termMonths);
+              const principal = deal.loanAmount ? String(deal.loanAmount) : "0";
+              await db2.insert(loansTable).values({
+                dealId: input.id,
+                tenantId,
+                loanNumber: deal.loanNumber ?? `LN-${tenantId}-${input.id}`,
+                borrowerFirstName: deal.borrowerFirstName,
+                borrowerLastName: deal.borrowerLastName,
+                borrowerEmail: deal.borrowerEmail ?? null,
+                productType: deal.productType ?? "bridge",
+                paymentType: deal.paymentType ?? "interest_only",
+                originalPrincipal: principal,
+                currentPrincipal: principal,
+                interestRate: deal.interestRate ?? "0.10",
+                termMonths,
+                paymentFrequency: "monthly",
+                fundedDate,
+                firstPaymentDate,
+                maturityDate,
+                status: "active",
+              } as any);
+              console.log(`[LoanCreate] Auto-created loan for deal ${input.id}`);
+            }
+            // ── Auto-create broker commission on funding ──────────────────────
             const [assignment] = await db2.select().from(dealBrokerAssignments).where(_and(_eq(dealBrokerAssignments.dealId, input.id), _eq(dealBrokerAssignments.tenantId, tenantId))).limit(1);
             if (!assignment) return;
             const [existing] = await db2.select({ id: brokerCommissions.id }).from(brokerCommissions).where(_and(_eq(brokerCommissions.dealId, input.id), _eq(brokerCommissions.tenantId, tenantId))).limit(1);
@@ -522,7 +557,7 @@ export const dealsRouter = router({
             const commissionAmount = feeType === "FLAT" ? feeValue : (feeValue / 100) * principal;
             await db2.insert(brokerCommissions).values({ tenantId, dealId: input.id, brokerId: assignment.brokerId, brokerageId: assignment.brokerageId, commissionType: feeType, commissionRateValue: assignment.feeValue, commissionAmount: String(commissionAmount.toFixed(2)), fundedPrincipalSnapshot: String(principal), currency: "USD", status: "PENDING" } as any);
             console.log(`[BrokerCommission] Auto-created commission $${commissionAmount.toFixed(2)} for deal ${input.id}`);
-          } catch (e: any) { console.error("[BrokerCommission] Auto-create failed:", e?.message); }
+          } catch (e: any) { console.error("[LoanCreate/BrokerCommission] Auto-create failed:", e?.message); }
         })();
       } else if (input.stage === "withdrawn") {
         updateData.withdrawnDate = new Date();
@@ -693,7 +728,7 @@ export const dealsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant assigned" });
-      if ((ctx.user as any).role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
+      if (!(["admin", "super_admin"].includes((ctx.user as any).role))) throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required" });
       const result = await getDealById(input.dealId, tenantId);
       if (!result) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
       const { deal } = result;
@@ -1237,7 +1272,7 @@ export const dealsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = getDb();
+      const db = await getDb();
       const deal = await getDealById(input.dealId, tenantId);
       if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
       // Build minimal credit score object from deal fields
@@ -1329,7 +1364,7 @@ export const dealsRouter = router({
     .query(async ({ ctx, input }) => {
       const tenantId = (ctx.user as any).tenantId;
       if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
-      const db = getDb();
+      const db = await getDb();
       const logs = await db.select().from(aiDecisionLog)
         .where(and(eq(aiDecisionLog.dealId, input.dealId), eq(aiDecisionLog.tenantId, tenantId)))
         .orderBy(descOrd(aiDecisionLog.createdAt))

@@ -1,0 +1,142 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'deals' AND TABLE_SCHEMA = DATABASE() AND ORDINAL_POSITION > 20 ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'deals' AND TABLE_SCHEMA = DATABASE() AND ORDINAL_POSITION > 20 ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "termMonths"
+    },
+    {
+      "COLUMN_NAME": "amortizationMonths"
+    },
+    {
+      "COLUMN_NAME": "ltv"
+    },
+    {
+      "COLUMN_NAME": "arv"
+    },
+    {
+      "COLUMN_NAME": "arvLtv"
+    },
+    {
+      "COLUMN_NAME": "originationFee"
+    },
+    {
+      "COLUMN_NAME": "originationFeePercent"
+    },
+    {
+      "COLUMN_NAME": "processingFee"
+    },
+    {
+      "COLUMN_NAME": "otherFees"
+    },
+    {
+      "COLUMN_NAME": "paymentType"
+    },
+    {
+      "COLUMN_NAME": "prepaymentPenalty"
+    },
+    {
+      "COLUMN_NAME": "prepaymentMonths"
+    },
+    {
+      "COLUMN_NAME": "jurisdiction"
+    },
+    {
+      "COLUMN_NAME": "currency"
+    },
+    {
+      "COLUMN_NAME": "constructionBudget"
+    },
+    {
+      "COLUMN_NAME": "numberOfDraws"
+    },
+    {
+      "COLUMN_NAME": "rehabBudget"
+    },
+    {
+      "COLUMN_NAME": "stage"
+    },
+    {
+      "COLUMN_NAME": "assignedLO"
+    },
+    {
+      "COLUMN_NAME": "assignedUW"
+    },
+    {
+      "COLUMN_NAME": "assignedCL"
+    },
+    {
+      "COLUMN_NAME": "applicationDate"
+    },
+    {
+      "COLUMN_NAME": "targetCloseDate"
+    },
+    {
+      "COLUMN_NAME": "approvalDate"
+    },
+    {
+      "COLUMN_NAME": "fundedDate"
+    },
+    {
+      "COLUMN_NAME": "withdrawnDate"
+    },
+    {
+      "COLUMN_NAME": "creditScore"
+    },
+    {
+      "COLUMN_NAME": "dscr"
+    },
+    {
+      "COLUMN_NAME": "uwNotes"
+    },
+    {
+      "COLUMN_NAME": "declineReason"
+    },
+    {
+      "COLUMN_NAME": "compliancePack"
+    },
+    {
+      "COLUMN_NAME": "createdAt"
+    },
+    {
+      "COLUMN_NAME": "updatedAt"
+    },
+    {
+      "COLUMN_NAME": "eligibilityStatus"
+    },
+    {
+      "COLUMN_NAME": "eligibilityCheckedAt"
+    },
+    {
+      "COLUMN_NAME": "eligibilityFailures"
+    },
+    {
+      "COLUMN_NAME": "dealFeeStatuses"
+    },
+    {
+      "COLUMN_NAME": "feeReminderOptOut"
+    },
+    {
+      "COLUMN_NAME": "firstOpenedAt"
+    },
+    {
+      "COLUMN_NAME": "smsConsentAt"
+    },
+    {
+      "COLUMN_NAME": "aiRiskScore"
+    },
+    {
+      "COLUMN_NAME": "aiRiskRating"
+    },
+    {
+      "COLUMN_NAME": "aiApprovalProbability"
+    },
+    {
+      "COLUMN_NAME": "aiScoredAt"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\ntermMonths\namortizationMonths\nltv\narv\narvLtv\noriginationFee\noriginationFeePercent\nprocessingFee\notherFees\npaymentType\nprepaymentPenalty\nprepaymentMonths\njurisdiction\ncurrency\nconstructionBudget\nnumberOfDraws\nrehabBudget\nstage\nassignedLO\nassignedUW\nassignedCL\napplicationDate\ntargetCloseDate\napprovalDate\nfundedDate\nwithdrawnDate\ncreditScore\ndscr\nuwNotes\ndeclineReason\ncompliancePack\ncreatedAt\nupdatedAt\neligibilityStatus\neligibilityCheckedAt\neligibilityFailures\ndealFeeStatuses\nfeeReminderOptOut\nfirstOpenedAt\nsmsConsentAt\naiRiskScore\naiRiskRating\naiApprovalProbability\naiScoredAt\n",
+  "stderr": "",
+  "execution_time_ms": 1565
+}

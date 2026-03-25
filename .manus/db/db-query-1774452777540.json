@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS modification_history (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  loanId INT NOT NULL,\n  modificationId INT NOT NULL,\n  tenantId INT NOT NULL,\n  fieldName VARCHAR(100) NOT NULL,\n  oldValue TEXT NOT NULL,\n  newValue TEXT NOT NULL,\n  changedBy VARCHAR(255) NOT NULL,\n  changedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  notes TEXT,\n  INDEX idx_mod_history_loanId (loanId),\n  INDEX idx_mod_history_modificationId (modificationId),\n  INDEX idx_mod_history_tenantId (tenantId)\n);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nCREATE TABLE IF NOT EXISTS modification_history (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  loanId INT NOT NULL,\n  modificationId INT NOT NULL,\n  tenantId INT NOT NULL,\n  fieldName VARCHAR(100) NOT NULL,\n  oldValue TEXT NOT NULL,\n  newValue TEXT NOT NULL,\n  changedBy VARCHAR(255) NOT NULL,\n  changedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  notes TEXT,\n  INDEX idx_mod_history_loanId (loanId),\n  INDEX idx_mod_history_modificationId (modificationId),\n  INDEX idx_mod_history_tenantId (tenantId)\n);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1722
+}

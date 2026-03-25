@@ -20,8 +20,9 @@ export function generateLoanNumber(tenantId: number): string {
 // ─── Stage Transition Validation ─────────────────────────────────────────────
 
 const VALID_STAGE_TRANSITIONS: Record<string, string[]> = {
-  application:          ["processing", "withdrawn", "declined"],
-  processing:           ["underwriting", "application", "withdrawn", "declined"],
+  application:          ["review", "processing", "withdrawn", "declined"],
+  review:               ["processing", "application", "withdrawn", "declined"],
+  processing:           ["underwriting", "application", "review", "withdrawn", "declined"],
   underwriting:         ["approved", "conditional_approval", "declined", "processing"],
   approved:             ["clear_to_close", "declined", "withdrawn"],
   conditional_approval: ["approved", "clear_to_close", "declined", "withdrawn"],

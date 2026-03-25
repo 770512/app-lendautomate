@@ -1,0 +1,26 @@
+{
+  "query": "SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage, loanAmount FROM deals ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, loanNumber, borrowerFirstName, borrowerLastName, stage, loanAmount FROM deals ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "210002",
+      "loanNumber": "LN-2026-150001-532033",
+      "borrowerFirstName": "John",
+      "borrowerLastName": "Smith",
+      "stage": "application",
+      "loanAmount": "350000.00"
+    },
+    {
+      "id": "210001",
+      "loanNumber": "APP-1774448760806",
+      "borrowerFirstName": "Unknown",
+      "borrowerLastName": "",
+      "stage": "application",
+      "loanAmount": "0.00"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tborrowerFirstName\tborrowerLastName\tstage\tloanAmount\n210002\tLN-2026-150001-532033\tJohn\tSmith\tapplication\t350000.00\n210001\tAPP-1774448760806\tUnknown\t\tapplication\t0.00\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}

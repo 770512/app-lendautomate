@@ -222,11 +222,11 @@ export default function Deals() {
   );
 
   // Fetch deal IDs that have a shared Copilot conversation
-  const { data: sharedLoanIdsRaw = [] } = trpc.copilot.getSharedConversationLoanIds.useQuery(
+  const { data: sharedLoanIdsData } = trpc.copilot.getSharedConversationLoanIds.useQuery(
     undefined,
     { staleTime: 60_000 }
   );
-  const sharedLoanIds = useMemo(() => new Set(sharedLoanIdsRaw), [sharedLoanIdsRaw]);
+  const sharedLoanIds = useMemo(() => new Set(sharedLoanIdsData?.loanIds ?? []), [sharedLoanIdsData]);
 
   // Pipeline summary stats
   const pipelineMap = Object.fromEntries((pipeline ?? []).map(p => [p.stage, p.count]));

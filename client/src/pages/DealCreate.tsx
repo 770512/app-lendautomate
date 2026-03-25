@@ -78,7 +78,7 @@ export default function DealCreate() {
   const [step, setStep] = useState(1);
   const [borrowerId, setBorrowerId] = useState<string | null>(null);
 
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormData>({
+  const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
     defaultValues: {
       productType: "bridge",
@@ -153,6 +153,26 @@ export default function DealCreate() {
   const onSubmit = (data: FormData) => {
     if (computedLtv) data.ltv = computedLtv;
     createDeal.mutate({ ...data, assignedLO, assignedUW, assignedBroker } as any);
+  };
+
+  const handleCreateDeal = () => {
+    const data = getValues();
+    if (!data.borrowerFirstName || !data.borrowerLastName) {
+      toast.error("Borrower first and last name are required");
+      setStep(1);
+      return;
+    }
+    if (!data.loanAmount) {
+      toast.error("Loan amount is required");
+      setStep(3);
+      return;
+    }
+    if (computedLtv) data.ltv = computedLtv;
+    // Sanitize empty string fields to undefined to avoid type errors
+    const sanitized = Object.fromEntries(
+      Object.entries(data).map(([k, v]) => [k, v === '' ? undefined : v])
+    ) as FormData;
+    createDeal.mutate({ ...sanitized, assignedLO, assignedUW, assignedBroker } as any);
   };
 
   const nextStep = () => setStep(s => Math.min(s + 1, 4));
@@ -609,7 +629,7 @@ export default function DealCreate() {
                 Next <ChevronRight className="w-4 h-4 ml-1" />
               </Button>
             ) : (
-              <Button type="submit" disabled={createDeal.isPending}>
+              <Button type="button" onClick={handleCreateDeal} disabled={createDeal.isPending}>
                 {createDeal.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating...</> : "Create Deal"}
               </Button>
             )}

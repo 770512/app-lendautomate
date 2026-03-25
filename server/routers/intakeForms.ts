@@ -389,7 +389,7 @@ export const intakeFormsRouter = router({
       const leadId = (result as any).insertId as number;
 
       // Sprint 79-R: deal + S3 upload + borrower email
-      const [dr] = await db.insert(deals).values({ tenantId: form.tenantId, leadId, stage: "application", loanAmount: 0, propertyAddress: "", loanType: "bridge", loanNumber: `APP-${Date.now()}` });
+      const [dr] = await db.insert(deals).values({ tenantId: form.tenantId, leadId, stage: "application", loanAmount: 0, propertyAddress: "", productType: "bridge", loanNumber: `APP-${Date.now()}`, borrowerFirstName: firstName || fullName, borrowerLastName: lastName || "" });
       const dealId = (dr as any).insertId as number;
       if (input.fileBase64) { for (const [fid, fd] of Object.entries(input.fileBase64)) { const buf = Buffer.from(fd.base64, "base64"); await storagePut(`intake-uploads/${form.tenantId}/${leadId}/${fid}-${fd.fileName}`, buf, fd.mimeType); } }
       if (email) { await sendEmail({ to: email, subject: `Your application for "${form.title}" has been received`, html: `<p>Hi ${fullName},</p><p>Thank you for submitting your application.</p>` }).catch(() => null); }
@@ -469,6 +469,7 @@ export const intakeFormsRouter = router({
     .query(async ({ input, ctx }) => {
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
+      const db = await getDb();
       const rows = await db
         .select({
           id: intakeFormSubmissions.id,

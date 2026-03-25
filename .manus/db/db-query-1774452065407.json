@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO loans (dealId, tenantId, loanNumber, borrowerFirstName, borrowerLastName, productType, paymentType, originalPrincipal, currentPrincipal, interestRate, termMonths, paymentFrequency, fundedDate, firstPaymentDate, maturityDate, status) VALUES (210002, 150001, 'LN-2026-150001-532033', 'John', 'Smith', 'bridge', 'interest_only', '350000.00', '350000.00', '0.1000', 12, 'monthly', NOW(), DATE_ADD(NOW(), INTERVAL 1 MONTH), DATE_ADD(NOW(), INTERVAL 12 MONTH), 'active');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute INSERT INTO loans (dealId, tenantId, loanNumber, borrowerFirstName, borrowerLastName, productType, paymentType, originalPrincipal, currentPrincipal, interestRate, termMonths, paymentFrequency, fundedDate, firstPaymentDate, maturityDate, status) VALUES (210002, 150001, 'LN-2026-150001-532033', 'John', 'Smith', 'bridge', 'interest_only', '350000.00', '350000.00', '0.1000', 12, 'monthly', NOW(), DATE_ADD(NOW(), INTERVAL 1 MONTH), DATE_ADD(NOW(), INTERVAL 12 MONTH), 'active');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1673
+}

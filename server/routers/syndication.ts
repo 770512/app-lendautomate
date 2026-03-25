@@ -621,7 +621,7 @@ export const syndicationRouter = router({
             syndicatedAmount: dealSyndications.syndicatedAmount,
             closingDeadline: dealSyndications.closingDeadline,
             createdAt: dealSyndications.createdAt,
-            dealName: deals.projectName,
+            dealName: sql<string>`CONCAT(${deals.borrowerFirstName}, ' ', ${deals.borrowerLastName})`,
           })
           .from(dealSyndications)
           .leftJoin(deals, eq(deals.id, dealSyndications.dealId))

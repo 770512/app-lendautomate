@@ -52,7 +52,8 @@ async function runSlaEscalationCron(): Promise<void> {
           slaConfigJson: posCases.slaConfigJson,
           assignedToId: posCases.assignedTo,
           loanNumber: loans.loanNumber,
-          borrowerName: loans.borrowerName,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
           officerName: officerAlias.name,
           officerEmail: officerAlias.email,
         })
@@ -89,7 +90,7 @@ async function runSlaEscalationCron(): Promise<void> {
         stageEnteredAt: r.stageEnteredAt ?? null,
         slaConfigJson: r.slaConfigJson ?? null,
         loanNumber: r.loanNumber ?? null,
-        borrowerName: r.borrowerName ?? null,
+        borrowerName: [r.borrowerFirstName, r.borrowerLastName].filter(Boolean).join(" ") || null,
         assignedToName: r.officerName ?? null,
         assignedToId: r.assignedToId ?? null,
         officerName: r.officerName ?? null,

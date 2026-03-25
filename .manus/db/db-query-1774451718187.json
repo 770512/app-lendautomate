@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, email, role, tenantId FROM users WHERE email = 'vivghai@gmail.com';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, email, role, tenantId FROM users WHERE email = 'vivghai@gmail.com';",
+  "rows": [
+    {
+      "id": "1890012",
+      "email": "vivghai@gmail.com",
+      "role": "super_admin",
+      "tenantId": "150001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temail\trole\ttenantId\n1890012\tvivghai@gmail.com\tsuper_admin\t150001\n",
+  "stderr": "",
+  "execution_time_ms": 1520
+}

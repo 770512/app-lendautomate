@@ -1,0 +1,50 @@
+{
+  "query": "SELECT id, dealId, loanNumber, borrowerFirstName, borrowerLastName, status FROM loans ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, dealId, loanNumber, borrowerFirstName, borrowerLastName, status FROM loans ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "90001",
+      "dealId": "180001",
+      "loanNumber": "LN-2026-1-921544",
+      "borrowerFirstName": "Neha",
+      "borrowerLastName": "Smith",
+      "status": "active"
+    },
+    {
+      "id": "60002",
+      "dealId": "120002",
+      "loanNumber": "LN-2026-1-919357",
+      "borrowerFirstName": "Jane ",
+      "borrowerLastName": "Smith",
+      "status": "active"
+    },
+    {
+      "id": "60001",
+      "dealId": "60001",
+      "loanNumber": "LN-2026-1-360058",
+      "borrowerFirstName": "Nitin",
+      "borrowerLastName": "Nimbalkar",
+      "status": "active"
+    },
+    {
+      "id": "30007",
+      "dealId": "60016",
+      "loanNumber": "LN-2023-0022",
+      "borrowerFirstName": "Grace",
+      "borrowerLastName": "Nakamura",
+      "status": "paid_off"
+    },
+    {
+      "id": "30006",
+      "dealId": "60015",
+      "loanNumber": "LN-2023-0055",
+      "borrowerFirstName": "Anthony",
+      "borrowerLastName": "Deluca",
+      "status": "default"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tdealId\tloanNumber\tborrowerFirstName\tborrowerLastName\tstatus\n90001\t180001\tLN-2026-1-921544\tNeha\tSmith\tactive\n60002\t120002\tLN-2026-1-919357\tJane \tSmith\tactive\n60001\t60001\tLN-2026-1-360058\tNitin\tNimbalkar\tactive\n30007\t60016\tLN-2023-0022\tGrace\tNakamura\tpaid_off\n30006\t60015\tLN-2023-0055\tAnthony\tDeluca\tdefault\n",
+  "stderr": "",
+  "execution_time_ms": 1542
+}

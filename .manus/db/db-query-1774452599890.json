@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE investors \n  ADD COLUMN IF NOT EXISTS statusEmailsOptOut BOOLEAN NOT NULL DEFAULT false,\n  ADD COLUMN IF NOT EXISTS notifLoanFunded BOOLEAN NOT NULL DEFAULT true,\n  ADD COLUMN IF NOT EXISTS notifLoanPaidOff BOOLEAN NOT NULL DEFAULT true,\n  ADD COLUMN IF NOT EXISTS notifLoanDefault BOOLEAN NOT NULL DEFAULT true,\n  ADD COLUMN IF NOT EXISTS notificationSoundEnabled BOOLEAN NOT NULL DEFAULT false,\n  ADD COLUMN IF NOT EXISTS notificationSoundType VARCHAR(50) DEFAULT 'chime',\n  ADD COLUMN IF NOT EXISTS createdBy INT,\n  ADD COLUMN IF NOT EXISTS createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n  ADD COLUMN IF NOT EXISTS updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute \nALTER TABLE investors \n  ADD COLUMN IF NOT EXISTS statusEmailsOptOut BOOLEAN NOT NULL DEFAULT false,\n  ADD COLUMN IF NOT EXISTS notifLoanFunded BOOLEAN NOT NULL DEFAULT true,\n  ADD COLUMN IF NOT EXISTS notifLoanPaidOff BOOLEAN NOT NULL DEFAULT true,\n  ADD COLUMN IF NOT EXISTS notifLoanDefault BOOLEAN NOT NULL DEFAULT true,\n  ADD COLUMN IF NOT EXISTS notificationSoundEnabled BOOLEAN NOT NULL DEFAULT false,\n  ADD COLUMN IF NOT EXISTS notificationSoundType VARCHAR(50) DEFAULT 'chime',\n  ADD COLUMN IF NOT EXISTS createdBy INT,\n  ADD COLUMN IF NOT EXISTS createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n  ADD COLUMN IF NOT EXISTS updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1836
+}

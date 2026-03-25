@@ -1672,6 +1672,7 @@ export const borrowerRouter = router({
   getSuspiciousLoanIds: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
     .query(async ({ input }) => {
+      const db = await getDb();
       const windowStart = Date.now() - 24 * 60 * 60 * 1000;
       // Read the minimum threshold across both channels from tenantSettings
       const [settings] = await db

@@ -1,0 +1,94 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'investors' AND TABLE_SCHEMA = DATABASE() ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'investors' AND TABLE_SCHEMA = DATABASE() ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "tenantId"
+    },
+    {
+      "COLUMN_NAME": "userId"
+    },
+    {
+      "COLUMN_NAME": "name"
+    },
+    {
+      "COLUMN_NAME": "email"
+    },
+    {
+      "COLUMN_NAME": "phone"
+    },
+    {
+      "COLUMN_NAME": "investorType"
+    },
+    {
+      "COLUMN_NAME": "accreditedStatus"
+    },
+    {
+      "COLUMN_NAME": "kycStatus"
+    },
+    {
+      "COLUMN_NAME": "kycApprovedAt"
+    },
+    {
+      "COLUMN_NAME": "kycExpiresAt"
+    },
+    {
+      "COLUMN_NAME": "taxId"
+    },
+    {
+      "COLUMN_NAME": "taxCountry"
+    },
+    {
+      "COLUMN_NAME": "withholdingRate"
+    },
+    {
+      "COLUMN_NAME": "bankName"
+    },
+    {
+      "COLUMN_NAME": "bankAccountNumber"
+    },
+    {
+      "COLUMN_NAME": "bankRoutingNumber"
+    },
+    {
+      "COLUMN_NAME": "address"
+    },
+    {
+      "COLUMN_NAME": "notes"
+    },
+    {
+      "COLUMN_NAME": "status"
+    },
+    {
+      "COLUMN_NAME": "createdBy"
+    },
+    {
+      "COLUMN_NAME": "createdAt"
+    },
+    {
+      "COLUMN_NAME": "updatedAt"
+    },
+    {
+      "COLUMN_NAME": "notifLoanFunded"
+    },
+    {
+      "COLUMN_NAME": "notifLoanPaidOff"
+    },
+    {
+      "COLUMN_NAME": "notifLoanDefault"
+    },
+    {
+      "COLUMN_NAME": "notificationSoundEnabled"
+    },
+    {
+      "COLUMN_NAME": "notificationSoundType"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\ntenantId\nuserId\nname\nemail\nphone\ninvestorType\naccreditedStatus\nkycStatus\nkycApprovedAt\nkycExpiresAt\ntaxId\ntaxCountry\nwithholdingRate\nbankName\nbankAccountNumber\nbankRoutingNumber\naddress\nnotes\nstatus\ncreatedBy\ncreatedAt\nupdatedAt\nnotifLoanFunded\nnotifLoanPaidOff\nnotifLoanDefault\nnotificationSoundEnabled\nnotificationSoundType\n",
+  "stderr": "",
+  "execution_time_ms": 1629
+}
