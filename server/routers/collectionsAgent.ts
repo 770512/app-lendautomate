@@ -22,6 +22,7 @@ import {
   collectionsAgentRunSummary,
   collectionCases,
   loans,
+  users,
 } from "../../drizzle/schema";
 import { eq, and, desc, gte, lte, inArray, sql, between } from "drizzle-orm";
 import { getTenantSettings } from "../db";
@@ -322,7 +323,7 @@ export const collectionsAgentRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [existing] = await db
-        .select({ id: collectionCases.id })
+        .select({ id: collectionCases.id, loanId: collectionCases.loanId })
         .from(collectionCases)
         .where(
           and(
@@ -337,6 +338,8 @@ export const collectionsAgentRouter = router({
       if (skipUntilDate <= new Date()) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "skipUntil must be in the future" });
       }
+      const durationHours = Math.round((skipUntilDate.getTime() - Date.now()) / 3600000);
+      const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
 
       await db
         .update(collectionCases)
@@ -346,6 +349,18 @@ export const collectionsAgentRouter = router({
           updatedAt: new Date(),
         })
         .where(eq(collectionCases.id, input.caseId));
+
+      // Audit trail — log skip_override set event
+      await db.insert(collectionsAgentLog).values({
+        tenantId,
+        caseId: input.caseId,
+        loanId: existing.loanId,
+        action: "skip_override",
+        outcome: "success",
+        detail: `Skip SET by ${actorName} for ${durationHours}h until ${skipUntilDate.toISOString()}${input.reason ? `. Reason: ${input.reason}` : ""}.`,
+        triggeredBy: "manual",
+        executedAt: new Date(),
+      });
 
       return { success: true, skipUntil: skipUntilDate };
     }),
@@ -362,7 +377,7 @@ export const collectionsAgentRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
 
       const [existing] = await db
-        .select({ id: collectionCases.id })
+        .select({ id: collectionCases.id, loanId: collectionCases.loanId })
         .from(collectionCases)
         .where(
           and(
@@ -373,6 +388,8 @@ export const collectionsAgentRouter = router({
         .limit(1);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "Case not found" });
 
+      const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
+
       await db
         .update(collectionCases)
         .set({
@@ -381,6 +398,18 @@ export const collectionsAgentRouter = router({
           updatedAt: new Date(),
         })
         .where(eq(collectionCases.id, input.caseId));
+
+      // Audit trail — log skip_override clear event
+      await db.insert(collectionsAgentLog).values({
+        tenantId,
+        caseId: input.caseId,
+        loanId: existing.loanId,
+        action: "skip_override",
+        outcome: "success",
+        detail: `Skip CLEARED by ${actorName}. Agent will resume processing this case on next run.`,
+        triggeredBy: "manual",
+        executedAt: new Date(),
+      });
 
       return { success: true };
     }),
@@ -1054,9 +1083,14 @@ export const collectionsAgentRouter = router({
         emailsSent: runs.reduce((s, r) => s + (r.emailsSent ?? 0), 0),
         recoveryRate: (() => { const c = runs.reduce((s, r) => s + (r.casesEvaluated ?? 0), 0); const a = runs.reduce((s, r) => s + (r.actionsSuccess ?? 0), 0); return c > 0 ? a / c : 0; })(),
       });
+      const minCasesA = pbA[0]?.minCasesForDecision ?? 50;
+      const minCasesB = pbB[0]?.minCasesForDecision ?? 50;
+      const casesEvalA = runsA.reduce((s: number, r: any) => s + (r.casesEvaluated ?? 0), 0);
+      const casesEvalB = runsB.reduce((s: number, r: any) => s + (r.casesEvaluated ?? 0), 0);
       return {
-        playbookA: { id: input.playbookAId, name: pbA[0]?.name ?? "Unknown", splitPercent: pbA[0]?.splitPercent ?? 0, ...calcStats(runsA) },
-        playbookB: { id: input.playbookBId, name: pbB[0]?.name ?? "Unknown", splitPercent: pbB[0]?.splitPercent ?? 0, ...calcStats(runsB) },
+        playbookA: { id: input.playbookAId, name: pbA[0]?.name ?? "Unknown", splitPercent: pbA[0]?.splitPercent ?? 0, minCasesForDecision: minCasesA, ...calcStats(runsA) },
+        playbookB: { id: input.playbookBId, name: pbB[0]?.name ?? "Unknown", splitPercent: pbB[0]?.splitPercent ?? 0, minCasesForDecision: minCasesB, ...calcStats(runsB) },
+        statisticallyReady: casesEvalA >= minCasesA && casesEvalB >= minCasesB,
         sinceTs: since.getTime(),
       };
     }),
@@ -1074,13 +1108,41 @@ export const collectionsAgentRouter = router({
       const tenantId = ctx.user.tenantId;
       const db = getDb();
       const skipUntil = new Date(Date.now() + input.hours * 60 * 60 * 1000);
+      const actorName = (ctx.user as any).name ?? (ctx.user as any).email ?? `user#${ctx.user.id}`;
+
+      // Fetch loanIds for audit log
+      const caseRows = await db
+        .select({ id: collectionCases.id, loanId: collectionCases.loanId })
+        .from(collectionCases)
+        .where(and(
+          inArray(collectionCases.id, input.caseIds),
+          eq(collectionCases.tenantId, tenantId)
+        ));
+
       await db.update(collectionCases)
         .set({ agentSkipUntil: skipUntil, updatedAt: new Date() })
         .where(and(
           inArray(collectionCases.id, input.caseIds),
           eq(collectionCases.tenantId, tenantId)
         ));
-      return { success: true, count: input.caseIds.length, skipUntil: skipUntil.getTime() };
+
+      // Audit trail — one log entry per case
+      if (caseRows.length > 0) {
+        await db.insert(collectionsAgentLog).values(
+          caseRows.map((c: any) => ({
+            tenantId,
+            caseId: c.id,
+            loanId: c.loanId,
+            action: "skip_override",
+            outcome: "success" as const,
+            detail: `Bulk skip SET by ${actorName} for ${input.hours}h until ${skipUntil.toISOString()}.`,
+            triggeredBy: "manual" as const,
+            executedAt: new Date(),
+          }))
+        );
+      }
+
+      return { success: true, count: caseRows.length, skipUntil: skipUntil.getTime() };
     }),
 });
 

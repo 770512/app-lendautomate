@@ -5690,6 +5690,11 @@ export const collectionsAgentPlaybooks = mysqlTable("collections_agent_playbooks
    * E.g. playbook A = 60, playbook B = 40 -> 60% of cases go to A.
    */
   splitPercent: int("splitPercent").default(100).notNull(),
+  /**
+   * Minimum cases each playbook must evaluate before the A/B winner
+   * declaration is considered statistically reliable.
+   */
+  minCasesForDecision: int("minCasesForDecision").default(50).notNull(),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

@@ -1,0 +1,1 @@
+ALTER TABLE `collections_agent_playbooks` ADD `minCasesForDecision` int DEFAULT 50 NOT NULL;

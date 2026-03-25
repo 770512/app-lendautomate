@@ -36,7 +36,7 @@ import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Users as TeamIcon, Tag, X, Sparkles, History } from 'lucide-react';
 import { CollectionsAgentTab } from './CollectionsAgentTab';
-import { Bot, Loader2 } from 'lucide-react';
+import { Bot, Loader2, Shield } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -442,6 +442,7 @@ const AGENT_ACTION_LABELS: Record<string, string> = {
   escalate: "Escalate",
   create_ptp_reminder: "PTP Reminder",
   flag_legal: "Flag Legal",
+  skip_override: "Skip Override",
 };
 
 const AGENT_ACTION_COLORS: Record<string, string> = {
@@ -451,6 +452,7 @@ const AGENT_ACTION_COLORS: Record<string, string> = {
   escalate: "bg-orange-100 text-orange-800",
   create_ptp_reminder: "bg-purple-100 text-purple-800",
   flag_legal: "bg-red-100 text-red-800",
+  skip_override: "bg-amber-100 text-amber-800",
 };
 
 function AgentCaseTimeline({ caseId }: { caseId: number }) {
@@ -482,7 +484,9 @@ function AgentCaseTimeline({ caseId }: { caseId: number }) {
       {(rows as any[]).map((row) => (
         <div key={row.id} className="flex gap-3 text-sm border-l-2 border-muted pl-3 py-1.5">
           <div className="flex-shrink-0 mt-0.5">
-            {row.outcome === "success" ? (
+            {row.action === "skip_override" ? (
+              <Shield className="w-4 h-4 text-amber-600" />
+            ) : row.outcome === "success" ? (
               <CheckCircle2 className="w-4 h-4 text-green-600" />
             ) : row.outcome === "skipped" ? (
               <Clock className="w-4 h-4 text-yellow-500" />
@@ -498,7 +502,9 @@ function AgentCaseTimeline({ caseId }: { caseId: number }) {
               <Badge variant="outline" className="text-xs h-5">
                 {row.triggeredBy === "manual" ? "Manual" : row.triggeredBy === "manual_bulk" ? "Bulk Run" : "Nightly"}
               </Badge>
-              <span className="text-xs text-muted-foreground">Step #{row.stepIndex}</span>
+              {row.action !== "skip_override" && (
+                <span className="text-xs text-muted-foreground">Step #{row.stepIndex}</span>
+              )}
             </div>
             {row.messageBody && (
               <p className="text-xs text-muted-foreground mt-0.5 truncate">{row.messageBody}</p>

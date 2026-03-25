@@ -4488,3 +4488,8 @@
 - [ ] Cost estimation: smsRateCents/emailRateCents in tenant settings, cost fields on run summary
 - [ ] A/B winner declaration: compare recovery rates, set winner to 100% split
 - [ ] Bulk skip case action: multi-select checkboxes on Collections list, "Skip for Agent (24h)" bulk action
+
+## Collections Agent Enhancements — Batch 3
+- [x] Monthly cost report email cron using Resend integration
+- [x] A/B minCasesForDecision threshold with Statistically Ready badge
+- [ ] Skip override audit trail logged to collections_agent_log
