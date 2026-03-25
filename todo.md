@@ -4348,3 +4348,122 @@
 - [ ] Feature AU: POS case bulk stage advance — "Advance Stage" bulk action on POS case list to move multiple cases through the same stage transition simultaneously
 - [ ] Feature AV: Collections bulk close — "Close Selected" bulk action on Collections case table for resolving multiple accounts simultaneously
 - [ ] Feature AW: Capital call response summary email to admin — auto-send summary email to tenant admin when all investors have responded to a capital call
+
+---
+
+## Roadmap Priority 1 — Twilio SMS Automation
+
+### Schema & DB
+- [ ] Add `smsConsentAt` (timestamp, nullable) to `leads` table
+- [ ] Add `smsConsentAt` (timestamp, nullable) to `deals` table
+- [ ] Run `pnpm drizzle-kit generate` and apply migration SQL
+
+### Backend
+- [ ] Add `send_sms` to automation rule action enum in `server/routers/automation.ts`
+- [ ] Add `smsTemplate` field to `automationRules` table (text, nullable)
+- [ ] Create `server/services/smsTemplateRenderer.ts` — merge-tag renderer
+- [ ] Wire `send_sms` executor branch in `server/automation-cron.ts`
+- [ ] Add `getTwilioConfig` / `upsertTwilioConfig` procedures to `server/routers/integrations.ts`
+- [ ] Add TCPA consent procedures: `recordSmsConsent` / `revokeSmsConsent` to leads and deals routers
+
+### Frontend
+- [ ] Add Twilio credential form to Settings → Integrations page
+- [ ] Add "SMS" action type option to Automation rule builder UI with template editor
+- [ ] Add TCPA consent toggle to Lead detail and Deal detail pages
+
+### Tests
+- [ ] Write `server/features.p1.sms.test.ts` — smsTemplateRenderer, executor, consent gate
+
+---
+
+## Roadmap Priority 2 — AI Deal Scoring & Decision Explainability
+
+### Schema & DB
+- [ ] Add `aiDecisionLog` table: dealId, tenantId, modelUsed, score, riskRating, topFactors (JSON), confidenceScore, humanOverride, createdAt
+- [ ] Run `pnpm drizzle-kit generate` and apply migration SQL
+
+### Backend
+- [ ] Create `server/services/dealScoringService.ts` — wraps risk assessment engine
+- [ ] Add `scoreDeal`, `getDealAiScoreHistory`, `overrideDealAiScore` procedures to `server/routers/ai.ts`
+
+### Frontend
+- [ ] Add AI Score badge to DealDetail header (green/amber/red)
+- [ ] Add "AI Score" expandable panel on DealDetail (top 5 factors + recommendation)
+- [ ] Add "AI Decision Audit" tab on DealDetail
+- [ ] Add AI score dot to Kanban pipeline cards
+
+### Tests
+- [ ] Write `server/features.p2.ai-scoring.test.ts`
+
+---
+
+## Roadmap Priority 3a — Loan Tape Export
+
+### Backend
+- [ ] Create `server/services/loanTapeService.ts` — MISMO-aligned export
+- [ ] Add `generateLoanTape` procedure to `server/routers/reports.ts`
+
+### Frontend
+- [ ] Add "Download Loan Tape" button to Reports page with as-of date picker
+
+### Tests
+- [ ] Write `server/features.p3a.loan-tape.test.ts`
+
+---
+
+## Roadmap Priority 3b — Note Sale Workflow
+
+### Schema & DB
+- [ ] Add `noteSales` table (id, tenantId, loanId, buyerName, buyerEmail, saleDate, originalBalance, salePrice, discountRate, servicingRetained, transferLetterUrl, status, createdAt, updatedAt)
+- [ ] Add `servicingStatus` enum field to `loans` table
+- [ ] Run `pnpm drizzle-kit generate` and apply migration SQL
+
+### Backend
+- [ ] Create `server/services/noteSaleService.ts` — CRUD helpers
+- [ ] Add `noteSales` tRPC router: create, list, get, updateStatus, generateTermSheet, generateTransferLetter
+
+### Frontend
+- [ ] Add "Note Sale" wizard button to LoanDetail page (3-step)
+- [ ] Add "Note Sales" section to Reports page with pipeline view
+
+### Tests
+- [ ] Write `server/features.p3b.note-sale.test.ts`
+
+---
+
+## Roadmap Priority 4 — Geographic Portfolio Heat Map
+
+### Backend
+- [ ] Create `server/services/portfolioGeoService.ts` — groups loans by state
+- [ ] Add `getPortfolioGeographicSummary` and `getConcentrationRiskAlerts` procedures to `server/routers/reports.ts`
+
+### Frontend
+- [ ] Add "Geographic Concentration" tab to Reports page with choropleth map
+- [ ] Add concentration risk alert panel below map
+- [ ] Add county-level drill-down on state click
+
+### Tests
+- [ ] Write `server/features.p4.geo-heatmap.test.ts`
+
+---
+
+## Roadmap Priority 5 — Agentic Collections Agent
+
+### Schema & DB
+- [ ] Add `collectionsAgentConfig` table (tenantId, isEnabled, playbookSteps JSON, maxAttempts, preExecutionWindowHours)
+- [ ] Add `agentWorkflowStepLog` table (id, tenantId, loanId, agentType, stepType, channel, message, scheduledAt, executedAt, cancelledAt, status, error, createdAt)
+- [ ] Run `pnpm drizzle-kit generate` and apply migration SQL
+
+### Backend
+- [ ] Create `server/services/collectionsAgentService.ts` — core agent logic
+- [ ] Create `server/collections-agent-cron.ts` — nightly cron
+- [ ] Wire cron into `server/_core/index.ts`
+- [ ] Add `collectionsAgent` tRPC router: getConfig, upsertConfig, getActivityFeed, cancelPendingAction
+
+### Frontend
+- [ ] Add "Collections Agent" toggle + playbook editor to Collections settings tab
+- [ ] Add "Agent Activity" feed panel to Collections page
+- [ ] Add "Cancel" button on pending agent actions within pre-execution window
+
+### Tests
+- [ ] Write `server/features.p5.collections-agent.test.ts`

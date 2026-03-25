@@ -46,7 +46,8 @@ export const automationRouter = router({
       description: z.string().optional(),
       trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal", "webhook_call", "conditional_branch"]),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal", "webhook_call", "conditional_branch", "send_sms"]),
+      smsTemplate: z.string().optional(),
       // Sprint 443: config is optional in the Zod schema — stores webhook URL or branch conditions
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().default(true),
@@ -64,6 +65,7 @@ export const automationRouter = router({
         trigger: input.trigger,
         triggerConfig: input.triggerConfig ?? null,
         action: input.action,
+        smsTemplate: input.smsTemplate ?? null,
         actionConfig: input.actionConfig ?? null,
         isActive: input.isActive,
         createdBy: ctx.user.id,
@@ -79,7 +81,8 @@ export const automationRouter = router({
       description: z.string().optional(),
       trigger: z.enum(["loan_overdue", "loan_maturity_alert", "deal_stage_change", "capital_call_due", "payment_due"]).optional(),
       triggerConfig: z.record(z.string(), z.any()).optional(),
-      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal"]).optional(),
+      action: z.enum(["notify_owner", "assess_late_fee", "send_borrower_alert", "send_borrower_reminder", "send_borrower_portal_invite", "create_loan_from_deal", "send_sms"]).optional(),
+      smsTemplate: z.string().optional(),
       actionConfig: z.record(z.string(), z.any()).optional(),
       isActive: z.boolean().optional(),
     }))

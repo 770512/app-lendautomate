@@ -28,6 +28,7 @@ const ACTION_LABELS: Record<string, string> = {
   assess_late_fee: "Assess Late Fee",
   send_borrower_alert: "Log Borrower Alert",
   send_borrower_reminder: "Send Borrower Reminder",
+  send_sms: "Send SMS to Borrower",
 };
 
 const TRIGGER_COLORS: Record<string, string> = {
@@ -43,6 +44,7 @@ const ACTION_COLORS: Record<string, string> = {
   assess_late_fee: "bg-orange-500/10 text-orange-600 border-orange-500/20",
   send_borrower_alert: "bg-teal-500/10 text-teal-600 border-teal-500/20",
   send_borrower_reminder: "bg-cyan-500/10 text-cyan-600 border-cyan-500/20",
+  send_sms: "bg-violet-500/10 text-violet-600 border-violet-500/20",
 };
 
 const DEAL_STAGES = [
@@ -56,6 +58,7 @@ type RuleForm = {
   trigger: string;
   triggerConfig: Record<string, any>;
   action: string;
+  smsTemplate: string;
   actionConfig: Record<string, any>;
   isActive: boolean;
 };
@@ -66,6 +69,7 @@ const defaultForm = (): RuleForm => ({
   trigger: "loan_overdue",
   triggerConfig: {},
   action: "notify_owner",
+  smsTemplate: "",
   actionConfig: {},
   isActive: true,
 });
@@ -122,6 +126,7 @@ export default function Automation() {
       trigger: form.trigger as any,
       triggerConfig: Object.keys(form.triggerConfig).length ? form.triggerConfig : undefined,
       action: form.action as any,
+      smsTemplate: form.action === "send_sms" && form.smsTemplate.trim() ? form.smsTemplate.trim() : undefined,
       actionConfig: Object.keys(form.actionConfig).length ? form.actionConfig : undefined,
       isActive: form.isActive,
     });
@@ -339,6 +344,18 @@ export default function Automation() {
                 <Input type="number" min={1} placeholder="50"
                   value={form.actionConfig.feeAmount ?? ""}
                   onChange={e => setForm(f => ({ ...f, actionConfig: { feeAmount: Number(e.target.value) } }))} />
+              </div>
+            )}
+            {form.action === "send_sms" && (
+              <div className="space-y-1.5">
+                <Label>SMS Template <span className="text-destructive">*</span></Label>
+                <Textarea
+                  rows={3}
+                  placeholder="Hi {{borrower_name}}, your payment on loan {{loan_number}} is due. Reply STOP to opt out."
+                  value={form.smsTemplate}
+                  onChange={e => setForm(f => ({ ...f, smsTemplate: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">Merge tags: <code className="bg-muted px-1 rounded">&#123;&#123;borrower_name&#125;&#125;</code> <code className="bg-muted px-1 rounded">&#123;&#123;loan_number&#125;&#125;</code> <code className="bg-muted px-1 rounded">&#123;&#123;amount_due&#125;&#125;</code> <code className="bg-muted px-1 rounded">&#123;&#123;due_date&#125;&#125;</code> <code className="bg-muted px-1 rounded">&#123;&#123;company_name&#125;&#125;</code>. A TCPA opt-out footer is appended automatically.</p>
               </div>
             )}
 

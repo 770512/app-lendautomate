@@ -496,6 +496,7 @@ export const leads = mysqlTable("leads", {
   lastContactedAt: timestamp("lastContactedAt"),
   followUpAt: timestamp("followUpAt"),
   convertedAt: timestamp("convertedAt"),
+  smsConsentAt: timestamp("smsConsentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   deletedAt: timestamp("deletedAt"),
@@ -647,6 +648,7 @@ export const deals = mysqlTable("deals", {
   eligibilityFailures: json("eligibilityFailures").$type<Array<{ field: string; rule: string; value: string; limit: string }>>(),
   // Compliance
   compliancePack: varchar("compliancePack", { length: 50 }),
+  smsConsentAt: timestamp("smsConsentAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -1349,7 +1351,9 @@ export const automationRules = mysqlTable("automation_rules", {
     "send_borrower_reminder", // insert a borrower portal notification for upcoming payment
     "send_borrower_portal_invite", // auto-send a borrower portal invite link when deal reaches a stage
     "create_loan_from_deal",  // auto-create a loan record when deal reaches funded stage
+    "send_sms",               // send SMS to borrower via Twilio (requires TCPA consent)
   ]).notNull(),
+  smsTemplate: text("smsTemplate"),
   actionConfig: json("actionConfig"), // e.g. { feeAmount: 50, feeType: "late_fee" }
   isActive: boolean("isActive").default(true).notNull(),
   createdBy: int("createdBy").references(() => users.id),

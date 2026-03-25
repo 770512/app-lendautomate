@@ -11,6 +11,9 @@ import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCal
 import * as crypto from "crypto";
 import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
+import { sendSms } from "./_core/sms";
+import { getIntegrationValue } from "./routers/integrations";
+import { renderSmsTemplate, ensureTcpaFooter } from "./services/smsTemplateRenderer";
 
 // ── Execution logger ──────────────────────────────────────────────────────────
 async function logExecution(
@@ -80,6 +83,23 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
           } else if (rule.action === "send_borrower_alert") {
             await logExecution(db, rule.id, tenantId, "loan", item.loanId, "success", `Borrower alert logged for overdue item #${item.id}`);
             executed++;
+          } else if (rule.action === "send_sms") {
+            const loanRows = await db.select({ borrowerPhone: loans.borrowerPhone, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber }).from(loans).where(eq(loans.id, item.loanId)).limit(1);
+            const loanData = loanRows[0];
+            if (loanData?.borrowerPhone) {
+              const tenantRows = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+              const [aSid, aTok, aFrom] = await Promise.all([getIntegrationValue(tenantId, "twilio", "account_sid"), getIntegrationValue(tenantId, "twilio", "auth_token"), getIntegrationValue(tenantId, "twilio", "from_number")]);
+              if (aSid && aTok && aFrom && rule.smsTemplate) {
+                const body = ensureTcpaFooter(renderSmsTemplate(rule.smsTemplate, { borrowerName: `${loanData.borrowerFirstName ?? ""} ${loanData.borrowerLastName ?? ""}`.trim(), loanNumber: loanData.loanNumber ?? undefined, companyName: tenantRows[0]?.name ?? undefined }));
+                const result = await sendSms({ to: loanData.borrowerPhone, body, credentials: { accountSid: aSid, authToken: aTok, fromNumber: aFrom } });
+                await logExecution(db, rule.id, tenantId, "loan", item.loanId, result.success ? "success" : "failed", result.success ? `SMS sent (SID: ${result.sid})` : `SMS failed: ${result.error}`);
+                if (result.success) executed++;
+              } else {
+                await logExecution(db, rule.id, tenantId, "loan", item.loanId, "failed", "SMS skipped: Twilio not configured or template missing");
+              }
+            } else {
+              await logExecution(db, rule.id, tenantId, "loan", item.loanId, "failed", `SMS skipped: no phone on loan #${item.loanId}`);
+            }
           }
         }
       }
@@ -119,6 +139,23 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
             } as any);
             await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Borrower reminder created for schedule item #${payment.id}`);
             executed++;
+          } else if (rule.action === "send_sms") {
+            const loanRows = await db.select({ borrowerPhone: loans.borrowerPhone, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber, maturityDate: loans.maturityDate }).from(loans).where(eq(loans.id, payment.loanId)).limit(1);
+            const loanData = loanRows[0];
+            if (loanData?.borrowerPhone) {
+              const tenantRows = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+              const [aSid, aTok, aFrom] = await Promise.all([getIntegrationValue(tenantId, "twilio", "account_sid"), getIntegrationValue(tenantId, "twilio", "auth_token"), getIntegrationValue(tenantId, "twilio", "from_number")]);
+              if (aSid && aTok && aFrom && rule.smsTemplate) {
+                const body = ensureTcpaFooter(renderSmsTemplate(rule.smsTemplate, { borrowerName: `${loanData.borrowerFirstName ?? ""} ${loanData.borrowerLastName ?? ""}`.trim(), loanNumber: loanData.loanNumber ?? undefined, amountDue: payment.amount ? Number(payment.amount) : undefined, dueDate: payment.dueDate ? new Date(payment.dueDate) : undefined, companyName: tenantRows[0]?.name ?? undefined }));
+                const result = await sendSms({ to: loanData.borrowerPhone, body, credentials: { accountSid: aSid, authToken: aTok, fromNumber: aFrom } });
+                await logExecution(db, rule.id, tenantId, "loan", payment.loanId, result.success ? "success" : "failed", result.success ? `SMS sent (SID: ${result.sid})` : `SMS failed: ${result.error}`);
+                if (result.success) executed++;
+              } else {
+                await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "failed", "SMS skipped: Twilio not configured or template missing");
+              }
+            } else {
+              await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "failed", `SMS skipped: no phone on loan #${payment.loanId}`);
+            }
           }
         }
       }

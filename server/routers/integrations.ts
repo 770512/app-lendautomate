@@ -930,4 +930,94 @@ export const integrationsRouter = router({
         );
       return { success: true };
     }),
+
+  // ── Priority 1: Twilio SMS Configuration ─────────────────────────────────
+
+  /** Get Twilio SMS configuration for the tenant (masked for security) */
+  getTwilioConfig: protectedProcedure
+    .query(async ({ ctx }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const rows = await db
+        .select()
+        .from(integrationSettings)
+        .where(and(eq(integrationSettings.tenantId, tenantId), eq(integrationSettings.integrationKey, "twilio")))
+        .limit(1);
+      if (!rows.length || !rows[0].encryptedValue) return { configured: false, isEnabled: false, accountSid: null, fromNumber: null, hasAuthToken: false };
+      try {
+        const vals = JSON.parse(decryptValue(rows[0].encryptedValue)) as Record<string, string>;
+        return {
+          configured: true,
+          isEnabled: rows[0].isEnabled ?? false,
+          accountSid: vals.accountSid ? `${vals.accountSid.slice(0, 6)}...` : null,
+          fromNumber: vals.fromNumber ?? null,
+          hasAuthToken: !!vals.authToken,
+        };
+      } catch {
+        return { configured: false, isEnabled: false, accountSid: null, fromNumber: null, hasAuthToken: false };
+      }
+    }),
+
+  /** Save or update Twilio SMS credentials */
+  upsertTwilioConfig: protectedProcedure
+    .input(z.object({
+      accountSid: z.string().min(1, "Account SID is required"),
+      authToken: z.string().min(1, "Auth Token is required"),
+      fromNumber: z.string().min(1, "From number is required"),
+      isEnabled: z.boolean().default(true),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const encrypted = encryptValue(JSON.stringify({
+        accountSid: input.accountSid,
+        authToken: input.authToken,
+        fromNumber: input.fromNumber,
+      }));
+      const existing = await db
+        .select({ id: integrationSettings.id })
+        .from(integrationSettings)
+        .where(and(eq(integrationSettings.tenantId, tenantId), eq(integrationSettings.integrationKey, "twilio")))
+        .limit(1);
+      if (existing.length) {
+        await db
+          .update(integrationSettings)
+          .set({ encryptedValue: encrypted, isEnabled: input.isEnabled, updatedAt: new Date() })
+          .where(eq(integrationSettings.id, existing[0].id));
+      } else {
+        await db.insert(integrationSettings).values({
+          tenantId,
+          integrationKey: "twilio",
+          encryptedValue: encrypted,
+          isEnabled: input.isEnabled,
+        });
+      }
+      return { success: true };
+    }),
+
+  /** Send a test SMS to verify Twilio credentials are working */
+  testSms: protectedProcedure
+    .input(z.object({ toNumber: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const { sendSms } = await import("../_core/sms");
+      const accountSid = await getIntegrationValue(tenantId, "twilio", "account_sid");
+      const authToken = await getIntegrationValue(tenantId, "twilio", "auth_token");
+      const fromNumber = await getIntegrationValue(tenantId, "twilio", "from_number");
+      if (!accountSid || !authToken || !fromNumber) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Twilio credentials not configured. Please save your Twilio settings first." });
+      }
+      const result = await sendSms({
+        to: input.toNumber,
+        body: "LendAutomate test message — your Twilio integration is working! Reply STOP to opt out.",
+        credentials: { accountSid, authToken, fromNumber },
+      });
+      if (!result.success) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error ?? "SMS send failed" });
+      return { success: true, sid: result.sid };
+    }),
 });
