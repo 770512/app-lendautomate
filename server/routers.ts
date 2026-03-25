@@ -1529,6 +1529,28 @@ export const appRouter = router({
         const allLoans = await db.select().from(loans).where(eq(loans.tenantId, tenantId));
         return buildLoanTapeSummary(allLoans);
       }),
+
+    // Priority 4 — Geographic Portfolio Heat Map
+    getPortfolioGeoSummary: protectedProcedure
+      .query(async ({ ctx }) => {
+        const tenantId = ctx.user.tenantId;
+        if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN' });
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+        const { buildPortfolioGeoSummary } = await import('./services/portfolioGeoService');
+        const allLoans = await db
+          .select({
+            propertyState: loans.propertyState,
+            currentPrincipal: loans.currentPrincipal,
+            ltv: loans.ltv,
+            interestRate: loans.interestRate,
+            daysDelinquent: loans.daysDelinquent,
+            status: loans.status,
+          })
+          .from(loans)
+          .where(eq(loans.tenantId, tenantId));
+        return buildPortfolioGeoSummary(allLoans);
+      }),
   }),
   onboarding: router({
     getChecklistStatus: protectedProcedure.query(async ({ ctx }) => {

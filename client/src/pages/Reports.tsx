@@ -1009,6 +1009,10 @@ export default function Reports() {
             <Download className="w-3.5 h-3.5" />
             Loan Tape
           </TabsTrigger>
+          <TabsTrigger value="geo_map" className="gap-1.5">
+            <MapPin className="w-3.5 h-3.5" />
+            Geographic Map
+          </TabsTrigger>
         </TabsList>
 
         {/* ── Period Comparison Tab ─────────────────────────────────────────── */}
@@ -2166,8 +2170,12 @@ export default function Reports() {
         <TabsContent value="loan_tape" className="space-y-6 mt-4">
           <LoanTapeExportTab />
         </TabsContent>
+        {/* ── Geographic Portfolio Heat Map Tab ──────────────────────────────────────────────────────────────────── */}
+        <TabsContent value="geo_map" className="space-y-6 mt-4">
+          <GeoMapTab />
+        </TabsContent>
       </Tabs>
-      {/* ── Create Schedule Dialogg ─────────────────────────────────────────── */}
+      {/* ── Create Schedule Dialog ─────────────────────────────────────────── */}
       <Dialog open={showScheduleDialog} onOpenChange={setShowScheduleDialog}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -2269,8 +2277,7 @@ export default function Reports() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* ── Edit Schedule Dialog ──────────────────────────────────────────────────────────── */}
+      {/* ── Edit Schedule Dialog ─────────────────────────────────────────── */}
       <Dialog open={editScheduleId !== null} onOpenChange={(open) => { if (!open) setEditScheduleId(null); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -2592,6 +2599,337 @@ function LoanTapeExportTab() {
           </CardContent>
         </Card>
       )}
+    </div>
+  );
+}
+
+// ── Geographic Portfolio Heat Map Tab ────────────────────────────────────────
+// State abbreviation → full name map for tooltip labels
+const STATE_NAMES: Record<string, string> = {
+  AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",
+  CO:"Colorado",CT:"Connecticut",DE:"Delaware",FL:"Florida",GA:"Georgia",
+  HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",
+  KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
+  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",
+  MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
+  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",
+  OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",
+  SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",
+  VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",
+  DC:"Washington D.C.",
+};
+
+// Risk tier colours (Tailwind-compatible hex values)
+const RISK_COLORS: Record<string, string> = {
+  low: "#22c55e",
+  medium: "#f59e0b",
+  high: "#f97316",
+  critical: "#ef4444",
+};
+
+function GeoMapTab() {
+  const { data, isLoading, error } = trpc.loans.getPortfolioGeoSummary.useQuery(undefined, {
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const [metric, setMetric] = useState<"upb" | "count" | "ltv" | "dpd">("upb");
+  const [selectedState, setSelectedState] = useState<string | null>(null);
+
+  const states = data?.states ?? [];
+  const alerts = data?.concentrationAlerts ?? [];
+
+  // Derive max value for the chosen metric (for colour scaling)
+  const maxValue = useMemo(() => {
+    if (!states.length) return 1;
+    if (metric === "upb") return Math.max(...states.map(s => s.totalUpb), 1);
+    if (metric === "count") return Math.max(...states.map(s => s.loanCount), 1);
+    if (metric === "ltv") return Math.max(...states.map(s => s.avgLtv), 1);
+    return Math.max(...states.map(s => s.avgDpd), 1);
+  }, [states, metric]);
+
+  // Build a lookup map keyed by state abbreviation
+  const stateMap = useMemo(() => {
+    const m: Record<string, typeof states[0]> = {};
+    for (const s of states) m[s.state] = s;
+    return m;
+  }, [states]);
+
+  const selectedData = selectedState ? stateMap[selectedState] : null;
+
+  function metricValue(s: typeof states[0]) {
+    if (metric === "upb") return s.totalUpb;
+    if (metric === "count") return s.loanCount;
+    if (metric === "ltv") return s.avgLtv;
+    return s.avgDpd;
+  }
+
+  function metricLabel(v: number) {
+    if (metric === "upb") return fmt(v);
+    if (metric === "count") return `${v} loans`;
+    if (metric === "ltv") return `${v.toFixed(1)}% LTV`;
+    return `${v.toFixed(0)} DPD`;
+  }
+
+  // Intensity colour: interpolate from light indigo → deep indigo based on ratio
+  function intensityColor(s: typeof states[0]) {
+    const ratio = maxValue > 0 ? metricValue(s) / maxValue : 0;
+    // Use risk tier colour blended with intensity
+    const base = RISK_COLORS[s.riskTier];
+    // Return the base risk colour at varying opacity
+    return { color: base, opacity: 0.2 + ratio * 0.75 };
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-64 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <p className="text-red-500 text-sm">Failed to load geographic data: {error.message}</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header KPIs */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <KpiCard
+          label="Total Portfolio UPB"
+          value={fmt(data?.totalUpb ?? 0)}
+          icon={<DollarSign className="w-4 h-4" />}
+          color="text-indigo-500"
+        />
+        <KpiCard
+          label="Total Loans"
+          value={num(data?.totalLoanCount ?? 0)}
+          icon={<BarChart2 className="w-4 h-4" />}
+          color="text-blue-500"
+        />
+        <KpiCard
+          label="States Represented"
+          value={String(states.length)}
+          icon={<MapPin className="w-4 h-4" />}
+          color="text-emerald-500"
+        />
+        <KpiCard
+          label="Concentration Alerts"
+          value={String(alerts.length)}
+          icon={<AlertTriangle className="w-4 h-4" />}
+          color={alerts.length > 0 ? "text-amber-500" : "text-muted-foreground"}
+          trend={alerts.length > 0 ? "down" : "neutral"}
+        />
+      </div>
+
+      {/* Concentration Alerts */}
+      {alerts.length > 0 && (
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" />
+              Geographic Concentration Alerts
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <div className="space-y-2">
+              {alerts.map(alert => (
+                <div key={alert.state} className={`flex items-start gap-3 rounded-lg px-3 py-2 ${alert.severity === "critical" ? "bg-red-500/10 border border-red-500/20" : "bg-amber-500/10 border border-amber-500/20"}`}>
+                  <Badge variant="outline" className={`shrink-0 text-xs ${alert.severity === "critical" ? "border-red-500 text-red-500" : "border-amber-500 text-amber-500"}`}>
+                    {alert.severity.toUpperCase()}
+                  </Badge>
+                  <p className="text-xs text-muted-foreground">{alert.message}</p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Metric selector + Table/Chart */}
+      <Card>
+        <CardHeader className="pb-3 pt-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-indigo-500" />
+              State-Level Portfolio Distribution
+            </CardTitle>
+            <div className="flex items-center gap-2">
+              <Label className="text-xs text-muted-foreground">Metric:</Label>
+              <Select value={metric} onValueChange={(v) => setMetric(v as typeof metric)}>
+                <SelectTrigger className="h-7 text-xs w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="upb">Total UPB</SelectItem>
+                  <SelectItem value="count">Loan Count</SelectItem>
+                  <SelectItem value="ltv">Avg LTV</SelectItem>
+                  <SelectItem value="dpd">Avg DPD</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pb-4">
+          {states.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+              <MapPin className="w-10 h-10 mb-3 opacity-30" />
+              <p className="text-sm">No geographic data available.</p>
+              <p className="text-xs mt-1">Ensure loans have a Property State set.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Bar chart */}
+              <div className="lg:col-span-2">
+                <p className="text-xs text-muted-foreground mb-2">Top 15 States by {metric === "upb" ? "UPB" : metric === "count" ? "Loan Count" : metric === "ltv" ? "Avg LTV" : "Avg DPD"}</p>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart
+                    data={states.slice(0, 15).map(s => ({
+                      state: s.state,
+                      value: metricValue(s),
+                      riskTier: s.riskTier,
+                    }))}
+                    margin={{ top: 4, right: 8, left: 8, bottom: 4 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis dataKey="state" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => metric === "upb" ? fmt(v) : metric === "count" ? String(v) : `${v.toFixed(0)}${metric === "ltv" || metric === "dpd" ? "" : ""}`} />
+                    <Tooltip
+                      formatter={(v: number) => [metricLabel(v), metric === "upb" ? "Total UPB" : metric === "count" ? "Loan Count" : metric === "ltv" ? "Avg LTV" : "Avg DPD"]}
+                      labelFormatter={(label) => STATE_NAMES[label] ?? label}
+                      contentStyle={{ background: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }}
+                    />
+                    <Bar dataKey="value" radius={[3, 3, 0, 0]}>
+                      {states.slice(0, 15).map((s, i) => {
+                        const { color, opacity } = intensityColor(s);
+                        return <Cell key={i} fill={color} fillOpacity={opacity} />;
+                      })}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              {/* State detail panel */}
+              <div>
+                <p className="text-xs text-muted-foreground mb-2">Click a state row for details</p>
+                <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
+                  {states.map(s => {
+                    const { color, opacity } = intensityColor(s);
+                    return (
+                      <button
+                        key={s.state}
+                        onClick={() => setSelectedState(prev => prev === s.state ? null : s.state)}
+                        className={`w-full text-left rounded-lg px-3 py-2 border transition-colors text-xs ${selectedState === s.state ? "border-indigo-500 bg-indigo-500/10" : "border-border hover:bg-muted/50"}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium">{s.state}</span>
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0"
+                            style={{ borderColor: color, color }}
+                          >
+                            {s.riskTier}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center justify-between mt-0.5 text-muted-foreground">
+                          <span>{s.loanCount} loan{s.loanCount !== 1 ? "s" : ""}</span>
+                          <span>{fmt(s.totalUpb)}</span>
+                        </div>
+                        <div className="mt-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${s.concentrationPct}%`, background: color, opacity }}
+                          />
+                        </div>
+                        <span className="text-[10px] text-muted-foreground">{s.concentrationPct.toFixed(1)}% of portfolio</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Selected state detail card */}
+      {selectedData && (
+        <Card className="border-indigo-500/30">
+          <CardHeader className="pb-2 pt-4">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-indigo-500" />
+              {STATE_NAMES[selectedData.state] ?? selectedData.state} — Detailed Metrics
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pb-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Loan Count</p>
+                <p className="text-xl font-bold text-indigo-500 mt-1">{num(selectedData.loanCount)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Total UPB</p>
+                <p className="text-xl font-bold text-blue-500 mt-1">{fmt(selectedData.totalUpb)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Avg LTV</p>
+                <p className="text-xl font-bold text-amber-500 mt-1">{pct(selectedData.avgLtv)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Avg Interest Rate</p>
+                <p className="text-xl font-bold text-emerald-500 mt-1">{pct(selectedData.avgInterestRate)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Avg DPD</p>
+                <p className="text-xl font-bold text-orange-500 mt-1">{selectedData.avgDpd.toFixed(0)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Delinquent Loans</p>
+                <p className="text-xl font-bold text-red-500 mt-1">{num(selectedData.delinquentCount)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Portfolio Concentration</p>
+                <p className="text-xl font-bold text-purple-500 mt-1">{pct(selectedData.concentrationPct)}</p>
+              </div>
+              <div className="rounded-lg bg-muted/40 border border-border p-3">
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Risk Tier</p>
+                <p className="text-xl font-bold mt-1" style={{ color: RISK_COLORS[selectedData.riskTier] }}>
+                  {selectedData.riskTier.charAt(0).toUpperCase() + selectedData.riskTier.slice(1)}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Risk tier legend */}
+      <Card>
+        <CardContent className="pt-4 pb-3">
+          <p className="text-xs font-medium text-muted-foreground mb-3">Risk Tier Legend</p>
+          <div className="flex flex-wrap gap-4">
+            {(["low", "medium", "high", "critical"] as const).map(tier => (
+              <div key={tier} className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-full" style={{ background: RISK_COLORS[tier] }} />
+                <span className="text-xs capitalize">{tier}</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {tier === "low" ? "(DPD<10, Delinq<5%)" :
+                   tier === "medium" ? "(DPD 10-29, Delinq 5-14%)" :
+                   tier === "high" ? "(DPD 30-89, Delinq 15-29%)" :
+                   "(DPD≥90 or Delinq≥30%)"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
