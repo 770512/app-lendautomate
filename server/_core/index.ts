@@ -38,6 +38,7 @@ import { startCollectionsEngineCron } from "../collections-engine-cron";
 import { startEscalationWeeklyReportCron } from "../escalation-weekly-report-cron";
 import { startSlaEscalationCron } from "../sla-escalation-cron";
 import { startCapitalCallDeadlineReminderCron } from "../capital-call-deadline-reminder-cron";
+import { startCollectionsAgentCron } from "../collections-agent-cron-starter";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -178,6 +179,7 @@ startCollectionsEngineCron();
 startEscalationWeeklyReportCron();
 startSlaEscalationCron();
 startCapitalCallDeadlineReminderCron();
+startCollectionsAgentCron();
 
 // Export server for testing
 export { startServer };

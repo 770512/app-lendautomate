@@ -1391,6 +1391,7 @@ import { posRouter } from "./routers/pos";
 import { tranchesRouter } from "./routers/tranches";
 // Priority 3b: Note Sale Workflow
 import { noteSalesRouter } from "./routers/noteSales";
+import { collectionsAgentRouter } from "./routers/collectionsAgent";
 // ─────────────────────────────────────────────
 export const appRouter = router({
   auth: authRouter,
@@ -1907,6 +1908,7 @@ export const appRouter = router({
     }),
   }),
   noteSales: noteSalesRouter,
+  collectionsAgent: collectionsAgentRouter,
 });
 
 export type AppRouter = typeof appRouter;

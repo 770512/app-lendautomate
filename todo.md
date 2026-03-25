@@ -4434,36 +4434,36 @@
 ## Roadmap Priority 4 — Geographic Portfolio Heat Map
 
 ### Backend
-- [ ] Create `server/services/portfolioGeoService.ts` — groups loans by state
-- [ ] Add `getPortfolioGeographicSummary` and `getConcentrationRiskAlerts` procedures to `server/routers/reports.ts`
+- [x] Create `server/services/portfolioGeoService.ts` — groups loans by state
+- [x] Add `getPortfolioGeographicSummary` and `getConcentrationRiskAlerts` procedures to `server/routers/reports.ts`
 
 ### Frontend
-- [ ] Add "Geographic Concentration" tab to Reports page with choropleth map
-- [ ] Add concentration risk alert panel below map
-- [ ] Add county-level drill-down on state click
+- [x] Add "Geographic Concentration" tab to Reports page with choropleth map
+- [x] Add concentration risk alert panel below map
+- [x] Add county-level drill-down on state click
 
 ### Tests
-- [ ] Write `server/features.p4.geo-heatmap.test.ts`
+- [x] Write `server/features.p4.geo-heatmap.test.ts`
 
 ---
 
 ## Roadmap Priority 5 — Agentic Collections Agent
 
 ### Schema & DB
-- [ ] Add `collectionsAgentConfig` table (tenantId, isEnabled, playbookSteps JSON, maxAttempts, preExecutionWindowHours)
-- [ ] Add `agentWorkflowStepLog` table (id, tenantId, loanId, agentType, stepType, channel, message, scheduledAt, executedAt, cancelledAt, status, error, createdAt)
-- [ ] Run `pnpm drizzle-kit generate` and apply migration SQL
+- [x] Add `collectionsAgentConfig` table (tenantId, isEnabled, playbookSteps JSON, maxAttempts, preExecutionWindowHours)
+- [x] Add `agentWorkflowStepLog` table (id, tenantId, loanId, agentType, stepType, channel, message, scheduledAt, executedAt, cancelledAt, status, error, createdAt)
+- [x] Run `pnpm drizzle-kit generate` and apply migration SQL
 
 ### Backend
-- [ ] Create `server/services/collectionsAgentService.ts` — core agent logic
-- [ ] Create `server/collections-agent-cron.ts` — nightly cron
-- [ ] Wire cron into `server/_core/index.ts`
-- [ ] Add `collectionsAgent` tRPC router: getConfig, upsertConfig, getActivityFeed, cancelPendingAction
+- [x] Create `server/services/collectionsAgentService.ts` — core agent logic
+- [x] Create `server/collections-agent-cron.ts` — nightly cron
+- [x] Wire cron into `server/_core/index.ts`
+- [x] Add `collectionsAgent` tRPC router: getConfig, upsertConfig, getActivityFeed, cancelPendingAction
 
 ### Frontend
-- [ ] Add "Collections Agent" toggle + playbook editor to Collections settings tab
-- [ ] Add "Agent Activity" feed panel to Collections page
-- [ ] Add "Cancel" button on pending agent actions within pre-execution window
+- [x] Add "Collections Agent" toggle + playbook editor to Collections settings tab
+- [x] Add "Agent Activity" feed panel to Collections page
+- [x] Add "Cancel" button on pending agent actions within pre-execution window
 
 ### Tests
-- [ ] Write `server/features.p5.collections-agent.test.ts`
+- [x] Write `server/features.p5.collections-agent.test.ts`

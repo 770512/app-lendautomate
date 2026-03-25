@@ -5650,3 +5650,67 @@ export const noteSaleLoans = mysqlTable("note_sale_loans", {
 ]);
 export type NoteSaleLoan = typeof noteSaleLoans.$inferSelect;
 export type InsertNoteSaleLoan = typeof noteSaleLoans.$inferInsert;
+
+// ── Priority 5: Agentic Collections Agent ─────────────────────────────────────
+/**
+ * collections_agent_playbooks
+ * Defines the rule set for the agentic collections engine.
+ * Each playbook is a tenant-scoped ordered list of steps that the nightly
+ * cron evaluates for every open collection case.
+ */
+export const collectionsAgentPlaybooks = mysqlTable("collections_agent_playbooks", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  name: varchar("name", { length: 120 }).notNull(),
+  description: text("description"),
+  isActive: boolean("isActive").default(true).notNull(),
+  steps: json("steps").notNull().$type<Array<{
+    stepIndex: number;
+    triggerDpd: number;
+    action: "send_sms" | "send_email" | "change_status" | "escalate" | "create_ptp_reminder" | "flag_legal";
+    smsTemplate?: string;
+    emailSubject?: string;
+    emailBody?: string;
+    newStatus?: string;
+    escalateTo?: string;
+    notes?: string;
+  }>>(),
+  createdBy: int("createdBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_cap_tenantId").on(t.tenantId),
+  index("idx_cap_isActive").on(t.isActive),
+]);
+export type CollectionsAgentPlaybook = typeof collectionsAgentPlaybooks.$inferSelect;
+export type InsertCollectionsAgentPlaybook = typeof collectionsAgentPlaybooks.$inferInsert;
+
+/**
+ * collections_agent_log
+ * Immutable audit trail of every action the agentic engine takes.
+ */
+export const collectionsAgentLog = mysqlTable("collections_agent_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  caseId: int("caseId").notNull().references(() => collectionCases.id),
+  loanId: int("loanId").notNull().references(() => loans.id),
+  playbookId: int("playbookId").references(() => collectionsAgentPlaybooks.id),
+  stepIndex: int("stepIndex"),
+  action: varchar("action", { length: 60 }).notNull(),
+  outcome: mysqlEnum("outcome", ["success", "skipped", "failed"]).notNull().default("success"),
+  detail: text("detail"),
+  dpdAtExecution: int("dpdAtExecution"),
+  messageBody: text("messageBody"),
+  escalatedTo: varchar("escalatedTo", { length: 120 }),
+  triggeredBy: mysqlEnum("triggeredBy", ["cron", "manual"]).notNull().default("cron"),
+  executedAt: timestamp("executedAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_cal_tenantId").on(t.tenantId),
+  index("idx_cal_caseId").on(t.caseId),
+  index("idx_cal_loanId").on(t.loanId),
+  index("idx_cal_executedAt").on(t.executedAt),
+  index("idx_cal_action").on(t.action),
+  index("idx_cal_outcome").on(t.outcome),
+]);
+export type CollectionsAgentLogEntry = typeof collectionsAgentLog.$inferSelect;
+export type InsertCollectionsAgentLogEntry = typeof collectionsAgentLog.$inferInsert;

@@ -35,6 +35,7 @@ import { HelpSection } from '@/components/HelpSection';
 import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Users as TeamIcon, Tag, X, Sparkles, History } from 'lucide-react';
+import { CollectionsAgentTab } from './CollectionsAgentTab';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1301,6 +1302,7 @@ export default function Collections() {
           <TabsTrigger value="cases">Cases ({cases.length})</TabsTrigger>
           <TabsTrigger value="work-queue">Work Queue</TabsTrigger>
           <TabsTrigger value="strategies">Strategies</TabsTrigger>
+          <TabsTrigger value="agent">AI Agent</TabsTrigger>
         </TabsList>
 
         {/* Cases Tab */}
@@ -1391,6 +1393,10 @@ export default function Collections() {
         {/* Strategies Tab */}
         <TabsContent value="strategies" className="pt-4">
           <StrategiesPanel />
+        </TabsContent>
+        {/* AI Agent Tab */}
+        <TabsContent value="agent" className="pt-4">
+          <CollectionsAgentTab />
         </TabsContent>
       </Tabs>
 
