@@ -1,9 +1,10 @@
 /**
  * CollectionsAgentTab.tsx — Priority 5: Agentic Collections Agent UI
  *
- * Two sub-tabs:
- *  1. Playbooks — CRUD for automation rule sets
- *  2. Agent Log — paginated, filterable audit trail of agent actions
+ * Three sub-tabs:
+ *  1. Playbooks — CRUD for automation rule sets (with cooldown config)
+ *  2. Agent Log — paginated, filterable audit trail
+ *  3. Run Now — dry-run preview + live execution button
  */
 
 import { useState } from "react";
@@ -33,7 +34,8 @@ import { Switch } from "@/components/ui/switch";
 import {
   Bot, Plus, Trash2, Edit, Play, CheckCircle2, XCircle,
   SkipForward, ListChecks, Clock, ChevronLeft, ChevronRight,
-  Zap,
+  Zap, Eye, Loader2, AlertTriangle, MessageSquare, Mail,
+  ArrowRight, Shield, Timer,
 } from "lucide-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -74,6 +76,15 @@ const ACTION_COLORS: Record<ActionType, string> = {
   escalate: "bg-orange-100 text-orange-800",
   create_ptp_reminder: "bg-purple-100 text-purple-800",
   flag_legal: "bg-red-100 text-red-800",
+};
+
+const ACTION_ICONS: Record<ActionType, React.ReactNode> = {
+  send_sms: <MessageSquare className="w-3.5 h-3.5" />,
+  send_email: <Mail className="w-3.5 h-3.5" />,
+  change_status: <ArrowRight className="w-3.5 h-3.5" />,
+  escalate: <AlertTriangle className="w-3.5 h-3.5" />,
+  create_ptp_reminder: <Clock className="w-3.5 h-3.5" />,
+  flag_legal: <Shield className="w-3.5 h-3.5" />,
 };
 
 const OUTCOME_ICONS: Record<string, React.ReactNode> = {
@@ -223,6 +234,7 @@ function PlaybookFormDialog({
     name: string;
     description?: string | null;
     isActive: boolean;
+    cooldownHours?: number;
     steps: PlaybookStep[];
   };
 }) {
@@ -230,6 +242,7 @@ function PlaybookFormDialog({
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
+  const [cooldownHours, setCooldownHours] = useState(initial?.cooldownHours ?? 24);
   const [steps, setSteps] = useState<PlaybookStep[]>(initial?.steps ?? []);
 
   const { data: defaultSteps } = trpc.collectionsAgent.getDefaultSteps.useQuery();
@@ -271,9 +284,9 @@ function PlaybookFormDialog({
     if (!name.trim()) { toast.error("Playbook name is required"); return; }
     if (steps.length === 0) { toast.error("At least one step is required"); return; }
     if (isEdit && initial?.id) {
-      updateMutation.mutate({ id: initial.id, name, description: description || null, isActive, steps });
+      updateMutation.mutate({ id: initial.id, name, description: description || null, isActive, cooldownHours, steps });
     } else {
-      createMutation.mutate({ name, description: description || undefined, isActive, steps });
+      createMutation.mutate({ name, description: description || undefined, isActive, cooldownHours, steps });
     }
   }
 
@@ -299,6 +312,23 @@ function PlaybookFormDialog({
             <div className="flex items-center gap-2">
               <Switch checked={isActive} onCheckedChange={setIsActive} />
               <Label className="text-sm">Active (runs nightly)</Label>
+            </div>
+            <div>
+              <Label className="text-xs flex items-center gap-1">
+                <Timer className="w-3.5 h-3.5" />
+                Cooldown Window (hours)
+              </Label>
+              <Input
+                type="number"
+                min={1}
+                max={168}
+                value={cooldownHours}
+                onChange={e => setCooldownHours(parseInt(e.target.value) || 24)}
+                className="h-8 text-sm mt-1"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Min hours before re-running the same step for the same case. Default: 24h.
+              </p>
             </div>
           </div>
 
@@ -338,6 +368,239 @@ function PlaybookFormDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ── Run Agent Now Panel ───────────────────────────────────────────────────────
+
+function RunAgentNowPanel() {
+  const [selectedPlaybookId, setSelectedPlaybookId] = useState<number | null>(null);
+  const [dryRunResult, setDryRunResult] = useState<any>(null);
+  const [liveResult, setLiveResult] = useState<any>(null);
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  const { data: playbooks = [] } = trpc.collectionsAgent.listPlaybooks.useQuery();
+  const activePlaybooks = playbooks.filter((p: any) => p.isActive);
+
+  const runMutation = trpc.collectionsAgent.runAgentNow.useMutation({
+    onError: (err) => toast.error(err.message),
+  });
+
+  async function handleDryRun() {
+    if (!selectedPlaybookId) { toast.error("Select a playbook first"); return; }
+    const result = await runMutation.mutateAsync({ playbookId: selectedPlaybookId, dryRun: true });
+    setDryRunResult(result);
+    setLiveResult(null);
+  }
+
+  async function handleLiveRun() {
+    if (!selectedPlaybookId) return;
+    setShowConfirm(false);
+    const result = await runMutation.mutateAsync({ playbookId: selectedPlaybookId, dryRun: false });
+    setLiveResult(result);
+    setDryRunResult(null);
+    if (result.successCount > 0) {
+      toast.success(`Agent executed ${result.successCount} action(s) successfully`);
+    }
+  }
+
+  const previewRows = dryRunResult?.preview ?? [];
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="font-semibold">Run Agent Now</h3>
+        <p className="text-sm text-muted-foreground">
+          Trigger the collections agent manually. Use dry-run to preview actions before executing.
+        </p>
+      </div>
+
+      {/* Playbook selector */}
+      <Card>
+        <CardContent className="pt-4 space-y-4">
+          <div>
+            <Label className="text-sm">Select Playbook</Label>
+            <Select
+              value={selectedPlaybookId ? String(selectedPlaybookId) : ""}
+              onValueChange={val => { setSelectedPlaybookId(Number(val)); setDryRunResult(null); setLiveResult(null); }}
+            >
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder="Choose an active playbook…" />
+              </SelectTrigger>
+              <SelectContent>
+                {activePlaybooks.map((pb: any) => (
+                  <SelectItem key={pb.id} value={String(pb.id)}>
+                    {pb.name}
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      ({(pb.steps as PlaybookStep[])?.length ?? 0} steps · {pb.cooldownHours ?? 24}h cooldown)
+                    </span>
+                  </SelectItem>
+                ))}
+                {activePlaybooks.length === 0 && (
+                  <SelectItem value="__none__" disabled>No active playbooks</SelectItem>
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              className="gap-2"
+              onClick={handleDryRun}
+              disabled={!selectedPlaybookId || runMutation.isPending}
+            >
+              {runMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+              Dry Run Preview
+            </Button>
+            <Button
+              className="gap-2"
+              onClick={() => setShowConfirm(true)}
+              disabled={!selectedPlaybookId || runMutation.isPending}
+            >
+              <Play className="w-4 h-4" />
+              Execute Now
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Dry-run results */}
+      {dryRunResult && (
+        <Card className="border-blue-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2 text-blue-700">
+              <Eye className="w-4 h-4" />
+              Dry Run Preview — {dryRunResult.actionsPlanned} action(s) would be executed
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="border rounded p-2">
+                <div className="text-lg font-bold">{dryRunResult.totalCases}</div>
+                <div className="text-xs text-muted-foreground">Open Cases</div>
+              </div>
+              <div className="border rounded p-2 border-green-200 bg-green-50">
+                <div className="text-lg font-bold text-green-700">{dryRunResult.actionsPlanned}</div>
+                <div className="text-xs text-muted-foreground">Would Execute</div>
+              </div>
+              <div className="border rounded p-2 border-yellow-200 bg-yellow-50">
+                <div className="text-lg font-bold text-yellow-700">{dryRunResult.actionsSkipped}</div>
+                <div className="text-xs text-muted-foreground">On Cooldown / No Step</div>
+              </div>
+            </div>
+
+            {previewRows.length > 0 && (
+              <div className="border rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Case</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead>DPD</TableHead>
+                      <TableHead>Step</TableHead>
+                      <TableHead>Message Preview</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {previewRows.map((row: any, i: number) => (
+                      <TableRow key={i}>
+                        <TableCell className="text-sm font-medium">Case #{row.caseId}</TableCell>
+                        <TableCell>
+                          <span className={`px-2 py-0.5 rounded text-xs font-medium flex items-center gap-1 w-fit ${ACTION_COLORS[row.action as ActionType] ?? "bg-gray-100 text-gray-700"}`}>
+                            {ACTION_ICONS[row.action as ActionType]}
+                            {ACTION_LABELS[row.action as ActionType] ?? row.action}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-sm">{row.dpdAtExecution}</TableCell>
+                        <TableCell className="text-sm">#{row.stepIndex}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground max-w-[220px] truncate">
+                          {row.messageBody ?? row.emailSubject ?? row.newStatus ?? row.escalatedTo ?? "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+
+            {previewRows.length > 0 && (
+              <Button
+                className="w-full gap-2"
+                onClick={() => setShowConfirm(true)}
+                disabled={runMutation.isPending}
+              >
+                <Play className="w-4 h-4" />
+                Execute These {dryRunResult.actionsPlanned} Action(s)
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Live run results */}
+      {liveResult && (
+        <Card className="border-green-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2 text-green-700">
+              <CheckCircle2 className="w-4 h-4" />
+              Execution Complete
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="border rounded p-2 border-green-200 bg-green-50">
+                <div className="text-lg font-bold text-green-700">{liveResult.successCount ?? 0}</div>
+                <div className="text-xs text-muted-foreground">Succeeded</div>
+              </div>
+              <div className="border rounded p-2 border-red-200 bg-red-50">
+                <div className="text-lg font-bold text-red-700">{liveResult.failCount ?? 0}</div>
+                <div className="text-xs text-muted-foreground">Failed</div>
+              </div>
+              <div className="border rounded p-2 border-yellow-200 bg-yellow-50">
+                <div className="text-lg font-bold text-yellow-700">{liveResult.actionsSkipped}</div>
+                <div className="text-xs text-muted-foreground">Skipped</div>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground mt-3 text-center">
+              Check the Activity Log tab for the full audit trail.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Confirm live execution dialog */}
+      <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-orange-500" />
+              Confirm Live Execution
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This will immediately execute the agent against all open collection cases using the selected playbook.
+            SMS messages and emails will be sent to borrowers. This action cannot be undone.
+          </p>
+          {dryRunResult && (
+            <p className="text-sm font-medium">
+              {dryRunResult.actionsPlanned} action(s) will be executed across {dryRunResult.totalCases} case(s).
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowConfirm(false)}>Cancel</Button>
+            <Button
+              onClick={handleLiveRun}
+              disabled={runMutation.isPending}
+              className="bg-orange-600 hover:bg-orange-700"
+            >
+              {runMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Yes, Execute Now
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
@@ -390,7 +653,7 @@ function PlaybooksPanel() {
         </div>
       )}
 
-      {playbooks.map(pb => (
+      {(playbooks as any[]).map(pb => (
         <Card key={pb.id} className="overflow-hidden">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
@@ -401,6 +664,10 @@ function PlaybooksPanel() {
                     <span className="font-semibold truncate">{pb.name}</span>
                     <Badge variant="outline" className={pb.isActive ? "text-green-700 border-green-300" : "text-gray-500"}>
                       {pb.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                    <Badge variant="outline" className="text-xs gap-1">
+                      <Timer className="w-3 h-3" />
+                      {pb.cooldownHours ?? 24}h cooldown
                     </Badge>
                   </div>
                   {pb.description && (
@@ -445,7 +712,8 @@ function PlaybooksPanel() {
                   <div key={i} className="flex items-center gap-1.5 text-xs border rounded px-2 py-1 bg-muted/40">
                     <span className="font-medium text-muted-foreground">DPD {step.triggerDpd}+</span>
                     <span className="text-muted-foreground">→</span>
-                    <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${ACTION_COLORS[step.action]}`}>
+                    <span className={`px-1.5 py-0.5 rounded text-xs font-medium flex items-center gap-1 ${ACTION_COLORS[step.action]}`}>
+                      {ACTION_ICONS[step.action]}
                       {ACTION_LABELS[step.action]}
                     </span>
                   </div>
@@ -470,6 +738,7 @@ function PlaybooksPanel() {
             name: editTarget.name,
             description: editTarget.description,
             isActive: editTarget.isActive,
+            cooldownHours: editTarget.cooldownHours ?? 24,
             steps: (editTarget.steps as PlaybookStep[]) ?? [],
           }}
         />
@@ -522,7 +791,7 @@ function AgentLogPanel() {
         <div className="text-center py-12 border rounded-lg text-muted-foreground">
           <ListChecks className="w-10 h-10 mx-auto mb-3 opacity-30" />
           <p className="font-medium">No agent activity yet</p>
-          <p className="text-sm">The nightly agent will log every action here once it runs.</p>
+          <p className="text-sm">Use "Run Now" to trigger the agent, or wait for the nightly cron.</p>
         </div>
       )}
 
@@ -541,14 +810,15 @@ function AgentLogPanel() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map(row => (
+              {rows.map((row: any) => (
                 <TableRow key={row.id}>
                   <TableCell>{OUTCOME_ICONS[row.outcome]}</TableCell>
                   <TableCell className="font-medium text-sm">
                     {row.loanNumber ?? `#${row.loanId}`}
                   </TableCell>
                   <TableCell>
-                    <span className={`px-2 py-0.5 rounded text-xs font-medium ${ACTION_COLORS[row.action as ActionType] ?? "bg-gray-100 text-gray-700"}`}>
+                    <span className={`px-2 py-0.5 rounded text-xs font-medium flex items-center gap-1 w-fit ${ACTION_COLORS[row.action as ActionType] ?? "bg-gray-100 text-gray-700"}`}>
+                      {ACTION_ICONS[row.action as ActionType]}
                       {ACTION_LABELS[row.action as ActionType] ?? row.action}
                     </span>
                   </TableCell>
@@ -571,7 +841,6 @@ function AgentLogPanel() {
         </div>
       )}
 
-      {/* Pagination */}
       {(rows.length === 25 || page > 1) && (
         <div className="flex items-center justify-center gap-3">
           <Button
@@ -609,7 +878,7 @@ export function CollectionsAgentTab() {
         <div>
           <h2 className="font-semibold text-base">Agentic Collections Agent</h2>
           <p className="text-xs text-muted-foreground">
-            Configure playbooks and review the nightly agent's activity log.
+            Configure playbooks, run the agent on demand, and review the activity log.
           </p>
         </div>
       </div>
@@ -618,12 +887,18 @@ export function CollectionsAgentTab() {
           <TabsTrigger value="playbooks" className="gap-1.5">
             <Zap className="w-3.5 h-3.5" /> Playbooks
           </TabsTrigger>
+          <TabsTrigger value="run" className="gap-1.5">
+            <Play className="w-3.5 h-3.5" /> Run Now
+          </TabsTrigger>
           <TabsTrigger value="log" className="gap-1.5">
             <ListChecks className="w-3.5 h-3.5" /> Activity Log
           </TabsTrigger>
         </TabsList>
         <TabsContent value="playbooks" className="pt-4">
           <PlaybooksPanel />
+        </TabsContent>
+        <TabsContent value="run" className="pt-4">
+          <RunAgentNowPanel />
         </TabsContent>
         <TabsContent value="log" className="pt-4">
           <AgentLogPanel />

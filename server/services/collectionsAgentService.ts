@@ -35,6 +35,8 @@ export interface AgentPlaybook {
   tenantId: number;
   name: string;
   isActive: boolean;
+  /** Minimum hours between re-running the same step for the same case */
+  cooldownHours: number;
   steps: PlaybookStep[];
 }
 
@@ -74,6 +76,16 @@ export interface AgentActionResult {
   detail?: string;
 }
 
+/**
+ * A prior execution record used for cooldown checking.
+ * Typically sourced from the collections_agent_log table.
+ */
+export interface PriorExecution {
+  caseId: number;
+  stepIndex: number;
+  executedAt: Date;
+}
+
 // ── Merge tag renderer ────────────────────────────────────────────────────────
 
 /**
@@ -96,6 +108,51 @@ export function renderTemplate(
     .replace(/\{\{amount_due\}\}/g, context.amountDue != null ? `$${context.amountDue.toFixed(2)}` : "N/A")
     .replace(/\{\{days_past_due\}\}/g, String(context.daysPastDue ?? 0))
     .replace(/\{\{company_name\}\}/g, context.companyName ?? "LendAutomate");
+}
+
+// ── Cooldown / deduplication ──────────────────────────────────────────────────
+
+/**
+ * Check whether a step is still within its cooldown window.
+ *
+ * Returns true (is on cooldown → skip) if the same stepIndex was executed
+ * for the same caseId within the last `cooldownHours` hours.
+ *
+ * @param caseId       The collection case ID
+ * @param stepIndex    The step being evaluated
+ * @param cooldownHours  Minimum hours between executions of the same step
+ * @param priorExecutions  Recent execution records (from DB log)
+ * @param now          Reference "now" timestamp (injectable for testing)
+ */
+export function isStepOnCooldown(
+  caseId: number,
+  stepIndex: number,
+  cooldownHours: number,
+  priorExecutions: PriorExecution[],
+  now: Date = new Date()
+): boolean {
+  const cutoff = new Date(now.getTime() - cooldownHours * 60 * 60 * 1000);
+  return priorExecutions.some(
+    (e) =>
+      e.caseId === caseId &&
+      e.stepIndex === stepIndex &&
+      e.executedAt >= cutoff
+  );
+}
+
+/**
+ * Filter a list of candidate actions against cooldown records.
+ * Returns only actions whose step is NOT on cooldown.
+ */
+export function filterByCooldown(
+  actions: AgentAction[],
+  cooldownHours: number,
+  priorExecutions: PriorExecution[],
+  now: Date = new Date()
+): AgentAction[] {
+  return actions.filter(
+    (a) => !isStepOnCooldown(a.caseId, a.stepIndex, cooldownHours, priorExecutions, now)
+  );
 }
 
 // ── Step selection ────────────────────────────────────────────────────────────
@@ -190,7 +247,8 @@ export function selectNextAction(
 
 /**
  * Batch: select next actions for a list of cases against a single playbook.
- * Returns one action per case (or null entries are filtered out).
+ * Returns one action per case (null entries are filtered out).
+ * Does NOT apply cooldown filtering — call filterByCooldown() separately.
  */
 export function selectNextActions(
   cases: CollectionCaseSnapshot[],
@@ -202,6 +260,20 @@ export function selectNextActions(
     if (action) actions.push(action);
   }
   return actions;
+}
+
+/**
+ * Full pipeline: select actions AND apply cooldown filtering in one call.
+ * This is the primary entry point for the nightly cron.
+ */
+export function selectNextActionsWithCooldown(
+  cases: CollectionCaseSnapshot[],
+  playbook: AgentPlaybook,
+  priorExecutions: PriorExecution[],
+  now: Date = new Date()
+): AgentAction[] {
+  const candidates = selectNextActions(cases, playbook);
+  return filterByCooldown(candidates, playbook.cooldownHours, priorExecutions, now);
 }
 
 // ── Action validation ─────────────────────────────────────────────────────────
@@ -272,7 +344,7 @@ export function validatePlaybook(steps: PlaybookStep[]): string[] {
 
 /**
  * Build a sensible default playbook for a new tenant.
- * Covers the standard 4-stage escalation path.
+ * Covers the standard 5-stage escalation path.
  */
 export function buildDefaultPlaybookSteps(): PlaybookStep[] {
   return [

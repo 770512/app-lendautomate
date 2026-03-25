@@ -1,0 +1,1 @@
+ALTER TABLE `collections_agent_playbooks` ADD `cooldownHours` int DEFAULT 24 NOT NULL;

@@ -5675,6 +5675,8 @@ export const collectionsAgentPlaybooks = mysqlTable("collections_agent_playbooks
     escalateTo?: string;
     notes?: string;
   }>>(),
+  /** Minimum hours between re-running the same step for the same case (deduplication window) */
+  cooldownHours: int("cooldownHours").default(24).notNull(),
   createdBy: int("createdBy").references(() => users.id),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

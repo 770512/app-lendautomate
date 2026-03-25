@@ -36,6 +36,7 @@ import { FloatingCopilot } from '@/components/FloatingCopilot';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Users as TeamIcon, Tag, X, Sparkles, History } from 'lucide-react';
 import { CollectionsAgentTab } from './CollectionsAgentTab';
+import { Bot, Loader2 } from 'lucide-react';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -212,6 +213,9 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
             <TabsTrigger value="activities">Activity Log</TabsTrigger>
             <TabsTrigger value="ptp">Promise to Pay ({data.ptps?.length ?? 0})</TabsTrigger>
             <TabsTrigger value="actions">Actions</TabsTrigger>
+            <TabsTrigger value="agent" className="gap-1">
+              <Bot className="w-3.5 h-3.5" /> Agent
+            </TabsTrigger>
           </TabsList>
 
           {/* Activity Log */}
@@ -343,9 +347,96 @@ function CaseDetailDialog({ caseId, onClose }: { caseId: number; onClose: () => 
               ))}
             </div>
           </TabsContent>
+          {/* Agent Actions Timeline */}
+          <TabsContent value="agent" className="pt-3">
+            <AgentCaseTimeline caseId={caseId} />
+          </TabsContent>
         </Tabs>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ── Agent Case Timeline ───────────────────────────────────────────────────────
+
+const AGENT_ACTION_LABELS: Record<string, string> = {
+  send_sms: "SMS",
+  send_email: "Email",
+  change_status: "Status Change",
+  escalate: "Escalate",
+  create_ptp_reminder: "PTP Reminder",
+  flag_legal: "Flag Legal",
+};
+
+const AGENT_ACTION_COLORS: Record<string, string> = {
+  send_sms: "bg-blue-100 text-blue-800",
+  send_email: "bg-indigo-100 text-indigo-800",
+  change_status: "bg-yellow-100 text-yellow-800",
+  escalate: "bg-orange-100 text-orange-800",
+  create_ptp_reminder: "bg-purple-100 text-purple-800",
+  flag_legal: "bg-red-100 text-red-800",
+};
+
+function AgentCaseTimeline({ caseId }: { caseId: number }) {
+  const { data: rows = [], isLoading } = trpc.collectionsAgent.getAgentLogForCase.useQuery(
+    { caseId, limit: 20 },
+    { enabled: !!caseId }
+  );
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 py-6 justify-center text-muted-foreground text-sm">
+        <Loader2 className="w-4 h-4 animate-spin" /> Loading agent history…
+      </div>
+    );
+  }
+
+  if ((rows as any[]).length === 0) {
+    return (
+      <div className="text-center py-8 text-muted-foreground">
+        <Bot className="w-8 h-8 mx-auto mb-2 opacity-30" />
+        <p className="text-sm font-medium">No agent actions yet</p>
+        <p className="text-xs">The agent hasn't acted on this case. Use the AI Agent tab to run it.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+      {(rows as any[]).map((row) => (
+        <div key={row.id} className="flex gap-3 text-sm border-l-2 border-muted pl-3 py-1.5">
+          <div className="flex-shrink-0 mt-0.5">
+            {row.outcome === "success" ? (
+              <CheckCircle2 className="w-4 h-4 text-green-600" />
+            ) : row.outcome === "skipped" ? (
+              <Clock className="w-4 h-4 text-yellow-500" />
+            ) : (
+              <XCircle className="w-4 h-4 text-red-500" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${AGENT_ACTION_COLORS[row.action] ?? "bg-gray-100 text-gray-700"}`}>
+                {AGENT_ACTION_LABELS[row.action] ?? row.action}
+              </span>
+              <Badge variant="outline" className="text-xs h-5">
+                {row.triggeredBy === "manual" ? "Manual" : row.triggeredBy === "manual_bulk" ? "Bulk Run" : "Nightly"}
+              </Badge>
+              <span className="text-xs text-muted-foreground">Step #{row.stepIndex}</span>
+            </div>
+            {row.messageBody && (
+              <p className="text-xs text-muted-foreground mt-0.5 truncate">{row.messageBody}</p>
+            )}
+            {row.detail && (
+              <p className="text-xs text-muted-foreground mt-0.5">{row.detail}</p>
+            )}
+            <p className="text-xs text-muted-foreground mt-0.5">
+              DPD {row.dpdAtExecution ?? "?"} · {new Date(row.executedAt).toLocaleString()}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

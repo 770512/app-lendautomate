@@ -4467,3 +4467,14 @@
 
 ### Tests
 - [x] Write `server/features.p5.collections-agent.test.ts`
+
+## Collections Agent Enhancements (v1.3)
+
+- [ ] Backend: Add `runAgentNow` protected tRPC mutation (dry-run + live mode)
+- [ ] Backend: Add cooldown/deduplication logic to `collectionsAgentService` — skip step if same stepIndex was executed for the same case within N hours
+- [ ] Backend: Add `cooldownHours` field to `collections_agent_playbooks` table (default 24)
+- [ ] Backend: Add `getAgentLogForCase` tRPC query — returns last N agent actions for a specific loanId/caseId
+- [ ] Frontend: "Run Agent Now" button in AI Agent tab (with dry-run preview modal + live execute)
+- [ ] Frontend: Cooldown hours config field in playbook editor
+- [ ] Frontend: Agent actions mini-timeline in CaseDetailDialog (new "Agent" tab in case drawer)
+- [ ] Tests: TDD for cooldown/deduplication logic in collectionsAgentService
