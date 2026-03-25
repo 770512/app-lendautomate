@@ -390,6 +390,7 @@ function ModificationDetailDrawer({
   const [showRejectInput, setShowRejectInput] = useState(false);
   const [drawerExtensionDays, setDrawerExtensionDays] = useState<number>(30);
   const [showCustomExtension, setShowCustomExtension] = useState(false);
+  const [extensionNotes, setExtensionNotes] = useState("");
   const [showExtensionHistory, setShowExtensionHistory] = useState(false);
 
   // Fetch extension history for this modification (only when drawer is open)
@@ -427,6 +428,7 @@ function ModificationDetailDrawer({
       if (result.extended > 0) {
         toast.success(`Expiry extended by ${drawerExtensionDays} day${drawerExtensionDays === 1 ? "" : "s"}.`);
         setShowCustomExtension(false);
+        setExtensionNotes("");
       } else {
         toast.warning("Could not extend expiry — modification may no longer be pending.");
       }
@@ -626,6 +628,17 @@ function ModificationDetailDrawer({
                       : "No expiry set"}
                   </span>
                 </div>
+                {/* Optional reason for extension */}
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Reason for extension (optional)"
+                    value={extensionNotes}
+                    onChange={(e) => setExtensionNotes(e.target.value)}
+                    className="flex-1 px-2.5 py-1.5 text-xs border border-gray-200 rounded focus:outline-none focus:ring-1 focus:ring-amber-400 bg-white placeholder:text-gray-400"
+                    maxLength={200}
+                  />
+                </div>
                 {/* Preset chips */}
                 <div className="flex flex-wrap gap-1.5 items-center">
                   {[7, 14, 30, 60].map((days) => (
@@ -665,7 +678,7 @@ function ModificationDetailDrawer({
                     variant="outline"
                     size="sm"
                     className="ml-auto text-amber-700 border-amber-300 hover:bg-amber-50 text-xs"
-                    onClick={() => extendExpiry.mutate({ ids: [mod.id], extensionDays: drawerExtensionDays })}
+                    onClick={() => extendExpiry.mutate({ ids: [mod.id], extensionDays: drawerExtensionDays, notes: extensionNotes.trim() || undefined })}
                     disabled={extendExpiry.isPending}
                   >
                     {extendExpiry.isPending ? (

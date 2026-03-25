@@ -1078,4 +1078,31 @@ export const syndicationRouter = router({
       return { url: pdfUrl, pdfUrl };
     }),
 
+  /**
+   * Bulk reset lastReminderSentAt for selected participants so the daily cron
+   * will send them a reminder on its next run, bypassing the 24-hour de-duplication window.
+   */
+  resetReminderTimer: protectedProcedure
+    .input(z.object({
+      participantIds: z.array(z.number().int()).min(1).max(200),
+      roomId: z.string().optional(),
+      syndicationId: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+
+      await db
+        .update(syndicationParticipants)
+        .set({ lastReminderSentAt: null })
+        .where(and(
+          eq(syndicationParticipants.tenantId, String(tenantId)),
+          inArray(syndicationParticipants.id, input.participantIds),
+        ));
+
+      return { reset: input.participantIds.length };
+    }),
+
 });

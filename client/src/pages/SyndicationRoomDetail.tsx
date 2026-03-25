@@ -274,7 +274,17 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
 
 function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
   const [showInvite, setShowInvite] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const utils = trpc.useUtils();
+
+  const resetReminderMutation = trpc.syndication.resetReminderTimer.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Reminder timer reset for ${result.reset} participant${result.reset !== 1 ? 's' : ''}. They will receive a reminder on the next cron run.`);
+      setSelectedIds(new Set());
+      utils.syndication.getRoom.invalidate({ roomId: room.id });
+    },
+    onError: (err) => toast.error(err.message || "Failed to reset reminder timers"),
+  });
 
   const removeMutation = trpc.syndication.removeParticipant.useMutation({
     onSuccess: () => {
@@ -317,10 +327,24 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">{participants.length} participant{participants.length !== 1 ? "s" : ""}</p>
-        <Button size="sm" onClick={() => setShowInvite(true)}>
-          <UserPlus className="w-4 h-4 mr-1" />
-          Invite Participant
-        </Button>
+        <div className="flex items-center gap-2">
+          {selectedIds.size > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="text-amber-700 border-amber-300 hover:bg-amber-50"
+              disabled={resetReminderMutation.isPending}
+              onClick={() => resetReminderMutation.mutate({ participantIds: Array.from(selectedIds) })}
+            >
+              <Clock className="w-3.5 h-3.5 mr-1" />
+              Reset Reminder ({selectedIds.size})
+            </Button>
+          )}
+          <Button size="sm" onClick={() => setShowInvite(true)}>
+            <UserPlus className="w-4 h-4 mr-1" />
+            Invite Participant
+          </Button>
+        </div>
       </div>
 
       {participants.length === 0 ? (
@@ -332,9 +356,22 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
       ) : (
         <div className="space-y-3">
           {participants.map((p) => (
-            <Card key={p.id}>
+            <Card key={p.id} className={selectedIds.has(p.id) ? "ring-2 ring-amber-400" : ""}>
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2 flex-1 min-w-0">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-amber-500 cursor-pointer shrink-0"
+                      checked={selectedIds.has(p.id)}
+                      onChange={(e) => {
+                        setSelectedIds(prev => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(p.id); else next.delete(p.id);
+                          return next;
+                        });
+                      }}
+                    />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       {PART_STATUS_ICONS[p.status] ?? <Clock className="w-3.5 h-3.5 text-muted-foreground" />}
@@ -347,6 +384,7 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
                       {p.displayAmount && <span><DollarSign className="w-3 h-3 inline mr-0.5" />${parseFloat(p.displayAmount).toLocaleString()}</span>}
                     </div>
                     {p.notes && <p className="text-xs text-muted-foreground mt-1 italic">{p.notes}</p>}
+                  </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Select

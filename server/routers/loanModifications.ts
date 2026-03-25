@@ -671,6 +671,7 @@ export const loanModificationsRouter = router({
     .input(z.object({
       ids: z.array(z.string()).min(1).max(100),
       extensionDays: z.number().int().min(1).max(365).default(30),
+      notes: z.string().max(200).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -712,8 +713,51 @@ export const loanModificationsRouter = router({
             newValue: newExpiresAt.toISOString(),
             changedBy: extenderName,
             changedAt: now,
-            notes: `Expiry extended by ${input.extensionDays} day(s) via bulk action.`,
+            notes: input.notes
+              ? `${input.notes} (extended by ${input.extensionDays}d)`
+              : `Expiry extended by ${input.extensionDays} day(s).`,
           });
+
+          // Notify borrower via email (fire-and-forget)
+          try {
+            const loanRow = await db
+              .select({
+                borrowerEmail: loans.borrowerEmail,
+                borrowerFirstName: loans.borrowerFirstName,
+                borrowerLastName: loans.borrowerLastName,
+                loanNumber: loans.loanNumber,
+              })
+              .from(loans)
+              .where(eq(loans.id, parseInt(mod.loanId, 10)))
+              .limit(1)
+              .then((r) => r[0] ?? null);
+
+            if (loanRow?.borrowerEmail) {
+              const borrowerName = `${loanRow.borrowerFirstName ?? ''} ${loanRow.borrowerLastName ?? ''}`.trim() || 'Borrower';
+              const typeLabel = (mod.modificationType ?? 'Modification').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+              const newDeadline = newExpiresAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+              await sendEmail({
+                to: loanRow.borrowerEmail,
+                subject: `Your Loan Modification Request Deadline Has Been Extended`,
+                html: `
+                  <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
+                    <h2 style="color:#b45309;">Modification Deadline Extended</h2>
+                    <p>Dear ${borrowerName},</p>
+                    <p>Your <strong>${typeLabel}</strong> request for loan <strong>#${loanRow.loanNumber ?? mod.loanId}</strong> has had its review deadline extended.</p>
+                    <table style="border-collapse:collapse;width:100%;margin:16px 0;">
+                      <tr><td style="padding:8px;background:#fef3c7;font-weight:bold;">New Deadline</td><td style="padding:8px;background:#fef3c7;">${newDeadline}</td></tr>
+                      <tr><td style="padding:8px;">Extended By</td><td style="padding:8px;">${input.extensionDays} day(s)</td></tr>
+                      ${input.notes ? `<tr><td style="padding:8px;">Note</td><td style="padding:8px;">${input.notes}</td></tr>` : ''}
+                    </table>
+                    <p>Your request remains under review. You will be notified once a decision is made.</p>
+                    <p style="color:#6b7280;font-size:12px;">This is an automated notification from your lender.</p>
+                  </div>
+                `,
+              });
+            }
+          } catch {
+            // Email failure should not block the extension
+          }
 
           extended++;
         } catch {
