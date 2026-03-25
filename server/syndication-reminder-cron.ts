@@ -13,12 +13,13 @@ import { getDb } from "./db";
 import {
   dealSyndications,
   syndicationParticipants,
+  tenantSettings,
 } from "../drizzle/schema";
 import { eq, and, lte, gte, inArray } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
 
-const REMINDER_DAYS = 5; // send reminder when deadline is within this many days
+const DEFAULT_REMINDER_DAYS = 5; // fallback when tenant setting is absent
 
 // ─── Core logic (exported for testing) ───────────────────────────────────────
 
@@ -30,9 +31,26 @@ export async function runSyndicationReminderCron(): Promise<void> {
   }
 
   const now = new Date();
-  const cutoff = new Date(now.getTime() + REMINDER_DAYS * 24 * 60 * 60 * 1000);
 
-  // Find open rooms whose closingDeadline is between now and cutoff
+  // Fetch all tenant reminder-day settings in one query
+  const allTenantSettings = await db
+    .select({ tenantId: tenantSettings.tenantId, syndicationReminderDays: tenantSettings.syndicationReminderDays })
+    .from(tenantSettings);
+
+  // Build a lookup map: tenantId → reminderDays
+  const reminderDaysByTenant = new Map<number, number>();
+  for (const ts of allTenantSettings) {
+    reminderDaysByTenant.set(ts.tenantId, ts.syndicationReminderDays ?? DEFAULT_REMINDER_DAYS);
+  }
+
+  // Use the maximum configured reminder window to cast a wide net,
+  // then filter per-room using the room's tenant setting.
+  const maxDays = allTenantSettings.length > 0
+    ? Math.max(...allTenantSettings.map(ts => ts.syndicationReminderDays ?? DEFAULT_REMINDER_DAYS))
+    : DEFAULT_REMINDER_DAYS;
+  const maxCutoff = new Date(now.getTime() + maxDays * 24 * 60 * 60 * 1000);
+
+  // Find open rooms whose closingDeadline is between now and the widest cutoff
   const rooms = await db
     .select()
     .from(dealSyndications)
@@ -40,7 +58,7 @@ export async function runSyndicationReminderCron(): Promise<void> {
       and(
         inArray(dealSyndications.status, ["open", "soft_closed"]),
         gte(dealSyndications.closingDeadline, now),
-        lte(dealSyndications.closingDeadline, cutoff),
+        lte(dealSyndications.closingDeadline, maxCutoff),
       )
     );
 
@@ -49,13 +67,20 @@ export async function runSyndicationReminderCron(): Promise<void> {
     return;
   }
 
-  console.log(`[SyndicationReminderCron] Found ${rooms.length} room(s) with deadline within ${REMINDER_DAYS} days.`);
+  console.log(`[SyndicationReminderCron] Found ${rooms.length} candidate room(s) within max ${maxDays}-day window.`);
 
   for (const room of rooms) {
     try {
       const daysLeft = Math.ceil(
         (new Date(room.closingDeadline!).getTime() - now.getTime()) / (24 * 60 * 60 * 1000)
       );
+
+      // Apply per-tenant reminder window: skip if deadline is beyond this tenant's configured window
+      const tenantReminderDays = reminderDaysByTenant.get(room.tenantId) ?? DEFAULT_REMINDER_DAYS;
+      if (daysLeft > tenantReminderDays) {
+        console.log(`[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — ${daysLeft}d left, tenant window is ${tenantReminderDays}d, skipping.`);
+        continue;
+      }
 
       // Fetch uncommitted participants (invited or reviewing)
       const uncommitted = await db

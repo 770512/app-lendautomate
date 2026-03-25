@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -508,7 +508,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5" });
   const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
@@ -569,6 +569,7 @@ export default function TenantConfig() {
         modExpiryPrincipalAdj: (settings as any).modExpiryPrincipalAdj != null ? String((settings as any).modExpiryPrincipalAdj) : "30",
         modExpiryForbearance: (settings as any).modExpiryForbearance != null ? String((settings as any).modExpiryForbearance) : "14",
         modExpiryOther: (settings as any).modExpiryOther != null ? String((settings as any).modExpiryOther) : "30",
+        syndicationReminderDays: (settings as any).syndicationReminderDays != null ? String((settings as any).syndicationReminderDays) : "5",
       });
     }
     if (settings && !feeReminderTemplateInitialised.current) {
@@ -721,6 +722,12 @@ export default function TenantConfig() {
       modExpiryPrincipalAdj: slaForm.modExpiryPrincipalAdj !== "" ? Number(slaForm.modExpiryPrincipalAdj) : undefined,
       modExpiryForbearance: slaForm.modExpiryForbearance !== "" ? Number(slaForm.modExpiryForbearance) : undefined,
       modExpiryOther: slaForm.modExpiryOther !== "" ? Number(slaForm.modExpiryOther) : undefined,
+    });
+  };
+  const saveSyndicationReminderSettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      ...(({ syndicationReminderDays: slaForm.syndicationReminderDays !== "" ? Number(slaForm.syndicationReminderDays) : undefined }) as any),
     });
   };
   const saveFeeReminderTemplate = () => {
@@ -2336,6 +2343,31 @@ export default function TenantConfig() {
                 <div className="flex justify-end pt-1">
                   <Button onClick={saveModificationExpirySettings} disabled={updateSettings.isPending} size="sm">
                     {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Expiry Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-indigo-500" />
+                  Syndication Closing Reminder
+                </CardTitle>
+                <CardDescription>How many days before a syndication room's closing deadline the daily reminder email fires to uncommitted participants (invited or reviewing). Default is 5 days.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label>Reminder Lead-Time (days)</Label>
+                  <p className="text-xs text-muted-foreground">Participants who have not yet committed will receive a reminder email this many days before the closing deadline.</p>
+                  <Input
+                    type="number" min={1} max={30} step={1} placeholder="e.g. 5" className="max-w-[160px]"
+                    value={slaForm.syndicationReminderDays}
+                    onChange={e => setSlaForm(f => ({ ...f, syndicationReminderDays: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSyndicationReminderSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save Reminder Settings</>}
                   </Button>
                 </div>
               </CardContent>

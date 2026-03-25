@@ -413,6 +413,21 @@ function ModificationDetailDrawer({
     },
   });
 
+  const extendExpiry = trpc.loanModifications.bulkExtendExpiry.useMutation({
+    onSuccess: (result) => {
+      if (result.extended > 0) {
+        toast.success(`Expiry extended by 30 days for this modification.`);
+      } else {
+        toast.warning("Could not extend expiry — modification may no longer be pending.");
+      }
+      utils.loanModifications.listModifications.invalidate();
+      onUpdated();
+    },
+    onError: (err) => {
+      toast.error(err.message);
+    },
+  });
+
   const generatePdf = trpc.loanModifications.generateModificationPdf.useMutation({
     onSuccess: ({ pdfUrl }) => {
       window.open(pdfUrl, "_blank");
@@ -589,6 +604,28 @@ function ModificationDetailDrawer({
                   disabled={updateStatus.isPending}
                 >
                   Cancel
+                </Button>
+              </div>
+              {/* Quick expiry extension */}
+              <div className="flex items-center gap-2 pt-1 border-t border-dashed border-amber-200">
+                <Timer className="h-4 w-4 text-amber-600 shrink-0" />
+                <span className="text-xs text-muted-foreground flex-1">
+                  {mod.expiresAt
+                    ? `Expires ${new Date(mod.expiresAt).toLocaleDateString()}`
+                    : "No expiry set"}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-amber-700 border-amber-300 hover:bg-amber-50 text-xs"
+                  onClick={() => extendExpiry.mutate({ ids: [mod.id], extensionDays: 30 })}
+                  disabled={extendExpiry.isPending}
+                >
+                  {extendExpiry.isPending ? (
+                    <><Clock className="h-3 w-3 mr-1 animate-spin" />Extending…</>
+                  ) : (
+                    <><Timer className="h-3 w-3 mr-1" />Extend +30 days</>
+                  )}
                 </Button>
               </div>
               {showRejectInput && (
@@ -903,6 +940,23 @@ export default function LoanModifications() {
                             Expiring soon
                           </span>
                         )}
+                        {(() => {
+                          const countdown = getExpiryCountdown(mod.expiresAt, status);
+                          if (!countdown) return null;
+                          const isExpired = countdown === "Expired";
+                          const isUrgent = !isExpired && !countdown.startsWith("Expired") && (() => {
+                            const msLeft = mod.expiresAt ? new Date(mod.expiresAt).getTime() - Date.now() : Infinity;
+                            return msLeft < 24 * 60 * 60 * 1000;
+                          })();
+                          return (
+                            <span className={`inline-flex items-center gap-1 text-xs font-mono ${
+                              isExpired ? "text-red-600" : isUrgent ? "text-orange-600" : "text-amber-700"
+                            }`}>
+                              <Timer className="h-3 w-3" />
+                              {countdown}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">{mod.requestedBy}</TableCell>

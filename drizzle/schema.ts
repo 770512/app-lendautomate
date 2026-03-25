@@ -397,6 +397,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   autoPayEnabled: boolean("autoPayEnabled").default(false).notNull(),
   // Feature AL: Capital call deadline reminder lead-time (days before due date, default 2)
   capitalCallDeadlineReminderDays: int("capitalCallDeadlineReminderDays").default(2).notNull(),
+  // Syndication closing deadline reminder lead-time (days before deadline, default 5)
+  syndicationReminderDays: int("syndicationReminderDays").default(5).notNull(),
   // Feature AN: Collections overdue PTP escalation alert threshold (default 3)
   ptpOverdueAlertThreshold: int("ptpOverdueAlertThreshold").default(3).notNull(),
   // Agent Cost Rates (per-unit, stored as fractional cents for precision)
