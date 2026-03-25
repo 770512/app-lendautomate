@@ -1,0 +1,18 @@
+{
+  "query": "SHOW COLUMNS FROM loans WHERE Field = 'interestRate';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW COLUMNS FROM loans WHERE Field = 'interestRate';",
+  "rows": [
+    {
+      "Field": "interestRate",
+      "Type": "decimal(6,4)",
+      "Null": "NO",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\ninterestRate\tdecimal(6,4)\tNO\t\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1612
+}

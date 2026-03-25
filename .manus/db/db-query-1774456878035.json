@@ -1,0 +1,64 @@
+{
+  "query": "SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'loan_modifications' AND COLUMN_NAME IN ('effectiveDate', 'modType', 'modificationType', 'fieldName', 'oldValue', 'newValue', 'status', 'tenantId', 'loanId');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'loan_modifications' AND COLUMN_NAME IN ('effectiveDate', 'modType', 'modificationType', 'fieldName', 'oldValue', 'newValue', 'status', 'tenantId', 'loanId');",
+  "rows": [
+    {
+      "COLUMN_NAME": "tenantId",
+      "DATA_TYPE": "varchar",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "loanId",
+      "DATA_TYPE": "varchar",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "modificationType",
+      "DATA_TYPE": "enum",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "status",
+      "DATA_TYPE": "enum",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "draft"
+    },
+    {
+      "COLUMN_NAME": "effectiveDate",
+      "DATA_TYPE": "date",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "modType",
+      "DATA_TYPE": "enum",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "other"
+    },
+    {
+      "COLUMN_NAME": "fieldName",
+      "DATA_TYPE": "varchar",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": ""
+    },
+    {
+      "COLUMN_NAME": "oldValue",
+      "DATA_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "newValue",
+      "DATA_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\tDATA_TYPE\tIS_NULLABLE\tCOLUMN_DEFAULT\ntenantId\tvarchar\tNO\tNULL\nloanId\tvarchar\tNO\tNULL\nmodificationType\tenum\tNO\tNULL\nstatus\tenum\tNO\tdraft\neffectiveDate\tdate\tNO\tNULL\nmodType\tenum\tNO\tother\nfieldName\tvarchar\tNO\t\noldValue\ttext\tYES\tNULL\nnewValue\ttext\tYES\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1562
+}

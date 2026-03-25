@@ -42,20 +42,20 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 // ─── Modification record type (mirrors DB row) ────────────────────────────────
 type ModRecord = {
-  id: number;
-  loanId: number;
-  tenantId: number;
+  id: string;
+  loanId: string;
+  tenantId: string;
   modType: string;
   status: string;
   fieldName: string;
-  oldValue: string;
-  newValue: string;
+  oldValue: string | null;
+  newValue: string | null;
   reason: string | null;
   requestedBy: string;
   approvedBy: string | null;
   approvedAt: Date | null;
   rejectionReason: string | null;
-  effectiveDate: Date | null;
+  effectiveDate: string | null;
   forbearanceEndDate: Date | null;
   pdfUrl: string | null;
   pdfGeneratedAt: Date | null;
@@ -70,37 +70,47 @@ type ModRecord = {
 type ModType =
   | "rate_change"
   | "term_extension"
-  | "principal_adjustment"
+  | "payment_modification"
   | "forbearance"
-  | "other";
+  | "deferment"
+  | "refinance"
+  | "restructure";
 
-type ModStatus = "pending" | "approved" | "rejected" | "withdrawn";
+type ModStatus = "draft" | "pending_approval" | "approved" | "rejected" | "active" | "completed" | "cancelled";
 
 const MOD_TYPE_LABELS: Record<ModType, string> = {
   rate_change: "Rate Change",
   term_extension: "Term Extension",
-  principal_adjustment: "Principal Adjustment",
+  payment_modification: "Payment Modification",
   forbearance: "Forbearance",
-  other: "Other",
+  deferment: "Deferment",
+  refinance: "Refinance",
+  restructure: "Restructure",
 };
 
 const STATUS_COLORS: Record<ModStatus, string> = {
-  pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
+  draft: "bg-gray-100 text-gray-700 border-gray-200",
+  pending_approval: "bg-yellow-100 text-yellow-800 border-yellow-200",
   approved: "bg-green-100 text-green-800 border-green-200",
   rejected: "bg-red-100 text-red-800 border-red-200",
-  withdrawn: "bg-gray-100 text-gray-700 border-gray-200",
+  active: "bg-blue-100 text-blue-800 border-blue-200",
+  completed: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  cancelled: "bg-gray-100 text-gray-700 border-gray-200",
 };
 
 const STATUS_ICONS: Record<ModStatus, React.ReactNode> = {
-  pending: <Clock className="h-3 w-3" />,
+  draft: <AlertCircle className="h-3 w-3" />,
+  pending_approval: <Clock className="h-3 w-3" />,
   approved: <CheckCircle className="h-3 w-3" />,
   rejected: <XCircle className="h-3 w-3" />,
-  withdrawn: <AlertCircle className="h-3 w-3" />,
+  active: <CheckCircle className="h-3 w-3" />,
+  completed: <CheckCircle className="h-3 w-3" />,
+  cancelled: <AlertCircle className="h-3 w-3" />,
 };
 
 // ─── Expiry warning helper ────────────────────────────────────────────────────
 function isExpiringSoon(expiresAt: Date | null, status: string): boolean {
-  if (status !== "pending" || !expiresAt) return false;
+  if (status !== "pending_approval" || !expiresAt) return false;
   const msLeft = new Date(expiresAt).getTime() - Date.now();
   return msLeft > 0 && msLeft < 3 * 24 * 60 * 60 * 1000; // within 3 days
 }
@@ -119,6 +129,7 @@ function CreateModificationDialog({
 
   const [loanId, setLoanId] = useState("");
   const [modType, setModType] = useState<ModType>("rate_change");
+  const [effectiveDateRequired] = useState(true);
   const [fieldName, setFieldName] = useState("interestRate");
   const [oldValue, setOldValue] = useState("");
   const [newValue, setNewValue] = useState("");
@@ -146,9 +157,11 @@ function CreateModificationDialog({
     const defaults: Record<ModType, string> = {
       rate_change: "interestRate",
       term_extension: "termMonths",
-      principal_adjustment: "currentPrincipal",
+      payment_modification: "monthlyPayment",
       forbearance: "forbearancePeriod",
-      other: "other",
+      deferment: "defermentPeriod",
+      refinance: "interestRate",
+      restructure: "termMonths",
     };
     setFieldName(defaults[t]);
   };
@@ -158,13 +171,17 @@ function CreateModificationDialog({
       toast.error("Loan ID, current value, and new value are required.");
       return;
     }
+    if (!effectiveDate) {
+      toast.error("Effective date is required.");
+      return;
+    }
     createMutation.mutate({
       loanId: parseInt(loanId),
       modType,
       fieldName,
       oldValue,
       newValue,
-      effectiveDate: effectiveDate || undefined,
+      effectiveDate,
       forbearanceEndDate: forbearanceEndDate || undefined,
       reason: reason || undefined,
     });
@@ -356,7 +373,7 @@ function ModificationDetailDrawer({
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}
             >
               {STATUS_ICONS[status]}
-              {status.charAt(0).toUpperCase() + status.slice(1)}
+              {status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
             </span>
           </div>
 
@@ -466,7 +483,7 @@ function ModificationDetailDrawer({
           </div>
 
           {/* Approval actions */}
-          {status === "pending" && (
+          {status === "pending_approval" && (
             <div className="space-y-3">
               <h3 className="text-sm font-semibold">Actions</h3>
               <div className="flex gap-2">
@@ -489,10 +506,10 @@ function ModificationDetailDrawer({
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={() => updateStatus.mutate({ id: mod.id, status: "withdrawn" })}
+                  onClick={() => updateStatus.mutate({ id: mod.id, status: "cancelled" })}
                   disabled={updateStatus.isPending}
                 >
-                  Withdraw
+                  Cancel
                 </Button>
               </div>
               {showRejectInput && (
@@ -571,16 +588,16 @@ export default function LoanModifications() {
   const [filterStatus, setFilterStatus] = useState<ModStatus | "all">("all");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedMod, setSelectedMod] = useState<ModRecord | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   const { data: modifications = [], isLoading, refetch } = trpc.loanModifications.listModifications.useQuery({
     modType: filterType !== "all" ? filterType : undefined,
     status: filterStatus !== "all" ? filterStatus : undefined,
   });
 
-  const pendingCount = modifications.filter((m: ModRecord) => m.status === "pending").length;
-  const pendingMods = modifications.filter((m: ModRecord) => m.status === "pending");
-  const allPendingSelected = pendingMods.length > 0 && pendingMods.every((m: ModRecord) => selectedIds.has(m.id));
+  const pendingCount = modifications.filter((m: ModRecord) => m.status === "pending_approval").length;
+  const pendingMods = modifications.filter((m: ModRecord) => m.status === "pending_approval");
+  const allPendingSelected = pendingMods.length > 0 && pendingMods.every((m: ModRecord) => selectedIds.has(m.id as unknown as number));
 
   const bulkApproveMutation = trpc.loanModifications.bulkApproveModifications.useMutation({
     onSuccess: (result) => {
@@ -619,7 +636,7 @@ export default function LoanModifications() {
     }
   }
 
-  function toggleSelect(id: number) {
+  function toggleSelect(id: string) {
     setSelectedIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
@@ -646,7 +663,7 @@ export default function LoanModifications() {
             <Button
               variant="outline"
               className="border-amber-400 text-amber-700 hover:bg-amber-50"
-              onClick={() => bulkApproveMutation.mutate({ ids: Array.from(selectedIds) })}
+              onClick={() => bulkApproveMutation.mutate({ ids: Array.from(selectedIds) as string[] })}
               disabled={bulkApproveMutation.isPending}
             >
               <CheckSquare className="h-4 w-4 mr-2" />
@@ -692,10 +709,13 @@ export default function LoanModifications() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="pending">Pending</SelectItem>
+            <SelectItem value="draft">Draft</SelectItem>
+            <SelectItem value="pending_approval">Pending Approval</SelectItem>
             <SelectItem value="approved">Approved</SelectItem>
             <SelectItem value="rejected">Rejected</SelectItem>
-            <SelectItem value="withdrawn">Withdrawn</SelectItem>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="completed">Completed</SelectItem>
+            <SelectItem value="cancelled">Cancelled</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -751,7 +771,7 @@ export default function LoanModifications() {
                 return (
                   <TableRow key={mod.id} className="cursor-pointer hover:bg-muted/40" onClick={() => setSelectedMod(mod)}>
                     <TableCell onClick={(e) => e.stopPropagation()}>
-                      {mod.status === "pending" && (
+                      {mod.status === "pending_approval" && (
                         <Checkbox
                           checked={selectedIds.has(mod.id)}
                           onCheckedChange={() => toggleSelect(mod.id)}
@@ -773,7 +793,7 @@ export default function LoanModifications() {
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[status]}`}
                         >
                           {STATUS_ICONS[status]}
-                          {status.charAt(0).toUpperCase() + status.slice(1)}
+                          {status.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
                         </span>
                         {isExpiringSoon(mod.expiresAt, status) && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 border border-amber-200">

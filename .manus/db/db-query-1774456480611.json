@@ -1,0 +1,226 @@
+{
+  "query": "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'loan_modifications' ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'loan_modifications' ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id",
+      "COLUMN_TYPE": "varchar(36)",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "tenantId",
+      "COLUMN_TYPE": "varchar(36)",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "loanId",
+      "COLUMN_TYPE": "varchar(36)",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "modificationType",
+      "COLUMN_TYPE": "enum('rate_change','term_extension','payment_modification','forbearance','deferment','refinance','restructure')",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "status",
+      "COLUMN_TYPE": "enum('draft','pending_approval','approved','rejected','active','completed','cancelled')",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "draft"
+    },
+    {
+      "COLUMN_NAME": "originalInterestRate",
+      "COLUMN_TYPE": "decimal(8,4)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "originalMonthlyPayment",
+      "COLUMN_TYPE": "decimal(14,2)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "originalMaturityDate",
+      "COLUMN_TYPE": "date",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "originalRemainingBalance",
+      "COLUMN_TYPE": "decimal(14,2)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "originalRemainingTerm",
+      "COLUMN_TYPE": "int",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "newInterestRate",
+      "COLUMN_TYPE": "decimal(8,4)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "newMonthlyPayment",
+      "COLUMN_TYPE": "decimal(14,2)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "newMaturityDate",
+      "COLUMN_TYPE": "date",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "newRemainingTerm",
+      "COLUMN_TYPE": "int",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "reason",
+      "COLUMN_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "effectiveDate",
+      "COLUMN_TYPE": "date",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "approvedDate",
+      "COLUMN_TYPE": "datetime",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "rejectionReason",
+      "COLUMN_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "totalInterestSavings",
+      "COLUMN_TYPE": "decimal(14,2)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "monthlyPaymentChange",
+      "COLUMN_TYPE": "decimal(14,2)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "loanTermChange",
+      "COLUMN_TYPE": "int",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "requestedBy",
+      "COLUMN_TYPE": "varchar(36)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "approvedBy",
+      "COLUMN_TYPE": "varchar(36)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "createdAt",
+      "COLUMN_TYPE": "datetime",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "CURRENT_TIMESTAMP"
+    },
+    {
+      "COLUMN_NAME": "updatedAt",
+      "COLUMN_TYPE": "datetime",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "CURRENT_TIMESTAMP"
+    },
+    {
+      "COLUMN_NAME": "createdBy",
+      "COLUMN_TYPE": "varchar(36)",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "expiresAt",
+      "COLUMN_TYPE": "timestamp",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "autoRejectedAt",
+      "COLUMN_TYPE": "timestamp",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "modType",
+      "COLUMN_TYPE": "enum('rate_change','term_extension','principal_adjustment','forbearance','other')",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "other"
+    },
+    {
+      "COLUMN_NAME": "fieldName",
+      "COLUMN_TYPE": "varchar(100)",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": ""
+    },
+    {
+      "COLUMN_NAME": "oldValue",
+      "COLUMN_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "newValue",
+      "COLUMN_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "forbearanceEndDate",
+      "COLUMN_TYPE": "timestamp",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "approvedAt",
+      "COLUMN_TYPE": "timestamp",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "pdfUrl",
+      "COLUMN_TYPE": "text",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    },
+    {
+      "COLUMN_NAME": "pdfGeneratedAt",
+      "COLUMN_TYPE": "timestamp",
+      "IS_NULLABLE": "YES",
+      "COLUMN_DEFAULT": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\tCOLUMN_TYPE\tIS_NULLABLE\tCOLUMN_DEFAULT\nid\tvarchar(36)\tNO\tNULL\ntenantId\tvarchar(36)\tNO\tNULL\nloanId\tvarchar(36)\tNO\tNULL\nmodificationType\tenum('rate_change','term_extension','payment_modification','forbearance','deferment','refinance','restructure')\tNO\tNULL\nstatus\tenum('draft','pending_approval','approved','rejected','active','completed','cancelled')\tNO\tdraft\noriginalInterestRate\tdecimal(8,4)\tYES\tNULL\noriginalMonthlyPayment\tdecimal(14,2)\tYES\tNULL\noriginalMaturityDate\tdate\tYES\tNULL\noriginalRemainingBalance\tdecimal(14,2)\tYES\tNULL\noriginalRemainingTerm\tint\tYES\tNULL\nnewInterestRate\tdecimal(8,4)\tYES\tNULL\nnewMonthlyPayment\tdecimal(14,2)\tYES\tNULL\nnewMaturityDate\tdate\tYES\tNULL\nnewRemainingTerm\tint\tYES\tNULL\nreason\ttext\tYES\tNULL\neffectiveDate\tdate\tNO\tNULL\napprovedDate\tdatetime\tYES\tNULL\nrejectionReason\ttext\tYES\tNULL\ntotalInterestSavings\tdecimal(14,2)\tYES\tNULL\nmonthlyPaymentChange\tdecimal(14,2)\tYES\tNULL\nloanTermChange\tint\tYES\tNULL\nrequestedBy\tvarchar(36)\tYES\tNULL\napprovedBy\tvarchar(36)\tYES\tNULL\ncreatedAt\tdatetime\tNO\tCURRENT_TIMESTAMP\nupdatedAt\tdatetime\tNO\tCURRENT_TIMESTAMP\ncreatedBy\tvarchar(36)\tYES\tNULL\nexpiresAt\ttimestamp\tYES\tNULL\nautoRejectedAt\ttimestamp\tYES\tNULL\nmodType\tenum('rate_change','term_extension','principal_adjustment','forbearance','other')\tNO\tother\nfieldName\tvarchar(100)\tNO\t\noldValue\ttext\tYES\tNULL\nnewValue\ttext\tYES\tNULL\nforbearanceEndDate\ttimestamp\tYES\tNULL\napprovedAt\ttimestamp\tYES\tNULL\npdfUrl\ttext\tYES\tNULL\npdfGeneratedAt\ttimestamp\tYES\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1563
+}

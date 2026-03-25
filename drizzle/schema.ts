@@ -4025,29 +4025,34 @@ export type InsertBorrowerSubmittedDoc = typeof borrowerSubmittedDocs.$inferInse
 // Tracks formal modification requests (rate change, term extension, principal
 // adjustment, forbearance, other) with a full approval workflow and PDF generation.
 export const loanModifications = mysqlTable("loan_modifications", {
-  id: int("id").autoincrement().primaryKey(),
-  loanId: int("loanId").notNull(),
-  tenantId: int("tenantId").notNull(),
-  modType: mysqlEnum("modType", [
+  id: varchar("id", { length: 36 }).primaryKey(),
+  loanId: varchar("loanId", { length: 36 }).notNull(),
+  tenantId: varchar("tenantId", { length: 36 }).notNull(),
+  modType: mysqlEnum("modificationType", [
     "rate_change",
     "term_extension",
-    "principal_adjustment",
+    "payment_modification",
     "forbearance",
-    "other",
+    "deferment",
+    "refinance",
+    "restructure",
   ]).notNull(),
   status: mysqlEnum("status", [
-    "pending",
+    "draft",
+    "pending_approval",
     "approved",
     "rejected",
-    "withdrawn",
-  ]).default("pending").notNull(),
-  fieldName: varchar("fieldName", { length: 100 }).notNull(),
-  oldValue: text("oldValue").notNull(),
-  newValue: text("newValue").notNull(),
-  effectiveDate: timestamp("effectiveDate"),
+    "active",
+    "completed",
+    "cancelled",
+  ]).default("draft").notNull(),
+  fieldName: varchar("fieldName", { length: 100 }).notNull().default(""),
+  oldValue: text("oldValue"),
+  newValue: text("newValue"),
+  effectiveDate: date("effectiveDate").notNull(),
   forbearanceEndDate: timestamp("forbearanceEndDate"),
   reason: text("reason"),
-  requestedBy: varchar("requestedBy", { length: 255 }).notNull(),
+  requestedBy: varchar("requestedBy", { length: 255 }).notNull().default(""),
   approvedBy: varchar("approvedBy", { length: 255 }),
   approvedAt: timestamp("approvedAt"),
   rejectionReason: text("rejectionReason"),
@@ -4061,7 +4066,6 @@ export const loanModifications = mysqlTable("loan_modifications", {
   index("idx_loan_modifications_loanId").on(t.loanId),
   index("idx_loan_modifications_tenantId").on(t.tenantId),
   index("idx_loan_modifications_status").on(t.status),
-  index("idx_loan_modifications_expiresAt").on(t.expiresAt),
 ]);
 export type LoanModification = typeof loanModifications.$inferSelect;
 export type InsertLoanModification = typeof loanModifications.$inferInsert;

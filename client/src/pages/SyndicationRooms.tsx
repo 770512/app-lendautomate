@@ -58,9 +58,10 @@ const STATUS_LABELS: Record<string, string> = {
 
 function fmt(n: string | null | undefined): string {
   if (!n) return "—";
-  const num = parseFloat(n);
+  const num = parseFloat(n as any);
   if (isNaN(num)) return "—";
-  return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 }).format(num);
+  // amounts are stored in cents on the server
+  return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 }).format(num / 100);
 }
 
 function fmtDate(ts: number | null | undefined): string {
@@ -80,13 +81,18 @@ function CreateRoomDialog({
   onCreated: () => void;
 }) {
   const [form, setForm] = useState({
-    name: "",
+    dealId: "",
+    roomName: "",
     description: "",
-    targetAmount: "",
-    minParticipation: "",
-    maxParticipation: "",
+    totalLoanAmount: "",
+    leadLenderAmount: "",
+    targetSyndicatedAmount: "",
     closingDeadline: "",
   });
+
+  // Fetch funded deals for the deal selector
+  const { data: dealsData } = trpc.deals.list.useQuery({ stage: "funded", page: 1, limit: 50 }, { staleTime: 30000 });
+  const fundedDeals = (dealsData as any)?.data ?? [];
 
   const utils = trpc.useUtils();
   const createMutation = trpc.syndication.createRoom.useMutation({
@@ -95,20 +101,25 @@ function CreateRoomDialog({
       utils.syndication.listRooms.invalidate();
       onCreated();
       onClose();
-      setForm({ name: "", description: "", targetAmount: "", minParticipation: "", maxParticipation: "", closingDeadline: "" });
+      setForm({ dealId: "", roomName: "", description: "", totalLoanAmount: "", leadLenderAmount: "", targetSyndicatedAmount: "", closingDeadline: "" });
     },
     onError: (err) => toast.error(err.message || "Failed to create room"),
   });
 
   const handleSubmit = () => {
-    if (!form.name.trim()) { toast.error("Room name is required"); return; }
+    if (!form.dealId) { toast.error("Please select a funded deal"); return; }
+    if (!form.roomName.trim()) { toast.error("Room name is required"); return; }
+    if (!form.totalLoanAmount) { toast.error("Total loan amount is required"); return; }
+    if (!form.leadLenderAmount) { toast.error("Lead lender amount is required"); return; }
+    if (!form.targetSyndicatedAmount) { toast.error("Target syndicated amount is required"); return; }
     createMutation.mutate({
-      name: form.name.trim(),
+      dealId: parseInt(form.dealId),
+      roomName: form.roomName.trim(),
       description: form.description || undefined,
-      targetAmount: form.targetAmount ? parseFloat(form.targetAmount) : undefined,
-      minParticipation: form.minParticipation ? parseFloat(form.minParticipation) : undefined,
-      maxParticipation: form.maxParticipation ? parseFloat(form.maxParticipation) : undefined,
-      closingDeadline: form.closingDeadline ? new Date(form.closingDeadline).getTime() : undefined,
+      totalLoanAmount: Math.round(parseFloat(form.totalLoanAmount) * 100),
+      leadLenderAmount: Math.round(parseFloat(form.leadLenderAmount) * 100),
+      targetSyndicatedAmount: Math.round(parseFloat(form.targetSyndicatedAmount) * 100),
+      closingDeadline: form.closingDeadline || undefined,
     });
   };
 
@@ -123,73 +134,85 @@ function CreateRoomDialog({
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div>
+            <Label>Deal <span className="text-destructive">*</span></Label>
+            <Select value={form.dealId} onValueChange={(v) => setForm(f => ({ ...f, dealId: v }))}>
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder="Select a funded deal…" />
+              </SelectTrigger>
+              <SelectContent>
+                {fundedDeals.length === 0 && (
+                  <SelectItem value="__none__" disabled>No funded deals available</SelectItem>
+                )}
+                {fundedDeals.map((d: any) => (
+                  <SelectItem key={d.id} value={String(d.id)}>
+                    {d.borrowerFirstName} {d.borrowerLastName} — {d.loanNumber}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
             <Label>Room Name <span className="text-destructive">*</span></Label>
             <Input
               className="mt-1"
               placeholder="e.g. 123 Main St — Senior Tranche"
-              value={form.name}
-              onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
+              value={form.roomName}
+              onChange={(e) => setForm(f => ({ ...f, roomName: e.target.value }))}
             />
           </div>
           <div>
             <Label>Description</Label>
             <Textarea
               className="mt-1 resize-none"
-              rows={3}
+              rows={2}
               placeholder="Brief overview of the deal and participation terms…"
               value={form.description}
               onChange={(e) => setForm(f => ({ ...f, description: e.target.value }))}
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <Label>Target Amount (CAD)</Label>
+              <Label>Total Loan ($) <span className="text-destructive">*</span></Label>
               <Input
                 className="mt-1"
                 type="number"
                 min="0"
-                placeholder="e.g. 2000000"
-                value={form.targetAmount}
-                onChange={(e) => setForm(f => ({ ...f, targetAmount: e.target.value }))}
+                placeholder="e.g. 350000"
+                value={form.totalLoanAmount}
+                onChange={(e) => setForm(f => ({ ...f, totalLoanAmount: e.target.value }))}
               />
             </div>
             <div>
-              <Label>Closing Date</Label>
+              <Label>Lead Lender ($) <span className="text-destructive">*</span></Label>
               <Input
                 className="mt-1"
-                type="date"
-                value={form.closingDeadline}
-                onChange={(e) => setForm(f => ({ ...f, closingDeadline: e.target.value }))}
+                type="number"
+                min="0"
+                placeholder="e.g. 175000"
+                value={form.leadLenderAmount}
+                onChange={(e) => setForm(f => ({ ...f, leadLenderAmount: e.target.value }))}
+              />
+            </div>
+            <div>
+              <Label>Target Syndicated ($) <span className="text-destructive">*</span></Label>
+              <Input
+                className="mt-1"
+                type="number"
+                min="0"
+                placeholder="e.g. 175000"
+                value={form.targetSyndicatedAmount}
+                onChange={(e) => setForm(f => ({ ...f, targetSyndicatedAmount: e.target.value }))}
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label>Min Participation (%)</Label>
-              <Input
-                className="mt-1"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                placeholder="e.g. 10"
-                value={form.minParticipation}
-                onChange={(e) => setForm(f => ({ ...f, minParticipation: e.target.value }))}
-              />
-            </div>
-            <div>
-              <Label>Max Participation (%)</Label>
-              <Input
-                className="mt-1"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
-                placeholder="e.g. 50"
-                value={form.maxParticipation}
-                onChange={(e) => setForm(f => ({ ...f, maxParticipation: e.target.value }))}
-              />
-            </div>
+          <div>
+            <Label>Closing Date</Label>
+            <Input
+              className="mt-1"
+              type="date"
+              value={form.closingDeadline}
+              onChange={(e) => setForm(f => ({ ...f, closingDeadline: e.target.value }))}
+            />
           </div>
         </div>
         <DialogFooter>
@@ -218,7 +241,7 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
-            <CardTitle className="text-base font-semibold truncate">{room.name}</CardTitle>
+            <CardTitle className="text-base font-semibold truncate">{(room as any).roomName ?? (room as any).name}</CardTitle>
             {room.dealTitle && (
               <p className="text-xs text-muted-foreground mt-0.5 truncate flex items-center gap-1">
                 <Building2 className="w-3 h-3 flex-shrink-0" />
@@ -238,7 +261,7 @@ function RoomCard({ room, onClick }: { room: Room; onClick: () => void }) {
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="flex items-center gap-1.5 text-muted-foreground">
             <DollarSign className="w-3.5 h-3.5 text-primary/70" />
-            <span className="font-medium text-foreground">{fmt(room.targetAmount)}</span>
+            <span className="font-medium text-foreground">{fmt((room as any).targetSyndicatedAmount ?? (room as any).targetAmount)}</span>
             <span className="text-xs">target</span>
           </div>
           <div className="flex items-center gap-1.5 text-muted-foreground">

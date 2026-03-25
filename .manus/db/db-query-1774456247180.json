@@ -1,0 +1,31 @@
+{
+  "query": "SHOW TABLES LIKE 'loan_modifications'; SELECT id, loanNumber FROM loans LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SHOW TABLES LIKE 'loan_modifications'; SELECT id, loanNumber FROM loans LIMIT 5;",
+  "rows": [
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "loan_modifications"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "id\tloanNumber"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "30007\tLN-2023-0022"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "30006\tLN-2023-0055"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "30002\tLN-2024-0101"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "30003\tLN-2024-0102"
+    },
+    {
+      "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)": "30004\tLN-2024-0103"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_oG9uRagPPwPnvxmgfgDpwX (loan_modifications)\nloan_modifications\nid\tloanNumber\n30007\tLN-2023-0022\n30006\tLN-2023-0055\n30002\tLN-2024-0101\n30003\tLN-2024-0102\n30004\tLN-2024-0103\n",
+  "stderr": "",
+  "execution_time_ms": 1807
+}

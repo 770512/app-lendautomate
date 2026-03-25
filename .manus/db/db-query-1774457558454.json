@@ -1,0 +1,15 @@
+{
+  "query": "SELECT * FROM modification_history ORDER BY changedAt DESC LIMIT 5; SELECT id, loanNumber, interestRate FROM loans WHERE id = 120001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT * FROM modification_history ORDER BY changedAt DESC LIMIT 5; SELECT id, loanNumber, interestRate FROM loans WHERE id = 120001;",
+  "rows": [
+    {
+      "id": "120001",
+      "loanNumber": "LN-2026-150001-532033",
+      "interestRate": "9.0000"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tloanNumber\tinterestRate\n120001\tLN-2026-150001-532033\t9.0000\n",
+  "stderr": "",
+  "execution_time_ms": 1854
+}

@@ -18,28 +18,31 @@ import { eq, and, desc, inArray } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { sendEmail } from "../_core/email";
 import { notifyOwner } from "../_core/notification";
+import { randomUUID } from "crypto";
 
 // ─── Zod schemas ─────────────────────────────────────────────────────────────
 
 const modTypeEnum = z.enum([
   "rate_change",
   "term_extension",
-  "principal_adjustment",
+  "payment_modification",
   "forbearance",
-  "other",
+  "deferment",
+  "refinance",
+  "restructure",
 ]);
 
-const modStatusEnum = z.enum(["pending", "approved", "rejected", "withdrawn"]);
+const modStatusEnum = z.enum(["draft", "pending_approval", "approved", "rejected", "active", "completed", "cancelled"]);
 
 // ─── PDF generation helper ────────────────────────────────────────────────────
 
 async function generateModificationPdfBuffer(mod: {
-  id: number;
+  id: string;
   modType: string;
   fieldName: string;
-  oldValue: string;
-  newValue: string;
-  effectiveDate?: Date | null;
+  oldValue: string | null;
+  newValue: string | null;
+  effectiveDate?: string | null;
   forbearanceEndDate?: Date | null;
   reason?: string | null;
   requestedBy: string;
@@ -73,60 +76,34 @@ async function generateModificationPdfBuffer(mod: {
     const typeLabels: Record<string, string> = {
       rate_change: "Interest Rate Change",
       term_extension: "Term Extension",
-      principal_adjustment: "Principal Balance Adjustment",
+      payment_modification: "Payment Modification",
       forbearance: "Forbearance Agreement",
-      other: "Loan Modification",
+      deferment: "Deferment",
+      refinance: "Refinance",
+      restructure: "Restructure",
     };
     const typeLabel = typeLabels[mod.modType] ?? "Loan Modification";
 
-    doc.fontSize(14).font("Helvetica-Bold").text(`Modification Type: ${typeLabel}`);
+    doc.fontSize(16).font("Helvetica-Bold").text(typeLabel);
     doc.moveDown(0.5);
 
     if (mod.loanNumber) {
-      doc.fontSize(12).font("Helvetica").text(`Loan Number: ${mod.loanNumber}`);
+      doc.fontSize(11).font("Helvetica").text(`Loan Number: ${mod.loanNumber}`);
     }
     if (mod.borrowerName) {
-      doc.fontSize(12).font("Helvetica").text(`Borrower: ${mod.borrowerName}`);
+      doc.font("Helvetica").text(`Borrower: ${mod.borrowerName}`);
     }
     if (mod.tenantName) {
-      doc.fontSize(12).font("Helvetica").text(`Lender: ${mod.tenantName}`);
+      doc.font("Helvetica").text(`Lender: ${mod.tenantName}`);
     }
     doc.moveDown(1);
 
-    // Modification details
     doc.fontSize(13).font("Helvetica-Bold").text("Modification Details");
     doc.moveDown(0.3);
-    doc
-      .fontSize(11)
-      .font("Helvetica")
-      .text(`Field Modified: ${mod.fieldName}`)
-      .text(`Previous Value: ${mod.oldValue}`)
-      .text(`New Value: ${mod.newValue}`);
-
-    if (mod.modType === "rate_change") {
-      doc.moveDown(0.3);
-      doc.font("Helvetica-Bold").text("Rate Change Summary:");
-      doc.font("Helvetica").text(`  • Old Interest Rate: ${mod.oldValue}`);
-      doc.text(`  • New Interest Rate: ${mod.newValue}`);
-    } else if (mod.modType === "term_extension") {
-      doc.moveDown(0.3);
-      doc.font("Helvetica-Bold").text("Term Extension Summary:");
-      doc.font("Helvetica").text(`  • Original Term: ${mod.oldValue}`);
-      doc.text(`  • Extended Term: ${mod.newValue}`);
-    } else if (mod.modType === "principal_adjustment") {
-      doc.moveDown(0.3);
-      doc.font("Helvetica-Bold").text("Principal Adjustment Summary:");
-      doc.font("Helvetica").text(`  • Current Principal: ${mod.oldValue}`);
-      doc.text(`  • Adjusted Principal: ${mod.newValue}`);
-    } else if (mod.modType === "forbearance") {
-      doc.moveDown(0.3);
-      doc.font("Helvetica-Bold").text("Forbearance Agreement Summary:");
-      doc.font("Helvetica").text(`  • Forbearance Start: ${mod.effectiveDate ? new Date(mod.effectiveDate).toLocaleDateString() : "Effective immediately"}`);
-      if (mod.forbearanceEndDate) {
-        doc.text(`  • Forbearance End: ${new Date(mod.forbearanceEndDate).toLocaleDateString()}`);
-      }
-      doc.text("  • During the forbearance period, regular payment obligations are suspended.");
-    }
+    doc.fontSize(11).font("Helvetica");
+    doc.text(`Field Modified: ${mod.fieldName}`);
+    doc.text(`Previous Value: ${mod.oldValue ?? "—"}`);
+    doc.text(`New Value: ${mod.newValue ?? "—"}`);
 
     if (mod.effectiveDate) {
       doc.moveDown(0.3);
@@ -202,9 +179,10 @@ export const loanModificationsRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
-      const conditions = [eq(loanModifications.tenantId, tenantId)];
+      const tenantIdStr = String(tenantId);
+      const conditions = [eq(loanModifications.tenantId, tenantIdStr)];
       if (input.loanId !== undefined) {
-        conditions.push(eq(loanModifications.loanId, input.loanId));
+        conditions.push(eq(loanModifications.loanId, String(input.loanId)));
       }
       if (input.modType) {
         conditions.push(eq(loanModifications.modType, input.modType));
@@ -235,7 +213,7 @@ export const loanModificationsRouter = router({
         fieldName: z.string().min(1).max(100),
         oldValue: z.string().min(1),
         newValue: z.string().min(1),
-        effectiveDate: z.string().optional(), // ISO date string
+        effectiveDate: z.string(), // ISO date string - required
         forbearanceEndDate: z.string().optional(),
         reason: z.string().optional(),
       })
@@ -246,6 +224,9 @@ export const loanModificationsRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
+      const tenantIdStr = String(tenantId);
+      const loanIdStr = String(input.loanId);
+
       // Verify the loan belongs to this tenant
       const [loan] = await db
         .select({ id: loans.id })
@@ -254,64 +235,39 @@ export const loanModificationsRouter = router({
         .limit(1);
       if (!loan) throw new TRPCError({ code: "NOT_FOUND", message: "Loan not found" });
 
-      // Look up per-type expiry window from tenant settings
-      const [settings] = await db
-        .select({
-          modificationExpiryDays: tenantSettings.modificationExpiryDays,
-          modExpiryRateChange: tenantSettings.modExpiryRateChange,
-          modExpiryTermExtension: tenantSettings.modExpiryTermExtension,
-          modExpiryPrincipalAdj: tenantSettings.modExpiryPrincipalAdj,
-          modExpiryForbearance: tenantSettings.modExpiryForbearance,
-          modExpiryOther: tenantSettings.modExpiryOther,
-        })
-        .from(tenantSettings)
-        .where(eq(tenantSettings.tenantId, tenantId))
-        .limit(1);
-
-      const typeToExpiryDays: Record<string, number> = {
-        rate_change: settings?.modExpiryRateChange ?? settings?.modificationExpiryDays ?? 30,
-        term_extension: settings?.modExpiryTermExtension ?? settings?.modificationExpiryDays ?? 30,
-        principal_adjustment: settings?.modExpiryPrincipalAdj ?? settings?.modificationExpiryDays ?? 30,
-        forbearance: settings?.modExpiryForbearance ?? settings?.modificationExpiryDays ?? 14,
-        other: settings?.modExpiryOther ?? settings?.modificationExpiryDays ?? 30,
-      };
-      const expiryDays = typeToExpiryDays[input.modType] ?? 30;
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + expiryDays);
-
-      const [result] = await db.insert(loanModifications).values({
-        loanId: input.loanId,
-        tenantId,
+      const newId = randomUUID();
+      await db.insert(loanModifications).values({
+        id: newId,
+        loanId: loanIdStr,
+        tenantId: tenantIdStr,
         modType: input.modType,
-        status: "pending",
+        status: "pending_approval",
         fieldName: input.fieldName,
         oldValue: input.oldValue,
         newValue: input.newValue,
-        effectiveDate: input.effectiveDate ? new Date(input.effectiveDate) : null,
+        effectiveDate: input.effectiveDate,
         forbearanceEndDate: input.forbearanceEndDate ? new Date(input.forbearanceEndDate) : null,
         reason: input.reason ?? null,
         requestedBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
-        expiresAt,
       });
 
-      const insertId = (result as any).insertId as number;
       const [created] = await db
         .select()
         .from(loanModifications)
-        .where(eq(loanModifications.id, insertId))
+        .where(eq(loanModifications.id, newId))
         .limit(1);
 
       return created;
     }),
 
   /**
-   * Update the status of a modification (approve / reject / withdraw).
+   * Update the status of a modification (approve / reject / cancel).
    */
   updateModificationStatus: protectedProcedure
     .input(
       z.object({
-        id: z.number(),
-        status: z.enum(["approved", "rejected", "withdrawn"]),
+        id: z.string(),
+        status: z.enum(["approved", "rejected", "cancelled"]),
         rejectionReason: z.string().optional(),
       }).superRefine((val, ctx) => {
         if (val.status === "rejected" && (!val.rejectionReason || val.rejectionReason.trim().length === 0)) {
@@ -329,13 +285,14 @@ export const loanModificationsRouter = router({
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
+      const tenantIdStr = String(tenantId);
       const [mod] = await db
         .select()
         .from(loanModifications)
-        .where(and(eq(loanModifications.id, input.id), eq(loanModifications.tenantId, tenantId)))
+        .where(and(eq(loanModifications.id, input.id), eq(loanModifications.tenantId, tenantIdStr)))
         .limit(1);
       if (!mod) throw new TRPCError({ code: "NOT_FOUND", message: "Modification not found" });
-      if (mod.status !== "pending") {
+      if (mod.status !== "pending_approval") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Only pending modifications can be updated" });
       }
 
@@ -357,13 +314,12 @@ export const loanModificationsRouter = router({
 
       // ── Email notifications ──────────────────────────────────────────────
       try {
-        // Fetch loan for borrower email
+        const loanId = parseInt(mod.loanId, 10);
         const [loan] = await db
           .select()
           .from(loans)
-          .where(eq(loans.id, mod.loanId))
+          .where(eq(loans.id, loanId))
           .limit(1);
-        // Fetch tenant name
         const [tenant] = await db
           .select({ name: tenants.name })
           .from(tenants)
@@ -375,12 +331,13 @@ export const loanModificationsRouter = router({
         const typeLabel = {
           rate_change: "Interest Rate Change",
           term_extension: "Term Extension",
-          principal_adjustment: "Principal Adjustment",
+          payment_modification: "Payment Modification",
           forbearance: "Forbearance Agreement",
-          other: "Loan Modification",
+          deferment: "Deferment",
+          refinance: "Refinance",
+          restructure: "Restructure",
         }[mod.modType] ?? mod.modType;
 
-        // Email the borrower if they have an email address
         if (loan?.borrowerEmail) {
           await sendEmail({
             to: loan.borrowerEmail,
@@ -400,7 +357,6 @@ export const loanModificationsRouter = router({
           });
         }
 
-        // Notify the owner (lender) for every status change
         await notifyOwner({
           title: `Modification #${mod.id} ${statusLabel}`,
           content: `${typeLabel} for Loan #${mod.loanId} (${borrowerName}) was ${input.status} by ${ctx.user.name ?? ctx.user.email ?? "a user"}.${input.status === 'rejected' && input.rejectionReason ? ` Reason: ${input.rejectionReason}` : ''}`,
@@ -416,25 +372,28 @@ export const loanModificationsRouter = router({
    * Apply an approved modification to the loans table and write a history entry.
    */
   applyModification: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
+      const tenantIdStr = String(tenantId);
       const [mod] = await db
         .select()
         .from(loanModifications)
-        .where(and(eq(loanModifications.id, input.id), eq(loanModifications.tenantId, tenantId)))
+        .where(and(eq(loanModifications.id, input.id), eq(loanModifications.tenantId, tenantIdStr)))
         .limit(1);
       if (!mod) throw new TRPCError({ code: "NOT_FOUND", message: "Modification not found" });
       if (mod.status !== "approved") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Only approved modifications can be applied" });
       }
 
+      const loanId = parseInt(mod.loanId, 10);
+
       // Map fieldName to the loans table column
-      const fieldMap: Record<string, keyof typeof loans.$inferSelect> = {
+      const fieldMap: Record<string, string> = {
         interestRate: "interestRate",
         termMonths: "termMonths",
         currentPrincipal: "currentPrincipal",
@@ -444,43 +403,50 @@ export const loanModificationsRouter = router({
 
       const loanField = fieldMap[mod.fieldName];
       if (loanField) {
-        // Build a type-safe update payload using a switch on the known fields
-        const numericValue = parseFloat(mod.newValue);
+        const numericValue = parseFloat(mod.newValue ?? "0");
         const safeNum = isNaN(numericValue) ? 0 : numericValue;
         switch (loanField) {
-          case "interestRate":
-            await db.update(loans).set({ interestRate: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+          case "interestRate": {
+            // Strip % sign if present, then parse as decimal
+            const rateStr = (mod.newValue ?? "0").replace(/%$/, "").trim();
+            const rateNum = parseFloat(rateStr);
+            const rateDecimal = isNaN(rateNum) ? 0 : rateNum;
+            await db.update(loans).set({ interestRate: String(rateDecimal) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
+          }
           case "termMonths":
-            await db.update(loans).set({ termMonths: safeNum }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ termMonths: safeNum }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           case "currentPrincipal":
-            await db.update(loans).set({ currentPrincipal: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ currentPrincipal: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           case "originalPrincipal":
-            await db.update(loans).set({ originalPrincipal: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ originalPrincipal: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           case "maturityDate":
-            await db.update(loans).set({ maturityDate: new Date(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+            await db.update(loans).set({ maturityDate: new Date(mod.newValue ?? "") }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
             break;
           default:
             break;
         }
       }
 
+      // Mark as completed
+      await db.update(loanModifications).set({ status: "completed" }).where(eq(loanModifications.id, mod.id));
+
       // Write immutable history entry
       await db.insert(modificationHistory).values({
-        loanId: mod.loanId,
+        loanId,
         modificationId: mod.id,
         tenantId,
         fieldName: mod.fieldName,
-        oldValue: mod.oldValue,
-        newValue: mod.newValue,
+        oldValue: mod.oldValue ?? "",
+        newValue: mod.newValue ?? "",
         changedBy: ctx.user.name ?? ctx.user.email ?? "Unknown",
         notes: mod.reason ?? null,
       });
 
-      return { success: true, loanId: mod.loanId };
+      return { success: true, loanId };
     }),
 
   /**
@@ -513,25 +479,26 @@ export const loanModificationsRouter = router({
    * Stores the PDF in S3 and updates the pdfUrl on the record.
    */
   generateModificationPdf: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: "FORBIDDEN", message: "No tenant" });
 
+      const tenantIdStr = String(tenantId);
       const [mod] = await db
         .select()
         .from(loanModifications)
-        .where(and(eq(loanModifications.id, input.id), eq(loanModifications.tenantId, tenantId)))
+        .where(and(eq(loanModifications.id, input.id), eq(loanModifications.tenantId, tenantIdStr)))
         .limit(1);
       if (!mod) throw new TRPCError({ code: "NOT_FOUND", message: "Modification not found" });
 
-      // Fetch loan info for the PDF
+      const loanId = parseInt(mod.loanId, 10);
       const [loan] = await db
         .select({ loanNumber: loans.loanNumber, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName })
         .from(loans)
-        .where(eq(loans.id, mod.loanId))
+        .where(eq(loans.id, loanId))
         .limit(1);
 
       const pdfBuffer = await generateModificationPdfBuffer({
@@ -569,10 +536,11 @@ export const loanModificationsRouter = router({
     if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
     const tenantId = ctx.user.tenantId;
     if (!tenantId) return { count: 0 };
+    const tenantIdStr = String(tenantId);
     const rows = await db
       .select({ id: loanModifications.id })
       .from(loanModifications)
-      .where(and(eq(loanModifications.tenantId, tenantId), eq(loanModifications.status, "pending")));
+      .where(and(eq(loanModifications.tenantId, tenantIdStr), eq(loanModifications.status, "pending_approval")));
     return { count: rows.length };
   }),
 
@@ -581,12 +549,13 @@ export const loanModificationsRouter = router({
    * Each approved modification is immediately applied to the loan.
    */
   bulkApproveModifications: protectedProcedure
-    .input(z.object({ ids: z.array(z.number()).min(1).max(100) }))
+    .input(z.object({ ids: z.array(z.string()).min(1).max(100) }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
       const tenantId = ctx.user.tenantId;
       if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+      const tenantIdStr = String(tenantId);
       const approverName = ctx.user.name ?? ctx.user.email ?? 'Unknown';
       const now = new Date();
       let applied = 0;
@@ -596,21 +565,20 @@ export const loanModificationsRouter = router({
         .select()
         .from(loanModifications)
         .where(and(
-          eq(loanModifications.tenantId, tenantId),
+          eq(loanModifications.tenantId, tenantIdStr),
           inArray(loanModifications.id, input.ids),
         ));
 
       for (const mod of mods) {
-        if (mod.status !== 'pending') { skipped++; continue; }
+        if (mod.status !== 'pending_approval') { skipped++; continue; }
         try {
-          // Mark approved
           await db.update(loanModifications).set({
             status: 'approved',
             approvedBy: approverName,
             approvedAt: now,
           }).where(eq(loanModifications.id, mod.id));
 
-          // Apply the field change to the loan
+          const loanId = parseInt(mod.loanId, 10);
           const fieldMap: Record<string, string> = {
             interestRate: 'interestRate',
             termMonths: 'termMonths',
@@ -620,50 +588,39 @@ export const loanModificationsRouter = router({
           };
           const loanField = fieldMap[mod.fieldName];
           if (loanField) {
-            const numericValue = parseFloat(mod.newValue);
+            const numericValue = parseFloat(mod.newValue ?? "0");
             const safeNum = isNaN(numericValue) ? 0 : numericValue;
             switch (loanField) {
               case 'interestRate':
-                await db.update(loans).set({ interestRate: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                await db.update(loans).set({ interestRate: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
                 break;
               case 'termMonths':
-                await db.update(loans).set({ termMonths: safeNum }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                await db.update(loans).set({ termMonths: safeNum }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
                 break;
               case 'currentPrincipal':
-                await db.update(loans).set({ currentPrincipal: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                await db.update(loans).set({ currentPrincipal: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
                 break;
               case 'originalPrincipal':
-                await db.update(loans).set({ originalPrincipal: String(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                await db.update(loans).set({ originalPrincipal: String(mod.newValue) }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
                 break;
               case 'maturityDate':
-                await db.update(loans).set({ maturityDate: new Date(mod.newValue) }).where(and(eq(loans.id, mod.loanId), eq(loans.tenantId, tenantId)));
+                await db.update(loans).set({ maturityDate: new Date(mod.newValue ?? "") }).where(and(eq(loans.id, loanId), eq(loans.tenantId, tenantId)));
                 break;
             }
           }
 
-          // Mark applied
-          await db.update(loanModifications).set({ status: 'applied' as 'approved' }).where(eq(loanModifications.id, mod.id));
+          await db.update(loanModifications).set({ status: 'completed' }).where(eq(loanModifications.id, mod.id));
 
-          // Write history entry
           await db.insert(modificationHistory).values({
-            loanId: mod.loanId,
+            loanId,
             modificationId: mod.id,
             tenantId,
             fieldName: mod.fieldName,
-            oldValue: mod.oldValue,
-            newValue: mod.newValue,
+            oldValue: mod.oldValue ?? "",
+            newValue: mod.newValue ?? "",
             changedBy: approverName,
-            changedAt: now,
-            notes: `Bulk approved by ${approverName}`,
+            notes: mod.reason ?? null,
           });
-
-          // Notify owner
-          try {
-            await notifyOwner({
-              title: `Bulk: Modification #${mod.id} Applied`,
-              content: `Modification #${mod.id} (${mod.modType}) for Loan #${mod.loanId} was bulk-approved and applied by ${approverName}.`,
-            });
-          } catch { /* non-fatal */ }
 
           applied++;
         } catch {
@@ -671,6 +628,6 @@ export const loanModificationsRouter = router({
         }
       }
 
-      return { applied, skipped, total: mods.length };
+      return { applied, skipped };
     }),
 });

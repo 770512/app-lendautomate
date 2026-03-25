@@ -1,0 +1,24 @@
+{
+  "query": "SELECT id, formId, leadId, answers, submittedAt FROM intake_form_submissions ORDER BY submittedAt DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute SELECT id, formId, leadId, answers, submittedAt FROM intake_form_submissions ORDER BY submittedAt DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "2",
+      "formId": "2",
+      "leadId": "120006",
+      "answers": "{\"4\": \"Alice\", \"5\": \"Johnson\", \"6\": \"alice.johnson@example.com\", \"7\": \"500000\"}",
+      "submittedAt": "2026-03-25 16:10:17"
+    },
+    {
+      "id": "1",
+      "formId": "2",
+      "leadId": "120004",
+      "answers": "{}",
+      "submittedAt": "2026-03-25 14:26:01"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tformId\tleadId\tanswers\tsubmittedAt\n2\t2\t120006\t{\"4\": \"Alice\", \"5\": \"Johnson\", \"6\": \"alice.johnson@example.com\", \"7\": \"500000\"}\t2026-03-25 16:10:17\n1\t2\t120004\t{}\t2026-03-25 14:26:01\n",
+  "stderr": "",
+  "execution_time_ms": 1564
+}
