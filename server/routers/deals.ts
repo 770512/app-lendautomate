@@ -2,7 +2,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createAuditLog, getTenantSettings, getDb } from "../db";
-import { eligibilityOverrides, underwritingEvaluations, scoringHistory } from "../../drizzle/schema";
+import { eligibilityOverrides, underwritingEvaluations, scoringHistory, aiDecisionLog, deals as dealsTable } from "../../drizzle/schema";
+import { RiskAssessmentEngine } from "../modules/ai/core/riskAssessment/engine";
 import { eq, and, inArray, desc as descOrd } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { runAutomationEngineForTenant } from "../automation-cron";
@@ -1229,4 +1230,110 @@ export const dealsRouter = router({
       .reduce((sum, r) => sum + Number(r.count), 0);
     return { count: actionable };
   }),
+
+  // ─── Priority 2: AI Deal Scoring ─────────────────────────────────────────
+  scoreDeal: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = getDb();
+      const deal = await getDealById(input.dealId, tenantId);
+      if (!deal) throw new TRPCError({ code: "NOT_FOUND", message: "Deal not found" });
+      // Build minimal credit score object from deal fields
+      const creditScore = {
+        creditScore: deal.creditScore ?? 650,
+        riskFactors: [] as any[],
+        recommendations: [] as string[],
+        creditUtilization: 0,
+        derogatoriesCount: 0,
+        inquiriesCount: 0,
+        oldestAccountAge: 0,
+        averageAccountAge: 0,
+        paymentHistoryScore: 0,
+        publicRecordsCount: 0,
+        collectionAccountsCount: 0,
+      };
+      const loanDetails = {
+        amount: Number(deal.loanAmount) || 0,
+        term: deal.termMonths ?? 12,
+        type: deal.productType ?? "bridge",
+        ltv: Number(deal.ltv) || 0,
+        propertyValue: Number(deal.propertyValue) || 0,
+        arv: Number(deal.arv) || 0,
+      };
+      const assessment = await RiskAssessmentEngine.assessRisk({
+        borrowerId: String(deal.id),
+        creditScore,
+        documentAnalysis: [],
+        loanDetails,
+      });
+      // Persist AI score to deals row
+      await db.update(dealsTable)
+        .set({
+          aiRiskScore: assessment.riskScore,
+          aiRiskRating: assessment.overallRiskRating,
+          aiApprovalProbability: assessment.approvalProbability,
+          aiScoredAt: new Date(),
+        })
+        .where(and(eq(dealsTable.id, input.dealId), eq(dealsTable.tenantId, tenantId)));
+      // Persist decision log entry
+      const topFactors = (assessment.riskFactors ?? []).slice(0, 5).map((f: any) => ({
+        factor: f.factor ?? f.name ?? "Unknown",
+        impact: Number(f.impact ?? 0),
+        direction: (Number(f.impact ?? 0) >= 0 ? "positive" : "negative") as "positive" | "negative",
+        description: f.description ?? "",
+      }));
+      await db.insert(aiDecisionLog).values({
+        tenantId,
+        dealId: input.dealId,
+        triggeredBy: (ctx.user as any).id ?? null,
+        riskScore: assessment.riskScore,
+        riskRating: assessment.overallRiskRating,
+        approvalProbability: assessment.approvalProbability,
+        topFactors,
+        recommendations: assessment.recommendations ?? [],
+        suggestedConditions: (assessment as any).suggestedConditions ?? [],
+        modelVersion: "1.0",
+        inputSnapshot: {
+          creditScore: deal.creditScore ?? undefined,
+          ltv: Number(deal.ltv) || undefined,
+          loanAmount: Number(deal.loanAmount) || undefined,
+          propertyValue: Number(deal.propertyValue) || undefined,
+          termMonths: deal.termMonths ?? undefined,
+          productType: deal.productType ?? undefined,
+        },
+      });
+      await createAuditLog({
+        tenantId,
+        userId: (ctx.user as any).id,
+        userEmail: ctx.user?.email ?? null,
+        entityType: "deal",
+        entityId: String(input.dealId),
+        action: "ai_score" as any,
+        after: { riskScore: assessment.riskScore, riskRating: assessment.overallRiskRating },
+        ipAddress: (ctx.req as any)?.socket?.remoteAddress ?? null,
+      });
+      return {
+        riskScore: assessment.riskScore,
+        riskRating: assessment.overallRiskRating,
+        approvalProbability: assessment.approvalProbability,
+        topFactors,
+        recommendations: assessment.recommendations ?? [],
+      };
+    }),
+
+  // Get AI decision log history for a deal
+  getAiDecisionLog: protectedProcedure
+    .input(z.object({ dealId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = (ctx.user as any).tenantId;
+      if (!tenantId) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = getDb();
+      const logs = await db.select().from(aiDecisionLog)
+        .where(and(eq(aiDecisionLog.dealId, input.dealId), eq(aiDecisionLog.tenantId, tenantId)))
+        .orderBy(descOrd(aiDecisionLog.createdAt))
+        .limit(20);
+      return logs;
+    }),
 });

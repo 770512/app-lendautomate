@@ -571,6 +571,17 @@ export default function Deals() {
                     <p className="font-semibold text-primary">${parseFloat(String(deal.loanAmount)).toLocaleString()}</p>
                     <p className="text-xs text-muted-foreground">{deal.interestRate ? `${deal.interestRate}%` : ""} {deal.termMonths ? `/ ${deal.termMonths}mo` : ""}</p>
                   </div>
+                  {/* Priority 2: AI Risk Score badge */}
+                  {(deal as any).aiRiskScore != null && (
+                    <span className={`inline-flex items-center gap-0.5 text-xs font-medium px-1.5 py-0.5 rounded border ${
+                      (deal as any).aiRiskRating === "low" ? "text-green-700 bg-green-50 border-green-200" :
+                      (deal as any).aiRiskRating === "medium" ? "text-yellow-700 bg-yellow-50 border-yellow-200" :
+                      (deal as any).aiRiskRating === "high" ? "text-orange-700 bg-orange-50 border-orange-200" :
+                      "text-red-700 bg-red-50 border-red-200"
+                    }`}>
+                      AI {(deal as any).aiRiskScore}
+                    </span>
+                  )}
                   <EligibilityBadge status={(deal as any).eligibilityStatus} />
                   <Badge variant="outline" className={`text-xs capitalize ${PRODUCT_COLORS[deal.productType] ?? ""}`}>
                     {deal.productType}

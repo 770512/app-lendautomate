@@ -42,6 +42,126 @@ import { toast } from "sonner";
 // import { ScoreHistoryTimeline } from "./ScoreHistoryTimeline";
 // import { PortfolioComparison } from "./PortfolioComparison";
 
+// ─── Priority 2: Deal-Level AI Score Panel ─────────────────────────────────
+function DealAIScorePanel({ dealId }: { dealId: number }) {
+  const utils = trpc.useUtils();
+  const { data: logEntries, isLoading: logLoading } = trpc.deals.getAiDecisionLog.useQuery(
+    { dealId },
+    { enabled: dealId > 0 }
+  );
+  const scoreMutation = trpc.deals.scoreDeal.useMutation({
+    onSuccess: () => {
+      toast.success("AI risk score updated");
+      utils.deals.getAiDecisionLog.invalidate({ dealId });
+    },
+    onError: (err) => toast.error(`Scoring failed: ${err.message}`),
+  });
+  const latest = logEntries?.[0];
+  const ratingColor = (r?: string | null) => {
+    if (r === "low") return "text-green-700 bg-green-50 border-green-200";
+    if (r === "medium") return "text-yellow-700 bg-yellow-50 border-yellow-200";
+    if (r === "high") return "text-orange-700 bg-orange-50 border-orange-200";
+    return "text-red-700 bg-red-50 border-red-200";
+  };
+  return (
+    <Card className="mb-2">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Brain className="w-4 h-4 text-violet-600" />
+            <CardTitle className="text-sm font-semibold">Deal Risk Score</CardTitle>
+            {latest && (
+              <span className={`text-xs px-2 py-0.5 rounded border font-medium ${ratingColor(latest.riskRating)}`}>
+                {(latest.riskRating ?? "").toUpperCase()}
+              </span>
+            )}
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => scoreMutation.mutate({ dealId })}
+            disabled={scoreMutation.isPending}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${scoreMutation.isPending ? "animate-spin" : ""}`} />
+            {scoreMutation.isPending ? "Scoring…" : latest ? "Re-Score" : "Run AI Score"}
+          </Button>
+        </div>
+        {latest && (
+          <CardDescription className="text-xs">
+            Last scored {new Date(latest.createdAt).toLocaleString()}
+          </CardDescription>
+        )}
+      </CardHeader>
+      {logLoading ? (
+        <CardContent><div className="h-16 animate-pulse bg-muted rounded" /></CardContent>
+      ) : !latest ? (
+        <CardContent>
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="text-sm">
+              No deal-level AI score yet. Click <strong>Run AI Score</strong> to analyse this deal’s risk profile.
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+      ) : (
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Risk Score</p>
+              <div className="flex items-end gap-1">
+                <span className="text-3xl font-bold">{latest.riskScore}</span>
+                <span className="text-sm text-muted-foreground mb-1">/100</span>
+              </div>
+              <Progress value={latest.riskScore} className="h-1.5 mt-1" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Approval Probability</p>
+              <div className="flex items-end gap-1">
+                <span className="text-3xl font-bold">{latest.approvalProbability}%</span>
+              </div>
+              <Progress value={latest.approvalProbability} className="h-1.5 mt-1" />
+            </div>
+          </div>
+          {Array.isArray(latest.topFactors) && (latest.topFactors as any[]).length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground mb-2">Top Risk Factors</p>
+              <div className="space-y-1.5">
+                {(latest.topFactors as any[]).slice(0, 5).map((f: any, i: number) => (
+                  <div key={i} className="flex items-start gap-2 text-xs">
+                    {f.direction === "positive"
+                      ? <TrendingUp className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
+                      : <TrendingDown className="w-3.5 h-3.5 text-red-500 mt-0.5 shrink-0" />}
+                    <div>
+                      <span className="font-medium">{f.factor}</span>
+                      {f.description && <p className="text-muted-foreground">{f.description}</p>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {Array.isArray(latest.recommendations) && (latest.recommendations as string[]).length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground mb-2">Recommendations</p>
+              <ul className="space-y-1">
+                {(latest.recommendations as string[]).slice(0, 4).map((r, i) => (
+                  <li key={i} className="flex items-start gap-1.5 text-xs">
+                    <CheckCircle className="w-3.5 h-3.5 text-teal-500 mt-0.5 shrink-0" />
+                    <span>{r}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(logEntries?.length ?? 0) > 1 && (
+            <p className="text-xs text-muted-foreground">{logEntries!.length} scoring runs on record</p>
+          )}
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
 interface AIScoresTabProps {
   dealId: number;
   borrowerId?: number;
@@ -126,6 +246,8 @@ export function AIScoresTab({ dealId, borrowerId }: AIScoresTabProps) {
 
   return (
     <div className="space-y-4">
+      {/* Priority 2: Deal-Level AI Score Panel */}
+      <DealAIScorePanel dealId={dealId} />
       {/* Header with Refresh Button */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">

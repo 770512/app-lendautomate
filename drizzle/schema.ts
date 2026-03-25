@@ -649,6 +649,11 @@ export const deals = mysqlTable("deals", {
   // Compliance
   compliancePack: varchar("compliancePack", { length: 50 }),
   smsConsentAt: timestamp("smsConsentAt"),
+  // AI Deal Scoring (Priority 2)
+  aiRiskScore: int("aiRiskScore"),                                       // 0-100
+  aiRiskRating: varchar("aiRiskRating", { length: 20 }),                 // low/medium/high/critical
+  aiApprovalProbability: int("aiApprovalProbability"),                   // 0-100
+  aiScoredAt: timestamp("aiScoredAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -5560,3 +5565,45 @@ export const collectionsRebalanceLog = mysqlTable("collections_rebalance_log", {
   index("idx_crl_toAssigneeId").on(t.toAssigneeId),
 ]);
 export type CollectionsRebalanceLog = typeof collectionsRebalanceLog.$inferSelect;
+
+// ─────────────────────────────────────────────
+// AI DECISION LOG (Priority 2 — Deal Scoring Explainability)
+// ─────────────────────────────────────────────
+/**
+ * Persists every AI risk assessment run against a deal.
+ * Provides a full audit trail of scores, factors, and recommendations
+ * for regulatory explainability and model drift monitoring.
+ */
+export const aiDecisionLog = mysqlTable("ai_decision_log", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  triggeredBy: int("triggeredBy").references(() => users.id), // null = auto-triggered
+  riskScore: int("riskScore").notNull(),                      // 0-100
+  riskRating: varchar("riskRating", { length: 20 }).notNull(), // low/medium/high/critical
+  approvalProbability: int("approvalProbability").notNull(),   // 0-100
+  topFactors: json("topFactors").$type<Array<{
+    factor: string;
+    impact: number;
+    direction: "positive" | "negative";
+    description: string;
+  }>>(),
+  recommendations: json("recommendations").$type<string[]>(),
+  suggestedConditions: json("suggestedConditions").$type<string[]>(),
+  modelVersion: varchar("modelVersion", { length: 50 }).default("1.0"),
+  inputSnapshot: json("inputSnapshot").$type<{
+    creditScore?: number;
+    ltv?: number;
+    loanAmount?: number;
+    propertyValue?: number;
+    termMonths?: number;
+    productType?: string;
+  }>(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (t) => [
+  index("idx_adl_dealId").on(t.dealId),
+  index("idx_adl_tenantId").on(t.tenantId),
+  index("idx_adl_createdAt").on(t.createdAt),
+]);
+export type AiDecisionLog = typeof aiDecisionLog.$inferSelect;
+export type InsertAiDecisionLog = typeof aiDecisionLog.$inferInsert;
