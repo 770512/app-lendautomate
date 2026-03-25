@@ -2268,6 +2268,8 @@ export const syndicationParticipants = mysqlTable("syndication_participants", {
   fundedAt: timestamp("fundedAt"),
   declinedAt: timestamp("declinedAt"),
   declineReason: text("declineReason"),
+  // Reminder tracking
+  lastReminderSentAt: timestamp("lastReminderSentAt"),
   // Notes
   notes: text("notes"),
   createdBy: int("createdBy").notNull(),

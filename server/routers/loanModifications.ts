@@ -723,4 +723,32 @@ export const loanModificationsRouter = router({
 
       return { extended, skipped };
     }),
+
+  /**
+   * Fetch the extension history for a specific modification.
+   * Returns all modificationHistory rows where fieldName = 'expiresAt',
+   * ordered newest-first, for display in the approval drawer's Extension History section.
+   */
+  getModificationExtensionHistory: protectedProcedure
+    .input(z.object({ modificationId: z.string() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+
+      const rows = await db
+        .select()
+        .from(modificationHistory)
+        .where(
+          and(
+            eq(modificationHistory.modificationId, input.modificationId),
+            eq(modificationHistory.tenantId, tenantId),
+            eq(modificationHistory.fieldName, 'expiresAt'),
+          )
+        )
+        .orderBy(desc(modificationHistory.changedAt));
+
+      return rows;
+    }),
 });

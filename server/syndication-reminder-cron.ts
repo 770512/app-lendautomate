@@ -15,7 +15,7 @@ import {
   syndicationParticipants,
   tenantSettings,
 } from "../drizzle/schema";
-import { eq, and, lte, gte, inArray } from "drizzle-orm";
+import { eq, and, lte, gte, inArray, isNull, or, lt } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
 
@@ -82,7 +82,10 @@ export async function runSyndicationReminderCron(): Promise<void> {
         continue;
       }
 
-      // Fetch uncommitted participants (invited or reviewing)
+      // De-duplication: only remind participants who haven't been reminded in the last 24 hours
+      const dedupeThreshold = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+
+      // Fetch uncommitted participants (invited or reviewing) who haven't been reminded recently
       const uncommitted = await db
         .select()
         .from(syndicationParticipants)
@@ -90,6 +93,11 @@ export async function runSyndicationReminderCron(): Promise<void> {
           and(
             eq(syndicationParticipants.syndicationId, room.id),
             inArray(syndicationParticipants.status, ["invited", "reviewing"]),
+            // Skip if reminder was sent within the last 24 hours
+            or(
+              isNull(syndicationParticipants.lastReminderSentAt),
+              lt(syndicationParticipants.lastReminderSentAt, dedupeThreshold),
+            ),
           )
         );
 
@@ -186,6 +194,15 @@ export async function runSyndicationReminderCron(): Promise<void> {
             `,
           });
           emailsSent++;
+          // Update lastReminderSentAt to prevent duplicate sends within 24 hours
+          try {
+            await db
+              .update(syndicationParticipants)
+              .set({ lastReminderSentAt: now })
+              .where(eq(syndicationParticipants.id, participant.id));
+          } catch (updateErr) {
+            console.warn(`[SyndicationReminderCron] Could not update lastReminderSentAt for participant #${participant.id}:`, updateErr);
+          }
         } catch (emailErr) {
           console.error(
             `[SyndicationReminderCron] Failed to email ${participant.lenderEmail} for room #${room.id}:`,

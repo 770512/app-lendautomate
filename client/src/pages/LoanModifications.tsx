@@ -388,6 +388,15 @@ function ModificationDetailDrawer({
   const utils = trpc.useUtils();
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectInput, setShowRejectInput] = useState(false);
+  const [drawerExtensionDays, setDrawerExtensionDays] = useState<number>(30);
+  const [showCustomExtension, setShowCustomExtension] = useState(false);
+  const [showExtensionHistory, setShowExtensionHistory] = useState(false);
+
+  // Fetch extension history for this modification (only when drawer is open)
+  const { data: extensionHistory = [] } = trpc.loanModifications.getModificationExtensionHistory.useQuery(
+    { modificationId: mod?.id as unknown as string ?? "" },
+    { enabled: !!mod?.id }
+  );
 
   const updateStatus = trpc.loanModifications.updateModificationStatus.useMutation({
     onSuccess: (updated) => {
@@ -416,7 +425,8 @@ function ModificationDetailDrawer({
   const extendExpiry = trpc.loanModifications.bulkExtendExpiry.useMutation({
     onSuccess: (result) => {
       if (result.extended > 0) {
-        toast.success(`Expiry extended by 30 days for this modification.`);
+        toast.success(`Expiry extended by ${drawerExtensionDays} day${drawerExtensionDays === 1 ? "" : "s"}.`);
+        setShowCustomExtension(false);
       } else {
         toast.warning("Could not extend expiry — modification may no longer be pending.");
       }
@@ -607,26 +617,64 @@ function ModificationDetailDrawer({
                 </Button>
               </div>
               {/* Quick expiry extension */}
-              <div className="flex items-center gap-2 pt-1 border-t border-dashed border-amber-200">
-                <Timer className="h-4 w-4 text-amber-600 shrink-0" />
-                <span className="text-xs text-muted-foreground flex-1">
-                  {mod.expiresAt
-                    ? `Expires ${new Date(mod.expiresAt).toLocaleDateString()}`
-                    : "No expiry set"}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="text-amber-700 border-amber-300 hover:bg-amber-50 text-xs"
-                  onClick={() => extendExpiry.mutate({ ids: [mod.id], extensionDays: 30 })}
-                  disabled={extendExpiry.isPending}
-                >
-                  {extendExpiry.isPending ? (
-                    <><Clock className="h-3 w-3 mr-1 animate-spin" />Extending…</>
-                  ) : (
-                    <><Timer className="h-3 w-3 mr-1" />Extend +30 days</>
+              <div className="space-y-2 pt-1 border-t border-dashed border-amber-200">
+                <div className="flex items-center gap-2">
+                  <Timer className="h-4 w-4 text-amber-600 shrink-0" />
+                  <span className="text-xs text-muted-foreground flex-1">
+                    {mod.expiresAt
+                      ? `Expires ${new Date(mod.expiresAt).toLocaleDateString()}`
+                      : "No expiry set"}
+                  </span>
+                </div>
+                {/* Preset chips */}
+                <div className="flex flex-wrap gap-1.5 items-center">
+                  {[7, 14, 30, 60].map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => { setDrawerExtensionDays(days); setShowCustomExtension(false); }}
+                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                        drawerExtensionDays === days && !showCustomExtension
+                          ? "bg-amber-100 border-amber-400 text-amber-800"
+                          : "bg-white border-gray-200 text-gray-600 hover:border-amber-300 hover:text-amber-700"
+                      }`}
+                    >
+                      +{days}d
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomExtension(v => !v)}
+                    className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                      showCustomExtension
+                        ? "bg-amber-100 border-amber-400 text-amber-800"
+                        : "bg-white border-gray-200 text-gray-600 hover:border-amber-300 hover:text-amber-700"
+                    }`}
+                  >
+                    Custom
+                  </button>
+                  {showCustomExtension && (
+                    <input
+                      type="number" min={1} max={365} placeholder="days"
+                      className="w-20 px-2 py-1 text-xs border border-amber-300 rounded focus:outline-none focus:ring-1 focus:ring-amber-400"
+                      value={drawerExtensionDays}
+                      onChange={(e) => setDrawerExtensionDays(Math.max(1, Math.min(365, parseInt(e.target.value) || 1)))}
+                    />
                   )}
-                </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="ml-auto text-amber-700 border-amber-300 hover:bg-amber-50 text-xs"
+                    onClick={() => extendExpiry.mutate({ ids: [mod.id], extensionDays: drawerExtensionDays })}
+                    disabled={extendExpiry.isPending}
+                  >
+                    {extendExpiry.isPending ? (
+                      <><Clock className="h-3 w-3 mr-1 animate-spin" />Extending…</>
+                    ) : (
+                      <><Timer className="h-3 w-3 mr-1" />Extend +{drawerExtensionDays}d</>
+                    )}
+                  </Button>
+                </div>
               </div>
               {showRejectInput && (
                 <div className="space-y-2 border border-red-200 rounded-md p-3 bg-red-50">
@@ -668,6 +716,44 @@ function ModificationDetailDrawer({
                       Cancel
                     </Button>
                   </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Extension History — collapsible audit trail of expiry extensions */}
+          {extensionHistory.length > 0 && (
+            <div className="space-y-2 border-t pt-4">
+              <button
+                type="button"
+                className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors w-full text-left"
+                onClick={() => setShowExtensionHistory((v) => !v)}
+              >
+                <Timer className="h-4 w-4" />
+                Extension History ({extensionHistory.length})
+                <span className="ml-auto text-xs">{showExtensionHistory ? "▲ Hide" : "▼ Show"}</span>
+              </button>
+              {showExtensionHistory && (
+                <div className="space-y-2 mt-1">
+                  {extensionHistory.map((entry: { id: number; oldValue: string; newValue: string; changedBy: string; changedAt: Date | string; notes?: string | null }) => {
+                    const oldDate = entry.oldValue ? new Date(entry.oldValue).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+                    const newDate = entry.newValue ? new Date(entry.newValue).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—";
+                    const changedAt = new Date(entry.changedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+                    return (
+                      <div key={entry.id} className="flex items-start gap-3 text-xs bg-amber-50 border border-amber-100 rounded-md px-3 py-2">
+                        <div className="mt-0.5 text-amber-500"><Timer className="h-3.5 w-3.5" /></div>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-amber-800">
+                            Extended: <span className="line-through text-gray-400">{oldDate}</span> → <span className="text-amber-700">{newDate}</span>
+                          </p>
+                          <p className="text-gray-500 mt-0.5">
+                            By <strong>{entry.changedBy}</strong> on {changedAt}
+                            {entry.notes && <span className="ml-1 italic">· {entry.notes}</span>}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
