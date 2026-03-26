@@ -2779,6 +2779,29 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
           await sendEmail({ to: existing.borrowerEmail, subject, html });
         } catch (_) { /* non-fatal — email failure must not block the mutation */ }
       }
+      // ─── Batch 34: Insert borrower notification badge on status resolve ───────
+      if (resolvedEmailStatuses.includes(newStatus)) {
+        try {
+          const notifTitles: Record<string, string> = {
+            approved:  "Payment Request Approved",
+            declined:  "Payment Request Declined",
+            completed: "Payment Request Completed",
+          };
+          const notifBodies: Record<string, string> = {
+            approved:  `Your ${existing.requestType.replace(/_/g, " ")} request has been approved.${input.lenderNote ? " Note: " + input.lenderNote : ""}`,
+            declined:  `Your ${existing.requestType.replace(/_/g, " ")} request has been declined.${input.lenderNote ? " Note: " + input.lenderNote : ""}`,
+            completed: `Your ${existing.requestType.replace(/_/g, " ")} request has been completed.${input.lenderNote ? " Note: " + input.lenderNote : ""}`,
+          };
+          await db.insert(borrowerNotifications).values({
+            loanId:    existing.loanId,
+            tenantId:  input.tenantId,
+            type:      "payment_request_reviewed",
+            title:     notifTitles[newStatus] ?? "Payment Request Update",
+            body:      notifBodies[newStatus] ?? `Your request status: ${newStatus}.`,
+            isRead:    false,
+          });
+        } catch (_) { /* non-fatal */ }
+      }
       return { success: true, newStatus };
     }),
 
@@ -3019,15 +3042,20 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
     }))
     .query(async ({ input, ctx }) => {
       const { db } = await import("../db");
-      const { borrowerPaymentRequests, loans, borrowerPortalBranding } = await import("../../drizzle/schema");
+      const { borrowerPaymentRequests, loans, tenantSettings: ts, tenants: tenantsTable } = await import("../../drizzle/schema");
       const { eq } = await import("drizzle-orm");
       const req = await db.select().from(borrowerPaymentRequests)
         .where(eq(borrowerPaymentRequests.id, input.requestId))
         .limit(1);
       if (!req[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Request not found" });
       const loan = await db.select().from(loans).where(eq(loans.id, req[0].loanId)).limit(1);
-      const branding = await db.select().from(borrowerPortalBranding)
-        .where(eq(borrowerPortalBranding.tenantId, ctx.user.tenantId)).limit(1);
+      const [tenantRow] = await db.select({ name: tenantsTable.name, logoUrl: tenantsTable.logoUrl, primaryColor: tenantsTable.primaryColor })
+        .from(tenantsTable).where(eq(tenantsTable.id, ctx.user.tenantId)).limit(1);
+      const [brandSettings] = await db.select({
+        borrowerPortalCompanyName: ts.borrowerPortalCompanyName,
+        borrowerPortalLogoUrl: ts.borrowerPortalLogoUrl,
+        borrowerPortalPrimaryColor: ts.borrowerPortalPrimaryColor,
+      }).from(ts).where(eq(ts.tenantId, ctx.user.tenantId)).limit(1);
       const { buildPaymentRequestStatusEmail } = await import("../_core/emailBorrower");
       const html = buildPaymentRequestStatusEmail({
         borrowerName: req[0].borrowerName ?? "Borrower",
@@ -3035,9 +3063,9 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         requestType: req[0].requestType,
         status: input.status,
         lenderNote: input.lenderNote ?? req[0].lenderNote ?? undefined,
-        companyName: branding[0]?.companyName ?? "Your Lender",
-        logoUrl: branding[0]?.logoUrl ?? undefined,
-        primaryColor: branding[0]?.primaryColor ?? "#2563eb",
+        companyName: brandSettings?.borrowerPortalCompanyName ?? tenantRow?.name ?? "Your Lender",
+        logoUrl: brandSettings?.borrowerPortalLogoUrl ?? tenantRow?.logoUrl ?? undefined,
+        primaryColor: brandSettings?.borrowerPortalPrimaryColor ?? tenantRow?.primaryColor ?? "#2563eb",
       });
       return { html };
     }),

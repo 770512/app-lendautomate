@@ -417,6 +417,10 @@ export default function BorrowerPortal() {
   const [submitDocFile, setSubmitDocFile] = useState<File | null>(null);
   const submitFileRef = useRef<HTMLInputElement>(null);
   const dragZoneRef = useRef<HTMLDivElement>(null);
+  // ── Batch 34: Multi-file upload queue with progress bars ──────────────────
+  type UploadQueueItem = { id: string; file: File; progress: number; status: "pending" | "uploading" | "done" | "error"; error?: string };
+  const [uploadQueue, setUploadQueue] = useState<UploadQueueItem[]>([]);
+  const [isUploadingQueue, setIsUploadingQueue] = useState(false);
 
   if (!token) {
     navigate("/borrower/login");
@@ -641,8 +645,20 @@ export default function BorrowerPortal() {
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) setSubmitDocFile(file);
+    const files = Array.from(e.dataTransfer.files ?? []);
+    if (files.length === 0) return;
+    if (files.length === 1) {
+      setSubmitDocFile(files[0]);
+    } else {
+      // Multi-file: add to upload queue
+      const items: UploadQueueItem[] = files.map(f => ({
+        id: `${f.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        file: f,
+        progress: 0,
+        status: "pending" as const,
+      }));
+      setUploadQueue(prev => [...prev, ...items]);
+    }
   }, []);
 
   const handleSubmitFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -672,6 +688,54 @@ export default function BorrowerPortal() {
       });
     };
     reader.readAsDataURL(submitDocFile);
+  };
+
+  // ── Batch 34: Process multi-file upload queue sequentially ────────────────
+  const handleQueueUpload = async () => {
+    if (!submitDocType) { toast.error("Please select a document type first."); return; }
+    if (uploadQueue.length === 0) return;
+    setIsUploadingQueue(true);
+    let successCount = 0;
+    let failCount = 0;
+    for (const item of uploadQueue) {
+      if (item.status !== "pending") continue;
+      // Mark as uploading
+      setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "uploading" as const, progress: 10 } : q));
+      try {
+        if (item.file.size > 16 * 1024 * 1024) throw new Error("File too large (max 16MB)");
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve((reader.result as string).split(",")[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(item.file);
+        });
+        setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, progress: 60 } : q));
+        await new Promise<void>((resolve, reject) => {
+          submitDocMutation.mutate({
+            token,
+            documentType: submitDocType,
+            documentName: submitDocName.trim() || item.file.name,
+            fileName: item.file.name,
+            mimeType: item.file.type,
+            fileBase64: base64,
+            fileSize: item.file.size,
+          }, {
+            onSuccess: () => { resolve(); },
+            onError: (err) => { reject(new Error(err.message)); },
+          });
+        });
+        setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "done" as const, progress: 100 } : q));
+        successCount++;
+      } catch (err: any) {
+        setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "error" as const, progress: 0, error: err?.message ?? "Upload failed" } : q));
+        failCount++;
+      }
+    }
+    setIsUploadingQueue(false);
+    if (successCount > 0) toast.success(`${successCount} document${successCount > 1 ? "s" : ""} uploaded successfully.`);
+    if (failCount > 0) toast.error(`${failCount} document${failCount > 1 ? "s" : ""} failed to upload.`);
+    // Clear done items after a short delay
+    setTimeout(() => setUploadQueue(prev => prev.filter(q => q.status !== "done")), 3000);
   };
 
   // CSV export
@@ -1714,6 +1778,73 @@ export default function BorrowerPortal() {
                     </>
                   )}
                 </div>
+
+                {/* ── Batch 34: Upload queue with progress bars ─────────────────────────── */}
+                {uploadQueue.length > 0 && (
+                  <div className="space-y-2 mt-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-slate-400">{uploadQueue.length} file{uploadQueue.length > 1 ? "s" : ""} queued</span>
+                      <button
+                        className="text-xs text-slate-500 hover:text-red-400"
+                        onClick={() => setUploadQueue([])}
+                        disabled={isUploadingQueue}
+                      >
+                        Clear all
+                      </button>
+                    </div>
+                    {uploadQueue.map(item => (
+                      <div key={item.id} className="bg-slate-700/50 rounded-lg p-3 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {item.status === "done" ? (
+                              <CheckCircle className="h-4 w-4 text-teal-400 shrink-0" />
+                            ) : item.status === "error" ? (
+                              <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+                            ) : item.status === "uploading" ? (
+                              <RefreshCw className="h-4 w-4 text-blue-400 shrink-0 animate-spin" />
+                            ) : (
+                              <Paperclip className="h-4 w-4 text-slate-400 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-white text-xs font-medium truncate">{item.file.name}</p>
+                              <p className="text-slate-500 text-xs">{fmtFileSize(item.file.size)}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {item.status === "error" && (
+                              <span className="text-red-400 text-xs">{item.error}</span>
+                            )}
+                            {item.status !== "uploading" && (
+                              <button
+                                className="text-slate-500 hover:text-red-400"
+                                onClick={() => setUploadQueue(prev => prev.filter(q => q.id !== item.id))}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {(item.status === "uploading" || item.status === "done") && (
+                          <Progress
+                            value={item.progress}
+                            className="h-1.5 bg-slate-600"
+                          />
+                        )}
+                      </div>
+                    ))}
+                    <Button
+                      className="bg-teal-600 hover:bg-teal-500 text-white w-full text-sm"
+                      disabled={!submitDocType || isUploadingQueue || uploadQueue.every(q => q.status !== "pending")}
+                      onClick={handleQueueUpload}
+                    >
+                      {isUploadingQueue ? (
+                        <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Uploading {uploadQueue.filter(q => q.status === "uploading").length}/{uploadQueue.length}…</>
+                      ) : (
+                        <><Upload className="h-4 w-4 mr-2" />Upload {uploadQueue.filter(q => q.status === "pending").length} File{uploadQueue.filter(q => q.status === "pending").length !== 1 ? "s" : ""}</>
+                      )}
+                    </Button>
+                  </div>
+                )}
 
                 <Button
                   className="bg-teal-600 hover:bg-teal-500 text-white w-full sm:w-auto"

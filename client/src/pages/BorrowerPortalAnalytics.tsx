@@ -99,6 +99,16 @@ export default function BorrowerPortalAnalytics() {
       alert(err?.message ?? "Bulk re-engagement failed.");
     },
   });
+  // ── Batch 34: Scheduled campaigns list ─────────────────────────────────────
+  const utils = trpc.useUtils();
+  const { data: scheduledCampaigns = [], isLoading: campaignsLoading, refetch: refetchCampaigns } =
+    trpc.borrower.getScheduledCampaigns.useQuery();
+  const cancelCampaignMutation = trpc.borrower.cancelScheduledCampaign.useMutation({
+    onSuccess: () => {
+      utils.borrower.getScheduledCampaigns.invalidate();
+    },
+    onError: (err: any) => alert(err?.message ?? "Failed to cancel campaign."),
+  });
   // ── Batch 33: Campaign scheduler ────────────────────────────────────────────
   const [showScheduler, setShowScheduler] = useState(false);
   const [scheduledFor, setScheduledFor] = useState("");
@@ -108,6 +118,7 @@ export default function BorrowerPortalAnalytics() {
       setShowScheduler(false);
       setScheduledFor("");
       setSchedulerNote("");
+      utils.borrower.getScheduledCampaigns.invalidate();
       alert("Campaign scheduled successfully!");
     },
     onError: (err: any) => alert(err?.message ?? "Failed to schedule campaign."),
@@ -607,6 +618,109 @@ export default function BorrowerPortalAnalytics() {
                         {row.firstLoginAfterSend
                           ? new Date(row.firstLoginAfterSend).toLocaleString()
                           : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── Batch 34: Scheduled Campaigns Management ──────────────────────────────────── */}
+      <Card className="bg-slate-800/60 border-slate-700">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-white text-base flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-blue-400" /> Scheduled Campaigns
+            </CardTitle>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="border-slate-600 text-slate-400 text-xs">
+                {(scheduledCampaigns as any[]).filter((c: any) => c.status === "pending").length} pending
+              </Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs border-slate-600 text-slate-300 hover:bg-slate-700"
+                onClick={() => refetchCampaigns()}
+              >
+                <RefreshCw className="h-3 w-3 mr-1" /> Refresh
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {campaignsLoading ? (
+            <div className="py-8 text-center text-slate-500 text-sm">Loading…</div>
+          ) : (scheduledCampaigns as any[]).length === 0 ? (
+            <div className="py-8 text-center">
+              <Calendar className="h-8 w-8 text-slate-600 mx-auto mb-2" />
+              <p className="text-slate-400 text-sm">No scheduled campaigns yet.</p>
+              <p className="text-slate-500 text-xs mt-1">Use the “Schedule Campaign” button above to queue a future re-engagement send.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-700">
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Scheduled For</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Range</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Recipients</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Status</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Created</th>
+                    <th className="text-right py-2 px-3 text-slate-400 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(scheduledCampaigns as any[]).map((c: any) => (
+                    <tr key={c.id} className="border-b border-slate-700/50 hover:bg-slate-700/20 transition-colors">
+                      <td className="py-2 px-3">
+                        <div className="text-white font-medium text-xs">
+                          {new Date(c.scheduledForMs).toLocaleString()}
+                        </div>
+                        {c.status === "pending" && c.scheduledForMs > Date.now() && (
+                          <div className="text-slate-500 text-xs">
+                            in {Math.ceil((c.scheduledForMs - Date.now()) / 3600000)}h
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-slate-300 text-xs">{c.rangeDays}d inactive</td>
+                      <td className="py-2 px-3">
+                        <span className="text-slate-300 text-xs">
+                          {c.status === "sent" ? `${c.sentCount} / ${c.totalRecipients}` : c.totalRecipients || "—"}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3">
+                        {c.status === "pending" ? (
+                          <Badge className="bg-blue-900/40 text-blue-300 border-blue-800 text-xs">Pending</Badge>
+                        ) : c.status === "sent" ? (
+                          <Badge className="bg-emerald-900/40 text-emerald-400 border-emerald-800 text-xs">Sent</Badge>
+                        ) : (
+                          <Badge className="bg-slate-700 text-slate-400 border-slate-600 text-xs">Cancelled</Badge>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-slate-400 text-xs">
+                        {new Date(c.createdAt).toLocaleDateString()}
+                      </td>
+                      <td className="py-2 px-3 text-right">
+                        {c.status === "pending" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 text-xs border-red-500/40 text-red-300 hover:bg-red-500/10"
+                            disabled={cancelCampaignMutation.isPending}
+                            onClick={() => {
+                              if (confirm("Cancel this scheduled campaign?")) {
+                                cancelCampaignMutation.mutate({ campaignId: c.id });
+                              }
+                            }}
+                          >
+                            Cancel
+                          </Button>
+                        ) : (
+                          <span className="text-slate-600 text-xs">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}

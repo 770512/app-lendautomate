@@ -3,12 +3,16 @@
  * Runs every 15 minutes — dispatches campaigns whose scheduledForMs has passed.
  */
 import { sendEmail } from "./_core/email";
+import { getDb } from "./db";
+import {
+  scheduledReengagementCampaigns, borrowerReengagementLog, loans,
+  tenants, tenantSettings, borrowerAccessLog,
+} from "../drizzle/schema";
+import { eq, and, lte } from "drizzle-orm";
 
 export async function runScheduledReengagementCron() {
-  const { db } = await import("./db");
-  const { scheduledReengagementCampaigns, borrowerReengagementLog, loans, borrowerPortalBranding } =
-    await import("../drizzle/schema");
-  const { eq, and, lte } = await import("drizzle-orm");
+  const db = await getDb();
+  if (!db) return;
 
   const now = Date.now();
   const pending = await db.select().from(scheduledReengagementCampaigns)
@@ -23,19 +27,26 @@ export async function runScheduledReengagementCron() {
       const allLoans = await db.select().from(loans)
         .where(and(eq(loans.tenantId, campaign.tenantId), eq(loans.status, "active")));
 
-      const branding = await db.select().from(borrowerPortalBranding)
-        .where(eq(borrowerPortalBranding.tenantId, campaign.tenantId)).limit(1);
-      const companyName = branding[0]?.companyName ?? "Your Lender";
-      const logoUrl = branding[0]?.logoUrl ?? "";
-      const primaryColor = branding[0]?.primaryColor ?? "#2563eb";
-      const portalDomain = branding[0]?.customDomain
-        ? `https://${branding[0].customDomain}`
+      // Fetch branding from tenantSettings + tenants
+      const [tenant] = await db.select({ name: tenants.name, logoUrl: tenants.logoUrl, primaryColor: tenants.primaryColor })
+        .from(tenants).where(eq(tenants.id, campaign.tenantId)).limit(1);
+      const [settings] = await db.select({
+        borrowerPortalCompanyName: tenantSettings.borrowerPortalCompanyName,
+        borrowerPortalLogoUrl: tenantSettings.borrowerPortalLogoUrl,
+        borrowerPortalPrimaryColor: tenantSettings.borrowerPortalPrimaryColor,
+        borrowerPortalCustomDomain: tenantSettings.borrowerPortalCustomDomain,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, campaign.tenantId)).limit(1);
+
+      const companyName = settings?.borrowerPortalCompanyName ?? tenant?.name ?? "Your Lender";
+      const logoUrl = settings?.borrowerPortalLogoUrl ?? tenant?.logoUrl ?? "";
+      const primaryColor = settings?.borrowerPortalPrimaryColor ?? tenant?.primaryColor ?? "#2563eb";
+      const portalDomain = settings?.borrowerPortalCustomDomain
+        ? `https://${settings.borrowerPortalCustomDomain}`
         : `https://app.lendautomate.com`;
 
       let sentCount = 0;
       for (const loan of allLoans) {
         if (!loan.borrowerEmail) continue;
-        const { borrowerAccessLog } = await import("../drizzle/schema");
         const lastLogin = await db.select({ loggedInAt: borrowerAccessLog.loggedInAt })
           .from(borrowerAccessLog)
           .where(eq(borrowerAccessLog.loanId, loan.id))

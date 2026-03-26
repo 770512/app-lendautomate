@@ -4655,3 +4655,14 @@
 - [ ] Frontend: Preview Email button + HTML preview modal in Payment Requests tab
 - [ ] Frontend: Campaign scheduler UI (date/time picker + scheduled list) on Portal Analytics
 - [ ] Tests: Batch 33 tests (27+ tests)
+
+## Batch 34
+
+- [ ] Schema: borrower_notifications table
+- [ ] Server: cancelScheduledCampaign + getScheduledCampaigns procedures
+- [ ] Server: borrower notification badge (createNotification, getUnreadCount, markRead)
+- [ ] Server: reviewPaymentRequest writes borrower notification on approve/decline
+- [ ] Frontend: Scheduled Campaigns list with cancel buttons on Portal Analytics
+- [ ] Frontend: Borrower portal notification badge in header
+- [ ] Frontend: Drag-and-drop document upload zone with progress + toasts
+- [ ] Batch 34 tests
