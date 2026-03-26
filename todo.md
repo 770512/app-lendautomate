@@ -4572,3 +4572,13 @@
 - [x] B26-1: Upgrade borrower-doc-expiry-cron to send 7-day urgent digest email to lenders
 - [x] B26-2: Add document filter chip to Support Inbox for renewal-request tickets
 - [x] B26-3: Add CSV export button to borrower portal activity feed card
+
+## Batch 27 — Polish Features
+- [ ] B27-1: Persist Support Inbox status tab + type filter chip in localStorage
+- [ ] B27-2: Activity feed empty-state illustration with CTA
+- [ ] B27-3: Apply BorrowerPortalBranding (logo + company name) to 7-day expiry digest email
+
+## Batch 27 — Polish Features
+- [ ] B27-1: Persist Support Inbox status tab + type filter chip in localStorage
+- [ ] B27-2: Activity feed empty-state illustration with CTA
+- [ ] B27-3: Apply BorrowerPortalBranding (logo + company name) to 7-day expiry digest email

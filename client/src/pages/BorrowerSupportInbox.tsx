@@ -107,7 +107,9 @@ interface SupportRequest {
 
 export default function BorrowerSupportInbox() {
   const utils = trpc.useUtils();
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "in_progress" | "resolved" | "closed">("open");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "in_progress" | "resolved" | "closed">(
+    () => (localStorage.getItem("supportInbox_statusFilter") as "all" | "open" | "in_progress" | "resolved" | "closed") ?? "open"
+  );
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [selectedRequest, setSelectedRequest] = useState<SupportRequest | null>(null);
@@ -123,7 +125,9 @@ export default function BorrowerSupportInbox() {
   const [slaDialogOpen, setSlaDialogOpen] = useState(false);
   const [slaForm, setSlaForm] = useState({ slaWarnHours: 24, slaEscalateHours: 72, supportAutoCloseDays: 7 });
   const [csvExporting, setCsvExporting] = useState(false);
-  const [typeFilter, setTypeFilter] = useState<"all" | "general" | "document" | "payment" | "modification" | "other">("all");
+  const [typeFilter, setTypeFilter] = useState<"all" | "general" | "document" | "payment" | "modification" | "other">(
+    () => (localStorage.getItem("supportInbox_typeFilter") as "all" | "general" | "document" | "payment" | "modification" | "other") ?? "all"
+  );
 
   const { data, isLoading, refetch } = trpc.borrower.adminListSupportRequests.useQuery({
     status: statusFilter,
@@ -270,7 +274,7 @@ export default function BorrowerSupportInbox() {
         {(["all", "open", "in_progress", "resolved", "closed"] as const).map(s => (
           <button
             key={s}
-            onClick={() => { setStatusFilter(s); setPage(1); }}
+            onClick={() => { setStatusFilter(s); setPage(1); localStorage.setItem("supportInbox_statusFilter", s); }}
             className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-colors ${
               statusFilter === s
                 ? "bg-primary text-primary-foreground border-primary"
@@ -293,7 +297,7 @@ export default function BorrowerSupportInbox() {
         {(["all", "general", "document", "payment", "modification", "other"] as const).map(t => (
           <button
             key={t}
-            onClick={() => { setTypeFilter(t); setPage(1); }}
+            onClick={() => { setTypeFilter(t); setPage(1); localStorage.setItem("supportInbox_typeFilter", t); }}
             className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
               typeFilter === t
                 ? "bg-secondary text-secondary-foreground border-secondary"

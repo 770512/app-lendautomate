@@ -4,11 +4,12 @@
  * Daily job at 07:30 that:
  *  - Flags docs within 30 days of expiry with a "warning" in the activity log
  *  - Sends a 7-day URGENT digest email to the lender for docs expiring within 7 days
+ *    (branded with BorrowerPortalBranding logo + company name)
  *  - Notifies the lender (via notifyOwner) of any docs that have already expired
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { borrowerSubmittedDocs, loans, tenants, borrowerActivityLog } from "../drizzle/schema";
+import { borrowerSubmittedDocs, loans, tenants, tenantSettings, borrowerActivityLog } from "../drizzle/schema";
 import { eq, and, lt, gte, isNotNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
@@ -82,7 +83,7 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; urg
       } catch (_e) { /* non-fatal */ }
     }
 
-    // ── 5. Send 7-day URGENT digest email per tenant ─────────────────────────
+    // ── 5. Send 7-day URGENT digest email per tenant (with branding) ─────────
     if (urgentDocs.length > 0) {
       // Group by tenantId
       const byTenant = new Map<string, typeof urgentDocs>();
@@ -94,8 +95,28 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; urg
 
       for (const [tenantId, docs] of byTenant) {
         try {
-          const [tenant] = await db.select({ name: tenants.name })
-            .from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+          // Fetch tenant name + portal branding in one query
+          const [tenantRow] = await db.select({
+            tenantName:    tenants.name,
+            tenantLogoUrl: tenants.logoUrl,
+            portalLogoUrl:    tenantSettings.borrowerPortalLogoUrl,
+            portalCompanyName: tenantSettings.borrowerPortalCompanyName,
+            portalPrimaryColor: tenantSettings.borrowerPortalPrimaryColor,
+          })
+            .from(tenants)
+            .leftJoin(tenantSettings, eq(tenantSettings.tenantId, tenantId))
+            .where(eq(tenants.id, tenantId))
+            .limit(1);
+
+          // Resolve branding with fallback chain
+          const companyName = tenantRow?.portalCompanyName ?? tenantRow?.tenantName ?? "Your Platform";
+          const logoUrl     = tenantRow?.portalLogoUrl ?? tenantRow?.tenantLogoUrl ?? null;
+          const accentColor = tenantRow?.portalPrimaryColor ?? "#dc2626";
+
+          // Logo block (only if URL is available)
+          const logoBlock = logoUrl
+            ? `<img src="${logoUrl}" alt="${companyName}" style="max-height:48px;max-width:180px;object-fit:contain;margin-bottom:8px" />`
+            : `<span style="font-size:20px;font-weight:700;color:${accentColor}">${companyName}</span>`;
 
           const rows = docs.map(d => {
             const daysLeft = Math.ceil(((d.expiresAt ?? 0) - now) / 86400000);
@@ -110,7 +131,12 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; urg
           }).join("");
 
           const html = `<div style="font-family:sans-serif;max-width:700px">
-            <h2 style="color:#dc2626">&#9888;&#65039; Urgent: Documents Expiring Within 7 Days — ${tenant?.name ?? "Your Platform"}</h2>
+            <!-- Branded header -->
+            <div style="padding:16px 0 12px;border-bottom:3px solid ${accentColor};margin-bottom:20px">
+              ${logoBlock}
+            </div>
+
+            <h2 style="color:#dc2626;margin-top:0">&#9888;&#65039; Urgent: Documents Expiring Within 7 Days</h2>
             <p style="color:#374151">${docs.length} borrower document(s) are expiring within the next 7 days and require immediate attention.</p>
             <table style="width:100%;border-collapse:collapse;font-size:14px">
               <thead><tr style="background:#fef2f2">
@@ -123,13 +149,17 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; urg
               <tbody>${rows}</tbody>
             </table>
             <p style="color:#6b7280;font-size:12px;margin-top:16px">
-              Log in to your portal to contact borrowers and request updated documents before expiry.
+              Log in to your ${companyName} portal to contact borrowers and request updated documents before expiry.
             </p>
+            <!-- Branded footer -->
+            <div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:11px;color:#9ca3af">
+              ${companyName} — Automated Document Expiry Alert
+            </div>
           </div>`;
 
           await sendEmail({
             to: "owner",
-            subject: `[Urgent] ${docs.length} document(s) expiring within 7 days`,
+            subject: `[Urgent] ${docs.length} document(s) expiring within 7 days — ${companyName}`,
             html,
           });
           urgent += docs.length;

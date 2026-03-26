@@ -21,7 +21,7 @@ import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
   Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap, TrendingUp,
-  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit, Plus, Loader2,
+  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit, Plus, Loader2, Activity,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
@@ -987,7 +987,7 @@ export default function BorrowerPortal() {
             </div>
 
             {/* Recent Activity Feed */}
-            {(activityItems.length > 0 || activityCategory !== "all") && (
+            {(true) && (
               <Card className="bg-slate-800/60 border-slate-700">
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1048,6 +1048,45 @@ export default function BorrowerPortal() {
                   </div>
                 </CardHeader>
                 <CardContent>
+                  {/* Empty state illustration */}
+                  {!activityLoading && activityItems.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-10 gap-4">
+                      <div className="relative">
+                        <div className="w-20 h-20 rounded-full bg-slate-700/60 flex items-center justify-center">
+                          <Activity className="h-9 w-9 text-slate-500" />
+                        </div>
+                        <div className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-teal-500/20 flex items-center justify-center">
+                          <Zap className="h-3.5 w-3.5 text-teal-400" />
+                        </div>
+                      </div>
+                      <div className="text-center space-y-1 max-w-xs">
+                        <p className="text-slate-300 font-medium text-sm">
+                          {activityCategory === "all" ? "No activity yet" : `No ${activityCategory} events yet`}
+                        </p>
+                        <p className="text-slate-500 text-xs leading-relaxed">
+                          {activityCategory === "all"
+                            ? "Your loan activity will appear here — payments, document updates, support messages, and more."
+                            : `${activityCategory.charAt(0).toUpperCase() + activityCategory.slice(1)} events will appear here once they occur.`}
+                        </p>
+                      </div>
+                      {activityCategory !== "all" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-teal-400 hover:text-teal-300 text-xs h-7"
+                          onClick={() => { setActivityCategory("all"); setActivityCursor(undefined); setActivityItems([]); }}
+                        >
+                          View all events
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {activityLoading && activityItems.length === 0 && (
+                    <div className="flex flex-col items-center justify-center py-8 gap-3">
+                      <Loader2 className="h-6 w-6 text-teal-400 animate-spin" />
+                      <p className="text-slate-500 text-xs">Loading activity…</p>
+                    </div>
+                  )}
                   <div className="space-y-2">
                     {activityItems.map((event: any) => (
                       <div key={event.id} className="flex items-start gap-3 text-sm">
