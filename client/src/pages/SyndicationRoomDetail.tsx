@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { useLocation, useParams } from "wouter";
+import { useLocation, useParams, useSearch } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useWebSocket, WebSocketEventType } from "@/hooks/useWebSocket";
 import { toast } from "sonner";
@@ -405,7 +405,30 @@ function CommitmentTimeline({ participants, targetAmount, roomName }: { particip
             <text x={xScale(points.length - 1)} y={chartH - 2} textAnchor="middle" fontSize={8} fill="currentColor" opacity={0.5}>{points[points.length - 1].date}</text>
           )}
         </svg>
-        <p className="text-xs text-muted-foreground mt-1">{points.length} commitment event{points.length !== 1 ? "s" : ""} · Total: {fmtK(maxVal)}</p>
+        <p className="text-xs text-muted-foreground mt-1">{points.length} commitment event{points.length !== 1 ? "s" : ""} · Total: {fmtK(points[points.length - 1]?.cumulative ?? 0)}</p>
+        {points.length > 0 && (
+          <details className="mt-2">
+            <summary className="text-xs text-muted-foreground cursor-pointer select-none hover:text-foreground transition-colors">Show data legend ({points.length} events)</summary>
+            <div className="mt-1 overflow-x-auto">
+              <table className="w-full text-[11px] border-collapse">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left py-0.5 pr-4 font-medium text-muted-foreground">Date</th>
+                    <th className="text-right py-0.5 font-medium text-muted-foreground">Cumulative</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {points.map((p, i) => (
+                    <tr key={i} className="border-b border-border/40">
+                      <td className="py-0.5 pr-4 text-muted-foreground">{p.date}</td>
+                      <td className="py-0.5 text-right font-mono">{fmtK(p.cumulative)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
       </CardContent>
     </Card>
   );
@@ -547,7 +570,15 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
   const [showInvite, setShowInvite] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showResetConfirm, setShowResetConfirm] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const search = useSearch();
+  const searchParams = new URLSearchParams(search);
+  const roomId = room.id;
+  const statusFilter = searchParams.get("status") ?? "all";
+  const setStatusFilter = (val: string) => {
+    const params = new URLSearchParams(search);
+    if (val === "all") params.delete("status"); else params.set("status", val);
+    navigate(`/syndication/${roomId}?${params.toString()}`, { replace: true });
+  };
   const [showBulkStatusConfirm, setShowBulkStatusConfirm] = useState<"reviewing" | "declined" | null>(null);
   const [bulkDeclineReason, setBulkDeclineReason] = useState("");
   const utils = trpc.useUtils();

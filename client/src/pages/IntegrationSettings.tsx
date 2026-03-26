@@ -256,6 +256,14 @@ function IntegrationCard({
 
   const [testEmail, setTestEmail] = useState("");
   const [showTestPanel, setShowTestPanel] = useState(false);
+  // Pre-populate test email with first replied participant when opening the test panel
+  const handleOpenTestPanel = () => {
+    if (!showTestPanel && blastReplyEvents.data && blastReplyEvents.data.length > 0) {
+      const firstEmail = blastReplyEvents.data[0].lenderEmail ?? "";
+      if (firstEmail && !testEmail) setTestEmail(firstEmail);
+    }
+    setShowTestPanel(v => !v);
+  };
   const [testEventResult, setTestEventResult] = useState<{ ok: boolean; status: number; result: unknown; signatureIncluded: boolean } | null>(null);
   const sendTestEvent = trpc.integrations.sendTestBlastReplyEvent.useMutation({
     onSuccess: (data) => {
@@ -678,7 +686,7 @@ function IntegrationCard({
               </button>
             )}
             <button
-              onClick={() => setShowTestPanel(v => !v)}
+              onClick={handleOpenTestPanel}
               className="flex items-center gap-1 text-xs text-amber-500 hover:text-amber-400 transition-colors ml-auto"
               title="Send a mock email.replied event to verify your webhook secret"
             >
