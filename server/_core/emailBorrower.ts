@@ -210,3 +210,76 @@ export function buildSupportReplyEmail(opts: {
 </html>`;
   return { subject: emailSubject, html };
 }
+
+export function buildPaymentRequestStatusEmail(opts: {
+  borrowerName: string;
+  lenderName: string;
+  loanNumber: string;
+  requestType: string;
+  newStatus: string;
+  lenderNote?: string | null;
+  portalUrl: string;
+  companyName: string;
+  logoUrl?: string;
+  primaryColor?: string;
+}): { subject: string; html: string } {
+  const statusLabel: Record<string, string> = {
+    approved:  "Approved",
+    declined:  "Declined",
+    completed: "Completed",
+    in_review: "Under Review",
+  };
+  const statusColor: Record<string, string> = {
+    approved:  "#16a34a",
+    declined:  "#dc2626",
+    completed: "#0d9488",
+    in_review: "#d97706",
+  };
+  const label  = statusLabel[opts.newStatus]  ?? opts.newStatus;
+  const color  = statusColor[opts.newStatus]  ?? "#475569";
+  const primary = opts.primaryColor ?? "#1e3a5f";
+  const logoHtml = opts.logoUrl
+    ? `<img src="${opts.logoUrl}" alt="${opts.companyName}" height="36" style="max-height:36px;display:block;margin:0 auto 6px;"/>`
+    : "";
+  const requestLabel = opts.requestType.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const noteBlock = opts.lenderNote
+    ? `<div style="background:#f8fafc;border-left:4px solid ${color};padding:14px 18px;border-radius:0 8px 8px 0;margin:16px 0;">
+        <p style="margin:0 0 4px;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;">Lender Note</p>
+        <p style="margin:0;color:#1e293b;font-size:14px;line-height:1.6;white-space:pre-line;">${opts.lenderNote}</p>
+      </div>`
+    : "";
+  const year = new Date().getFullYear();
+  const emailSubject = `[${opts.companyName}] Your ${requestLabel} request has been ${label}`;
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>${emailSubject}</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;box-shadow:0 4px 24px rgba(0,0,0,0.08);overflow:hidden;">
+        <tr><td style="background:${primary};padding:24px 32px;text-align:center;">
+          ${logoHtml}
+          <span style="color:#ffffff;font-size:20px;font-weight:700;">${opts.companyName}</span>
+          <p style="margin:4px 0 0;color:rgba(255,255,255,0.7);font-size:13px;">Loan ${opts.loanNumber}</p>
+        </td></tr>
+        <tr><td style="padding:32px;">
+          <p style="margin:0 0 8px;color:#475569;font-size:15px;line-height:1.6;">Hi <strong>${opts.borrowerName}</strong>,</p>
+          <p style="margin:0 0 20px;color:#475569;font-size:15px;line-height:1.6;">Your <strong>${requestLabel}</strong> request for loan <strong>${opts.loanNumber}</strong> has been reviewed.</p>
+          <div style="text-align:center;margin:0 0 20px;">
+            <span style="display:inline-block;background:${color};color:#ffffff;font-size:15px;font-weight:700;padding:10px 28px;border-radius:20px;">${label}</span>
+          </div>
+          ${noteBlock}
+          <div style="text-align:center;margin:24px 0 0;">
+            <a href="${opts.portalUrl}" style="display:inline-block;background:${primary};color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:14px 32px;border-radius:8px;">View in My Portal</a>
+          </div>
+        </td></tr>
+        <tr><td style="background:#f8fafc;padding:16px 32px;border-top:1px solid #e2e8f0;text-align:center;">
+          <p style="margin:0;color:#94a3b8;font-size:12px;">&copy; ${year} ${opts.companyName}. This email was sent by your lender via LendAutomate.</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+  return { subject: emailSubject, html };
+}

@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import {
-  ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle,
+  ArrowLeft, DollarSign, Calendar, TrendingDown, AlertTriangle, Activity,
   Plus, RotateCcw, Ban, CheckCircle, FileText, BarChart2, CalendarPlus, Link2,
   ClipboardList, Receipt, CheckCircle2, Clock, Mail, Upload, ThumbsUp, ThumbsDown, Eye, ExternalLink, ShieldCheck, ShieldAlert, CreditCard, MessageSquare,
 } from "lucide-react"
@@ -366,6 +366,117 @@ function OtpActivityCard({ loanId }: { loanId: number }) {
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
+
+
+// ─── Batch 30: Portal Activity Heatmap ────────────────────────────────────────
+function PortalActivityHeatmap({ loanId }: { loanId: number }) {
+  const { data: heatmapData = [], isLoading } =
+    trpc.borrowerPortalAnalytics.getBorrowerLoginHeatmap.useQuery(
+      { loanId },
+      { enabled: loanId > 0 }
+    );
+
+  // Build a 90-day grid of dates
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days: { date: string; count: number }[] = [];
+  for (let i = 89; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+    days.push({ date: iso, count: 0 });
+  }
+  // Merge server data
+  const countMap = new Map(heatmapData.map(r => [r.date, r.count]));
+  days.forEach(d => { d.count = countMap.get(d.date) ?? 0; });
+
+  const maxCount = Math.max(1, ...days.map(d => d.count));
+  const totalLogins = days.reduce((s, d) => s + d.count, 0);
+  const activeDays = days.filter(d => d.count > 0).length;
+
+  function cellColor(count: number): string {
+    if (count === 0) return "bg-slate-100 dark:bg-slate-800";
+    const intensity = count / maxCount;
+    if (intensity < 0.25) return "bg-teal-200 dark:bg-teal-900";
+    if (intensity < 0.5)  return "bg-teal-400 dark:bg-teal-700";
+    if (intensity < 0.75) return "bg-teal-600 dark:bg-teal-500";
+    return "bg-teal-700 dark:bg-teal-400";
+  }
+
+  // Group into weeks (columns)
+  const firstDayOfWeek = new Date(days[0].date).getDay(); // 0=Sun
+  const paddedDays: ({ date: string; count: number } | null)[] = [
+    ...Array(firstDayOfWeek).fill(null),
+    ...days,
+  ];
+  const weeks: ({ date: string; count: number } | null)[][] = [];
+  for (let i = 0; i < paddedDays.length; i += 7) {
+    weeks.push(paddedDays.slice(i, i + 7));
+  }
+
+  return (
+    <Card className="mt-4">
+      <CardHeader>
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Activity className="h-4 w-4 text-teal-500" />
+            Portal Login Activity — Last 90 Days
+          </CardTitle>
+          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+            <span><span className="font-semibold text-foreground">{totalLogins}</span> total logins</span>
+            <span><span className="font-semibold text-foreground">{activeDays}</span> active days</span>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="space-y-2">{[1,2,3].map(i => <Skeleton key={i} className="h-6 w-full" />)}</div>
+        ) : (
+          <div className="space-y-3">
+            {/* Day-of-week labels */}
+            <div className="flex gap-1 items-end">
+              <div className="w-6" />
+              {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d => (
+                <div key={d} className="w-4 text-[10px] text-muted-foreground text-center leading-none">{d[0]}</div>
+              ))}
+            </div>
+            {/* Heatmap grid — rows = weeks, cols = days */}
+            <div className="flex gap-1">
+              {weeks.map((week, wi) => (
+                <div key={wi} className="flex flex-col gap-1">
+                  {week.map((day, di) => (
+                    day ? (
+                      <div
+                        key={day.date}
+                        title={`${day.date}: ${day.count} login${day.count !== 1 ? "s" : ""}`}
+                        className={`w-4 h-4 rounded-sm cursor-default transition-colors ${cellColor(day.count)}`}
+                      />
+                    ) : (
+                      <div key={`empty-${wi}-${di}`} className="w-4 h-4" />
+                    )
+                  ))}
+                </div>
+              ))}
+            </div>
+            {/* Legend */}
+            <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
+              <span>Less</span>
+              {["bg-slate-100 dark:bg-slate-800","bg-teal-200 dark:bg-teal-900","bg-teal-400 dark:bg-teal-700","bg-teal-600 dark:bg-teal-500","bg-teal-700 dark:bg-teal-400"].map((cls, i) => (
+                <div key={i} className={`w-4 h-4 rounded-sm ${cls}`} />
+              ))}
+              <span>More</span>
+            </div>
+            {totalLogins === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-2">
+                No portal logins recorded in the last 90 days.
+              </p>
+            )}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 export default function LoanDetail() {
   const helpTemplate = useHelpTemplate('loans');
@@ -1020,6 +1131,7 @@ export default function LoanDetail() {
           <TabsTrigger value="borrower-submissions">Borrower Submissions</TabsTrigger>
           <TabsTrigger value="modifications">Loan Modifications</TabsTrigger>
           <TabsTrigger value="payment-requests">Payment Requests ({(paymentRequestsData?.items ?? []).length})</TabsTrigger>
+          <TabsTrigger value="portal-activity">Portal Activity</TabsTrigger>
           {/* Sprint 250: Escrow tab */}
           <TabsTrigger value="escrow">Escrow</TabsTrigger>
           {["construction", "rehab", "fix_and_flip", "bridge_construction"].includes(loan.productType ?? "") && (
@@ -1347,6 +1459,10 @@ export default function LoanDetail() {
           <BorrowerPortalTab loanId={loanId} />
           <AccessHistoryCard loanId={loanId} />
           <OtpActivityCard loanId={loanId} />
+        </TabsContent>
+        {/* Portal Activity — Login Heatmap */}
+        <TabsContent value="portal-activity">
+          <PortalActivityHeatmap loanId={loanId} />
         </TabsContent>
 
         {/* Tax Summary Tab */}

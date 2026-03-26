@@ -12,7 +12,7 @@ import { z } from "zod";
 import { getDb } from "../db";
 import {
   borrowerAccessLog, borrowerSupportRequests, borrowerSubmittedDocs,
-  borrowerActivityLog, loans,
+  borrowerActivityLog, loans, borrowerReengagementLog,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, gte, count } from "drizzle-orm";
 
@@ -267,4 +267,82 @@ export const borrowerPortalAnalyticsRouter = router({
         .sort((a, b) => (a.lastLogin ?? 0) - (b.lastLogin ?? 0))
         .slice(0, 100);
     }),
+  // ─── Batch 30: Re-engagement history with login-after join ──────────────────
+  getReEngagementHistory: adminProcedure
+    .input(z.object({ range: z.enum(["7d", "30d", "90d"]).default("30d") }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const tenantId = ctx.user.tenantId;
+      const days = RANGE_DAYS[input.range] ?? 30;
+      const since = Date.now() - days * 86_400_000;
+      // Fetch all re-engagement emails sent in the window
+      const rows = await db
+        .select({
+          id:             borrowerReengagementLog.id,
+          loanId:         borrowerReengagementLog.loanId,
+          borrowerEmail:  borrowerReengagementLog.borrowerEmail,
+          sentAt:         borrowerReengagementLog.sentAt,
+          emailDelivered: borrowerReengagementLog.emailDelivered,
+          sentByUserId:   borrowerReengagementLog.sentByUserId,
+          loanNumber:     loans.loanNumber,
+          borrowerName:   sql<string>`CONCAT(COALESCE(${loans.borrowerFirstName},''), ' ', COALESCE(${loans.borrowerLastName},'')))`.as("borrowerName"),
+        })
+        .from(borrowerReengagementLog)
+        .leftJoin(loans, eq(loans.id, borrowerReengagementLog.loanId))
+        .where(and(
+          eq(borrowerReengagementLog.tenantId, tenantId),
+          gte(borrowerReengagementLog.sentAt, since),
+        ))
+        .orderBy(desc(borrowerReengagementLog.sentAt))
+        .limit(200);
+      if (rows.length === 0) return [];
+      // For each row, check if the borrower logged in AFTER the email was sent
+      const loanIds = [...new Set(rows.map(r => r.loanId))];
+      const loginAfter = await db
+        .select({
+          loanId:       borrowerAccessLog.loanId,
+          firstLoginAt: sql<number>`MIN(${borrowerAccessLog.loggedInAt})`.as("firstLoginAt"),
+        })
+        .from(borrowerAccessLog)
+        .where(and(
+          eq(borrowerAccessLog.tenantId, tenantId),
+          sql`${borrowerAccessLog.loanId} IN (${sql.raw(loanIds.join(","))})`,
+        ))
+        .groupBy(borrowerAccessLog.loanId);
+      const loginMap = new Map(loginAfter.map(r => [r.loanId, Number(r.firstLoginAt)]));
+      return rows.map(r => ({
+        ...r,
+        borrowerName: (r.borrowerName ?? "").trim(),
+        loggedInAfter: loginMap.has(r.loanId) && loginMap.get(r.loanId)! > r.sentAt,
+        firstLoginAfterSend: loginMap.has(r.loanId) && loginMap.get(r.loanId)! > r.sentAt
+          ? loginMap.get(r.loanId)!
+          : null,
+      }));
+    }),
+
+  // ─── Batch 30: Per-borrower login heatmap (90-day daily buckets) ────────────
+  getBorrowerLoginHeatmap: adminProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const tenantId = ctx.user.tenantId;
+      const since90 = Date.now() - 90 * 86_400_000;
+      const rows = await db
+        .select({
+          dayBucket: sql<string>`DATE(FROM_UNIXTIME(${borrowerAccessLog.loggedInAt} / 1000))`.as("dayBucket"),
+          count:     sql<number>`COUNT(*)`.as("count"),
+        })
+        .from(borrowerAccessLog)
+        .where(and(
+          eq(borrowerAccessLog.tenantId, tenantId),
+          eq(borrowerAccessLog.loanId, input.loanId),
+          gte(borrowerAccessLog.loggedInAt, since90),
+        ))
+        .groupBy(sql`DATE(FROM_UNIXTIME(${borrowerAccessLog.loggedInAt} / 1000))`)
+        .orderBy(asc(sql`DATE(FROM_UNIXTIME(${borrowerAccessLog.loggedInAt} / 1000))`));
+      return rows.map(r => ({ date: r.dayBucket, count: Number(r.count) }));
+    }),
+
 });

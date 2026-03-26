@@ -4614,3 +4614,23 @@
 - [ ] Frontend: Approve/decline action drawer with lenderNote field
 - [ ] Frontend: Send Re-engagement Email button on Dark Borrowers table
 - [ ] Batch 29 tests
+
+## Batch 30
+
+- [ ] Server: buildPaymentRequestStatusEmail helper in emailBorrower.ts
+- [ ] Server: wire status-update email into reviewPaymentRequest (approve/decline/complete)
+- [ ] Server: getReEngagementHistory procedure (log + login-after join)
+- [ ] Server: getBorrowerLoginHeatmap procedure (90-day daily buckets per loanId)
+- [ ] Frontend: Re-engagement History sub-table on BorrowerPortalAnalytics
+- [ ] Frontend: Portal Activity tab with GitHub-style heatmap in LoanDetail
+- [ ] Batch 30 tests
+
+## Batch 30
+
+- [ ] Server: buildPaymentRequestStatusEmail helper in emailBorrower.ts
+- [ ] Server: wire status-update email into reviewPaymentRequest (approve/decline/complete)
+- [ ] Server: getReEngagementHistory procedure (log + login-after join)
+- [ ] Server: getBorrowerLoginHeatmap procedure (90-day daily buckets per loanId)
+- [ ] Frontend: Re-engagement History sub-table on BorrowerPortalAnalytics
+- [ ] Frontend: Portal Activity tab with GitHub-style heatmap in LoanDetail
+- [ ] Batch 30 tests

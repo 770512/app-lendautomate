@@ -34,6 +34,7 @@ import {
   buildBorrowerMessageToLenderEmail,
   buildLenderMessageToBorrowerEmail,
   buildSupportReplyEmail,
+  buildPaymentRequestStatusEmail,
 } from "../_core/emailBorrower";
 
 // Allowed MIME types for borrower document uploads
@@ -2721,6 +2722,48 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
           status:  newStatus,
         });
       } catch (_) { /* non-fatal */ }
+      // ─── Batch 30: Send status-update email to borrower on resolve ──────────
+      const resolvedEmailStatuses = ["approved", "declined", "completed"];
+      if (resolvedEmailStatuses.includes(newStatus) && existing.borrowerEmail) {
+        try {
+          const [bLoan] = await db
+            .select({
+              loanNumber:   loans.loanNumber,
+              borrowerName: loans.borrowerName,
+              portalToken:  loans.portalToken,
+            })
+            .from(loans)
+            .where(eq(loans.id, existing.loanId))
+            .limit(1);
+          const [bBranding] = await db
+            .select({
+              companyName:  sql<string>`COALESCE(ts.companyName, t.name)`.as("companyName"),
+              logoUrl:      sql<string>`COALESCE(ts.logoUrl, t.logoUrl)`.as("logoUrl"),
+              primaryColor: sql<string>`COALESCE(ts.primaryColor, t.primaryColor)`.as("primaryColor"),
+            })
+            .from(tenants)
+            .leftJoin(tenantSettings, eq(tenantSettings.tenantId, tenants.id))
+            .where(eq(tenants.id, input.tenantId))
+            .limit(1);
+          const portalBase = process.env.VITE_OAUTH_PORTAL_URL ?? "https://portal.lendautomate.com";
+          const portalUrl  = bLoan?.portalToken
+            ? `${portalBase}/portal?token=${bLoan.portalToken}`
+            : portalBase;
+          const { subject, html } = buildPaymentRequestStatusEmail({
+            borrowerName:  bLoan?.borrowerName ?? "Borrower",
+            lenderName:    bBranding?.companyName ?? "Your Lender",
+            loanNumber:    bLoan?.loanNumber ?? String(existing.loanId),
+            requestType:   existing.requestType,
+            newStatus,
+            lenderNote:    input.lenderNote ?? null,
+            portalUrl,
+            companyName:   bBranding?.companyName ?? "Your Lender",
+            logoUrl:       bBranding?.logoUrl ?? undefined,
+            primaryColor:  bBranding?.primaryColor ?? undefined,
+          });
+          await sendEmail({ to: existing.borrowerEmail, subject, html });
+        } catch (_) { /* non-fatal — email failure must not block the mutation */ }
+      }
       return { success: true, newStatus };
     }),
 

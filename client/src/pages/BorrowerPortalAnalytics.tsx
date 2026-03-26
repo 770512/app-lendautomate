@@ -66,6 +66,8 @@ export default function BorrowerPortalAnalytics() {
     trpc.borrowerPortalAnalytics.getDarkBorrowers.useQuery({ range });
 
   const isLoading = summaryLoading || loginLoading || ticketLoading || docLoading || heatmapLoading || darkLoading;
+  const { data: reEngagementHistory = [], isLoading: reEngLoading } =
+    trpc.borrowerPortalAnalytics.getReEngagementHistory.useQuery({ range });
   const [sendingReEngagement, setSendingReEngagement] = useState<number | null>(null);
   const sendReEngagementMutation = trpc.borrower.sendReEngagementEmail.useMutation({
     onSuccess: () => {
@@ -368,6 +370,81 @@ export default function BorrowerPortalAnalytics() {
                         ) : (
                           <span className="text-slate-600 text-xs">No email</span>
                         )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── Re-engagement Campaign History ────────────────────────────────────── */}
+      <Card className="bg-slate-800/60 border-slate-700">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle className="text-white text-base flex items-center gap-2">
+              <Mail className="h-4 w-4 text-teal-400" /> Re-engagement Campaign History
+            </CardTitle>
+            <Badge variant="outline" className="border-slate-600 text-slate-400 text-xs">
+              {reEngagementHistory.length} emails sent
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {reEngLoading ? (
+            <div className="py-8 text-center text-slate-500 text-sm">Loading…</div>
+          ) : reEngagementHistory.length === 0 ? (
+            <div className="py-8 text-center text-slate-500 text-sm">
+              No re-engagement emails sent in this period.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-slate-700">
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Borrower</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Loan</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Sent At</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Delivered</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">Logged In After?</th>
+                    <th className="text-left py-2 px-3 text-slate-400 font-medium">First Login</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reEngagementHistory.map((row) => (
+                    <tr key={row.id} className="border-b border-slate-700/50 hover:bg-slate-700/30 transition-colors">
+                      <td className="py-2 px-3">
+                        <div className="text-white font-medium">{row.borrowerName || "—"}</div>
+                        <div className="text-slate-400 text-xs">{row.borrowerEmail}</div>
+                      </td>
+                      <td className="py-2 px-3 text-slate-300">{row.loanNumber ?? `#${row.loanId}`}</td>
+                      <td className="py-2 px-3 text-slate-400 text-xs">
+                        {new Date(row.sentAt).toLocaleString()}
+                      </td>
+                      <td className="py-2 px-3">
+                        {row.emailDelivered ? (
+                          <Badge className="bg-emerald-900/40 text-emerald-400 border-emerald-800 text-xs">Delivered</Badge>
+                        ) : (
+                          <Badge className="bg-slate-700 text-slate-400 border-slate-600 text-xs">Pending</Badge>
+                        )}
+                      </td>
+                      <td className="py-2 px-3">
+                        {row.loggedInAfter ? (
+                          <span className="flex items-center gap-1 text-emerald-400 text-xs font-medium">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Yes
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1 text-slate-500 text-xs">
+                            <Clock className="h-3.5 w-3.5" /> Not yet
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-slate-400 text-xs">
+                        {row.firstLoginAfterSend
+                          ? new Date(row.firstLoginAfterSend).toLocaleString()
+                          : "—"}
                       </td>
                     </tr>
                   ))}
