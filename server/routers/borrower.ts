@@ -19,6 +19,7 @@ import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
   borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
   borrowerAccessLog, borrowerSupportRequests, borrowerSupportReplies, loanSchedule,
+  borrowerStatements, borrowerActivityLog,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, sum, gte } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -1893,6 +1894,24 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         doc.end();
       });
       const pdfBase64 = pdfBuffer.toString("base64");
+      // F4: Store statement to S3 and save history record
+      try {
+        const stmtKey = `borrower-statements/${loan.tenantId}/${loan.id}/statement-${Date.now()}.pdf`;
+        const { url: stmtUrl } = await storagePut(stmtKey, pdfBuffer, "application/pdf");
+        await db.insert(borrowerStatements).values({
+          loanId: loan.id,
+          tenantId: loan.tenantId,
+          s3Url: stmtUrl,
+          s3Key: stmtKey,
+        });
+        // F9: Write activity log entry
+        await db.insert(borrowerActivityLog).values({
+          loanId: loan.id,
+          tenantId: loan.tenantId,
+          eventType: "statement_generated",
+          description: "Loan statement downloaded",
+        });
+      } catch (_e) { /* non-fatal */ }
       return { pdfBase64, loanNumber: loan.loanNumber ?? "loan", borrowerName };
     }),
 
@@ -2048,6 +2067,8 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
           resolvedAt: borrowerSupportRequests.resolvedAt,
           resolvedBy: borrowerSupportRequests.resolvedBy,
           resolutionNote: borrowerSupportRequests.resolutionNote,
+          priority: borrowerSupportRequests.priority,
+          internalNotes: borrowerSupportRequests.internalNotes,
           createdAt: borrowerSupportRequests.createdAt,
           updatedAt: borrowerSupportRequests.updatedAt,
           // Join loan info
@@ -2075,6 +2096,8 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       id: z.number().int(),
       status: z.enum(["open", "in_progress", "resolved", "closed"]),
       resolutionNote: z.string().max(2000).optional(),
+      priority: z.enum(["normal", "urgent"]).optional(),
+      internalNotes: z.string().max(5000).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -2085,6 +2108,8 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         .set({
           status: input.status,
           resolutionNote: input.resolutionNote ?? null,
+          priority: input.priority ?? undefined,
+          internalNotes: input.internalNotes ?? undefined,
           resolvedAt: ["resolved", "closed"].includes(input.status) ? now : null,
           resolvedBy: ["resolved", "closed"].includes(input.status) ? ctx.user.name : null,
           updatedAt: now,
@@ -2193,5 +2218,162 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
           eq(borrowerSupportReplies.tenantId, tenantId),
         ))
         .orderBy(asc(borrowerSupportReplies.sentAt));
+    }),
+
+  // F2: Mark replies as seen (borrower read-receipt)
+  markRepliesSeen: protectedProcedure
+    .input(z.object({ requestId: z.number().int().positive() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { updated: 0 };
+      const tenantId = ctx.user.tenantId;
+      const now = Date.now();
+      const result = await db.update(borrowerSupportReplies)
+        .set({ seenAt: now })
+        .where(and(
+          eq(borrowerSupportReplies.requestId, input.requestId),
+          eq(borrowerSupportReplies.tenantId, tenantId),
+          sql`${borrowerSupportReplies.seenAt} IS NULL`,
+        ));
+      return { updated: (result as any)[0]?.affectedRows ?? 0 };
+    }),
+
+  // F1: Get SLA settings for current tenant
+  getSlaSettings: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return { slaWarnHours: 24, slaEscalateHours: 72, supportAutoCloseDays: 7 };
+      const tenantId = ctx.user.tenantId;
+      const [s] = await db.select({
+        slaWarnHours: tenantSettings.slaWarnHours,
+        slaEscalateHours: tenantSettings.slaEscalateHours,
+        supportAutoCloseDays: tenantSettings.supportAutoCloseDays,
+      }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      return s ?? { slaWarnHours: 24, slaEscalateHours: 72, supportAutoCloseDays: 7 };
+    }),
+
+  // F1: Update SLA settings
+  updateSlaSettings: protectedProcedure
+    .input(z.object({
+      slaWarnHours: z.number().int().min(1).max(720),
+      slaEscalateHours: z.number().int().min(1).max(720),
+      supportAutoCloseDays: z.number().int().min(1).max(365),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      await db.update(tenantSettings)
+        .set({
+          slaWarnHours: input.slaWarnHours,
+          slaEscalateHours: input.slaEscalateHours,
+          supportAutoCloseDays: input.supportAutoCloseDays,
+        })
+        .where(eq(tenantSettings.tenantId, tenantId));
+      return { success: true };
+    }),
+
+  // F4: Get statement history for a loan (admin)
+  getStatementHistory: protectedProcedure
+    .input(z.object({ loanId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const tenantId = ctx.user.tenantId;
+      return db.select().from(borrowerStatements)
+        .where(and(
+          eq(borrowerStatements.loanId, input.loanId),
+          eq(borrowerStatements.tenantId, tenantId),
+        ))
+        .orderBy(desc(borrowerStatements.generatedAt))
+        .limit(50);
+    }),
+
+  // F4: Get statement history for borrower portal (public)
+  getBorrowerStatementHistory: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select({
+        id: borrowerStatements.id,
+        s3Url: borrowerStatements.s3Url,
+        generatedAt: borrowerStatements.generatedAt,
+      }).from(borrowerStatements)
+        .where(and(
+          eq(borrowerStatements.loanId, session.loanId),
+          eq(borrowerStatements.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(borrowerStatements.generatedAt))
+        .limit(20);
+    }),
+
+  // F9: Get activity feed for borrower portal
+  getBorrowerActivityFeed: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select().from(borrowerActivityLog)
+        .where(and(
+          eq(borrowerActivityLog.loanId, session.loanId),
+          eq(borrowerActivityLog.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(borrowerActivityLog.createdAt))
+        .limit(10);
+    }),
+
+  // F8: Export support requests as CSV
+  exportSupportRequestsCsv: protectedProcedure
+    .input(z.object({
+      status: z.enum(["all", "open", "in_progress", "resolved", "closed"]).default("all"),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      const whereClause = input.status === "all"
+        ? eq(borrowerSupportRequests.tenantId, tenantId)
+        : and(
+            eq(borrowerSupportRequests.tenantId, tenantId),
+            sql`${borrowerSupportRequests.status} = ${input.status}`,
+          );
+      const rows = await db.select({
+        id: borrowerSupportRequests.id,
+        loanNumber: loans.loanNumber,
+        borrowerEmail: loans.borrowerEmail,
+        requestType: borrowerSupportRequests.requestType,
+        subject: borrowerSupportRequests.subject,
+        status: borrowerSupportRequests.status,
+        priority: borrowerSupportRequests.priority,
+        createdAt: borrowerSupportRequests.createdAt,
+        resolvedAt: borrowerSupportRequests.resolvedAt,
+        resolutionNote: borrowerSupportRequests.resolutionNote,
+      })
+        .from(borrowerSupportRequests)
+        .leftJoin(loans, eq(loans.id, borrowerSupportRequests.loanId))
+        .where(whereClause)
+        .orderBy(desc(borrowerSupportRequests.createdAt))
+        .limit(5000);
+      const header = "ID,Loan Number,Borrower Email,Type,Subject,Status,Priority,Submitted,Resolved,Resolution Note";
+      const escape = (v: unknown) => {
+        const s = v == null ? "" : String(v);
+        return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '\\"')}"` : s;
+      };
+      const csvRows = rows.map(r => [
+        r.id,
+        escape(r.loanNumber),
+        escape(r.borrowerEmail),
+        escape(r.requestType),
+        escape(r.subject),
+        escape(r.status),
+        escape(r.priority),
+        r.createdAt ? new Date(r.createdAt).toISOString() : "",
+        r.resolvedAt ? new Date(r.resolvedAt).toISOString() : "",
+        escape(r.resolutionNote),
+      ].join(",")).join("\n");
+      return { csv: header + "\n" + csvRows, count: rows.length };
     }),
 });

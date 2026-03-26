@@ -408,6 +408,11 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   costReportUnsubscribeToken: varchar("costReportUnsubscribeToken", { length: 128 }),
   // Extra settings as JSON
   settings: json("settings").$type<Record<string, unknown>>(),
+  // Support SLA thresholds (hours)
+  slaWarnHours: int("slaWarnHours").default(24).notNull(),
+  slaEscalateHours: int("slaEscalateHours").default(72).notNull(),
+  // Support ticket auto-close (days after resolved)
+  supportAutoCloseDays: int("supportAutoCloseDays").default(7).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
@@ -4019,6 +4024,7 @@ export const borrowerSubmittedDocs = mysqlTable("borrower_submitted_docs", {
   status: mysqlEnum("status", ["submitted", "under_review", "accepted", "rejected"]).default("submitted").notNull(),
   reviewNote: text("reviewNote"),
   reviewedAt: timestamp("reviewedAt"),
+  expiresAt: bigint("expiresAt", { mode: "number" }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (t) => [
@@ -5811,12 +5817,15 @@ export const borrowerSupportRequests = mysqlTable("borrower_support_requests", {
   resolvedAt: bigint("resolvedAt", { mode: "number" }),
   resolvedBy: varchar("resolvedBy", { length: 255 }),
   resolutionNote: text("resolutionNote"),
+  priority: varchar("priority", { length: 16 }).notNull().default("normal"),
+  internalNotes: text("internalNotes"),
   createdAt: bigint("createdAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
   updatedAt: bigint("updatedAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
 }, (t) => [
   index("idx_bsr_tenantId").on(t.tenantId),
   index("idx_bsr_loanId").on(t.loanId),
   index("idx_bsr_status").on(t.status),
+  index("idx_bsr_priority").on(t.priority),
 ]);
 export type BorrowerSupportRequest = typeof borrowerSupportRequests.$inferSelect;
 export type InsertBorrowerSupportRequest = typeof borrowerSupportRequests.$inferInsert;
@@ -5831,6 +5840,7 @@ export const borrowerSupportReplies = mysqlTable("borrower_support_replies", {
   authorName: varchar("authorName", { length: 255 }).notNull(),
   body: text("body").notNull(),
   emailDelivered: boolean("emailDelivered").notNull().default(false),
+  seenAt: bigint("seenAt", { mode: "number" }),
   sentAt: bigint("sentAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
 }, (t) => [
   index("idx_bsreply_requestId").on(t.requestId),
@@ -5838,3 +5848,33 @@ export const borrowerSupportReplies = mysqlTable("borrower_support_replies", {
 ]);
 export type BorrowerSupportReply = typeof borrowerSupportReplies.$inferSelect;
 export type InsertBorrowerSupportReply = typeof borrowerSupportReplies.$inferInsert;
+
+// --- Borrower Statements (F4) ---
+export const borrowerStatements = mysqlTable("borrower_statements", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  s3Url: text("s3Url").notNull(),
+  s3Key: text("s3Key").notNull(),
+  generatedAt: bigint("generatedAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+}, (t) => [
+  index("idx_bstmt_loanId").on(t.loanId),
+  index("idx_bstmt_tenantId").on(t.tenantId),
+]);
+export type BorrowerStatement = typeof borrowerStatements.$inferSelect;
+export type InsertBorrowerStatement = typeof borrowerStatements.$inferInsert;
+
+// --- Borrower Activity Log (F9) ---
+export const borrowerActivityLog = mysqlTable("borrower_activity_log", {
+  id: int("id").autoincrement().primaryKey(),
+  loanId: int("loanId").notNull(),
+  tenantId: int("tenantId").notNull(),
+  eventType: varchar("eventType", { length: 64 }).notNull(),
+  description: varchar("description", { length: 500 }).notNull(),
+  createdAt: bigint("createdAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+}, (t) => [
+  index("idx_bal_loanId").on(t.loanId),
+  index("idx_bal_tenantId").on(t.tenantId),
+]);
+export type BorrowerActivityLog = typeof borrowerActivityLog.$inferSelect;
+export type InsertBorrowerActivityLog = typeof borrowerActivityLog.$inferInsert;

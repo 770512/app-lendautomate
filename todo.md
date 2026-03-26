@@ -4540,3 +4540,15 @@
 - [x] BP-12: BorrowerPortal Messages tab shows unread-reply badge (red dot + count) using borrower WS events
 - [x] BP-13: downloadStatement falls back to tenant.logoUrl when borrowerPortalLogoUrl is not set
 - [x] BP-14: SLA age indicator in BorrowerSupportInbox table — green <24h, amber 1-3 days, red >3 days
+
+## Batch 22 — 10 Priority Features
+- [x] F1: Configurable SLA Thresholds — tenant settings for slaWarnHours + slaEscalateHours, SlaChip reads from tenant
+- [x] F2: Borrower Reply Read-Receipts — seenAt on borrower_support_replies, markRepliesSeen mutation, "Read" badge in lender reply thread
+- [x] F3: Support Inbox Email Digest — daily cron emailing lender a list of open tickets older than SLA threshold
+- [x] F4: Borrower Portal Statement History — borrower_statements table, store on generate, list in Payments tab
+- [x] F5: Support Request Priority Flag — priority field on borrower_support_requests, urgent flame icon, sort urgent first
+- [x] F6: Lender Internal Notes on Support Tickets — internalNotes field, private notes section in support dialog
+- [x] F7: Borrower Portal Document Expiry Alerts — expiresAt on borrower_submitted_documents, amber/red badges, daily cron
+- [x] F8: Bulk Support Request Export CSV — Export CSV button in Support Inbox with current filters applied
+- [x] F9: Borrower Portal Activity Feed — borrower_activity_log table, Recent Activity card on Overview tab
+- [x] F10: Support Ticket Auto-Close Job — autoCloseDays tenant setting, daily cron closes resolved tickets

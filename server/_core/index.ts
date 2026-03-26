@@ -41,6 +41,9 @@ import { startSlaEscalationCron } from "../sla-escalation-cron";
 import { startCapitalCallDeadlineReminderCron } from "../capital-call-deadline-reminder-cron";
 import { startCollectionsAgentCron } from "../collections-agent-cron-starter";
 import { startAgentCostReportCron } from "../collections-agent-cost-report-cron";
+import { startSupportDigestCron } from "../support-digest-cron";
+import { startBorrowerDocExpiryCron } from "../borrower-doc-expiry-cron";
+import { startSupportAutoCloseCron } from "../support-auto-close-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -187,6 +190,9 @@ startSlaEscalationCron();
 startCapitalCallDeadlineReminderCron();
 startCollectionsAgentCron();
 startAgentCostReportCron();
+startSupportDigestCron();
+startBorrowerDocExpiryCron();
+startSupportAutoCloseCron();
 
 // Export server for testing
 export { startServer };

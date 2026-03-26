@@ -429,6 +429,9 @@ export default function BorrowerPortal() {
     { token },
     { enabled: false }
   );
+  // ── Batch 22: statement history + activity feed ────────────────────────────
+  const { data: statementHistory = [] } = trpc.borrower.getBorrowerStatementHistory.useQuery({ token });
+  const { data: activityFeed = [] } = trpc.borrower.getBorrowerActivityFeed.useQuery({ token });
 
   // ── Mutations ─────────────────────────────────────────────────────────────
   const logoutMutation = trpc.borrower.logout.useMutation({
@@ -963,6 +966,30 @@ export default function BorrowerPortal() {
                 </CardContent>
               </Card>
             </div>
+
+            {/* Recent Activity Feed */}
+            {activityFeed.length > 0 && (
+              <Card className="bg-slate-800/60 border-slate-700">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-white text-base flex items-center gap-2">
+                    <Zap className="h-4 w-4 text-teal-400" /> Recent Activity
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    {activityFeed.map((event: any) => (
+                      <div key={event.id} className="flex items-start gap-3 text-sm">
+                        <div className="w-1.5 h-1.5 rounded-full bg-teal-400 mt-1.5 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-slate-200">{event.description}</p>
+                          <p className="text-slate-500 text-xs">{fmtDate(new Date(event.createdAt))}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* ─── PAYMENTS TAB ─────────────────────────────────────────────── */}
@@ -1115,6 +1142,33 @@ export default function BorrowerPortal() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Statement History */}
+            {statementHistory.length > 0 && (
+              <Card className="bg-slate-800/60 border-slate-700">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-white text-base flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-purple-400" /> Previous Statements
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    {statementHistory.map((stmt: any) => (
+                      <div key={stmt.id} className="flex items-center justify-between border border-slate-700 rounded-lg px-3 py-2">
+                        <div className="text-sm text-slate-300">
+                          Statement generated {fmtDate(new Date(stmt.generatedAt))}
+                        </div>
+                        <a href={stmt.s3Url} target="_blank" rel="noopener noreferrer">
+                          <Button size="sm" variant="ghost" className="text-slate-400 hover:text-white gap-1.5">
+                            <Download className="h-3.5 w-3.5" /> Download
+                          </Button>
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </TabsContent>
 
           {/* ─── DOCUMENTS TAB ────────────────────────────────────────────── */}
@@ -1271,6 +1325,12 @@ export default function BorrowerPortal() {
                             <Badge className={`${SUBMITTED_DOC_STATUS_COLORS[doc.status] ?? ""} capitalize text-xs`}>
                               {doc.status.replace(/_/g, " ")}
                             </Badge>
+                            {(doc as any).expiresAt && (() => {
+                              const daysLeft = Math.ceil(((doc as any).expiresAt - Date.now()) / (1000 * 60 * 60 * 24));
+                              if (daysLeft <= 0) return <span className="text-[10px] font-medium bg-red-900/40 text-red-400 border border-red-700 rounded-full px-1.5 py-0.5">Expired</span>;
+                              if (daysLeft <= 30) return <span className="text-[10px] font-medium bg-amber-900/40 text-amber-400 border border-amber-700 rounded-full px-1.5 py-0.5">Expires in {daysLeft}d</span>;
+                              return null;
+                            })()}
                           </div>
                           <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
                             <span className="capitalize">{doc.documentType.replace(/_/g, " ")}</span>
@@ -1278,6 +1338,7 @@ export default function BorrowerPortal() {
                             <span>{fmtFileSize(doc.fileSize)}</span>
                             <span>·</span>
                             <span>{fmtDate(doc.createdAt)}</span>
+                            {(doc as any).expiresAt && <><span>·</span><span>Expires {fmtDate(new Date((doc as any).expiresAt))}</span></>}
                           </div>
                           {doc.reviewNote && (
                             <p className="text-amber-400 text-xs mt-1 bg-amber-500/10 rounded px-2 py-1">Note: {doc.reviewNote}</p>
