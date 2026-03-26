@@ -474,6 +474,25 @@ export const INTEGRATION_CATALOGUE: IntegrationDefinition[] = [
       },
     ],
   },
+  // ── Email Webhooks ────────────────────────────────────────────────────────
+  {
+    key: "resend_webhook",
+    name: "Resend Webhook Signing Secret",
+    description: "HMAC-SHA256 signing secret used to verify that incoming Resend webhook events (e.g. email.replied) are genuine. Required to activate blast-reply tracking.",
+    category: "Email",
+    logoEmoji: "📧",
+    docsUrl: "https://resend.com/docs/dashboard/webhooks/introduction",
+    fields: [
+      {
+        key: "webhook_secret",
+        label: "Webhook Signing Secret",
+        placeholder: "whsec_...",
+        type: "password" as const,
+        isSecret: true,
+        helpText: "Found in Resend dashboard → Webhooks → your endpoint → Signing Secret. Paste it here to enable HMAC verification on blast-reply events.",
+      },
+    ],
+  },
 ];
 
 // ─── Helper: get a decrypted integration value for use by feature routers ─────

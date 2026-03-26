@@ -268,20 +268,30 @@ function ParticipantStatusChart({ participants }: { participants: Array<{ status
 }
 
 // ─── Commitment Timeline Chart ──────────────────────────────────────────────
-
+type TimelineRange = "30" | "90" | "all";
 function CommitmentTimeline({ participants, targetAmount }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }>; targetAmount?: number | string | null }) {
-  const committed = participants
+  const [range, setRange] = useState<TimelineRange>("all");
+  const allCommitted = participants
     .filter(p => (p.status === "committed" || p.status === "funded") && p.committedAt && p.commitmentAmount)
     .map(p => ({
       date: new Date(p.committedAt as string | Date).toISOString().split("T")[0],
       amount: (p.commitmentAmount ?? 0) / 100,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
-
-  if (committed.length === 0) return null;
-
-  let running = 0;
-  const points = committed.map(p => { running += p.amount; return { date: p.date, cumulative: running }; });
+  if (allCommitted.length === 0) return null;
+  // Apply date range filter
+  const cutoff = range !== "all"
+    ? new Date(Date.now() - Number(range) * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
+    : null;
+  const committed = cutoff ? allCommitted.filter(p => p.date >= cutoff) : allCommitted;
+  // Build cumulative points — if filtered, start from the running total before the cutoff
+  const preTotal = cutoff
+    ? allCommitted.filter(p => p.date < cutoff).reduce((s, p) => s + p.amount, 0)
+    : 0;
+  let running = preTotal;
+  const points = committed.length > 0
+    ? committed.map(p => { running += p.amount; return { date: p.date, cumulative: running }; })
+    : [{ date: new Date().toISOString().split("T")[0], cumulative: preTotal }];
   const targetVal = targetAmount != null ? Number(targetAmount) : null;
   const maxVal = Math.max(points[points.length - 1]?.cumulative ?? 1, targetVal ?? 0) || 1;
   const chartH = 80, chartW = 400;
@@ -298,10 +308,27 @@ function CommitmentTimeline({ participants, targetAmount }: { participants: Arra
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
-          <TrendingUp className="w-4 h-4" />
-          Commitment Timeline
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+            <TrendingUp className="w-4 h-4" />
+            Commitment Timeline
+          </CardTitle>
+          <div className="flex items-center gap-1 text-xs">
+            {(["30", "90", "all"] as TimelineRange[]).map(r => (
+              <button
+                key={r}
+                onClick={() => setRange(r)}
+                className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                  range === r
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                }`}
+              >
+                {r === "all" ? "All" : `${r}d`}
+              </button>
+            ))}
+          </div>
+        </div>
       </CardHeader>
       <CardContent>
         <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full" style={{ height: chartH }}>
@@ -588,6 +615,7 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
               <SelectItem value="funded">Funded</SelectItem>
               <SelectItem value="declined">Declined</SelectItem>
               <SelectItem value="withdrawn">Withdrawn</SelectItem>
+              <SelectItem value="replied">Replied to Blast</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -653,13 +681,19 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
       </div>
 
       {(() => {
-        const filtered = statusFilter === "all" ? participants : participants.filter(p => p.status === statusFilter);
+        const filtered = statusFilter === "all"
+          ? participants
+          : statusFilter === "replied"
+            ? participants.filter(p => !!(p as any).blastRepliedAt)
+            : participants.filter(p => p.status === statusFilter);
         return filtered.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground">
             <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
             {statusFilter === "all"
               ? <><p className="font-medium">No participants yet</p><p className="text-sm mt-1">Invite co-lenders to join this syndication room.</p></>
-              : <><p className="font-medium">No participants with status &ldquo;{statusFilter}&rdquo;</p><p className="text-sm mt-1">Try a different status filter.</p></>
+              : statusFilter === "replied"
+                ? <><p className="font-medium">No participants have replied to a blast</p><p className="text-sm mt-1">Replied participants will appear here after they respond to an email blast.</p></>
+                : <><p className="font-medium">No participants with status &ldquo;{statusFilter}&rdquo;</p><p className="text-sm mt-1">Try a different status filter.</p></>
             }
           </div>
         ) : (

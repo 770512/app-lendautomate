@@ -474,7 +474,14 @@ webhookRouter.post("/resend-blast-reply", async (req: Request, res: Response) =>
       || req.headers["x-resend-signature"] as string
       || "";
     const rawPayload = JSON.stringify(req.body);
-    const secret = ENV.resendWebhookSecret;
+    // Read signing secret from DB (integration_settings) first, fall back to env var.
+    let secret = ENV.resendWebhookSecret;
+    try {
+      const dbSecret = await getIntegrationValue(1, "resend_webhook", "webhook_secret");
+      if (dbSecret) secret = dbSecret;
+    } catch {
+      // DB lookup failed — fall back to env var silently
+    }
     if (secret && !verifyResendSignature(rawPayload, signature, secret)) {
       console.warn("[resend-blast-reply] Invalid webhook signature");
       return res.status(401).json({ error: "Invalid signature" });

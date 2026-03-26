@@ -697,6 +697,7 @@ const CATEGORY_ORDER = [
   "Open Banking",
   "Payments / ACH",
   "Communications",
+  "Email",
 ];
 
 const CATEGORY_DESCRIPTIONS: Record<string, string> = {
@@ -706,6 +707,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
   "Open Banking": "Connect to borrower bank accounts for income verification and transaction history.",
   "Payments / ACH": "Collect loan payments and disburse investor distributions electronically.",
   "Communications": "Send automated emails and SMS for payment reminders, document requests, and alerts.",
+  "Email": "Configure webhook signing secrets for email service providers to enable secure event tracking and blast-reply detection.",
 };
 
 // ─── Static catalogue fallback (shown when query hasn't loaded yet) ──────────
@@ -722,6 +724,7 @@ const STATIC_CATALOGUE: Array<{ key: string; name: string; description: string; 
   { key: "dwolla", name: "Dwolla", description: "White-label ACH payment processing with same-day transfers and mass payouts for investor distributions.", category: "Payments / ACH", logoEmoji: "🔄", docsUrl: "https://developers.dwolla.com/" },
   { key: "sendgrid", name: "SendGrid", description: "Transactional email for borrower notifications, payment reminders, and document delivery.", category: "Communications", logoEmoji: "📧", docsUrl: "https://docs.sendgrid.com/" },
   { key: "twilio", name: "Twilio SMS", description: "SMS notifications for payment reminders, collection alerts, and borrower communications.", category: "Communications", logoEmoji: "💬", docsUrl: "https://www.twilio.com/docs" },
+  { key: "resend_webhook", name: "Resend Webhook Signing Secret", description: "HMAC-SHA256 signing secret used to verify that incoming Resend webhook events (e.g. email.replied) are genuine. Required to activate blast-reply tracking.", category: "Email", logoEmoji: "📧", docsUrl: "https://resend.com/docs/dashboard/webhooks/introduction" },
 ];
 
 export default function IntegrationSettings() {
