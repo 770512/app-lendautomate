@@ -1,6 +1,7 @@
 /**
  * Batch 33: Scheduled Re-engagement Campaign Dispatcher
  * Runs every 15 minutes — dispatches campaigns whose scheduledForMs has passed.
+ * Batch 35: Emits a WebSocket broadcast to the tenant room after each campaign fires.
  */
 import { sendEmail } from "./_core/email";
 import { getDb } from "./db";
@@ -9,6 +10,7 @@ import {
   tenants, tenantSettings, borrowerAccessLog,
 } from "../drizzle/schema";
 import { eq, and, lte } from "drizzle-orm";
+import { broadcastNotificationToTenant } from "./notificationWebSocket";
 
 export async function runScheduledReengagementCron() {
   const db = await getDb();
@@ -87,6 +89,22 @@ export async function runScheduledReengagementCron() {
         .where(eq(scheduledReengagementCampaigns.id, campaign.id));
 
       console.log(`[ScheduledReengagement] Campaign ${campaign.id}: sent ${sentCount} emails`);
+
+      // ── Batch 35: Push real-time update to all lender sockets in this tenant ──
+      try {
+        broadcastNotificationToTenant(String(campaign.tenantId), {
+          type: "campaign:dispatched",
+          title: "Re-engagement Campaign Sent",
+          body: `Campaign #${campaign.id} dispatched — ${sentCount} email${sentCount !== 1 ? "s" : ""} sent.`,
+          data: {
+            campaignId: campaign.id,
+            sentCount,
+            sentAt: Date.now(),
+            status: "sent",
+          },
+        });
+      } catch (_) { /* non-fatal — WS unavailable during tests */ }
+
     } catch (err) {
       console.error(`[ScheduledReengagement] Campaign ${campaign.id} failed:`, err);
     }

@@ -2409,7 +2409,8 @@ export const borrowerNotifications = mysqlTable("borrower_notifications", {
   type: mysqlEnum("type", [
     "payment_due", "payment_received", "document_requested",
     "document_approved", "document_rejected", "message_received",
-    "loan_status_change", "maturity_reminder", "general"
+    "loan_status_change", "maturity_reminder", "general",
+    "payment_request_reviewed"
   ]).notNull(),
   title: varchar("title", { length: 300 }).notNull(),
   body: text("body").notNull(),

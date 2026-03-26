@@ -543,9 +543,22 @@ export default function BorrowerPortal() {
   });
 
   const markNotifRead = trpc.borrower.markNotificationRead.useMutation({
-    onSuccess: () => utils.borrower.getNotifications.invalidate(),
+    onSuccess: () => {
+      utils.borrower.getNotifications.invalidate();
+      utils.borrower.getUnreadNotificationCount.invalidate();
+    },
   });
-
+  // ── Batch 35: Unread count + mark-all-read ──────────────────────────────
+  const { data: unreadCountData } = trpc.borrower.getUnreadNotificationCount.useQuery(
+    { token },
+    { enabled: !!token, refetchInterval: 30_000 },
+  );
+  const markAllReadMutation = trpc.borrower.markAllNotificationsRead.useMutation({
+    onSuccess: () => {
+      utils.borrower.getNotifications.invalidate();
+      utils.borrower.getUnreadNotificationCount.invalidate();
+    },
+  });
   // Payoff request mutation
   const createPayoffRequestMutation = trpc.borrower.createPayoffRequest.useMutation({
     onSuccess: () => {
@@ -691,6 +704,46 @@ export default function BorrowerPortal() {
   };
 
   // ── Batch 34: Process multi-file upload queue sequentially ────────────────
+  // ── Batch 35: XHR-based uploader with real network progress events ─────────
+  const uploadFileXhr = (item: UploadQueueItem, docType: string, docName: string): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const formData = new FormData();
+      formData.append("token", token);
+      formData.append("documentType", docType);
+      formData.append("documentName", docName.trim() || item.file.name);
+      formData.append("file", item.file, item.file.name);
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/borrower/upload-doc");
+
+      // Real upload progress (fires as bytes are sent to the server)
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) {
+          const pct = Math.round((e.loaded / e.total) * 90); // cap at 90 until server confirms
+          setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, progress: Math.max(q.progress, pct) } : q));
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "done" as const, progress: 100 } : q));
+          // Refresh the documents list
+          utils.borrower.getMyDocuments.invalidate();
+          resolve();
+        } else {
+          let msg = "Upload failed";
+          try { msg = JSON.parse(xhr.responseText)?.error ?? msg; } catch {/* ignore */}
+          reject(new Error(msg));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error("Network error during upload."));
+      xhr.ontimeout = () => reject(new Error("Upload timed out."));
+      xhr.timeout = 120_000; // 2-minute timeout
+
+      xhr.send(formData);
+    });
+
   const handleQueueUpload = async () => {
     if (!submitDocType) { toast.error("Please select a document type first."); return; }
     if (uploadQueue.length === 0) return;
@@ -699,32 +752,15 @@ export default function BorrowerPortal() {
     let failCount = 0;
     for (const item of uploadQueue) {
       if (item.status !== "pending") continue;
-      // Mark as uploading
-      setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "uploading" as const, progress: 10 } : q));
+      if (item.file.size > 16 * 1024 * 1024) {
+        setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "error" as const, progress: 0, error: "File too large (max 16 MB)" } : q));
+        failCount++;
+        continue;
+      }
+      // Mark as uploading at 1% so the bar appears immediately
+      setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "uploading" as const, progress: 1 } : q));
       try {
-        if (item.file.size > 16 * 1024 * 1024) throw new Error("File too large (max 16MB)");
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve((reader.result as string).split(",")[1]);
-          reader.onerror = reject;
-          reader.readAsDataURL(item.file);
-        });
-        setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, progress: 60 } : q));
-        await new Promise<void>((resolve, reject) => {
-          submitDocMutation.mutate({
-            token,
-            documentType: submitDocType,
-            documentName: submitDocName.trim() || item.file.name,
-            fileName: item.file.name,
-            mimeType: item.file.type,
-            fileBase64: base64,
-            fileSize: item.file.size,
-          }, {
-            onSuccess: () => { resolve(); },
-            onError: (err) => { reject(new Error(err.message)); },
-          });
-        });
-        setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "done" as const, progress: 100 } : q));
+        await uploadFileXhr(item, submitDocType, submitDocName);
         successCount++;
       } catch (err: any) {
         setUploadQueue(prev => prev.map(q => q.id === item.id ? { ...q, status: "error" as const, progress: 0, error: err?.message ?? "Upload failed" } : q));
@@ -751,7 +787,8 @@ export default function BorrowerPortal() {
   };
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const unreadNotifs = notifications.filter(n => !n.isRead).length;
+  // Batch 35: use server-side count (refreshed every 30s) with local fallback
+  const unreadNotifs = unreadCountData?.count ?? notifications.filter(n => !n.isRead).length;
   const upcomingPayments = schedule.filter(s => ["upcoming", "due", "late", "missed"].includes(s.status));
   const paidPeriods = schedule.filter(s => ["paid", "partial"].includes(s.status));
   const pendingDocs = docRequests.filter(d => d.status === "pending").length;
@@ -826,7 +863,11 @@ export default function BorrowerPortal() {
             <button onClick={() => setShowNotifications(!showNotifications)}
               className="relative p-2 rounded-lg hover:bg-slate-700/50 text-slate-400 hover:text-white transition-colors">
               <Bell className="h-4 w-4" />
-              {unreadNotifs > 0 && <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />}
+              {unreadNotifs > 0 && (
+                <span className="absolute top-1 right-1 min-w-[16px] h-4 bg-red-500 rounded-full flex items-center justify-center text-[9px] font-bold text-white px-0.5">
+                  {unreadNotifs > 99 ? "99+" : unreadNotifs}
+                </span>
+              )}
             </button>
             <Button variant="ghost" size="sm" onClick={() => logoutMutation.mutate({ token })} className="text-slate-400 hover:text-white hover:bg-slate-700/50">
               <LogOut className="h-4 w-4 mr-1.5" />Sign Out
@@ -839,9 +880,23 @@ export default function BorrowerPortal() {
       {showNotifications && (
         <div className="fixed inset-0 z-50 flex justify-end" onClick={() => setShowNotifications(false)}>
           <div className="w-80 h-full bg-slate-900 border-l border-slate-700 overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="p-4 border-b border-slate-700 flex items-center justify-between">
-              <h3 className="text-white font-semibold">Notifications</h3>
-              <button onClick={() => setShowNotifications(false)} className="text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>
+            <div className="p-4 border-b border-slate-700 flex items-center justify-between gap-2">
+              <h3 className="text-white font-semibold flex items-center gap-2">
+                Notifications
+                {unreadNotifs > 0 && <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{unreadNotifs}</span>}
+              </h3>
+              <div className="flex items-center gap-1.5">
+                {unreadNotifs > 0 && (
+                  <button
+                    onClick={() => markAllReadMutation.mutate({ token })}
+                    disabled={markAllReadMutation.isPending}
+                    className="text-teal-400 hover:text-teal-300 text-xs font-medium disabled:opacity-50 transition-colors"
+                  >
+                    {markAllReadMutation.isPending ? "Marking..." : "Mark all read"}
+                  </button>
+                )}
+                <button onClick={() => setShowNotifications(false)} className="text-slate-400 hover:text-white ml-1"><X className="h-4 w-4" /></button>
+              </div>
             </div>
             {notifications.length === 0 ? (
               <p className="text-slate-400 text-sm text-center py-8">No notifications yet.</p>

@@ -734,8 +734,42 @@ export const borrowerRouter = router({
       return { success: true };
     }),
 
-  // ── LENDER-SIDE procedures ────────────────────────────────────────────────
+    // ── Batch 35: Unread notification count + mark-all-read ─────────────────
+  getUnreadNotificationCount: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return { count: 0 };
+      const { count: countFn } = await import("drizzle-orm");
+      const [row] = await db
+        .select({ count: countFn() })
+        .from(borrowerNotifications)
+        .where(and(
+          eq(borrowerNotifications.loanId, session.loanId),
+          eq(borrowerNotifications.tenantId, session.tenantId),
+          eq(borrowerNotifications.isRead, false),
+        ));
+      return { count: Number(row?.count ?? 0) };
+    }),
+  markAllNotificationsRead: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .mutation(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return { success: false };
+      await db
+        .update(borrowerNotifications)
+        .set({ isRead: true, readAt: new Date() })
+        .where(and(
+          eq(borrowerNotifications.loanId, session.loanId),
+          eq(borrowerNotifications.tenantId, session.tenantId),
+          eq(borrowerNotifications.isRead, false),
+        ));
+      return { success: true };
+    }),
 
+  // ── LENDER-SIDE procedures ────────────────────────────────────────────
   createDocRequest: protectedProcedure
     .input(z.object({ loanId: z.number().int().positive(), dealId: z.number().int().positive().optional(), documentName: z.string().min(1).max(300), description: z.string().max(2000).optional(), dueDate: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {

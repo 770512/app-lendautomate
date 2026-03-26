@@ -61,6 +61,7 @@ import { registerBulkStatementSSE } from "../bulk-statement-sse";
 import { registerAuditLogExportSSE } from "../audit-log-export-sse";
 import { registerCollectionsActivitySSE } from "../collections-activity-sse";
 import { registerAgentCostReportUnsubscribeRoute } from "../collections-agent-unsubscribe";
+import { registerBorrowerUploadRoute } from "../borrower-upload-route";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -111,6 +112,8 @@ async function startServer() {
   registerCollectionsActivitySSE(app);
   // Agent cost report unsubscribe endpoint (one-click opt-out from monthly email)
   registerAgentCostReportUnsubscribeRoute(app);
+  // Batch 35: Borrower multipart file upload endpoint (XHR progress support)
+  registerBorrowerUploadRoute(app);
   // tRPC API
   app.use(
     "/api/trpc",

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
+import { io, Socket } from "socket.io-client";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -99,8 +100,26 @@ export default function BorrowerPortalAnalytics() {
       alert(err?.message ?? "Bulk re-engagement failed.");
     },
   });
-  // ── Batch 34: Scheduled campaigns list ─────────────────────────────────────
+  // ── Batch 35: WebSocket listener for real-time campaign dispatch updates ───
+  const socketRef = useRef<Socket | null>(null);
   const utils = trpc.useUtils();
+  useEffect(() => {
+    if (!user) return;
+    const socket = io(window.location.origin, { transports: ["websocket", "polling"] });
+    socketRef.current = socket;
+    socket.on("connect", () => {
+      socket.emit("subscribe:notifications", { types: ["campaign:dispatched"] });
+    });
+    socket.on("notification:new", (payload: { type: string }) => {
+      if (payload.type === "campaign:dispatched") {
+        utils.borrower.getScheduledCampaigns.invalidate();
+      }
+    });
+    return () => { socket.disconnect(); socketRef.current = null; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // ── Batch 34: Scheduled campaigns list ─────────────────────────────────────
   const { data: scheduledCampaigns = [], isLoading: campaignsLoading, refetch: refetchCampaigns } =
     trpc.borrower.getScheduledCampaigns.useQuery();
   const cancelCampaignMutation = trpc.borrower.cancelScheduledCampaign.useMutation({
