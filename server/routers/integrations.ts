@@ -1068,4 +1068,67 @@ export const integrationsRouter = router({
         .limit(input.limit);
       return rows;
     }),
+
+  // ─── Send test blast-reply event ─────────────────────────────────────────
+  // Fires a mock email.replied payload to the local webhook endpoint so admins
+  // can verify the HMAC secret is correctly configured before going live.
+  sendTestBlastReplyEvent: protectedProcedure
+    .input(z.object({ recipientEmail: z.string().email() }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? 1;
+      // Build mock payload matching the Resend email.replied event shape
+      const mockPayload = JSON.stringify({
+        type: "email.replied",
+        data: {
+          to: [input.recipientEmail],
+          email_id: `test-${Date.now()}`,
+        },
+      });
+      // Resolve signing secret from DB (same path as the real webhook handler)
+      let secret: string | null = null;
+      try {
+        const db = await getDb();
+        if (db) {
+          const rows = await db
+            .select({ value: integrationSettings.encryptedValue })
+            .from(integrationSettings)
+            .where(
+              and(
+                eq(integrationSettings.tenantId, tenantId),
+                eq(integrationSettings.integrationKey, "resend_webhook")
+              )
+            )
+            .limit(1);
+          if (rows[0]?.value) {
+            secret = decryptValue(rows[0].value);
+          }
+        }
+      } catch {
+        // ignore
+      }
+      // Generate HMAC-SHA256 signature matching verifyResendSignature() in webhookHandler.ts
+      const signature = secret
+        ? crypto.createHmac("sha256", secret).update(mockPayload).digest("base64")
+        : "";
+      // POST to the local webhook endpoint
+      const baseUrl = process.env.VITE_FRONTEND_FORGE_API_URL
+        ? process.env.VITE_FRONTEND_FORGE_API_URL.replace(/\/forge.*/, "")
+        : "http://localhost:3000";
+      const webhookUrl = `${baseUrl}/api/webhooks/resend-blast-reply`;
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-resend-signature": signature,
+        },
+        body: mockPayload,
+      });
+      const result = await response.json().catch(() => ({}));
+      return {
+        status: response.status,
+        ok: response.ok,
+        result,
+        signatureIncluded: !!secret,
+      };
+    }),
 });

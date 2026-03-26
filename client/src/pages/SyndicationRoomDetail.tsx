@@ -272,7 +272,9 @@ type TimelineRange = "30" | "90" | "all";
 function CommitmentTimeline({ participants, targetAmount }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }>; targetAmount?: number | string | null }) {
   const [range, setRange] = useState<TimelineRange>("all");
   const svgRef = useRef<SVGSVGElement>(null);
+  const [pngTheme, setPngTheme] = useState<"dark" | "light">("dark");
   const handleDownloadPng = () => {
+    const bgColor = pngTheme === "dark" ? "#1e293b" : "#ffffff";
     const svg = svgRef.current;
     if (!svg) return;
     const serializer = new XMLSerializer();
@@ -281,7 +283,7 @@ function CommitmentTimeline({ participants, targetAmount }: { participants: Arra
     canvas.width = 800; canvas.height = 200;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.fillStyle = "#0f172a";
+    ctx.fillStyle = bgColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const img = new Image();
     const blob = new Blob([svgStr], { type: "image/svg+xml" });
@@ -352,10 +354,22 @@ function CommitmentTimeline({ participants, targetAmount }: { participants: Arra
                 {r === "all" ? "All" : `${r}d`}
               </button>
             ))}
+            <div className="flex items-center rounded border border-border overflow-hidden ml-1">
+              <button
+                className={`px-1.5 py-0.5 text-[10px] font-medium transition-colors ${pngTheme === "dark" ? "bg-slate-700 text-white" : "bg-transparent text-muted-foreground hover:bg-muted"}`}
+                onClick={() => setPngTheme("dark")}
+                title="Dark background for PNG export"
+              >Dark</button>
+              <button
+                className={`px-1.5 py-0.5 text-[10px] font-medium transition-colors border-l border-border ${pngTheme === "light" ? "bg-white text-slate-900" : "bg-transparent text-muted-foreground hover:bg-muted"}`}
+                onClick={() => setPngTheme("light")}
+                title="Light background for PNG export"
+              >Light</button>
+            </div>
             <button
               onClick={handleDownloadPng}
               className="ml-1 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              title="Download PNG"
+              title={`Download PNG (${pngTheme} background)`}
             >
               <Download className="w-3.5 h-3.5" />
             </button>
@@ -1228,6 +1242,10 @@ export default function SyndicationRoomDetail() {
     );
   }
 
+  // Compute reply count from participants for the tab badge
+  const replyCount = ((room.participants as Array<{ blastRepliedAt?: number | null }>) ?? [])
+    .filter(p => !!p.blastRepliedAt).length;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -1270,6 +1288,11 @@ export default function SyndicationRoomDetail() {
           <TabsTrigger value="participants" className="flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5" />
             Participants
+            {replyCount > 0 && (
+              <span className="ml-1 inline-flex items-center justify-center rounded-full bg-emerald-500 text-white text-[10px] font-bold leading-none w-4 h-4" title={`${replyCount} replied to blast`}>
+                {replyCount}
+              </span>
+            )}
           </TabsTrigger>
           <TabsTrigger value="workspace" className="flex items-center gap-1.5">
             <MessageSquare className="w-3.5 h-3.5" />

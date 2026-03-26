@@ -46,6 +46,7 @@ import {
   ShieldAlert,
   ShieldOff,
   Mail,
+  Zap,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
@@ -253,6 +254,18 @@ function IntegrationCard({
     { enabled: isResendWebhook && showBlastReplyLog }
   );
 
+  const [testEmail, setTestEmail] = useState("");
+  const [showTestPanel, setShowTestPanel] = useState(false);
+  const sendTestEvent = trpc.integrations.sendTestBlastReplyEvent.useMutation({
+    onSuccess: (data) => {
+      if (data.ok) {
+        toast.success(`Test event sent — webhook responded ${data.status}. Signature ${data.signatureIncluded ? "included ✓" : "skipped (no secret set)"}.`);
+      } else {
+        toast.error(`Webhook returned ${data.status}. Check your signing secret.`);
+      }
+    },
+    onError: (err) => toast.error(`Test failed: ${err.message}`),
+  });
   const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
     { provider: isCreditBureau ? integration.key : "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined, limit: eventLogLimit, offset: 0 },
     { enabled: showsEventLog && showEventLog }
@@ -662,6 +675,14 @@ function IntegrationCard({
                 <RefreshCw className={`w-3.5 h-3.5 ${blastReplyEvents.isFetching ? "animate-spin" : ""}`} />
               </button>
             )}
+            <button
+              onClick={() => setShowTestPanel(v => !v)}
+              className="flex items-center gap-1 text-xs text-amber-500 hover:text-amber-400 transition-colors ml-auto"
+              title="Send a mock email.replied event to verify your webhook secret"
+            >
+              <Zap className="w-3 h-3" />
+              Test
+            </button>
           </div>
           {showBlastReplyLog && (
             <div className="mx-4 mb-3 rounded-md border border-border/40 bg-muted/20 overflow-hidden">
@@ -702,6 +723,34 @@ function IntegrationCard({
               )}
             </div>
           )}
+        </div>
+      )}
+      {isResendWebhook && showTestPanel && (
+        <div className="mx-4 mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="text-xs font-medium text-amber-500 mb-2 flex items-center gap-1">
+            <Zap className="w-3 h-3" />
+            Send test email.replied event
+          </p>
+          <p className="text-xs text-muted-foreground mb-2">
+            Fires a mock payload to <code className="font-mono text-[10px]">/api/webhooks/resend-blast-reply</code> with a valid HMAC signature (if a secret is saved). Use any investor email that exists in a syndication room.
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="email"
+              placeholder="investor@example.com"
+              value={testEmail}
+              onChange={e => setTestEmail(e.target.value)}
+              className="flex-1 h-7 rounded border border-border bg-background px-2 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+            />
+            <button
+              disabled={!testEmail || sendTestEvent.isPending}
+              onClick={() => sendTestEvent.mutate({ recipientEmail: testEmail })}
+              className="h-7 px-3 rounded bg-amber-500 text-white text-xs font-medium disabled:opacity-50 hover:bg-amber-400 transition-colors flex items-center gap-1"
+            >
+              {sendTestEvent.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
+              Send
+            </button>
+          </div>
         </div>
       )}
       <ConfigureDialog
