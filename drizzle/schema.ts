@@ -5793,3 +5793,30 @@ export const collectionsAgentRunSummary = mysqlTable("collections_agent_run_summ
 ]);
 export type CollectionsAgentRunSummary = typeof collectionsAgentRunSummary.$inferSelect;
 export type InsertCollectionsAgentRunSummary = typeof collectionsAgentRunSummary.$inferInsert;
+
+
+// ── Borrower Support / Callback Requests ─────────────────────────────────────
+export const borrowerSupportRequests = mysqlTable("borrower_support_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  loanId: int("loanId").notNull(),
+  requestType: varchar("requestType", { length: 32 }).notNull().default("general"),
+  // "general" | "callback" | "payment_issue" | "document" | "modification"
+  subject: varchar("subject", { length: 255 }).notNull(),
+  message: text("message").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("open"),
+  // "open" | "in_progress" | "resolved" | "closed"
+  preferredCallbackTime: varchar("preferredCallbackTime", { length: 100 }),
+  preferredCallbackPhone: varchar("preferredCallbackPhone", { length: 50 }),
+  resolvedAt: bigint("resolvedAt", { mode: "number" }),
+  resolvedBy: varchar("resolvedBy", { length: 255 }),
+  resolutionNote: text("resolutionNote"),
+  createdAt: bigint("createdAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+  updatedAt: bigint("updatedAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+}, (t) => [
+  index("idx_bsr_tenantId").on(t.tenantId),
+  index("idx_bsr_loanId").on(t.loanId),
+  index("idx_bsr_status").on(t.status),
+]);
+export type BorrowerSupportRequest = typeof borrowerSupportRequests.$inferSelect;
+export type InsertBorrowerSupportRequest = typeof borrowerSupportRequests.$inferInsert;

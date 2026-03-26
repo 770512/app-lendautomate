@@ -116,6 +116,14 @@ export default function BorrowerPortalTab({ loanId }: Props) {
     }
   }, [getDownloadUrl.data, downloadingId]);
 
+  const sendLinkMutation = trpc.borrower.sendPortalLink.useMutation({
+    onSuccess: () => toast.success("Portal link emailed to borrower."),
+    onError: (e) => toast.error(e.message),
+  });
+  const handleSendLink = () => {
+    if (!loanId) return;
+    sendLinkMutation.mutate({ loanId, origin: window.location.origin });
+  };
   const copyPortalLink = () => {
     if (!portalLink) return;
     const url = `${window.location.origin}${portalLink.portalPath}`;
@@ -149,6 +157,9 @@ export default function BorrowerPortalTab({ loanId }: Props) {
               <div className="flex gap-2 shrink-0">
                 <Button size="sm" variant="outline" onClick={copyPortalLink}>
                   <Copy className="h-3.5 w-3.5 mr-1.5" /> Copy Link
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleSendLink} disabled={sendLinkMutation.isPending}>
+                  <Send className="h-3.5 w-3.5 mr-1.5" /> {sendLinkMutation.isPending ? "Sending…" : "Email Link"}
                 </Button>
                 <a href={portalLink.portalPath} target="_blank" rel="noopener noreferrer">
                   <Button size="sm" variant="outline">

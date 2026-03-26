@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `borrower_support_requests` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `tenantId` int NOT NULL,\n  `loanId` int NOT NULL,\n  `requestType` varchar(32) NOT NULL DEFAULT 'general',\n  `subject` varchar(255) NOT NULL,\n  `message` text NOT NULL,\n  `status` varchar(32) NOT NULL DEFAULT 'open',\n  `preferredCallbackTime` varchar(100) DEFAULT NULL,\n  `preferredCallbackPhone` varchar(50) DEFAULT NULL,\n  `resolvedAt` bigint DEFAULT NULL,\n  `resolvedBy` varchar(255) DEFAULT NULL,\n  `resolutionNote` text DEFAULT NULL,\n  `createdAt` bigint NOT NULL,\n  `updatedAt` bigint NOT NULL,\n  PRIMARY KEY (`id`),\n  KEY `idx_bsr_tenantId` (`tenantId`),\n  KEY `idx_bsr_loanId` (`loanId`),\n  KEY `idx_bsr_status` (`status`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user gePt3qAvNLbKPE3.7d2b038ce533 --database oG9uRagPPwPnvxmgfgDpwX --execute CREATE TABLE IF NOT EXISTS `borrower_support_requests` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `tenantId` int NOT NULL,\n  `loanId` int NOT NULL,\n  `requestType` varchar(32) NOT NULL DEFAULT 'general',\n  `subject` varchar(255) NOT NULL,\n  `message` text NOT NULL,\n  `status` varchar(32) NOT NULL DEFAULT 'open',\n  `preferredCallbackTime` varchar(100) DEFAULT NULL,\n  `preferredCallbackPhone` varchar(50) DEFAULT NULL,\n  `resolvedAt` bigint DEFAULT NULL,\n  `resolvedBy` varchar(255) DEFAULT NULL,\n  `resolutionNote` text DEFAULT NULL,\n  `createdAt` bigint NOT NULL,\n  `updatedAt` bigint NOT NULL,\n  PRIMARY KEY (`id`),\n  KEY `idx_bsr_tenantId` (`tenantId`),\n  KEY `idx_bsr_loanId` (`loanId`),\n  KEY `idx_bsr_status` (`status`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2093
+}

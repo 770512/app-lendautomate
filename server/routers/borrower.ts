@@ -18,7 +18,7 @@ import { getDb } from "../db";
 import {
   tenants, tenantSettings, borrowerMessages, borrowerDocRequests, borrowerNotifications, loans,
   borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
-  borrowerAccessLog,
+  borrowerAccessLog, borrowerSupportRequests, loanSchedule,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, sum, gte } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -300,7 +300,7 @@ export const borrowerRouter = router({
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid or expired code. Please request a new one." });
       }
       // Create session
-      const { borrowerSessions, borrowerAccessLog, loans } = await import("../../drizzle/schema");
+      const { borrowerSessions, borrowerAccessLog, borrowerSupportRequests, loanSchedule, loans } = await import("../../drizzle/schema");
       const { getDb: getDbInner } = await import("../db");
       const crypto = await import("crypto");
       const db = await getDbInner();
@@ -1669,6 +1669,211 @@ export const borrowerRouter = router({
     }),
 
   // Sprint 57 — Return loanIds with 3+ distinct IPs in the last 24h for the suspicious-IP badge
+
+  // ── BP-1: Downloadable Repayment Statement ──────────────────────────────────
+  downloadStatement: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [loan] = await db.select({
+        id: loans.id,
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+        borrowerEmail: loans.borrowerEmail,
+        originalPrincipal: loans.originalPrincipal,
+        currentPrincipal: loans.currentPrincipal,
+        interestRate: loans.interestRate,
+        termMonths: loans.termMonths,
+        fundedDate: loans.fundedDate,
+        maturityDate: loans.maturityDate,
+        status: loans.status,
+        tenantId: loans.tenantId,
+      }).from(loans)
+        .where(and(eq(loans.id, session.loanId), eq(loans.tenantId, session.tenantId)))
+        .limit(1);
+      if (!loan) throw new TRPCError({ code: "NOT_FOUND" });
+      // Get payment schedule
+      const schedule = await getBorrowerSchedule(session.loanId, session.tenantId);
+      // Get transactions
+      const txRows = await db.select({
+        paymentDate: paymentTransactions.paymentDate,
+        amount: paymentTransactions.amount,
+        allocatedPrincipal: paymentTransactions.allocatedPrincipal,
+        allocatedInterest: paymentTransactions.allocatedInterest,
+        allocatedFees: paymentTransactions.allocatedFees,
+        referenceNumber: paymentTransactions.referenceNumber,
+        status: paymentTransactions.status,
+      }).from(paymentTransactions)
+        .where(and(
+          eq(paymentTransactions.loanId, session.loanId),
+          eq(paymentTransactions.tenantId, session.tenantId),
+          sql`${paymentTransactions.status} = 'posted'`,
+        ))
+        .orderBy(asc(paymentTransactions.paymentDate));
+      // Get tenant branding
+      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, session.tenantId)).limit(1);
+      const totalPaid = txRows.reduce((s, r) => s + parseFloat(String(r.amount ?? 0)), 0);
+      const totalPrincipalPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedPrincipal ?? 0)), 0);
+      const totalInterestPaid = txRows.reduce((s, r) => s + parseFloat(String(r.allocatedInterest ?? 0)), 0);
+      const fmt = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+      const fmtDate = (d: number | string | null | undefined) => {
+        if (!d) return "—";
+        return new Date(typeof d === "number" ? d : d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+      };
+      const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
+      const lenderName = tenant?.name ?? "Lender";
+      const statementDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+      // Build HTML for the statement
+      const scheduleRows = schedule.slice(0, 60).map((row: any) => {
+        const isPaid = row.status === "paid";
+        return `<tr style="background:${isPaid ? "#f0fdf4" : "white"}">
+          <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${row.periodNumber}</td>
+          <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${fmtDate(row.dueDate)}</td>
+          <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(parseFloat(String(row.totalDue ?? 0)))}</td>
+          <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(parseFloat(String(row.interestDue ?? 0)))}</td>
+          <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(parseFloat(String(row.principalDue ?? 0)))}</td>
+          <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:center">
+            <span style="padding:2px 8px;border-radius:9999px;font-size:11px;background:${isPaid ? "#dcfce7" : "#fef9c3"};color:${isPaid ? "#166534" : "#854d0e"}">${row.status ?? "upcoming"}</span>
+          </td>
+        </tr>`;
+      }).join("");
+      const txRows2 = txRows.map((r: any) => `<tr>
+        <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${fmtDate(r.paymentDate)}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(parseFloat(String(r.amount ?? 0)))}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(parseFloat(String(r.allocatedPrincipal ?? 0)))}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;text-align:right">${fmt(parseFloat(String(r.allocatedInterest ?? 0)))}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${r.referenceNumber ?? "—"}</td>
+      </tr>`).join("");
+      const html = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>Loan Statement</title>
+<style>body{font-family:Arial,sans-serif;color:#111;margin:0;padding:32px}
+h1{font-size:22px;color:#0f4c81}h2{font-size:15px;color:#374151;margin-top:28px;border-bottom:2px solid #e5e7eb;padding-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{background:#0f4c81;color:white;padding:8px 10px;text-align:left}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px;margin-bottom:24px}
+.meta-item{background:#f9fafb;padding:10px 14px;border-radius:6px}
+.meta-label{color:#6b7280;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.meta-value{font-weight:600;font-size:14px;margin-top:2px}
+.summary{background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:16px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px}
+.sum-label{font-size:11px;color:#1e40af;text-transform:uppercase}.sum-value{font-size:18px;font-weight:700;color:#1e3a8a}
+footer{margin-top:40px;font-size:11px;color:#9ca3af;border-top:1px solid #e5e7eb;padding-top:12px}
+</style></head><body>
+<h1>${lenderName} — Loan Statement</h1>
+<p style="color:#6b7280;font-size:13px">Statement Date: ${statementDate}</p>
+<div class="meta">
+  <div class="meta-item"><div class="meta-label">Borrower</div><div class="meta-value">${borrowerName}</div></div>
+  <div class="meta-item"><div class="meta-label">Loan Number</div><div class="meta-value">${loan.loanNumber ?? "—"}</div></div>
+  <div class="meta-item"><div class="meta-label">Original Principal</div><div class="meta-value">${fmt(parseFloat(String(loan.originalPrincipal ?? 0)))}</div></div>
+  <div class="meta-item"><div class="meta-label">Outstanding Balance</div><div class="meta-value">${fmt(parseFloat(String(loan.currentPrincipal ?? 0)))}</div></div>
+  <div class="meta-item"><div class="meta-label">Interest Rate</div><div class="meta-value">${loan.interestRate ?? "—"}%</div></div>
+  <div class="meta-item"><div class="meta-label">Maturity Date</div><div class="meta-value">${fmtDate(loan.maturityDate)}</div></div>
+</div>
+<div class="summary">
+  <div><div class="sum-label">Total Paid</div><div class="sum-value">${fmt(totalPaid)}</div></div>
+  <div><div class="sum-label">Principal Paid</div><div class="sum-value">${fmt(totalPrincipalPaid)}</div></div>
+  <div><div class="sum-label">Interest Paid</div><div class="sum-value">${fmt(totalInterestPaid)}</div></div>
+</div>
+<h2>Payment Schedule</h2>
+<table><thead><tr><th>#</th><th>Due Date</th><th style="text-align:right">Total Due</th><th style="text-align:right">Interest</th><th style="text-align:right">Principal</th><th style="text-align:center">Status</th></tr></thead>
+<tbody>${scheduleRows}</tbody></table>
+${txRows.length > 0 ? `<h2>Payment History</h2>
+<table><thead><tr><th>Date</th><th style="text-align:right">Amount</th><th style="text-align:right">Principal</th><th style="text-align:right">Interest</th><th>Reference</th></tr></thead>
+<tbody>${txRows2}</tbody></table>` : ""}
+<footer>This statement was generated on ${statementDate} by ${lenderName}. For questions, contact your lender directly.</footer>
+</body></html>`;
+      return { html, loanNumber: loan.loanNumber ?? "loan", borrowerName };
+    }),
+
+  // ── BP-2: Borrower Support / Callback Requests ──────────────────────────────
+  submitSupportRequest: publicProcedure
+    .input(z.object({
+      token: z.string(),
+      requestType: z.enum(["general", "callback", "payment_issue", "document", "modification"]),
+      subject: z.string().min(3).max(255),
+      message: z.string().min(10).max(2000),
+      preferredCallbackTime: z.string().max(100).optional(),
+      preferredCallbackPhone: z.string().max(50).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const [inserted] = await db.insert(borrowerSupportRequests).values({
+        tenantId: session.tenantId,
+        loanId: session.loanId,
+        requestType: input.requestType,
+        subject: input.subject,
+        message: input.message,
+        preferredCallbackTime: input.preferredCallbackTime ?? null,
+        preferredCallbackPhone: input.preferredCallbackPhone ?? null,
+        status: "open",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+      // Notify owner
+      const [loan] = await db.select({ loanNumber: loans.loanNumber, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName })
+        .from(loans).where(eq(loans.id, session.loanId)).limit(1);
+      const borrowerName = `${loan?.borrowerFirstName ?? ""} ${loan?.borrowerLastName ?? ""}`.trim() || "Borrower";
+      await notifyOwner({
+        title: `Support Request: ${input.subject}`,
+        content: `${borrowerName} (Loan ${loan?.loanNumber ?? session.loanId}) submitted a ${input.requestType.replace("_", " ")} request: "${input.message.slice(0, 120)}${input.message.length > 120 ? "…" : ""}"`,
+      }).catch(() => {});
+      return { success: true };
+    }),
+
+  getMySupportRequests: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select().from(borrowerSupportRequests)
+        .where(and(eq(borrowerSupportRequests.loanId, session.loanId), eq(borrowerSupportRequests.tenantId, session.tenantId)))
+        .orderBy(desc(borrowerSupportRequests.createdAt))
+        .limit(50);
+    }),
+
+  // ── BP-4 (server): Bulk send portal links ────────────────────────────────────
+  bulkSendPortalLinks: protectedProcedure
+    .input(z.object({
+      loanIds: z.array(z.number().int().positive()).min(1).max(200),
+      origin: z.string().url(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      const [settings] = await db.select({ emailFromAddress: tenantSettings.emailFromAddress })
+        .from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
+      const lenderName = tenant?.name ?? "Your Lender";
+      const loanRows = await db.select({
+        id: loans.id,
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+        borrowerEmail: loans.borrowerEmail,
+      }).from(loans)
+        .where(and(sql`${loans.id} IN (${sql.join(input.loanIds.map(id => sql`${id}`), sql`, `)})`, eq(loans.tenantId, tenantId)));
+      let sent = 0, skipped = 0, failed = 0;
+      const errors: string[] = [];
+      for (const loan of loanRows) {
+        if (!loan.borrowerEmail) { skipped++; continue; }
+        const portalUrl = `${input.origin}/borrower/login?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
+        const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
+        const { buildBorrowerPortalInviteEmail } = await import("../_core/emailBorrower");
+        const { subject, html } = buildBorrowerPortalInviteEmail({
+          borrowerName, lenderName, loanNumber: loan.loanNumber ?? "", portalUrl,
+          lenderEmail: settings?.emailFromAddress ?? undefined,
+        });
+        const result = await sendEmail({ to: loan.borrowerEmail, subject, html });
+        if (result.sent) { sent++; } else { failed++; errors.push(`${loan.loanNumber}: ${result.error}`); }
+      }
+      return { sent, skipped, failed, errors };
+    }),
+
   getSuspiciousLoanIds: protectedProcedure
     .input(z.object({ tenantId: z.number() }))
     .query(async ({ input }) => {

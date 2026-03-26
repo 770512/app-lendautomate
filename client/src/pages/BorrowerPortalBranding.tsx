@@ -3,16 +3,16 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  Building2, Upload, Palette, Eye, Save, RotateCcw, Mail, Globe,
+  Building2, Upload, Palette, Eye, Save, RotateCcw, Mail, Globe, Send, RefreshCw, Users,
   CheckCircle, AlertCircle, ExternalLink, Smartphone, AlertTriangle, MessageSquare, Eye as EyeIcon, EyeOff,
 } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
@@ -267,6 +267,23 @@ export default function BorrowerPortalBranding() {
     },
     onError: (e) => toast.error(e.message),
   });
+
+  // ── BP-4: Bulk Send Portal Links ──────────────────────────────────────────
+  const [bulkSendOpen, setBulkSendOpen] = React.useState(false);
+  const [bulkResult, setBulkResult] = React.useState<{ sent: number; skipped: number; failed: number } | null>(null);
+  const { data: allLoans = [] } = trpc.servicing.listLoans.useQuery({ status: "active", limit: 500 });
+  const bulkSendMutation = trpc.borrower.bulkSendPortalLinks.useMutation({
+    onSuccess: (res) => {
+      setBulkResult(res);
+      toast.success(`Portal links sent: ${res.sent} sent, ${res.skipped} skipped (no email), ${res.failed} failed.`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  function handleBulkSend() {
+    const loanIds = allLoans.map((l: any) => l.id).filter(Boolean);
+    if (loanIds.length === 0) { toast.error("No active loans found."); return; }
+    bulkSendMutation.mutate({ loanIds, origin: window.location.origin });
+  }
 
   function handleSave() {
     updateBranding.mutate({
@@ -843,6 +860,50 @@ export default function BorrowerPortalBranding() {
                   </div>
                 </DialogContent>
               </Dialog>
+            </CardContent>
+          </Card>
+
+          {/* ── BP-4: Bulk Send Portal Links ── */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Users className="h-4 w-4 text-teal-500" /> Bulk Send Portal Links
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Send portal access links to all active borrowers in one click. Borrowers without an email on file will be skipped.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-3 flex-wrap">
+                <Button
+                  size="sm"
+                  className="bg-teal-600 hover:bg-teal-700 text-white gap-1.5"
+                  disabled={bulkSendMutation.isPending || allLoans.length === 0}
+                  onClick={handleBulkSend}
+                >
+                  {bulkSendMutation.isPending ? (
+                    <><RefreshCw className="h-3.5 w-3.5 animate-spin" /> Sending…</>
+                  ) : (
+                    <><Send className="h-3.5 w-3.5" /> Send to All Active Borrowers ({allLoans.length})</>
+                  )}
+                </Button>
+              </div>
+              {bulkResult && (
+                <div className="grid grid-cols-3 gap-2 text-sm">
+                  <div className="rounded-md bg-emerald-50 border border-emerald-200 p-2 text-center">
+                    <p className="font-bold text-emerald-700 text-lg">{bulkResult.sent}</p>
+                    <p className="text-emerald-600 text-xs">Sent</p>
+                  </div>
+                  <div className="rounded-md bg-amber-50 border border-amber-200 p-2 text-center">
+                    <p className="font-bold text-amber-700 text-lg">{bulkResult.skipped}</p>
+                    <p className="text-amber-600 text-xs">Skipped (no email)</p>
+                  </div>
+                  <div className="rounded-md bg-red-50 border border-red-200 p-2 text-center">
+                    <p className="font-bold text-red-700 text-lg">{bulkResult.failed}</p>
+                    <p className="text-red-600 text-xs">Failed</p>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

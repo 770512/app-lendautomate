@@ -4510,3 +4510,17 @@
 - [ ] Syndication Room: test and fix investor invite flow (add participant, track amounts)
 - [ ] Loan Modification: add expiresAt field to request form
 - [ ] Loan Modification: auto-reject cron for expired pending modifications
+
+## Borrower Portal Full Audit Fixes
+- [ ] BP-1: Add downloadable repayment statement (PDF) — server procedure + UI button in Payments tab
+- [ ] BP-2: Add structured support/callback request flow — server procedure + UI in Messages tab
+- [ ] BP-3: Add "Send Portal Link" email button in BorrowerPortalTab (per-loan)
+- [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
+- [ ] BP-5: Mobile-responsive polish — BorrowerLogin, BorrowerPortal tabs, BorrowerPortalBranding
+
+## Borrower Portal Full Audit Fixes
+- [ ] BP-1: Add downloadable repayment statement (PDF) server procedure + UI button in Payments tab
+- [ ] BP-2: Add structured support/callback request flow server procedure + UI in Messages tab
+- [ ] BP-3: Add Send Portal Link email button in BorrowerPortalTab per-loan
+- [ ] BP-4: Add bulk portal link send to BorrowerPortalBranding admin page
+- [ ] BP-5: Mobile-responsive polish BorrowerLogin BorrowerPortal tabs BorrowerPortalBranding

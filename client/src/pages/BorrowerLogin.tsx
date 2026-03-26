@@ -212,8 +212,8 @@ export default function BorrowerLogin() {
   const checkboxCls = "border-slate-500 data-[state=checked]:bg-teal-600 data-[state=checked]:border-teal-600";
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-6">
+    <div className="min-h-screen px-4 sm:px-6 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+      <div className="w-full max-w-md mx-auto space-y-6">
         <div className="text-center space-y-2">
           {branding?.logoUrl ? (
             <img src={branding.logoUrl} alt={branding.companyName ?? "Lender"} className="h-12 w-auto max-w-[160px] object-contain mx-auto mb-2" />

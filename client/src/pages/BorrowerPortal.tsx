@@ -92,6 +92,172 @@ const DOCUMENT_TYPES = [
   { value: "other", label: "Other" },
 ];
 
+
+// ── BP-2: Support / Callback Request Tab ─────────────────────────────────────
+function SupportTab({ token }: { token: string }) {
+  const utils = trpc.useUtils();
+  const { data: requests = [], isLoading } = trpc.borrower.getMySupportRequests.useQuery({ token });
+  const [open, setOpen] = React.useState(false);
+  const [form, setForm] = React.useState({
+    requestType: "general" as "general" | "callback" | "payment_issue" | "document" | "modification",
+    subject: "",
+    message: "",
+    preferredCallbackTime: "",
+    preferredCallbackPhone: "",
+  });
+  const submitMutation = trpc.borrower.submitSupportRequest.useMutation({
+    onSuccess: () => {
+      setOpen(false);
+      setForm({ requestType: "general", subject: "", message: "", preferredCallbackTime: "", preferredCallbackPhone: "" });
+      void utils.borrower.getMySupportRequests.invalidate({ token });
+      toast.success("Support request submitted. Your lender will follow up shortly.");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const statusColors: Record<string, string> = {
+    open: "bg-amber-100 text-amber-800",
+    in_progress: "bg-blue-100 text-blue-800",
+    resolved: "bg-green-100 text-green-800",
+    closed: "bg-slate-100 text-slate-600",
+  };
+  const typeLabels: Record<string, string> = {
+    general: "General Inquiry",
+    callback: "Request Callback",
+    payment_issue: "Payment Issue",
+    document: "Document Help",
+    modification: "Modification Request",
+  };
+  return (
+    <div className="space-y-4">
+      <Card className="bg-slate-800/60 border-slate-700">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <CardTitle className="text-white text-base flex items-center gap-2">
+              <HelpCircle className="h-4 w-4 text-teal-400" /> Support Requests
+            </CardTitle>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" className="bg-teal-600 hover:bg-teal-700 text-white gap-1.5">
+                  <Plus className="h-3.5 w-3.5" /> New Request
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-slate-900 border-slate-700 text-white max-w-lg">
+                <DialogHeader>
+                  <DialogTitle className="text-white">Submit a Support Request</DialogTitle>
+                  <DialogDescription className="text-slate-400">
+                    Your lender will review your request and follow up via email or phone.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-2">
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Request Type</Label>
+                    <Select value={form.requestType} onValueChange={v => setForm(f => ({ ...f, requestType: v as typeof f.requestType }))}>
+                      <SelectTrigger className="bg-slate-800 border-slate-600 text-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-slate-800 border-slate-600">
+                        <SelectItem value="general">General Inquiry</SelectItem>
+                        <SelectItem value="callback">Request a Callback</SelectItem>
+                        <SelectItem value="payment_issue">Payment Issue</SelectItem>
+                        <SelectItem value="document">Document Help</SelectItem>
+                        <SelectItem value="modification">Modification Request</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {form.requestType === "callback" && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-slate-300">Preferred Callback Time</Label>
+                        <Input
+                          placeholder="e.g. Mon–Fri 9am–12pm EST"
+                          className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                          value={form.preferredCallbackTime}
+                          onChange={e => setForm(f => ({ ...f, preferredCallbackTime: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-slate-300">Callback Phone Number</Label>
+                        <Input
+                          placeholder="e.g. +1 (555) 123-4567"
+                          className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                          value={form.preferredCallbackPhone}
+                          onChange={e => setForm(f => ({ ...f, preferredCallbackPhone: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Subject</Label>
+                    <Input
+                      placeholder="Brief summary of your request"
+                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500"
+                      value={form.subject}
+                      onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-slate-300">Message</Label>
+                    <Textarea
+                      placeholder="Describe your issue or question in detail…"
+                      className="bg-slate-800 border-slate-600 text-white placeholder:text-slate-500 min-h-[100px]"
+                      value={form.message}
+                      onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setOpen(false)} className="border-slate-600 text-slate-300">Cancel</Button>
+                  <Button
+                    className="bg-teal-600 hover:bg-teal-700 text-white"
+                    disabled={submitMutation.isPending || !form.subject.trim() || !form.message.trim()}
+                    onClick={() => submitMutation.mutate({ token, ...form })}
+                  >
+                    {submitMutation.isPending ? "Submitting…" : "Submit Request"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="py-8 text-center text-slate-400">Loading…</div>
+          ) : requests.length === 0 ? (
+            <div className="py-10 text-center text-slate-500">
+              <HelpCircle className="h-8 w-8 mx-auto mb-2 opacity-40" />
+              <p className="text-sm">No support requests yet.</p>
+              <p className="text-xs mt-1">Use the button above to contact your lender.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-700">
+              {requests.map((req: any) => (
+                <div key={req.id} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                    <div>
+                      <p className="text-white text-sm font-medium">{req.subject}</p>
+                      <p className="text-slate-400 text-xs mt-0.5">{typeLabels[req.requestType] ?? req.requestType}</p>
+                    </div>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColors[req.status] ?? "bg-slate-100 text-slate-600"}`}>
+                      {req.status.replace("_", " ")}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 text-sm mt-1.5 line-clamp-2">{req.message}</p>
+                  {req.resolutionNote && (
+                    <div className="mt-2 p-2 bg-green-900/30 border border-green-700/40 rounded text-xs text-green-300">
+                      <span className="font-medium">Lender response:</span> {req.resolutionNote}
+                    </div>
+                  )}
+                  <p className="text-slate-500 text-xs mt-1.5">{new Date(req.createdAt).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function BorrowerPortal() {
   const helpTemplate = useHelpTemplate("borrowers");
   const [, navigate] = useLocation();
@@ -496,6 +662,9 @@ export default function BorrowerPortal() {
               <FileEdit className="h-3.5 w-3.5" /> Modifications
               {pendingMods > 0 && <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{pendingMods}</span>}
             </TabsTrigger>
+            <TabsTrigger value="support" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
+              <HelpCircle className="h-3.5 w-3.5" /> Support
+            </TabsTrigger>
           </TabsList>
 
           {/* ─── OVERVIEW TAB ─────────────────────────────────────────────── */}
@@ -734,8 +903,30 @@ export default function BorrowerPortal() {
             {/* Payment Schedule */}
             <Card className="bg-slate-800/60 border-slate-700">
               <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <CardTitle className="text-white text-base">Payment Schedule</CardTitle>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-slate-600 text-slate-300 hover:bg-slate-700 gap-1.5"
+                    onClick={async () => {
+                      try {
+                        const result = await trpc.borrower.downloadStatement.query({ token });
+                        const blob = new Blob([result.html], { type: "text/html" });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `loan-statement-${result.loanNumber ?? "loan"}.html`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success("Statement downloaded.");
+                      } catch (e: any) {
+                        toast.error(e.message ?? "Failed to generate statement.");
+                      }
+                    }}
+                  >
+                    <Download className="h-3.5 w-3.5" /> Download Statement
+                  </Button>
                 </div>
               </CardHeader>
               <CardContent className="p-0">
@@ -1069,6 +1260,10 @@ export default function BorrowerPortal() {
                 ))}
               </CardContent>
             </Card>
+          </TabsContent>
+          {/* ─── SUPPORT TAB ──────────────────────────────────────────────── */}
+          <TabsContent value="support" className="space-y-4 mt-4">
+            <SupportTab token={token} />
           </TabsContent>
         </Tabs>
 
