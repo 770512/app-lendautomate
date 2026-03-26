@@ -410,6 +410,7 @@ export default function LoanDetail() {
   }, [searchStr]);
   const [reviewingDocId, setReviewingDocId] = useState<number | null>(null);
   const [reviewNote, setReviewNote] = useState("");
+  const [docExpiresAt, setDocExpiresAt] = useState<string>("");
   const [updatingPayoffId, setUpdatingPayoffId] = useState<number | null>(null);
   const [previewRequestId, setPreviewRequestId] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -449,6 +450,7 @@ export default function LoanDetail() {
       toast.success("Document review saved.");
       setReviewingDocId(null);
       setReviewNote("");
+      setDocExpiresAt("");
       utils.borrower.getBorrowerSubmissions.invalidate({ loanId });
     },
     onError: (e) => toast.error(e.message),
@@ -1650,7 +1652,7 @@ export default function LoanDetail() {
                               <Button size="sm" variant="outline"
                                 className="h-7 px-2 text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
                                 disabled={doc.status === "accepted" || reviewSubmissionMutation.isPending}
-                                onClick={() => reviewSubmissionMutation.mutate({ docId: doc.id, status: "accepted", reviewNote: reviewNote || undefined })}>
+                                onClick={() => setReviewingDocId(reviewingDocId === doc.id ? null : doc.id)}>
                                 <ThumbsUp className="h-3 w-3 mr-1" /> Accept
                               </Button>
                               <Button size="sm" variant="outline"
@@ -1664,25 +1666,45 @@ export default function LoanDetail() {
                         </TableRow>
                         {reviewingDocId === doc.id && (
                           <TableRow key={`${doc.id}-review`}>
-                            <TableCell colSpan={6} className="bg-red-50/50">
-                              <div className="flex items-center gap-2 py-1">
-                                <Textarea
-                                  placeholder="Rejection reason (optional)..."
-                                  value={reviewNote}
-                                  onChange={e => setReviewNote(e.target.value)}
-                                  className="resize-none h-16 text-sm"
-                                  rows={2}
-                                />
-                                <div className="flex flex-col gap-1">
-                                  <Button size="sm" className="bg-red-600 hover:bg-red-500 text-white text-xs"
-                                    disabled={reviewSubmissionMutation.isPending}
-                                    onClick={() => reviewSubmissionMutation.mutate({ docId: doc.id, status: "rejected", reviewNote: reviewNote || undefined })}>
-                                    Confirm Reject
-                                  </Button>
-                                  <Button size="sm" variant="outline" className="text-xs"
-                                    onClick={() => { setReviewingDocId(null); setReviewNote(""); }}>
-                                    Cancel
-                                  </Button>
+                            <TableCell colSpan={6} className="bg-slate-50/80">
+                              <div className="space-y-2 py-2">
+                                <p className="text-xs font-medium text-muted-foreground">Review document: <span className="text-foreground">{doc.docType?.replace(/_/g, " ") ?? "Document"}</span></p>
+                                <div className="flex items-start gap-3">
+                                  <div className="flex-1 space-y-2">
+                                    <Textarea
+                                      placeholder="Review note (optional)..."
+                                      value={reviewNote}
+                                      onChange={e => setReviewNote(e.target.value)}
+                                      className="resize-none h-14 text-sm"
+                                      rows={2}
+                                    />
+                                    <div className="flex items-center gap-2">
+                                      <label className="text-xs text-muted-foreground whitespace-nowrap">Expires on (optional):</label>
+                                      <input
+                                        type="date"
+                                        value={docExpiresAt}
+                                        onChange={e => setDocExpiresAt(e.target.value)}
+                                        className="text-xs border rounded px-2 py-1 bg-background text-foreground h-7"
+                                      />
+                                      <span className="text-xs text-muted-foreground">Set an expiry date to get alerts before the document expires.</span>
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col gap-1">
+                                    <Button size="sm" className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs"
+                                      disabled={reviewSubmissionMutation.isPending}
+                                      onClick={() => reviewSubmissionMutation.mutate({ docId: doc.id, status: "accepted", reviewNote: reviewNote || undefined, expiresAt: docExpiresAt ? new Date(docExpiresAt).getTime() : undefined } as any)}>
+                                      <ThumbsUp className="h-3 w-3 mr-1" /> Confirm Accept
+                                    </Button>
+                                    <Button size="sm" className="bg-red-600 hover:bg-red-500 text-white text-xs"
+                                      disabled={reviewSubmissionMutation.isPending}
+                                      onClick={() => reviewSubmissionMutation.mutate({ docId: doc.id, status: "rejected", reviewNote: reviewNote || undefined } as any)}>
+                                      <ThumbsDown className="h-3 w-3 mr-1" /> Confirm Reject
+                                    </Button>
+                                    <Button size="sm" variant="outline" className="text-xs"
+                                      onClick={() => { setReviewingDocId(null); setReviewNote(""); setDocExpiresAt(""); }}>
+                                      Cancel
+                                    </Button>
+                                  </div>
                                 </div>
                               </div>
                             </TableCell>

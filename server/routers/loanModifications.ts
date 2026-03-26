@@ -13,7 +13,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod/v4";
 import { protectedProcedure, router } from "../_core/trpc";
 import { getDb } from "../db";
-import { loanModifications, modificationHistory, loans, tenants, tenantSettings } from "../../drizzle/schema";
+import { loanModifications, modificationHistory, loans, tenants, tenantSettings, borrowerActivityLog } from "../../drizzle/schema";
 import { eq, and, desc, inArray, sql } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { sendEmail } from "../_core/email";
@@ -394,6 +394,28 @@ export const loanModificationsRouter = router({
         });
       } catch {
         // Notification failures are non-fatal
+      }
+
+      // Write activity log for the borrower portal
+      if (input.status === "approved" || input.status === "rejected") {
+        const loanIdNum = parseInt(mod.loanId, 10);
+        if (!isNaN(loanIdNum)) {
+          const typeLabel = {
+            rate_change: "Interest Rate Change",
+            term_extension: "Term Extension",
+            payment_modification: "Payment Modification",
+            forbearance: "Forbearance Agreement",
+            deferment: "Deferment",
+            refinance: "Refinance",
+            restructure: "Restructure",
+          }[mod.modType] ?? mod.modType;
+          await db.insert(borrowerActivityLog).values({
+            loanId: loanIdNum,
+            tenantId: tenantId!,
+            eventType: `modification_${input.status}`,
+            description: `Loan modification (${typeLabel}) was ${input.status} by your lender`,
+          }).catch(() => {/* non-critical */});
+        }
       }
 
       return updated;

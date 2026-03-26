@@ -752,6 +752,15 @@ export const borrowerRouter = router({
       const notifTitle = input.status === "approved" ? "Document Approved" : input.status === "rejected" ? "Document Rejected" : "Document Waived";
       const notifBody = input.status === "approved" ? `Your document "${req.documentName}" has been approved.` : input.status === "rejected" ? `Your document "${req.documentName}" was rejected. ${input.reviewNote ?? "Please re-upload."}` : `The request for "${req.documentName}" has been waived.`;
       await db.insert(borrowerNotifications).values({ loanId: req.loanId, tenantId, type: notifType, title: notifTitle, body: notifBody, isRead: false });
+      // Write activity log when document request is approved
+      if (input.status === "approved") {
+        await db.insert(borrowerActivityLog).values({
+          loanId: req.loanId,
+          tenantId,
+          eventType: "document_accepted",
+          description: `Document "${req.documentName}" was approved by your lender`,
+        }).catch(() => {/* non-critical */});
+      }
       return { success: true };
     }),
 
@@ -1386,6 +1395,7 @@ export const borrowerRouter = router({
       docId: z.number().int().positive(),
       status: z.enum(["accepted", "rejected", "under_review"]),
       reviewNote: z.string().max(2000).optional(),
+      expiresAt: z.number().int().positive().optional(), // UTC ms timestamp — set when accepting
     }))
     .mutation(async ({ input, ctx }) => {
       const tenantId = ctx.user.tenantId;
@@ -1404,8 +1414,18 @@ export const borrowerRouter = router({
           status: input.status,
           reviewNote: input.reviewNote ?? null,
           reviewedAt: new Date(),
+          ...(input.expiresAt != null ? { expiresAt: input.expiresAt } : {}),
         })
         .where(eq(borrowerSubmittedDocs.id, input.docId));
+      // Write activity log when document is accepted
+      if (input.status === "accepted") {
+        await db.insert(borrowerActivityLog).values({
+          loanId: doc.loanId,
+          tenantId: doc.tenantId,
+          eventType: "document_accepted",
+          description: `Document "${doc.documentName}" was accepted by your lender`,
+        }).catch(() => {/* non-critical */});
+      }
       // Emit real-time WebSocket event to borrower
       broadcastToBorrower(doc.loanId, "borrower:docStatusChanged", {
         docId: doc.id,

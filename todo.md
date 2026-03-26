@@ -4552,3 +4552,8 @@
 - [x] F8: Bulk Support Request Export CSV — Export CSV button in Support Inbox with current filters applied
 - [x] F9: Borrower Portal Activity Feed — borrower_activity_log table, Recent Activity card on Overview tab
 - [x] F10: Support Ticket Auto-Close Job — autoCloseDays tenant setting, daily cron closes resolved tickets
+
+## Batch 23 — SLA Settings UI, Doc Expiry Picker, Activity Feed Coverage
+- [x] B23-1: SLA settings UI — slaWarnHours, slaEscalateHours, autoCloseDays fields in Tenant Settings page
+- [x] B23-2: Document expiry date picker — expiresAt date input in admin document review/approval drawer
+- [x] B23-3: Activity log event coverage — write borrowerActivityLog on doc accepted, payment recorded, modification approved

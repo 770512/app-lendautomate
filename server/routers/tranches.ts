@@ -13,6 +13,7 @@ import {
   trancheCapitalCalls,
   trancheCapitalCallResponses,
   loans,
+  borrowerActivityLog,
 } from "../../drizzle/schema";
 import {
   validateTrancheStructure,
@@ -360,6 +361,15 @@ export const tranchesRouter = router({
       } catch (err) {
         console.error(`[Tranches] Failed to send payment notifications:`, err);
       }
+
+      // Write activity log entry for the borrower portal
+      const fmtAmount = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(input.totalPaymentAmount);
+      await db.insert(borrowerActivityLog).values({
+        loanId: input.loanId,
+        tenantId,
+        eventType: "payment_recorded",
+        description: `A payment of ${fmtAmount} was recorded on your loan`,
+      }).catch(() => {/* non-critical */});
 
       return { ids: insertedIds, waterfall };
     }),

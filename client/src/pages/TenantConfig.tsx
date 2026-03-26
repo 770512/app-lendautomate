@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
-import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell } from "lucide-react"
+import { Building2, Palette, Package, DollarSign, Settings, Plus, Trash2, Loader2, Save, SendHorizonal, ShieldCheck, X, Pencil, ToggleLeft, ToggleRight, FileText, ListChecks, BarChart2, GripVertical, CreditCard, CheckCircle, Clock, AlertCircle, ExternalLink, ChevronDown, ChevronUp, Copy, CalendarDays, FileSignature, Download, Upload, Banknote, Mail, TrendingUp, AlertTriangle, Sun, Moon, Bell, MessageSquare } from "lucide-react"
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 
@@ -509,6 +509,8 @@ export default function TenantConfig() {
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
   const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5" });
+  const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
+  const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
   const [feeReminderTemplateForm, setFeeReminderTemplateForm] = useState({
     feeReminderEnabled: false,
@@ -554,6 +556,14 @@ export default function TenantConfig() {
       setFeeAlertForm({
         feePendingAlertDays: settings.feePendingAlertDays != null ? String(settings.feePendingAlertDays) : "30",
         feePendingAlertEnabled: settings.feePendingAlertEnabled ?? true,
+      });
+    }
+    if (settings && !supportSlaFormInitialised.current) {
+      supportSlaFormInitialised.current = true;
+      setSupportSlaForm({
+        slaWarnHours: (settings as any).slaWarnHours != null ? String((settings as any).slaWarnHours) : "24",
+        slaEscalateHours: (settings as any).slaEscalateHours != null ? String((settings as any).slaEscalateHours) : "72",
+        supportAutoCloseDays: (settings as any).supportAutoCloseDays != null ? String((settings as any).supportAutoCloseDays) : "7",
       });
     }
     if (settings && !slaFormInitialised.current) {
@@ -722,6 +732,14 @@ export default function TenantConfig() {
       modExpiryPrincipalAdj: slaForm.modExpiryPrincipalAdj !== "" ? Number(slaForm.modExpiryPrincipalAdj) : undefined,
       modExpiryForbearance: slaForm.modExpiryForbearance !== "" ? Number(slaForm.modExpiryForbearance) : undefined,
       modExpiryOther: slaForm.modExpiryOther !== "" ? Number(slaForm.modExpiryOther) : undefined,
+    });
+  };
+  const saveSupportSlaSettings = () => {
+    updateSettings.mutate({
+      tenantId,
+      ...({ slaWarnHours: supportSlaForm.slaWarnHours !== "" ? Number(supportSlaForm.slaWarnHours) : undefined } as any),
+      ...({ slaEscalateHours: supportSlaForm.slaEscalateHours !== "" ? Number(supportSlaForm.slaEscalateHours) : undefined } as any),
+      ...({ supportAutoCloseDays: supportSlaForm.supportAutoCloseDays !== "" ? Number(supportSlaForm.supportAutoCloseDays) : undefined } as any),
     });
   };
   const saveSyndicationReminderSettings = () => {
@@ -2372,6 +2390,54 @@ export default function TenantConfig() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* ── Support Inbox SLA Settings ─────────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <div className="flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-teal-600" />
+                  <CardTitle className="text-base">Support Inbox SLA Thresholds</CardTitle>
+                </div>
+                <CardDescription>Configure when borrower support tickets are flagged as overdue or escalated, and how long after resolution they are automatically closed.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-1.5">
+                    <Label>Warn after (hours)</Label>
+                    <p className="text-xs text-muted-foreground">Ticket turns amber after this many hours without resolution.</p>
+                    <Input
+                      type="number" min={1} max={720} step={1} placeholder="e.g. 24" className="max-w-[140px]"
+                      value={supportSlaForm.slaWarnHours}
+                      onChange={e => setSupportSlaForm(f => ({ ...f, slaWarnHours: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Escalate after (hours)</Label>
+                    <p className="text-xs text-muted-foreground">Ticket turns red after this many hours without resolution.</p>
+                    <Input
+                      type="number" min={1} max={720} step={1} placeholder="e.g. 72" className="max-w-[140px]"
+                      value={supportSlaForm.slaEscalateHours}
+                      onChange={e => setSupportSlaForm(f => ({ ...f, slaEscalateHours: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Auto-close after (days)</Label>
+                    <p className="text-xs text-muted-foreground">Resolved tickets are automatically closed after this many days of inactivity.</p>
+                    <Input
+                      type="number" min={1} max={365} step={1} placeholder="e.g. 7" className="max-w-[140px]"
+                      value={supportSlaForm.supportAutoCloseDays}
+                      onChange={e => setSupportSlaForm(f => ({ ...f, supportAutoCloseDays: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSupportSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save SLA Settings</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
             <Card className="border shadow-sm">
               <CardHeader>
                 <div className="flex items-center gap-2">
