@@ -20,7 +20,7 @@ import {
   ArrowLeft, Share2, Users, MessageSquare, FileText, BarChart2,
   Plus, Send, Trash2, Download, Upload, UserPlus, RefreshCw,
   DollarSign, Calendar, Percent, Building2, CheckCircle2, Clock,
-  XCircle, FileDown,
+  XCircle, FileDown, TrendingUp, AlertTriangle,
 } from "lucide-react";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -57,6 +57,64 @@ const PART_STATUS_ICONS: Record<string, React.ReactNode> = {
   funded: <DollarSign className="w-3.5 h-3.5 text-emerald-500" />,
   withdrawn: <XCircle className="w-3.5 h-3.5 text-gray-400" />,
 };
+
+// ─── Fundraising Progress Bar ─────────────────────────────────────────────────
+
+function FundraisingProgressBar({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
+  const rawParticipants = (room.participants as Array<{
+    status: string;
+    commitmentAmount?: number | string | null;
+  }>) ?? [];
+
+  // Sum committed + funded participants commitment amounts (in cents)
+  const committedCents = rawParticipants
+    .filter(p => p.status === "committed" || p.status === "funded")
+    .reduce((sum, p) => sum + (p.commitmentAmount != null ? Number(p.commitmentAmount) : 0), 0);
+
+  const targetCents = room.targetAmount != null ? Number(room.targetAmount) * 100 : null;
+  const fundedCents = room.fundedAmount != null ? Number(room.fundedAmount) * 100 : null;
+
+  // Use fundedAmount if available, otherwise use committed sum
+  const raisedCents = (fundedCents != null && fundedCents > 0) ? fundedCents : committedCents;
+  const pct = targetCents && targetCents > 0 ? Math.min(100, Math.round((raisedCents / targetCents) * 100)) : null;
+
+  if (pct === null && raisedCents === 0) return null;
+
+  const barColor = pct === null ? "bg-primary" : pct >= 75 ? "bg-green-500" : pct >= 50 ? "bg-blue-500" : "bg-amber-500";
+  const labelColor = pct === null ? "text-primary" : pct >= 75 ? "text-green-600 dark:text-green-400" : pct >= 50 ? "text-blue-600 dark:text-blue-400" : "text-amber-600 dark:text-amber-400";
+
+  return (
+    <div className="bg-card border rounded-lg px-5 py-3">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="w-4 h-4 text-muted-foreground" />
+          <span className="text-sm font-semibold">Fundraising Progress</span>
+          {pct !== null && (
+            <span className={`text-sm font-bold ${labelColor}`}>{pct}%</span>
+          )}
+        </div>
+        <div className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{fmt(raisedCents / 100)}</span>
+          {targetCents && <span> of {fmt(targetCents / 100)} target</span>}
+        </div>
+      </div>
+      {pct !== null && (
+        <div className="h-2.5 bg-muted rounded-full overflow-hidden">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
+      {pct !== null && pct < 50 && (
+        <p className="text-xs text-amber-600 dark:text-amber-400 mt-1.5 flex items-center gap-1">
+          <AlertTriangle className="w-3 h-3" />
+          Less than 50% funded — consider reaching out to more investors
+        </p>
+      )}
+    </div>
+  );
+}
 
 // ─── Invite Participant Dialog ────────────────────────────────────────────────
 
@@ -277,6 +335,8 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [showBulkStatusConfirm, setShowBulkStatusConfirm] = useState<"reviewing" | "declined" | null>(null);
+  const [bulkDeclineReason, setBulkDeclineReason] = useState("");
   const utils = trpc.useUtils();
 
   const resetReminderMutation = trpc.syndication.resetReminderTimer.useMutation({
@@ -286,6 +346,17 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
       utils.syndication.getRoom.invalidate({ roomId: room.id });
     },
     onError: (err) => toast.error(err.message || "Failed to reset reminder timers"),
+  });
+
+  const bulkStatusMutation = trpc.syndication.bulkUpdateParticipantStatus.useMutation({
+    onSuccess: (result) => {
+      toast.success(`${result.updated} participant${result.updated !== 1 ? "s" : ""} updated successfully.`);
+      setSelectedIds(new Set());
+      setShowBulkStatusConfirm(null);
+      setBulkDeclineReason("");
+      utils.syndication.getRoom.invalidate({ roomId: room.id });
+    },
+    onError: (err) => toast.error(err.message || "Failed to update participants"),
   });
 
   const removeMutation = trpc.syndication.removeParticipant.useMutation({
@@ -325,59 +396,62 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
     displayAmount: p.commitmentAmount != null ? (Number(p.commitmentAmount) / 100).toFixed(2) : null,
   }));
 
-  const STATUS_FILTERS = [
-    { key: "all", label: "All" },
-    { key: "invited", label: "Invited" },
-    { key: "reviewing", label: "Reviewing" },
-    { key: "committed", label: "Committed" },
-    { key: "declined", label: "Declined" },
-  ];
-
-  const filteredParticipants = statusFilter === "all"
-    ? participants
-    : participants.filter(p => p.status === statusFilter);
-
   return (
     <div className="space-y-4">
-      {/* Status filter chip bar */}
-      <div className="flex flex-wrap gap-1.5">
-        {STATUS_FILTERS.map(f => {
-          const count = f.key === "all" ? participants.length : participants.filter(p => p.status === f.key).length;
-          return (
-            <button
-              key={f.key}
-              onClick={() => setStatusFilter(f.key)}
-              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                statusFilter === f.key
-                  ? "bg-primary text-primary-foreground border-primary"
-                  : "bg-background text-muted-foreground border-border hover:border-primary/50 hover:text-foreground"
-              }`}
-            >
-              {f.label}
-              <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] ${
-                statusFilter === f.key ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted"
-              }`}>{count}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {filteredParticipants.length}{statusFilter !== "all" ? ` ${statusFilter}` : ""} participant{filteredParticipants.length !== 1 ? "s" : ""}
-          {statusFilter !== "all" && ` (${participants.length} total)`}
-        </p>
+      {/* Toolbar: status filter + bulk actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <p className="text-sm text-muted-foreground">{participants.length} participant{participants.length !== 1 ? "s" : ""}</p>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-7 w-36 text-xs">
+              <SelectValue placeholder="All Statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              <SelectItem value="invited">Invited</SelectItem>
+              <SelectItem value="accepted">Accepted</SelectItem>
+              <SelectItem value="reviewing">Reviewing</SelectItem>
+              <SelectItem value="committed">Committed</SelectItem>
+              <SelectItem value="funded">Funded</SelectItem>
+              <SelectItem value="declined">Declined</SelectItem>
+              <SelectItem value="withdrawn">Withdrawn</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div className="flex items-center gap-2">
           {selectedIds.size > 0 && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-amber-700 border-amber-300 hover:bg-amber-50"
-              disabled={resetReminderMutation.isPending}
-              onClick={() => setShowResetConfirm(true)}
-            >
-              <Clock className="w-3.5 h-3.5 mr-1" />
-              Reset Reminder ({selectedIds.size})
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-blue-700 border-blue-300 hover:bg-blue-50 dark:text-blue-400 dark:border-blue-700"
+                disabled={bulkStatusMutation.isPending}
+                onClick={() => setShowBulkStatusConfirm("reviewing")}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                Mark Reviewing ({selectedIds.size})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-red-700 border-red-300 hover:bg-red-50 dark:text-red-400 dark:border-red-700"
+                disabled={bulkStatusMutation.isPending}
+                onClick={() => setShowBulkStatusConfirm("declined")}
+              >
+                <XCircle className="w-3.5 h-3.5 mr-1" />
+                Mark Declined ({selectedIds.size})
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-amber-700 border-amber-300 hover:bg-amber-50"
+                disabled={resetReminderMutation.isPending}
+                onClick={() => setShowResetConfirm(true)}
+              >
+                <Clock className="w-3.5 h-3.5 mr-1" />
+                Reset Reminder ({selectedIds.size})
+              </Button>
+            </>
           )}
           <Button size="sm" onClick={() => setShowInvite(true)}>
             <UserPlus className="w-4 h-4 mr-1" />
@@ -386,24 +460,19 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
         </div>
       </div>
 
-      {filteredParticipants.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">
-          <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          {participants.length === 0 ? (
-            <>
-              <p className="font-medium">No participants yet</p>
-              <p className="text-sm mt-1">Invite co-lenders to join this syndication room.</p>
-            </>
-          ) : (
-            <>
-              <p className="font-medium">No {statusFilter} participants</p>
-              <button className="text-sm mt-1 text-primary hover:underline" onClick={() => setStatusFilter("all")}>Show all participants</button>
-            </>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {filteredParticipants.map((p) => (
+      {(() => {
+        const filtered = statusFilter === "all" ? participants : participants.filter(p => p.status === statusFilter);
+        return filtered.length === 0 ? (
+          <div className="text-center py-12 text-muted-foreground">
+            <Users className="w-10 h-10 mx-auto mb-3 opacity-30" />
+            {statusFilter === "all"
+              ? <><p className="font-medium">No participants yet</p><p className="text-sm mt-1">Invite co-lenders to join this syndication room.</p></>
+              : <><p className="font-medium">No participants with status &ldquo;{statusFilter}&rdquo;</p><p className="text-sm mt-1">Try a different status filter.</p></>
+            }
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filtered.map((p) => (
             <Card key={p.id} className={selectedIds.has(p.id) ? "ring-2 ring-amber-400" : ""}>
               <CardContent className="pt-4 pb-3">
                 <div className="flex items-start justify-between gap-3">
@@ -467,10 +536,65 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
               </CardContent>
             </Card>
           ))}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       <InviteDialog open={showInvite} roomId={room.id} onClose={() => setShowInvite(false)} />
+
+      {/* Bulk Status Update Confirmation Dialog */}
+      <Dialog open={showBulkStatusConfirm !== null} onOpenChange={(open) => { if (!open) { setShowBulkStatusConfirm(null); setBulkDeclineReason(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {showBulkStatusConfirm === "reviewing" ? "Mark as Reviewing" : "Mark as Declined"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              Update {selectedIds.size} participant{selectedIds.size !== 1 ? "s" : ""} to{" "}
+              <span className="font-semibold text-foreground">
+                {showBulkStatusConfirm === "reviewing" ? "Reviewing" : "Declined"}
+              </span>?
+            </p>
+            {showBulkStatusConfirm === "declined" && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Decline Reason (optional)</Label>
+                <Textarea
+                  placeholder="e.g. Does not meet investment criteria..."
+                  value={bulkDeclineReason}
+                  onChange={(e) => setBulkDeclineReason(e.target.value)}
+                  rows={3}
+                  className="text-sm"
+                />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setShowBulkStatusConfirm(null); setBulkDeclineReason(""); }}>
+              Cancel
+            </Button>
+            <Button
+              className={showBulkStatusConfirm === "declined" ? "bg-red-600 hover:bg-red-700 text-white" : "bg-blue-600 hover:bg-blue-700 text-white"}
+              disabled={bulkStatusMutation.isPending}
+              onClick={() => {
+                if (!showBulkStatusConfirm) return;
+                bulkStatusMutation.mutate({
+                  participantIds: Array.from(selectedIds),
+                  status: showBulkStatusConfirm,
+                  reason: bulkDeclineReason || undefined,
+                });
+              }}
+            >
+              {showBulkStatusConfirm === "reviewing" ? (
+                <><CheckCircle2 className="w-4 h-4 mr-1" />Confirm Reviewing</>
+              ) : (
+                <><XCircle className="w-4 h-4 mr-1" />Confirm Declined</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Reset Reminder Confirmation Dialog */}
       <Dialog open={showResetConfirm} onOpenChange={setShowResetConfirm}>
@@ -807,6 +931,9 @@ export default function SyndicationRoomDetail() {
           Refresh
         </Button>
       </div>
+
+      {/* Fundraising Progress Bar — always visible above tabs */}
+      <FundraisingProgressBar room={room} />
 
       {/* Tabs */}
       <Tabs defaultValue="overview">

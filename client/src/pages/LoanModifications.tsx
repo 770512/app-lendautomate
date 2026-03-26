@@ -36,7 +36,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare, AlertTriangle, Timer } from "lucide-react";
+import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare, AlertTriangle, Timer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 
@@ -380,12 +380,10 @@ function ModificationDetailDrawer({
   mod,
   onClose,
   onUpdated,
-  openToHistory = false,
 }: {
   mod: ModRecord | null;
   onClose: () => void;
   onUpdated: () => void;
-  openToHistory?: boolean;
 }) {
   const utils = trpc.useUtils();
   const [rejectReason, setRejectReason] = useState("");
@@ -394,19 +392,6 @@ function ModificationDetailDrawer({
   const [showCustomExtension, setShowCustomExtension] = useState(false);
   const [extensionNotes, setExtensionNotes] = useState("");
   const [showExtensionHistory, setShowExtensionHistory] = useState(false);
-
-  // Auto-open extension history when openToHistory is true
-  useEffect(() => {
-    if (openToHistory && mod) {
-      setShowExtensionHistory(true);
-      // Scroll to extension history section after a short delay for the drawer to render
-      setTimeout(() => {
-        document.getElementById('extension-history-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 300);
-    } else if (!mod) {
-      setShowExtensionHistory(false);
-    }
-  }, [openToHistory, mod?.id]);
 
   // Fetch extension history for this modification (only when drawer is open)
   const { data: extensionHistory = [] } = trpc.loanModifications.getModificationExtensionHistory.useQuery(
@@ -751,7 +736,7 @@ function ModificationDetailDrawer({
 
           {/* Extension History — collapsible audit trail of expiry extensions */}
           {extensionHistory.length > 0 && (
-            <div className="space-y-2 border-t pt-4">
+            <div id="extension-history-section" className="space-y-2 border-t pt-4">
               <button
                 type="button"
                 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors w-full text-left"
@@ -820,6 +805,13 @@ export default function LoanModifications() {
   const [selectedMod, setSelectedMod] = useState<ModRecord | null>(null);
   const [openToHistory, setOpenToHistory] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [sortBy, setSortBy] = useState<"date" | "expires">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+  function toggleSort(col: "date" | "expires") {
+    if (sortBy === col) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortBy(col); setSortDir(col === "expires" ? "asc" : "desc"); }
+  }
 
   const { data: modifications = [], isLoading, refetch } = trpc.loanModifications.listModifications.useQuery({
     modType: filterType !== "all" ? filterType : undefined,
@@ -832,6 +824,19 @@ export default function LoanModifications() {
     { ids: modIds },
     { enabled: modIds.length > 0 }
   );
+
+  // Sort modifications client-side
+  const sortedModifications = [...(modifications as ModRecord[])].sort((a, b) => {
+    if (sortBy === "expires") {
+      const aMs = a.expiresAt ? new Date(a.expiresAt).getTime() : Infinity;
+      const bMs = b.expiresAt ? new Date(b.expiresAt).getTime() : Infinity;
+      return sortDir === "asc" ? aMs - bMs : bMs - aMs;
+    }
+    // default: sort by createdAt
+    const aMs = new Date(a.createdAt).getTime();
+    const bMs = new Date(b.createdAt).getTime();
+    return sortDir === "asc" ? aMs - bMs : bMs - aMs;
+  });
 
   const pendingCount = modifications.filter((m: ModRecord) => m.status === "pending_approval").length;
   const pendingMods = modifications.filter((m: ModRecord) => m.status === "pending_approval");
@@ -1000,20 +1005,41 @@ export default function LoanModifications() {
               <TableHead>Change</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Requested By</TableHead>
-              <TableHead>Date</TableHead>
+              <TableHead
+                className="cursor-pointer select-none whitespace-nowrap"
+                onClick={() => toggleSort("expires")}
+              >
+                <span className="inline-flex items-center gap-1">
+                  Expires
+                  {sortBy === "expires" ? (
+                    sortDir === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />
+                  ) : <ChevronsUpDown className="h-3 w-3 opacity-40" />}
+                </span>
+              </TableHead>
+              <TableHead
+                className="cursor-pointer select-none whitespace-nowrap"
+                onClick={() => toggleSort("date")}
+              >
+                <span className="inline-flex items-center gap-1">
+                  Requested
+                  {sortBy === "date" ? (
+                    sortDir === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />
+                  ) : <ChevronsUpDown className="h-3 w-3 opacity-40" />}
+                </span>
+              </TableHead>
               <TableHead className="w-12"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={10} className="text-center py-8 text-muted-foreground">
+                <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
                   Loading modifications…
                 </TableCell>
               </TableRow>
             ) : modifications.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="text-center py-12">
+                <TableCell colSpan={11} className="text-center py-12">
                   <div className="flex flex-col items-center gap-2 text-muted-foreground">
                     <FileText className="h-8 w-8 opacity-40" />
                     <p className="font-medium">No modifications found</p>
@@ -1026,7 +1052,7 @@ export default function LoanModifications() {
                 </TableCell>
               </TableRow>
             ) : (
-              modifications.map((mod: ModRecord) => {
+              sortedModifications.map((mod: ModRecord) => {
                 const status = mod.status as ModStatus;
                 const modType = mod.modType as ModType;
                 return (
@@ -1084,14 +1110,9 @@ export default function LoanModifications() {
                           if (extCount === 0) return null;
                           return (
                             <button
-                              type="button"
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 cursor-pointer"
+                              onClick={(e) => { e.stopPropagation(); setSelectedMod(mod); setOpenToHistory(true); }}
                               title="View extension history"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedMod(mod);
-                                setOpenToHistory(true);
-                              }}
                             >
                               <svg className="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
                                 <path d="M8 3v5l3 3" strokeLinecap="round" strokeLinejoin="round"/>
@@ -1104,6 +1125,35 @@ export default function LoanModifications() {
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">{mod.requestedBy}</TableCell>
+                    <TableCell className="text-xs">
+                      {mod.expiresAt && mod.status === "pending_approval" ? (
+                        <div className="flex flex-col gap-0.5">
+                          <span className={`font-medium ${
+                            isExpiringSoon(mod.expiresAt, mod.status) ? "text-amber-700" : "text-foreground"
+                          }`}>
+                            {new Date(mod.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                          </span>
+                          {(() => {
+                            const cd = getExpiryCountdown(mod.expiresAt, mod.status);
+                            if (!cd) return null;
+                            const isExpired = cd === "Expired";
+                            const msLeft = new Date(mod.expiresAt).getTime() - Date.now();
+                            const isUrgent = !isExpired && msLeft < 24 * 60 * 60 * 1000;
+                            return (
+                              <span className={`font-mono text-xs ${
+                                isExpired ? "text-red-600" : isUrgent ? "text-orange-600" : "text-amber-600"
+                              }`}>{cd}</span>
+                            );
+                          })()}
+                        </div>
+                      ) : mod.expiresAt ? (
+                        <span className="text-muted-foreground">
+                          {new Date(mod.expiresAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground/40">—</span>
+                      )}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {new Date(mod.createdAt).toLocaleDateString()}
                     </TableCell>
@@ -1137,9 +1187,9 @@ export default function LoanModifications() {
       {/* Detail drawer */}
       <ModificationDetailDrawer
         mod={selectedMod}
+        openToHistory={openToHistory}
         onClose={() => { setSelectedMod(null); setOpenToHistory(false); }}
         onUpdated={() => refetch()}
-        openToHistory={openToHistory}
       />
 
       {/* Bulk Extend Expiry Dialog */}

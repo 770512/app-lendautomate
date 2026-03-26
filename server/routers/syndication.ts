@@ -1105,4 +1105,80 @@ export const syndicationRouter = router({
       return { reset: input.participantIds.length };
     }),
 
+
+  /**
+   * Bulk update participant status for multiple participants at once.
+   * Supported target statuses: 'reviewing', 'declined', 'committed', 'funded', 'withdrawn'.
+   * Logs an activity entry for each participant updated.
+   */
+  bulkUpdateParticipantStatus: protectedProcedure
+    .input(z.object({
+      participantIds: z.array(z.number().int().positive()).min(1).max(200),
+      status: z.enum(["reviewing", "declined", "committed", "funded", "withdrawn"]),
+      reason: z.string().max(500).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+
+      // Verify all participants belong to this tenant
+      const existing = await db
+        .select()
+        .from(syndicationParticipants)
+        .where(and(
+          inArray(syndicationParticipants.id, input.participantIds),
+          eq(syndicationParticipants.tenantId, tenantId),
+        ));
+
+      if (existing.length === 0) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'No matching participants found.' });
+      }
+
+      const updateData: Partial<typeof syndicationParticipants.$inferInsert> = {
+        status: input.status,
+      };
+      if (input.status === 'declined') {
+        updateData.declinedAt = new Date();
+        if (input.reason) updateData.declineReason = input.reason;
+      }
+      if (input.status === 'committed') updateData.committedAt = new Date();
+      if (input.status === 'funded') updateData.fundedAt = new Date();
+
+      await db
+        .update(syndicationParticipants)
+        .set(updateData)
+        .where(and(
+          inArray(syndicationParticipants.id, input.participantIds),
+          eq(syndicationParticipants.tenantId, tenantId),
+        ));
+
+      const statusLabels: Record<string, string> = {
+        reviewing: 'Reviewing', declined: 'Declined', committed: 'Committed',
+        funded: 'Funded', withdrawn: 'Withdrawn',
+      };
+
+      // Log activity for each affected participant
+      for (const participant of existing) {
+        const activityTypeMap: Record<string, typeof syndicationActivity.$inferInsert['activityType']> = {
+          committed: 'participant_committed',
+          funded: 'participant_funded',
+          declined: 'participant_declined',
+          withdrawn: 'participant_withdrawn',
+        };
+        const activityType = activityTypeMap[input.status] ?? 'status_updated';
+        await logActivity(db, {
+          syndicationId: participant.syndicationId,
+          tenantId: tenantId,
+          participantId: participant.id,
+          userId: ctx.user.id,
+          activityType,
+          description: `${participant.lenderName ?? 'Participant'} bulk status updated to ${statusLabels[input.status] ?? input.status}.${input.reason ? ` Reason: ${input.reason}` : ''}`,
+          metadata: { oldStatus: participant.status, newStatus: input.status, reason: input.reason, bulk: true },
+        });
+      }
+
+      return { updated: existing.length };
+    }),
+
 });

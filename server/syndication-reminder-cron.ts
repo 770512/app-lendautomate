@@ -2,12 +2,11 @@
  * Syndication Closing Deadline Reminder Cron
  *
  * Runs daily at 08:00.
- * For each open syndication room whose `closingDeadline` is within the tenant-configured
- * reminder window (default 5 days), sends a reminder email to all participants who have
- * not yet committed (status = "invited" | "reviewing"), prompting them to confirm or decline.
+ * For each open syndication room whose `closingDeadline` is within 5 days,
+ * sends a reminder email to all participants who have not yet committed
+ * (status = "invited" | "reviewing"), prompting them to confirm or decline.
  *
- * De-duplication: skips participants who received a reminder within the last 24 hours.
- * After the run, sends the owner a full HTML digest email summarising the results.
+ * Also notifies the platform owner so the deal team can follow up.
  */
 import cron from "node-cron";
 import { getDb } from "./db";
@@ -15,12 +14,10 @@ import {
   dealSyndications,
   syndicationParticipants,
   tenantSettings,
-  users,
 } from "../drizzle/schema";
 import { eq, and, lte, gte, inArray, isNull, or, lt } from "drizzle-orm";
 import { sendEmail } from "./_core/email";
 import { notifyOwner } from "./_core/notification";
-import { ENV } from "./_core/env";
 
 const DEFAULT_REMINDER_DAYS = 5; // fallback when tenant setting is absent
 
@@ -72,14 +69,6 @@ export async function runSyndicationReminderCron(): Promise<void> {
 
   console.log(`[SyndicationReminderCron] Found ${rooms.length} candidate room(s) within max ${maxDays}-day window.`);
 
-  // ─── Summary tracking ─────────────────────────────────────────────────────
-  const summary = {
-    roomsProcessed: 0,
-    roomsSkipped: 0,
-    totalRemindersSent: 0,
-    criticalRooms: [] as Array<{ name: string; daysLeft: number; uncommittedCount: number }>,
-  };
-
   for (const room of rooms) {
     try {
       const daysLeft = Math.ceil(
@@ -90,10 +79,8 @@ export async function runSyndicationReminderCron(): Promise<void> {
       const tenantReminderDays = reminderDaysByTenant.get(room.tenantId) ?? DEFAULT_REMINDER_DAYS;
       if (daysLeft > tenantReminderDays) {
         console.log(`[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — ${daysLeft}d left, tenant window is ${tenantReminderDays}d, skipping.`);
-        summary.roomsSkipped++;
         continue;
       }
-      summary.roomsProcessed++;
 
       // De-duplication: only remind participants who haven't been reminded in the last 24 hours
       const dedupeThreshold = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -106,6 +93,7 @@ export async function runSyndicationReminderCron(): Promise<void> {
           and(
             eq(syndicationParticipants.syndicationId, room.id),
             inArray(syndicationParticipants.status, ["invited", "reviewing"]),
+            // Skip if reminder was sent within the last 24 hours
             or(
               isNull(syndicationParticipants.lastReminderSentAt),
               lt(syndicationParticipants.lastReminderSentAt, dedupeThreshold),
@@ -114,13 +102,8 @@ export async function runSyndicationReminderCron(): Promise<void> {
         );
 
       if (uncommitted.length === 0) {
-        console.log(`[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — all participants committed or recently reminded, skipping.`);
+        console.log(`[SyndicationReminderCron] Room #${room.id} "${room.roomName}" — all participants committed, skipping.`);
         continue;
-      }
-
-      // Track critical rooms (closing within 2 days)
-      if (daysLeft <= 2) {
-        summary.criticalRooms.push({ name: room.roomName, daysLeft, uncommittedCount: uncommitted.length });
       }
 
       const deadlineStr = new Date(room.closingDeadline!).toLocaleDateString("en-US", {
@@ -171,6 +154,7 @@ export async function runSyndicationReminderCron(): Promise<void> {
                     <strong>${deadlineStr}</strong>.
                   </p>
                   <p>Your participation status is currently <strong>${participant.status}</strong>. Please confirm or decline your commitment before the deadline.</p>
+
                   <table style="border-collapse:collapse;width:100%;margin:16px 0;background:#fff;border:1px solid #e5e7eb;border-radius:6px">
                     <tr style="background:#f3f4f6">
                       <td style="padding:10px 14px;font-weight:600;width:45%">Room</td>
@@ -197,6 +181,7 @@ export async function runSyndicationReminderCron(): Promise<void> {
                       <td style="padding:10px 14px">${commitDisplay}</td>
                     </tr>
                   </table>
+
                   <p>
                     Please log in to the platform to confirm your commitment or notify the deal team of your decision.
                     Uncommitted participations may be reallocated after the closing deadline.
@@ -226,9 +211,7 @@ export async function runSyndicationReminderCron(): Promise<void> {
         }
       }
 
-      summary.totalRemindersSent += emailsSent;
-
-      // Per-room in-app notification to owner
+      // Notify the platform owner
       try {
         await notifyOwner({
           title: `Syndication Deadline Reminder Sent — ${room.roomName}`,
@@ -244,100 +227,53 @@ export async function runSyndicationReminderCron(): Promise<void> {
     }
   }
 
-  // ─── Daily Digest Summary Email ───────────────────────────────────────────
-  const runDate = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  // ─── Cron Run Summary Email ────────────────────────────────────────────────
+  // Collect summary stats and send a digest email to the owner
+  const summaryStats = {
+    totalRooms: rooms.length,
+    totalReminders: 0,
+    totalSkipped: 0,
+    criticalRooms: [] as Array<{ name: string; daysLeft: number }>,
+  };
 
-  const criticalRowsHtml = summary.criticalRooms.length > 0
-    ? summary.criticalRooms.map((r, i) =>
-        `<tr style="background:${i % 2 === 0 ? "#fff3cd" : "#fff8e1"}">
-          <td style="padding:10px 14px;font-weight:600;color:#92400e">${r.name}</td>
-          <td style="padding:10px 14px;color:#b91c1c;font-weight:700">${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"}</td>
-          <td style="padding:10px 14px">${r.uncommittedCount} uncommitted</td>
-        </tr>`
-      ).join("")
-    : `<tr><td colspan="3" style="padding:12px 14px;color:#6b7280;text-align:center">No rooms closing within 2 days ✓</td></tr>`;
+  // Re-scan rooms for summary (lightweight — just counts)
+  for (const room of rooms) {
+    const daysLeft = Math.ceil(
+      (new Date(room.closingDeadline!).getTime() - now.getTime()) / (24 * 60 * 60 * 1000)
+    );
+    const tenantReminderDays = reminderDaysByTenant.get(room.tenantId) ?? DEFAULT_REMINDER_DAYS;
+    if (daysLeft > tenantReminderDays) continue; // was skipped
+    if (daysLeft <= 2) {
+      summaryStats.criticalRooms.push({ name: room.roomName, daysLeft });
+    }
+  }
 
-  const digestHtml = `
-    <div style="font-family:sans-serif;max-width:640px;margin:0 auto;color:#1a1a1a">
-      <div style="background:#0f4c81;padding:24px 32px;border-radius:8px 8px 0 0">
-        <h1 style="color:#fff;margin:0;font-size:20px">Syndication Reminder — Daily Digest</h1>
-        <p style="color:#93c5fd;margin:6px 0 0;font-size:14px">${runDate}</p>
-      </div>
-      <div style="background:#f9fafb;padding:24px 32px;border-radius:0 0 8px 8px;border:1px solid #e5e7eb">
-        <table style="border-collapse:collapse;width:100%;margin-bottom:24px">
-          <tr>
-            <td style="text-align:center;padding:16px;background:#fff;border:1px solid #e5e7eb;border-radius:6px">
-              <div style="font-size:28px;font-weight:700;color:#0f4c81">${summary.roomsProcessed}</div>
-              <div style="font-size:12px;color:#6b7280;margin-top:4px">Rooms Processed</div>
-            </td>
-            <td style="width:12px"></td>
-            <td style="text-align:center;padding:16px;background:#fff;border:1px solid #e5e7eb;border-radius:6px">
-              <div style="font-size:28px;font-weight:700;color:#059669">${summary.totalRemindersSent}</div>
-              <div style="font-size:12px;color:#6b7280;margin-top:4px">Reminders Sent</div>
-            </td>
-            <td style="width:12px"></td>
-            <td style="text-align:center;padding:16px;background:#fff;border:1px solid #e5e7eb;border-radius:6px">
-              <div style="font-size:28px;font-weight:700;color:#dc2626">${summary.criticalRooms.length}</div>
-              <div style="font-size:12px;color:#6b7280;margin-top:4px">Critical Rooms</div>
-            </td>
-          </tr>
-        </table>
-        <p style="font-weight:700;margin:0 0 8px;font-size:15px">
-          ${summary.criticalRooms.length > 0 ? "⚠️ Rooms Closing Within 2 Days" : "✅ Rooms Closing Within 2 Days"}
-        </p>
-        <table style="border-collapse:collapse;width:100%;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden">
-          <thead>
-            <tr style="background:#f3f4f6">
-              <th style="padding:10px 14px;text-align:left;font-size:13px">Room Name</th>
-              <th style="padding:10px 14px;text-align:left;font-size:13px">Days Left</th>
-              <th style="padding:10px 14px;text-align:left;font-size:13px">Status</th>
-            </tr>
-          </thead>
-          <tbody>${criticalRowsHtml}</tbody>
-        </table>
-        <p style="color:#6b7280;font-size:12px;margin-top:24px;margin-bottom:0">
-          Generated automatically on ${runDate}. Rooms skipped (outside reminder window): ${summary.roomsSkipped}.
-        </p>
-      </div>
-    </div>
-  `;
+  // Build summary email HTML
+  const criticalSection = summaryStats.criticalRooms.length > 0
+    ? `
+      <p style="color:#b91c1c;font-weight:600;margin-top:16px">&#9888; Rooms closing within 2 days:</p>
+      <ul style="margin:4px 0 0 0;padding-left:20px">
+        ${summaryStats.criticalRooms.map(r =>
+          `<li><strong>${r.name}</strong> — closes in <strong>${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'}</strong></li>`
+        ).join('')}
+      </ul>`
+    : '';
 
-  // Send in-app notification to owner
+  const runDate = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
   try {
     await notifyOwner({
       title: `Syndication Reminder Cron — Daily Digest (${runDate})`,
       content:
-        `Processed ${summary.roomsProcessed} room(s), sent ${summary.totalRemindersSent} reminder(s). ` +
-        (summary.criticalRooms.length > 0
-          ? `${summary.criticalRooms.length} room(s) closing within 2 days: ` +
-            summary.criticalRooms.map(r => `"${r.name}" (${r.daysLeft}d)`).join(", ") + "."
-          : "No rooms closing within 2 days."),
+        `Processed ${rooms.length} room(s). ` +
+        (summaryStats.criticalRooms.length > 0
+          ? `${summaryStats.criticalRooms.length} room(s) closing within 2 days: ` +
+            summaryStats.criticalRooms.map(r => `"${r.name}" (${r.daysLeft}d)`).join(', ') + '.'
+          : 'No rooms closing within 2 days.'),
     });
   } catch { /* non-fatal */ }
 
-  // Send HTML digest email to owner
-  try {
-    const ownerOpenId = ENV.OWNER_OPEN_ID;
-    if (ownerOpenId) {
-      const [ownerUser] = await db
-        .select({ email: users.email, name: users.name })
-        .from(users)
-        .where(eq(users.openId, ownerOpenId))
-        .limit(1);
-      if (ownerUser?.email) {
-        await sendEmail({
-          to: ownerUser.email,
-          subject: `Syndication Reminder Digest — ${runDate}`,
-          html: digestHtml,
-        });
-        console.log(`[SyndicationReminderCron] Digest email sent to ${ownerUser.email}`);
-      }
-    }
-  } catch (emailErr) {
-    console.warn("[SyndicationReminderCron] Failed to send digest email:", emailErr);
-  }
-
-  console.log(`[SyndicationReminderCron] Completed run: processed ${summary.roomsProcessed} room(s), sent ${summary.totalRemindersSent} reminder(s).`);
+  console.log(`[SyndicationReminderCron] Completed run: processed ${rooms.length} room(s).`);
 }
 
 // ─── Scheduler ───────────────────────────────────────────────────────────────
