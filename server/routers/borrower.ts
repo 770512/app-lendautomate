@@ -26,6 +26,7 @@ import { notifyOwner } from "../_core/notification";
 import { broadcastToBorrower } from "../notificationWebSocket";
 import { sendEmail } from "../_core/email";
 import { sendSms, formatOtpSms } from "../sms";
+import PDFDocument from "pdfkit";
 import {
   buildBorrowerPortalInviteEmail,
   buildBorrowerMessageToLenderEmail,
@@ -1783,7 +1784,90 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
 <tbody>${txRows2}</tbody></table>` : ""}
 <footer>This statement was generated on ${statementDate} by ${lenderName}. For questions, contact your lender directly.</footer>
 </body></html>`;
-      return { html, loanNumber: loan.loanNumber ?? "loan", borrowerName };
+      // ── Generate PDF with PDFKit ──────────────────────────────────────────────
+      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+        const doc = new PDFDocument({ margin: 50, size: "LETTER" });
+        const chunks: Buffer[] = [];
+        doc.on("data", (c: Buffer) => chunks.push(c));
+        doc.on("end", () => resolve(Buffer.concat(chunks)));
+        doc.on("error", reject);
+        // Header band
+        doc.rect(0, 0, doc.page.width, 70).fill("#1e3a5f");
+        doc.fillColor("white").fontSize(18).font("Helvetica-Bold")
+          .text(lenderName, 50, 18, { width: doc.page.width - 100 });
+        doc.fontSize(10).font("Helvetica")
+          .text("Loan Account Statement", 50, 42, { width: doc.page.width - 100 });
+        doc.fontSize(9).text(`Generated: ${statementDate}`, 50, 55, {
+          width: doc.page.width - 100, align: "right",
+        });
+        // Borrower info block
+        let y = 90;
+        doc.fillColor("#1a1a1a").fontSize(11).font("Helvetica-Bold").text("Borrower Information", 50, y);
+        y += 18;
+        doc.fontSize(9).font("Helvetica").fillColor("#374151");
+        const infoRows = [
+          ["Borrower", borrowerName],
+          ["Loan Number", loan.loanNumber ?? "—"],
+          ["Original Principal", fmt(parseFloat(String(loan.originalPrincipal ?? 0)))],
+          ["Current Balance", fmt(parseFloat(String(loan.currentPrincipal ?? 0)))],
+          ["Interest Rate", `${parseFloat(String(loan.interestRate ?? 0)).toFixed(2)}%`],
+          ["Term", `${loan.termMonths ?? "—"} months`],
+          ["Funded Date", fmtDate(loan.fundedDate)],
+          ["Maturity Date", fmtDate(loan.maturityDate)],
+          ["Status", (loan.status ?? "—").toUpperCase()],
+        ];
+        for (const [label, value] of infoRows) {
+          doc.font("Helvetica-Bold").text(label + ":", 50, y, { width: 150, continued: false });
+          doc.font("Helvetica").text(value, 210, y);
+          y += 16;
+        }
+        // Summary row
+        y += 8;
+        doc.rect(50, y, doc.page.width - 100, 1).fill("#e5e7eb"); y += 10;
+        doc.fontSize(11).font("Helvetica-Bold").fillColor("#1a1a1a").text("Payment Summary", 50, y); y += 18;
+        const summaryItems = [
+          ["Total Paid", fmt(totalPaid)],
+          ["Principal Paid", fmt(totalPrincipalPaid)],
+          ["Interest Paid", fmt(totalInterestPaid)],
+        ];
+        for (const [label, value] of summaryItems) {
+          doc.fontSize(9).font("Helvetica-Bold").text(label + ":", 50, y, { width: 150 });
+          doc.font("Helvetica").text(value, 210, y);
+          y += 16;
+        }
+        // Payment Schedule table
+        y += 10;
+        doc.rect(50, y, doc.page.width - 100, 1).fill("#e5e7eb"); y += 10;
+        doc.fontSize(11).font("Helvetica-Bold").fillColor("#1a1a1a").text("Payment Schedule", 50, y); y += 18;
+        // Table header
+        const cols = [50, 110, 200, 290, 380, 450];
+        const headers = ["#", "Due Date", "Payment", "Principal", "Interest", "Status"];
+        doc.rect(50, y, doc.page.width - 100, 16).fill("#f3f4f6");
+        doc.fillColor("#374151").fontSize(8).font("Helvetica-Bold");
+        headers.forEach((h, i) => doc.text(h, cols[i], y + 4, { width: 80 }));
+        y += 18;
+        const scheduleSlice = schedule.slice(0, 48);
+        for (const row of scheduleSlice) {
+          if (y > doc.page.height - 80) { doc.addPage(); y = 50; }
+          const isPaid = row.status === "paid";
+          if (isPaid) doc.rect(50, y, doc.page.width - 100, 14).fill("#f0fdf4");
+          doc.fillColor(isPaid ? "#166534" : "#374151").fontSize(8).font("Helvetica");
+          doc.text(String(row.periodNumber ?? ""), cols[0], y + 3, { width: 55 });
+          doc.text(fmtDate(row.dueDate), cols[1], y + 3, { width: 85 });
+          doc.text(fmt(parseFloat(String(row.paymentAmount ?? 0))), cols[2], y + 3, { width: 85 });
+          doc.text(fmt(parseFloat(String(row.principalAmount ?? 0))), cols[3], y + 3, { width: 85 });
+          doc.text(fmt(parseFloat(String(row.interestAmount ?? 0))), cols[4], y + 3, { width: 65 });
+          doc.text((row.status ?? "scheduled").toUpperCase(), cols[5], y + 3, { width: 65 });
+          y += 15;
+        }
+        // Footer
+        doc.fontSize(8).fillColor("#9ca3af").font("Helvetica")
+          .text(`This statement was generated on ${statementDate} by ${lenderName}. For questions, contact your lender directly.`,
+            50, doc.page.height - 40, { width: doc.page.width - 100, align: "center" });
+        doc.end();
+      });
+      const pdfBase64 = pdfBuffer.toString("base64");
+      return { pdfBase64, loanNumber: loan.loanNumber ?? "loan", borrowerName };
     }),
 
   // ── BP-2: Borrower Support / Callback Requests ──────────────────────────────
@@ -1905,5 +1989,84 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         .filter(([, ips]) => ips.size >= ipThreshold)
         .map(([loanId]) => loanId);
       return { loanIds: suspiciousLoanIds };
+    }),
+
+  // ── Admin: Support Request Inbox ──────────────────────────────────────────
+  adminListSupportRequests: protectedProcedure
+    .input(z.object({
+      status: z.enum(["all", "open", "in_progress", "resolved", "closed"]).default("all"),
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      const offset = (input.page - 1) * input.pageSize;
+      const whereClause = input.status === "all"
+        ? eq(borrowerSupportRequests.tenantId, tenantId)
+        : and(
+            eq(borrowerSupportRequests.tenantId, tenantId),
+            sql`${borrowerSupportRequests.status} = ${input.status}`,
+          );
+      const [rows, countRows] = await Promise.all([
+        db.select({
+          id: borrowerSupportRequests.id,
+          loanId: borrowerSupportRequests.loanId,
+          requestType: borrowerSupportRequests.requestType,
+          subject: borrowerSupportRequests.subject,
+          message: borrowerSupportRequests.message,
+          status: borrowerSupportRequests.status,
+          preferredCallbackTime: borrowerSupportRequests.preferredCallbackTime,
+          preferredCallbackPhone: borrowerSupportRequests.preferredCallbackPhone,
+          resolvedAt: borrowerSupportRequests.resolvedAt,
+          resolvedBy: borrowerSupportRequests.resolvedBy,
+          resolutionNote: borrowerSupportRequests.resolutionNote,
+          createdAt: borrowerSupportRequests.createdAt,
+          updatedAt: borrowerSupportRequests.updatedAt,
+          // Join loan info
+          loanNumber: loans.loanNumber,
+          borrowerFirstName: loans.borrowerFirstName,
+          borrowerLastName: loans.borrowerLastName,
+          borrowerEmail: loans.borrowerEmail,
+        })
+          .from(borrowerSupportRequests)
+          .leftJoin(loans, eq(loans.id, borrowerSupportRequests.loanId))
+          .where(whereClause)
+          .orderBy(desc(borrowerSupportRequests.createdAt))
+          .limit(input.pageSize)
+          .offset(offset),
+        db.select({ count: sql<number>`count(*)` })
+          .from(borrowerSupportRequests)
+          .where(whereClause),
+      ]);
+      const total = Number(countRows[0]?.count ?? 0);
+      return { requests: rows, total, page: input.page, pageSize: input.pageSize };
+    }),
+
+  updateSupportRequestStatus: protectedProcedure
+    .input(z.object({
+      id: z.number().int(),
+      status: z.enum(["open", "in_progress", "resolved", "closed"]),
+      resolutionNote: z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      const now = Date.now();
+      await db.update(borrowerSupportRequests)
+        .set({
+          status: input.status,
+          resolutionNote: input.resolutionNote ?? null,
+          resolvedAt: ["resolved", "closed"].includes(input.status) ? now : null,
+          resolvedBy: ["resolved", "closed"].includes(input.status) ? ctx.user.name : null,
+          updatedAt: now,
+        })
+        .where(and(
+          eq(borrowerSupportRequests.id, input.id),
+          eq(borrowerSupportRequests.tenantId, tenantId),
+        ));
+      return { success: true };
     }),
 });

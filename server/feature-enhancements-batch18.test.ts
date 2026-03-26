@@ -23,11 +23,11 @@ describe("BP-1: downloadStatement procedure", () => {
     expect(router).toContain("downloadStatement:");
   });
 
-  it("procedure returns html and loanNumber fields", () => {
+  it("procedure returns pdfBase64 and loanNumber fields", () => {
     const router = readFile("server/routers/borrower.ts");
-     const idx = router.indexOf("downloadStatement");
-    const slice = router.slice(idx, idx + 9000);
-    expect(slice).toContain("return { html");
+    const idx = router.indexOf("downloadStatement");
+    const slice = router.slice(idx, idx + 14000);
+    expect(slice).toContain("pdfBase64");
     expect(slice).toContain("loanNumber");
   });
 
@@ -45,10 +45,10 @@ describe("BP-1: downloadStatement procedure", () => {
     expect(portal).toContain("downloadStatement.query");
   });
 
-  it("statement download triggers a file download with correct filename", () => {
+  it("statement download triggers a PDF file download with correct filename", () => {
     const portal = readFile("client/src/pages/BorrowerPortal.tsx");
     expect(portal).toContain("loan-statement-");
-    expect(portal).toContain(".html");
+    expect(portal).toContain(".pdf");
     expect(portal).toContain("URL.createObjectURL");
   });
 });

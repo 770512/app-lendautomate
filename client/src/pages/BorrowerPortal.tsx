@@ -258,7 +258,103 @@ function SupportTab({ token }: { token: string }) {
   );
 }
 
+
+// ── Borrower Portal Onboarding Tour ──────────────────────────────────────────
+const TOUR_STEPS = [
+  {
+    title: "Welcome to Your Loan Portal",
+    body: "This is your personal loan portal. Here you can view your loan details, payment schedule, and communicate with your lender — all in one place.",
+    icon: "🏠",
+  },
+  {
+    title: "Overview Tab",
+    body: "The Overview tab shows your loan summary: current balance, interest rate, maturity date, and a quick payoff estimate.",
+    icon: "📊",
+  },
+  {
+    title: "Payments Tab",
+    body: "The Payments tab shows your full repayment schedule and payment history. You can also download a PDF statement from here.",
+    icon: "💳",
+  },
+  {
+    title: "Documents Tab",
+    body: "Upload documents requested by your lender and download any documents they've shared with you.",
+    icon: "📄",
+  },
+  {
+    title: "Messages Tab",
+    body: "Send and receive messages directly with your lender. You'll see a badge here when you have unread messages.",
+    icon: "💬",
+  },
+  {
+    title: "Support Tab",
+    body: "Need help? Submit a support request or schedule a callback from the Support tab. Your lender will respond promptly.",
+    icon: "🎧",
+  },
+];
+
+const TOUR_STORAGE_KEY = "bp_tour_completed";
+
+function OnboardingTour({ onComplete }: { onComplete: () => void }) {
+  const [step, setStep] = React.useState(0);
+  const current = TOUR_STEPS[step];
+  const isLast = step === TOUR_STEPS.length - 1;
+
+  const handleNext = () => {
+    if (isLast) {
+      localStorage.setItem(TOUR_STORAGE_KEY, "1");
+      onComplete();
+    } else {
+      setStep(s => s + 1);
+    }
+  };
+
+  const handleSkip = () => {
+    localStorage.setItem(TOUR_STORAGE_KEY, "1");
+    onComplete();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-8 relative">
+        {/* Progress dots */}
+        <div className="flex gap-1.5 mb-6 justify-center">
+          {TOUR_STEPS.map((_, i) => (
+            <div
+              key={i}
+              className={`h-1.5 rounded-full transition-all ${i === step ? "w-6 bg-blue-600" : "w-1.5 bg-gray-200"}`}
+            />
+          ))}
+        </div>
+        {/* Icon */}
+        <div className="text-5xl text-center mb-4">{current.icon}</div>
+        {/* Content */}
+        <h2 className="text-xl font-bold text-gray-900 text-center mb-3">{current.title}</h2>
+        <p className="text-gray-600 text-sm text-center leading-relaxed mb-8">{current.body}</p>
+        {/* Actions */}
+        <div className="flex gap-3">
+          <button
+            onClick={handleSkip}
+            className="flex-1 px-4 py-2.5 text-sm text-gray-500 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Skip Tour
+          </button>
+          <button
+            onClick={handleNext}
+            className="flex-1 px-4 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            {isLast ? "Get Started" : "Next →"}
+          </button>
+        </div>
+        {/* Step counter */}
+        <p className="text-xs text-gray-400 text-center mt-4">{step + 1} of {TOUR_STEPS.length}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function BorrowerPortal() {
+  const [showTour, setShowTour] = React.useState(() => !localStorage.getItem(TOUR_STORAGE_KEY));
   const helpTemplate = useHelpTemplate("borrowers");
   const [, navigate] = useLocation();
   const token = sessionStorage.getItem("borrower_token") ?? localStorage.getItem("borrower_token") ?? "";
@@ -518,7 +614,9 @@ export default function BorrowerPortal() {
   if (!loan) return null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+    <>
+      {showTour && <OnboardingTour onComplete={() => setShowTour(false)} />}
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
       {/* Hidden file inputs */}
       <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileChange} accept=".pdf,.jpg,.jpeg,.png,.webp" />
       <input ref={submitFileRef} type="file" className="hidden" onChange={handleSubmitFileChange} accept=".pdf,.jpg,.jpeg,.png,.webp" />
@@ -912,11 +1010,14 @@ export default function BorrowerPortal() {
                     onClick={async () => {
                       try {
                         const result = await trpc.borrower.downloadStatement.query({ token });
-                        const blob = new Blob([result.html], { type: "text/html" });
+                        const byteChars = atob(result.pdfBase64);
+                        const byteArr = new Uint8Array(byteChars.length);
+                        for (let i = 0; i < byteChars.length; i++) byteArr[i] = byteChars.charCodeAt(i);
+                        const blob = new Blob([byteArr], { type: "application/pdf" });
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");
                         a.href = url;
-                        a.download = `loan-statement-${result.loanNumber ?? "loan"}.html`;
+                        a.download = `loan-statement-${result.loanNumber ?? "loan"}.pdf`;
                         a.click();
                         URL.revokeObjectURL(url);
                         toast.success("Statement downloaded.");
@@ -1272,6 +1373,7 @@ export default function BorrowerPortal() {
         </p>
       </div>
     </div>
+    </>
   );
 }
 
