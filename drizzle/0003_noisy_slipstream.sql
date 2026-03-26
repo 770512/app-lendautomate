@@ -1,0 +1,1 @@
+ALTER TABLE `borrower_notifications` MODIFY COLUMN `type` enum('payment_due','payment_received','document_requested','document_approved','document_rejected','message_received','loan_status_change','maturity_reminder','general','payment_request_reviewed','document_request_created','payment_due_reminder') NOT NULL;

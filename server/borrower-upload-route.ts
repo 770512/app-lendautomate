@@ -4,12 +4,16 @@
  * POST /api/borrower/upload-doc
  *   Form fields: token (string), documentType (string), documentName (string)
  *   File field:  file (single file, max 16 MB)
+ *
+ * Batch 36: Added express-rate-limit — 10 uploads per 10-minute window per borrower token.
+ * The limiter runs AFTER multer so req.body.token is available for per-token keying.
  */
-import type { Express, Request, Response } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import multer from "multer";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { validateBorrowerToken } from "./borrower.db";
 import { getDb } from "./db";
-import { borrowerSubmittedDocs, borrowerNotifications } from "../drizzle/schema";
+import { borrowerSubmittedDocs } from "../drizzle/schema";
 import { storagePut } from "./storage";
 import { notifyOwner } from "./_core/notification";
 
@@ -38,6 +42,25 @@ const upload = multer({
   },
 });
 
+// Batch 36: per-token rate limiter — 10 uploads per 10-minute window per borrower token.
+// Mounted AFTER multer so req.body.token is already parsed from the multipart form.
+// Falls back to req.ip when the token field is absent (e.g. pre-auth probes).
+const uploadRateLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 10,                   // max 10 uploads per window
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => {
+    // Prefer the borrower token for per-session keying;
+    // fall back to the IP-based key (using ipKeyGenerator for IPv6 safety)
+    const token = req.body?.token as string | undefined;
+    return token ?? ipKeyGenerator(req);
+  },
+  handler: (_req: Request, res: Response) => {
+    res.status(429).json({ error: "Too many uploads. Please wait 10 minutes before trying again." });
+  },
+});
+
 function randomSuffix() {
   return Math.random().toString(36).slice(2, 10);
 }
@@ -45,7 +68,10 @@ function randomSuffix() {
 export function registerBorrowerUploadRoute(app: Express) {
   app.post(
     "/api/borrower/upload-doc",
+    // 1. Parse multipart first so req.body.token is available for rate-limit keying
     upload.single("file"),
+    // 2. Apply per-token rate limit after body is parsed
+    uploadRateLimiter as (req: Request, res: Response, next: NextFunction) => void,
     async (req: Request, res: Response) => {
       try {
         const { token, documentType, documentName } = req.body as {

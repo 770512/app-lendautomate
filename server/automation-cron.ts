@@ -132,15 +132,15 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
             const [bPrefs] = await db.select({ paymentReminders: borrowerNotificationPrefs.paymentReminders })
               .from(borrowerNotificationPrefs).where(eq(borrowerNotificationPrefs.loanId, payment.loanId)).limit(1);
             if (bPrefs == null || bPrefs.paymentReminders !== 0) {
+            // Batch 36: use proper payment_due_reminder enum (replaces payment_reminder cast)
             await db.insert(borrowerNotifications).values({
               loanId: payment.loanId,
               tenantId,
-              type: "payment_reminder" as any,
+              type: "payment_due_reminder",
               title: `Payment Due in ${days} Days`,
-              message: `Your payment of $${payment.amount} is due on ${payment.dueDate ? new Date(payment.dueDate).toLocaleDateString() : "soon"}. Please ensure funds are available.`,
+              body: `Your payment of $${payment.amount} is due on ${payment.dueDate ? new Date(payment.dueDate).toLocaleDateString() : "soon"}. Please ensure funds are available.`,
               isRead: false,
-              createdAt: now,
-            } as any);
+            });
             await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Borrower reminder created for schedule item #${payment.id}`);
             executed++;
             } else {

@@ -653,6 +653,7 @@ export function NotificationBell() {
   // and replaced by the new one rather than stacking two identical toasts.
   const WAKE_TOAST_ID = "notification-wake";
   const NEW_NOTIF_TOAST_ID = "notification-new";
+  const CAMPAIGN_TOAST_ID = "campaign-dispatched"; // Batch 36
   // Batching: accumulate rapid notifications into a single toast
   const pendingCountRef = useRef(0);
   const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -716,6 +717,18 @@ export function NotificationBell() {
         }
       );
     }, [utils]),
+    // Batch 36: campaign dispatched toast for lender
+    onCampaignDispatched: useCallback((payload) => {
+      toast.dismiss(CAMPAIGN_TOAST_ID);
+      toast.success(
+        `Campaign #${payload.campaignId} sent`,
+        {
+          id: CAMPAIGN_TOAST_ID,
+          description: `${payload.emailsSent} email${payload.emailsSent !== 1 ? "s" : ""} dispatched successfully.`,
+          duration: 6000,
+        }
+      );
+    }, []),
   });
 
   const handleMarkRead = useCallback((id: number) => markRead.mutate({ id }), [markRead]);

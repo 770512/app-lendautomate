@@ -38,6 +38,8 @@ export interface UseNotificationWebSocketOptions {
   onWake?: (payload: NotificationWakePayload) => void;
   onConnect?: () => void;
   onDisconnect?: () => void;
+  /** Batch 36: Called when campaign:dispatched fires — lender gets a toast */
+  onCampaignDispatched?: (payload: { campaignId: number; emailsSent: number; tenantId: number }) => void;
 }
 
 // ── Exponential backoff with full jitter ──────────────────────────────────────
@@ -68,6 +70,7 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
     onWake,
     onConnect,
     onDisconnect,
+    onCampaignDispatched,
   } = options;
 
   const { user, loading } = useAuth();
@@ -147,6 +150,12 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
         onWake?.(payload);
       });
 
+      // Batch 36: campaign dispatched by the 15-min cron — lender gets a toast
+      socket.on("campaign:dispatched", (payload: { campaignId: number; emailsSent: number; tenantId: number }) => {
+        console.log("[WebSocket] Campaign dispatched:", payload);
+        onCampaignDispatched?.(payload);
+      });
+
       socket.on("disconnect", () => {
         console.log("[WebSocket] Disconnected");
         onDisconnect?.();
@@ -160,7 +169,7 @@ export function useNotificationWebSocket(options: UseNotificationWebSocketOption
     } catch (error) {
       console.error("[WebSocket] Connection error:", error);
     }
-  }, [enabled, user, loading, notificationTypes, autoReconnect, reconnectDelay, onNotification, onStatusUpdate, onWake, onConnect, onDisconnect]);
+  }, [enabled, user, loading, notificationTypes, autoReconnect, reconnectDelay, onNotification, onStatusUpdate, onWake, onConnect, onDisconnect, onCampaignDispatched]);
 
   const disconnect = useCallback(() => {
     if (socketRef.current) {

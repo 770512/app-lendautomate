@@ -777,7 +777,9 @@ export const borrowerRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
       const tenantId = ctx.user.tenantId ?? ctx.user.id;
       await db.insert(borrowerDocRequests).values({ loanId: input.loanId, dealId: input.dealId ?? null, tenantId, requestedBy: ctx.user.id, documentName: input.documentName, description: input.description ?? null, dueDate: input.dueDate ? new Date(input.dueDate) : null, status: "pending" });
-      await db.insert(borrowerNotifications).values({ loanId: input.loanId, tenantId, type: "document_requested", title: "Document Requested", body: `Your lender has requested: "${input.documentName}".`, isRead: false });
+      // Batch 36: use document_request_created for richer bell badge notification
+      const docReqBody = `Your lender has requested: "${input.documentName}".${input.description ? ` Note: ${input.description}` : ""}${input.dueDate ? ` Due: ${new Date(input.dueDate).toLocaleDateString()}.` : ""}`;
+      await db.insert(borrowerNotifications).values({ loanId: input.loanId, tenantId, type: "document_request_created", title: "New Document Request", body: docReqBody, isRead: false });
       return { success: true };
     }),
 
