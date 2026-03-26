@@ -9,8 +9,8 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { borrowerSubmittedDocs, loans, tenants, tenantSettings, borrowerActivityLog } from "../drizzle/schema";
-import { eq, and, lt, gte, isNotNull } from "drizzle-orm";
+import { borrowerSubmittedDocs, loans, tenants, tenantSettings, borrowerActivityLog, borrowerNotificationPrefs } from "../drizzle/schema";
+import { eq, and, lt, gte, isNotNull, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
 
@@ -48,7 +48,16 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; urg
       .limit(200);
 
     // ── 2. Docs expiring within 7 days (subset of warnDocs) ──────────────────
-    const urgentDocs = warnDocs.filter(d => (d.expiresAt ?? 0) < in7Days);
+    const urgentDocsRaw = warnDocs.filter(d => (d.expiresAt ?? 0) < in7Days);
+    // Batch 28: Filter out borrowers who have opted out of docExpiryAlerts
+    const urgentDocLoanIds = [...new Set(urgentDocsRaw.map(d => d.loanId))];
+    const notifPrefsRows = urgentDocLoanIds.length > 0
+      ? await db.select({ loanId: borrowerNotificationPrefs.loanId, docExpiryAlerts: borrowerNotificationPrefs.docExpiryAlerts })
+          .from(borrowerNotificationPrefs)
+          .where(sql`${borrowerNotificationPrefs.loanId} IN (${sql.join(urgentDocLoanIds.map(id => sql`${id}`), sql`, `)})`)
+      : [];
+    const optedOutLoanIds = new Set(notifPrefsRows.filter(r => r.docExpiryAlerts === 0).map(r => r.loanId));
+    const urgentDocs = urgentDocsRaw.filter(d => !optedOutLoanIds.has(d.loanId));
 
     // ── 3. Docs that have already expired ────────────────────────────────────
     const expiredDocs = await db.select({

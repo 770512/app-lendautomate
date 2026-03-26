@@ -7,7 +7,7 @@
  */
 import cron from "node-cron";
 import { getDb } from "./db";
-import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications, borrowerSessions } from "../drizzle/schema";
+import { automationRules, automationLogs, loans, loanSchedule, deals, capitalCalls, loanFees, tenants, borrowerNotifications, borrowerSessions, borrowerNotificationPrefs } from "../drizzle/schema";
 import * as crypto from "crypto";
 import { eq, and, lt, gte, desc, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
@@ -128,6 +128,10 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
             await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Payment reminder sent for schedule item #${payment.id} due ${payment.dueDate}`);
             executed++;
           } else if (rule.action === "send_borrower_reminder") {
+            // Batch 28: Check borrower notification prefs — paymentReminders
+            const [bPrefs] = await db.select({ paymentReminders: borrowerNotificationPrefs.paymentReminders })
+              .from(borrowerNotificationPrefs).where(eq(borrowerNotificationPrefs.loanId, payment.loanId)).limit(1);
+            if (bPrefs == null || bPrefs.paymentReminders !== 0) {
             await db.insert(borrowerNotifications).values({
               loanId: payment.loanId,
               tenantId,
@@ -139,6 +143,9 @@ export async function runAutomationEngineForTenant(tenantId: number): Promise<{ 
             } as any);
             await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Borrower reminder created for schedule item #${payment.id}`);
             executed++;
+            } else {
+              await logExecution(db, rule.id, tenantId, "loan", payment.loanId, "success", `Borrower reminder skipped (paymentReminders opt-out) for schedule item #${payment.id}`);
+            }
           } else if (rule.action === "send_sms") {
             const loanRows = await db.select({ borrowerPhone: loans.borrowerPhone, borrowerFirstName: loans.borrowerFirstName, borrowerLastName: loans.borrowerLastName, loanNumber: loans.loanNumber, maturityDate: loans.maturityDate }).from(loans).where(eq(loans.id, payment.loanId)).limit(1);
             const loanData = loanRows[0];

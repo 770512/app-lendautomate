@@ -21,7 +21,7 @@ import {
   Building2, LogOut, DollarSign, Calendar, TrendingDown, CheckCircle, Clock,
   FileText, MessageSquare, Bell, Upload, AlertCircle, ChevronRight, Send,
   Download, RefreshCw, Home, CreditCard, X, HelpCircle, Zap, TrendingUp,
-  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit, Plus, Loader2, Activity,
+  ShieldCheck, BarChart3, FilePlus, Paperclip, Eye, FileEdit, Plus, Loader2, Activity, ListChecks, ArrowUpCircle, SlidersHorizontal,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
@@ -452,6 +452,13 @@ export default function BorrowerPortal() {
     }
   );
 
+  // ── Batch 28: Payment request state ──────────────────────────────────────
+  const [showPaymentRequestModal, setShowPaymentRequestModal] = React.useState(false);
+  const [prRequestType, setPrRequestType] = React.useState<"make_payment" | "payment_plan" | "defer_payment" | "payoff_quote" | "other">("make_payment");
+  const [prAmount, setPrAmount] = React.useState("");
+  const [prPreferredDate, setPrPreferredDate] = React.useState("");
+  const [prNotes, setPrNotes] = React.useState("");
+
   // ── Mutations ─────────────────────────────────────────────────────────────
   const logoutMutation = trpc.borrower.logout.useMutation({
     onSuccess: () => { sessionStorage.removeItem("borrower_token"); navigate("/borrower/login"); },
@@ -501,6 +508,28 @@ export default function BorrowerPortal() {
 
   // Payoff requests query
   const { data: myPayoffRequests = [] } = trpc.borrower.getMyPayoffRequests.useQuery({ token });
+
+  // ── Batch 28: Payment requests ────────────────────────────────────────────
+  const { data: myPaymentRequests = [], refetch: refetchPaymentRequests } = trpc.borrower.getMyPaymentRequests.useQuery({ token });
+  const submitPaymentRequestMutation = trpc.borrower.submitPaymentRequest.useMutation({
+    onSuccess: () => {
+      toast.success("Payment request submitted. Your lender will review it shortly.");
+      setShowPaymentRequestModal(false);
+      setPrAmount(""); setPrPreferredDate(""); setPrNotes("");
+      refetchPaymentRequests();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // ── Batch 28: Notification preferences ──────────────────────────────────
+  const { data: notifPrefs, refetch: refetchNotifPrefs } = trpc.borrower.getNotificationPrefs.useQuery({ token });
+  const updateNotifPrefsMutation = trpc.borrower.updateNotificationPrefs.useMutation({
+    onSuccess: () => {
+      toast.success("Notification preferences saved.");
+      refetchNotifPrefs();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   // Modifications pending count (for tab badge)
   const { data: borrowerMods = [] } = trpc.borrower.getModifications.useQuery({ token });
@@ -1114,6 +1143,72 @@ export default function BorrowerPortal() {
                 </CardContent>
               </Card>
             )}
+
+            {/* ── Batch 28: Notification Preferences Card ───────────────── */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-white text-base flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-purple-400" /> Notification Preferences
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-slate-400 text-xs mb-4">Choose which email notifications you receive from your lender.</p>
+                <div className="space-y-3">
+                  {[
+                    {
+                      key: "paymentReminders" as const,
+                      label: "Payment Reminders",
+                      desc: "Upcoming payment due dates and overdue alerts",
+                      icon: <CreditCard className="h-4 w-4 text-blue-400" />,
+                    },
+                    {
+                      key: "docExpiryAlerts" as const,
+                      label: "Document Expiry Alerts",
+                      desc: "Notifications when your submitted documents are nearing expiry",
+                      icon: <FileText className="h-4 w-4 text-amber-400" />,
+                    },
+                    {
+                      key: "supportReplies" as const,
+                      label: "Support Reply Notifications",
+                      desc: "Email alerts when your lender replies to a support request",
+                      icon: <MessageSquare className="h-4 w-4 text-teal-400" />,
+                    },
+                  ].map(({ key, label, desc, icon }) => {
+                    const currentVal = notifPrefs ? (notifPrefs as any)[key] : 1;
+                    const isOn = currentVal === 1;
+                    return (
+                      <div key={key} className="flex items-center justify-between gap-3 border border-slate-700 rounded-lg px-3 py-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div className="mt-0.5 shrink-0">{icon}</div>
+                          <div>
+                            <p className="text-sm text-white font-medium">{label}</p>
+                            <p className="text-xs text-slate-400">{desc}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Toggle ${label}`}
+                          disabled={updateNotifPrefsMutation.isLoading}
+                          onClick={() => {
+                            const current = notifPrefs ?? { paymentReminders: 1, docExpiryAlerts: 1, supportReplies: 1 };
+                            updateNotifPrefsMutation.mutate({
+                              token,
+                              paymentReminders: (current as any).paymentReminders ?? 1,
+                              docExpiryAlerts:  (current as any).docExpiryAlerts ?? 1,
+                              supportReplies:   (current as any).supportReplies ?? 1,
+                              [key]: isOn ? 0 : 1,
+                            });
+                          }}
+                          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 ${isOn ? "bg-teal-500" : "bg-slate-600"}`}
+                        >
+                          <span className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-lg transition-transform ${isOn ? "translate-x-4" : "translate-x-0"}`} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
 
           {/* ─── PAYMENTS TAB ─────────────────────────────────────────────── */}
@@ -1293,6 +1388,164 @@ export default function BorrowerPortal() {
                 </CardContent>
               </Card>
             )}
+
+            {/* ── Batch 28: Payment Request Section ─────────────────────── */}
+            <Card className="bg-slate-800/60 border-slate-700">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <CardTitle className="text-white text-base flex items-center gap-2">
+                    <ArrowUpCircle className="h-4 w-4 text-blue-400" /> Payment Requests
+                  </CardTitle>
+                  <Button
+                    size="sm"
+                    className="bg-blue-600 hover:bg-blue-700 text-white gap-1.5"
+                    onClick={() => setShowPaymentRequestModal(true)}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> New Request
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {(myPaymentRequests as any[]).length === 0 ? (
+                  <div className="text-center py-8 text-slate-400">
+                    <ListChecks className="h-8 w-8 mx-auto mb-2 opacity-40" />
+                    <p className="text-sm">No payment requests yet.</p>
+                    <p className="text-xs mt-1">Use the button above to request a payment plan, deferral, or payoff quote.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {(myPaymentRequests as any[]).map((req: any) => {
+                      const labelMap: Record<string, string> = {
+                        make_payment:  "Payment Submission",
+                        payment_plan:  "Payment Plan Request",
+                        defer_payment: "Payment Deferral",
+                        payoff_quote:  "Payoff Quote",
+                        other:         "Payment Inquiry",
+                      };
+                      const statusColor: Record<string, string> = {
+                        pending:    "bg-amber-500/20 text-amber-300 border-amber-500/30",
+                        in_review:  "bg-blue-500/20 text-blue-300 border-blue-500/30",
+                        approved:   "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
+                        declined:   "bg-red-500/20 text-red-300 border-red-500/30",
+                        completed:  "bg-slate-500/20 text-slate-300 border-slate-500/30",
+                      };
+                      return (
+                        <div key={req.id} className="border border-slate-700 rounded-lg p-3 space-y-1">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="text-sm font-medium text-white">{labelMap[req.requestType] ?? req.requestType}</span>
+                            <Badge className={`text-xs border ${statusColor[req.status] ?? "bg-slate-700 text-slate-300"}`}>
+                              {req.status.replace("_", " ")}
+                            </Badge>
+                          </div>
+                          {req.requestedAmount && (
+                            <p className="text-xs text-slate-400">Amount: {fmtCurrency(req.requestedAmount / 100)}</p>
+                          )}
+                          {req.preferredDate && (
+                            <p className="text-xs text-slate-400">Preferred date: {req.preferredDate}</p>
+                          )}
+                          {req.notes && (
+                            <p className="text-xs text-slate-500 italic">"{req.notes.slice(0, 120)}{req.notes.length > 120 ? "…" : ""}"</p>
+                          )}
+                          {req.lenderNote && (
+                            <p className="text-xs text-teal-300 mt-1">Lender note: {req.lenderNote}</p>
+                          )}
+                          <p className="text-xs text-slate-600">{fmtDate(new Date(req.createdAt))}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* ── Payment Request Modal ──────────────────────────────────── */}
+            <Dialog open={showPaymentRequestModal} onOpenChange={setShowPaymentRequestModal}>
+              <DialogContent className="bg-slate-800 border-slate-700 text-white max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="text-white">New Payment Request</DialogTitle>
+                  <DialogDescription className="text-slate-400">
+                    Submit a payment request or inquiry to your lender. A support ticket will be created automatically.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 pt-2">
+                  <div>
+                    <Label className="text-slate-300 text-sm mb-1.5 block">Request Type</Label>
+                    <Select value={prRequestType} onValueChange={(v: any) => setPrRequestType(v)}>
+                      <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-slate-700 border-slate-600">
+                        <SelectItem value="make_payment">Make a Payment</SelectItem>
+                        <SelectItem value="payment_plan">Request Payment Plan</SelectItem>
+                        <SelectItem value="defer_payment">Request Payment Deferral</SelectItem>
+                        <SelectItem value="payoff_quote">Request Payoff Quote</SelectItem>
+                        <SelectItem value="other">Other Payment Inquiry</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {(prRequestType === "make_payment" || prRequestType === "payment_plan") && (
+                    <div>
+                      <Label className="text-slate-300 text-sm mb-1.5 block">Amount (optional)</Label>
+                      <div className="relative">
+                        <DollarSign className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={prAmount}
+                          onChange={e => setPrAmount(e.target.value)}
+                          className="bg-slate-700 border-slate-600 text-white pl-9"
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <Label className="text-slate-300 text-sm mb-1.5 block">Preferred Date (optional)</Label>
+                    <Input
+                      type="date"
+                      value={prPreferredDate}
+                      onChange={e => setPrPreferredDate(e.target.value)}
+                      className="bg-slate-700 border-slate-600 text-white"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-slate-300 text-sm mb-1.5 block">Notes (optional)</Label>
+                    <Textarea
+                      placeholder="Describe your request or any relevant details..."
+                      value={prNotes}
+                      onChange={e => setPrNotes(e.target.value)}
+                      className="bg-slate-700 border-slate-600 text-white resize-none"
+                      rows={3}
+                    />
+                  </div>
+                </div>
+                <DialogFooter className="gap-2 pt-2">
+                  <Button variant="outline" className="border-slate-600 text-slate-300" onClick={() => setShowPaymentRequestModal(false)}>
+                    Cancel
+                  </Button>
+                  <Button
+                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                    disabled={submitPaymentRequestMutation.isLoading}
+                    onClick={() => {
+                      submitPaymentRequestMutation.mutate({
+                        token,
+                        requestType: prRequestType,
+                        requestedAmount: prAmount ? Math.round(parseFloat(prAmount) * 100) : undefined,
+                        preferredDate: prPreferredDate || undefined,
+                        notes: prNotes || undefined,
+                      });
+                    }}
+                  >
+                    {submitPaymentRequestMutation.isLoading ? (
+                      <><Loader2 className="h-4 w-4 animate-spin mr-1" /> Submitting…</>
+                    ) : (
+                      <><Send className="h-4 w-4 mr-1" /> Submit Request</>
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </TabsContent>
 
           {/* ─── DOCUMENTS TAB ────────────────────────────────────────────── */}

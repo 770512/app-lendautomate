@@ -20,6 +20,7 @@ import {
   borrowerSubmittedDocs, paymentTransactions, payoffRequests, loanModifications, modificationHistory,
   borrowerAccessLog, borrowerSupportRequests, borrowerSupportReplies, loanSchedule,
   borrowerStatements, borrowerActivityLog,
+  borrowerPaymentRequests, borrowerNotificationPrefs,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, sum, gte, lt } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
@@ -2194,9 +2195,14 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       }).from(tenantSettings).where(eq(tenantSettings.tenantId, tenantId)).limit(1);
       let emailDelivered = false;
       if (loan?.borrowerEmail) {
+        // Batch 28: Check borrower notification prefs — supportReplies
+        const [notifPrefsRow] = await db.select({ supportReplies: borrowerNotificationPrefs.supportReplies })
+          .from(borrowerNotificationPrefs).where(eq(borrowerNotificationPrefs.loanId, req.loanId)).limit(1);
+        const supportRepliesEnabled = notifPrefsRow == null || notifPrefsRow.supportReplies !== 0;
         const lenderName = brandSettings?.companyName ?? tenant?.name ?? "Your Lender";
         const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
         const portalUrl = `${input.origin}/borrower/login?loan=${encodeURIComponent(loan.loanNumber ?? "")}`;
+        if (supportRepliesEnabled) {
         const { subject, html } = buildSupportReplyEmail({
           borrowerName,
           lenderName,
@@ -2217,6 +2223,7 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
               eq(borrowerSupportReplies.sentAt, now),
             ));
         }
+        } // end supportRepliesEnabled
       }
        // Broadcast real-time notification to borrower portal (Messages/Support tab badge)
       broadcastToBorrower(req.loanId, "borrower:supportReply", {
@@ -2499,5 +2506,146 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       });
       const csv = [header, ...csvRows].join("\n");
       return { csv, count: filtered.length };
+    }),
+
+  // ── Batch 28: submitPaymentRequest ──────────────────────────────────────────
+  submitPaymentRequest: publicProcedure
+    .input(z.object({
+      token:           z.string(),
+      requestType:     z.enum(["make_payment", "payment_plan", "defer_payment", "payoff_quote", "other"]),
+      requestedAmount: z.number().int().positive().optional(),
+      preferredDate:   z.string().optional(),
+      notes:           z.string().max(2000).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = Date.now();
+      const labelMap: Record<string, string> = {
+        make_payment:  "Payment Submission",
+        payment_plan:  "Payment Plan Request",
+        defer_payment: "Payment Deferral Request",
+        payoff_quote:  "Payoff Quote Request",
+        other:         "Payment Inquiry",
+      };
+      const subject = labelMap[input.requestType] ?? "Payment Request";
+      const message = input.notes ?? `Borrower submitted a ${subject.toLowerCase()} via the portal.`;
+      // Insert payment request row
+      const insertResult = await db.insert(borrowerPaymentRequests).values({
+        tenantId:        session.tenantId,
+        loanId:          session.loanId,
+        borrowerEmail:   session.email,
+        requestType:     input.requestType,
+        requestedAmount: input.requestedAmount ?? null,
+        preferredDate:   input.preferredDate ?? null,
+        notes:           input.notes ?? null,
+        status:          "pending",
+        createdAt:       now,
+        updatedAt:       now,
+      });
+      const requestId = (insertResult as any)[0]?.insertId ?? null;
+      // Auto-create a linked support ticket so lenders see it in the inbox
+      const ticketResult = await db.insert(borrowerSupportRequests).values({
+        tenantId:      session.tenantId,
+        loanId:        session.loanId,
+        borrowerEmail: session.email,
+        requestType:   "payment",
+        subject,
+        message,
+        status:        "open",
+        priority:      "normal",
+        createdAt:     now,
+        updatedAt:     now,
+      });
+      const ticketId = (ticketResult as any)[0]?.insertId ?? null;
+      if (requestId && ticketId) {
+        await db.update(borrowerPaymentRequests)
+          .set({ linkedSupportRequestId: ticketId })
+          .where(eq(borrowerPaymentRequests.id, requestId));
+      }
+      // Notify lender
+      const loan = await db.select({ loanNumber: loans.loanNumber })
+        .from(loans).where(eq(loans.id, session.loanId)).limit(1).then(r => r[0]);
+      notifyOwner({
+        title:   `Payment Request — ${loan?.loanNumber ?? `Loan #${session.loanId}`}`,
+        content: `Borrower ${session.email} submitted a ${subject.toLowerCase()}.${input.notes ? ` Note: "${input.notes.slice(0, 120)}"` : ""}`,
+      }).catch(() => {});
+      return { success: true, requestId };
+    }),
+
+  // ── Batch 28: getMyPaymentRequests ──────────────────────────────────────────
+  getMyPaymentRequests: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return [];
+      return db.select().from(borrowerPaymentRequests)
+        .where(and(
+          eq(borrowerPaymentRequests.loanId, session.loanId),
+          eq(borrowerPaymentRequests.tenantId, session.tenantId),
+        ))
+        .orderBy(desc(borrowerPaymentRequests.createdAt))
+        .limit(50);
+    }),
+
+  // ── Batch 28: getNotificationPrefs ──────────────────────────────────────────
+  getNotificationPrefs: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) return { paymentReminders: 1, docExpiryAlerts: 1, supportReplies: 1 };
+      const [row] = await db.select().from(borrowerNotificationPrefs)
+        .where(and(
+          eq(borrowerNotificationPrefs.loanId, session.loanId),
+          eq(borrowerNotificationPrefs.borrowerEmail, session.email),
+        ))
+        .limit(1);
+      return row ?? { paymentReminders: 1, docExpiryAlerts: 1, supportReplies: 1 };
+    }),
+
+  // ── Batch 28: updateNotificationPrefs ───────────────────────────────────────
+  updateNotificationPrefs: publicProcedure
+    .input(z.object({
+      token:            z.string(),
+      paymentReminders: z.number().int().min(0).max(1),
+      docExpiryAlerts:  z.number().int().min(0).max(1),
+      supportReplies:   z.number().int().min(0).max(1),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await requireBorrowerSession(input.token);
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const now = Date.now();
+      const [existing] = await db.select({ id: borrowerNotificationPrefs.id })
+        .from(borrowerNotificationPrefs)
+        .where(and(
+          eq(borrowerNotificationPrefs.loanId, session.loanId),
+          eq(borrowerNotificationPrefs.borrowerEmail, session.email),
+        ))
+        .limit(1);
+      if (existing) {
+        await db.update(borrowerNotificationPrefs)
+          .set({
+            paymentReminders: input.paymentReminders,
+            docExpiryAlerts:  input.docExpiryAlerts,
+            supportReplies:   input.supportReplies,
+            updatedAt:        now,
+          })
+          .where(eq(borrowerNotificationPrefs.id, existing.id));
+      } else {
+        await db.insert(borrowerNotificationPrefs).values({
+          tenantId:         session.tenantId,
+          loanId:           session.loanId,
+          borrowerEmail:    session.email,
+          paymentReminders: input.paymentReminders,
+          docExpiryAlerts:  input.docExpiryAlerts,
+          supportReplies:   input.supportReplies,
+          updatedAt:        now,
+        });
+      }
+      return { success: true };
     }),
 });

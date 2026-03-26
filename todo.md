@@ -4582,3 +4582,22 @@
 - [ ] B27-1: Persist Support Inbox status tab + type filter chip in localStorage
 - [ ] B27-2: Activity feed empty-state illustration with CTA
 - [ ] B27-3: Apply BorrowerPortalBranding (logo + company name) to 7-day expiry digest email
+
+## Batch 28 — Payment Request Flow, Portal Analytics, Notification Prefs
+- [ ] B28-1: Schema — borrower_payment_requests table
+- [ ] B28-2: Schema — borrower_notification_prefs table
+- [ ] B28-3: DB migration for both tables
+- [ ] B28-4: Server — borrower.submitPaymentRequest procedure
+- [ ] B28-5: Server — borrower.getMyPaymentRequests procedure
+- [ ] B28-6: Server — borrower.getNotificationPrefs procedure
+- [ ] B28-7: Server — borrower.updateNotificationPrefs procedure
+- [ ] B28-8: Server — admin borrowerPortalAnalytics procedures (loginFrequency, ticketTrends, docSubmissionRates, activityHeatmap)
+- [ ] B28-9: Frontend — BorrowerPortal Payments tab: payment request / plan change modal form
+- [ ] B28-10: Frontend — BorrowerPortal Payments tab: My Requests list
+- [ ] B28-11: Frontend — BorrowerPortal Overview tab: Notification Preferences card
+- [ ] B28-12: Frontend — Admin sidebar entry + route for Borrower Portal Analytics page
+- [ ] B28-13: Frontend — BorrowerPortalAnalytics page (login frequency, ticket trends, doc submission, activity heatmap)
+- [ ] B28-14: Wire — payment reminder emails respect borrower_notification_prefs.paymentReminders
+- [ ] B28-15: Wire — doc expiry alert emails respect borrower_notification_prefs.docExpiryAlerts
+- [ ] B28-16: Wire — support reply emails respect borrower_notification_prefs.supportReplies
+- [ ] B28-17: Tests — Batch 28 test file (27 tests)

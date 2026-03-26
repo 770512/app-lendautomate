@@ -5878,3 +5878,45 @@ export const borrowerActivityLog = mysqlTable("borrower_activity_log", {
 ]);
 export type BorrowerActivityLog = typeof borrowerActivityLog.$inferSelect;
 export type InsertBorrowerActivityLog = typeof borrowerActivityLog.$inferInsert;
+
+// ─── Batch 28: Borrower Payment Requests ─────────────────────────────────────
+export const borrowerPaymentRequests = mysqlTable("borrower_payment_requests", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  loanId: int("loanId").notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }).notNull(),
+  requestType: varchar("requestType", { length: 64 }).notNull(), // "make_payment" | "payment_plan" | "defer_payment" | "payoff_quote" | "other"
+  requestedAmount: int("requestedAmount"), // in cents, optional
+  preferredDate: varchar("preferredDate", { length: 32 }), // ISO date string, optional
+  notes: text("notes"),
+  status: varchar("status", { length: 32 }).notNull().default("pending"), // "pending" | "in_review" | "approved" | "declined" | "completed"
+  lenderNote: text("lenderNote"),
+  linkedSupportRequestId: int("linkedSupportRequestId"),
+  createdAt: bigint("createdAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+  updatedAt: bigint("updatedAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+  resolvedAt: bigint("resolvedAt", { mode: "number" }),
+}, (t) => [
+  index("idx_bpr_loanId").on(t.loanId),
+  index("idx_bpr_tenantId").on(t.tenantId),
+  index("idx_bpr_status").on(t.status),
+]);
+export type BorrowerPaymentRequest = typeof borrowerPaymentRequests.$inferSelect;
+export type InsertBorrowerPaymentRequest = typeof borrowerPaymentRequests.$inferInsert;
+
+// ─── Batch 28: Borrower Notification Preferences ─────────────────────────────
+export const borrowerNotificationPrefs = mysqlTable("borrower_notification_prefs", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  loanId: int("loanId").notNull(),
+  borrowerEmail: varchar("borrowerEmail", { length: 320 }).notNull(),
+  paymentReminders: tinyint("paymentReminders").notNull().default(1),
+  docExpiryAlerts: tinyint("docExpiryAlerts").notNull().default(1),
+  supportReplies: tinyint("supportReplies").notNull().default(1),
+  updatedAt: bigint("updatedAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+}, (t) => [
+  index("idx_bnp_loanId").on(t.loanId),
+  index("idx_bnp_tenantId").on(t.tenantId),
+  uniqueIndex("idx_bnp_unique").on(t.loanId, t.borrowerEmail),
+]);
+export type BorrowerNotificationPref = typeof borrowerNotificationPrefs.$inferSelect;
+export type InsertBorrowerNotificationPref = typeof borrowerNotificationPrefs.$inferInsert;

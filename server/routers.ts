@@ -63,6 +63,7 @@ import { notificationSnoozeRouter } from "./routers/notificationSnooze";
 import { emailDigestRouter as newEmailDigestRouter } from "./routers/emailDigestRouter";
 import { notificationHistoryRouter } from "./routers/notificationHistory";
 import { adminMetricsRouter } from "./routers/adminMetrics";
+import { borrowerPortalAnalyticsRouter } from "./routers/borrowerPortalAnalytics";
 import { helpAnalyticsRouter } from "./routers/helpAnalytics";
 import { copilotRouter } from "./routers/copilot";
 import { aiRouter } from "./routers/ai";
@@ -1453,6 +1454,7 @@ export const appRouter = router({
   emailDigest: newEmailDigestRouter,
   notificationHistory: notificationHistoryRouter,
   adminMetrics: adminMetricsRouter,
+  borrowerPortalAnalytics: borrowerPortalAnalyticsRouter,
   helpAnalytics: helpAnalyticsRouter,
   nsf: nsfRouter,
   investorReplacements: investorReplacementsRouter,
