@@ -4634,3 +4634,13 @@
 - [ ] Frontend: Re-engagement History sub-table on BorrowerPortalAnalytics
 - [ ] Frontend: Portal Activity tab with GitHub-style heatmap in LoanDetail
 - [ ] Batch 30 tests
+
+## Batch 31
+
+- [ ] Server: bulkReEngageBorrowers procedure (loop sendReEngagementEmail per dark borrower)
+- [ ] Server: SLA threshold tenant setting (paymentRequestSlaDays, default 3)
+- [ ] Server: getPaymentRequestsWithSLA procedure (adds daysOpen + isOverdue fields)
+- [ ] Frontend: Bulk re-engage button + confirmation dialog on Portal Analytics dark borrowers table
+- [ ] Frontend: Payment Requests tab SLA timer (days open counter + overdue badge + threshold setting)
+- [ ] Frontend: Borrower portal session timeout countdown modal (2-min warning, extend session)
+- [ ] Tests: Batch 31 (27+ tests)

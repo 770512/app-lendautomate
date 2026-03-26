@@ -413,6 +413,8 @@ export const tenantSettings = mysqlTable("tenant_settings", {
   slaEscalateHours: int("slaEscalateHours").default(72).notNull(),
   // Support ticket auto-close (days after resolved)
   supportAutoCloseDays: int("supportAutoCloseDays").default(7).notNull(),
+  // Batch 31: Payment request SLA threshold (business days before overdue badge)
+  paymentRequestSlaDays: int("paymentRequestSlaDays").default(3).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

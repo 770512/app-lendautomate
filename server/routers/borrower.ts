@@ -378,6 +378,21 @@ export const borrowerRouter = router({
       return loan;
     }),
 
+  // ── Batch 31: Session expiry endpoint ───────────────────────────────────────
+  getSessionExpiry: publicProcedure
+    .input(z.object({ token: z.string() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { borrowerSessions: bSessions } = await import("../../drizzle/schema");
+      const [row] = await db
+        .select({ expiresAt: bSessions.expiresAt })
+        .from(bSessions)
+        .where(eq(bSessions.token, input.token))
+        .limit(1);
+      if (!row) throw new TRPCError({ code: "UNAUTHORIZED" });
+      return { expiresAtMs: new Date(row.expiresAt).getTime() };
+    }),
   getSchedule: publicProcedure
     .input(z.object({ token: z.string() }))
     .query(async ({ input }) => {
@@ -2835,6 +2850,122 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         emailDelivered: 1,
       });
       return { success: true };
+    }),
+
+  // ─── Batch 31: Bulk re-engage all dark borrowers ────────────────────────────
+  bulkReEngageBorrowers: protectedProcedure
+    .input(z.object({
+      tenantId:   z.number().int().positive(),
+      borrowers:  z.array(z.object({
+        loanId:        z.number().int().positive(),
+        borrowerEmail: z.string().email(),
+        borrowerName:  z.string().optional(),
+        portalUrl:     z.string().url().optional(),
+      })).min(1).max(200),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.tenantId !== input.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const [branding] = await db
+        .select({
+          companyName:  sql<string>`COALESCE(ts.companyName, t.name)`.as("companyName"),
+          logoUrl:      sql<string>`COALESCE(ts.logoUrl, t.logoUrl)`.as("logoUrl"),
+          primaryColor: sql<string>`COALESCE(ts.primaryColor, t.primaryColor)`.as("primaryColor"),
+        })
+        .from(tenants)
+        .leftJoin(tenantSettings, eq(tenantSettings.tenantId, tenants.id))
+        .where(eq(tenants.id, input.tenantId))
+        .limit(1);
+      const portalBase = process.env.VITE_OAUTH_PORTAL_URL ?? "https://portal.lendautomate.com";
+      const companyName  = branding?.companyName  ?? "Your Lender";
+      const logoUrl      = branding?.logoUrl      ?? "";
+      const primaryColor = branding?.primaryColor ?? "#1e3a5f";
+      const year = new Date().getFullYear();
+      let sent = 0, failed = 0;
+      for (const b of input.borrowers) {
+        try {
+          const borrowerName = b.borrowerName ?? "Borrower";
+          const portalUrl    = b.portalUrl ?? portalBase;
+          const logoHtml = logoUrl
+            ? `<img src="${logoUrl}" alt="${companyName}" height="40" style="max-height:40px;display:block;margin:0 auto 8px;"/>`
+            : "";
+          const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/></head><body style="font-family:Arial,sans-serif;background:#f5f5f5;margin:0;padding:0;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:32px 0;">
+  <tr><td align="center">
+    <table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+      <tr><td style="background:${primaryColor};padding:24px 32px;text-align:center;">${logoHtml}
+        <span style="color:#ffffff;font-size:20px;font-weight:700;">${companyName}</span>
+      </td></tr>
+      <tr><td style="padding:32px;">
+        <h2 style="color:#1a1a1a;margin:0 0 16px;">We miss you, ${borrowerName}!</h2>
+        <p style="color:#444;line-height:1.6;margin:0 0 16px;">It looks like you haven't logged into your borrower portal recently. Your portal gives you instant access to your loan details, payment schedule, documents, and more.</p>
+        <p style="color:#444;line-height:1.6;margin:0 0 24px;">Click below to log back in and stay on top of your loan.</p>
+        <div style="text-align:center;margin:0 0 24px;">
+          <a href="${portalUrl}" style="background:${primaryColor};color:#ffffff;text-decoration:none;padding:14px 32px;border-radius:6px;font-size:16px;font-weight:600;display:inline-block;">Access Your Portal</a>
+        </div>
+        <p style="color:#888;font-size:13px;margin:0;">If you have any questions, please contact us directly and we'll be happy to help.</p>
+      </td></tr>
+      <tr><td style="background:#f9f9f9;padding:16px 32px;text-align:center;border-top:1px solid #eee;">
+        <p style="color:#aaa;font-size:12px;margin:0;">&copy; ${year} ${companyName}. This email was sent by your lender via LendAutomate.</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body></html>`;
+          await sendEmail({
+            to:      b.borrowerEmail,
+            subject: `${companyName}: We'd love to hear from you — log back into your portal`,
+            html,
+          });
+          await db.insert(borrowerReengagementLog).values({
+            tenantId:       input.tenantId,
+            loanId:         b.loanId,
+            borrowerEmail:  b.borrowerEmail,
+            sentByUserId:   ctx.user.id,
+            sentAt:         Date.now(),
+            emailDelivered: 1,
+          });
+          sent++;
+        } catch (_) { failed++; }
+      }
+      return { sent, failed };
+    }),
+
+  // ─── Batch 31: Get payment requests with SLA daysOpen + isOverdue ────────────
+  getPaymentRequestsWithSLA: protectedProcedure
+    .input(z.object({
+      loanId:   z.number().int().positive(),
+      tenantId: z.number().int().positive(),
+    }))
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.tenantId !== input.tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) return [];
+      // Fetch SLA threshold from tenant settings
+      const [settings] = await db
+        .select({ paymentRequestSlaDays: tenantSettings.paymentRequestSlaDays })
+        .from(tenantSettings)
+        .where(eq(tenantSettings.tenantId, input.tenantId))
+        .limit(1);
+      const slaDays = settings?.paymentRequestSlaDays ?? 3;
+      const rows = await db
+        .select()
+        .from(borrowerPaymentRequests)
+        .where(and(
+          eq(borrowerPaymentRequests.loanId, input.loanId),
+          eq(borrowerPaymentRequests.tenantId, input.tenantId),
+        ))
+        .orderBy(sql`${borrowerPaymentRequests.createdAt} DESC`)
+        .limit(50);
+      const now = Date.now();
+      return rows.map(r => {
+        const daysOpen = Math.floor((now - Number(r.createdAt)) / 86_400_000);
+        const isOverdue = r.status === "pending" || r.status === "in_review"
+          ? daysOpen >= slaDays
+          : false;
+        return { ...r, daysOpen, isOverdue, slaDays };
+      });
     }),
 
 });

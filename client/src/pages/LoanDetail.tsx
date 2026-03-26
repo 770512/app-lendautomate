@@ -580,6 +580,12 @@ export default function LoanDetail() {
     { tenantId: loan?.tenantId ?? 0, loanId: loanId },
     { enabled: loanId > 0 }
   );
+  // Batch 31: SLA-enriched payment requests (adds daysOpen + isOverdue + slaDays)
+  const { data: paymentRequestsWithSLA = [] } = trpc.borrower.getPaymentRequestsWithSLA.useQuery(
+    { tenantId: loan?.tenantId ?? 0, loanId: loanId },
+    { enabled: loanId > 0 }
+  );
+  const slaMap = new Map((paymentRequestsWithSLA as any[]).map((r: any) => [r.id, r]));
   const reviewPaymentRequestMutation = trpc.borrower.reviewPaymentRequest.useMutation({
     onSuccess: () => {
       toast.success("Payment request updated");
@@ -1869,12 +1875,24 @@ export default function LoanDetail() {
         {/* Batch 29: Payment Requests tab */}
         <TabsContent value="payment-requests">
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <h3 className="text-lg font-semibold flex items-center gap-2">
                 <CreditCard className="h-5 w-5 text-blue-600" />
                 Borrower Payment Requests
               </h3>
-              <Badge variant="outline">{(paymentRequestsData?.items ?? []).length} total</Badge>
+              <div className="flex items-center gap-2">
+                {(paymentRequestsWithSLA as any[]).some((r: any) => r.isOverdue) && (
+                  <Badge variant="destructive" className="text-xs">
+                    {(paymentRequestsWithSLA as any[]).filter((r: any) => r.isOverdue).length} Overdue
+                  </Badge>
+                )}
+                {(paymentRequestsWithSLA as any[]).length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    SLA: {(paymentRequestsWithSLA as any[])[0]?.slaDays ?? 3} business days
+                  </span>
+                )}
+                <Badge variant="outline">{(paymentRequestsData?.items ?? []).length} total</Badge>
+              </div>
             </div>
             {(paymentRequestsData?.items ?? []).length === 0 ? (
               <div className="text-center py-12 text-muted-foreground">
@@ -1890,6 +1908,7 @@ export default function LoanDetail() {
                       <TableHead>Type</TableHead>
                       <TableHead>Amount</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead>Days Open</TableHead>
                       <TableHead>Submitted</TableHead>
                       <TableHead>Lender Note</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -1913,6 +1932,24 @@ export default function LoanDetail() {
                           } className="capitalize text-xs">
                             {req.status?.replace(/_/g, " ")}
                           </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {(() => {
+                            const sla = slaMap.get(req.id) as any;
+                            if (!sla) return <span className="text-muted-foreground">—</span>;
+                            return (
+                              <div className="flex items-center gap-1.5">
+                                <span className={sla.isOverdue ? "text-red-600 font-semibold" : "text-muted-foreground"}>
+                                  {sla.daysOpen}d
+                                </span>
+                                {sla.isOverdue && (
+                                  <Badge variant="destructive" className="text-xs px-1.5 py-0">
+                                    Overdue
+                                  </Badge>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </TableCell>
                         <TableCell className="text-sm text-muted-foreground">
                           {req.createdAt ? new Date(req.createdAt).toLocaleDateString() : "—"}

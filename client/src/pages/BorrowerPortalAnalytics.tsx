@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,7 @@ function StatCard({
 
 export default function BorrowerPortalAnalytics() {
   const [range, setRange] = useState<"7d" | "30d" | "90d">("30d");
+  const { user } = useAuth();
 
   const { data: summary, isLoading: summaryLoading, refetch: refetchSummary } =
     trpc.borrowerPortalAnalytics.getSummary.useQuery({ range });
@@ -81,6 +83,30 @@ export default function BorrowerPortalAnalytics() {
     },
   });
 
+  const [showBulkConfirm, setShowBulkConfirm] = useState(false);
+  const [bulkSending, setBulkSending] = useState(false);
+  const bulkReEngageMutation = trpc.borrower.bulkReEngageBorrowers.useMutation({
+    onSuccess: (result: any) => {
+      setBulkSending(false);
+      setShowBulkConfirm(false);
+      alert(`Bulk re-engagement complete: ${result.sent} sent, ${result.failed} failed.`);
+    },
+    onError: (err: any) => {
+      setBulkSending(false);
+      alert(err?.message ?? "Bulk re-engagement failed.");
+    },
+  });
+  const handleBulkReEngage = () => {
+    if (!user?.tenantId) return;
+    const borrowers = (darkBorrowers as any[]).map((b: any) => ({
+      loanId:        b.loanId,
+      borrowerEmail: b.borrowerEmail,
+      borrowerName:  b.borrowerName ?? undefined,
+    }));
+    if (borrowers.length === 0) return;
+    setBulkSending(true);
+    bulkReEngageMutation.mutate({ tenantId: user.tenantId, borrowers });
+  };
   const handleExport = () => {
     const rows = [
       ["Metric", "Value"],
@@ -307,6 +333,41 @@ export default function BorrowerPortalAnalytics() {
             </CardTitle>
             <p className="text-slate-400 text-xs">Borrowers with portal access who have not logged in during the selected period</p>
           </div>
+          {(darkBorrowers as any[]).length > 0 && (
+            <div className="flex items-center gap-2">
+              {!showBulkConfirm ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-red-500/40 text-red-300 hover:bg-red-500/10 text-xs"
+                  onClick={() => setShowBulkConfirm(true)}
+                >
+                  <Send className="h-3 w-3 mr-1" />Re-engage All ({(darkBorrowers as any[]).length})
+                </Button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 text-xs">Send to all {(darkBorrowers as any[]).length} dark borrowers?</span>
+                  <Button
+                    size="sm"
+                    className="bg-red-600 hover:bg-red-700 text-white text-xs"
+                    onClick={handleBulkReEngage}
+                    disabled={bulkSending}
+                  >
+                    {bulkSending ? "Sending…" : "Confirm"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-xs"
+                    onClick={() => setShowBulkConfirm(false)}
+                    disabled={bulkSending}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {darkLoading ? (

@@ -358,6 +358,10 @@ export default function BorrowerPortal() {
   const helpTemplate = useHelpTemplate("borrowers");
   const [, navigate] = useLocation();
   const token = sessionStorage.getItem("borrower_token") ?? localStorage.getItem("borrower_token") ?? "";
+  // ── Batch 31: Session timeout countdown ─────────────────────────────────────
+  const [sessionTimeoutCountdown, setSessionTimeoutCountdown] = useState<number | null>(null);
+  const [showSessionModal, setShowSessionModal] = useState(false);
+  const sessionTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [activeTab, setActiveTab] = useState("overview");
   // Support reply notification badge (incremented by WS event, cleared when user opens Support tab)
   const [unreadSupportReplies, setUnreadSupportReplies] = useState(0);
@@ -460,6 +464,31 @@ export default function BorrowerPortal() {
   const [prNotes, setPrNotes] = React.useState("");
 
   // ── Mutations ─────────────────────────────────────────────────────────────
+  const { data: sessionExpiryData } = trpc.borrower.getSessionExpiry.useQuery(
+    { token },
+    { enabled: !!token, refetchInterval: 30_000 }
+  );
+  // Session timeout countdown effect
+  useEffect(() => {
+    if (!sessionExpiryData?.expiresAtMs) return;
+    const WARNING_MS = 2 * 60 * 1000; // 2 minutes warning
+    if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+    sessionTimerRef.current = setInterval(() => {
+      const remaining = sessionExpiryData.expiresAtMs - Date.now();
+      if (remaining <= 0) {
+        clearInterval(sessionTimerRef.current!);
+        sessionStorage.removeItem("borrower_token");
+        navigate("/borrower/login");
+      } else if (remaining <= WARNING_MS) {
+        setSessionTimeoutCountdown(Math.ceil(remaining / 1000));
+        setShowSessionModal(true);
+      } else {
+        setShowSessionModal(false);
+        setSessionTimeoutCountdown(null);
+      }
+    }, 1000);
+    return () => { if (sessionTimerRef.current) clearInterval(sessionTimerRef.current); };
+  }, [sessionExpiryData?.expiresAtMs]);
   const logoutMutation = trpc.borrower.logout.useMutation({
     onSuccess: () => { sessionStorage.removeItem("borrower_token"); navigate("/borrower/login"); },
   });
@@ -1878,6 +1907,49 @@ export default function BorrowerPortal() {
         </div>
       </div>
     </div>
+      {/* ── Batch 31: Session Timeout Warning Modal ───────────────────────────── */}
+      {showSessionModal && sessionTimeoutCountdown !== null && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm">
+          <div className="bg-slate-800 border border-amber-500/40 rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 rounded-full bg-amber-500/20">
+                <Clock className="h-6 w-6 text-amber-400" />
+              </div>
+              <div>
+                <h3 className="text-white font-semibold text-base">Session Expiring Soon</h3>
+                <p className="text-slate-400 text-sm">Your session will expire in</p>
+              </div>
+            </div>
+            <div className="text-center my-4">
+              <span className="text-5xl font-bold text-amber-400 tabular-nums">
+                {Math.floor(sessionTimeoutCountdown / 60)}:{String(sessionTimeoutCountdown % 60).padStart(2, "0")}
+              </span>
+            </div>
+            <p className="text-slate-400 text-sm text-center mb-5">
+              Any unsaved form progress will be lost. You can extend your session by staying active.
+            </p>
+            <div className="flex gap-3">
+              <Button
+                className="flex-1 bg-teal-600 hover:bg-teal-700 text-white"
+                onClick={() => {
+                  // Dismiss — the session is still valid, user is aware
+                  setShowSessionModal(false);
+                }}
+              >
+                Stay Logged In
+              </Button>
+              <Button
+                variant="outline"
+                className="flex-1 border-slate-600 text-slate-300 hover:bg-slate-700"
+                onClick={() => logoutMutation.mutate({ token })}
+              >
+                <LogOut className="h-4 w-4 mr-1.5" />
+                Log Out
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
