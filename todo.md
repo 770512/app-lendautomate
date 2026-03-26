@@ -4534,3 +4534,9 @@
 - [x] BP-10: Read borrowerPortalBranding in downloadStatement procedure — inject companyName + logoUrl into PDF header
 - [x] BP-10: PDF header: company name text + logo image (fetched from URL) rendered at top of first page
 - [x] BP-11: Add "Replay Tour" link in BorrowerPortal footer that clears localStorage key and re-shows OnboardingTour
+
+## Batch 21 — Reply Notifications, PDF Logo Fallback, SLA Timer
+- [x] BP-12: Broadcast WebSocket event to borrower when lender reply is saved (replyToSupportRequest)
+- [x] BP-12: BorrowerPortal Messages tab shows unread-reply badge (red dot + count) using borrower WS events
+- [x] BP-13: downloadStatement falls back to tenant.logoUrl when borrowerPortalLogoUrl is not set
+- [x] BP-14: SLA age indicator in BorrowerSupportInbox table — green <24h, amber 1-3 days, red >3 days

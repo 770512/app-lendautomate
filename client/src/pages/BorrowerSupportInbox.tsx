@@ -57,6 +57,30 @@ function fmtDate(ts: number | null | undefined) {
   return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** SLA age indicator: green < 24 h, amber 1-3 days, red > 3 days */
+function SlaChip({ createdAt, status }: { createdAt: number; status: string }) {
+  // Only show for open/in-progress tickets
+  if (status === "resolved" || status === "closed") return null;
+  const ageMs = Date.now() - createdAt;
+  const ageH = ageMs / (1000 * 60 * 60);
+  let label: string;
+  let cls: string;
+  if (ageH < 24) {
+    const h = Math.floor(ageH);
+    label = h < 1 ? "< 1 h" : `${h}h`;
+    cls = "bg-emerald-100 text-emerald-800 border-emerald-200";
+  } else if (ageH < 72) {
+    const d = Math.floor(ageH / 24);
+    label = `${d}d`;
+    cls = "bg-amber-100 text-amber-800 border-amber-200";
+  } else {
+    const d = Math.floor(ageH / 24);
+    label = `${d}d`;
+    cls = "bg-red-100 text-red-800 border-red-200";
+  }
+  return <span className={`inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${cls}`}>{label}</span>;
+}
+
 interface SupportRequest {
   id: number;
   loanId: number;
@@ -249,7 +273,10 @@ export default function BorrowerSupportInbox() {
                       {STATUS_LABELS[req.status] ?? req.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{fmtDate(req.createdAt)}</TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
+                    <div>{fmtDate(req.createdAt)}</div>
+                    <div className="mt-0.5"><SlaChip createdAt={req.createdAt} status={req.status} /></div>
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex gap-1.5 justify-end">
                       <Button

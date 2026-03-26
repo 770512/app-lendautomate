@@ -1716,7 +1716,7 @@ export const borrowerRouter = router({
         ))
         .orderBy(asc(paymentTransactions.paymentDate));
       // Get tenant branding (portal-specific)
-      const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, session.tenantId)).limit(1);
+      const [tenant] = await db.select({ name: tenants.name, logoUrl: tenants.logoUrl }).from(tenants).where(eq(tenants.id, session.tenantId)).limit(1);
       const [brandSettings] = await db.select({
         companyName: tenantSettings.borrowerPortalCompanyName,
         logoUrl: tenantSettings.borrowerPortalLogoUrl,
@@ -1731,7 +1731,8 @@ export const borrowerRouter = router({
       };
       const borrowerName = `${loan.borrowerFirstName ?? ""} ${loan.borrowerLastName ?? ""}`.trim() || "Borrower";
       const lenderName = brandSettings?.companyName ?? tenant?.name ?? "Lender";
-      const lenderLogoUrl = brandSettings?.logoUrl ?? null;
+      // Logo fallback: portal branding logo → tenant main logoUrl → null
+      const lenderLogoUrl = brandSettings?.logoUrl ?? tenant?.logoUrl ?? null;
       const statementDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
       // Build HTML for the statement
       const scheduleRows = schedule.slice(0, 60).map((row: any) => {
@@ -2172,9 +2173,14 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
             ));
         }
       }
+       // Broadcast real-time notification to borrower portal (Messages/Support tab badge)
+      broadcastToBorrower(req.loanId, "borrower:supportReply", {
+        requestId: input.requestId,
+        subject: req.subject,
+        authorName: ctx.user.name ?? "Lender",
+      });
       return { success: true, emailDelivered };
     }),
-
   getSupportReplies: protectedProcedure
     .input(z.object({ requestId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {

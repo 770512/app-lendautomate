@@ -359,6 +359,8 @@ export default function BorrowerPortal() {
   const [, navigate] = useLocation();
   const token = sessionStorage.getItem("borrower_token") ?? localStorage.getItem("borrower_token") ?? "";
   const [activeTab, setActiveTab] = useState("overview");
+  // Support reply notification badge (incremented by WS event, cleared when user opens Support tab)
+  const [unreadSupportReplies, setUnreadSupportReplies] = useState(0);
 
   // Messages state
   const [msgBody, setMsgBody] = useState("");
@@ -503,6 +505,11 @@ export default function BorrowerPortal() {
     socket.on("borrower:payoffStatusChanged", (data: { status: string; payoffAmount?: string }) => {
       toast.info(`Payoff request status updated to: ${data.status}${data.payoffAmount ? `. Amount: $${parseFloat(data.payoffAmount).toLocaleString()}` : ""}`);
       utils.borrower.getMyPayoffRequests.invalidate();
+    });
+    // Real-time support reply from lender
+    socket.on("borrower:supportReply", (data: { subject: string; authorName: string }) => {
+      toast.info(`New reply from your lender on: "${data.subject}"`);
+      setUnreadSupportReplies(prev => prev + 1);
     });
     return () => { socket.disconnect(); socketRef.current = null; };
   }, [loan?.id]);
@@ -760,8 +767,9 @@ export default function BorrowerPortal() {
               <FileEdit className="h-3.5 w-3.5" /> Modifications
               {pendingMods > 0 && <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5 leading-none">{pendingMods}</span>}
             </TabsTrigger>
-            <TabsTrigger value="support" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5">
+            <TabsTrigger value="support" className="data-[state=active]:bg-slate-700 text-slate-300 gap-1.5" onClick={() => setUnreadSupportReplies(0)}>
               <HelpCircle className="h-3.5 w-3.5" /> Support
+              {unreadSupportReplies > 0 && <span className="ml-1 bg-red-500 text-white text-xs rounded-full px-1.5">{unreadSupportReplies}</span>}
             </TabsTrigger>
           </TabsList>
 

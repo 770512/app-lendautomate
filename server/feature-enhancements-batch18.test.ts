@@ -26,7 +26,7 @@ describe("BP-1: downloadStatement procedure", () => {
   it("procedure returns pdfBase64 and loanNumber fields", () => {
     const router = readFile("server/routers/borrower.ts");
     const idx = router.indexOf("downloadStatement");
-    const slice = router.slice(idx, idx + 14000);
+    const slice = router.slice(idx, idx + 15000);
     expect(slice).toContain("pdfBase64");
     expect(slice).toContain("loanNumber");
   });
