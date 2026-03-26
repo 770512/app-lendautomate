@@ -5962,3 +5962,54 @@ export const scheduledReengagementCampaigns = mysqlTable("scheduled_reengagement
 ]);
 export type ScheduledReengagementCampaign = typeof scheduledReengagementCampaigns.$inferSelect;
 export type InsertScheduledReengagementCampaign = typeof scheduledReengagementCampaigns.$inferInsert;
+
+// ─────────────────────────────────────────────
+// AI Deal Screenings (CRE Underwriting Copilot)
+// ─────────────────────────────────────────────
+export const dealScreenings = mysqlTable("deal_screenings", {
+  id: int("id").autoincrement().primaryKey(),
+  dealId: int("dealId").notNull().references(() => deals.id),
+  tenantId: int("tenantId").notNull().references(() => tenants.id),
+  status: mysqlEnum("status", ["pending", "processing", "completed", "failed"]).default("pending").notNull(),
+  extractedData: json("extractedData").$type<{
+    noi?: number;
+    capRate?: number;
+    dscr?: number;
+    occupancyRate?: number;
+    grossRentalIncome?: number;
+    operatingExpenses?: number;
+    propertyValue?: number;
+    loanAmount?: number;
+    ltv?: number;
+    debtService?: number;
+    rentRollSummary?: string;
+    borrowerTrackRecord?: string;
+    propertyType?: string;
+    propertyAddress?: string;
+    numberOfUnits?: number;
+    marketCapRate?: number;
+    vacancyRate?: number;
+    expenseRatio?: number;
+  }>(),
+  aiMemo: text("aiMemo"),
+  riskFlags: json("riskFlags").$type<Array<{
+    severity: "critical" | "high" | "medium" | "low";
+    category: string;
+    description: string;
+    recommendation?: string;
+  }>>(),
+  documentsAnalysed: int("documentsAnalysed").default(0),
+  modelUsed: varchar("modelUsed", { length: 100 }),
+  processingTimeMs: int("processingTimeMs"),
+  errorMessage: text("errorMessage"),
+  triggeredBy: int("triggeredBy").references(() => users.id),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (t) => [
+  index("idx_ds_dealId").on(t.dealId),
+  index("idx_ds_tenantId").on(t.tenantId),
+  index("idx_ds_status").on(t.status),
+  index("idx_ds_createdAt").on(t.createdAt),
+]);
+export type DealScreening = typeof dealScreenings.$inferSelect;
+export type InsertDealScreening = typeof dealScreenings.$inferInsert;

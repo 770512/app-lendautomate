@@ -4666,3 +4666,18 @@
 - [ ] Frontend: Borrower portal notification badge in header
 - [ ] Frontend: Drag-and-drop document upload zone with progress + toasts
 - [ ] Batch 34 tests
+
+## AI-Powered Deal Screening (CRE Underwriting Copilot) — Batch 37
+
+- [x] Add dealScreenings table to drizzle/schema.ts
+- [ ] Generate migration and apply to DB
+- [ ] Build screenDeal tRPC procedure (LLM extraction + memo generation)
+- [ ] Build getScreening tRPC procedure
+- [ ] Build getRiskDashboard tRPC procedure
+- [ ] Add Deal Screening tab to DealDetail.tsx
+- [ ] Add AI credit memo via Streamdown in Deal Screening tab
+- [ ] Add risk flags list with severity badges
+- [ ] Add Re-screen button
+- [ ] Add RiskDashboard.tsx page
+- [ ] Register /risk-dashboard route and sidebar nav entry
+- [ ] Write Batch 37 tests

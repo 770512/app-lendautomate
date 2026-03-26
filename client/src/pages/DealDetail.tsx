@@ -21,7 +21,9 @@ import {
   Clock, MessageSquare, Loader2, Plus, Check,
   AlertCircle, AlertTriangle, Edit2, Save, Zap, ExternalLink, Upload, Link2,
   ShieldCheck, ShieldAlert, RefreshCw, ShieldOff, FolderOpen, Download, Eye,
-  Trash2, Pencil, Mail, History, RotateCcw, BellOff, Sparkles } from "lucide-react"
+  Trash2, Pencil, Mail, History, RotateCcw, BellOff, Sparkles, Brain, TrendingUp,
+  MapPin, Percent, BarChart3, Activity } from "lucide-react"
+import { Streamdown } from "streamdown";
 import { useHelpTemplate } from '@/hooks/useHelpTemplate';
 import { HelpSection } from '@/components/HelpSection';;
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -40,6 +42,7 @@ import { FloatingCopilot } from "@/components/FloatingCopilot";
 import { DealCopilot } from "@/components/DealCopilot";
 import { DealStructuringPanel } from "@/components/DealStructuringPanel";
 import { AuditTrailViewer } from "@/components/AuditTrailViewer";
+import { DealScreeningTab } from "@/components/DealScreeningTab";
 
 const STAGE_TRANSITIONS: Record<string, string[]> = {
   application:          ["processing", "withdrawn", "declined"],
@@ -614,8 +617,11 @@ export default function DealDetail() {
               <span className="ml-1 bg-amber-500 text-white text-xs rounded-full px-1.5 py-0.5">{overridesData.length}</span>
             )}
           </TabsTrigger>
+          <TabsTrigger value="screening" className="flex items-center gap-1">
+            <Brain className="w-3.5 h-3.5 text-violet-500" />
+            AI Screening
+          </TabsTrigger>
         </TabsList>
-
         {/* Overview Tab */}
         <TabsContent value="overview">
           <div className="grid grid-cols-3 gap-6">
@@ -1616,9 +1622,12 @@ export default function DealDetail() {
               )}
             </div>
           </div>
+         </TabsContent>
+        {/* AI Deal Screening Tab */}
+        <TabsContent value="screening" className="mt-4">
+          <DealScreeningTab dealId={dealId} />
         </TabsContent>
       </Tabs>
-
       {/* Generate Document Dialog */}
       <GenerateDocDialog
         open={showGenerateDoc}

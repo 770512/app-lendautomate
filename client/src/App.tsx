@@ -113,6 +113,7 @@ const ReminderAnalytics = lazy(() => import("@/pages/ReminderAnalytics"));
 const FeeAnalytics = lazy(() => import("@/pages/FeeAnalytics"));
 const EmailAnalytics = lazy(() => import("@/pages/EmailAnalytics"));
 const PerformanceAnalyticsDashboard = lazy(() => import("@/pages/PerformanceAnalyticsDashboard").then(m => ({ default: m.PerformanceAnalyticsDashboard })));
+const RiskDashboard = lazy(() => import("@/pages/RiskDashboard"));
 const MentorshipProgram = lazy(() => import("@/pages/MentorshipProgram").then(m => ({ default: m.MentorshipProgram })));
 const BonusPayoutAutomation = lazy(() => import("@/pages/BonusPayoutAutomation").then(m => ({ default: m.BonusPayoutAutomation })));
 const NotificationHistory = lazy(() => import("@/pages/NotificationHistory").then(m => ({ default: m.NotificationHistory })));
@@ -326,6 +327,7 @@ function Router() {
       <Route path="/broker-portal/login" component={BrokerPortalLogin} />
       <Route path="/broker-portal" component={BrokerPortalApp} />
       <Route path="/performance-analytics" component={() => <ProtectedRoute component={PerformanceAnalyticsDashboard} skeleton={<AnalyticsSkeleton />} />} />
+      <Route path="/risk-dashboard" component={() => <ProtectedRoute component={RiskDashboard} skeleton={<AnalyticsSkeleton />} />} />
       <Route path="/mentorship" component={() => <ProtectedRoute component={MentorshipProgram} skeleton={<CardGridSkeleton />} />} />
       <Route path="/bonus-payout" component={() => <ProtectedRoute component={BonusPayoutAutomation} skeleton={<TableSkeleton />} />} />
       <Route path="/help-analytics" component={() => <ProtectedRoute component={HelpAnalyticsDashboard} skeleton={<AnalyticsSkeleton />} />} />

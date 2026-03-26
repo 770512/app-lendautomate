@@ -19,6 +19,7 @@ import {
   ArrowRightLeft,
   Banknote,
   FileWarning,
+  ShieldAlert,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
@@ -117,6 +118,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Analytics",
     items: [
       { label: "Reports", href: "/reports", icon: BarChart2, productKey: "reports" },
+      { label: "Risk Dashboard", href: "/risk-dashboard", icon: ShieldAlert },
       { label: "Automation", href: "/automation", icon: Zap, productKey: "automation" },
       { label: "Workflow Builder", href: "/workflow-builder", icon: GitBranch, productKey: "workflowBuilder" },
     ],
