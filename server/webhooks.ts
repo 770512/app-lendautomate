@@ -502,6 +502,12 @@ webhookRouter.post("/resend-blast-reply", async (req: Request, res: Response) =>
     const db = await getDb();
     if (!db) return res.status(500).json({ error: "DB unavailable" });
     const { like } = await import("drizzle-orm");
+    // Extract Resend message ID from the event payload
+    const messageId: string | null =
+      event?.data?.email_id
+      ?? event?.data?.id
+      ?? event?.id
+      ?? null;
     const rows = await db
       .select({ id: syndicationParticipants.id, blastRepliedAt: syndicationParticipants.blastRepliedAt })
       .from(syndicationParticipants)
@@ -517,7 +523,7 @@ webhookRouter.post("/resend-blast-reply", async (req: Request, res: Response) =>
       if (!row.blastRepliedAt) {
         await db
           .update(syndicationParticipants)
-          .set({ blastRepliedAt: now })
+          .set({ blastRepliedAt: now, blastMessageId: messageId ?? undefined })
           .where(eq(syndicationParticipants.id, row.id));
         updated++;
       }

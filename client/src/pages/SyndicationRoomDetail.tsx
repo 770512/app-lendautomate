@@ -271,6 +271,31 @@ function ParticipantStatusChart({ participants }: { participants: Array<{ status
 type TimelineRange = "30" | "90" | "all";
 function CommitmentTimeline({ participants, targetAmount }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }>; targetAmount?: number | string | null }) {
   const [range, setRange] = useState<TimelineRange>("all");
+  const svgRef = useRef<SVGSVGElement>(null);
+  const handleDownloadPng = () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const serializer = new XMLSerializer();
+    const svgStr = serializer.serializeToString(svg);
+    const canvas = document.createElement("canvas");
+    canvas.width = 800; canvas.height = 200;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const img = new Image();
+    const blob = new Blob([svgStr], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    img.onload = () => {
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      const a = document.createElement("a");
+      a.download = `commitment-timeline-${new Date().toISOString().slice(0,10)}.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    };
+    img.src = url;
+  };
   const allCommitted = participants
     .filter(p => (p.status === "committed" || p.status === "funded") && p.committedAt && p.commitmentAmount)
     .map(p => ({
@@ -327,11 +352,18 @@ function CommitmentTimeline({ participants, targetAmount }: { participants: Arra
                 {r === "all" ? "All" : `${r}d`}
               </button>
             ))}
+            <button
+              onClick={handleDownloadPng}
+              className="ml-1 p-0.5 rounded text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              title="Download PNG"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
       </CardHeader>
       <CardContent>
-        <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full" style={{ height: chartH }}>
+        <svg ref={svgRef} viewBox={`0 0 ${chartW} ${chartH}`} className="w-full" style={{ height: chartH }}>
           <text x={pad.l - 4} y={pad.t + 4} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.5}>{fmtK(maxVal)}</text>
           <text x={pad.l - 4} y={pad.t + innerH} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.5}>$0</text>
           <line x1={pad.l} y1={pad.t} x2={pad.l + innerW} y2={pad.t} stroke="currentColor" strokeOpacity={0.1} />
@@ -721,9 +753,23 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
                       <span className="font-medium text-sm">{p.displayName}</span>
                       <Badge variant="outline" className="text-xs">{p.status}</Badge>
                       {(p as any).blastRepliedAt && (
-                        <Badge className="text-xs bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400" title={`Replied on ${new Date((p as any).blastRepliedAt).toLocaleString()}`}>
-                          <Mail className="w-2.5 h-2.5 mr-1" />Replied
-                        </Badge>
+                        <>
+                          <Badge className="text-xs bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400" title={`Replied on ${new Date((p as any).blastRepliedAt).toLocaleString()}`}>
+                            <Mail className="w-2.5 h-2.5 mr-1" />Replied
+                          </Badge>
+                          {(p as any).blastMessageId && (
+                            <a
+                              href={`https://resend.com/emails/${(p as any).blastMessageId}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-0.5 text-xs text-primary hover:underline"
+                              title="View email thread in Resend"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              View thread
+                            </a>
+                          )}
+                        </>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">{p.displayEmail}</p>

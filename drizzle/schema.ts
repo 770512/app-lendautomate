@@ -2272,6 +2272,7 @@ export const syndicationParticipants = mysqlTable("syndication_participants", {
   lastReminderSentAt: timestamp("lastReminderSentAt"),
   // Email blast reply tracking
   blastRepliedAt: timestamp("blastRepliedAt"),
+  blastMessageId: varchar("blast_message_id", { length: 255 }),
   // Notes
   notes: text("notes"),
   createdBy: int("createdBy").notNull(),

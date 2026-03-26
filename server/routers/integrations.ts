@@ -2,7 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { eq, and, count } from "drizzle-orm";
 import { getDb } from "../db";
-import { integrationSettings, webhookEvents, creditReports } from "../../drizzle/schema";
+import { integrationSettings, webhookEvents, creditReports, syndicationParticipants } from "../../drizzle/schema";
 import { desc } from "drizzle-orm";
 import { protectedProcedure, router } from "../_core/trpc";
 import crypto from "crypto";
@@ -1038,5 +1038,34 @@ export const integrationsRouter = router({
       });
       if (!result.success) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error ?? "SMS send failed" });
       return { success: true, sid: result.sid };
+    }),
+
+  /** List recent email.replied blast events (last N rows with blastRepliedAt set) */
+  listBlastReplyEvents: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(100).default(20) }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: "FORBIDDEN" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const { isNotNull } = await import("drizzle-orm");
+      const rows = await db
+        .select({
+          id: syndicationParticipants.id,
+          lenderName: syndicationParticipants.lenderName,
+          lenderEmail: syndicationParticipants.lenderEmail,
+          blastRepliedAt: syndicationParticipants.blastRepliedAt,
+          blastMessageId: syndicationParticipants.blastMessageId,
+        })
+        .from(syndicationParticipants)
+        .where(
+          and(
+            eq(syndicationParticipants.tenantId, tenantId),
+            isNotNull(syndicationParticipants.blastRepliedAt)
+          )
+        )
+        .orderBy(desc(syndicationParticipants.blastRepliedAt))
+        .limit(input.limit);
+      return rows;
     }),
 });
