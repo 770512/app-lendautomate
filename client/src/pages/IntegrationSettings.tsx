@@ -256,15 +256,17 @@ function IntegrationCard({
 
   const [testEmail, setTestEmail] = useState("");
   const [showTestPanel, setShowTestPanel] = useState(false);
+  const [testEventResult, setTestEventResult] = useState<{ ok: boolean; status: number; result: unknown; signatureIncluded: boolean } | null>(null);
   const sendTestEvent = trpc.integrations.sendTestBlastReplyEvent.useMutation({
     onSuccess: (data) => {
+      setTestEventResult(data);
       if (data.ok) {
         toast.success(`Test event sent — webhook responded ${data.status}. Signature ${data.signatureIncluded ? "included ✓" : "skipped (no secret set)"}.`);
       } else {
         toast.error(`Webhook returned ${data.status}. Check your signing secret.`);
       }
     },
-    onError: (err) => toast.error(`Test failed: ${err.message}`),
+    onError: (err) => { setTestEventResult(null); toast.error(`Test failed: ${err.message}`); },
   });
   const webhookEventLog = trpc.integrations.listWebhookEvents.useQuery(
     { provider: isCreditBureau ? integration.key : "dropbox_sign", eventType: eventTypeFilter !== "all" ? eventTypeFilter : undefined, limit: eventLogLimit, offset: 0 },
@@ -751,6 +753,12 @@ function IntegrationCard({
               Send
             </button>
           </div>
+          {testEventResult && (
+            <div className={`mt-2 rounded border p-2 text-xs font-mono ${testEventResult.ok ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-400" : "border-red-500/30 bg-red-500/5 text-red-400"}`}>
+              <p className="font-semibold mb-1">{testEventResult.ok ? "✓ Webhook accepted" : "✗ Webhook rejected"} — HTTP {testEventResult.status}{testEventResult.signatureIncluded ? " · HMAC signed" : " · No signature"}</p>
+              <pre className="whitespace-pre-wrap break-all text-[10px] text-muted-foreground">{JSON.stringify(testEventResult.result, null, 2)}</pre>
+            </div>
+          )}
         </div>
       )}
       <ConfigureDialog

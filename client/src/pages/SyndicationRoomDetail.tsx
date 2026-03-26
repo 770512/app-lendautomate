@@ -269,7 +269,7 @@ function ParticipantStatusChart({ participants }: { participants: Array<{ status
 
 // ─── Commitment Timeline Chart ──────────────────────────────────────────────
 type TimelineRange = "30" | "90" | "all";
-function CommitmentTimeline({ participants, targetAmount }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }>; targetAmount?: number | string | null }) {
+function CommitmentTimeline({ participants, targetAmount, roomName }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }>; targetAmount?: number | string | null; roomName?: string }) {
   const [range, setRange] = useState<TimelineRange>("all");
   const svgRef = useRef<SVGSVGElement>(null);
   const [pngTheme, setPngTheme] = useState<"dark" | "light">("dark");
@@ -292,7 +292,8 @@ function CommitmentTimeline({ participants, targetAmount }: { participants: Arra
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       const a = document.createElement("a");
-      a.download = `commitment-timeline-${new Date().toISOString().slice(0,10)}.png`;
+      const slug = roomName ? roomName.replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase() : "room";
+      a.download = `${slug}-commitment-timeline-${new Date().toISOString().slice(0,10)}.png`;
       a.href = canvas.toDataURL("image/png");
       a.click();
     };
@@ -505,6 +506,7 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
         <CommitmentTimeline
           participants={room.participants as Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }> ?? []}
           targetAmount={room.targetAmount}
+          roomName={room.name as string}
         />
       )}
 
@@ -661,7 +663,7 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
               <SelectItem value="funded">Funded</SelectItem>
               <SelectItem value="declined">Declined</SelectItem>
               <SelectItem value="withdrawn">Withdrawn</SelectItem>
-              <SelectItem value="replied">Replied to Blast</SelectItem>
+              <SelectItem value="replied">Replied to Blast{replyCount > 0 ? ` (${replyCount})` : ""}</SelectItem>
             </SelectContent>
           </Select>
         </div>
