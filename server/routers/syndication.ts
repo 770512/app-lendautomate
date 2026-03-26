@@ -1181,4 +1181,60 @@ export const syndicationRouter = router({
       return { updated: existing.length };
     }),
 
+  // ── exportParticipantsCSV ──────────────────────────────────────────────────
+  exportParticipantsCSV: protectedProcedure
+    .input(z.object({ roomId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [room] = await db
+        .select({ id: dealSyndications.id, roomName: dealSyndications.roomName })
+        .from(dealSyndications)
+        .where(and(eq(dealSyndications.id, input.roomId), eq(dealSyndications.tenantId, tenantId)))
+        .limit(1);
+      if (!room) throw new TRPCError({ code: "NOT_FOUND", message: "Room not found" });
+
+      const participants = await db
+        .select()
+        .from(syndicationParticipants)
+        .where(and(
+          eq(syndicationParticipants.syndicationId, input.roomId),
+          eq(syndicationParticipants.tenantId, tenantId),
+        ))
+        .orderBy(syndicationParticipants.lenderName);
+
+      const headers = ["Name","Email","Phone","Type","Role","Status","Participation %","Commitment ($)","Funded ($)","Invited At","Committed At","Funded At","Declined At","Decline Reason","Notes"];
+
+      function csvEscape(v: unknown): string {
+        if (v == null) return "";
+        const s = String(v);
+        if (s.includes(",") || s.includes('"') || s.includes("\n")) {
+          return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+      }
+
+      const rows = participants.map(p => [
+        csvEscape(p.lenderName),
+        csvEscape(p.lenderEmail ?? ""),
+        csvEscape(p.lenderPhone ?? ""),
+        csvEscape(p.lenderType),
+        csvEscape(p.role),
+        csvEscape(p.status),
+        csvEscape(((p.participationPct ?? 0) / 100).toFixed(2)),
+        csvEscape(((p.commitmentAmount ?? 0) / 100).toFixed(2)),
+        csvEscape(((p.fundedAmount ?? 0) / 100).toFixed(2)),
+        csvEscape(p.invitedAt ? new Date(p.invitedAt).toISOString().split("T")[0] : ""),
+        csvEscape(p.committedAt ? new Date(p.committedAt).toISOString().split("T")[0] : ""),
+        csvEscape(p.fundedAt ? new Date(p.fundedAt).toISOString().split("T")[0] : ""),
+        csvEscape(p.declinedAt ? new Date(p.declinedAt).toISOString().split("T")[0] : ""),
+        csvEscape(p.declineReason ?? ""),
+        csvEscape(p.notes ?? ""),
+      ].join(","));
+
+      const csv = [headers.join(","), ...rows].join("\n");
+      return { csv, filename: `${room.roomName.replace(/[^a-z0-9]/gi, "_")}_participants.csv`, count: participants.length };
+    }),
 });

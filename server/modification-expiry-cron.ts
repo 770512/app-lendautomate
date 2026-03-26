@@ -18,7 +18,7 @@ import {
   tenants,
   tenantSettings,
 } from "../drizzle/schema";
-import { eq, and, lte, sql } from "drizzle-orm";
+import { eq, and, lte, gte, sql } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
 import { sendEmail } from "./_core/email";
 
@@ -144,13 +144,77 @@ export async function runModificationExpiryCron(): Promise<void> {
   console.log(`[ModificationExpiryCron] Completed run: auto-rejected ${expiredMods.length} modification(s).`);
 }
 
+// ─── 1-Day Expiry Alert ───────────────────────────────────────────────────────
+
+/**
+ * Sends in-app bell notifications for modifications expiring within the next 24 hours.
+ * Exported for testing.
+ */
+export async function runModificationExpiryAlertCron(): Promise<{ alerted: number }> {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[ModificationExpiryAlert] Database unavailable — skipping run.");
+    return { alerted: 0 };
+  }
+
+  const now = new Date();
+  const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+
+  const soonMods = await db
+    .select()
+    .from(loanModifications)
+    .where(
+      and(
+        eq(loanModifications.status, "pending_approval"),
+        gte(loanModifications.expiresAt, now),
+        lte(loanModifications.expiresAt, in24h),
+      )
+    );
+
+  if (soonMods.length === 0) {
+    console.log(`[ModificationExpiryAlert] No modifications expiring in next 24h at ${now.toISOString()}.`);
+    return { alerted: 0 };
+  }
+
+  console.log(`[ModificationExpiryAlert] Found ${soonMods.length} modification(s) expiring within 24h.`);
+
+  for (const mod of soonMods) {
+    try {
+      const typeLabel = ({
+        rate_change: "Interest Rate Change",
+        term_extension: "Term Extension",
+        principal_adjustment: "Principal Adjustment",
+        forbearance: "Forbearance Agreement",
+        other: "Loan Modification",
+      } as Record<string, string>)[mod.modType] ?? mod.modType;
+
+      const expiresAt = mod.expiresAt ? new Date(mod.expiresAt) : null;
+      const hoursLeft = expiresAt ? Math.round((expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60)) : null;
+      const timeLabel = hoursLeft != null ? `${hoursLeft}h` : "<24h";
+
+      await notifyOwner({
+        title: `⏰ Modification Expiring Soon — ${timeLabel} Left`,
+        content: `${typeLabel} for Loan #${mod.loanId} (Modification #${mod.id}) expires in ~${timeLabel}. Review and approve or reject before it auto-expires.`,
+      });
+
+      console.log(`[ModificationExpiryAlert] Alerted for modification #${mod.id} (expires in ~${timeLabel}).`);
+    } catch (err) {
+      console.error(`[ModificationExpiryAlert] Failed to alert for modification #${mod.id}:`, err);
+    }
+  }
+
+  return { alerted: soonMods.length };
+}
+
 // ─── Scheduler ───────────────────────────────────────────────────────────────
 
 /**
  * Start the modification expiry cron.
  * Runs daily at 02:00 server time.
+ * Also starts the 1-day expiry alert cron (runs daily at 08:00).
  */
 export function startModificationExpiryCron(): void {
+  // Auto-reject expired modifications — daily at 02:00
   cron.schedule("0 0 2 * * *", async () => {
     console.log(`[ModificationExpiryCron] Starting scheduled run at ${new Date().toISOString()}`);
     try {
@@ -160,4 +224,15 @@ export function startModificationExpiryCron(): void {
     }
   });
   console.log("[ModificationExpiryCron] Scheduled — runs daily at 02:00.");
+
+  // 1-day expiry alert — daily at 08:00 (business hours)
+  cron.schedule("0 0 8 * * *", async () => {
+    console.log(`[ModificationExpiryAlert] Starting scheduled run at ${new Date().toISOString()}`);
+    try {
+      await runModificationExpiryAlertCron();
+    } catch (err) {
+      console.error("[ModificationExpiryAlert] Unhandled error during scheduled run:", (err as Error)?.message);
+    }
+  });
+  console.log("[ModificationExpiryAlert] Scheduled — runs daily at 08:00.");
 }

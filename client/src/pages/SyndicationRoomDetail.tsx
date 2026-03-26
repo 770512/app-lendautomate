@@ -212,6 +212,61 @@ function InviteDialog({
   );
 }
 
+// ─── Participant Status Chart ────────────────────────────────────────────────
+
+const STATUS_CHART_COLORS: Record<string, string> = {
+  invited:   "#f59e0b",
+  reviewing: "#3b82f6",
+  committed: "#8b5cf6",
+  funded:    "#10b981",
+  declined:  "#ef4444",
+  withdrawn: "#9ca3af",
+};
+
+function ParticipantStatusChart({ participants }: { participants: Array<{ status: string }> }) {
+  const counts: Record<string, number> = {};
+  for (const p of participants) {
+    counts[p.status] = (counts[p.status] ?? 0) + 1;
+  }
+  const labels = Object.keys(counts);
+  const colors = labels.map(l => STATUS_CHART_COLORS[l] ?? "#6b7280");
+  const total  = participants.length;
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+          <BarChart2 className="w-4 h-4" />
+          Participant Status Breakdown
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-wrap gap-3 mb-4">
+          {labels.map(status => (
+            <div key={status} className="flex items-center gap-1.5 text-sm">
+              <span className="w-3 h-3 rounded-full inline-block" style={{ background: STATUS_CHART_COLORS[status] ?? "#6b7280" }} />
+              <span className="capitalize text-muted-foreground">{status}</span>
+              <span className="font-semibold">{counts[status]}</span>
+              <span className="text-muted-foreground text-xs">({Math.round((counts[status] / total) * 100)}%)</span>
+            </div>
+          ))}
+        </div>
+        {/* Horizontal stacked bar */}
+        <div className="h-5 rounded-full overflow-hidden flex">
+          {labels.map((status, i) => (
+            <div
+              key={status}
+              title={`${status}: ${counts[status]} (${Math.round((counts[status] / total) * 100)}%)`}
+              style={{ width: `${(counts[status] / total) * 100}%`, background: colors[i] }}
+            />
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground mt-2">{total} participant{total !== 1 ? "s" : ""} total</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Overview Tab ─────────────────────────────────────────────────────────────
 
 function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
@@ -297,6 +352,11 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
         </CardContent>
       </Card>
 
+      {/* Participant Status Breakdown */}
+      {(room.participants as unknown[])?.length > 0 && (
+        <ParticipantStatusChart participants={room.participants as Array<{ status: string }> ?? []} />
+      )}
+
       {/* Status management */}
       <Card>
         <CardHeader className="pb-3">
@@ -374,6 +434,27 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
     },
     onError: (err) => toast.error(err.message || "Failed to update participant"),
   });
+
+  // CSV export — lazy fetch triggered by button click
+  const [exportEnabled, setExportEnabled] = useState(false);
+  const { data: csvData, isFetching: csvLoading } = trpc.syndication.exportParticipantsCSV.useQuery(
+    { roomId: room.id },
+    { enabled: exportEnabled }
+  );
+  useEffect(() => {
+    if (!csvData) return;
+    const blob = new Blob([csvData.csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = csvData.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${csvData.count} participant${csvData.count !== 1 ? "s" : ""} to CSV.`);
+    setExportEnabled(false);
+  }, [csvData]);
 
   // Map server fields to display-friendly names
   const rawParticipants = (room.participants as Array<{
@@ -453,6 +534,16 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
               </Button>
             </>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={csvLoading}
+            onClick={() => setExportEnabled(true)}
+            title="Export participants to CSV"
+          >
+            <Download className="w-4 h-4 mr-1" />
+            {csvLoading ? "Exporting…" : "Export CSV"}
+          </Button>
           <Button size="sm" onClick={() => setShowInvite(true)}>
             <UserPlus className="w-4 h-4 mr-1" />
             Invite Participant
