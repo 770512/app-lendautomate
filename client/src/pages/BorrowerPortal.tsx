@@ -362,6 +362,24 @@ export default function BorrowerPortal() {
   const [sessionTimeoutCountdown, setSessionTimeoutCountdown] = useState<number | null>(null);
   const [showSessionModal, setShowSessionModal] = useState(false);
   const sessionTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [renewingSession, setRenewingSession] = useState(false);
+  const renewSessionMutation = trpc.borrower.renewSession.useMutation({
+    onSuccess: (data) => {
+      // Reset the countdown timer — session extended by 4 hours
+      setShowSessionModal(false);
+      setSessionTimeoutCountdown(null);
+      if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+      // Persist updated token if server returns a new one
+      if (data?.token) {
+        sessionStorage.setItem("borrower_token", data.token);
+        localStorage.setItem("borrower_token", data.token);
+      }
+      setRenewingSession(false);
+    },
+    onError: () => {
+      setRenewingSession(false);
+    },
+  });
   const [activeTab, setActiveTab] = useState("overview");
   // Support reply notification badge (incremented by WS event, cleared when user opens Support tab)
   const [unreadSupportReplies, setUnreadSupportReplies] = useState(0);
@@ -1931,12 +1949,17 @@ export default function BorrowerPortal() {
             <div className="flex gap-3">
               <Button
                 className="flex-1 bg-teal-600 hover:bg-teal-700 text-white"
+                disabled={renewingSession}
                 onClick={() => {
-                  // Dismiss — the session is still valid, user is aware
-                  setShowSessionModal(false);
+                  setRenewingSession(true);
+                  renewSessionMutation.mutate({ token });
                 }}
               >
-                Stay Logged In
+                {renewingSession ? (
+                  <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" />Extending…</>
+                ) : (
+                  "Stay Logged In"
+                )}
               </Button>
               <Button
                 variant="outline"

@@ -2968,4 +2968,30 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       });
     }),
 
+
+  // ─── Batch 32: renewSession — extend borrower portal session expiry ──────────
+  renewSession: publicProcedure
+    .input(z.object({
+      token: z.string().min(1),
+      extendHours: z.number().int().min(1).max(72).default(8),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      const { borrowerSessions } = await import("../../drizzle/schema");
+      const now = new Date();
+      const newExpiry = new Date(now.getTime() + input.extendHours * 3_600_000);
+      const [result] = await db
+        .update(borrowerSessions)
+        .set({ expiresAt: newExpiry })
+        .where(and(
+          eq(borrowerSessions.token, input.token),
+          sql`${borrowerSessions.expiresAt} > NOW()`,
+        ));
+      const affected = (result as any)?.affectedRows ?? 0;
+      if (affected === 0) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Session not found or already expired." });
+      }
+      return { expiresAtMs: newExpiry.getTime() };
+    }),
 });

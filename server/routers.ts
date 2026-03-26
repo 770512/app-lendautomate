@@ -774,6 +774,8 @@ const tenantsRouter = router({
       capitalCallDeadlineReminderDays: z.number().int().min(1).max(30).optional(),
       // Feature AN: Collections overdue PTP escalation alert threshold
       ptpOverdueAlertThreshold: z.number().int().min(1).max(100).optional(),
+      // Batch 32: Payment Request SLA threshold
+      paymentRequestSlaDays: z.number().int().min(1).max(365).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       const { tenantId, eligMaxLtv, eligMaxLoanAmount, eligMinLoanAmount, eligMinDscr, eligMaxExposurePerBorrower, drawBudgetVarianceThreshold, drawAgingThresholdDays, esignOverdueDays, esignAutoReminderEnabled, esignAutoReminderHour, esignMinReminderIntervalHours, esignEscalationEnabled, esignEscalationAfterReminders, esignEscalationSubject, esignEscalationBody, feePendingAlertDays, feePendingAlertEnabled, feeReminderDays, feeReminderEnabled, feeReminderIntervalDays, suggestionDebounceMs, ...rest } = input;

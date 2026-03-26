@@ -311,7 +311,7 @@ export const borrowerPortalAnalyticsRouter = router({
         ))
         .groupBy(borrowerAccessLog.loanId);
       const loginMap = new Map(loginAfter.map(r => [r.loanId, Number(r.firstLoginAt)]));
-      return rows.map(r => ({
+      const mappedRows = rows.map(r => ({
         ...r,
         borrowerName: (r.borrowerName ?? "").trim(),
         loggedInAfter: loginMap.has(r.loanId) && loginMap.get(r.loanId)! > r.sentAt,
@@ -319,6 +319,17 @@ export const borrowerPortalAnalyticsRouter = router({
           ? loginMap.get(r.loanId)!
           : null,
       }));
+      // Compute 7-day conversion rate: % of rows where borrower logged in within 7 days of send
+      const sevenDaysMs = 7 * 86_400_000;
+      const converted7d = mappedRows.filter(r =>
+        r.loggedInAfter &&
+        r.firstLoginAfterSend !== null &&
+        (r.firstLoginAfterSend - r.sentAt) <= sevenDaysMs
+      ).length;
+      const conversionRate7d = mappedRows.length > 0
+        ? Math.round((converted7d / mappedRows.length) * 100)
+        : 0;
+      return { rows: mappedRows, conversionRate7d, totalSent: mappedRows.length, converted7d };
     }),
 
   // ─── Batch 30: Per-borrower login heatmap (90-day daily buckets) ────────────

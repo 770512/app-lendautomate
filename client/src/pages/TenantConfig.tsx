@@ -508,7 +508,7 @@ export default function TenantConfig() {
   const esignFormInitialised = useRef(false);
   const drawSettingsInitialised = useRef(false);
   const [feeAlertForm, setFeeAlertForm] = useState({ feePendingAlertDays: "30", feePendingAlertEnabled: true });
-  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5" });
+  const [slaForm, setSlaForm] = useState({ overdueThresholdDays: "1", maturityAlertDays: "30", modificationExpiryDays: "30", modExpiryRateChange: "30", modExpiryTermExtension: "30", modExpiryPrincipalAdj: "30", modExpiryForbearance: "14", modExpiryOther: "30", capitalCallLeadTimeDays: "2", ptpOverdueAlertThreshold: "3", syndicationReminderDays: "5", paymentRequestSlaDays: "3" });
   const [supportSlaForm, setSupportSlaForm] = useState({ slaWarnHours: "24", slaEscalateHours: "72", supportAutoCloseDays: "7" });
   const supportSlaFormInitialised = useRef(false);
   const slaFormInitialised = useRef(false);
@@ -570,6 +570,7 @@ export default function TenantConfig() {
       slaFormInitialised.current = true;
       setSlaForm({
         overdueThresholdDays: settings.overdueThresholdDays != null ? String(settings.overdueThresholdDays) : "1",
+        paymentRequestSlaDays: (settings as any).paymentRequestSlaDays != null ? String((settings as any).paymentRequestSlaDays) : "3",
         capitalCallLeadTimeDays: (settings as any).capitalCallDeadlineReminderDays != null ? String((settings as any).capitalCallDeadlineReminderDays) : "2",
         ptpOverdueAlertThreshold: (settings as any).ptpOverdueAlertThreshold != null ? String((settings as any).ptpOverdueAlertThreshold) : "3",
         maturityAlertDays: settings.maturityAlertDays != null ? String(settings.maturityAlertDays) : "30",
@@ -719,6 +720,7 @@ export default function TenantConfig() {
     updateSettings.mutate({
       tenantId,
       overdueThresholdDays: slaForm.overdueThresholdDays !== "" ? Number(slaForm.overdueThresholdDays) : undefined,
+      paymentRequestSlaDays: slaForm.paymentRequestSlaDays !== "" ? Number(slaForm.paymentRequestSlaDays) : undefined,
       capitalCallDeadlineReminderDays: slaForm.capitalCallLeadTimeDays !== "" ? Number(slaForm.capitalCallLeadTimeDays) : undefined,
       ptpOverdueAlertThreshold: slaForm.ptpOverdueAlertThreshold !== "" ? Number(slaForm.ptpOverdueAlertThreshold) : undefined,
     });
@@ -2308,6 +2310,32 @@ export default function TenantConfig() {
                     type="number" min={1} max={100} step={1} placeholder="e.g. 3" className="max-w-[160px]"
                     value={slaForm.ptpOverdueAlertThreshold}
                     onChange={e => setSlaForm(f => ({ ...f, ptpOverdueAlertThreshold: e.target.value }))}
+                  />
+                </div>
+                <div className="flex justify-end pt-1">
+                  <Button onClick={saveSlaSettings} disabled={updateSettings.isPending} size="sm">
+                    {updateSettings.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Saving...</> : <><Save className="w-4 h-4 mr-2" />Save</>}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+            {/* ── Batch 32: Payment Request SLA ────────────────────── */}
+            <Card className="border shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-500" />
+                  Payment Request SLA
+                </CardTitle>
+                <CardDescription>Borrower-submitted payment requests open longer than this threshold are flagged as overdue in the loan detail drawer, prompting lenders to action them.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="space-y-1.5">
+                  <Label>Overdue Threshold (business days)</Label>
+                  <p className="text-xs text-muted-foreground">Requests with status "Pending" or "In Review" that are older than this many days will show an amber "Overdue" badge. Default is 3 days.</p>
+                  <Input
+                    type="number" min={1} max={365} step={1} placeholder="e.g. 3" className="max-w-[160px]"
+                    value={slaForm.paymentRequestSlaDays}
+                    onChange={e => setSlaForm(f => ({ ...f, paymentRequestSlaDays: e.target.value }))}
                   />
                 </div>
                 <div className="flex justify-end pt-1">
