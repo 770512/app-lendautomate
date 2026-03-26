@@ -21,7 +21,7 @@ import {
 } from "./_core/webhookHandler";
 import { recordEmailEvent } from "./db/emailDelivery";
 import { getDb } from "./db";
-import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog } from "../drizzle/schema";
+import { integrationSettings, webhookEvents, eSignEnvelopes, creditReports, deals, escrowDigestLog, syndicationParticipants } from "../drizzle/schema";
 import { eq, and } from "drizzle-orm";
 import { decryptValue, getIntegrationValue } from "./routers/integrations";
 import crypto from "crypto";
@@ -459,6 +459,66 @@ webhookRouter.post("/resend-digest", async (req: Request, res: Response) => {
     return res.status(200).json({ success: true });
   } catch (error) {
     console.error("[resend-digest] Error:", error);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/**
+ * POST /api/webhooks/resend-blast-reply
+ * Receives Resend email.replied events for blast emails and stamps
+ * blastRepliedAt on the matching syndicationParticipants row.
+ */
+webhookRouter.post("/resend-blast-reply", async (req: Request, res: Response) => {
+  try {
+    const signature = req.headers["svix-signature"] as string
+      || req.headers["x-resend-signature"] as string
+      || "";
+    const rawPayload = JSON.stringify(req.body);
+    const secret = ENV.resendWebhookSecret;
+    if (secret && !verifyResendSignature(rawPayload, signature, secret)) {
+      console.warn("[resend-blast-reply] Invalid webhook signature");
+      return res.status(401).json({ error: "Invalid signature" });
+    }
+    const event = req.body;
+    const eventType: string = event?.type ?? "";
+    if (eventType !== "email.replied") {
+      return res.status(200).json({ message: "Event type ignored" });
+    }
+    const recipientEmail: string | null =
+      (Array.isArray(event?.data?.to) ? event.data.to[0] : null)
+      ?? event?.data?.email
+      ?? event?.to
+      ?? null;
+    if (!recipientEmail) {
+      return res.status(400).json({ error: "Missing recipient email" });
+    }
+    const db = await getDb();
+    if (!db) return res.status(500).json({ error: "DB unavailable" });
+    const { like } = await import("drizzle-orm");
+    const rows = await db
+      .select({ id: syndicationParticipants.id, blastRepliedAt: syndicationParticipants.blastRepliedAt })
+      .from(syndicationParticipants)
+      .where(like(syndicationParticipants.lenderEmail, recipientEmail))
+      .limit(10);
+    if (rows.length === 0) {
+      console.log(`[resend-blast-reply] No participant found for email: ${recipientEmail}`);
+      return res.status(200).json({ message: "No matching participant" });
+    }
+    const now = new Date();
+    let updated = 0;
+    for (const row of rows) {
+      if (!row.blastRepliedAt) {
+        await db
+          .update(syndicationParticipants)
+          .set({ blastRepliedAt: now })
+          .where(eq(syndicationParticipants.id, row.id));
+        updated++;
+      }
+    }
+    console.log(`[resend-blast-reply] Stamped blastRepliedAt on ${updated} participant(s) for ${recipientEmail}`);
+    return res.status(200).json({ success: true, updated });
+  } catch (error) {
+    console.error("[resend-blast-reply] Error:", error);
     return res.status(500).json({ error: "Internal server error" });
   }
 });

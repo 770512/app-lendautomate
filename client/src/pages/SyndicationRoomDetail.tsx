@@ -269,7 +269,7 @@ function ParticipantStatusChart({ participants }: { participants: Array<{ status
 
 // ─── Commitment Timeline Chart ──────────────────────────────────────────────
 
-function CommitmentTimeline({ participants }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }> }) {
+function CommitmentTimeline({ participants, targetAmount }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }>; targetAmount?: number | string | null }) {
   const committed = participants
     .filter(p => (p.status === "committed" || p.status === "funded") && p.committedAt && p.commitmentAmount)
     .map(p => ({
@@ -282,7 +282,8 @@ function CommitmentTimeline({ participants }: { participants: Array<{ committedA
 
   let running = 0;
   const points = committed.map(p => { running += p.amount; return { date: p.date, cumulative: running }; });
-  const maxVal = points[points.length - 1]?.cumulative ?? 1;
+  const targetVal = targetAmount != null ? Number(targetAmount) : null;
+  const maxVal = Math.max(points[points.length - 1]?.cumulative ?? 1, targetVal ?? 0) || 1;
   const chartH = 80, chartW = 400;
   const pad = { l: 48, r: 12, t: 8, b: 24 };
   const innerW = chartW - pad.l - pad.r, innerH = chartH - pad.t - pad.b;
@@ -310,6 +311,16 @@ function CommitmentTimeline({ participants }: { participants: Array<{ committedA
           <line x1={pad.l} y1={pad.t + innerH} x2={pad.l + innerW} y2={pad.t + innerH} stroke="currentColor" strokeOpacity={0.1} />
           <path d={area} fill="#3b82f6" fillOpacity={0.12} />
           <polyline points={polyline} fill="none" stroke="#3b82f6" strokeWidth={2} strokeLinejoin="round" />
+          {targetVal != null && targetVal > 0 && (
+            <>
+              <line
+                x1={pad.l} y1={yScale(targetVal)}
+                x2={pad.l + innerW} y2={yScale(targetVal)}
+                stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="5,3"
+              />
+              <text x={pad.l + innerW + 2} y={yScale(targetVal) + 3} fontSize={8} fill="#f59e0b" textAnchor="start">Target</text>
+            </>
+          )}
           {points.map((p, i) => (
             <circle key={i} cx={xScale(i)} cy={yScale(p.cumulative)} r={3} fill="#3b82f6">
               <title>{p.date}: {fmtK(p.cumulative)}</title>
@@ -418,7 +429,10 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
 
       {/* Commitment Timeline */}
       {(room.participants as unknown[])?.length > 0 && (
-        <CommitmentTimeline participants={room.participants as Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }> ?? []} />
+        <CommitmentTimeline
+          participants={room.participants as Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }> ?? []}
+          targetAmount={room.targetAmount}
+        />
       )}
 
       {/* Status management */}
@@ -672,6 +686,11 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
                       {PART_STATUS_ICONS[p.status] ?? <Clock className="w-3.5 h-3.5 text-muted-foreground" />}
                       <span className="font-medium text-sm">{p.displayName}</span>
                       <Badge variant="outline" className="text-xs">{p.status}</Badge>
+                      {(p as any).blastRepliedAt && (
+                        <Badge className="text-xs bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400" title={`Replied on ${new Date((p as any).blastRepliedAt).toLocaleString()}`}>
+                          <Mail className="w-2.5 h-2.5 mr-1" />Replied
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-xs text-muted-foreground mt-1">{p.displayEmail}</p>
                     <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
