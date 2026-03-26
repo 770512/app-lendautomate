@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import {
   Sheet,
@@ -36,7 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare, AlertTriangle, Timer, ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { FileText, Plus, Eye, CheckCircle, XCircle, AlertCircle, Clock, Download, CheckSquare, AlertTriangle, Timer, ChevronUp, ChevronDown, ChevronsUpDown, MoreHorizontal } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
 
@@ -185,7 +186,6 @@ function CreateModificationDialog({
   onCreated: () => void;
 }) {
   const utils = trpc.useUtils();
-
   const [loanId, setLoanId] = useState("");
   const [modType, setModType] = useState<ModType>("rate_change");
   const [effectiveDateRequired] = useState(true);
@@ -853,7 +853,6 @@ export default function LoanModifications() {
 
   const [showExtendDialog, setShowExtendDialog] = useState(false);
   const [extensionDays, setExtensionDays] = useState(30);
-
   const bulkExtendMutation = trpc.loanModifications.bulkExtendExpiry.useMutation({
     onSuccess: (result) => {
       toast.success(`Expiry extended: ${result.extended} updated, ${result.skipped} skipped`);
@@ -862,6 +861,15 @@ export default function LoanModifications() {
       refetch();
     },
     onError: (err) => toast.error(`Extend expiry failed: ${err.message}`),
+  });
+
+  // Single-row snooze expiry mutation
+  const snoozeMutation = trpc.loanModifications.snoozeModificationExpiry.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Expiry extended by ${result.snoozedDays} day(s). New deadline: ${new Date(result.newExpiresAt).toLocaleDateString()}`);
+      refetch();
+    },
+    onError: (err) => toast.error(err.message || "Failed to snooze expiry"),
   });
 
   function handleExportCsv() {
@@ -1168,6 +1176,28 @@ export default function LoanModifications() {
                       >
                         <Eye className="h-4 w-4" />
                       </Button>
+                      {mod.status === "pending_approval" && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}>
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuLabel className="text-xs text-muted-foreground">Snooze Expiry</DropdownMenuLabel>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); snoozeMutation.mutate({ id: mod.id, days: 7 }); }}>
+                              Extend by 7 days
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); snoozeMutation.mutate({ id: mod.id, days: 14 }); }}>
+                              Extend by 14 days
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); snoozeMutation.mutate({ id: mod.id, days: 30 }); }}>
+                              Extend by 30 days
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </TableCell>
                   </TableRow>
                 );

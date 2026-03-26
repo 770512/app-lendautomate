@@ -830,4 +830,63 @@ export const loanModificationsRouter = router({
       }
       return result;
     }),
+
+  /**
+   * Snooze (extend) a single modification's expiresAt by 7, 14, or 30 days.
+   * Designed for the row-level action menu in the Loan Modifications table.
+   */
+  snoozeModificationExpiry: protectedProcedure
+    .input(z.object({
+      id: z.string().min(1),
+      days: z.union([z.literal(7), z.literal(14), z.literal(30)]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database unavailable' });
+      const tenantId = ctx.user.tenantId;
+      if (!tenantId) throw new TRPCError({ code: 'FORBIDDEN', message: 'No tenant' });
+      const tenantIdStr = String(tenantId);
+      const actorName = ctx.user.name ?? ctx.user.email ?? 'Unknown';
+
+      const [mod] = await db
+        .select()
+        .from(loanModifications)
+        .where(and(
+          eq(loanModifications.id, input.id),
+          eq(loanModifications.tenantId, tenantIdStr),
+        ))
+        .limit(1);
+
+      if (!mod) throw new TRPCError({ code: 'NOT_FOUND', message: 'Modification not found' });
+      if (mod.status !== 'pending_approval') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Only pending_approval modifications can be snoozed' });
+      }
+
+      const now = new Date();
+      const baseDate = mod.expiresAt ? new Date(mod.expiresAt) : now;
+      const newExpiresAt = new Date(baseDate.getTime() + input.days * 24 * 60 * 60 * 1000);
+
+      await db.update(loanModifications)
+        .set({ expiresAt: newExpiresAt })
+        .where(eq(loanModifications.id, mod.id));
+
+      // Audit trail
+      await db.insert(modificationHistory).values({
+        loanId: parseInt(mod.loanId, 10),
+        modificationId: mod.id,
+        tenantId,
+        fieldName: 'expiresAt',
+        oldValue: mod.expiresAt ? new Date(mod.expiresAt).toISOString() : null,
+        newValue: newExpiresAt.toISOString(),
+        changedBy: actorName,
+        changedAt: now,
+        notes: `Expiry snoozed by ${input.days} day(s) via row action.`,
+      });
+
+      return {
+        id: mod.id,
+        newExpiresAt: newExpiresAt.toISOString(),
+        snoozedDays: input.days,
+      };
+    }),
 });

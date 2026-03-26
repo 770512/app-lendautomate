@@ -1237,4 +1237,94 @@ export const syndicationRouter = router({
       const csv = [headers.join(","), ...rows].join("\n");
       return { csv, filename: `${room.roomName.replace(/[^a-z0-9]/gi, "_")}_participants.csv`, count: participants.length };
     }),
+
+  // ── emailBlastParticipants ─────────────────────────────────────────────────
+  emailBlastParticipants: protectedProcedure
+    .input(z.object({
+      roomId: z.number().int().positive(),
+      subject: z.string().min(1).max(200),
+      body: z.string().min(1).max(4000),
+      /** Which statuses to target — defaults to invited + reviewing */
+      targetStatuses: z.array(z.string()).min(1).default(["invited", "reviewing"]),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const tenantId = ctx.user.tenantId ?? ctx.user.id;
+      const senderName = ctx.user.name ?? ctx.user.email ?? "Lending Team";
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+
+      const [room] = await db
+        .select({ id: dealSyndications.id, roomName: dealSyndications.roomName, dealId: dealSyndications.dealId })
+        .from(dealSyndications)
+        .where(and(eq(dealSyndications.id, input.roomId), eq(dealSyndications.tenantId, tenantId)))
+        .limit(1);
+      if (!room) throw new TRPCError({ code: "NOT_FOUND", message: "Room not found" });
+
+      const participants = await db
+        .select({
+          id: syndicationParticipants.id,
+          lenderName: syndicationParticipants.lenderName,
+          lenderEmail: syndicationParticipants.lenderEmail,
+          status: syndicationParticipants.status,
+        })
+        .from(syndicationParticipants)
+        .where(and(
+          eq(syndicationParticipants.syndicationId, input.roomId),
+          eq(syndicationParticipants.tenantId, tenantId),
+        ));
+
+      const targets = participants.filter(p =>
+        input.targetStatuses.includes(p.status) && p.lenderEmail
+      );
+
+      if (targets.length === 0) {
+        return { sent: 0, skipped: participants.length, errors: 0 };
+      }
+
+      let sent = 0;
+      let errors = 0;
+
+      for (const p of targets) {
+        try {
+          const htmlBody = `
+            <div style="font-family:sans-serif;max-width:600px;margin:0 auto;">
+              <h2 style="color:#1e40af;">${room.roomName}</h2>
+              <p>Dear ${p.lenderName},</p>
+              <div style="white-space:pre-wrap;line-height:1.6;">${input.body.replace(/\n/g, "<br/>")}</div>
+              <hr style="margin:24px 0;border:none;border-top:1px solid #e5e7eb;"/>
+              <p style="color:#6b7280;font-size:12px;">Sent by ${senderName} via LendAutomate Syndication Platform.</p>
+            </div>`;
+
+          const result = await sendEmail({
+            to: p.lenderEmail!,
+            subject: input.subject,
+            html: htmlBody,
+            text: `${input.body}\n\n— ${senderName}`,
+          });
+
+          if (result.sent) {
+            sent++;
+          } else {
+            errors++;
+            console.warn(`[EmailBlast] Failed to send to ${p.lenderEmail}: ${result.error}`);
+          }
+        } catch (err) {
+          errors++;
+          console.error(`[EmailBlast] Error sending to ${p.lenderEmail}:`, err);
+        }
+      }
+
+      // Log to activity feed
+      await db.insert(syndicationActivity).values({
+        syndicationId: input.roomId,
+        tenantId,
+        actorId: ctx.user.id,
+        actorName: senderName,
+        activityType: "email_blast",
+        description: `Email blast sent to ${sent} participant(s): "${input.subject}"`,
+        metadata: { subject: input.subject, sent, errors, targetStatuses: input.targetStatuses },
+      });
+
+      return { sent, skipped: participants.length - targets.length, errors };
+    }),
 });

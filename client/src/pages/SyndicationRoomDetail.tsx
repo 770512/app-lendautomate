@@ -20,7 +20,7 @@ import {
   ArrowLeft, Share2, Users, MessageSquare, FileText, BarChart2,
   Plus, Send, Trash2, Download, Upload, UserPlus, RefreshCw,
   DollarSign, Calendar, Percent, Building2, CheckCircle2, Clock,
-  XCircle, FileDown, TrendingUp, AlertTriangle,
+  XCircle, FileDown, TrendingUp, AlertTriangle, Mail,
 } from "lucide-react";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -267,6 +267,65 @@ function ParticipantStatusChart({ participants }: { participants: Array<{ status
   );
 }
 
+// ─── Commitment Timeline Chart ──────────────────────────────────────────────
+
+function CommitmentTimeline({ participants }: { participants: Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }> }) {
+  const committed = participants
+    .filter(p => (p.status === "committed" || p.status === "funded") && p.committedAt && p.commitmentAmount)
+    .map(p => ({
+      date: new Date(p.committedAt as string | Date).toISOString().split("T")[0],
+      amount: (p.commitmentAmount ?? 0) / 100,
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (committed.length === 0) return null;
+
+  let running = 0;
+  const points = committed.map(p => { running += p.amount; return { date: p.date, cumulative: running }; });
+  const maxVal = points[points.length - 1]?.cumulative ?? 1;
+  const chartH = 80, chartW = 400;
+  const pad = { l: 48, r: 12, t: 8, b: 24 };
+  const innerW = chartW - pad.l - pad.r, innerH = chartH - pad.t - pad.b;
+  const xScale = (i: number) => pad.l + (i / Math.max(points.length - 1, 1)) * innerW;
+  const yScale = (v: number) => pad.t + innerH - (v / maxVal) * innerH;
+  const polyline = points.map((p, i) => `${xScale(i)},${yScale(p.cumulative)}`).join(" ");
+  const area = `M${xScale(0)},${yScale(points[0].cumulative)} ` +
+    points.slice(1).map((p, i) => `L${xScale(i + 1)},${yScale(p.cumulative)}`).join(" ") +
+    ` L${xScale(points.length - 1)},${pad.t + innerH} L${xScale(0)},${pad.t + innerH} Z`;
+  const fmtK = (v: number) => v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v.toFixed(0)}`;
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+          <TrendingUp className="w-4 h-4" />
+          Commitment Timeline
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full" style={{ height: chartH }}>
+          <text x={pad.l - 4} y={pad.t + 4} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.5}>{fmtK(maxVal)}</text>
+          <text x={pad.l - 4} y={pad.t + innerH} textAnchor="end" fontSize={9} fill="currentColor" opacity={0.5}>$0</text>
+          <line x1={pad.l} y1={pad.t} x2={pad.l + innerW} y2={pad.t} stroke="currentColor" strokeOpacity={0.1} />
+          <line x1={pad.l} y1={pad.t + innerH} x2={pad.l + innerW} y2={pad.t + innerH} stroke="currentColor" strokeOpacity={0.1} />
+          <path d={area} fill="#3b82f6" fillOpacity={0.12} />
+          <polyline points={polyline} fill="none" stroke="#3b82f6" strokeWidth={2} strokeLinejoin="round" />
+          {points.map((p, i) => (
+            <circle key={i} cx={xScale(i)} cy={yScale(p.cumulative)} r={3} fill="#3b82f6">
+              <title>{p.date}: {fmtK(p.cumulative)}</title>
+            </circle>
+          ))}
+          <text x={xScale(0)} y={chartH - 2} textAnchor="middle" fontSize={8} fill="currentColor" opacity={0.5}>{points[0].date}</text>
+          {points.length > 1 && (
+            <text x={xScale(points.length - 1)} y={chartH - 2} textAnchor="middle" fontSize={8} fill="currentColor" opacity={0.5}>{points[points.length - 1].date}</text>
+          )}
+        </svg>
+        <p className="text-xs text-muted-foreground mt-1">{points.length} commitment event{points.length !== 1 ? "s" : ""} · Total: {fmtK(maxVal)}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── Overview Tab ─────────────────────────────────────────────────────────────
 
 function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndication.getRoom.useQuery>["data"]> }) {
@@ -357,6 +416,11 @@ function OverviewTab({ room }: { room: NonNullable<ReturnType<typeof trpc.syndic
         <ParticipantStatusChart participants={room.participants as Array<{ status: string }> ?? []} />
       )}
 
+      {/* Commitment Timeline */}
+      {(room.participants as unknown[])?.length > 0 && (
+        <CommitmentTimeline participants={room.participants as Array<{ committedAt?: string | Date | null; commitmentAmount?: number | null; status: string }> ?? []} />
+      )}
+
       {/* Status management */}
       <Card>
         <CardHeader className="pb-3">
@@ -435,8 +499,22 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
     onError: (err) => toast.error(err.message || "Failed to update participant"),
   });
 
+  // Email blast mutation
+  const blastMutation = trpc.syndication.emailBlastParticipants.useMutation({
+    onSuccess: (result) => {
+      toast.success(`Email sent to ${result.sent} participant${result.sent !== 1 ? "s" : ""}${result.errors > 0 ? ` (${result.errors} failed)` : ""}.`);
+      setShowEmailBlast(false);
+      setBlastSubject("");
+      setBlastBody("");
+    },
+    onError: (err) => toast.error(err.message || "Failed to send email blast"),
+  });
+
   // CSV export — lazy fetch triggered by button click
   const [exportEnabled, setExportEnabled] = useState(false);
+  const [showEmailBlast, setShowEmailBlast] = useState(false);
+  const [blastSubject, setBlastSubject] = useState("");
+  const [blastBody, setBlastBody] = useState("");
   const { data: csvData, isFetching: csvLoading } = trpc.syndication.exportParticipantsCSV.useQuery(
     { roomId: room.id },
     { enabled: exportEnabled }
@@ -544,6 +622,15 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
             <Download className="w-4 h-4 mr-1" />
             {csvLoading ? "Exporting…" : "Export CSV"}
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setShowEmailBlast(true)}
+            title="Send email to all invited/reviewing participants"
+          >
+            <Mail className="w-4 h-4 mr-1" />
+            Message All
+          </Button>
           <Button size="sm" onClick={() => setShowInvite(true)}>
             <UserPlus className="w-4 h-4 mr-1" />
             Invite Participant
@@ -632,6 +719,54 @@ function ParticipantsTab({ room }: { room: NonNullable<ReturnType<typeof trpc.sy
       })()}
 
       <InviteDialog open={showInvite} roomId={room.id} onClose={() => setShowInvite(false)} />
+
+            {/* Email Blast Dialog */}
+      <Dialog open={showEmailBlast} onOpenChange={setShowEmailBlast}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Mail className="w-5 h-5 text-primary" />
+              Message All Participants
+            </DialogTitle>
+            <DialogDescription>
+              Send an email to all <strong>invited</strong> and <strong>reviewing</strong> participants in this syndication room.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-sm font-medium mb-1 block">Subject</label>
+              <Input
+                placeholder="e.g. Update on Deal XYZ — Action Required"
+                value={blastSubject}
+                onChange={e => setBlastSubject(e.target.value)}
+                maxLength={200}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">Message</label>
+              <Textarea
+                placeholder="Write your message here…"
+                value={blastBody}
+                onChange={e => setBlastBody(e.target.value)}
+                rows={6}
+                maxLength={4000}
+                className="resize-none"
+              />
+              <p className="text-xs text-muted-foreground mt-1">{blastBody.length}/4000</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowEmailBlast(false)}>Cancel</Button>
+            <Button
+              disabled={!blastSubject.trim() || !blastBody.trim() || blastMutation.isPending}
+              onClick={() => blastMutation.mutate({ roomId: room.id, subject: blastSubject.trim(), body: blastBody.trim(), targetStatuses: ["invited", "reviewing"] })}
+            >
+              <Mail className="w-4 h-4 mr-1" />
+              {blastMutation.isPending ? "Sending…" : "Send Email"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Bulk Status Update Confirmation Dialog */}
       <Dialog open={showBulkStatusConfirm !== null} onOpenChange={(open) => { if (!open) { setShowBulkStatusConfirm(null); setBulkDeclineReason(""); } }}>
