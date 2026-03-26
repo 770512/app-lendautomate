@@ -65,6 +65,7 @@ const BorrowerMessages = lazy(() => import("./pages/BorrowerMessages"));
 const BorrowerPortalBranding = lazy(() => import("./pages/BorrowerPortalBranding"));
 const BorrowerAccessLog = lazy(() => import("./pages/BorrowerAccessLog"));
 const BorrowerSupportInbox = lazy(() => import("./pages/BorrowerSupportInbox"));
+const ExpiringDocuments = lazy(() => import("./pages/ExpiringDocuments"));
 const Reports = lazy(() => import("@/pages/Reports"));
 const Automation = lazy(() => import("@/pages/Automation"));
 const WorkflowBuilder = lazy(() => import("@/pages/WorkflowBuilder"));
@@ -241,6 +242,7 @@ function Router() {
       <Route path="/borrower-portal-branding" component={() => <ProtectedRoute component={BorrowerPortalBranding} skeleton={<FormSkeleton />} />} />
       <Route path="/borrower-access-log" component={() => <ProtectedRoute component={BorrowerAccessLog} skeleton={<TableSkeleton />} />} />
       <Route path="/borrower-support-inbox" component={() => <ProtectedRoute component={BorrowerSupportInbox} skeleton={<TableSkeleton />} />} />
+      <Route path="/expiring-documents" component={() => <ProtectedRoute component={ExpiringDocuments} skeleton={<TableSkeleton />} />} />
       <Route path="/dashboard" component={() => <ProtectedRoute component={Dashboard} skeleton={<CardGridSkeleton />} />} />
       <Route path="/users" component={() => <ProtectedRoute component={Users} skeleton={<TableSkeleton />} />} />
       <Route path="/roles" component={() => <ProtectedRoute component={Roles} skeleton={<TableSkeleton />} />} />

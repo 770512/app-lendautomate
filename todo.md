@@ -4562,3 +4562,8 @@
 - [x] B24-1: Expiry date display in Documents tab — show expiresAt date alongside expiry badge in borrower portal
 - [x] B24-2: Modification activity log detail — include modification type in approved/rejected log description
 - [x] B24-3: Activity feed pagination — cursor-based Load More in getBorrowerActivityFeed + Load More button in UI
+
+## Batch 25 — Activity Feed Filter, Renewal Request Button, Admin Expiring Docs View
+- [x] B25-1: Activity feed event-type filter dropdown (All / Payments / Documents / Modifications / Support)
+- [x] B25-2: Expiry renewal request button — pre-filled support ticket from expired/near-expiry doc badge
+- [x] B25-3: Admin expiring documents bulk view — Expiring Documents tab/filter in LoanDetail documents section

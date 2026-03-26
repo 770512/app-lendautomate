@@ -2335,16 +2335,26 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       token: z.string(),
       cursor: z.number().int().optional(), // createdAt timestamp cursor (exclusive upper bound)
       limit: z.number().int().min(1).max(50).default(10),
+      eventCategory: z.enum(["all", "payment", "document", "modification", "support"]).default("all"),
     }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
       const db = await getDb();
       if (!db) return { items: [], nextCursor: null };
       const pageSize = input.limit + 1; // fetch one extra to detect next page
+      // Map category to eventType prefixes
+      const categoryPrefixMap: Record<string, string[]> = {
+        payment: ["payment_recorded"],
+        document: ["document_accepted", "document_rejected", "statement_downloaded"],
+        modification: ["modification_approved", "modification_rejected"],
+        support: ["support_reply"],
+      };
+      const allowedTypes = input.eventCategory !== "all" ? categoryPrefixMap[input.eventCategory] ?? [] : [];
       const conditions: Parameters<typeof and>[0][] = [
         eq(borrowerActivityLog.loanId, session.loanId),
         eq(borrowerActivityLog.tenantId, session.tenantId),
         ...(input.cursor != null ? [lt(borrowerActivityLog.createdAt, input.cursor)] : []),
+        ...(allowedTypes.length > 0 ? [sql`${borrowerActivityLog.eventType} IN (${sql.join(allowedTypes.map(t => sql`${t}`), sql`, `)})`] : []),
       ];
       const rows = await db.select().from(borrowerActivityLog)
         .where(and(...conditions))
@@ -2406,5 +2416,42 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         escape(r.resolutionNote),
       ].join(",")).join("\n");
       return { csv: header + "\n" + csvRows, count: rows.length };
+    }),
+
+  // B25-3: Admin — get all borrower documents expiring within N days across all loans
+  getExpiringDocuments: protectedProcedure
+    .input(z.object({
+      withinDays: z.number().int().min(1).max(365).default(30),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const tenantId = ctx.user.tenantId;
+      const now = Date.now();
+      const cutoff = now + input.withinDays * 24 * 60 * 60 * 1000;
+      const rows = await db.select({
+        id: borrowerSubmittedDocs.id,
+        loanId: borrowerSubmittedDocs.loanId,
+        documentName: borrowerSubmittedDocs.documentName,
+        documentType: borrowerSubmittedDocs.documentType,
+        fileName: borrowerSubmittedDocs.fileName,
+        status: borrowerSubmittedDocs.status,
+        expiresAt: borrowerSubmittedDocs.expiresAt,
+        loanNumber: loans.loanNumber,
+        borrowerFirstName: loans.borrowerFirstName,
+        borrowerLastName: loans.borrowerLastName,
+        borrowerEmail: loans.borrowerEmail,
+      })
+        .from(borrowerSubmittedDocs)
+        .innerJoin(loans, eq(borrowerSubmittedDocs.loanId, loans.id))
+        .where(and(
+          eq(borrowerSubmittedDocs.tenantId, tenantId),
+          sql`${borrowerSubmittedDocs.expiresAt} IS NOT NULL`,
+          sql`${borrowerSubmittedDocs.expiresAt} <= ${cutoff}`,
+          sql`${borrowerSubmittedDocs.status} = 'accepted'`,
+        ))
+        .orderBy(asc(borrowerSubmittedDocs.expiresAt))
+        .limit(200);
+      return rows;
     }),
 });

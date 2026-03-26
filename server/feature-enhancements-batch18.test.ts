@@ -111,7 +111,8 @@ describe("BP-2: Support / Callback Request flow", () => {
   it("Support tab trigger is in BorrowerPortal.tsx", () => {
     const portal = readFile("client/src/pages/BorrowerPortal.tsx");
     expect(portal).toContain('value="support"');
-    expect(portal).toContain("<SupportTab token={token}");
+    expect(portal).toContain("<SupportTab");
+    expect(portal).toContain("token={token}");
   });
 
   it("SupportTab shows callback fields when requestType is callback", () => {

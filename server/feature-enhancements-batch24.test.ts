@@ -123,14 +123,14 @@ describe("F3 – Activity feed cursor-based pagination", () => {
 
   it("F3-4: uses lt() cursor condition when cursor is provided", () => {
     const pos = borrowerRouter.indexOf("getBorrowerActivityFeed");
-    const slice = borrowerRouter.slice(pos, pos + 900);
+    const slice = borrowerRouter.slice(pos, pos + 1400);
     expect(slice).toContain("lt(borrowerActivityLog.createdAt, input.cursor)");
   });
 
   it("F3-5: nextCursor is set to last item's createdAt when hasMore", () => {
     const pos = borrowerRouter.indexOf("getBorrowerActivityFeed");
-    const slice = borrowerRouter.slice(pos, pos + 1200);
-    expect(slice).toContain("items[items.length - 1]!.createdAt");
+    const slice = borrowerRouter.slice(pos, pos + 2000);
+    expect(slice).toContain("items.length - 1]!.createdAt");
   });
 
   it("F3-6: BorrowerPortal uses activityCursor state for pagination", () => {

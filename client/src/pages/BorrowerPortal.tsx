@@ -94,14 +94,14 @@ const DOCUMENT_TYPES = [
 
 
 // ── BP-2: Support / Callback Request Tab ─────────────────────────────────────
-function SupportTab({ token }: { token: string }) {
+function SupportTab({ token, prefillSubject, prefillMessage, prefillType, autoOpen }: { token: string; prefillSubject?: string; prefillMessage?: string; prefillType?: "general" | "callback" | "payment_issue" | "document" | "modification"; autoOpen?: boolean }) {
   const utils = trpc.useUtils();
   const { data: requests = [], isLoading } = trpc.borrower.getMySupportRequests.useQuery({ token });
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(autoOpen ?? false);
   const [form, setForm] = React.useState({
-    requestType: "general" as "general" | "callback" | "payment_issue" | "document" | "modification",
-    subject: "",
-    message: "",
+    requestType: (prefillType ?? "general") as "general" | "callback" | "payment_issue" | "document" | "modification",
+    subject: prefillSubject ?? "",
+    message: prefillMessage ?? "",
     preferredCallbackTime: "",
     preferredCallbackPhone: "",
   });
@@ -433,8 +433,11 @@ export default function BorrowerPortal() {
   const { data: statementHistory = [] } = trpc.borrower.getBorrowerStatementHistory.useQuery({ token });
   const [activityCursor, setActivityCursor] = React.useState<number | undefined>(undefined);
   const [activityItems, setActivityItems] = React.useState<any[]>([]);
+  const [activityCategory, setActivityCategory] = React.useState<"all" | "payment" | "document" | "modification" | "support">("all");
+  // B25-2: Renewal request prefill state
+  const [renewalPrefill, setRenewalPrefill] = React.useState<{ subject: string; message: string } | null>(null);
   const { data: activityPage, isFetching: activityLoading } = trpc.borrower.getBorrowerActivityFeed.useQuery(
-    { token, cursor: activityCursor, limit: 10 },
+    { token, cursor: activityCursor, limit: 10, eventCategory: activityCategory },
     {
       onSuccess: (page: any) => {
         if (activityCursor === undefined) {
@@ -981,12 +984,30 @@ export default function BorrowerPortal() {
             </div>
 
             {/* Recent Activity Feed */}
-            {activityItems.length > 0 && (
+            {(activityItems.length > 0 || activityCategory !== "all") && (
               <Card className="bg-slate-800/60 border-slate-700">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-white text-base flex items-center gap-2">
-                    <Zap className="h-4 w-4 text-teal-400" /> Recent Activity
-                  </CardTitle>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <CardTitle className="text-white text-base flex items-center gap-2">
+                      <Zap className="h-4 w-4 text-teal-400" /> Recent Activity
+                    </CardTitle>
+                    <select
+                      value={activityCategory}
+                      onChange={(e) => {
+                        const cat = e.target.value as typeof activityCategory;
+                        setActivityCategory(cat);
+                        setActivityCursor(undefined);
+                        setActivityItems([]);
+                      }}
+                      className="text-xs bg-slate-700 border border-slate-600 text-slate-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                    >
+                      <option value="all">All Events</option>
+                      <option value="payment">Payments</option>
+                      <option value="document">Documents</option>
+                      <option value="modification">Modifications</option>
+                      <option value="support">Support</option>
+                    </select>
+                  </div>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2">
@@ -1354,10 +1375,31 @@ export default function BorrowerPortal() {
                             {(doc as any).expiresAt && (() => {
                               const daysLeft = Math.ceil(((doc as any).expiresAt - Date.now()) / (1000 * 60 * 60 * 24));
                               const expiryDateStr = new Date((doc as any).expiresAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-                              if (daysLeft <= 0) return <span className="text-[10px] font-medium bg-red-900/40 text-red-400 border border-red-700 rounded-full px-2 py-0.5">Expired · {expiryDateStr}</span>;
-                              if (daysLeft <= 7) return <span className="text-[10px] font-medium bg-red-900/30 text-red-300 border border-red-700/60 rounded-full px-2 py-0.5">Expires {expiryDateStr} ({daysLeft}d left)</span>;
-                              if (daysLeft <= 30) return <span className="text-[10px] font-medium bg-amber-900/40 text-amber-400 border border-amber-700 rounded-full px-2 py-0.5">Expires {expiryDateStr} ({daysLeft}d left)</span>;
-                              return <span className="text-[10px] font-medium bg-emerald-900/30 text-emerald-400 border border-emerald-700/60 rounded-full px-2 py-0.5">Valid until {expiryDateStr}</span>;
+                              const isExpiredOrSoon = daysLeft <= 30;
+                              const badge = daysLeft <= 0
+                                ? <span className="text-[10px] font-medium bg-red-900/40 text-red-400 border border-red-700 rounded-full px-2 py-0.5">Expired · {expiryDateStr}</span>
+                                : daysLeft <= 7
+                                  ? <span className="text-[10px] font-medium bg-red-900/30 text-red-300 border border-red-700/60 rounded-full px-2 py-0.5">Expires {expiryDateStr} ({daysLeft}d left)</span>
+                                  : daysLeft <= 30
+                                    ? <span className="text-[10px] font-medium bg-amber-900/40 text-amber-400 border border-amber-700 rounded-full px-2 py-0.5">Expires {expiryDateStr} ({daysLeft}d left)</span>
+                                    : <span className="text-[10px] font-medium bg-emerald-900/30 text-emerald-400 border border-emerald-700/60 rounded-full px-2 py-0.5">Valid until {expiryDateStr}</span>;
+                              return <>
+                                {badge}
+                                {isExpiredOrSoon && (
+                                  <button
+                                    onClick={() => {
+                                      setRenewalPrefill({
+                                        subject: `Document Renewal Request: ${doc.documentName}`,
+                                        message: `Hi, my document "${doc.documentName}" ${daysLeft <= 0 ? 'has expired' : `expires on ${expiryDateStr}`}. Please advise on how to renew it.`,
+                                      });
+                                      setActiveTab("support");
+                                    }}
+                                    className="text-[10px] font-medium text-teal-400 hover:text-teal-300 underline underline-offset-2 cursor-pointer"
+                                  >
+                                    Request renewal
+                                  </button>
+                                )}
+                              </>;
                             })()}
                           </div>
                           <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
@@ -1479,7 +1521,14 @@ export default function BorrowerPortal() {
           </TabsContent>
           {/* ─── SUPPORT TAB ──────────────────────────────────────────────── */}
           <TabsContent value="support" className="space-y-4 mt-4">
-            <SupportTab token={token} />
+            <SupportTab
+              token={token}
+              prefillSubject={renewalPrefill?.subject}
+              prefillMessage={renewalPrefill?.message}
+              prefillType={renewalPrefill ? "document" : undefined}
+              autoOpen={!!renewalPrefill}
+              key={renewalPrefill ? `renewal-${renewalPrefill.subject}` : "support-tab"}
+            />
           </TabsContent>
         </Tabs>
 

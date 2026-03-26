@@ -18,6 +18,7 @@ import {
   FolderOpen, ShieldCheck, CheckSquare, MessageSquare, FileSignature, Palette, Bell, Search, Share2, PenLine, ClipboardList,
   ArrowRightLeft,
   Banknote,
+  FileWarning,
 } from "lucide-react";
 import { SimpleSearchBar } from "./SimpleSearchBar";
 import { useCopilotQuery } from "@/contexts/CopilotQueryContext";
@@ -96,6 +97,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Portal Branding", href: "/borrower-portal-branding", icon: Palette },
       { label: "Access Log", href: "/borrower-access-log", icon: ShieldCheck },
       { label: "Support Inbox", href: "/borrower-support-inbox", icon: HelpCircle },
+      { label: "Expiring Documents", href: "/expiring-documents", icon: FileWarning },
     ],
   },
   {
