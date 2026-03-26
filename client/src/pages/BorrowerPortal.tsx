@@ -436,6 +436,9 @@ export default function BorrowerPortal() {
   const [activityCategory, setActivityCategory] = React.useState<"all" | "payment" | "document" | "modification" | "support">("all");
   // B25-2: Renewal request prefill state
   const [renewalPrefill, setRenewalPrefill] = React.useState<{ subject: string; message: string } | null>(null);
+  // B26-3: Activity feed CSV export
+  const [activityCsvExporting, setActivityCsvExporting] = React.useState(false);
+  const exportActivityMutation = trpc.borrower.exportActivityFeed.useMutation();
   const { data: activityPage, isFetching: activityLoading } = trpc.borrower.getBorrowerActivityFeed.useQuery(
     { token, cursor: activityCursor, limit: 10, eventCategory: activityCategory },
     {
@@ -991,22 +994,57 @@ export default function BorrowerPortal() {
                     <CardTitle className="text-white text-base flex items-center gap-2">
                       <Zap className="h-4 w-4 text-teal-400" /> Recent Activity
                     </CardTitle>
-                    <select
-                      value={activityCategory}
-                      onChange={(e) => {
-                        const cat = e.target.value as typeof activityCategory;
-                        setActivityCategory(cat);
-                        setActivityCursor(undefined);
-                        setActivityItems([]);
-                      }}
-                      className="text-xs bg-slate-700 border border-slate-600 text-slate-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-500"
-                    >
-                      <option value="all">All Events</option>
-                      <option value="payment">Payments</option>
-                      <option value="document">Documents</option>
-                      <option value="modification">Modifications</option>
-                      <option value="support">Support</option>
-                    </select>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={activityCategory}
+                        onChange={(e) => {
+                          const cat = e.target.value as typeof activityCategory;
+                          setActivityCategory(cat);
+                          setActivityCursor(undefined);
+                          setActivityItems([]);
+                        }}
+                        className="text-xs bg-slate-700 border border-slate-600 text-slate-200 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      >
+                        <option value="all">All Events</option>
+                        <option value="payment">Payments</option>
+                        <option value="document">Documents</option>
+                        <option value="modification">Modifications</option>
+                        <option value="support">Support</option>
+                      </select>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-slate-400 hover:text-teal-300"
+                        disabled={activityCsvExporting || activityItems.length === 0}
+                        title="Export activity as CSV"
+                        onClick={async () => {
+                          setActivityCsvExporting(true);
+                          try {
+                            const result = await exportActivityMutation.mutateAsync({
+                              token,
+                              eventCategory: activityCategory === "all" ? "all"
+                                : activityCategory === "payment" ? "payments"
+                                : activityCategory === "document" ? "documents"
+                                : activityCategory === "modification" ? "modifications"
+                                : "support",
+                            });
+                            if (result.csv) {
+                              const blob = new Blob([result.csv], { type: "text/csv" });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement("a");
+                              a.href = url;
+                              a.download = `activity-${activityCategory}-${new Date().toISOString().slice(0, 10)}.csv`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                              toast.success(`Exported ${result.count} event(s).`);
+                            }
+                          } catch { toast.error("Export failed."); }
+                          finally { setActivityCsvExporting(false); }
+                        }}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>

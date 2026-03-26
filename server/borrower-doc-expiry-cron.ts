@@ -3,33 +3,37 @@
  *
  * Daily job at 07:30 that:
  *  - Flags docs within 30 days of expiry with a "warning" in the activity log
- *  - Notifies the lender of any docs that have already expired
+ *  - Sends a 7-day URGENT digest email to the lender for docs expiring within 7 days
+ *  - Notifies the lender (via notifyOwner) of any docs that have already expired
  */
 import cron from "node-cron";
 import { getDb } from "./db";
 import { borrowerSubmittedDocs, loans, tenants, borrowerActivityLog } from "../drizzle/schema";
-import { eq, and, lt, gte, isNotNull, sql } from "drizzle-orm";
+import { eq, and, lt, gte, isNotNull } from "drizzle-orm";
 import { notifyOwner } from "./_core/notification";
+import { sendEmail } from "./_core/email";
 
-export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; expired: number; errors: string[] }> {
+export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; urgent: number; expired: number; errors: string[] }> {
   let warned = 0;
+  let urgent = 0;
   let expired = 0;
   const errors: string[] = [];
   try {
     const db = await getDb();
-    if (!db) return { warned, expired, errors };
+    if (!db) return { warned, urgent, expired, errors };
 
     const now = Date.now();
+    const in7Days  = now + 7  * 24 * 60 * 60 * 1000;
     const in30Days = now + 30 * 24 * 60 * 60 * 1000;
 
-    // Docs expiring within 30 days (but not yet expired)
+    // ── 1. Docs expiring within 30 days (but not yet expired) ────────────────
     const warnDocs = await db.select({
-      id: borrowerSubmittedDocs.id,
-      loanId: borrowerSubmittedDocs.loanId,
-      tenantId: borrowerSubmittedDocs.tenantId,
-      documentName: borrowerSubmittedDocs.documentName,
-      expiresAt: borrowerSubmittedDocs.expiresAt,
-      loanNumber: loans.loanNumber,
+      id:            borrowerSubmittedDocs.id,
+      loanId:        borrowerSubmittedDocs.loanId,
+      tenantId:      borrowerSubmittedDocs.tenantId,
+      documentName:  borrowerSubmittedDocs.documentName,
+      expiresAt:     borrowerSubmittedDocs.expiresAt,
+      loanNumber:    loans.loanNumber,
       borrowerEmail: loans.borrowerEmail,
     })
       .from(borrowerSubmittedDocs)
@@ -42,14 +46,17 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; exp
       ))
       .limit(200);
 
-    // Docs that have already expired
+    // ── 2. Docs expiring within 7 days (subset of warnDocs) ──────────────────
+    const urgentDocs = warnDocs.filter(d => (d.expiresAt ?? 0) < in7Days);
+
+    // ── 3. Docs that have already expired ────────────────────────────────────
     const expiredDocs = await db.select({
-      id: borrowerSubmittedDocs.id,
-      loanId: borrowerSubmittedDocs.loanId,
-      tenantId: borrowerSubmittedDocs.tenantId,
-      documentName: borrowerSubmittedDocs.documentName,
-      expiresAt: borrowerSubmittedDocs.expiresAt,
-      loanNumber: loans.loanNumber,
+      id:            borrowerSubmittedDocs.id,
+      loanId:        borrowerSubmittedDocs.loanId,
+      tenantId:      borrowerSubmittedDocs.tenantId,
+      documentName:  borrowerSubmittedDocs.documentName,
+      expiresAt:     borrowerSubmittedDocs.expiresAt,
+      loanNumber:    loans.loanNumber,
       borrowerEmail: loans.borrowerEmail,
     })
       .from(borrowerSubmittedDocs)
@@ -61,13 +68,13 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; exp
       ))
       .limit(200);
 
-    // Write activity log entries for expiring docs
+    // ── 4. Write activity log entries for all expiring docs ──────────────────
     for (const doc of warnDocs) {
       try {
         const daysLeft = Math.ceil(((doc.expiresAt ?? 0) - now) / 86400000);
         await db.insert(borrowerActivityLog).values({
-          loanId: doc.loanId,
-          tenantId: doc.tenantId,
+          loanId:    doc.loanId,
+          tenantId:  doc.tenantId,
           eventType: "document_expiry_warning",
           description: `Document "${doc.documentName}" expires in ${daysLeft} day(s)`,
         });
@@ -75,9 +82,68 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; exp
       } catch (_e) { /* non-fatal */ }
     }
 
-    // Notify owner about expired docs
+    // ── 5. Send 7-day URGENT digest email per tenant ─────────────────────────
+    if (urgentDocs.length > 0) {
+      // Group by tenantId
+      const byTenant = new Map<string, typeof urgentDocs>();
+      for (const doc of urgentDocs) {
+        const tid = doc.tenantId ?? "unknown";
+        if (!byTenant.has(tid)) byTenant.set(tid, []);
+        byTenant.get(tid)!.push(doc);
+      }
+
+      for (const [tenantId, docs] of byTenant) {
+        try {
+          const [tenant] = await db.select({ name: tenants.name })
+            .from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+
+          const rows = docs.map(d => {
+            const daysLeft = Math.ceil(((d.expiresAt ?? 0) - now) / 86400000);
+            const urgentColor = daysLeft <= 1 ? "#dc2626" : "#d97706";
+            return `<tr>
+              <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${d.loanNumber ?? d.loanId}</td>
+              <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${d.borrowerEmail ?? "—"}</td>
+              <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${d.documentName}</td>
+              <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;color:${urgentColor};font-weight:bold">${daysLeft} day(s)</td>
+              <td style="padding:6px 10px;border-bottom:1px solid #e5e7eb">${new Date(d.expiresAt ?? 0).toLocaleDateString()}</td>
+            </tr>`;
+          }).join("");
+
+          const html = `<div style="font-family:sans-serif;max-width:700px">
+            <h2 style="color:#dc2626">&#9888;&#65039; Urgent: Documents Expiring Within 7 Days — ${tenant?.name ?? "Your Platform"}</h2>
+            <p style="color:#374151">${docs.length} borrower document(s) are expiring within the next 7 days and require immediate attention.</p>
+            <table style="width:100%;border-collapse:collapse;font-size:14px">
+              <thead><tr style="background:#fef2f2">
+                <th style="padding:8px 10px;text-align:left">Loan</th>
+                <th style="padding:8px 10px;text-align:left">Borrower</th>
+                <th style="padding:8px 10px;text-align:left">Document</th>
+                <th style="padding:8px 10px;text-align:left">Days Left</th>
+                <th style="padding:8px 10px;text-align:left">Expires On</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+            <p style="color:#6b7280;font-size:12px;margin-top:16px">
+              Log in to your portal to contact borrowers and request updated documents before expiry.
+            </p>
+          </div>`;
+
+          await sendEmail({
+            to: "owner",
+            subject: `[Urgent] ${docs.length} document(s) expiring within 7 days`,
+            html,
+          });
+          urgent += docs.length;
+        } catch (e) {
+          errors.push(`urgent digest tenant ${tenantId}: ${(e as Error).message}`);
+        }
+      }
+    }
+
+    // ── 6. Notify owner about already-expired docs ───────────────────────────
     if (expiredDocs.length > 0) {
-      const rows = expiredDocs.map(d => `• Loan ${d.loanNumber ?? d.loanId} — ${d.documentName} (expired ${new Date(d.expiresAt ?? 0).toLocaleDateString()})`).join("\n");
+      const rows = expiredDocs
+        .map(d => `• Loan ${d.loanNumber ?? d.loanId} — ${d.documentName} (expired ${new Date(d.expiresAt ?? 0).toLocaleDateString()})`)
+        .join("\n");
       await notifyOwner({
         title: `${expiredDocs.length} borrower document(s) have expired`,
         content: `The following accepted borrower documents have passed their expiry date and may need renewal:\n\n${rows}`,
@@ -87,14 +153,14 @@ export async function runBorrowerDocExpiryCheck(): Promise<{ warned: number; exp
   } catch (e) {
     errors.push((e as Error).message);
   }
-  return { warned, expired, errors };
+  return { warned, urgent, expired, errors };
 }
 
 export function startBorrowerDocExpiryCron(): void {
   cron.schedule("0 30 7 * * *", async () => {
     console.log("[BorrowerDocExpiry] Running daily document expiry check...");
     const result = await runBorrowerDocExpiryCheck();
-    console.log(`[BorrowerDocExpiry] warned=${result.warned}, expired=${result.expired}, errors=${result.errors.length}`);
+    console.log(`[BorrowerDocExpiry] warned=${result.warned}, urgent=${result.urgent}, expired=${result.expired}, errors=${result.errors.length}`);
   });
   console.log("[BorrowerDocExpiry] Scheduled (daily at 07:30).");
 }

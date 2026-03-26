@@ -4567,3 +4567,8 @@
 - [x] B25-1: Activity feed event-type filter dropdown (All / Payments / Documents / Modifications / Support)
 - [x] B25-2: Expiry renewal request button — pre-filled support ticket from expired/near-expiry doc badge
 - [x] B25-3: Admin expiring documents bulk view — Expiring Documents tab/filter in LoanDetail documents section
+
+## Batch 26 — Doc Expiry Digest, Support Filter, Activity CSV Export
+- [x] B26-1: Upgrade borrower-doc-expiry-cron to send 7-day urgent digest email to lenders
+- [x] B26-2: Add document filter chip to Support Inbox for renewal-request tickets
+- [x] B26-3: Add CSV export button to borrower portal activity feed card

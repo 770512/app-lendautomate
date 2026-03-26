@@ -123,6 +123,7 @@ export default function BorrowerSupportInbox() {
   const [slaDialogOpen, setSlaDialogOpen] = useState(false);
   const [slaForm, setSlaForm] = useState({ slaWarnHours: 24, slaEscalateHours: 72, supportAutoCloseDays: 7 });
   const [csvExporting, setCsvExporting] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<"all" | "general" | "document" | "payment" | "modification" | "other">("all");
 
   const { data, isLoading, refetch } = trpc.borrower.adminListSupportRequests.useQuery({
     status: statusFilter,
@@ -176,14 +177,15 @@ export default function BorrowerSupportInbox() {
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
 
-  const filtered = search.trim()
-    ? requests.filter(r => {
-        const q = search.toLowerCase();
-        const name = `${r.borrowerFirstName ?? ""} ${r.borrowerLastName ?? ""}`.toLowerCase();
-        return name.includes(q) || (r.borrowerEmail ?? "").toLowerCase().includes(q)
-          || (r.subject ?? "").toLowerCase().includes(q) || (r.loanNumber ?? "").toLowerCase().includes(q);
-      })
-    : requests;
+  const filtered = requests
+    .filter(r => typeFilter === "all" || r.requestType === typeFilter)
+    .filter(r => {
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      const name = `${r.borrowerFirstName ?? ""} ${r.borrowerLastName ?? ""}`.toLowerCase();
+      return name.includes(q) || (r.borrowerEmail ?? "").toLowerCase().includes(q)
+        || (r.subject ?? "").toLowerCase().includes(q) || (r.loanNumber ?? "").toLowerCase().includes(q);
+    });
 
   const openDialog = (req: SupportRequest, tab: "details" | "reply" | "notes" = "details") => {
     setSelectedRequest(req);
@@ -281,6 +283,24 @@ export default function BorrowerSupportInbox() {
                 {data.requests.filter(r => r.status === "open").length}
               </span>
             )}
+          </button>
+        ))}
+      </div>
+
+      {/* Request type filter chips */}
+      <div className="flex gap-2 flex-wrap items-center">
+        <span className="text-xs text-muted-foreground font-medium">Type:</span>
+        {(["all", "general", "document", "payment", "modification", "other"] as const).map(t => (
+          <button
+            key={t}
+            onClick={() => { setTypeFilter(t); setPage(1); }}
+            className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+              typeFilter === t
+                ? "bg-secondary text-secondary-foreground border-secondary"
+                : "bg-background text-muted-foreground border-border hover:border-secondary/50"
+            }`}
+          >
+            {t === "all" ? "All Types" : TYPE_LABELS[t] ?? t}
           </button>
         ))}
       </div>

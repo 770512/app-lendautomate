@@ -2454,4 +2454,50 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         .limit(200);
       return rows;
     }),
+
+  // ── exportActivityFeed: returns all activity log entries as a CSV string ────
+  exportActivityFeed: publicProcedure
+    .input(z.object({
+      token:         z.string(),
+      eventCategory: z.enum(["all", "payments", "documents", "modifications", "support"]).default("all"),
+    }))
+    .mutation(async ({ input }) => {
+      const session = await validateBorrowerToken(input.token);
+      if (!session) throw new TRPCError({ code: "UNAUTHORIZED" });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+
+      const categoryMap: Record<string, string[]> = {
+        payments:      ["payment_recorded"],
+        documents:     ["document_accepted", "document_expiry_warning"],
+        modifications: ["modification_approved", "modification_rejected"],
+        support:       ["support_reply_received"],
+      };
+
+      const allEntries = await db.select({
+        id:          borrowerActivityLog.id,
+        eventType:   borrowerActivityLog.eventType,
+        description: borrowerActivityLog.description,
+        createdAt:   borrowerActivityLog.createdAt,
+      })
+        .from(borrowerActivityLog)
+        .where(eq(borrowerActivityLog.loanId, session.loanId))
+        .orderBy(desc(borrowerActivityLog.createdAt))
+        .limit(1000);
+
+      const filtered = input.eventCategory === "all"
+        ? allEntries
+        : allEntries.filter(e => (categoryMap[input.eventCategory] ?? []).includes(e.eventType ?? ""));
+
+      // Build CSV
+      const header = "Date,Event Type,Description";
+      const csvRows = filtered.map(e => {
+        const date = new Date(e.createdAt ?? 0).toISOString();
+        const type = (e.eventType ?? "").replace(/,/g, " ");
+        const descEscaped = (e.description ?? "").replace(/"/g, "'");
+        return `${date},${type},"${descEscaped}"`;
+      });
+      const csv = [header, ...csvRows].join("\n");
+      return { csv, count: filtered.length };
+    }),
 });
