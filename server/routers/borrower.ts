@@ -2992,6 +2992,103 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
       if (affected === 0) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "Session not found or already expired." });
       }
+      // ─── Batch 33: write session_renewal audit log entry ──────────────────
+      try {
+        const { borrowerAccessLog } = await import("../../drizzle/schema");
+        const sessionRow = await db.select().from(borrowerSessions)
+          .where(eq(borrowerSessions.sessionToken, input.token)).limit(1);
+        if (sessionRow[0]) {
+          await db.insert(borrowerAccessLog).values({
+            tenantId: sessionRow[0].tenantId,
+            loanId: sessionRow[0].loanId,
+            borrowerEmail: sessionRow[0].borrowerEmail,
+            method: "session_renewal",
+            loggedInAt: Date.now(),
+          });
+        }
+      } catch (_) { /* non-fatal */ }
       return { expiresAtMs: newExpiry.getTime() };
     }),
+
+  // ─── Batch 33: previewPaymentRequestEmail ────────────────────────────────
+  previewPaymentRequestEmail: protectedProcedure
+    .input(z.object({
+      requestId: z.number(),
+      status: z.enum(["approved", "declined", "in_review", "completed"]),
+      lenderNote: z.string().optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const { db } = await import("../db");
+      const { borrowerPaymentRequests, loans, borrowerPortalBranding } = await import("../../drizzle/schema");
+      const { eq } = await import("drizzle-orm");
+      const req = await db.select().from(borrowerPaymentRequests)
+        .where(eq(borrowerPaymentRequests.id, input.requestId))
+        .limit(1);
+      if (!req[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Request not found" });
+      const loan = await db.select().from(loans).where(eq(loans.id, req[0].loanId)).limit(1);
+      const branding = await db.select().from(borrowerPortalBranding)
+        .where(eq(borrowerPortalBranding.tenantId, ctx.user.tenantId)).limit(1);
+      const { buildPaymentRequestStatusEmail } = await import("../_core/emailBorrower");
+      const html = buildPaymentRequestStatusEmail({
+        borrowerName: req[0].borrowerName ?? "Borrower",
+        loanNumber: loan[0]?.loanNumber ?? "",
+        requestType: req[0].requestType,
+        status: input.status,
+        lenderNote: input.lenderNote ?? req[0].lenderNote ?? undefined,
+        companyName: branding[0]?.companyName ?? "Your Lender",
+        logoUrl: branding[0]?.logoUrl ?? undefined,
+        primaryColor: branding[0]?.primaryColor ?? "#2563eb",
+      });
+      return { html };
+    }),
+
+  // ─── Batch 33: scheduleReEngagementCampaign ──────────────────────────────
+  scheduleReEngagementCampaign: protectedProcedure
+    .input(z.object({
+      scheduledForMs: z.number(),
+      rangeDays: z.number().min(1).max(365).default(30),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const { db } = await import("../db");
+      const { scheduledReengagementCampaigns } = await import("../../drizzle/schema");
+      await db.insert(scheduledReengagementCampaigns).values({
+        tenantId: ctx.user.tenantId,
+        scheduledForMs: input.scheduledForMs,
+        rangeDays: input.rangeDays,
+        status: "pending",
+        createdByUserId: ctx.user.id,
+        createdAt: Date.now(),
+      });
+      return { success: true };
+    }),
+
+  // ─── Batch 33: getScheduledCampaigns ─────────────────────────────────────
+  getScheduledCampaigns: protectedProcedure
+    .query(async ({ ctx }) => {
+      const { db } = await import("../db");
+      const { scheduledReengagementCampaigns } = await import("../../drizzle/schema");
+      const { eq, desc } = await import("drizzle-orm");
+      const rows = await db.select().from(scheduledReengagementCampaigns)
+        .where(eq(scheduledReengagementCampaigns.tenantId, ctx.user.tenantId))
+        .orderBy(desc(scheduledReengagementCampaigns.scheduledForMs))
+        .limit(50);
+      return rows;
+    }),
+
+  // ─── Batch 33: cancelScheduledCampaign ───────────────────────────────────
+  cancelScheduledCampaign: protectedProcedure
+    .input(z.object({ campaignId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const { db } = await import("../db");
+      const { scheduledReengagementCampaigns } = await import("../../drizzle/schema");
+      const { eq, and } = await import("drizzle-orm");
+      await db.update(scheduledReengagementCampaigns)
+        .set({ status: "cancelled", cancelledAt: Date.now() })
+        .where(and(
+          eq(scheduledReengagementCampaigns.id, input.campaignId),
+          eq(scheduledReengagementCampaigns.tenantId, ctx.user.tenantId),
+        ));
+      return { success: true };
+    }),
+
 });

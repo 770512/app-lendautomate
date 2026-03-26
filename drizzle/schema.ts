@@ -3119,7 +3119,7 @@ export const borrowerAccessLog = mysqlTable("borrower_access_log", {
   loanNumber: varchar("loanNumber", { length: 50 }),
   borrowerEmail: varchar("borrowerEmail", { length: 320 }).notNull(),
   borrowerName: varchar("borrowerName", { length: 300 }),
-  method: mysqlEnum("method", ["email_otp", "sms_otp", "last_name"]).notNull().default("email_otp"),
+  method: mysqlEnum("method", ["email_otp", "sms_otp", "last_name", "session_renewal"]).notNull().default("email_otp"),
   ipAddress: varchar("ipAddress", { length: 45 }),
   userAgent: varchar("userAgent", { length: 500 }),
   sessionToken: varchar("sessionToken", { length: 120 }),
@@ -5938,3 +5938,24 @@ export const borrowerReengagementLog = mysqlTable("borrower_reengagement_log", {
 ]);
 export type BorrowerReengagementLog = typeof borrowerReengagementLog.$inferSelect;
 export type InsertBorrowerReengagementLog = typeof borrowerReengagementLog.$inferInsert;
+
+// ─── Batch 33: Scheduled Re-engagement Campaigns ────────────────────────────
+export const scheduledReengagementCampaigns = mysqlTable("scheduled_reengagement_campaigns", {
+  id: int("id").autoincrement().primaryKey(),
+  tenantId: int("tenantId").notNull(),
+  scheduledForMs: bigint("scheduledForMs", { mode: "number" }).notNull(),
+  rangeDays: int("rangeDays").notNull().default(30),
+  status: mysqlEnum("status", ["pending", "sent", "cancelled"]).notNull().default("pending"),
+  totalRecipients: int("totalRecipients").notNull().default(0),
+  sentCount: int("sentCount").notNull().default(0),
+  createdByUserId: int("createdByUserId"),
+  createdAt: bigint("createdAt", { mode: "number" }).notNull().$defaultFn(() => Date.now()),
+  sentAt: bigint("sentAt", { mode: "number" }),
+  cancelledAt: bigint("cancelledAt", { mode: "number" }),
+}, (t) => [
+  index("idx_src_tenantId").on(t.tenantId),
+  index("idx_src_status").on(t.status),
+  index("idx_src_scheduledFor").on(t.scheduledForMs),
+]);
+export type ScheduledReengagementCampaign = typeof scheduledReengagementCampaigns.$inferSelect;
+export type InsertScheduledReengagementCampaign = typeof scheduledReengagementCampaigns.$inferInsert;

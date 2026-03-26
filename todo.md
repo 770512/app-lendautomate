@@ -4644,3 +4644,14 @@
 - [ ] Frontend: Payment Requests tab SLA timer (days open counter + overdue badge + threshold setting)
 - [ ] Frontend: Borrower portal session timeout countdown modal (2-min warning, extend session)
 - [ ] Tests: Batch 31 (27+ tests)
+
+## Batch 33
+
+- [ ] Schema: scheduled_reengagement_campaigns table + borrower_access_log method column
+- [x] Server: previewPaymentRequestEmail procedure (returns HTML string)
+- [ ] Server: scheduleReEngagementCampaign + getScheduledCampaigns + cancelScheduledCampaign procedures
+- [ ] Server: renewSession writes audit log entry to borrower_access_log
+- [ ] Server: cron to dispatch scheduled re-engagement campaigns
+- [ ] Frontend: Preview Email button + HTML preview modal in Payment Requests tab
+- [ ] Frontend: Campaign scheduler UI (date/time picker + scheduled list) on Portal Analytics
+- [ ] Tests: Batch 33 tests (27+ tests)

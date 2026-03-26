@@ -767,7 +767,6 @@ const tenantsRouter = router({
       intakeFormLogoUrl: z.string().max(2000).optional().nullable(),
       intakeFormBrandColor: z.string().max(20).optional().nullable(),
       // Sprint 95: diff highlight threshold
-      intakeDiffThreshold: z.coerce.number().int().min(0).optional(),
       // Suggestion debounce: ms delay before the suggestDealsForField query fires (100-2000, default 300)
       suggestionDebounceMs: z.number().int().min(100).max(2000).optional(),
       // Feature AL: Capital call deadline reminder lead-time (days before due date)

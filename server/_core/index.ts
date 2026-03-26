@@ -45,6 +45,7 @@ import { startSupportDigestCron } from "../support-digest-cron";
 import { startBorrowerDocExpiryCron } from "../borrower-doc-expiry-cron";
 import { startSupportAutoCloseCron } from "../support-auto-close-cron";
 import { startNotifPrefDigestCron } from "../notif-pref-digest-cron";
+import { runScheduledReengagementCron } from "../scheduled-reengagement-cron";
 import express from "express";
 import { createServer } from "http";
 import net from "net";
@@ -195,6 +196,8 @@ startSupportDigestCron();
 startBorrowerDocExpiryCron();
 startSupportAutoCloseCron();
 startNotifPrefDigestCron();
+setInterval(() => runScheduledReengagementCron(), 15 * 60 * 1000);
+runScheduledReengagementCron();
 
 // Export server for testing
 export { startServer };

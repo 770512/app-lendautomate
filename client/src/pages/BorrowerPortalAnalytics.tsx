@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Users, MessageSquare, FileText, Activity, TrendingUp, TrendingDown,
-  RefreshCw, Download, AlertCircle, CheckCircle2, Clock, BarChart2, Mail, Send,
+  RefreshCw, Download, AlertCircle, CheckCircle2, Clock, BarChart2, Mail, Send, Calendar,
 } from "lucide-react";
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -99,6 +99,33 @@ export default function BorrowerPortalAnalytics() {
       alert(err?.message ?? "Bulk re-engagement failed.");
     },
   });
+  // ── Batch 33: Campaign scheduler ────────────────────────────────────────────
+  const [showScheduler, setShowScheduler] = useState(false);
+  const [scheduledFor, setScheduledFor] = useState("");
+  const [schedulerNote, setSchedulerNote] = useState("");
+  const scheduleCampaignMutation = trpc.borrower.scheduleReEngagementCampaign.useMutation({
+    onSuccess: () => {
+      setShowScheduler(false);
+      setScheduledFor("");
+      setSchedulerNote("");
+      alert("Campaign scheduled successfully!");
+    },
+    onError: (err: any) => alert(err?.message ?? "Failed to schedule campaign."),
+  });
+  const handleScheduleCampaign = () => {
+    if (!user?.tenantId || !scheduledFor) return;
+    const scheduledForMs = new Date(scheduledFor).getTime();
+    if (isNaN(scheduledForMs) || scheduledForMs <= Date.now()) {
+      alert("Please select a future date and time.");
+      return;
+    }
+    scheduleCampaignMutation.mutate({
+      tenantId: user.tenantId,
+      scheduledForMs,
+      rangeDays: range === "7d" ? 7 : range === "30d" ? 30 : 90,
+      note: schedulerNote || undefined,
+    });
+  };
   const handleBulkReEngage = () => {
     if (!user?.tenantId) return;
     const borrowers = (darkBorrowers as any[]).map((b: any) => ({
@@ -339,14 +366,24 @@ export default function BorrowerPortalAnalytics() {
           {(darkBorrowers as any[]).length > 0 && (
             <div className="flex items-center gap-2">
               {!showBulkConfirm ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-red-500/40 text-red-300 hover:bg-red-500/10 text-xs"
-                  onClick={() => setShowBulkConfirm(true)}
-                >
-                  <Send className="h-3 w-3 mr-1" />Re-engage All ({(darkBorrowers as any[]).length})
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-blue-500/40 text-blue-300 hover:bg-blue-500/10 text-xs"
+                    onClick={() => setShowScheduler(!showScheduler)}
+                  >
+                    <Calendar className="h-3 w-3 mr-1" />Schedule
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-red-500/40 text-red-300 hover:bg-red-500/10 text-xs"
+                    onClick={() => setShowBulkConfirm(true)}
+                  >
+                    <Send className="h-3 w-3 mr-1" />Re-engage All ({(darkBorrowers as any[]).length})
+                  </Button>
+                </>
               ) : (
                 <div className="flex items-center gap-2">
                   <span className="text-slate-400 text-xs">Send to all {(darkBorrowers as any[]).length} dark borrowers?</span>
@@ -372,6 +409,51 @@ export default function BorrowerPortalAnalytics() {
             </div>
           )}
         </CardHeader>
+        {/* Batch 33: Inline campaign scheduler panel */}
+        {showScheduler && (
+          <div className="mx-4 mb-4 p-4 bg-slate-800/80 border border-blue-500/30 rounded-lg space-y-3">
+            <div className="flex items-center gap-2 mb-1">
+              <Calendar className="h-4 w-4 text-blue-400" />
+              <span className="text-sm font-medium text-slate-200">Schedule Re-engagement Campaign</span>
+            </div>
+            <p className="text-xs text-slate-400">Choose a future date and time to automatically send re-engagement emails to all dark borrowers in the current range.</p>
+            <div className="flex flex-wrap gap-3 items-end">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs text-slate-400">Send at</label>
+                <input
+                  type="datetime-local"
+                  value={scheduledFor}
+                  onChange={e => setScheduledFor(e.target.value)}
+                  min={new Date(Date.now() + 5 * 60 * 1000).toISOString().slice(0, 16)}
+                  className="bg-slate-700 border border-slate-600 text-slate-200 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-blue-400"
+                />
+              </div>
+              <div className="flex flex-col gap-1 flex-1 min-w-[160px]">
+                <label className="text-xs text-slate-400">Note (optional)</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Q2 re-engagement push"
+                  value={schedulerNote}
+                  onChange={e => setSchedulerNote(e.target.value)}
+                  className="bg-slate-700 border border-slate-600 text-slate-200 text-xs rounded px-2 py-1.5 focus:outline-none focus:border-blue-400"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs"
+                  onClick={handleScheduleCampaign}
+                  disabled={scheduleCampaignMutation.isPending || !scheduledFor}
+                >
+                  {scheduleCampaignMutation.isPending ? "Scheduling…" : "Schedule Campaign"}
+                </Button>
+                <Button size="sm" variant="outline" className="text-xs" onClick={() => setShowScheduler(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
         <CardContent>
           {darkLoading ? (
             <div className="py-8 text-center text-slate-500 text-sm">Loading…</div>
