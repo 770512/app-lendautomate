@@ -180,6 +180,6 @@ describe("Feature 3 — Activity Log Event Coverage", () => {
   it("F3-9: BorrowerPortal renders activity feed card on Overview tab", () => {
     const portal = readFile("client/src/pages/BorrowerPortal.tsx");
     expect(portal).toContain("getBorrowerActivityFeed");
-    expect(portal).toContain("activityFeed");
+    expect(portal).toContain("activityItems");
   });
 });

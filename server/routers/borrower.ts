@@ -21,7 +21,7 @@ import {
   borrowerAccessLog, borrowerSupportRequests, borrowerSupportReplies, loanSchedule,
   borrowerStatements, borrowerActivityLog,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, sum, gte } from "drizzle-orm";
+import { eq, and, desc, asc, sql, sum, gte, lt } from "drizzle-orm";
 import { storagePut, storageGet } from "../storage";
 import { notifyOwner } from "../_core/notification";
 import { broadcastToBorrower } from "../notificationWebSocket";
@@ -2329,20 +2329,31 @@ ${txRows.length > 0 ? `<h2>Payment History</h2>
         .limit(20);
     }),
 
-  // F9: Get activity feed for borrower portal
+  // F9: Get activity feed for borrower portal (cursor-based pagination)
   getBorrowerActivityFeed: publicProcedure
-    .input(z.object({ token: z.string() }))
+    .input(z.object({
+      token: z.string(),
+      cursor: z.number().int().optional(), // createdAt timestamp cursor (exclusive upper bound)
+      limit: z.number().int().min(1).max(50).default(10),
+    }))
     .query(async ({ input }) => {
       const session = await requireBorrowerSession(input.token);
       const db = await getDb();
-      if (!db) return [];
-      return db.select().from(borrowerActivityLog)
-        .where(and(
-          eq(borrowerActivityLog.loanId, session.loanId),
-          eq(borrowerActivityLog.tenantId, session.tenantId),
-        ))
+      if (!db) return { items: [], nextCursor: null };
+      const pageSize = input.limit + 1; // fetch one extra to detect next page
+      const conditions: Parameters<typeof and>[0][] = [
+        eq(borrowerActivityLog.loanId, session.loanId),
+        eq(borrowerActivityLog.tenantId, session.tenantId),
+        ...(input.cursor != null ? [lt(borrowerActivityLog.createdAt, input.cursor)] : []),
+      ];
+      const rows = await db.select().from(borrowerActivityLog)
+        .where(and(...conditions))
         .orderBy(desc(borrowerActivityLog.createdAt))
-        .limit(10);
+        .limit(pageSize);
+      const hasMore = rows.length === pageSize;
+      const items = hasMore ? rows.slice(0, input.limit) : rows;
+      const nextCursor = hasMore ? items[items.length - 1]!.createdAt : null;
+      return { items, nextCursor };
     }),
 
   // F8: Export support requests as CSV

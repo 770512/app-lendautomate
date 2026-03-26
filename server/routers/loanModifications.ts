@@ -413,7 +413,7 @@ export const loanModificationsRouter = router({
             loanId: loanIdNum,
             tenantId: tenantId!,
             eventType: `modification_${input.status}`,
-            description: `Loan modification (${typeLabel}) was ${input.status} by your lender`,
+            description: `${typeLabel} — ${input.status === "approved" ? "Approved" : "Rejected"} by your lender`,
           }).catch(() => {/* non-critical */});
         }
       }

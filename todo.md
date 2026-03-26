@@ -4557,3 +4557,8 @@
 - [x] B23-1: SLA settings UI — slaWarnHours, slaEscalateHours, autoCloseDays fields in Tenant Settings page
 - [x] B23-2: Document expiry date picker — expiresAt date input in admin document review/approval drawer
 - [x] B23-3: Activity log event coverage — write borrowerActivityLog on doc accepted, payment recorded, modification approved
+
+## Batch 24 — Expiry Date Display, Modification Log Detail, Activity Feed Pagination
+- [x] B24-1: Expiry date display in Documents tab — show expiresAt date alongside expiry badge in borrower portal
+- [x] B24-2: Modification activity log detail — include modification type in approved/rejected log description
+- [x] B24-3: Activity feed pagination — cursor-based Load More in getBorrowerActivityFeed + Load More button in UI
